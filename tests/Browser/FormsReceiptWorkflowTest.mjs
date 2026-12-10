@@ -62,6 +62,12 @@ async function environment(t, { width, javascript }) {
     const controls = { customer: 1, failAudit: false, enlargeText: false };
     await context.route('**/*', async route => {
         const request = route.request();
+        if (request.url() === platformOrigin + '/assets/builder-form-attempt.js' && request.method() === 'GET') {
+            await route.fulfill({ contentType: 'application/javascript',
+                body: readFileSync(new URL('../../public/assets/builder-form-attempt.js', import.meta.url)) });
+            return;
+        }
+
         const url = new URL(request.url());
         if (url.origin === platformOrigin && /^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname) && request.method() === 'GET') {
             return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
@@ -95,7 +101,7 @@ async function environment(t, { width, javascript }) {
         const exporting = url.origin === platformOrigin && url.pathname === '/services/10/forms/export' && request.method() === 'POST';
         const archiving = url.origin === platformOrigin && /^\/services\/10\/forms(?:\/\d+)?\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
-            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings))?)?$/.test(url.pathname)));
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings|retention-preview))?)?$/.test(url.pathname)));
         if (!submitting && !visiting && !saving && !archiving && !settingsSave && !exporting) {
             unexpected.push(url.href);
             return route.abort();
@@ -126,7 +132,7 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status:result.status, headers:result.headers, body:result.body });
         }
         const headers = result.location ? { location: result.location } : {};
-        for (const name of ['Cache-Control','Referrer-Policy']) {
+        for (const name of ['Cache-Control','Referrer-Policy','X-Robots-Tag','X-Content-Type-Options']) {
             if (result.headers[name] !== undefined) headers[name] = result.headers[name];
         }
         return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
@@ -134,6 +140,41 @@ async function environment(t, { width, javascript }) {
     const page = await context.newPage();
     return { page, context, fixture, submissions, redirects, unexpected, controls };
 }
+
+
+test('an owner previews older inbox and archived message counts without any action', {timeout:30000},async t=>{
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+    await page.goto(inbox);
+    await page.locator('summary[aria-label="Message tools"]').press('Enter');
+    await page.getByRole('link',{name:'Preview older messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'/retention-preview');
+    const date=page.getByLabel('Count messages received before',{exact:true});
+    await date.fill('2026-12-06');
+    const next=page.waitForResponse(r=>r.url()===inbox+'/retention-preview?before=2026-12-06');
+    await page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter');
+    const response=await next;
+    assert.equal(response.status(),200);
+    assert.equal(response.headers()['cache-control'],'private, no-store');
+    const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','1','26']);
+    assert.doesNotMatch(await counts.innerText(),/Sample visitor|sample-visitor|555-0100|LongMessageWord/);
+    assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
+    const later=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-12-06'});
+    assert.deepEqual(later.state,seeded.state);
+    for(const [authority,status] of [[{customer:2},404],[{customer:1,supportSession:true},404],
+        [{customer:null},302],[{customer:1,administrator:true},302]]) {
+        const denied=await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',...authority});
+        assert.equal(denied.status,status);
+        assert.doesNotMatch(denied.body,/Saved messages before/);
+    }
+    const invalid=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2099-12-06'});
+    assert.equal(invalid.status,422);
+    assert.match(invalid.body,/Choose a valid cutoff date/);
+    assert.doesNotMatch(invalid.body,/Saved messages before/);
+    assert.deepEqual(unexpected,[]);
+    await checkWidth(page);
+});
 
 async function submit(page, name, message) {
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
@@ -1214,6 +1255,44 @@ test('a long-unconfirmed Forms alert appears for review without a resend at 320p
     assert.deepEqual(unexpected,[]);
 });
 
+test('a stopped queued Forms alert opens the saved visitor message without a resend at 320px', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedStoppedAlert:true});
+    await page.goto(inbox);
+    const attention=page.getByRole('link',{name:'Failed or unconfirmed alerts',exact:true});
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(),'(1)');
+    await attention.press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.waitForURL(inbox+'/27?alerts=attention');
+    await page.getByText(/The task for this alert stopped/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Try this email alert'}).count(),0);
+    assert.doesNotMatch(await page.locator('body').innerText(), /fixture-private-stopped-alert/);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention#website-message-27');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
+});
+
+test('a delayed unstarted Forms alert opens the saved visitor message without a resend at 320px', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedDelayedAlert:true});
+    await page.goto(inbox);
+    const attention=page.getByRole('link',{name:'Failed or unconfirmed alerts',exact:true});
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(),'(1)');
+    await attention.press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.waitForURL(inbox+'/27?alerts=attention');
+    await page.getByText(/Sending has not started in the saved record/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Try this email alert'}).count(),0);
+    assert.doesNotMatch(await page.locator('body').innerText(), /fixture-private-delayed-alert/);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention#website-message-27');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
+});
+
 test('the native owner Forms list keeps messages and filtered search URLs private', async t => {
     const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
     const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedOneReviewed:true});
@@ -1271,4 +1350,30 @@ test('one keyboard action clears all inbox filters and the page cursor without l
     const final = await fixture({method:'GET', path:'/services/10/forms', customer:1});
     assert.deepEqual(final.state, seeded.state);
     assert.deepEqual(unexpected, []);
+});
+
+
+test('public Forms never accepts contact details from a URL and receipts are not cached', {timeout:30000}, async t => {
+    const {page, fixture, submissions, unexpected} = await environment(t, {width:390,javascript:true});
+    await page.goto(contact);
+    const form = page.locator('form').filter({has:page.getByRole('button',{name:'Send message',exact:true})});
+    const action = new URL(await form.getAttribute('action'), platformOrigin);
+    const query = new URLSearchParams({name:'Fixture URL Name',email:'url-only@example.test',phone:'555-0198',message:'Fixture URL message',contact_extra:'query-not-body'});
+    const rejected = await fixture({method:'POST',path:action.pathname,queryString:String(query),form:{}});
+    assert.equal(rejected.status,422);
+    assert.equal(rejected.state.messages,0);
+    assert.doesNotMatch(rejected.body,/Fixture URL|url-only|555-0198/);
+    for (const [key,value] of [['Cache-Control','private, no-store'],['Referrer-Policy','no-referrer'],['X-Robots-Tag','noindex, nofollow']]) assert.equal(rejected.headers[key],value);
+    await form.evaluate((node,url)=>{node.action=url;node.querySelector('[name="contact_extra"]').disabled=true;},action.href+'?'+String(query));
+    const reply = page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===action.pathname);
+    assert.equal(await submit(page,'Browser sender','Browser body message'),200);
+    const received=await reply;
+    assert.equal(received.headers()['cache-control'],'private, no-store');
+    assert.equal(received.headers()['referrer-policy'],'no-referrer');
+    assert.equal(received.headers()['x-robots-tag'],'noindex, nofollow');
+    assert.equal(submissions[0].state.messages,1);
+    const owner = await fixture({method:'GET',path:'/services/10/forms/1',customer:1});
+    assert.match(owner.body,/Browser body message/);
+    assert.doesNotMatch(owner.body,/Fixture URL|url-only|555-0198/);
+    assert.deepEqual(unexpected,[]);
 });

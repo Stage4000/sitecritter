@@ -21,6 +21,7 @@ import native_templates as templates
 import preparation_broker as prep
 import request_admission as admission
 import fpm_lifecycle as fpm
+from ResoluteEndpointBracketTest import EndpointBracketTest
 
 
 def raw(value):return json.dumps(value,sort_keys=True,separators=(',',':')).encode()
@@ -506,6 +507,63 @@ class InstallTest(unittest.TestCase):
             self.installer.apply(files,approval)
         self.assertFalse((self.root/install.JOURNAL.lstrip('/')).exists())
         self.assertFalse((self.root/'etc/sitecritter/native.json').exists())
+
+    def resolute_install_fixture(self):
+        io=IO()
+        profile=templates.RESOLUTE
+        files=templates.candidate_files(profile)
+        paths=templates.candidate_dependencies(profile)
+        for path in paths:io.data[path]=('resolute-stock-'+path).encode()
+        checks={path:sha(value.encode()) for path,value in files.items()}
+        bundle=io.accepted['files']
+        policy=raw(dict(version=2,purpose='review-disabled-native-profile',runtime_profile=profile,
+                        files=checks,dependencies={path:sha(io.data[path]) for path in paths},bundle=bundle))
+        io.data[install.PROFILE_REVIEW]=policy
+        io.data[install.RESOLUTE_INSTALL_APPROVAL]=raw(dict(version=2,purpose='install-disabled-resolute-native-source',
+            runtime_profile=profile,files=checks,review_sha256=sha(policy),bundle=bundle))
+        return io,files
+
+    def test_resolute_installs_only_exact_disabled_templates_and_never_replays(self):
+        io,files=self.resolute_install_fixture()
+        install.resolute_install_entry(io,c,lambda:templates,self.installer)
+        actual={path:(self.root/path.lstrip('/')).read_text() for path in files}
+        self.assertEqual(files,actual)
+        self.assertFalse(json.loads(actual['/etc/sitecritter/native.json'])['enabled'])
+        self.assertFalse((self.root/'etc/sitecritter/native.accepted.json').exists())
+        journal=self.root/install.JOURNAL.lstrip('/')
+        self.assertEqual(0o600,journal.stat().st_mode&0o777)
+        self.assertIn('installed_disabled',journal.read_text())
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(RuntimeError,'existing_installation_requires_reconciliation'):
+            install.resolute_install_entry(io,c,lambda:templates,self.installer)
+        self.assertEqual(before,journal.read_bytes())
+
+    def test_resolute_separates_review_from_install_and_refuses_dependency_or_approval_drift(self):
+        for defect in ('review_only','legacy_purpose','review_changed','dependency_changed','approval_changed','stock_template_changed'):
+            with self.subTest(defect=defect):
+                io,files=self.resolute_install_fixture()
+                if defect=='review_only': del io.data[install.RESOLUTE_INSTALL_APPROVAL]
+                if defect=='legacy_purpose':
+                    value=json.loads(io.data[install.RESOLUTE_INSTALL_APPROVAL]);value['purpose']='install-disabled-native-source'
+                    io.data[install.RESOLUTE_INSTALL_APPROVAL]=raw(value)
+                if defect=='review_changed':io.data[install.PROFILE_REVIEW]+=b'\n'
+                if defect=='dependency_changed':io.data['/usr/bin/php8.5']+=b'drift'
+                if defect=='approval_changed':
+                    read=io.file
+                    def changing(path,*args,**kwargs):
+                        result=read(path,*args,**kwargs)
+                        if path==install.RESOLUTE_INSTALL_APPROVAL:io.data[path]+=b'\n'
+                        return result
+                    io.file=changing
+                renderer=lambda:templates
+                if defect=='stock_template_changed':
+                    files['/etc/sitecritter/native.json']+='\n'
+                    renderer=lambda:types.SimpleNamespace(RESOLUTE=templates.RESOLUTE,
+                        candidate_files=lambda profile:files,candidate_dependencies=templates.candidate_dependencies)
+                with self.assertRaises((KeyError,RuntimeError)):
+                    install.resolute_install_entry(io,c,renderer,self.installer)
+                self.assertFalse((self.root/install.JOURNAL.lstrip('/')).exists())
+                self.assertFalse((self.root/'etc/sitecritter/native.json').exists())
 
     def test_disabled_templates_and_exclusive_owned_install_no_runtime_acceptance_or_enable(self):
         self.installer.apply(self.files,self.approval)

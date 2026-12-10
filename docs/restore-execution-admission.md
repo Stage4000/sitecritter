@@ -7,6 +7,16 @@ Both paths take the same service row lock in MariaDB. A running restore defers
 checked release repair and preserves its recorded status. A checked repair that
 has started holds the service lock until its transaction ends.
 
+## Queue admission before execution
+
+A checked repair or legacy Builder restore queues under the service row lock.
+The restore request, service event, notification and its delivery job, audit
+entry, and restore job commit together. If an insert fails, none are published;
+an ambiguous commit should be checked in history before retrying. A concurrent
+request for any snapshot on the same service sees already-queued or running
+work instead of creating a duplicate. The queue never reads snapshot bytes,
+restores files, changes a release, or sends email during admission.
+
 ## A deferred request that exhausts its job budget
 
 A retryable refusal leaves the waiting restore queued. If its exact job attempt

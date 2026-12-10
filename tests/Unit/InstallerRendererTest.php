@@ -28,6 +28,7 @@ return [
             'db_pass' => 's3cret!',
             'mail_ip' => '203.0.113.25',
             'dns_runtime_mode' => 'bind',
+            'dns_web_ipv4' => '10.24.17.9',
             'dns_nameservers' => 'ns1.example.test,ns2.example.test',
             'dns_bind_zone_dir' => '/etc/bind/zones/platform',
             'ssl_provider' => 'acme_dns01',
@@ -44,6 +45,7 @@ return [
         test_assert_true(str_contains($env, 'APP_URL="https://panel.example.test"'));
         test_assert_true(str_contains($env, 'DNS_NAMESERVERS="ns1.example.test,ns2.example.test"'));
         test_assert_true(str_contains($env, 'DNS_RUNTIME_MODE="bind"'));
+        test_assert_true(str_contains($env, 'DNS_WEB_IPV4="10.24.17.9"'));
         test_assert_true(str_contains($env, 'DNS_BIND_ZONE_DIR="/etc/bind/zones/platform"'));
         test_assert_true(str_contains($env, 'SSL_PROVIDER="acme_dns01"'));
         test_assert_true(str_contains($env, 'SSL_ACME_EMAIL="ops@company.test"'));

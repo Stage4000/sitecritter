@@ -11,8 +11,13 @@ class DnsRecordTemplatePolicy
      */
     public function requiredWebRecords(string $domainName, string $target): array
     {
+        $type = match (true) {
+            filter_var($target, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false => 'A',
+            filter_var($target, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false => 'AAAA',
+            default => throw new \RuntimeException('The managed web DNS target must be a literal IPv4 or IPv6 address.'),
+        };
         return [
-            ['type' => 'A', 'host' => '@', 'value' => $target, 'priority' => null],
+            ['type' => $type, 'host' => '@', 'value' => $target, 'priority' => null],
             ['type' => 'CNAME', 'host' => 'www', 'value' => $domainName, 'priority' => null],
         ];
     }

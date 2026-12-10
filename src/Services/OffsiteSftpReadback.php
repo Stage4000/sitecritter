@@ -21,9 +21,20 @@ final class OffsiteSftpReadback
     public static function verify(PDO $pdo, int $service, int $backup, int $replication, string $root, callable $fetch): string
     {
         $receipt = OffsiteBackupCopyProof::savedReceipt($pdo, $service, $backup, $replication);
-        if ($receipt === null || !self::inConfiguredStorage($receipt['destination'], $root, $service, $receipt['name'])) {
-            return 'receipt_unavailable';
-        }
+        if ($receipt === null) { return 'receipt_unavailable'; }
+        return self::verifyReceipt($receipt, $root, $service, $fetch);
+    }
+
+    /**
+     * Verify the exact committed worker receipt, without relaxing the operator
+     * query to expose in-progress jobs or holding any database locks.
+     * @param array{name:string,destination:string,size:int,checksum:string} $receipt
+     * @param callable(string,callable(string):int):bool $fetch
+     * @return 'verified'|'receipt_unavailable'|'transfer_unverified'|'size_mismatch'|'checksum_mismatch'
+     */
+    public static function verifyReceipt(array $receipt, string $root, int $service, callable $fetch): string
+    {
+        if (!self::canVerifyReceipt($receipt, $root, $service)) { return 'receipt_unavailable'; }
 
         $size = $receipt['size'];
         $read = 0;
@@ -49,6 +60,15 @@ final class OffsiteSftpReadback
         if (!$completed) { return 'transfer_unverified'; }
         if ($read !== $size) { return 'size_mismatch'; }
         return hash_equals($receipt['checksum'], hash_final($hash)) ? 'verified' : 'checksum_mismatch';
+    }
+
+    /** @param array{name:string,destination:string,size:int,checksum:string} $receipt */
+    public static function canVerifyReceipt(array $receipt, string $root, int $service): bool
+    {
+        return $service > 0 && $receipt['size'] > 0 && $receipt['size'] <= 64 * 1024 * 1024
+            && preg_match('/\\Abackup-[1-9][0-9]*-replication-[1-9][0-9]*\\.enc\\.json\\z/D', $receipt['name']) === 1
+            && preg_match('/\\A[a-f0-9]{64}\\z/D', $receipt['checksum']) === 1
+            && self::inConfiguredStorage($receipt['destination'], $root, $service, $receipt['name']);
     }
 
     private static function inConfiguredStorage(string $destination, string $root, int $service, string $name): bool

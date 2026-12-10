@@ -200,6 +200,7 @@ for (const width of [390, 1280]) {
             require "tests/bootstrap.php";
             require "tests/Unit/AdminJobDetailViewTest.php";
             $fixture = adminJobsReviewFixture();
+            adminMaintenanceSweepFixture($fixture);
             $fixture->pdo->exec('PRAGMA query_only=ON');
             [$status, , $html] = $fixture->dispatch('GET','/admin/jobs',query:json_decode($argv[1], true, 32, JSON_THROW_ON_ERROR));
             echo json_encode(['status'=>$status,'html'=>$html], JSON_THROW_ON_ERROR);
@@ -227,6 +228,16 @@ for (const width of [390, 1280]) {
         await page.goto(origin+'/admin/jobs');
         const exact=page.getByRole('link',{name:'Job #1',exact:true});
         assert.equal(await exact.count(),0);
+        const maintenance=page.getByText('Scheduled maintenance',{exact:true});
+        const scheduled=page.getByRole('link',{name:'Inspect sweep #2',exact:true});
+        assert.equal(await scheduled.isVisible(),false);
+        await maintenance.press('Enter');
+        assert.equal(await scheduled.getAttribute('href'),'/admin/jobs/2');
+        await scheduled.focus();
+        assert.equal(await scheduled.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await page.getByRole('link',{name:'Inspect sweep #59',exact:true}).count(),0);
+        assert.match(await page.getByText('These are the last saved scheduled jobs.',{exact:false}).innerText(),/do not confirm the scheduler is running/);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         const field=page.getByLabel('Job number',{exact:true});
         const status=page.getByLabel('Status',{exact:true});
         await status.selectOption('failed');

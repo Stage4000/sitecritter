@@ -12,7 +12,10 @@ so current unsaved work stays in the editor. **Save a section** offers saved pag
 then blocks, an authored preview, and an explicit confirmation. Save the source
 page first; unsaved editor JSON is never accepted as capture authority. Legacy
 pages explain why they must first be saved with the block editor. Members-only
-pages cannot supply public reusable sections.
+pages cannot supply public reusable sections. The picker reads up to 25 saved
+page summaries at once and inspects one revision at a time, up to 6 MiB per
+revision. A page above that limit is marked unavailable without blocking the
+other page choices; nothing is changed.
 
 Choose a library entry to insert an independent copy into the current stack.
 Normal **Save → Preview → Publish** remains necessary. Refused insertion retains
@@ -63,6 +66,11 @@ No existing application-data migration is required by this source work. **Unused
 library entries are not included in current backup/export formats.** Inserted
 copies saved into pages retain those pages' existing backup behavior. Do not
 present the library as a separate disaster-recovery system.
+
+The private JSON reference download reads one verified library entry at a time.
+It returns a complete document of at most 6 MiB, including all punctuation, or
+an error with no attachment. It does not export rendered HTML, whole sites,
+account metadata or operation receipts.
 
 ## Reproducible verification
 

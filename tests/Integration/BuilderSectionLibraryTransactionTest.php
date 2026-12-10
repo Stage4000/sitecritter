@@ -56,6 +56,18 @@ try {
     $migrations=glob(dirname(__DIR__,2).'/migrations/*.sql')?:[];sort($migrations);
     foreach($migrations as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$db->exec($sql);}
     $seed=builder_section_native_seed($db,$root);$app=builder_section_native_app($db,$root);$library=new BuilderSectionLibrary($app);
+    $db->exec("INSERT INTO website_pages(id,website_id,title,slug,is_homepage,is_published,created_at,updated_at)
+        SELECT 199,website_id,'Oversized fixture','/oversized-fixture',0,0,NOW(),NOW() FROM website_pages WHERE id=100");
+    $large = $db->prepare('INSERT INTO website_page_revisions(id,page_id,revision_number,content_json,created_at) VALUES(1990,199,1,?,NOW())');
+    $large->execute(['{"version":2,"sections":[],"padding":"'.str_repeat('😀',1572864).'"}']);
+    $db->exec('UPDATE website_pages SET current_revision_id=1990 WHERE id=199');
+    $choices = array_column($library->captureContext(1,10,1)['sourcePages'],null,'id');
+    test_assert_same('This saved page is too large to inspect.',$choices[199]['issue']);
+    test_assert_same(false,$choices[199]['eligible']);
+    test_assert_same(true,$choices[100]['eligible']);
+    test_assert_throws(fn ()=>$library->captureContext(1,10,1,199,0),RuntimeException::class,'could not be verified');
+    $db->exec('UPDATE website_pages SET current_revision_id=NULL WHERE id=199; DELETE FROM website_page_revisions WHERE id=1990; DELETE FROM website_pages WHERE id=199');
+    echo "[PASS] MariaDB section picker bounds source bytes without dropping the adjacent eligible page.\n"; $passed++;
     $peerDb=new PDO($dsn.';dbname='.$database,$user,$password,$options);$peerDb->exec('SET NAMES utf8mb4');$peerDb->exec('SET SESSION innodb_lock_wait_timeout=2');
     $peer=new BuilderSectionLibrary(builder_section_native_app($peerDb,$root));
     $key=static fn(string $label):string=>hash('sha256','section-native-'.$label);

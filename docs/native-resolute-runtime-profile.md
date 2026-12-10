@@ -1,8 +1,8 @@
 # Ubuntu 26.04 native component profile
 
-This is an optional source-only profile. It neither installs nor enables any
-native services, replaces Noble approvals, opens public admission, or
-constitutes an independently accepted host. The default root control-plane
+This is an optional profile for staging native service definitions while they
+remain disabled. It does not enable any native services, replace Noble
+approvals, open public admission, or constitute an independently accepted host. The default root control-plane
 composition still uses the existing Ubuntu 24.04 trust and launcher policy.
 
 For a database-backed FPM tenant, a separate version 3 install approval and
@@ -50,9 +50,28 @@ before loading the renderer, then compares all disabled template bytes and all
 
 This is a review receipt, not authorization to install or activate. The
 legacy installer rejects candidate files and does not read the review receipt.
-The runtime's root acceptance remains independent; the reviewed units stay in
-memory and the candidate config remains disabled. Do not copy the rendered
-files into service paths or use review success as evidence of public serving.
+
+### Stage the reviewed definitions, disabled
+
+For a fresh **disposable** Ubuntu 26.04 amd64 appliance, the operator can
+separately authorize the immutable staged bundle with a root-owned mode-0600
+`/etc/sitecritter/native.resolute.install.json`. This receipt has integer
+version 2, purpose `install-disabled-resolute-native-source`, runtime profile
+`ubuntu-26.04-amd64`, the complete `bundle` and `files` hash maps, and
+`review_sha256` over the exact separately reviewed receipt bytes. The pinned
+system dependencies are rechecked; the native role accounts must already exist.
+
+Run `/usr/bin/python3.14 -I -S -B /usr/lib/sitecritter/native/native_install.py --install-disabled-resolute`
+only after those independent approvals. The only writes are the existing
+exclusive root-private installer journal and seven version-pinned disabled
+definitions. An existing install, interrupted attempt, already-accepted runtime,
+or changed receipt is refused; there is no overwrite, repair, or retry switch.
+
+The runtime config stays `enabled:false`. No acceptance file is produced and no
+units are enabled or started. Neither receipt validates live service, PHP/DB
+worker lifecycle, tenant isolation, or recovery. The root runtime still rejects
+the review-only Ubuntu 26.04 profile as an active service; committing and
+verifying the independent protected runtime remains a separate launch gate.
 
 ### Prospective routing proof inputs
 

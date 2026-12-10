@@ -114,7 +114,9 @@ validation/escaping, not a copied Python renderer or output from the legacy
 those same source bodies plus their small dependencies under root ownership;
 it uses explicit requires, never application autoload/bootstrap, `.env`, plugins
 or a release selected by the worker. The legacy CLI remains read-only application
-output and is not a root rendering/installation boundary.
+output and is not a root rendering/installation boundary. Its preview denies all
+requests and never includes a FastCGI upstream, even when the saved service is
+active. This does not change the trusted admission renderer.
 
 Reuse `CurrentFpmAuthority` / `current_snapshot` for exact job/attempt, tenant,
 operation, path, current primary epoch and tenant host digest validation. To supply

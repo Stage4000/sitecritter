@@ -57,8 +57,17 @@ try {
             continue;
         }
         $auth->customer=array_key_exists('customer',$input)?$input['customer']:1;
+        if ($service === 10 && in_array($input['fixtureHomepageMarker'] ?? null, ['duplicate','normal'], true)) {
+            $flag = $input['fixtureHomepageMarker'] === 'duplicate' ? 1 : 0;
+            $app->db()->pdo()->prepare('UPDATE website_pages SET is_homepage=? WHERE id=? AND website_id=20')
+                ->execute([$flag,$fixture->source->contactPageId]);
+        }
         if ($service === 1 && !empty($input['changeUpload'])) { file_put_contents($fixture->source->root.'/uploads/service-1/sample.png', 'changed-upload-bytes', FILE_APPEND); }
         if(isset($input['active'])){$app->db()->pdo()->exec('UPDATE users SET is_active=' . ($input['active']?1:0));}
+        if (($input['removeSyntheticContactDraft'] ?? false) === true && $service === 10) {
+            $remove=$app->db()->pdo()->prepare('DELETE FROM website_pages WHERE website_id=20 AND id=?');
+            $remove->execute([$fixture->source->contactPageId]);
+        }
         $response=$router->dispatch(new Request($input['method']??'GET',$input['path']??'/services/10/builder/releases',$input['query']??[], $input['form']??[], '', []),$app);
         $delivery = $publication->selectedDelivery(1, $service);
         $selected = $delivery['artifact'] ?? null;

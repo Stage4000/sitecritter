@@ -108,6 +108,46 @@ return [
             test_assert_same($before, file_get_contents($path));
         });
     },
+    'A corrupt local pricing cache can only be replaced by a fully validated refresh' => static function (): void {
+        pricing_fixture_dir(static function (string $dir, NameSiloPricingCache $cache): void {
+            $now = 1_900_000_000;
+            $path = $dir . '/namesilo-standard-costs.json';
+            $broken = '{"version":1';
+            file_put_contents($path,$broken);
+            $calls = 0;
+            test_assert_throws(static fn () => $cache->standardTldEstimate('com','renewal',0,$now),RuntimeException::class);
+            $invalid = pricing_registrar('<com/>',$calls);
+            test_assert_throws(static fn () => $cache->refreshIfDue($invalid,$now),RuntimeException::class);
+            test_assert_same(1,$calls);
+            test_assert_same($broken,file_get_contents($path));
+            $fresh = pricing_registrar('<com><registration>10</registration><renew>12</renew><transfer>8</transfer></com>',$calls);
+            test_assert_same('refreshed',$cache->refreshIfDue($fresh,$now));
+            test_assert_same(2,$calls);
+            test_assert_same(1200,($cache->standardTldEstimate('com','renewal',0,$now))['estimate_minor'] ?? null);
+            test_assert_same('not-due',$cache->refreshIfDue($fresh,$now+1));
+            test_assert_same(2,$calls);
+        });
+    },
+    'A future or newer-format snapshot and an unsafe file are not repaired by writing over them' => static function (): void {
+        pricing_fixture_dir(static function (string $dir, NameSiloPricingCache $cache): void {
+            $now = 1_900_000_000;
+            $calls = 0;
+            $fresh = pricing_registrar('<com><registration>10</registration><renew>12</renew><transfer>8</transfer></com>',$calls);
+            $path = $dir . '/namesilo-standard-costs.json';
+            foreach ([['version'=>2],['version'=>1,'fetched_at'=>$now+1]] as $fields) {
+                $bytes=json_encode($fields,JSON_THROW_ON_ERROR);
+                file_put_contents($path,$bytes);
+                test_assert_throws(static fn () => $cache->refreshIfDue($fresh,$now),RuntimeException::class);
+                test_assert_same($bytes,file_get_contents($path));
+            }
+            unlink($path);
+            file_put_contents($dir.'/sentinel','not a cache');
+            symlink($dir.'/sentinel',$path);
+            test_assert_throws(static fn () => $cache->refreshIfDue($fresh,$now),RuntimeException::class,'Unsafe');
+            test_assert_same('not a cache',file_get_contents($dir.'/sentinel'));
+            test_assert_same(0,$calls);
+        });
+    },
     'NameSilo percentage policy is explicit exact bounded and never guesses a margin' => static function (): void {
         test_assert_same(0, NameSiloPricingCache::markupBasisPoints('0'));
         test_assert_same(1525, NameSiloPricingCache::markupBasisPoints('15.25'));

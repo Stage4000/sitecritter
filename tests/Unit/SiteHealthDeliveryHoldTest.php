@@ -31,9 +31,13 @@ return [
     'Held raw hosting without a website row still reports custom files outside Builder backup coverage' => static function (): void {
         $health = new SiteHealthChecklist();
         $service = ['id'=>73,'service_type'=>'website_hosting','status'=>'suspended','events'=>[['event_type'=>'raw_hosting_prepaid']]];
-        $checks = $health->checks($service, new DateTimeImmutable('2026-11-16 12:00:00 UTC'));
-        test_assert_same('on hold',$checks[2]['state']);
-        test_assert_same('not covered',$checks[3]['state']);
-        test_assert_true(str_contains($checks[3]['description'],'do not protect this custom website'));
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $paged = array_replace($service, ['raw_prepaid_marker_count'=>'1', 'events'=>[]]);
+        foreach ([$service, $paged] as $record) {
+            $checks = $health->checks($record, $now);
+            test_assert_same('on hold',$checks[2]['state']);
+            test_assert_same('not covered',$checks[3]['state']);
+            test_assert_true(str_contains($checks[3]['description'],'do not protect this custom website'));
+        }
     },
 ];

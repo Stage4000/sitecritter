@@ -156,7 +156,7 @@ def main():
     from FpmRuntimePreflight import print_inventory
 
     print_inventory()
-    root, active_file, hold_file = map(Path, sys.argv[1:])
+    root, active_file, hold_file, *preview = map(Path, sys.argv[1:])
     modules = ["mpm_event", "authz_core", "dir", "proxy", "proxy_fcgi"]
     if not Path("/usr/sbin/apache2").is_file() or any(not Path(f"/usr/lib/apache2/modules/mod_{m}.so").is_file() for m in modules):
         print("[UNVERIFIED] Installed Apache request tools absent; no packages installed")
@@ -172,11 +172,14 @@ def main():
     host = "site.customer-1.invalid"
     checks = 0
     try:
-        for phase in ["active", "held", "active", "missing-proxy"]:
-            rendered = (hold_file if phase == "held" else active_file).read_text()
+        phases = ["active", "held", "active", "missing-proxy"]
+        if preview:
+            phases.append("preview")
+        for phase in phases:
+            rendered = (preview[0] if phase == "preview" else hold_file if phase == "held" else active_file).read_text()
             loaded = modules if phase != "missing-proxy" else modules[:3]
             with server(root, rendered, root / "backend.sock", loaded) as port:
-                if phase in ["held", "missing-proxy"]:
+                if phase in ["held", "missing-proxy", "preview"]:
                     for path in ["/hello.txt", "/index.php", "/"]:
                         before = len(backend.calls)
                         status, body = request(port, host, path)
@@ -209,7 +212,7 @@ def main():
                     assert status in [400, 403, 404] and len(backend.calls) == before, (path, status, body)
                     assert b"PRIVATE-FIXTURE" not in body, (path, body)
                     checks += 1
-        print(f"[PASS] {checks} rootless Apache HTTP checks: exact Host static/PHP mapping traversal symlink denial hold/reactivation and missing proxy; synthetic FastCGI only")
+        print(f"[PASS] {checks} rootless Apache HTTP checks: exact Host static/PHP mapping traversal symlink denial hold/reactivation, missing proxy and optional preview denial; synthetic FastCGI only")
         print("[UNVERIFIED] Actual FPM/chroot/account isolation not executed")
     finally:
         backend.close()

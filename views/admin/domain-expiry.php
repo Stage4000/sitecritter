@@ -1,7 +1,7 @@
 <?php
-$filter = ($expiryFilter ?? 'due') === 'missing' ? 'missing' : 'due';
+$filter = \App\Services\DomainExpiryQueue::filter($expiryFilter ?? null);
 $queueUrl = static function (string $view, int $page = 1): string {
-    $params = ($view === 'missing' ? ['view' => 'missing'] : []) + ($page > 1 ? ['page' => $page] : []);
+    $params = ($view !== 'due' ? ['view' => $view] : []) + ($page > 1 ? ['page' => $page] : []);
     return '/admin/domains/expiring' . ($params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986));
 };
 ?>
@@ -10,12 +10,12 @@ $queueUrl = static function (string $view, int $page = 1): string {
         <div>
             <p class="site-module-eyebrow">Domains and HTTPS</p>
             <h1>Domain registration expiry review</h1>
-            <p class="site-module-description">Review saved registration dates that have passed, are due in the next 30 days, or are missing. These are not live registrar results or website certificate dates.</p>
+            <p class="site-module-description">Review saved registration dates that have passed, are due in the next 30 days, or are missing, and records whose last registrar update failed. These are not live registrar results or website certificate dates.</p>
         </div>
         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/admin">Back to admin dashboard</a>
     </header>
     <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Domain expiry filters">
-        <?php foreach (['due' => 'Due or passed on record', 'missing' => 'No saved expiry date'] as $option => $label): ?>
+        <?php foreach (['due' => 'Due or passed on record', 'missing' => 'No saved expiry date', 'update-failed' => 'Registrar update failed'] as $option => $label): ?>
             <a class="btn <?= $filter === $option ? 'btn-primary' : 'btn-outline-secondary' ?> d-inline-flex align-items-center" style="min-height:44px"
                href="<?= e($queueUrl($option)) ?>"<?= $filter === $option ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
         <?php endforeach; ?>
@@ -24,9 +24,16 @@ $queueUrl = static function (string $view, int $page = 1): string {
         <?php if (!empty($unavailable)): ?>
             <p class="alert alert-warning mb-0" role="alert">Saved domain dates could not be loaded. Try this page again before treating the queue as clear.</p>
         <?php else: ?>
+            <?php if ($filter === 'update-failed'): ?>
+                <p class="text-muted">A failed update can leave an older expiry date on record, even outside the 30-day window.</p>
+            <?php endif; ?>
             <p class="text-muted"><?= (int) $total ?> saved domain registration<?= $total === 1 ? '' : 's' ?> to review</p>
             <?php if ($records === []): ?>
-                <p><?= $filter === 'missing' ? 'No registered domain records are missing a usable expiry date.' : 'No matching saved registration dates were found.' ?></p>
+                <p><?= e(match ($filter) {
+                    'missing' => 'No registered domain records are missing a usable expiry date.',
+                    'update-failed' => 'No failed registrar updates are saved.',
+                    default => 'No matching saved registration dates were found.',
+                }) ?></p>
             <?php else: ?>
                 <div class="vstack gap-3">
                     <?php foreach ($records as $record): ?>

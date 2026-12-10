@@ -319,7 +319,51 @@ class _StaticRoutePair:
         return dict(started_ns=start, completed_ns=end, responses=tuple(responses))
 
 
-class DefaultRoutePair(_StaticRoutePair):
+class _ProfileDenialPair(_StaticRoutePair):
+    """Bind static refusal evidence to already approved host and response pins.
+
+    The composer still supplies independently approved TLS trust for denied
+    hosts and validates the live cohort and authorizer separately. This is not
+    a complete routing observation and never activates a service.
+    """
+    def collect_pinned(self, frame, accepted_raw, profile_raw, target):
+        _, manifest, _ = v.checked_frame(frame)
+        accepted, plan = v.profile(v.Snapshot(accepted_raw, profile_raw, b'', b'', b'', b''))
+        expected = ProspectivePair.expected(target)
+        prefix = self._denial_case(manifest, plan['panel_host'], target.host)
+        boot, _ = self.clock.sample()
+        if (boot != accepted['boot_id'] or manifest['generation'] < accepted['minimum_generation']
+                or any(manifest[key] != accepted[key] for key in ('profile_sha256', 'bundle_sha256', 'source_sha256'))):
+            v.refuse(self.refusal + '_identity')
+        routing = plan['expected']['routing']
+        listener_pins = plan['expected']['listeners']
+        if type(routing) is not dict or type(listener_pins) is not list or not 1 <= len(listener_pins) <= 16:
+            v.refuse(self.refusal + '_profile')
+        canonical_pins = [v.canonical(row) for row in listener_pins]
+        if any(canonical_pins.count(v.canonical(row)) != 1 for row in expected.values()):
+            v.refuse(self.refusal + '_profile')
+        expected_digests = {}
+        for protocol in ('http', 'https'):
+            row = routing.get(prefix + ':' + protocol)
+            if (type(row) is not dict or row.get('host') != target.host or row.get('protocol') != protocol
+                    or row.get('sni') != (target.host if protocol == 'https' else '')
+                    or type(row.get('status')) is not int or row['status'] != 403
+                    or row.get('handler') != 'denied'
+                    or any(type(row.get(key)) is not int or row[key] != 0 for key in ('service_id', 'customer_id'))):
+                v.refuse(self.refusal + '_profile')
+            expected_digests[protocol] = v.sha(row.get('body_sha256'))
+        result = self._measure(target, expected)
+        final_boot, _ = self.clock.sample()
+        if final_boot != boot:
+            v.refuse(self.refusal + '_identity')
+        rows = result['responses']
+        if (tuple(row.protocol for row in rows) != ('http', 'https')
+                or any(row.status != 403 or row.body_sha256 != expected_digests[row.protocol] for row in rows)):
+            v.refuse(self.refusal + '_marker')
+        return result
+
+
+class DefaultRoutePair(_ProfileDenialPair):
     """Collect two literal default-route denials, not a full serving scope.
 
     The approved default hostname must be absent from the current frame; the
@@ -330,12 +374,17 @@ class DefaultRoutePair(_StaticRoutePair):
     def collect(self, frame, panel_host, target):
         _, manifest, _ = v.checked_frame(frame)
         expected = ProspectivePair.expected(target)
-        if target.host in {*v.origin_coverage(manifest, panel_host), v.a.hostname(panel_host)}:
-            v.refuse('default_route_covered')
+        self._denial_case(manifest, panel_host, target.host)
         return self._measure(target, expected)
 
+    @staticmethod
+    def _denial_case(manifest, panel_host, hostname):
+        if hostname in {*v.origin_coverage(manifest, panel_host), v.a.hostname(panel_host)}:
+            v.refuse('default_route_covered')
+        return 'default'
 
-class HeldRoutePair(_StaticRoutePair):
+
+class HeldRoutePair(_ProfileDenialPair):
     """Read explicit 403s for a held name, without inferring an authorizer result.
 
     A retired route, the panel, or any admission host cannot be substituted.
@@ -346,13 +395,18 @@ class HeldRoutePair(_StaticRoutePair):
     def collect(self, frame, panel_host, target):
         _, manifest, _ = v.checked_frame(frame)
         expected = ProspectivePair.expected(target)
+        self._denial_case(manifest, panel_host, target.host)
+        return self._measure(target, expected)
+
+    @staticmethod
+    def _denial_case(manifest, panel_host, hostname):
         v.origin_coverage(manifest, panel_host)
-        if target.host == panel_host or not any(
-            target.host in (row['hosts'] if row['mode'] == 'held' else row.get('held_hosts', ()))
+        if hostname == panel_host or not any(
+            hostname in (row['hosts'] if row['mode'] == 'held' else row.get('held_hosts', ()))
             for row in manifest['routes']
         ):
             v.refuse('held_route_not_held')
-        return self._measure(target, expected)
+        return hostname
 
 
 class PanelRoutePair(_StaticRoutePair):

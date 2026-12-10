@@ -13,8 +13,8 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true}={}) {
- const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url))]);
+async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
+ const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
  assert.equal(JSON.parse((await lines.next()).value).ready,true);
  let pending=Promise.resolve();
@@ -163,6 +163,19 @@ test('approved raw hosting explains invoice and setup without Builder or public 
  await page.reload();
  assert.equal(await card.count(),0);
  assert.ok(!requests.some(r=>r.method==='POST'&&r.path==='/orders'));
+});
+
+test('an approved account cannot order the pilot while payment confirmation is unconfigured',async t=>{
+ const {page,fixture,requests}=await environment(t,{width:390,javascript:false,pilot:'missing-webhook'});
+ await page.goto(origin+'/register?plan=28');await register(page);
+ await page.waitForURL(origin+'/catalog?plan=28#plan-28');
+ await fixture({control:'approve-raw'});await page.reload();
+ assert.equal(await page.locator('#plan-28').count(),0);
+ assert.equal(await page.getByRole('button',{name:'Create raw hosting invoice'}).count(),0);
+ assert.equal(await page.locator('#plan-22').isVisible(),true);
+ assert.doesNotMatch(await page.content(),/sk_live_|whsec_/);
+ assert.ok(!requests.some(r=>r.method==='POST'&&r.path==='/orders'));
+ await noOverflow(page);
 });
 
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{

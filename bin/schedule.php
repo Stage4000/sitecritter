@@ -5,18 +5,21 @@ declare(strict_types=1);
 session_start();
 
 $app = require dirname(__DIR__) . '/bootstrap/app.php';
-$policy = new App\Services\AutomationSchedulePolicy();
-$pendingTypes = $app->queue()->pendingTypes($policy->jobTypes());
-$queued = 0;
-
-foreach ($policy->definitionsToQueue($pendingTypes) as $definition) {
-    $jobId = $app->queue()->dispatch((string) $definition['type'], (array) $definition['payload'], null);
-    $queued++;
-    echo 'Queued ' . $definition['type'] . ' as job #' . $jobId . PHP_EOL;
+try {
+    $queued = (new App\Services\ScheduledSweepAdmission($app))->queueMissing();
+} catch (Throwable) {
+    fwrite(STDERR, 'Scheduled sweep admission could not be confirmed. Check the queue before retrying.' . PHP_EOL);
+    exit(1);
 }
 
-if ($queued === 0) {
+if ($queued === null) {
+    echo 'Another scheduler is admitting sweep jobs.' . PHP_EOL;
+} elseif ($queued === []) {
     echo 'No scheduled jobs were queued.' . PHP_EOL;
+} else {
+    foreach ($queued as $job) {
+        echo 'Queued ' . $job['type'] . ' as job #' . $job['id'] . PHP_EOL;
+    }
 }
 
 $blogReleases = (new App\Services\BlogCheckedPublication($app))->publishDueSchedules();

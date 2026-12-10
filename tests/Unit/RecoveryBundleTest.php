@@ -19,6 +19,33 @@ function recovery_bundle_fixture(callable $test): void
 }
 
 $tests = [
+    'Recovery creation issues no digest when an artifact, manifest or directory cannot sync' => static function(): void {
+        recovery_bundle_fixture(static function($unused,$root,$from,$target): void {
+            $before = hash_file('sha256', $root.'/staging/database.sql');
+            foreach ([1, 6, 7, 8] as $failedSync) {
+                $destination = $root.'/failed-sync-'.$failedSync;
+                $bundle = new class($failedSync) extends RecoveryBundle {
+                    private int $calls = 0;
+                    public function __construct(private readonly int $failedSync) {}
+                    protected function sync($handle): bool
+                    {
+                        return ++$this->calls !== $this->failedSync && parent::sync($handle);
+                    }
+                };
+                test_assert_throws(static fn() => $bundle->create($root.'/staging', $destination, $from, $target),
+                    RuntimeException::class, 'Cannot sync');
+                test_assert_same($before, hash_file('sha256', $root.'/staging/database.sql'));
+                test_assert_true(is_dir($destination));
+                test_assert_same($failedSync >= 7, file_exists($destination.'/manifest.json'));
+                if ($failedSync < 7) {
+                    test_assert_throws(static fn() => $bundle->verify($destination, str_repeat('c',64), $from, $target),
+                        RuntimeException::class);
+                }
+                test_assert_throws(static fn() => (new RecoveryBundle())->create($root.'/staging', $destination, $from, $target),
+                    RuntimeException::class, 'never overwritten');
+            }
+        });
+    },
     'Partial artifact write retains an unverifiable private candidate and unchanged source' => static function(): void {
         recovery_bundle_fixture(static function($unused,$root,$from,$target): void {
             $bundle=new class extends RecoveryBundle {

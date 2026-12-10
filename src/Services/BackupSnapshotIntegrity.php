@@ -8,30 +8,75 @@ use RuntimeException;
 
 class BackupSnapshotIntegrity
 {
-    /** @return array{sha256: string, size_bytes: int} */
+    /**
+     * @psalm-api Called from the queued backup capture worker.
+     * @return array{sha256: string, size_bytes: int}
+     */
     public static function write(string $path, string $payload): array
     {
+        $path = self::localWritePath($path);
         $directory = dirname($path);
-        $temporary = is_dir($directory) ? @tempnam($directory, '.backup-') : false;
-        if ($temporary === false || realpath(dirname($temporary)) !== realpath($directory)) {
-            if (is_string($temporary)) { unlink($temporary); }
-            throw new RuntimeException('Failed to stage backup snapshot.');
+        $directoryHandle = @fopen($directory, 'rb');
+        if (!is_resource($directoryHandle)) {
+            throw new RuntimeException('Failed to open backup snapshot directory.');
         }
-        $metadata = ['sha256' => hash('sha256', $payload), 'size_bytes' => strlen($payload)];
+
+        $temporary = $directory . '/.backup-' . bin2hex(random_bytes(16));
+        $created = false;
         try {
-            $bytes = @file_put_contents($temporary, $payload);
-            if ($bytes !== strlen($payload)) {
-                throw new RuntimeException('Failed to write complete backup snapshot.');
+            $metadata = ['sha256' => hash('sha256', $payload), 'size_bytes' => strlen($payload)];
+            $fileHandle = @fopen($temporary, 'x+b');
+            if (!is_resource($fileHandle)) {
+                throw new RuntimeException('Failed to open staged backup snapshot.');
             }
-            // Verify staged bytes before publishing, not just the source string.
+            $created = true;
+            try {
+                if (!@chmod($temporary, 0600) || @fwrite($fileHandle, $payload) !== $metadata['size_bytes'] || !@fflush($fileHandle) || !@fsync($fileHandle)) {
+                    throw new RuntimeException('Failed to synchronize complete backup snapshot.');
+                }
+            } finally {
+                fclose($fileHandle);
+            }
+
+            // Verify synchronized bytes, not just the source string.
             self::read($temporary, $metadata);
-            if (!@rename($temporary, $path)) {
+            if (realpath(dirname($path)) !== $directory || !@rename($temporary, $path)) {
                 throw new RuntimeException('Failed to publish backup snapshot.');
             }
+            if (!@fsync($directoryHandle)) {
+                // The name may be visible, but callers must not mark the backup complete.
+                throw new RuntimeException('Backup snapshot publication could not be synchronized.');
+            }
+
             return $metadata;
         } finally {
-            if (is_file($temporary)) { unlink($temporary); }
+            fclose($directoryHandle);
+            if ($created && is_file($temporary)) {
+                @unlink($temporary);
+            }
         }
+    }
+
+    /**
+     * Allow a fixed-form JSON leaf in a real local directory, not a stream path or relative traversal.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
+    private static function localWritePath(string $path): string
+    {
+        if (!str_starts_with($path, '/') || preg_match('/[\x00-\x1F\x7F]/', $path) !== 0
+            || preg_match('~(?:^|/)\.\.?(?:/|$)~D', $path) !== 0
+            || preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]*\.json\z/D', basename($path)) !== 1) {
+            throw new RuntimeException('Failed to resolve a local backup snapshot path.');
+        }
+        $directory = realpath(dirname($path));
+        if ($directory === false || $directory === '/' || !is_dir($directory)) {
+            throw new RuntimeException('Failed to open backup snapshot directory.');
+        }
+
+        return $directory . '/' . basename($path);
     }
 
     /**
