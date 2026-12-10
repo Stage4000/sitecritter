@@ -80,6 +80,16 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'matches');
  assert.match(await contactSelection.innerText(),/matches the selected release/);
  await liveRenameState('/contact','/reach',false);
+ await call({method:'GET',path:'/services/10/builder/releases',fixtureHomepageMarker:'duplicate'});
+ await page.goto(base+'/releases');
+ await page.getByText(/Choose exactly one saved homepage at/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Publish checked release'}).count(),0);
+ assert.equal(results.at(-1).selected.id,first.id);
+ await liveRenameState('/contact','/reach',false);
+ await call({method:'GET',path:'/services/10/builder/releases',fixtureHomepageMarker:'normal'});
+ await page.goto(base+'/releases');
+ await page.getByRole('button',{name:'Publish checked release'}).waitFor();
+ assert.equal(results.at(-1).selected.id,first.id);
  const contactPreview=page.getByRole('link',{name:/^Preview saved Contact/});
  const originalPreview=await contactPreview.getAttribute('href');
  assert.match(originalPreview,/^\/services\/10\/builder\/pages\/2\/preview\?reviewed_revision=\d+$/);
