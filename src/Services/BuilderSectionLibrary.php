@@ -77,13 +77,11 @@ final class BuilderSectionLibrary
                 if(!$withinLimit) { $choice['issue']='This saved page is too large to inspect.'; continue; }
                 try {
                     $content->execute([$choice['currentRevisionId'],$choice['id']]);
-                    $raw=$content->fetchColumn();
-                    $content->closeCursor();
-                    $schema=is_string($raw)?json_decode($raw,true,32,JSON_THROW_ON_ERROR):null;
-                    if(is_array($schema) && BuilderPageAccess::policy($schema)!==null) { $choice['issue']='Members-only pages are not reusable public sections.'; }
-                    elseif(is_array($schema) && ($stored=BuilderBlockStack::stored($schema))!==null && $stored!==[] && count($stored)<=BuilderBlockStack::MAX_BLOCKS) { $choice['eligible']=true;$choice['issue']=''; }
+                    try {
+                        $eligibility=self::sourceEligibility($content->fetchColumn());
+                    } finally { $content->closeCursor(); }
+                    $choice=array_replace($choice,$eligibility);
                 }catch(Throwable) { $choice['issue']='This saved page could not be verified.'; }
-                finally { unset($raw,$schema,$stored); }
             }
             unset($choice);
             $source=null;$blocks=[];$candidate=null;
@@ -258,6 +256,19 @@ final class BuilderSectionLibrary
         if(($schema['version']??null)!==2 || !is_array($rawBlocks) || !array_is_list($rawBlocks) || count($rawBlocks)>BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException('Save this page with the block editor before choosing a reusable section.');
         $blocks=[];foreach($rawBlocks as $block) { if(!is_array($block))throw new RuntimeException('Saved section could not be verified.');$blocks[]=$block; }
         return ['source'=>['id'=>(int)$row['id'],'title'=>(string)$row['title'],'currentRevisionId'=>(int)$row['current_revision_id'],'revisionNumber'=>(int)$row['revision_number']], 'blocks'=>$blocks];
+    }
+
+    /** @return array{eligible:bool,issue:string} */
+    private static function sourceEligibility(mixed $raw): array
+    {
+        /** @var mixed $schema */
+        $schema=is_string($raw)?json_decode($raw,true,32,JSON_THROW_ON_ERROR):null;
+        if (is_array($schema) && BuilderPageAccess::policy($schema)!==null) {
+            return ['eligible'=>false,'issue'=>'Members-only pages are not reusable public sections.'];
+        }
+        $sections=is_array($schema)?BuilderBlockStack::stored($schema):null;
+        $eligible=$sections!==null && $sections!==[] && count($sections)<=BuilderBlockStack::MAX_BLOCKS;
+        return ['eligible'=>$eligible,'issue'=>$eligible?'':'Save this page using the block editor first.'];
     }
 
     private static function sourceByteLength(PDO $pdo): string
