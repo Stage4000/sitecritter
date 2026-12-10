@@ -169,6 +169,9 @@ class EmailService
             if ($save->rowCount() !== 1) {
                 throw new RuntimeException('Mailbox not found for this service.');
             }
+            if ($serviceId > 0 && $this->app->config('mail.native_session_rotation_service',0) === $serviceId) {
+                NativeMailboxRotationIntent::record($pdo,$customerId,$serviceId,$mailboxId);
+            }
             $event = $pdo->prepare(
                 'INSERT INTO service_events (service_id, event_type, message, created_at)
                  VALUES (:service_id, :event_type, :message, NOW())'
@@ -182,7 +185,9 @@ class EmailService
                 'service_id' => $serviceId,
                 'customer_id' => $customerId,
             ]);
-            $pdo->commit();
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Mailbox password change could not be confirmed.');
+            }
         } catch (\Throwable $error) {
             self::rollbackEmailMutation($pdo);
             throw $error;
