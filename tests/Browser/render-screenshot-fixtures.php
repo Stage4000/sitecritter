@@ -59,7 +59,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         'reserved_by' => '', 'last_error' => '', 'updated_at' => '2026-10-27 00:00:00', 'payload' => ['fixture' => true], 'attempts_log' => [], 'provisioning_steps' => []];
     $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting',
         'price_monthly' => '12.00', 'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 1];
-    $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','open_operator_alerts'], 0);
+    $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','incomplete_certificate_dates','open_operator_alerts'], 0);
     $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
         'jobs' => [$job], 'job' => $job, 'alerts' => [], 'entries' => [], 'customers' => [],
         'jobStatuses' => ['queued'=>'Queued','running'=>'Running','completed'=>'Completed','failed'=>'Failed'],

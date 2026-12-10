@@ -61,6 +61,7 @@ class AdminController
         }
 
         $paymentHistory = (new AdminPaymentHistory($this->app))->recent();
+        $certificateReviewTime = new DateTimeImmutable();
 
         $data = [
             'paymentHistory' => $paymentHistory,
@@ -78,7 +79,8 @@ class AdminController
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
                 'unconfirmed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status IN ('submitting', 'unknown')"),
-                'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), new DateTimeImmutable()),
+                'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime),
+                'incomplete_certificate_dates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime, 'incomplete-dates'),
                 'open_operator_alerts' => $this->app->alerts()->openCount(),
             ],
             'jobs' => $this->app->queue()->recent(8),
