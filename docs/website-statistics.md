@@ -253,3 +253,5 @@ No delete or apply mode exists. Historical rows for previous customers and
 data held by backups or the upstream source are outside this inventory.
 Retention duration, deletion, backup expiry, notices/consent and production
 operation still require separate acceptance.
+
+The private aggregate import verifies that the service, website and aggregate tables use transactional InnoDB on MySQL/MariaDB. It refuses preview and apply if their engines cannot be confirmed. A late immutable-day conflict must roll back every new day in the batch. This check does not enable any traffic collector.

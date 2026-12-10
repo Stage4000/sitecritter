@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
 use PDO;
+use PDOStatement;
 use Throwable;
 
 /** Private batch boundary used by the local operator command; never called by website delivery.
@@ -63,7 +64,8 @@ final class StatisticsDailyImport
         }
         ksort($days, SORT_STRING);
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)) {
+        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
             throw new DomainException('The statistics import needs its own supported database transaction.');
         }
 
@@ -71,6 +73,9 @@ final class StatisticsDailyImport
             throw new DomainException('The statistics import could not begin its transaction.');
         }
         try {
+            if ($driver === 'mysql') {
+                self::requireTransactionalStore($pdo);
+            }
             // Lock the parent before checking the exact website identity and immutable daily buckets.
             $lock = $apply && $driver === 'mysql' ? ' FOR UPDATE' : '';
             $scope = $pdo->prepare("SELECT id FROM services WHERE id = ? AND customer_id = ?
@@ -124,6 +129,31 @@ final class StatisticsDailyImport
                 // The database may already have aborted it; preserve the original failure.
             }
             throw $error;
+        }
+    }
+
+    private static function requireTransactionalStore(PDO $pdo): void
+    {
+        // Hold table metadata locks through the batch so a concurrent schema
+        // change cannot invalidate the ownership reads or the rollback guarantee.
+        foreach (['services', 'websites', 'website_statistics_pilot_days'] as $table) {
+            $query = $pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
+            if (!$query instanceof PDOStatement) {
+                throw new DomainException('The private statistics tables are unavailable.');
+            }
+            $query->closeCursor();
+        }
+        $statement = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('services','websites','website_statistics_pilot_days')");
+        if (!$statement instanceof PDOStatement) {
+            throw new DomainException('The private statistics table engines could not be confirmed.');
+        }
+        $engines = $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+        foreach (['services', 'websites', 'website_statistics_pilot_days'] as $table) {
+            $engine = $engines[$table] ?? null;
+            if (!is_string($engine) || strtoupper($engine) !== 'INNODB') {
+                throw new DomainException('Use transactional InnoDB tables for private statistics import.');
+            }
         }
     }
 }
