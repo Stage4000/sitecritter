@@ -12,6 +12,8 @@ const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
 const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
 const panelCss = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 
+await import("./site-health-held-delivery-cases.mjs");
+
 for (const width of [390, 1280]) {
     test(`Health overview preserves context and keyboard links at ${width}px`, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });

@@ -122,15 +122,20 @@ final class SiteHealthChecklist
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
         $builderOwnsWebsite = $this->builderOwnsWebsite($website);
-        $preparedRawHosting = false;
-        if ($exactWebsiteRecord && !$builderOwnsWebsite && ($service['status'] ?? null) === 'runtime_ready') {
+        $recordedRawHosting = false;
+        if ($exactWebsiteRecord && !$builderOwnsWebsite) {
             $rawMarkers = array_filter((array) ($service['events'] ?? []), static fn (mixed $event): bool =>
                 is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
-            $preparedRawHosting = count($rawMarkers) === 1;
+            $recordedRawHosting = count($rawMarkers) === 1;
         }
+        $preparedRawHosting = $recordedRawHosting && ($service['status'] ?? null) === 'runtime_ready';
         $customHosting = $exactWebsiteRecord && !$builderOwnsWebsite
-            && ($website !== [] || ($service['status'] ?? null) === 'active' || $preparedRawHosting);
-        if ($preparedRawHosting) {
+            && ($website !== [] || ($service['status'] ?? null) === 'active' || $recordedRawHosting);
+        if ($this->deliveryHeld($service)) {
+            $checks[] = $this->check($now, 'Website delivery', 'on hold',
+                'This website is on hold or still returning from a hold. Earlier publication or HTTPS records do not confirm it is available now.',
+                null, 'Review website status', $base . '#website');
+        } elseif ($preparedRawHosting) {
             $checks[] = $this->check($now, 'Website delivery', 'pending',
                 'The saved hosting setup is prepared, but the website is not public yet. SiteCritter still needs to verify public access. You do not need to publish in Builder.',
                 null, 'Review hosting setup', $base . '#website');
@@ -278,12 +283,25 @@ final class SiteHealthChecklist
             is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
     }
 
+    /**
+     * A lifecycle hold takes precedence over older publication or certificate evidence.
+     * @param array<mixed> $service
+     * @psalm-api Used by the read-only Site Health template.
+     */
+    public function deliveryHeld(array $service): bool
+    {
+        return ($service['service_type'] ?? null) === 'website_hosting'
+            && (in_array($service['status'] ?? null, ['suspending', 'suspended', 'reactivating'], true)
+                || !empty($service['parent_hold_service_id'])
+                || !in_array($service['suspension_reason'] ?? null, [null, ''], true));
+    }
+
     /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
-            || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
+            || $this->deliveryHeld($service) || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }
 
