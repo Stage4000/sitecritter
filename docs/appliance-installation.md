@@ -83,7 +83,17 @@ Before restarting application services, the installer health check compares
 the release's migration filenames and the database's saved receipts in both
 directions. Missing receipts block an incomplete upgrade. Receipts outside
 the candidate release also block a code-only rollback or the wrong database
-connection. The report shows counts, not filenames or database details.
+connection. For rollback, do not run the old candidate's checker. From a trusted
+release with the new check, use its existing private configuration to target the
+quiesced database, and point it at the verified rollback artifact's migration
+directory explicitly:
+
+    php bin/install-healthcheck.php --candidate-migrations=/absolute/path/to/verified/rollback/migrations
+
+Only the migration inventory is taken from the candidate; no candidate PHP
+or SQL is executed. The storage and environment checks still refer to the
+trusted release. This is separate from queued-job and process readiness.
+The report shows counts, not filenames or database details.
 Never delete a receipt to clear the check. Select the matching release and
 database or follow a reviewed recovery plan. A matching ledger is not proof
 that the schema is intact or that a DDL statement succeeded after a partial

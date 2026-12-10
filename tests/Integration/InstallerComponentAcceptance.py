@@ -508,8 +508,8 @@ class HealthComponents(unittest.TestCase):
         path.write_text('\n'.join(key + '="' + value + '"' for key, value in self.config.items()) + '\n')
         path.chmod(0o600)
 
-    def health(self):
-        result = subprocess.run([PHP, '-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/install-healthcheck.php')],
+    def health(self, *args):
+        result = subprocess.run([PHP, '-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/install-healthcheck.php'), *args],
                                 env=clean_env(), capture_output=True, text=True, timeout=10)
         self.assertNotIn(SECRET, result.stdout + result.stderr)
         if self.config.get('DB_PASS'): self.assertNotIn(self.config['DB_PASS'], result.stdout + result.stderr)
@@ -618,18 +618,22 @@ class HealthComponents(unittest.TestCase):
         subprocess.run([PHP, '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/migrate.php')],
                        env=clean_env(), stdout=subprocess.DEVNULL, check=True, timeout=90)
         self.assertEqual(self.health()[1]['schema_migrations'], 'ok')
-        # Simulate a code-only rollback: hide the newest artifact migration,
-        # but leave the actual MariaDB schema and receipt intact.
-        latest = self.root / 'migrations' / self.expected[-1]
-        detached = latest.with_suffix('.held')
-        latest.rename(detached)
-        code, checks = self.health()
+        # Evaluate a separately staged rollback inventory while the trusted
+        # release, its bootstrap, and the current database remain unchanged.
+        older = self.root / 'rollback [fixture]' / 'migrations'
+        older.mkdir(parents=True)
+        for name in self.expected[:-1]:
+            shutil.copyfile(self.root / 'migrations' / name, older / name)
+        code, checks = self.health('--candidate-migrations=' + str(older))
         self.assertEqual(code, 1)
         self.assertEqual(checks['database'], 'ok')
         self.assertEqual(checks['schema_migrations'], 'failed: database receipts outside the candidate release (1)')
-        self.assertNotIn(latest.name, json.dumps(checks))
-        detached.rename(latest)
+        self.assertNotIn(self.expected[-1], json.dumps(checks))
+        self.assertNotIn(str(older), json.dumps(checks))
         self.assertEqual(self.health()[1]['schema_migrations'], 'ok')
+        self.assertEqual(self.health('--candidate-migrations=' + str(self.root / 'missing'))[1]['schema_migrations'],
+                         'failed: candidate migration files are unavailable')
+        self.assertEqual(self.health('--candidate-migrations=relative')[0], 1)
         script(self.config['DB_DSN'], '$p->exec("DELETE FROM migrations ORDER BY id DESC LIMIT 1");')
         code, checks = self.health()
         self.assertEqual(code, 1)

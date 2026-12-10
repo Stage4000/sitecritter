@@ -2,6 +2,17 @@
 
 declare(strict_types=1);
 
+$candidateMigrations = null;
+$args = array_slice($argv ?? [], 1);
+if ($args !== []) {
+    if (PHP_SAPI !== 'cli' || count($args) !== 1 || !str_starts_with($args[0], '--candidate-migrations=/')) {
+        echo json_encode(['schema_migrations'=>'failed: an explicit absolute candidate migration directory is required'],
+            JSON_PRETTY_PRINT) . PHP_EOL;
+        exit(1);
+    }
+    $candidateMigrations = substr($args[0], strlen('--candidate-migrations='));
+}
+
 $rootPath = dirname(__DIR__);
 if (!is_file($rootPath . '/.env') || !is_readable($rootPath . '/.env')) {
     echo json_encode(['env' => 'missing_or_unreadable', 'database' => 'not_checked'], JSON_PRETTY_PRINT) . PHP_EOL;
@@ -33,12 +44,21 @@ try {
 
 $checks['schema_migrations'] = 'not_checked';
 if ($database !== null) {
-    $migrationPath = $app->config('paths.migrations');
-    $files = is_string($migrationPath) && is_dir($migrationPath) && is_readable($migrationPath)
-        ? glob($migrationPath . '/*.sql', GLOB_ERR)
-        : false;
-    if ($files === false || $files === []
-        || array_filter($files, static fn (string $file): bool => !is_file($file) || !is_readable($file)) !== []) {
+    $migrationPath = $candidateMigrations ?? $app->config('paths.migrations');
+    // Treat the explicit path literally; shell glob characters are valid in paths.
+    $entries = is_string($migrationPath) && is_dir($migrationPath) && is_readable($migrationPath)
+        ? @scandir($migrationPath) : false;
+    $expected = [];
+    $unavailable = $entries === false;
+    if (is_string($migrationPath) && $entries !== false) {
+        foreach ($entries as $name) {
+            if (!str_ends_with($name, '.sql')) { continue; }
+            $file = $migrationPath . '/' . $name;
+            if (!is_file($file) || !is_readable($file)) { $unavailable = true; break; }
+            $expected[] = $name;
+        }
+    }
+    if ($unavailable || $expected === []) {
         $checks['schema_migrations'] = 'failed: candidate migration files are unavailable';
     } else {
         try {
@@ -47,7 +67,6 @@ if ($database !== null) {
                 throw new RuntimeException('Migration ledger could not be read.');
             }
             $recorded = $ledger->fetchAll(PDO::FETCH_COLUMN);
-            $expected = array_map('basename', $files);
             $pending = count(array_diff($expected, $recorded));
             $ahead = count(array_diff($recorded, $expected));
             $mismatches = [];
