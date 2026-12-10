@@ -187,6 +187,11 @@ test('Staff domain expiry links to the exact saved record and retains paging on 
     const gaps = views.getByRole('link', {name:'No saved expiry date',exact:true});
     assert.equal(await gaps.getAttribute('href'), '/admin/domains/expiring?view=missing');
     assert.ok((await gaps.boundingBox()).height >= 44);
+    const failed = views.getByRole('link', {name:'Registrar update failed',exact:true});
+    assert.equal(await failed.getAttribute('href'), '/admin/domains/expiring?view=update-failed');
+    assert.ok((await failed.boundingBox()).height >= 44);
+    await failed.focus();
+    assert.equal(await failed.evaluate(el => el === document.activeElement), true);
     await gaps.focus();
     assert.equal(await gaps.evaluate(el => el === document.activeElement), true);
     await record.focus();

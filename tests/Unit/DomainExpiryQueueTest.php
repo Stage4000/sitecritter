@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Services\DomainExpiryQueue;
 
-function domain_expiry_fixture(bool $moreMissing = false): PDO
+function domain_expiry_fixture(bool $moreMissing = false, bool $failedUpdates = false): PDO
 {
     $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $pdo->exec("CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER);
@@ -33,6 +33,19 @@ function domain_expiry_fixture(bool $moreMissing = false): PDO
             (70,10,2,'foreign-missing.example.invalid','namesilo','active',NULL,NULL),
             (71,10,1,'external-missing.example.invalid','','active',NULL,NULL),
             (72,10,1,'pending-missing.example.invalid','namesilo','pending',NULL,NULL)");
+    }
+    if ($failedUpdates) {
+        $pdo->exec("INSERT INTO domains VALUES
+            (80,10,1,'later-failure.example.invalid','namesilo','active','2027-08-18 00:00:00','PRIVATE LATER DIAGNOSTIC'),
+            (81,10,1,'unknown-failure.example.invalid','namesilo','active',NULL,'PRIVATE MISSING DIAGNOSTIC'),
+            (82,10,2,'foreign-failure.example.invalid','namesilo','active','2027-08-18 00:00:00','PRIVATE FOREIGN DIAGNOSTIC'),
+            (83,10,1,'pending-failure.example.invalid','namesilo','pending','2027-08-18 00:00:00','PRIVATE PENDING DIAGNOSTIC'),
+            (84,10,1,'empty-failure.example.invalid','namesilo','active','2027-08-18 00:00:00',' '),
+            (85,10,1,'external-failure.example.invalid','','active','2027-08-18 00:00:00','PRIVATE EXTERNAL DIAGNOSTIC')");
+        $later = $pdo->prepare("INSERT INTO domains VALUES(?,20,2,?,'namesilo','active','2027-09-18 00:00:00','PRIVATE QUEUE DIAGNOSTIC')");
+        foreach (range(90,119) as $id) {
+            $later->execute([$id, 'failed-update-' . $id . '.example.invalid']);
+        }
     }
     $pdo->exec('PRAGMA query_only=ON');
     return $pdo;
@@ -71,8 +84,24 @@ return [
         test_assert_same('due', DomainExpiryQueue::filter(['missing']));
         test_assert_same('due', DomainExpiryQueue::filter('future'));
     },
+    'Failed registrar updates are visible even outside the expiry window without raw diagnostics' => static function (): void {
+        $pdo = domain_expiry_fixture(false, true);
+        $now = new DateTimeImmutable('2026-12-08T01:00:00Z');
+        $first = DomainExpiryQueue::listing($pdo, $now, 1, 'update-failed');
+        $last = DomainExpiryQueue::listing($pdo, $now, 200, 'update-failed');
+        test_assert_same(33, DomainExpiryQueue::count($pdo, $now, 'update-failed'));
+        test_assert_same([81,1,80,...range(90,116)],array_column($first['records'],'id'));
+        test_assert_same([117,118,119],array_column($last['records'],'id'));
+        test_assert_same([null,'2026-12-07','2027-08-18'],array_slice(array_column($first['records'],'date'),0,3));
+        test_assert_same([true,true,true],array_slice(array_column($first['records'],'refreshFailed'),0,3));
+        test_assert_same(32, DomainExpiryQueue::count($pdo, $now));
+        test_assert_true(!str_contains((string) json_encode($first),'PRIVATE'));
+        test_assert_true(!str_contains((string) json_encode($last),'PRIVATE'));
+        test_assert_same('update-failed',DomainExpiryQueue::filter('update-failed'));
+        test_assert_same('due',DomainExpiryQueue::filter(['update-failed']));
+    },
     'Domain expiry page keeps regular admins read-only and distinguishes unavailable from empty' => static function (): void {
-        $pdo = domain_expiry_fixture(true);
+        $pdo = domain_expiry_fixture(true, true);
         $db = new class($pdo) extends App\Database\Database {
             public function __construct(private PDO $fixture) {}
             public function pdo(): PDO { return $this->fixture; }
@@ -127,6 +156,14 @@ return [
                 test_assert_true(str_contains($body, $word), $word);
             }
             test_assert_true(!str_contains($body, '<time') && !str_contains($body,'PRIVATE'));
+            $failed = new App\Http\Request('GET','/admin/domains/expiring',['view'=>'update-failed','page'=>'2'],[],'',[],[],[]);
+            $response = $controller->expiringDomains($failed);
+            $body = (new ReflectionProperty($response,'body'))->getValue($response);
+            foreach (['?view=update-failed" aria-current="page"', 'can leave an older expiry date on record',
+                '/admin/services/20#domain-117', 'Page 2 of 2', '?view=update-failed"'] as $word) {
+                test_assert_true(str_contains($body, $word), $word);
+            }
+            test_assert_true(!str_contains($body, 'PRIVATE') && !str_contains($body, '<form'));
             $app->unavailable = true;
             $response = $controller->expiringDomains($request);
             $body = (new ReflectionProperty($response,'body'))->getValue($response);
