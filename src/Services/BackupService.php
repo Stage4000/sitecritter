@@ -463,7 +463,7 @@ class BackupService
             }
             ManualBackupTransaction::runDaily($pdo, function () use ($pdo, $serviceId): void {
                 ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use ($pdo, $serviceId): void {
-                    if (($service['status'] ?? null) !== 'active' || $this->hasDailyBackupForToday($pdo, $serviceId)) {
+                    if (($service['status'] ?? null) !== 'active' || $this->hasDailyBackupOrPendingJob($pdo, $serviceId)) {
                         return;
                     }
                     $insert = $pdo->prepare("INSERT INTO backups (service_id, backup_type, status, created_at)
@@ -1237,21 +1237,30 @@ class BackupService
         return $restore !== false ? $restore : null;
     }
 
-    private function hasDailyBackupForToday(PDO $pdo, int $serviceId): bool
+    private function hasDailyBackupOrPendingJob(PDO $pdo, int $serviceId): bool
     {
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
         $today = $mysql ? 'CURDATE()' : "DATE('now')";
         $statement = $pdo->prepare(
-            "SELECT id
-             FROM backups
-             WHERE service_id = :service_id
-               AND backup_type = 'daily'
-               AND status IN ('queued', 'running', 'completed')
-               AND DATE(created_at) = " . $today . ' LIMIT 1' . ($mysql ? ' FOR UPDATE' : '')
+            "SELECT b.id FROM backups b
+             WHERE b.service_id = :service_id AND b.backup_type = 'daily'
+               AND (
+                   (b.status = 'completed' AND DATE(COALESCE(b.completed_at, b.created_at)) = " . $today . ")
+                   OR EXISTS (
+                       SELECT 1 FROM jobs j
+                       WHERE j.type = 'backup.create'
+                         AND (j.status = 'running' OR (j.status = 'queued' AND j.attempts < j.max_attempts))
+                         AND CASE WHEN JSON_VALID(j.payload_json)
+                                  THEN JSON_EXTRACT(j.payload_json, '$.backup_id') ELSE NULL END = b.id
+                         AND CASE WHEN JSON_VALID(j.payload_json)
+                                  THEN JSON_EXTRACT(j.payload_json, '$.service_id') ELSE NULL END = b.service_id
+                   )
+               )
+             LIMIT 1" . ($mysql ? ' FOR UPDATE' : '')
         );
         $statement->execute(['service_id' => $serviceId]);
 
-        return (bool) $statement->fetchColumn();
+        return $statement->fetchColumn() !== false;
     }
 
     /**
