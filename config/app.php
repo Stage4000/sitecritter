@@ -107,6 +107,7 @@ return [
     'backup' => [
         'daily_enabled' => env('BACKUP_DAILY_ENABLED', '1') === '1',
         'offsite_enabled' => env('BACKUP_OFFSITE_ENABLED', '0') === '1',
+        'offsite_require_readback' => env('BACKUP_OFFSITE_REQUIRE_READBACK', '0') === '1',
         'offsite_encryption_key' => env('BACKUP_OFFSITE_ENCRYPTION_KEY', ''),
         'sftp_host' => env('BACKUP_OFFSITE_SFTP_HOST', ''),
         'sftp_port' => (int) env('BACKUP_OFFSITE_SFTP_PORT', '22'),

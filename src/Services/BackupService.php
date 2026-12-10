@@ -875,6 +875,13 @@ class BackupService
 
             $checksum = hash('sha256', $payloadJson);
             $remotePath = $this->remoteSftpPath($backup, $replicationId);
+            $verifyAfterUpload = $this->app->config('backup.offsite_require_readback', false) === true;
+            $readbackRoot = (string) $this->app->config('backup.sftp_remote_path', '/unified-hosting-backups');
+            $receipt = ['name'=>'backup-' . $backupId . '-replication-' . $replicationId . '.enc.json',
+                'destination'=>$remotePath,'size'=>$bytes,'checksum'=>$checksum];
+            if ($verifyAfterUpload && !OffsiteSftpReadback::canVerifyReceipt($receipt, $readbackRoot, $serviceId)) {
+                throw new RuntimeException('The offsite destination or byte range cannot be verified.');
+            }
             // A fresh encryption of this backup would have a different checksum.
             // Commit the identity of these exact bytes before touching remote storage.
             if (!$pdo->beginTransaction()) {
@@ -890,6 +897,12 @@ class BackupService
             }
             $transferStarted = true;
             $this->uploadSftp($encryptedPath, $remotePath);
+            if ($verifyAfterUpload && OffsiteSftpReadback::verifyReceipt(
+                $receipt, $readbackRoot, $serviceId, $this->fetchOffsiteCopy(...),
+            ) !== 'verified') {
+                throw new RuntimeException('The stored offsite bytes could not be verified.');
+            }
+
 
             if (!$pdo->beginTransaction()) {
                 throw new RuntimeException('The offsite completion transaction could not start.');
@@ -1446,6 +1459,12 @@ class BackupService
         $password = (string) $this->app->config('backup.sftp_password', '');
         return OffsiteSftpTrust::validate($host, $port, $user, $password,
             (string) $this->app->config('backup.sftp_known_hosts', ''));
+    }
+
+    /** @param callable(string):int $consume */
+    protected function fetchOffsiteCopy(string $remotePath, callable $consume): bool
+    {
+        return (OffsiteSftpReadback::transport($this->offsiteSftpConfig()))($remotePath, $consume);
     }
 
     protected function uploadSftp(string $localPath, string $remotePath): void

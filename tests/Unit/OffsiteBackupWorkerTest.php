@@ -13,6 +13,25 @@ final class OffsiteBackupWorkerFixture extends BackupService
     public bool $loseResponse = false;
     public ?Closure $duringUpload = null;
 
+    /** @var list<string> */
+    public array $readbacks = [];
+    public ?Closure $duringReadback = null;
+    public string $readbackMode = 'matching';
+
+    protected function fetchOffsiteCopy(string $remotePath, callable $consume): bool
+    {
+        $this->readbacks[] = $remotePath;
+        if ($this->duringReadback !== null) { ($this->duringReadback)(); }
+        $bytes = $this->uploads[0]['bytes'];
+        if ($this->readbackMode === 'different') { $bytes = '!' . substr($bytes, 1); }
+        if ($this->readbackMode === 'short') { $bytes = substr($bytes, 0, -1); }
+        if ($this->readbackMode === 'larger') { $bytes .= '!'; }
+        foreach (str_split($bytes, 23) as $chunk) {
+            if ($consume($chunk) !== strlen($chunk)) { return false; }
+        }
+        return $this->readbackMode !== 'unacknowledged';
+    }
+
     protected function uploadSftp(string $localPath, string $remotePath): void
     {
         $bytes = file_get_contents($localPath);
@@ -28,7 +47,11 @@ final class OffsiteBackupWorkerFixture extends BackupService
 }
 
 /** @return array{PDO,OffsiteBackupWorkerFixture,string,string} */
-function offsite_worker_setup(?string $trust = "backup.fixture.test ssh-ed25519 AAAA\n"): array
+function offsite_worker_setup(
+    ?string $trust = "backup.fixture.test ssh-ed25519 AAAA\n",
+    bool $requireReadback = false,
+    string $remoteRoot = '/unified-hosting-backups',
+): array
 {
     $directory = sys_get_temp_dir() . '/sc-offsite-worker-' . bin2hex(random_bytes(8));
     mkdir($directory . '/service-1', 0700, true);
@@ -40,6 +63,7 @@ function offsite_worker_setup(?string $trust = "backup.fixture.test ssh-ed25519 
         'db' => ['dsn' => 'sqlite:' . $directory . '/receipt.sqlite', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
         'paths' => ['backups' => $directory],
         'backup' => ['offsite_enabled' => true, 'offsite_encryption_key' => 'synthetic-offsite-key',
+            'offsite_require_readback' => $requireReadback, 'sftp_remote_path' => $remoteRoot,
             'sftp_host' => 'backup.fixture.test', 'sftp_user' => 'fixture', 'sftp_password' => 'synthetic-password',
             'sftp_known_hosts' => $directory . '/known_hosts'],
     ]);
@@ -155,6 +179,7 @@ return [
             $service->handleOffsiteReplication(offsite_worker_job());
             test_assert_same(0, $service->queueOffsiteReplication(5, null));
             test_assert_count(1, $service->uploads);
+            test_assert_same([], $service->readbacks, 'Default installations do not add a remote read.');
             $upload = $service->uploads[0];
             test_assert_true(!str_contains($upload['bytes'], 'synthetic-only'));
             test_assert_same($bytes, (new BackupEncryptionService('synthetic-offsite-key'))->decrypt(json_decode($upload['bytes'], true, 64, JSON_THROW_ON_ERROR)));
@@ -165,6 +190,61 @@ return [
             test_assert_same(hash('sha256', $upload['bytes']), $stored['checksum_sha256']);
             test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='backup.offsite.completed'")->fetchColumn());
             test_assert_same([], glob($directory . '/offsite-queue/.offsite-*'));
+        } finally {
+            offsite_worker_cleanup($directory);
+        }
+    },
+    'Required offsite verification hashes the exact saved copy before publication without holding SQL locks' => static function (): void {
+        [$pdo, $service, $directory] = offsite_worker_setup(requireReadback: true);
+        try {
+            $called = 0;
+            $service->duringReadback = static function () use (&$called, $service, $pdo, $directory): void {
+                $called++;
+                test_assert_same(false, $pdo->inTransaction());
+                $witness = new PDO('sqlite:' . $directory . '/receipt.sqlite');
+                $copy = $witness->query('SELECT status,destination_path,checksum_sha256,completed_at FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+                test_assert_same('running', $copy['status']);
+                test_assert_same(null, $copy['completed_at']);
+                test_assert_same([$copy['destination_path']], $service->readbacks);
+                test_assert_same(hash('sha256', $service->uploads[0]['bytes']), $copy['checksum_sha256']);
+            };
+            $service->handleOffsiteReplication(offsite_worker_job());
+            $service->handleOffsiteReplication(offsite_worker_job());
+            test_assert_same(1, $called);
+            test_assert_count(1, $service->uploads);
+            test_assert_same('completed', $pdo->query('SELECT status FROM backup_offsite_replications WHERE id=8')->fetchColumn());
+            test_assert_same(1, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='backup.offsite.completed'")->fetchColumn());
+        } finally {
+            offsite_worker_cleanup($directory);
+        }
+    },
+    'Unverified post-upload bytes stay in review and cannot trigger a second transfer' => static function (): void {
+        foreach (['different', 'short', 'larger', 'unacknowledged'] as $mode) {
+            [$pdo, $service, $directory] = offsite_worker_setup(requireReadback: true);
+            try {
+                $service->readbackMode = $mode;
+                test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'outcome needs operator review');
+                $receipt = $pdo->query('SELECT status,checksum_sha256,size_bytes,completed_at FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+                test_assert_same('needs_review', $receipt['status']);
+                test_assert_same(null, $receipt['completed_at']);
+                test_assert_same(hash('sha256',$service->uploads[0]['bytes']), $receipt['checksum_sha256']);
+                test_assert_same(strlen($service->uploads[0]['bytes']), (int)$receipt['size_bytes']);
+                test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='backup.offsite.completed'")->fetchColumn());
+                test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'requires operator review');
+                test_assert_count(1, $service->uploads);
+                test_assert_count(1, $service->readbacks);
+            } finally {
+                offsite_worker_cleanup($directory);
+            }
+        }
+    },
+    'Opt-in readback rejects unsupported destination configuration before contacting storage' => static function (): void {
+        [$pdo, $service, $directory] = offsite_worker_setup(requireReadback: true, remoteRoot: '/backup archive');
+        try {
+            test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'before upload');
+            test_assert_same([], $service->uploads);
+            test_assert_same([], $service->readbacks);
+            test_assert_same(null, $pdo->query('SELECT destination_path FROM backup_offsite_replications WHERE id=8')->fetchColumn());
         } finally {
             offsite_worker_cleanup($directory);
         }
