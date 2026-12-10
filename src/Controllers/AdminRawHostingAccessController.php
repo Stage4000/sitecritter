@@ -15,6 +15,7 @@ final class AdminRawHostingAccessController
 {
     public function __construct(private readonly Application $app) {}
 
+    /** @psalm-api POST /admin/customers/{id}/raw-hosting-access route handler. */
     public function update(Request $request): Response
     {
         $actor = $this->app->auth()->user();
