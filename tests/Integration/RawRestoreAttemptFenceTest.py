@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "native"))
 from preparation_broker import Refused
-from raw_restore_attempt_fence import Binding, reserve_once
+from raw_restore_attempt_fence import Binding, Pair, reserve_once, verified_result
 
 
 BINDING = Binding(21, 22, 23, 3, 1, 2, "a" * 64)
@@ -109,6 +109,90 @@ class FenceTest(unittest.TestCase):
             process.join(timeout=2)
         self.assertEqual(82, process.exitcode)
         with self.assertRaisesRegex(Refused, "restore_attempt_replay_or_unresolved"):
+            self.reserve()
+
+    def test_both_independently_verified_parts_are_required_for_held_result(self):
+        expected = Pair("b" * 64, "c" * 64)
+        with self.assertRaisesRegex(Refused, "restore_attempt_reservation_unconfirmed"):
+            verified_result(self.directory, BINDING, expected, owner=os.getuid())
+        self.reserve()
+        result = verified_result(self.directory, BINDING, expected, owner=os.getuid())
+        self.assertEqual("reserved_unconfirmed", result["outcome"])
+        complete = self.directory / "destination-2.verified.json"
+        for wrong in (Pair("d" * 64, "c" * 64), Pair("b" * 64, "d" * 64), Pair("b" * 64, "")):
+            with self.assertRaisesRegex(Refused, "restore_attempt_readback_unconfirmed"):
+                verified_result(self.directory, BINDING, expected, wrong, owner=os.getuid())
+            self.assertFalse(complete.exists())
+        result = verified_result(self.directory, BINDING, expected, expected, owner=os.getuid())
+        self.assertEqual("verified_held_result", result["outcome"])
+        self.assertFalse(result["restore_authorized"])
+        self.assertFalse(result["public_delivery_authorized"])
+        inode=complete.stat().st_ino
+        self.assertEqual(result, verified_result(self.directory, BINDING, expected, expected, owner=os.getuid()))
+        self.assertEqual(inode, complete.stat().st_ino)
+        self.assertEqual(result, verified_result(self.directory, BINDING, expected, owner=os.getuid()))
+        with self.assertRaisesRegex(Refused, "restore_attempt_evidence_unconfirmed"):
+            verified_result(self.directory, dataclasses.replace(BINDING, attempt_id=71), expected, owner=os.getuid())
+        with self.assertRaisesRegex(Refused, "restore_attempt_evidence_unconfirmed"):
+            verified_result(self.directory, BINDING, Pair("d" * 64, "c" * 64), owner=os.getuid())
+        with self.assertRaisesRegex(Refused, "restore_attempt_replay_or_unresolved"):
+            self.reserve()
+
+    def test_interruption_before_result_commit_never_confirms_or_replays(self):
+        expected = Pair("b" * 64, "c" * 64)
+        for fail_on, service in ((1,2),(2,3),(3,4)):
+            binding = dataclasses.replace(BINDING, destination_service_id=service)
+            self.reserve(binding)
+            count=0
+            actual=os.fsync
+
+            def interrupted(fd):
+                nonlocal count
+                count += 1
+                if count == fail_on:
+                    raise OSError("private commit detail")
+                actual(fd)
+
+            with patch("raw_restore_attempt_fence.os.fsync", interrupted):
+                with self.assertRaisesRegex(Refused, "restore_attempt_journal_unavailable"):
+                    verified_result(self.directory,binding,expected,expected,owner=os.getuid())
+            with self.assertRaisesRegex(Refused, "restore_attempt_commit_uncertain"):
+                verified_result(self.directory,binding,expected,owner=os.getuid())
+            with self.assertRaisesRegex(Refused, "restore_attempt_commit_uncertain"):
+                verified_result(self.directory,binding,expected,expected,owner=os.getuid())
+            with self.assertRaisesRegex(Refused, "restore_attempt_replay_or_unresolved"):
+                self.reserve(binding)
+
+    def test_process_death_after_link_keeps_pending_result_held(self):
+        pair=Pair("b"*64,"c"*64)
+        self.reserve()
+        context=multiprocessing.get_context("fork")
+
+        def crash():
+            count=0
+            original=os.fsync
+
+            def interrupted(fd):
+                nonlocal count
+                count += 1
+                if count==3:
+                    os._exit(83)
+                original(fd)
+
+            with patch("raw_restore_attempt_fence.os.fsync",interrupted):
+                verified_result(self.directory,BINDING,pair,pair,owner=os.getuid())
+
+        p=context.Process(target=crash)
+        p.start()
+        p.join(timeout=5)
+        if p.is_alive():
+            p.kill()
+            p.join(timeout=2)
+        self.assertEqual(83,p.exitcode)
+        self.assertTrue((self.directory/"destination-2.verified.json").exists())
+        with self.assertRaisesRegex(Refused,"restore_attempt_commit_uncertain"):
+            verified_result(self.directory,BINDING,pair,owner=os.getuid())
+        with self.assertRaisesRegex(Refused,"restore_attempt_replay_or_unresolved"):
             self.reserve()
 
     def test_two_processes_write_only_one_marker(self):
