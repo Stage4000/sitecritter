@@ -50,6 +50,44 @@ return [
             test_assert_same(1, $fixture->observer->calls);
         } finally { $fixture->close(); }
     },
+    'launch overview stops promoting a fresh check exactly when its verification file expires' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            $fixture->advance(3540);
+            $fixture->observer->mode('mismatch');
+            $fixture->check();
+            $fixture->advance(59);
+            $before = $fixture->service()->launchObservation(1, 10, 1);
+            test_assert_same(false, $before['stale']);
+            test_assert_same(false, isset($before['verificationExpired']));
+            $fixture->advance(1);
+            $expired = $fixture->service()->launchObservation(1, 10, 1);
+            test_assert_same(true, $expired['verificationExpired'] ?? null);
+            test_assert_same(false, $expired['stale']);
+            test_assert_same($before['id'], $expired['id']);
+            test_assert_same('failed', $expired['content']);
+            test_assert_same($before['completedAt'], $expired['completedAt']);
+            test_assert_same(1, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
+    'launch overview distinguishes an expired observed certificate from a new failure' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['tlsExpiresAt'] = '2030-04-10T10:01:00Z';
+            $fixture->check();
+            $fixture->advance(59);
+            $before = $fixture->service()->launchObservation(1, 10, 1);
+            test_assert_same(false, isset($before['observedCertificateExpired']));
+            $fixture->advance(1);
+            $expired = $fixture->service()->launchObservation(1, 10, 1);
+            test_assert_same(true, $expired['observedCertificateExpired'] ?? null);
+            test_assert_same('passed', $expired['tls']);
+            test_assert_same(1, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
     'launch overview rejects foreign service and old domain, holds and replaced file' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {

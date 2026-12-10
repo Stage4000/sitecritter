@@ -24,6 +24,8 @@ $id = match ($argv[1] ?? '') {
     '37' => 37,
     '38' => 38,
     '39' => 39,
+    '40' => 40,
+    '41' => 41,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -125,6 +127,20 @@ if ($publicationView === 'builder' && $id === 10) {
     $authUser = ['roles'=>['customer']];
     require dirname(__DIR__,2).'/views/customer/builder-index.php';
 } else {
+    if (($argv[4] ?? '') === 'expiry' && ($id === 40 || $id === 41)) {
+        $service['status'] = 'active';
+        $service['connection_workspace_available'] = true;
+        $service['parent_hold_service_id'] = null;
+        $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
+            'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>$id === 40 ? 'failed' : 'passed'];
+        if ($id === 40) {
+            $savedConnectionObservation['verificationExpired'] = true;
+        } else {
+            $savedConnectionObservation += ['tlsExpiresAt'=>'2026-12-06T21:40:00Z',
+                'tlsExpiryAttention'=>true, 'observedCertificateExpired'=>true];
+        }
+        $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
+    }
     require dirname(__DIR__,2).'/views/customer/service-detail.php';
 }
 echo '</body></html>';
