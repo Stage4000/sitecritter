@@ -467,7 +467,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
     });
 }
 
-test('empty Statistics periods link to the nearest older owned saved day at 390px',async t=>{
+test('empty Statistics periods link to the nearest older or newer owned saved day at 390px',async t=>{
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
     t.after(()=>browser.close());
     const page=await browser.newPage({viewport:{width:390,height:900},javaScriptEnabled:false});
@@ -504,5 +504,15 @@ test('empty Statistics periods link to the nearest older owned saved day at 390p
     await Promise.all([page.waitForURL(base+'?period=custom&start=2026-10-02&end=2026-10-02&timezone=UTC'),page.keyboard.press('Enter')]);
     assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
     assert.equal(await oldDay.count(),0);
+    await page.goto(base+'?period=custom&start=2026-09-10&end=2026-09-12');
+    assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for these dates');
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+    const newerDay=page.getByRole('link',{name:'Open a newer saved day: 2026-10-01',exact:true});
+    assert.equal(await oldDay.count(),0);
+    assert.ok((await newerDay.boundingBox()).height>=44);
+    await newerDay.focus();
+    await Promise.all([page.waitForURL(base+'?period=custom&start=2026-10-01&end=2026-10-01&timezone=UTC'),page.keyboard.press('Enter')]);
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);
+    assert.equal(await newerDay.count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

@@ -80,11 +80,13 @@ final class StatisticsController
             }
         }
         if ($download === null && $canDownload && ($report['state'] ?? null) === 'noSavedDays') {
-            try {
-                $report['olderSavedDay'] = StatisticsSavedDays::olderSavedDay($this->app->db()->pdo(), $service,
-                    $customer, (int) $site['website_id'], $period, $now);
-            } catch (\Throwable) {
-                // The optional older-day shortcut must not change the current report.
+            foreach (['olderSavedDay'=>false, 'newerSavedDay'=>true] as $key => $newer) {
+                try {
+                    $report[$key] = StatisticsSavedDays::neighboringSavedDay($this->app->db()->pdo(), $service,
+                        $customer, (int) $site['website_id'], $period, $now, $newer);
+                } catch (\Throwable) {
+                    // Optional shortcuts must not change the current report.
+                }
             }
         }
         $isPartial = $pilot && $status === 200 && ($report['state'] ?? null) === 'partial';

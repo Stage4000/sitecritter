@@ -170,7 +170,10 @@ days, but never bridges a missing day or fills it with zero. The normal report
 checks still govern totals, previous-period comparisons and CSV downloads for
 the shorter selection. If no selected day has data but a shorter verified run exists in the previous
 period, a separate link opens those earlier dates in the same timezone. It never
-adds them to the selected totals. Nothing is written or collected.
+adds them to the selected totals. Nothing is written or collected. If neither range
+has saved days, a direct owner can jump to the nearest verified saved date before
+or after both ranges when available. These links open one-day reports in the same
+source timezone and do not imply coverage across the gap.
 
 ### Local aggregate batch boundary
 
