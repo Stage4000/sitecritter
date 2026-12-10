@@ -550,7 +550,7 @@ try {
     $readbackInvoice = settlement_renewal($pdo,$readbackService,1);
     $readbackKeys = [];
     $correctObject = false;
-    $readback = new App\Services\BillingService($app,new App\Services\StripeService('synthetic-key','',
+    $readback = new App\Services\BillingService($app,new App\Services\StripeService('synthetic-key','whsec_readback_fixture',
         static function (string $method,string $url,array $headers,string $body) use (&$readbackKeys,&$correctObject,$readbackInvoice): array {
             test_assert_same('POST',$method);
             $readbackKeys[] = array_values(array_filter($headers,static fn (string $h): bool => str_starts_with($h,'Idempotency-Key: ')));
