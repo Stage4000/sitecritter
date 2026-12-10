@@ -293,8 +293,10 @@ try {
     $pdo->exec('START TRANSACTION READ ONLY');
     try {
         $linked = $app->services()->forCustomer(1,$service);
-        foreach (['domains'=>'domain_name','dns_records'=>'zone_name','certificates'=>'domain_name'] as $bucket=>$field) {
-            test_assert_same(['owner-fixture.invalid'],array_values(array_filter(array_column($linked[$bucket],$field), static fn (string $host): bool => str_ends_with($host,'-fixture.invalid'))));
+        foreach ([$linked, $linked['parent_service']] as $projection) {
+            foreach (['domains'=>'domain_name','dns_records'=>'zone_name','certificates'=>'domain_name'] as $bucket=>$field) {
+                test_assert_same(['owner-fixture.invalid'],array_values(array_filter(array_column($projection[$bucket],$field), static fn (string $host): bool => str_ends_with($host,'-fixture.invalid'))));
+            }
         }
     } finally { $pdo->rollBack(); }
     echo "[PASS] Read-only customer service projection requires a same-owner hosting parent and omits unrelated children.\n";

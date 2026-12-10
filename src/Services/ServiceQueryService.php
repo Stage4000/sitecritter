@@ -31,6 +31,12 @@ class ServiceQueryService
      */
     public function forCustomer(int $customerId, int $serviceId): ?array
     {
+        return $this->loadForCustomer($customerId, $serviceId, false);
+    }
+
+    /** @return array<mixed>|null */
+    private function loadForCustomer(int $customerId, int $serviceId, bool $domainAuthority): ?array
+    {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name,
                     pl.storage_gb, pl.email_accounts, pl.builder_enabled
@@ -55,7 +61,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service !== false ? $this->hydrateDetail($service, customerView: true) : null;
+        return $service !== false ? $this->hydrateDetail($service, customerView: true, requireDomainAuthority: $domainAuthority) : null;
     }
 
     /**
@@ -331,7 +337,7 @@ class ServiceQueryService
      * @param array<mixed> $service
      * @return array<mixed>
      */
-    private function hydrateDetail(array $service, bool $customerView): array
+    private function hydrateDetail(array $service, bool $customerView, bool $requireDomainAuthority = false): array
     {
         if (($service['service_type'] ?? null) === 'email_service' && ($service['purchased_mailbox_slots'] ?? null) !== null) {
             $service['email_accounts'] = (int) $service['purchased_mailbox_slots'];
@@ -344,35 +350,42 @@ class ServiceQueryService
         );
         $eventStatement->execute(['service_id' => $service['id']]);
 
-        $domainAuthority = ['service_id' => $domainAuthorityServiceId, 'owner' => $service['customer_id']];
-        $domainStatement = $this->app->db()->pdo()->prepare(
-            'SELECT d.* FROM domains d
-             JOIN services authority ON authority.id=d.service_id AND authority.customer_id=d.customer_id
-             WHERE d.service_id = :service_id AND d.customer_id = :owner ORDER BY d.id DESC'
-        );
-        $domainStatement->execute($domainAuthority);
-
-        $dnsStatement = $this->app->db()->pdo()->prepare(
-            'SELECT z.id AS zone_id, z.zone_name, z.status AS zone_status,
+        $domainAuthority = ['service_id' => $domainAuthorityServiceId];
+        if ($requireDomainAuthority || $domainAuthorityServiceId !== (int) $service['id']) {
+            // Cross-service hydration must prove that the exact hosting domain,
+            // zone and certificate still belong to the original customer.
+            $domainAuthority['owner'] = (int) $service['customer_id'];
+            $domainsSql = 'SELECT d.* FROM domains d
+                JOIN services authority ON authority.id=d.service_id AND authority.customer_id=d.customer_id
+                WHERE d.service_id = :service_id AND d.customer_id = :owner ORDER BY d.id DESC';
+            $dnsSql = 'SELECT z.id AS zone_id, z.zone_name, z.status AS zone_status,
                     r.id, r.type, r.host, r.value, r.ttl, r.priority, r.is_system_managed
-             FROM dns_zones z
-             INNER JOIN dns_records r ON r.zone_id = z.id
-             INNER JOIN services authority ON authority.id=z.service_id AND authority.customer_id=:owner
-             INNER JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id
-                 AND d.customer_id=z.customer_id AND z.customer_id=authority.customer_id
-             WHERE z.service_id = :service_id
-             ORDER BY z.id DESC, r.id ASC'
-        );
+                FROM dns_zones z
+                INNER JOIN dns_records r ON r.zone_id = z.id
+                INNER JOIN services authority ON authority.id=z.service_id AND authority.customer_id=:owner
+                INNER JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id
+                    AND d.customer_id=z.customer_id AND z.customer_id=authority.customer_id
+                WHERE z.service_id = :service_id ORDER BY z.id DESC, r.id ASC';
+            $certificatesSql = 'SELECT cert.*, d.domain_name
+                FROM certificates cert
+                INNER JOIN domains d ON d.id=cert.domain_id AND d.service_id=cert.service_id AND d.customer_id=:owner
+                INNER JOIN services authority ON authority.id=cert.service_id AND authority.customer_id=d.customer_id
+                WHERE cert.service_id = :service_id ORDER BY cert.id DESC';
+        } else {
+            $domainsSql = 'SELECT * FROM domains WHERE service_id = :service_id ORDER BY id DESC';
+            $dnsSql = 'SELECT z.id AS zone_id, z.zone_name, z.status AS zone_status,
+                    r.id, r.type, r.host, r.value, r.ttl, r.priority, r.is_system_managed
+                FROM dns_zones z INNER JOIN dns_records r ON r.zone_id = z.id
+                WHERE z.service_id = :service_id ORDER BY z.id DESC, r.id ASC';
+            $certificatesSql = 'SELECT cert.*, d.domain_name
+                FROM certificates cert INNER JOIN domains d ON d.id = cert.domain_id
+                WHERE cert.service_id = :service_id ORDER BY cert.id DESC';
+        }
+        $domainStatement = $this->app->db()->pdo()->prepare($domainsSql);
+        $domainStatement->execute($domainAuthority);
+        $dnsStatement = $this->app->db()->pdo()->prepare($dnsSql);
         $dnsStatement->execute($domainAuthority);
-
-        $certificateStatement = $this->app->db()->pdo()->prepare(
-            'SELECT cert.*, d.domain_name
-             FROM certificates cert
-             INNER JOIN domains d ON d.id=cert.domain_id AND d.service_id=cert.service_id AND d.customer_id=:owner
-             INNER JOIN services authority ON authority.id=cert.service_id AND authority.customer_id=d.customer_id
-             WHERE cert.service_id = :service_id
-             ORDER BY cert.id DESC'
-        );
+        $certificateStatement = $this->app->db()->pdo()->prepare($certificatesSql);
         $certificateStatement->execute($domainAuthority);
 
         $backupStatement = $this->app->db()->pdo()->prepare(
@@ -465,7 +478,7 @@ class ServiceQueryService
         $parentId = (int) ($service['parent_service_id'] ?? 0);
         $owner = (int) $service['customer_id'];
         $service['parent_service'] = $parentId < 1 ? null
-            : ($customerView ? $this->forCustomer($owner, $parentId) : $this->forAdmin($parentId));
+            : ($customerView ? $this->loadForCustomer($owner, $parentId, true) : $this->forAdmin($parentId));
         $children = $this->childrenForParent((int) $service['id']);
         $service['child_services'] = $customerView ? array_values(array_filter($children, static fn (array $child): bool =>
             (int) $child['customer_id'] === $owner && $child['service_type'] === 'email_service')) : $children;
