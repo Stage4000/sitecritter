@@ -33,9 +33,7 @@ class ServiceQueryService
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name,
-                    pl.storage_gb, pl.email_accounts, pl.builder_enabled,
-                    (SELECT COUNT(*) FROM service_events marker WHERE marker.service_id = s.id
-                        AND HEX(marker.event_type) = HEX(\'raw_hosting_prepaid\')) AS raw_prepaid_marker_count
+                    pl.storage_gb, pl.email_accounts, pl.builder_enabled
              FROM services s
              INNER JOIN customers c ON c.id = s.customer_id
              INNER JOIN plans pl ON pl.id = s.plan_id
@@ -50,7 +48,22 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service ? $this->hydrateDetail($service, inboxSummary: true) : null;
+        if (!$service) {
+            return null;
+        }
+        $service['raw_prepaid_marker_count'] = 0;
+        if (($service['service_type'] ?? null) === 'website_hosting') {
+            // No activity-table lookup is attempted until the owned service is found.
+            $marker = $this->app->db()->pdo()->prepare(
+                "SELECT COUNT(*) FROM service_events e INNER JOIN services s ON s.id = e.service_id
+                 WHERE s.id = :service AND s.customer_id = :customer
+                   AND HEX(e.event_type) = HEX('raw_hosting_prepaid')"
+            );
+            $marker->execute(['service' => $serviceId, 'customer' => $customerId]);
+            $service['raw_prepaid_marker_count'] = (int) $marker->fetchColumn();
+        }
+
+        return $this->hydrateDetail($service, inboxSummary: true);
     }
 
     /**
