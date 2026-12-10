@@ -118,9 +118,7 @@ class BindZoneRenderer
     private function normalizeRecordValue(string $type, string $value, string $zoneName): string
     {
         if ($type === 'TXT') {
-            $value = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
-
-            return '"' . $value . '"';
+            return $this->formatTxtRecord($value);
         }
 
         if (in_array($type, ['CNAME', 'MX', 'NS', 'PTR', 'SRV'], true)) {
@@ -128,6 +126,24 @@ class BindZoneRenderer
         }
 
         return trim($value);
+    }
+
+    private function formatTxtRecord(string $value): string
+    {
+        // DNS stores each character-string with a one-byte length. Split the
+        // raw bytes before escaping so each segment decodes to at most 255.
+        $segments = [];
+        foreach (str_split($value, 255) as $bytes) {
+            $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $bytes);
+            $escaped = preg_replace_callback('/[\x00-\x1F\x7F-\xFF]/',
+                static fn (array $match): string => sprintf('\\%03d', ord($match[0])), $escaped);
+            if ($escaped === null) {
+                throw new \RuntimeException('The DNS TXT record could not be encoded.');
+            }
+            $segments[] = '"' . $escaped . '"';
+        }
+
+        return implode(' ', $segments);
     }
 
     private function qualifyHostname(string $value, string $zoneName): string
