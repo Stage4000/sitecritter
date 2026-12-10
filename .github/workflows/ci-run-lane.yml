@@ -694,6 +694,7 @@ jobs:
         run: |
           php tests/Integration/MigrationCliTest.php
           php tests/Integration/RecurringProductPriceTest.php
+          php tests/Integration/StatisticsDailyImportWorkflowTest.php
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run concurrent MariaDB lifecycle publication regressions
