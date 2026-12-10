@@ -22,6 +22,7 @@ final class SiteConnectionSummary
             'tls' => ['HTTPS connection', 'Review the certificate and hostname in HTTPS details.', '#ssl'],
             'content' => ['Verification file', 'Review the current file instructions and make the file directly available over HTTPS.', '/connection#connection-file-instructions'],
         ] as $kind => [$label, $next, $anchor]) {
+            /** @var mixed $part */
             $part = $observation[$kind] ?? null;
             $state = self::stepState($part);
             [$next, $anchor] = self::nextStep($kind, $state, $part, $next, $anchor);
