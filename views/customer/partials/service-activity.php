@@ -38,7 +38,8 @@ $activityLink = static function (int $page) use ($activity, $activityBase): stri
                         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
                             <div class="text-break">
                                 <h3 class="h6 mb-1"><?= e($event['type']) ?></h3>
-                                <p class="text-muted small mb-0"><?= e($event['message']) ?></p>
+                                <p class="text-muted small mb-0"><?= e($event['type'] === 'Backup completed'
+                                    ? \App\Services\BackupActivityCopy::display('backup_completed', $event['message']) : $event['message']) ?></p>
                             </div>
                             <div class="small text-muted"><?= e($event['at']) ?></div>
                         </div>

@@ -423,7 +423,7 @@ test('Saved service activity filters, pages and clears with native browser contr
         assert.equal(url.pathname, '/services/10');
         assert.equal(route.request().method(), 'GET');
         const result = spawnSync(process.env.PHP_BINARY || 'php',
-            [fileURLToPath(new URL('./service-activity-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
+            [fileURLToPath(new URL('./service-activity-backup-history-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stderr);
         await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</head>', `<style>${css}</style></head>`) });
     });
@@ -435,7 +435,9 @@ test('Saved service activity filters, pages and clears with native browser contr
     assert.equal(await page.getByText('Nameserver check').count(), 0);
     await Promise.all([page.waitForURL(/activity_category=backup&activity_page=2#service-activity$/), page.getByRole('link', { name: 'Older updates' }).press('Enter')]);
     assert.equal(await page.getByRole('article').count(), 3);
-    assert.ok(await page.getByText('Backup receipt 1', { exact: true }).isVisible());
+    assert.ok(await page.getByText('Backup #1 completed.', { exact: true }).isVisible());
+    assert.ok(await page.getByText('A service backup completed. Review the saved backup records.', { exact: true }).isVisible());
+    assert.equal((await page.content()).includes('SYNTHETIC_BACKUP_PATH'),false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await Promise.all([page.waitForURL('https://health.example.test/services/10#service-activity'), page.getByRole('link', { name: 'Show all activity' }).press('Enter')]);
     assert.ok(await page.getByText('Nameserver check').isVisible());

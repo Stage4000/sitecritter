@@ -28,7 +28,10 @@ return [
             'website' => null,
             'domains' => [],
             'dns_records' => [],
-            'events' => [],
+            'events' => [
+                ['event_type'=>'backup_completed','message'=>'Backup created at /srv/private/SYNTHETIC_STAFF_BACKUP_PATH','created_at'=>'2026-12-09'],
+                ['event_type'=>'backup_completed','message'=>'Backup #19 completed.','created_at'=>'2026-12-09'],
+            ],
             'provisioning_steps' => [
                 [
                     'step_key' => 'website.ensure_baseline_content', 'service_id' => '21', 'job_id' => '39',
@@ -75,6 +78,8 @@ return [
         test_assert_true(!str_contains($output, '/admin/jobs/41'));
         test_assert_true(!str_contains($output, '/admin/jobs/42'));
         test_assert_true(str_contains($output, 'Provisioning steps'));
+        test_assert_true(!str_contains($output,'SYNTHETIC_STAFF_BACKUP_PATH'));
+        test_assert_true(str_contains($output,'Backup #19 completed.'));
         $fixtureExpiry = gmdate('Y-m-d H:i:s', time()+86400*89);
         $service['certificates'] = [
             ['id'=>27,'common_name'=>'fixture.example.test','provider'=>'acme-dns01-certbot',

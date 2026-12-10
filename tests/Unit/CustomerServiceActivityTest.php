@@ -30,7 +30,7 @@ return [
         test_assert_same([],$invalid['rows']);
     },
     'activity links preserve the same service and selected category and escape existing event text' => static function (): void {
-        $service = ['id'=>17,'events'=>array_fill(0,18,['event_type'=>'backup_completed','message'=>'<script>fixture</script>','created_at'=>'2026-12-06'])];
+        $service = ['id'=>17,'events'=>array_fill(0,18,['event_type'=>'backup_queued','message'=>'<script>fixture</script>','created_at'=>'2026-12-06'])];
         $activityCategoryInput = 'backup';
         ob_start();
         require dirname(__DIR__,2) . '/views/customer/partials/service-activity.php';
@@ -40,5 +40,20 @@ return [
         test_assert_true(str_contains($html,'href="/services/17?activity_category=backup&amp;activity_page=2#service-activity"'));
         test_assert_same(15,substr_count($html,'&lt;script&gt;fixture&lt;/script&gt;'));
         test_assert_true(!str_contains($html,'<script>fixture</script>'));
+    },
+    'Legacy backup activity hides server paths and keeps new backup numbers visible' => static function (): void {
+        $service = ['id'=>17,'events'=>[
+            ['event_type'=>'backup_completed','message'=>'Backup #31 completed.','created_at'=>'2026-12-06'],
+            ['event_type'=>'backup_completed','message'=>'Backup created at /var/private/SYNTHETIC_BACKUP_PATH','created_at'=>'2026-12-06'],
+            ['event_type'=>'backup_queued','message'=>'Backup #32 queued.','created_at'=>'2026-12-06'],
+        ]];
+        $activityCategoryInput = 'backup';
+        ob_start();
+        require dirname(__DIR__,2) . '/views/customer/partials/service-activity.php';
+        $html = (string) ob_get_clean();
+        test_assert_true(str_contains($html,'Backup #31 completed.'));
+        test_assert_true(str_contains($html,'A service backup completed. Review the saved backup records.'));
+        test_assert_true(str_contains($html,'Backup #32 queued.'));
+        test_assert_true(!str_contains($html,'SYNTHETIC_BACKUP_PATH'));
     },
 ];

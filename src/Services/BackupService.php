@@ -482,6 +482,7 @@ class BackupService
     }
 
     /**
+     * @psalm-api Called by the queued backup capture worker.
      * @param array<mixed> $job
      */
     public function handle(array $job): void
@@ -507,18 +508,16 @@ class BackupService
             return;
         }
 
-        $dir = $this->app->config('paths.backups') . '/service-' . $backup['service_id'];
-
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('Failed to create backup directory.');
-        }
-
         $serviceId = (int) $backup['service_id'];
         $checkedService = BuilderService::usesCheckedReleases($this->app, $serviceId);
-        $file = $dir . '/backup-' . $backupId . '.json';
         $pdo = $this->app->db()->pdo();
 
         try {
+            $dir = self::captureDirectory((string) $this->app->config('paths.backups'), $serviceId);
+            $file = $dir . '/backup-' . $backupId . '.json';
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new RuntimeException('Failed to create backup directory.');
+            }
             $snapshot = $this->buildSnapshot($backup);
             $summary = $this->buildSummary($snapshot);
             $format = JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR;
@@ -566,7 +565,7 @@ class BackupService
             $event->execute([
                 'service_id' => $backup['service_id'],
                 'event_type' => 'backup_completed',
-                'message' => 'Backup created at ' . $file,
+                'message' => BackupActivityCopy::completed($backupId),
             ]);
 
             $this->app->notifications()->notifyService(
@@ -581,7 +580,6 @@ class BackupService
             );
             $this->app->audit()->log(null, 'backup.completed', 'backup', $backupId, [
                 'service_id' => $backup['service_id'],
-                'storage_path' => $file,
                 'summary' => $summary,
             ]);
 
@@ -594,7 +592,7 @@ class BackupService
                 $pdo->rollBack();
             }
 
-            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : $throwable->getMessage();
+            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : BackupActivityCopy::FAILED;
             $error = $pdo->prepare(
                 "UPDATE backups SET status = :status, last_error = :last_error
                  WHERE id = :id AND service_id = :service_id AND status <> 'completed'"
@@ -618,6 +616,41 @@ class BackupService
 
             throw $throwable;
         }
+    }
+
+    /**
+     * Use the configured canonical local root and a generated service leaf only.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
+    private static function captureDirectory(string $configured, int $serviceId): string
+    {
+        $basePath = rtrim($configured, '/');
+        if ($serviceId < 1 || !str_starts_with($basePath, '/') || preg_match('/[\x00-\x1F\x7F]/', $basePath) !== 0
+            || preg_match('~(?:^|/)\.\.?(?:/|$)~D', $basePath) !== 0) {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+        $root = realpath($basePath);
+        if ($root === false && !file_exists($basePath) && !is_link($basePath)) {
+            $parent = realpath(dirname($basePath));
+            if ($parent !== false && is_dir($parent)
+                && preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/D', basename($basePath)) === 1) {
+                $root = rtrim($parent, '/') . '/' . basename($basePath);
+            }
+        } elseif ($root !== false && !is_dir($root)) {
+            $root = false;
+        }
+        if ($root === false || $root === '/') {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+        $directory = $root . '/service-' . $serviceId;
+        if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+
+        return $directory;
     }
 
     /**
