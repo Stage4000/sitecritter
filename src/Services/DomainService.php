@@ -686,9 +686,7 @@ class DomainService
 
     private function defaultDnsTarget(): string
     {
-        $host = (string) parse_url((string) $this->app->config('url'), PHP_URL_HOST);
-
-        return filter_var($host, FILTER_VALIDATE_IP) ? $host : '203.0.113.10';
+        return $this->app->dns()->defaultWebTarget();
     }
 
     private function hasLinkedEmailAddOn(int $serviceId): bool

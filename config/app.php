@@ -42,6 +42,7 @@ return [
     ],
     'dns' => [
         'runtime_mode' => env('DNS_RUNTIME_MODE', 'simulated'),
+        'web_ipv4' => env('DNS_WEB_IPV4', ''),
         'nameservers' => array_values(array_filter(array_map(
             static fn (string $value): string => trim($value),
             explode(',', env('DNS_NAMESERVERS', 'ns1.example.test,ns2.example.test'))

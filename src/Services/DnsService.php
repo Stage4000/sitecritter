@@ -165,11 +165,28 @@ class DnsService
         }
     }
 
-    private function defaultWebTarget(): string
+    /** @psalm-api Also used by DomainService when a website domain is first attached. */
+    public function defaultWebTarget(): string
     {
+        if ($this->authoritativeDns()->isEnabled()) {
+            $address = $this->configuredWebAddress($this->app->config('dns.web_ipv4', ''));
+            if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false
+                || preg_match('/^(?:0\.|127\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)/', $address) === 1
+                || (int) explode('.', $address, 2)[0] >= 224) {
+                throw new \RuntimeException('DNS_WEB_IPV4 must be an explicit IPv4 website target outside the example and local-only ranges when BIND is enabled.');
+            }
+
+            return $address;
+        }
+
         $host = (string) parse_url((string) $this->app->config('url'), PHP_URL_HOST);
 
         return filter_var($host, FILTER_VALIDATE_IP) ? $host : '203.0.113.10';
+    }
+
+    private function configuredWebAddress(mixed $configured): string
+    {
+        return is_string($configured) ? trim($configured) : '';
     }
 
     private function ensureZone(int $customerId, int $serviceId, int $domainId, string $domainName): int
