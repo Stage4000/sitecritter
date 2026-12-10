@@ -2,7 +2,7 @@
 """Unprivileged component acceptance; never a privileged/fresh-machine install.
 
 Real: Bash functions, process/PTY/lock/status/symlink behavior, app bootstrap,
-health CLI and disposable SQL SELECT 1. Mocked: package, service, identity and
+health CLI and disposable SQL connectivity and migration ledger reads. Mocked: package, service, identity and
 release delivery actions. All writable paths belong to TemporaryDirectory.
 """
 import argparse
@@ -16,6 +16,7 @@ import pty
 import select
 import shutil
 import signal
+import sqlite3
 import stat
 import subprocess
 import tarfile
@@ -480,11 +481,12 @@ class HealthComponents(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix='sitecritter-health-component-')
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        for folder in ['src', 'bootstrap', 'config']:
+        for folder in ['src', 'bootstrap', 'config', 'migrations']:
             shutil.copytree(SOURCE / folder, self.root / folder)
         (self.root / 'bin').mkdir()
         (self.root / 'sessions').mkdir()
-        shutil.copyfile(SOURCE / 'bin/install-healthcheck.php', self.root / 'bin/install-healthcheck.php')
+        for script in ['install-healthcheck.php', 'migrate.php']:
+            shutil.copyfile(SOURCE / 'bin' / script, self.root / 'bin' / script)
         (self.root / 'public').mkdir()
         (self.root / 'shared/uploads').mkdir(parents=True)
         (self.root / 'shared/storage').mkdir()
@@ -495,6 +497,10 @@ class HealthComponents(unittest.TestCase):
         (self.root / '.env').symlink_to(self.root / 'shared/.env')
         self.config = {'DB_DSN': 'sqlite:' + str(self.root / 'health.sqlite'), 'DB_USER': 'fixture', 'DB_PASS': SECRET}
         self.write_config()
+        self.expected = sorted(path.name for path in (self.root / 'migrations').glob('*.sql'))
+        with sqlite3.connect(self.root / 'health.sqlite') as db:
+            db.execute('CREATE TABLE migrations (migration TEXT NOT NULL UNIQUE)')
+            db.executemany('INSERT INTO migrations VALUES (?)', [(name,) for name in self.expected])
 
     def write_config(self, **values):
         self.config.update(values)
@@ -563,12 +569,57 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(checks['config:backup.sftp_password'], 'missing')
 
-    @unittest.skipUnless(os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN'), 'Explicit disposable MariaDB fixture not supplied.')
-    def test_real_mariadb_driver_health_uses_existing_disposable_server(self):
-        self.write_config(DB_DSN=os.environ['MIGRATION_TEST_DSN'], DB_USER=os.environ.get('MIGRATION_TEST_USER', ''), DB_PASS=os.environ.get('MIGRATION_TEST_PASSWORD', ''))
+
+    def test_database_connection_is_not_enough_without_complete_exact_receipts(self):
+        latest = self.expected[-1]
+        with sqlite3.connect(self.root / 'health.sqlite') as db:
+            db.execute('UPDATE migrations SET migration=? WHERE migration=?', (latest.upper(), latest))
         code, checks = self.health()
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertEqual(checks['database'], 'ok')
+        self.assertEqual(checks['schema_migrations'], 'failed: missing candidate migration receipts (1)')
+        self.assertNotIn(latest, json.dumps(checks))
+        with sqlite3.connect(self.root / 'health.sqlite') as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM migrations WHERE migration=?', (latest,)).fetchone(), (0,))
+            db.execute('DROP TABLE migrations')
+        self.assertEqual(self.health()[1]['schema_migrations'], 'failed: migration ledger is unavailable')
+        with sqlite3.connect(self.root / 'health.sqlite') as db:
+            self.assertEqual(db.execute('SELECT name FROM sqlite_master WHERE name=?', ('migrations',)).fetchall(), [])
+
+    def test_empty_candidate_inventory_fails_even_with_a_complete_ledger(self):
+        for path in (self.root / 'migrations').glob('*.sql'):
+            path.unlink()
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['schema_migrations'], 'failed: candidate migration files are unavailable')
+
+    @unittest.skipUnless(os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN'), 'Explicit disposable MariaDB fixture not supplied.')
+    def test_real_mariadb_health_distinguishes_connection_from_applied_migrations(self):
+        parent_dsn = os.environ['MIGRATION_TEST_DSN']
+        self.assertNotIn('dbname=', parent_dsn.lower(), 'Use an unselected disposable MariaDB server.')
+        name = 'sc_installer_check_' + os.urandom(6).hex()
+        user = os.environ.get('MIGRATION_TEST_USER', '')
+        password = os.environ.get('MIGRATION_TEST_PASSWORD', '')
+
+        def script(dsn, code):
+            subprocess.run([PHP, '-r', '$p = new PDO(getenv("DB_DSN"), getenv("DB_USER"), getenv("DB_PASS")); ' + code],
+                           env=clean_env(DB_DSN=dsn, DB_USER=user, DB_PASS=password),
+                           stdout=subprocess.DEVNULL, check=True, timeout=12)
+
+        script(parent_dsn, '$p->exec("CREATE DATABASE ' + name + '");')
+        self.addCleanup(script, parent_dsn, '$p->exec("DROP DATABASE ' + name + '");')
+        self.write_config(DB_DSN=parent_dsn + ';dbname=' + name, DB_USER=user, DB_PASS=password)
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['database'], 'ok')
+        self.assertEqual(checks['schema_migrations'], 'failed: migration ledger is unavailable')
+        subprocess.run([PHP, '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/migrate.php')],
+                       env=clean_env(), stdout=subprocess.DEVNULL, check=True, timeout=90)
+        self.assertEqual(self.health()[1]['schema_migrations'], 'ok')
+        script(self.config['DB_DSN'], '$p->exec("DELETE FROM migrations ORDER BY id DESC LIMIT 1");')
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['schema_migrations'], 'failed: missing candidate migration receipts (1)')
 
 
 def inventory():
