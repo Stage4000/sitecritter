@@ -45,16 +45,8 @@ class DomainDelegationPolicy
         $observed = $this->normalizeNameservers($observed);
         $expected = $this->normalizeNameservers($expected);
 
-        if ($expected === []) {
-            return false;
-        }
-
-        foreach ($expected as $nameserver) {
-            if (!in_array($nameserver, $observed, true)) {
-                return false;
-            }
-        }
-
-        return true;
+        // A stale extra authority can still serve answers, even if every
+        // configured server is also present in the observed set.
+        return $expected !== [] && $observed === $expected;
     }
 }

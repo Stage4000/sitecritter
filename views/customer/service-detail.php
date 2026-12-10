@@ -318,7 +318,7 @@
                         <?php if (!empty($service['dns_nameservers'])): ?>
                             <div class="border rounded p-3 bg-white mt-3">
                                 <h3 class="h6 mb-2" id="site-dns-nameservers" tabindex="-1">Delegation instructions</h3>
-                                <p class="small text-muted mb-2">Update your registrar to use the platform's authoritative nameservers:</p>
+                                <p class="small text-muted mb-2">At your registrar, replace the existing nameservers with this complete list:</p>
                                 <ul class="small mb-3">
                                     <?php foreach ($service['dns_nameservers'] as $nameserver): ?>
                                         <li><code><?= e((string) $nameserver) ?></code></li>
