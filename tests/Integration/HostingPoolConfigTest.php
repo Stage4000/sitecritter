@@ -131,20 +131,21 @@ try {
 
     $script = 'hosting-site-config.php';
     $pdo->exec("UPDATE services SET status='active' WHERE id=1");
-    [$status, $active, $error] = pool_cli($pdo, $root, ['1','1'], $script); test_assert_same(0, $status, $error);
-    test_assert_true(str_contains($active, 'ServerName site.customer-1.invalid'));
-    test_assert_true(str_contains($active, 'unix:/run/sitecritter-fpm/scsite_1.sock|fcgi://localhost/public/$1'));
+    [$status, $preview, $error] = pool_cli($pdo, $root, ['1','1'], $script); test_assert_same(0, $status, $error);
+    test_assert_true(str_contains($preview, 'ServerName site.customer-1.invalid'));
+    test_assert_true(str_contains($preview, 'Standalone preview: refuses all requests'));
+    test_assert_true(!str_contains($preview, 'ProxyPassMatch') && !str_contains($preview, 'Require expr'));
     foreach (['suspending', 'suspended', 'reactivating', 'failed'] as $state) {
         $pdo->exec("UPDATE services SET status='$state' WHERE id=1");
         [$status, $hold, $error] = pool_cli($pdo, $root, ['1','1'], $script); test_assert_same(0, $status, $error);
         test_assert_same(false, str_contains($hold, 'ProxyPassMatch')); test_assert_true(str_contains($hold, 'Service temporarily unavailable.'));
     }
     $pdo->exec("UPDATE services SET status='active' WHERE id=1");
-    test_assert_same($active, pool_cli($pdo, $root, ['1','1'], $script)[1]);
+    test_assert_same($preview, pool_cli($pdo, $root, ['1','1'], $script)[1]);
     $pdo->exec('UPDATE services SET parent_hold_service_id=2 WHERE id=1');
     test_assert_same(false, str_contains(pool_cli($pdo, $root, ['1','1'], $script)[1], 'ProxyPassMatch'));
     $pdo->exec('UPDATE services SET parent_hold_service_id=NULL WHERE id=1');
-    echo "[PASS] Database-bound site rendering suspends without forwarding and returns identical active mapping only after confirmed active state\n";
+    echo "[PASS] Standalone Apache preview refuses content and upstream forwarding even for an active saved service\n";
 
     foreach ([['1','2'], ['2','1'], ['999','1'], ['1','1','--apply']] as $arguments) {
         [$status, $output] = pool_cli($pdo, $root, $arguments, $script); test_assert_true($status !== 0); test_assert_same('', $output);
@@ -162,18 +163,21 @@ try {
     $update->execute(['path' => $root . '/sites/service-1/public']);
     test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('reactivate'));
     echo "[PASS] Native site CLI rejects foreign tenants paths domains control-plane origins stale readiness and apply mode without effects\n";
-    apache_syntax($root, [$active, $hold, $active]);
+    // The active parser fixture is generated explicitly, never by the legacy preview CLI.
+    $target=App\Hosting\RuntimeTarget::fromService(['id'=>1,'customer_id'=>1,'service_type'=>'website_hosting'],$root.'/sites');
+    $domains=$pdo->query('SELECT * FROM domains ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $active=(new App\Hosting\ApacheSiteConfig())->render($target,$domains,'panel.control.invalid','active');
+    apache_syntax($root, [$active, $preview, $active]);
     file_put_contents($root . '/active.conf', $active);
     file_put_contents($root . '/hold.conf', $hold);
+    file_put_contents($root . '/preview.conf', $preview);
     $process = proc_open(['python3', $source . '/tests/Integration/ApacheRequestAcceptance.py', $root,
-        $root . '/active.conf', $root . '/hold.conf'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
+        $root . '/active.conf', $root . '/hold.conf', $root . '/preview.conf'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
     test_assert_true(is_resource($process)); fclose($pipes[0]);
     $output = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]);
     echo $output;
     test_assert_same(0, proc_close($process), $error);
-    $target=App\Hosting\RuntimeTarget::fromService(['id'=>1,'customer_id'=>1,'service_type'=>'website_hosting'],$root.'/sites');
-    $domains=$pdo->query('SELECT * FROM domains ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     $admission=new App\Hosting\ApacheAdmissionConfig();
     file_put_contents($root.'/admitted.conf',$admission->render($target,$domains,'panel.control.invalid','active',true));
     file_put_contents($root.'/admission-disabled.conf',$admission->render($target,$domains,'panel.control.invalid','active'));
