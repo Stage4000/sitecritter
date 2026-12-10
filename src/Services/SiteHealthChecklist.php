@@ -124,9 +124,7 @@ final class SiteHealthChecklist
         $builderOwnsWebsite = $this->builderOwnsWebsite($website);
         $preparedRawHosting = false;
         if ($exactWebsiteRecord && !$builderOwnsWebsite && ($service['status'] ?? null) === 'runtime_ready') {
-            $rawMarkers = array_filter((array) ($service['events'] ?? []), static fn (mixed $event): bool =>
-                is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
-            $preparedRawHosting = count($rawMarkers) === 1;
+            $preparedRawHosting = ServiceActivity::hasRawPrepayment($service);
         }
         $customHosting = $exactWebsiteRecord && !$builderOwnsWebsite
             && ($website !== [] || ($service['status'] ?? null) === 'active' || $preparedRawHosting);

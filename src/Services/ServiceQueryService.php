@@ -33,7 +33,9 @@ class ServiceQueryService
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name,
-                    pl.storage_gb, pl.email_accounts, pl.builder_enabled
+                    pl.storage_gb, pl.email_accounts, pl.builder_enabled,
+                    (SELECT COUNT(*) FROM service_events marker WHERE marker.service_id = s.id
+                        AND HEX(marker.event_type) = HEX(\'raw_hosting_prepaid\')) AS raw_prepaid_marker_count
              FROM services s
              INNER JOIN customers c ON c.id = s.customer_id
              INNER JOIN plans pl ON pl.id = s.plan_id
@@ -332,10 +334,13 @@ class ServiceQueryService
         $hierarchy = new ServiceHierarchyPolicy();
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 
-        $eventStatement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
-        );
-        $eventStatement->execute(['service_id' => $service['id']]);
+        $eventStatement = null;
+        if (!$inboxSummary) {
+            $eventStatement = $this->app->db()->pdo()->prepare(
+                'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
+            );
+            $eventStatement->execute(['service_id' => $service['id']]);
+        }
 
         $domainStatement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM domains WHERE service_id = :service_id ORDER BY id DESC'
@@ -429,7 +434,7 @@ class ServiceQueryService
             unset($importJob);
         }
 
-        $service['events'] = $eventStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['events'] = $eventStatement instanceof \PDOStatement ? $eventStatement->fetchAll(PDO::FETCH_ASSOC) : [];
         $service['provisioning_steps'] = $this->provisioningStepsByService((int) $service['id']);
         $service['domains'] = $domainStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['dns_records'] = $dnsStatement->fetchAll(PDO::FETCH_ASSOC);

@@ -99,3 +99,11 @@ identifier and integrity metadata. A contradictory or unrecognized record does
 not claim to contain Builder content or a selected release. The checklist still
 requires a usable path and checksum metadata to call a recent website backup
 record healthy; even then it does not check the file or verify a restore.
+
+Customer service activity no longer loads the complete event history into the
+overview. The filtered, exact-count navigation selects at most 15 messages
+from the authorized service, newest first. Each database read rechecks the
+current customer binding. A changed or unavailable page does not imply there
+are no saved events. The prepaid custom-hosting indicator still checks the
+exact saved marker independently of the currently displayed activity page.
+Staff history, launch actions, and event writes are unchanged.
