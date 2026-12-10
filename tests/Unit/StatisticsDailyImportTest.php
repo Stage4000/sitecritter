@@ -66,6 +66,26 @@ return [
         test_assert_same('noSavedDays', StatisticsSavedDays::report($db, 12, 2, 0, $period, $now)['state']);
         test_assert_same([null, 8], array_column(StatisticsSavedDays::report($db, 12, 2, 51, $period, $now)['daily'], 'views'));
     },
+    'statistics accepts a completed day at the next local midnight without carrying a shifted hour' => static function (): void {
+        $db = statistics_import_synthetic_database();
+        $zone = 'America/Sao_Paulo';
+        $now = new DateTimeImmutable('2018-11-06T12:00:00Z');
+        $batch = static fn (string $time): string => statistics_import_envelope(
+            [statistics_import_day('2018-11-04', 4, $time)], 10, 1, 0, $zone);
+        $tooEarly = $batch('2018-11-05T01:59:59Z');
+        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $tooEarly, 10, $zone, $now, hash('sha256', $tooEarly)));
+        test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
+        $completed = $batch('2018-11-05T02:00:00Z');
+        $preview = StatisticsDailyImport::process($db, $completed, 10, $zone, $now);
+        test_assert_same(1, $preview['new']);
+        StatisticsDailyImport::process($db, $completed, 10, $zone, $now, $preview['batch_sha256']);
+        $period = new StatisticsPeriod(['period'=>'custom','start'=>'2018-11-04','end'=>'2018-11-04','timezone'=>$zone], $now);
+        $report = StatisticsSavedDays::report($db, 10, 1, 0, $period, $now);
+        test_assert_same(4, $report['views']);
+        test_assert_same('2018-11-05T02:00:00Z', $report['updated']);
+        $laterPeriod = new StatisticsPeriod(['timezone'=>$zone], new DateTimeImmutable('2018-12-01T12:00:00Z'));
+        test_assert_same('2018-11-04', StatisticsSavedDays::olderSavedDay($db, 10, 1, 0, $laterPeriod, $now)['label'] ?? null);
+    },
     'private statistics import refuses mismatched ownership, website, lifecycle and ambiguous day boundaries' => static function (): void {
         $db = statistics_import_synthetic_database();
         $zone = 'America/Los_Angeles';

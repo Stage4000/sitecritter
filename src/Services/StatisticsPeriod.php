@@ -31,7 +31,12 @@ final class StatisticsPeriod
             $this->end = $today->modify('-1 day');
             $this->start = $this->end->modify('-' . ((int) $preset - 1) . ' days');
         }
-        $days = (int) $this->start->diff($this->end)->format('%r%a') + 1;
+        // Compare calendar labels independently of their actual local start hours.
+        // A date with a skipped midnight can start at 01:00 and still count as one day.
+        $calendarZone = new DateTimeZone('UTC');
+        $firstLabel = new DateTimeImmutable($this->start->format('Y-m-d'), $calendarZone);
+        $lastLabel = new DateTimeImmutable($this->end->format('Y-m-d'), $calendarZone);
+        $days = (int) $firstLabel->diff($lastLabel)->format('%r%a') + 1;
         if ($days < 1 || $days > 31 || $this->end >= $today || (int) $this->start->format('Y') < 2000) {
             throw new DomainException('Choose 1–31 completed days from year 2000 onward.');
         }
