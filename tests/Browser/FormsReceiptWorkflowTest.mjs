@@ -126,7 +126,7 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status:result.status, headers:result.headers, body:result.body });
         }
         const headers = result.location ? { location: result.location } : {};
-        for (const name of ['Cache-Control','Referrer-Policy']) {
+        for (const name of ['Cache-Control','Referrer-Policy','X-Robots-Tag','X-Content-Type-Options']) {
             if (result.headers[name] !== undefined) headers[name] = result.headers[name];
         }
         return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
@@ -1271,4 +1271,30 @@ test('one keyboard action clears all inbox filters and the page cursor without l
     const final = await fixture({method:'GET', path:'/services/10/forms', customer:1});
     assert.deepEqual(final.state, seeded.state);
     assert.deepEqual(unexpected, []);
+});
+
+
+test('public Forms never accepts contact details from a URL and receipts are not cached', {timeout:30000}, async t => {
+    const {page, fixture, submissions, unexpected} = await environment(t, {width:390,javascript:true});
+    await page.goto(contact);
+    const form = page.locator('form').filter({has:page.getByRole('button',{name:'Send message',exact:true})});
+    const action = new URL(await form.getAttribute('action'), platformOrigin);
+    const query = new URLSearchParams({name:'Fixture URL Name',email:'url-only@example.test',phone:'555-0198',message:'Fixture URL message',contact_extra:'query-not-body'});
+    const rejected = await fixture({method:'POST',path:action.pathname,queryString:String(query),form:{}});
+    assert.equal(rejected.status,422);
+    assert.equal(rejected.state.messages,0);
+    assert.doesNotMatch(rejected.body,/Fixture URL|url-only|555-0198/);
+    for (const [key,value] of [['Cache-Control','private, no-store'],['Referrer-Policy','no-referrer'],['X-Robots-Tag','noindex, nofollow']]) assert.equal(rejected.headers[key],value);
+    await form.evaluate((node,url)=>{node.action=url;node.querySelector('[name="contact_extra"]').disabled=true;},action.href+'?'+String(query));
+    const reply = page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===action.pathname);
+    assert.equal(await submit(page,'Browser sender','Browser body message'),200);
+    const received=await reply;
+    assert.equal(received.headers()['cache-control'],'private, no-store');
+    assert.equal(received.headers()['referrer-policy'],'no-referrer');
+    assert.equal(received.headers()['x-robots-tag'],'noindex, nofollow');
+    assert.equal(submissions[0].state.messages,1);
+    const owner = await fixture({method:'GET',path:'/services/10/forms/1',customer:1});
+    assert.match(owner.body,/Browser body message/);
+    assert.doesNotMatch(owner.body,/Fixture URL|url-only|555-0198/);
+    assert.deepEqual(unexpected,[]);
 });

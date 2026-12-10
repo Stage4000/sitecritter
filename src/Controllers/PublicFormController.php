@@ -13,6 +13,15 @@ use RuntimeException;
 
 class PublicFormController
 {
+    /** @var array<string,string> */
+    private const RECEIPT_HEADERS = [
+        'Content-Type' => 'text/html; charset=utf-8',
+        'Cache-Control' => 'private, no-store',
+        'Referrer-Policy' => 'no-referrer',
+        'X-Content-Type-Options' => 'nosniff',
+        'X-Robots-Tag' => 'noindex, nofollow',
+    ];
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -25,13 +34,13 @@ class PublicFormController
             return new Response(
                 $this->renderMessage($exception->getMessage(), 'Wait up to a minute, then return to the form and try again.'),
                 429,
-                ['Content-Type' => 'text/html; charset=utf-8', 'Retry-After' => (string) $exception->retryAfterSeconds],
+                self::RECEIPT_HEADERS + ['Retry-After' => (string) $exception->retryAfterSeconds],
             );
         } catch (RuntimeException $exception) {
             if ($exception->getMessage() === FormService::TARGET_CHANGED_ERROR) {
                 return new Response($this->renderMessage('This form changed',
                     'Your message was not saved. Reopen the website and send it from the current form.'), 409,
-                    ['Content-Type' => 'text/html; charset=utf-8']);
+                    self::RECEIPT_HEADERS);
             }
             $validation = in_array($exception->getMessage(), [
                 'Name, email, and message are required.',
@@ -43,14 +52,10 @@ class PublicFormController
             $title = $validation ? 'Please check your message' : 'We could not confirm your message';
             $text = $validation ? $exception->getMessage() . ' Return to the form to make the correction.'
                 : 'Your message may have been saved. Please check with the website owner before sending it again.';
-            return new Response($this->renderMessage($title, $text), $validation ? 422 : 503, [
-                'Content-Type' => 'text/html; charset=utf-8',
-            ]);
+            return new Response($this->renderMessage($title, $text), $validation ? 422 : 503, self::RECEIPT_HEADERS);
         }
 
-        return new Response($this->renderMessage('Message received', 'Your message has been saved for the website owner. This page does not confirm an email notification.', $message), 200, [
-            'Content-Type' => 'text/html; charset=utf-8',
-        ]);
+        return new Response($this->renderMessage('Message received', 'Your message has been saved for the website owner. This page does not confirm an email notification.', $message), 200, self::RECEIPT_HEADERS);
     }
 
     private function renderMessage(string $title, string $message, ?string $siteNote = null): string

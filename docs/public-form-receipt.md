@@ -32,6 +32,11 @@ or provider integration. The current workflow adds disabled-by-default email-ale
 schema, settings, outbox and worker as described in [Forms email alerts](forms-email-alerts.md).
 The receipt still does not guarantee external delivery.
 
+The public form reads submitted fields only from the POST body. A link's query
+parameters never supply missing contact details or change the submitted message.
+All receipt states request no caching, referrer forwarding or indexing,
+including validation, throttling and uncertain responses.
+
 New submissions save the visitor's name, email, optional phone and message, with
 the site/page and time. The server ignores visitor-supplied IP fields and leaves
 the IP and browser fields empty on new rows. The service timeline records

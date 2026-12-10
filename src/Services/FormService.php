@@ -420,7 +420,8 @@ class FormService
             FormRequestLimit::reserve($this->app->db()->pdo(), $websiteId, $limit, time());
         }
 
-        if ($request->input('contact_extra', '') !== '') {
+        // Contact fields belong in the POST body, never in the form URL.
+        if (($request->bodyInput('contact_extra') ?? '') !== '') {
             throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
         }
 
@@ -430,7 +431,7 @@ class FormService
                 $fields[$field] = '';
                 continue;
             }
-            $value = $request->input($field, '');
+            $value = $request->bodyInput($field) ?? '';
             if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
                 throw new RuntimeException(self::INPUT_FORMAT_ERROR);
             }
