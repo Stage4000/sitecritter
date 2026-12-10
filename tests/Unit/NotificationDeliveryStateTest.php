@@ -81,10 +81,12 @@ return [
             [$app,$pdo]=notification_delivery_state_fixture(sys_get_temp_dir());
             $pdo->exec("ALTER TABLE notifications ADD COLUMN event_type TEXT; ALTER TABLE notifications ADD COLUMN context_json TEXT;
                 ALTER TABLE notifications ADD COLUMN created_at TEXT;
-                CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER);
-                CREATE TABLE mailboxes(id INTEGER PRIMARY KEY,service_id INTEGER,email_address TEXT,status TEXT,created_at TEXT,provisioned_at TEXT,service_hold INTEGER NOT NULL DEFAULT 0);");
-            $pdo->prepare("INSERT INTO services VALUES(17,?,'email_service','active',NULL)")->execute([$owner]);
-            $pdo->prepare("INSERT INTO mailboxes VALUES(9,17,'confirmed@example.invalid',?,?,?,0)")->execute([$mailboxStatus,$created,$provisioned]);
+                CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER,parent_service_id INTEGER);
+                CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT);
+                CREATE TABLE mailboxes(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,email_address TEXT,status TEXT,created_at TEXT,provisioned_at TEXT,service_hold INTEGER NOT NULL DEFAULT 0);");
+            $pdo->prepare("INSERT INTO services VALUES(17,?,'email_service','active',NULL,NULL)")->execute([$owner]);
+            $pdo->prepare("INSERT INTO domains VALUES(18,17,?,'example.invalid')")->execute([$owner]);
+            $pdo->prepare("INSERT INTO mailboxes VALUES(9,17,18,'confirmed@example.invalid',?,?,?,0)")->execute([$mailboxStatus,$created,$provisioned]);
             $context=['service_id'=>17,'email_address'=>'confirmed@example.invalid'];
             if($boundId!==null)$context['mailbox_id']=$boundId;
             $pdo->prepare("UPDATE notifications SET status=?,event_type='email.mailbox_failed',created_at='2026-11-16 12:00:00',context_json=?")

@@ -220,14 +220,19 @@ class NotificationService
         }
 
         // Earlier notices did not carry a mailbox ID. The exact stored address,
-        // service, owner and original creation boundary must still agree.
+        // service, owner, domain and original creation boundary must still agree.
+        $address = $context['email_address'];
+        $at = strrpos($address,'@');
+        if ($at === false) { return false; }
+        $host = substr($address,$at+1);
         $lookup = $this->app->db()->prepare("SELECT 1 FROM mailboxes m JOIN services s ON s.id=m.service_id
+            JOIN domains d ON d.id=m.domain_id AND d.customer_id=s.customer_id AND d.service_id=COALESCE(s.parent_service_id,s.id)
             WHERE s.id=:service AND s.customer_id=:owner AND s.service_type='email_service'
               AND s.status='active' AND s.parent_hold_service_id IS NULL
-              AND HEX(m.email_address)=HEX(:address) AND m.created_at<=:recorded
+              AND HEX(m.email_address)=HEX(:address) AND HEX(d.domain_name)=HEX(:host) AND m.created_at<=:recorded
               AND m.status='failed' AND m.provisioned_at IS NULL AND m.service_hold=0"
             . ($mailbox === null ? '' : ' AND m.id=:mailbox') . ' LIMIT 1');
-        $params = ['owner'=>$owner,'service'=>$service,'address'=>$context['email_address'],'recorded'=>$recorded->format('Y-m-d H:i:s')];
+        $params = ['owner'=>$owner,'service'=>$service,'address'=>$address,'host'=>$host,'recorded'=>$recorded->format('Y-m-d H:i:s')];
         if ($mailbox !== null) { $params['mailbox']=$mailbox; }
         $lookup->execute($params);
         return $lookup->fetchColumn() !== false;

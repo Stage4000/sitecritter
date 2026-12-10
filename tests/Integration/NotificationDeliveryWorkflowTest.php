@@ -236,6 +236,9 @@ try {
     $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
     $pdo->exec("UPDATE mailboxes SET service_hold=0 WHERE id=91");
     $id = $mailboxNotice(array_replace($binding,['mailbox_id'=>99])); $assertSuperseded($id,$noticeJob());
+    $second->exec("UPDATE domains SET customer_id=2 WHERE id=71");
+    $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
+    $pdo->exec("UPDATE domains SET customer_id=1 WHERE id=71");
     $id = $mailboxNotice($binding); $job = $noticeJob(); $start = $calls;
     $service->handleDelivery($job); $secondService->handleDelivery($job);
     test_assert_same($start+1,$calls);
