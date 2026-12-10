@@ -50,6 +50,7 @@
                 <p class="text-muted"><?= e(match ($rawHostingOfferState ?? 'unknown') {
                     'paused' => 'Pilot sales are paused. Recording approval will not show a plan in the customer catalog.',
                     'plan_unavailable' => 'No pilot plan is selected. Approval alone will not show a plan.',
+                    'settlement_unavailable' => 'Checkout or payment confirmation is not configured. The offer remains hidden.',
                     'configuration_incomplete' => 'The selected pilot plan or runtime configuration is incomplete. The offer remains hidden.',
                     'configured' => 'The pilot offer is configured. Only active, approved customers can see it. This does not verify that hosting is ready.',
                     default => 'Offer availability could not be verified. Do not promise a plan is available.',

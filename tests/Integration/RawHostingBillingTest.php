@@ -57,7 +57,7 @@ try {
     $config = ['url' => RawHostingPaidOrderFixture::BASE_URL, 'db' => [
         'dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'stripe' => ['webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET], 'notifications' => ['email_transport' => 'log'],
+        'stripe' => ['secret_key' => 'sk_live_123', 'webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET], 'notifications' => ['email_transport' => 'log'],
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
     $app = new Application($config, $adapter);
     $pdo = $app->db()->pdo();
@@ -106,6 +106,20 @@ try {
     test_assert_same('unknown', $staffState($config, $adapter));
     unset($_SESSION['admin_customer_preview']);
     test_assert_same('configured', $staffState($config, $adapter));
+    foreach ([
+        ['webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET],
+        ['secret_key' => 'sk_live_123'],
+    ] as $incompleteStripe) {
+        $withoutSettlement = array_replace($config, ['stripe' => $incompleteStripe]);
+        $candidate = new Application($withoutSettlement, $adapter);
+        test_assert_same('settlement_unavailable', $staffState($withoutSettlement, $adapter));
+        test_assert_same([1], $ids($candidate, 1));
+        test_assert_throws(fn () => $candidate->billing()->createOrderFromPlan(1, 2, null),
+            RuntimeException::class, 'The selected hosting plan is not available.');
+        foreach (['invoices', 'orders', 'services', 'jobs'] as $table) {
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+        }
+    }
     foreach (['plans' => 2, 'products' => 1] as $table => $record) {
         $pdo->exec("UPDATE $table SET is_active=0 WHERE id=$record");
         test_assert_same('configuration_incomplete', $staffState($config, $adapter));
