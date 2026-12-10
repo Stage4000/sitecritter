@@ -899,8 +899,17 @@ class AdminController
             $jobs = $statement->fetchAll(PDO::FETCH_ASSOC);
         }
 
+        $scheduledSweeps = null;
+        if ($notice === '' && $status === '' && $id === null) {
+            try {
+                $scheduledSweeps = (new \App\Services\ScheduledSweepStatus())->recent($this->app->db()->pdo());
+            } catch (\PDOException) {
+                // Keep ordinary job search working when this optional read is unavailable.
+            }
+        }
+
         return $this->app->render('admin/jobs', [
-            'jobs' => $jobs,
+            'jobs' => $jobs, 'scheduledSweeps' => $scheduledSweeps,
             'jobStatuses' => $statuses, 'jobStatus' => $status, 'jobReference' => $id, 'jobNotice' => $notice,
         ], $notice === '' ? 200 : 422)->withHeaders(['Cache-Control'=>'private, no-store']);
     }
