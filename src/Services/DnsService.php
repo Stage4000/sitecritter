@@ -391,8 +391,6 @@ class DnsService
         $this->app->audit()->log(null, 'dns.authoritative_synced', 'domain', $domainId, [
             'service_id' => $serviceId,
             'zone' => $zoneName,
-            'zone_file' => (string) ($result['zone_file'] ?? ''),
-            'reload_command' => (string) ($result['reload_command'] ?? ''),
         ]);
     }
 
