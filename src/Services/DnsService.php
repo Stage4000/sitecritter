@@ -19,8 +19,9 @@ class DnsService
 
     public function provisionZoneForDomain(int $customerId, int $serviceId, int $domainId, string $domainName, string $target): int
     {
+        $records = (new DnsRecordTemplatePolicy())->requiredWebRecords($domainName, $target);
         $zoneId = $this->ensureZone($customerId, $serviceId, $domainId, $domainName);
-        $this->upsertRecordSet($zoneId, (new DnsRecordTemplatePolicy())->requiredWebRecords($domainName, $target));
+        $this->upsertRecordSet($zoneId, $records);
         $this->syncAuthoritativeZone($zoneId, $serviceId, $domainId, $domainName, true);
 
         return $zoneId;
