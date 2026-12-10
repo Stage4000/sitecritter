@@ -173,6 +173,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/paid-access/new', 'customer/paid-access-editor', 'customer'],
         ['/services/{id}/paid-access/{offerId}/review', 'customer/paid-access-review', 'customer'],
         ['/services/{id}/paid-access/{offerId}', 'customer/paid-access-editor', 'customer'],
+        ['/services/{id}/forms/retention-preview', 'customer/forms-retention-preview', 'customer'],
         ['/services/{id}/forms', 'customer/messages-index', 'customer'],
         ['/services/{id}/statistics', 'customer/statistics', 'customer'],
         ['/services/{id}/media', 'customer/media-index', 'customer'],
@@ -243,6 +244,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/forms-retention-preview') {
+            $data += ['serviceId'=>10, 'cutoff'=>'2026-12-05',
+                'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3], 'notice'=>null];
+        }
         if ($view === 'customer/store-product-sheet') {
             $data += ['site'=>['name'=>'Synthetic Store'], 'productsPath'=>'/services/10/store/products',
                 'sheetText'=>'', 'previewing'=>false, 'hasIssues'=>false, 'rows'=>[], 'notice'=>''];

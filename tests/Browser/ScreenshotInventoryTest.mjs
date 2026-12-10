@@ -23,7 +23,8 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
+    const retentionScreen = existsSync(resolve(root, 'views/customer/forms-retention-preview.php'));
+    const addedHtmlGets = Number(retentionScreen) + (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'views/admin/certificate-expiry.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/domain-expiry.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/registrar-holds.php')) ? 1 : 0)
@@ -43,6 +44,10 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/invoice-details'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forms/{submissionId}/download' && !isHtmlRoute(r)));
     assert.equal(actual.routes.filter(isHtmlRoute).length, 109 + addedHtmlGets);
+    if (retentionScreen) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forms/retention-preview' && isHtmlRoute(r)));
+        assert.ok(actual.views.includes('customer/forms-retention-preview'));
+    }
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
     }

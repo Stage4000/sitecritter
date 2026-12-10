@@ -114,6 +114,7 @@ try {
     $router->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->post('/services/{id}/forms/export', [SiteWorkspaceController::class, 'exportInbox']);
+    $router->get('/services/{id}/forms/retention-preview', [App\Controllers\FormsRetentionPreviewController::class, 'show']);
     $router->get('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'emailSettings']);
     $router->post('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'saveEmailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
