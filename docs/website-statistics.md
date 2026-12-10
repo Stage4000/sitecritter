@@ -141,6 +141,9 @@ hosting service. It is disabled when STATISTICS_PILOT_SERVICE is absent, zero or
 invalid. STATISTICS_PILOT_TIMEZONE declares the source's exact IANA timezone
 (default UTC). Its authorized, unfiltered route uses that zone; an explicit
 mismatch provides a recovery link without reading or relabeling any totals.
+It preserves the 7- or 30-day preset or the requested custom dates when they
+are valid completed source dates. Otherwise it explicitly offers the last
+7 completed days in the source timezone instead.
 An invalid declared source timezone fails closed. Do not enable it in a shared or production environment without approval
 for the source, data handling and retention. Migration 097 adds an empty table. The application and website delivery do
 not populate it. The optional, manual batch tool below has no scheduler,

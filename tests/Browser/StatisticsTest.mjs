@@ -270,6 +270,16 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         await activate(page.getByRole('link',{name:'Show the last 7 days in America/Los_Angeles'}),url=>url.searchParams.get('timezone')==='America/Los_Angeles');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
+        const savedDate=await page.getByLabel('End (custom only)',{exact:true}).inputValue();
+        const wrongZone=await page.goto('https://statistics.example.test/services/10/statistics?'+new URLSearchParams({
+            period:'custom',start:savedDate,end:savedDate,timezone:'Pacific/Kiritimati',
+        }));
+        assert.equal(wrongZone.status(),422);
+        const recoverCustom=page.getByRole('link',{name:'Show the selected dates in America/Los_Angeles',exact:true});
+        await activate(recoverCustom,url=>url.searchParams.get('timezone')==='America/Los_Angeles');
+        const recovered=new URL(page.url()).searchParams;
+        assert.deepEqual([recovered.get('period'),recovered.get('start'),recovered.get('end')],['custom',savedDate,savedDate]);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         if(process.env.STATISTICS_CONTRAST_DIR)writeFileSync(resolve(process.env.STATISTICS_CONTRAST_DIR,`custom-${width}-${colorScheme}.json`),JSON.stringify({requests,contrastEvidence},null,2)+'\n');
     });
