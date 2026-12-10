@@ -64,6 +64,29 @@ return [
             }finally{$fixture->cleanup();}
         }
     },
+    'A repeated receipt token saves one message and never overwrites it with different content' => static function (): void {
+        [$fixture,$app,$pdo,$request]=atomic_form_fixture();
+        try {
+            $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN attempt_token_sha256 TEXT;
+                ALTER TABLE website_form_submissions ADD COLUMN attempt_revision_id INTEGER;
+                CREATE UNIQUE INDEX form_attempt_fixture ON website_form_submissions(website_id,source_page_id,attempt_token_sha256)');
+            $token=str_repeat('a',32);
+            $input=['name'=>'Test','email'=>'test@example.test','message'=>'Synthetic','form_attempt'=>$token];
+            $post=static fn(array $body,array $query=[]):App\Http\Request=>new App\Http\Request('POST','/forms/submit',$query,$body,'',[]);
+            $submit=static fn(array $body,array $query=[]):string=>$app->forms()->submit(20,$fixture->contactPageId,$post($body,$query));
+            test_assert_same('Stored receipt',$submit($input));
+            test_assert_same('Stored receipt',$submit($input));
+            test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='form_submission_received'")->fetchColumn());
+            test_assert_same(hash('sha256',$token),$pdo->query('SELECT attempt_token_sha256 FROM website_form_submissions')->fetchColumn());
+            test_assert_throws(fn()=>$submit(array_replace($input,['message'=>'Different attempt'])),RuntimeException::class,'matches a different message');
+            test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same('Stored receipt',$submit(array_diff_key($input,['form_attempt'=>true]),['form_attempt'=>$token]));
+            test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_throws(fn()=>$submit(array_replace($input,['form_attempt'=>['bad']])),RuntimeException::class);
+            test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+        } finally {$fixture->cleanup();}
+    },
     'A published target removed between validation and locking writes no receipt or delivery' => static function (): void {
         [$fixture, $source, $pdo, $request] = atomic_form_fixture();
         try {

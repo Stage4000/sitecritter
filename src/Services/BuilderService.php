@@ -2143,6 +2143,7 @@ HTML;
                         </label>
 HTML;
         }
+        $retrySupport = '';
         if ($preview) {
             $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
             $notice = "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
@@ -2159,7 +2160,24 @@ HTML;
             $notice = '';
             $open = "<form method=\"post\" action=\"{$formAction}\" class=\"contact-form\">";
             $close = '</form>';
-            $hidden = '<input type="hidden" name="contact_extra" value="">';
+            $hidden = '<input type="hidden" name="contact_extra" value=""><input type="hidden" name="form_attempt" value="">';
+            $retrySupport = <<<'SCRIPT'
+<script>
+(() => {
+  const form = document.currentScript.previousElementSibling;
+  if (!(form instanceof HTMLFormElement) || !window.crypto?.getRandomValues) return;
+  const attempt = form.elements.namedItem('form_attempt');
+  if (!(attempt instanceof HTMLInputElement)) return;
+  form.addEventListener('input', event => {
+    if (event.target !== attempt) attempt.value = '';
+  });
+  form.addEventListener('submit', () => {
+    if (!attempt.value) attempt.value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+  });
+})();
+</script>
+SCRIPT;
             $button = '<button type="submit">' . $submitLabel . '</button>';
         }
 
@@ -2192,6 +2210,7 @@ HTML;
                         <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
                         {$button}
                     {$close}
+                    {$retrySupport}
                 </div>
             </div>
         </section>

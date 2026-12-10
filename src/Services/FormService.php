@@ -17,6 +17,8 @@ class FormService
     public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
     public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
     public const TARGET_CHANGED_ERROR = 'The form changed before your message was saved.';
+    /** @var string */
+    public const ATTEMPT_COLLISION_ERROR = 'This attempt matches a different message.';
     /** @var int */
     public const INBOX_PAGE_SIZE = 25;
 
@@ -424,6 +426,21 @@ class FormService
             throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
         }
 
+        $rawAttempt = $request->bodyInput('form_attempt');
+        $attempt = null;
+        if ($rawAttempt !== null && $rawAttempt !== '') {
+            if (!is_string($rawAttempt) || preg_match('/\A[0-9a-f]{32}\z/D',$rawAttempt) !== 1) {
+                throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
+            }
+            // Never let query-only contact fields become the body of a keyed receipt.
+            foreach (array_keys(self::FIELD_LIMITS) as $field) {
+                if ($request->bodyInput($field) === null && $request->input($field) !== null) {
+                    throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
+                }
+            }
+            $attempt = hash('sha256',$rawAttempt);
+        }
+
         $fields = [];
         foreach (self::FIELD_LIMITS as $field => $limit) {
             if ($field === 'phone' && !self::collectsPhone($publishedForm)) {
@@ -458,22 +475,38 @@ class FormService
         if (!is_string($successMessage) || trim($successMessage) === '') {
             $successMessage = 'Thanks. Your submission was received.';
         }
-        $saved = FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page): bool {
+        $saved = FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page, $attempt): string {
             $serviceId = (int) $page['service_id'];
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             if (!$this->lockPublishedWebsite($pdo, $serviceId, $websiteId, $lock)) {
-                return false;
+                return 'changed';
             }
             $current = $this->publishedPage($pdo, $websiteId, $pageId, $lock);
             if (!$current || (int) $current['published_revision_id'] !== (int) $page['published_revision_id']
                 || $current['content_json'] !== $page['content_json']) {
-                return false;
+                return 'changed';
             }
+            $revision = (int)$current['published_revision_id'];
+            if ($attempt !== null) {
+                $previous = $pdo->prepare('SELECT attempt_revision_id,submitted_name,submitted_email,submitted_phone,submitted_message
+                    FROM website_form_submissions WHERE website_id=:website AND source_page_id=:page AND attempt_token_sha256=:attempt' . $lock);
+                $previous->execute(['website'=>$websiteId,'page'=>$pageId,'attempt'=>$attempt]);
+                $receipt = $previous->fetch(PDO::FETCH_ASSOC);
+                if (is_array($receipt)) {
+                    return (int)$receipt['attempt_revision_id'] === $revision
+                        && $receipt['submitted_name'] === $name && $receipt['submitted_email'] === $email
+                        && $receipt['submitted_phone'] === ($phone === '' ? null : $phone)
+                        && $receipt['submitted_message'] === $message ? 'saved' : 'collision';
+                }
+            }
+            // Keep the original statement valid for legacy callers without an attempt.
+            $attemptColumns = $attempt === null ? '' : ', attempt_token_sha256, attempt_revision_id';
+            $attemptValues = $attempt === null ? '' : ', :attempt_token, :attempt_revision';
             $insert = $pdo->prepare(
                 'INSERT INTO website_form_submissions
-                    (website_id, page_id, source_page_id, source_page_title, submitted_name, submitted_email, submitted_phone, submitted_message, created_at)
+                    (website_id, page_id, source_page_id, source_page_title, submitted_name, submitted_email, submitted_phone, submitted_message, created_at' . $attemptColumns . ')
                  VALUES
-                    (:website_id, :page_id, :source_page_id, :source_page_title, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW())'
+                    (:website_id, :page_id, :source_page_id, :source_page_title, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW()' . $attemptValues . ')'
             );
             $insert->execute([
                 'website_id' => $websiteId,
@@ -484,7 +517,7 @@ class FormService
                 'submitted_email' => $email,
                 'submitted_phone' => $phone === '' ? null : $phone,
                 'submitted_message' => $message,
-            ]);
+            ] + ($attempt === null ? [] : ['attempt_token'=>$attempt, 'attempt_revision'=>$revision]));
 
             $submissionId = (int) $pdo->lastInsertId();
 
@@ -505,9 +538,12 @@ class FormService
                 'page_id' => $pageId,
             ]);
 
-            return true;
+            return 'saved';
         }, pinPublishedPage: true);
-        if (!$saved) {
+        if ($saved === 'collision') {
+            throw new RuntimeException(self::ATTEMPT_COLLISION_ERROR);
+        }
+        if ($saved !== 'saved') {
             throw new RuntimeException(self::TARGET_CHANGED_ERROR);
         }
 
