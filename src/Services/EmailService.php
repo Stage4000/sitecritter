@@ -400,8 +400,9 @@ class EmailService
         try {
             $identity = ['customer'=>$customerId, 'service'=>$serviceId, 'forwarder'=>$forwarderId];
             $current = $pdo->prepare("SELECT f.status, f.source_address, d.domain_name, d.service_id AS domain_service, d.customer_id AS domain_customer,
-                s.id AS service_id, s.status AS service_status, s.parent_service_id,
-                p.customer_id AS parent_customer, p.service_type AS parent_type, p.status AS parent_status
+                d.status AS domain_status, s.id AS service_id, s.status AS service_status, s.parent_service_id,
+                s.parent_hold_service_id AS service_hold, p.customer_id AS parent_customer, p.service_type AS parent_type,
+                p.status AS parent_status, p.parent_hold_service_id AS parent_hold
                 FROM mail_forwarders f INNER JOIN services s ON s.id=f.service_id
                 INNER JOIN domains d ON d.id=f.domain_id
                 LEFT JOIN services p ON p.id=s.parent_service_id
@@ -419,12 +420,13 @@ class EmailService
             if (!$paused) {
                 $parent = (int)($row['parent_service_id'] ?? 0);
                 $expectedDomainService = $parent > 0 ? $parent : $serviceId;
-                if ($row['service_status'] !== 'active' || (int)$row['domain_service'] !== $expectedDomainService
-                    || (int)$row['domain_customer'] !== $customerId
+                if ($row['service_status'] !== 'active' || $row['service_hold'] !== null
+                    || !in_array($row['domain_status'], ['dns_ready', 'ssl_active', 'active'], true)
+                    || (int)$row['domain_service'] !== $expectedDomainService || (int)$row['domain_customer'] !== $customerId
                     || ($parent > 0 && ((int)$row['parent_customer'] !== $customerId || $row['parent_type'] !== 'website_hosting'
-                        || $row['parent_status'] !== 'active'))
+                        || $row['parent_status'] !== 'active' || $row['parent_hold'] !== null))
                     || !str_ends_with((string)$row['source_address'], '@' . (string)$row['domain_name'])) {
-                    throw new \DomainException('Reactivate the email service and check its domain before resuming this forwarder.');
+                    throw new \DomainException('Clear any service hold and confirm the domain is ready before resuming this forwarder.');
                 }
             }
             $next = $paused ? 'paused' : 'active';
