@@ -521,7 +521,8 @@ class CustomerController
                 is_string($domain['domain_name'] ?? null) && stripos($domain['domain_name'], $domainSearch) !== false));
         }
 
-        $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
+        $service['connection_workspace_available'] = !$this->app->auth()->inCustomerSupport()
+            && SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
         if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
             && ($service['status'] ?? null) === 'active') {

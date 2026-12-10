@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39', '/services/40', '/services/41'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -109,14 +109,14 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('#site-health-check-1 + p ~ a').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Jump links must not make a network request');
-        const connection = panel.getByRole('link', { name: 'Check website connection', exact: true });
-        assert.equal(await connection.getAttribute('href'), '/services/10/connection');
+        const connection = panel.getByRole('link', { name: 'Review connection history', exact: true });
+        assert.equal(await connection.getAttribute('href'), '/services/10/connection?history=1');
         for (let tabs = 0; tabs < 80 && !await connection.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
         assert.equal(await connection.evaluate(el => el === document.activeElement), true);
         assert.equal(await connection.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
         assert.ok((await connection.boundingBox()).height >= 44);
         assert.equal(requests, 1, 'Inspecting the connection entry must not run a check or navigate');
-        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/10/connection"])');
+        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href^="/services/10/connection"])');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
             ['/services/10#website','/services/10#domains','/services/10#ssl','/services/10#website','/services/10#backups',
              '/services/10#connected-domain-2','/services/10#saved-certificate-1','/services/10#website',
@@ -240,15 +240,32 @@ for (const width of [390, 1280]) {
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
+        for (const [id, text] of [[40, /Only the website owner can open connection checks/], [41, /New connection checks are paused/]]) {
+            await page.goto('https://health.example.test/services/'+id);
+            await openLaunchChecklist();
+            assert.match(await panel.innerText(), text);
+            assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(),0);
+            assert.equal(await panel.getByRole('region',{name:'Last saved connection check'}).count(),0);
+            assert.equal(await panel.getByRole('heading',{name:'Review first: Website connection'}).count(),0);
+            const history = panel.getByRole('link',{name:'Review connection history',exact:true});
+            if (id === 40) {
+                assert.equal(await history.count(),0);
+                assert.equal(await panel.locator('a[href^="/services/40/connection"]').count(),0);
+            } else {
+                assert.equal(await history.getAttribute('href'),'/services/41/connection?history=1');
+                await history.focus();
+                assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+            }
+        }
         await page.goto('https://health.example.test/services/21');
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
-        const unknownConnection = panel.getByRole('link', { name: 'Check website connection', exact: true });
-        assert.equal(await unknownConnection.getAttribute('href'), '/services/21/connection');
+        const unknownConnection = panel.getByRole('link', { name: 'Review connection history', exact: true });
+        assert.equal(await unknownConnection.getAttribute('href'), '/services/21/connection?history=1');
         assert.ok((await unknownConnection.boundingBox()).height >= 44);
-        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/21/connection"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
+        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href^="/services/21/connection"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
         const connect = panel.getByRole('link', { name: 'Connect a domain', exact: true });
