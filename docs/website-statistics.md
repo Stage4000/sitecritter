@@ -37,8 +37,9 @@ are CLI-only and populated previews are explicitly labelled synthetic.
 `StatisticsPeriod` accepts 7/30 completed-day presets or 1–31 custom completed
 calendar days from year 2000 onward. It validates an IANA reporting timezone,
 defaults to UTC and counts date labels through DST, even when a local day
-starts after midnight. The same number of
-immediately preceding local dates forms the comparison. The timezone is a
+starts after midnight. If a zone skipped an entire local date, that date is not
+counted as missing or zero. The same number of immediately preceding dates that
+existed in the reporting timezone forms the non-overlapping comparison. The timezone is a
 report filter, not an invented persisted site timezone. Bad filters return 422,
 explain recovery and display the default period; no writes occur.
 

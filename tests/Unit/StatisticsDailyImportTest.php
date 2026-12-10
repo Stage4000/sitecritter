@@ -86,6 +86,35 @@ return [
         $laterPeriod = new StatisticsPeriod(['timezone'=>$zone], new DateTimeImmutable('2018-12-01T12:00:00Z'));
         test_assert_same('2018-11-04', StatisticsSavedDays::olderSavedDay($db, 10, 1, 0, $laterPeriod, $now)['label'] ?? null);
     },
+    'saved statistics never compares a date to itself after a skipped calendar date' => static function (): void {
+        $zone = 'Pacific/Apia';
+        $now = new DateTimeImmutable('2012-01-03T12:00:00+14:00');
+        $db = statistics_import_synthetic_database();
+        $batch = statistics_import_envelope([
+            statistics_import_day('2011-12-28',5,'2011-12-29T12:00:00Z'),
+            statistics_import_day('2011-12-29',7,'2011-12-30T10:00:00Z'),
+            statistics_import_day('2011-12-31',11,'2011-12-31T12:00:00Z'),
+            statistics_import_day('2012-01-01',13,'2012-01-01T12:00:00Z'),
+        ], 10, 1, 0, $zone);
+        StatisticsDailyImport::process($db,$batch,10,$zone,$now,hash('sha256',$batch));
+        $select = static fn (string $start, string $end): StatisticsPeriod =>
+            new StatisticsPeriod(['period'=>'custom','start'=>$start,'end'=>$end,'timezone'=>$zone],$now);
+        $period = $select('2011-12-31','2012-01-01');
+        $report = StatisticsSavedDays::report($db,10,1,0,$period,$now);
+        test_assert_same([24,12],[$report['views'],$report['previousViews']]);
+        test_assert_same(['2011-12-28','2011-12-29'],array_column($report['previousDaily'],'date'));
+        $spanning = $select('2011-12-29','2011-12-31');
+        $spanReport = StatisticsSavedDays::report($db,10,1,0,$spanning,$now);
+        test_assert_same(18,$spanReport['views']);
+        test_assert_same(['2011-12-29','2011-12-31'],array_column($spanReport['daily'],'date'));
+        test_assert_same(null,$spanReport['previousViews']);
+        parse_str((string)$period->adjacentQuery(false),$prior);
+        test_assert_same(['2011-12-28','2011-12-29'],(new StatisticsPeriod($prior,$now))->dates());
+        test_assert_same(31, $select('2011-12-01','2012-01-01')->days);
+        $selectPrior = $select('2011-12-28','2011-12-29');
+        parse_str((string)$selectPrior->adjacentQuery(true),$next);
+        test_assert_same($period->dates(),(new StatisticsPeriod($next,$now))->dates());
+    },
     'private statistics import refuses mismatched ownership, website, lifecycle and ambiguous day boundaries' => static function (): void {
         $db = statistics_import_synthetic_database();
         $zone = 'America/Los_Angeles';
