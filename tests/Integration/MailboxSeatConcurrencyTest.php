@@ -273,8 +273,6 @@ try {
     $fixture->email()->handleMailboxProvision($otherJob);
     test_assert_same('active', $getMailbox($otherMailbox)['status']);
     test_assert_same([3, 3, 3], $completed());
-    echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
-
     $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued'");
     $sent = [];
     $transport = new App\Services\TransactionalEmailService('mail', 'sender@fixture.example', 'Fixture', '',
@@ -373,6 +371,8 @@ try {
     $pdo->exec('DROP TRIGGER reject_terminal_fixture_provision');
     echo "[PASS] Retry exhaustion and a single owner notice commit together; stale job replay leaves no duplicate\n";
 
+
+    echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
 } finally {
     if ($gate instanceof PDO && $gate->inTransaction()) { $gate->rollBack(); }
     foreach ($children as [$process,$out,$err]) {
