@@ -15,6 +15,7 @@ final class BackupActivityCopy
         return 'Backup #' . $backupId . ' completed.';
     }
 
+    /** @psalm-api Also used by the customer and staff activity templates. */
     public static function display(string $type, string $message): string
     {
         if ($type === 'backup_completed'
