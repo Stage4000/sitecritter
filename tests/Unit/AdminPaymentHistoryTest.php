@@ -88,7 +88,7 @@ return [
             $render = static function (?array $paymentHistory): string {
                 $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes',
                     'subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications',
-                    'failed_notifications','unconfirmed_notifications','expiring_certificates','open_operator_alerts'], 0);
+                    'failed_notifications','unconfirmed_notifications','expiring_certificates','incomplete_certificate_dates','open_operator_alerts'], 0);
                 $alerts = $jobs = [];
                 ob_start();
                 require dirname(__DIR__, 2) . '/views/admin/dashboard.php';

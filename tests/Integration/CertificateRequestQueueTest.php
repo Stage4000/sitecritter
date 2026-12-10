@@ -217,6 +217,20 @@ try {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review includes runtime-ready hosting and attributes only exact or legacy renewal jobs.\n";
+    $pdo->exec('UPDATE certificates SET issued_at=NULL,expires_at=NULL WHERE id='.$certificate);
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $incomplete = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'incomplete-dates');
+        $found = array_values(array_filter($incomplete['records'], static fn (array $record): bool => $record['id'] === $certificate));
+        test_assert_count(1,$found);
+        test_assert_same([null,false,$failedJob,$correctJob],[$found[0]['expiresAt'],$found[0]['expired'],
+            $found[0]['renewalJobId'],$found[0]['pendingRenewalJobId']]);
+        test_assert_true(!in_array($certificate,array_column(App\Services\CertificateExpiryQueue::listing($pdo,$now,1)['records'],'id'),true));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Read-only MariaDB certificate review exposes incomplete dates without inventing expiry or dropping job attribution.\n";
+
 
     $renewalApp = new Application([
         'db' => ['dsn'=>$fixtureDsn,'user'=>$user,'pass'=>$password,'options'=>$options],
