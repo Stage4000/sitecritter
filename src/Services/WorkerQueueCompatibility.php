@@ -7,6 +7,7 @@ namespace App\Services;
 use PDO;
 use RuntimeException;
 
+/** @psalm-api Invoked by the explicit operator CLI. */
 final class WorkerQueueCompatibility
 {
     /** @return list<string> */
