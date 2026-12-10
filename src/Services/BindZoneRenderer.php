@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use DateTimeImmutable;
+use InvalidArgumentException;
 
 class BindZoneRenderer
 {
@@ -24,7 +24,11 @@ class BindZoneRenderer
         $zoneName = $this->normalizeZoneName($zoneName);
         $defaultTtl = max(60, $defaultTtl);
         $nameservers = $this->normalizeNameservers($nameservers, $zoneName);
-        $serial = $serial ?? (int) (new DateTimeImmutable('now'))->format('YmdHi');
+        // An SOA serial is an unsigned 32-bit field, not a 12-digit wall-clock string.
+        $serial ??= time() % 4294967296;
+        if ($serial < 0 || $serial > 4294967295) {
+            throw new InvalidArgumentException('DNS SOA serial must be an unsigned 32-bit integer.');
+        }
         $mname = $this->qualifyHostname($soaMname ?: $nameservers[0], $zoneName);
         $rname = $this->qualifyHostname($soaRname ?: 'hostmaster.' . $zoneName, $zoneName);
 
@@ -49,8 +53,11 @@ class BindZoneRenderer
         }
 
         foreach ($records as $record) {
+            if (!is_array($record)) {
+                throw new \RuntimeException('A saved DNS record has an invalid format.');
+            }
             $type = strtoupper(trim((string) ($record['type'] ?? '')));
-            $host = $this->normalizeHost((string) ($record['host'] ?? '@'));
+            $host = $this->normalizeHost((string) ($record['host'] ?? '@'), $zoneName);
             $value = (string) ($record['value'] ?? '');
 
             if ($type === '' || $value === '') {
@@ -104,19 +111,38 @@ class BindZoneRenderer
         return $normalized;
     }
 
-    private function normalizeHost(string $host): string
+    private function normalizeHost(string $host, string $zoneName): string
     {
-        $host = rtrim(strtolower(trim($host)), '.');
+        $host = strtolower(trim($host));
+        if ($host === '' || $host === '@') {
+            return '@';
+        }
 
-        return $host === '' ? '@' : $host;
+        $absolute = str_ends_with($host, '.');
+        $owner = $absolute ? substr($host, 0, -1) : $host;
+        foreach (explode('.', $owner) as $index => $label) {
+            if ($index === 0 && $label === '*') {
+                continue;
+            }
+            if (preg_match('/\A[a-z0-9_-]{1,63}\z/D', $label) !== 1) {
+                throw new \RuntimeException('The saved DNS record owner is not a valid zone label.');
+            }
+        }
+        if ($absolute && $owner !== $zoneName && !str_ends_with($owner, '.' . $zoneName)) {
+            throw new \RuntimeException('The saved DNS record owner is outside its authoritative zone.');
+        }
+        $fullName = $absolute ? $owner : $owner . '.' . $zoneName;
+        if (strlen($fullName) > 253) {
+            throw new \RuntimeException('The saved DNS record owner exceeds the DNS name length.');
+        }
+
+        return $absolute && $owner === $zoneName ? '@' : $host;
     }
 
     private function normalizeRecordValue(string $type, string $value, string $zoneName): string
     {
         if ($type === 'TXT') {
-            $value = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
-
-            return '"' . $value . '"';
+            return $this->formatTxtRecord($value);
         }
 
         if (in_array($type, ['CNAME', 'MX', 'NS', 'PTR', 'SRV'], true)) {
@@ -124,6 +150,24 @@ class BindZoneRenderer
         }
 
         return trim($value);
+    }
+
+    private function formatTxtRecord(string $value): string
+    {
+        // DNS stores each character-string with a one-byte length. Split the
+        // raw bytes before escaping so each segment decodes to at most 255.
+        $segments = [];
+        foreach (str_split($value, 255) as $bytes) {
+            $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $bytes);
+            $escaped = preg_replace_callback('/[\x00-\x1F\x7F-\xFF]/',
+                static fn (array $match): string => sprintf('\\%03d', ord($match[0])), $escaped);
+            if ($escaped === null) {
+                throw new \RuntimeException('The DNS TXT record could not be encoded.');
+            }
+            $segments[] = '"' . $escaped . '"';
+        }
+
+        return implode(' ', $segments);
     }
 
     private function qualifyHostname(string $value, string $zoneName): string

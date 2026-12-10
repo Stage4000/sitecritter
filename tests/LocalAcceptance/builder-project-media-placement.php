@@ -28,6 +28,34 @@ try {
     file_put_contents($fixture->root.$nativePath,$binary);
     $pdo->prepare("INSERT INTO website_assets(website_id,original_name,stored_name,mime_type,size_bytes,public_path,alt_text,created_at,updated_at) VALUES(20,'private-source-filename.png',?,'image/png',?,?,?,NOW(),NOW())")
         ->execute([$name,strlen($binary),$nativePath,'Trail entrance from the street']);
+    $pdo->prepare("UPDATE website_pages SET slug='/private-schedule',title='Private member schedule' WHERE id=?")->execute([$excluded]);
+    $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=(SELECT current_revision_id FROM website_pages WHERE id=?)')
+        ->execute(['{"version":2,"sections":[{"type":"content","body":"private class times never belong in a package"}],"page_access":{"mode":"members","offer_id":27,"offer_revision":1,"visitor_copy":"Members only"}}',$excluded]);
+    $cardBlock=['type'=>'cards','heading'=>'Trail highlights','items'=>[
+        ['heading'=>'West bridge','body'=>'First in order.','image_url'=>$nativePath,'image_alt'=>'','button'=>['label'=>'Go to the trail homepage','url'=>'/']],
+        ['heading'=>'East gate','body'=>'Second in order.','image_url'=>$nativePath,'image_alt'=>'Cedar gate in daylight'],
+    ]];
+    $cardInput=['title'=>'Cards homepage','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks'];
+    $app->builder()->saveDraft(1,10,$home,$cardInput+['block_stack_json'=>json_encode([$cardBlock],JSON_THROW_ON_ERROR)],7);
+    $cardsPath=$fixture->root.'/cards-source-proof.sitecritter';
+    file_put_contents($cardsPath,(new BuilderProjectSourcePreview($app))->captureArchive(1,10,7));
+    $cardsArchive = new ZipArchive();
+    test_assert_same(true,$cardsArchive->open($cardsPath,ZipArchive::RDONLY|ZipArchive::CHECKCONS));
+    try {
+        $cardsReport=BuilderProjectArchive::inspect($cardsArchive,true);
+        $items=$cardsReport['editable_pages'][0]['blocks'][0]['items'];
+        test_assert_same(['West bridge','East gate'],array_column($items,'heading'));
+        test_assert_same(['First in order.','Second in order.'],array_column($items,'body'));
+        test_assert_same(['','Cedar gate in daylight'],array_column($items,'image_alt'));
+        test_assert_same(['image-1','image-1'],array_column($items,'image_asset'));
+        test_assert_same(['label'=>'Go to the trail homepage','route'=>'/'],$items[0]['button']);
+        test_assert_same(1,count($cardsReport['manifest']['assets']));
+        test_assert_same($binary,$cardsArchive->getFromName('media/image-1.png'));
+    } finally { $cardsArchive->close(); }
+    $cardBlock['items'][0]['button']['url']='https://not-fetched.example.invalid/';
+    $app->builder()->saveDraft(1,10,$home,$cardInput+['block_stack_json'=>json_encode([$cardBlock],JSON_THROW_ON_ERROR)],7);
+    test_assert_throws(static fn()=>(new BuilderProjectSourcePreview($app))->captureArchive(1,10,7),DomainException::class,'no partial card was exported');
+
     $blocks=[
         ['type'=>'hero','heading'=>'Decorative photo','body'=>'Welcome to the trail.','image_url'=>$nativePath,'image_alt'=>''],
         ['type'=>'content','heading'=>'Library fallback','body'=>'Look out for the wooden gate.','image_url'=>$nativePath],
@@ -35,9 +63,6 @@ try {
     ];
     $app->builder()->saveDraft(1,10,$home,['title'=>'Synthetic homepage','slug'=>'/','is_homepage'=>'1',
         'content_mode'=>'blocks','block_stack_json'=>json_encode($blocks,JSON_THROW_ON_ERROR)],7);
-    $pdo->prepare("UPDATE website_pages SET slug='/private-schedule',title='Private member schedule' WHERE id=?")->execute([$excluded]);
-    $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=(SELECT current_revision_id FROM website_pages WHERE id=?)')
-        ->execute(['{"version":2,"sections":[{"type":"content","body":"private class times never belong in a package"}],"page_access":{"mode":"members","offer_id":27,"offer_revision":1,"visitor_copy":"Members only"}}',$excluded]);
     $readPreview=static function () use ($app,$home,$nativePath):array {
         $html=$app->builder()->previewHtml(1,10,$home);
         $dom=new DOMDocument();
@@ -68,7 +93,7 @@ try {
     $archive=new ZipArchive();
     test_assert_same(true,$archive->open($path,ZipArchive::RDONLY|ZipArchive::CHECKCONS));
     try {
-        $verified=BuilderProjectArchive::inspect($archive);
+        $verified=BuilderProjectArchive::inspect($archive,true);
         test_assert_same(3,$verified['verified_entries']);
         $manifest=(string)$archive->getFromName('project.json');
         $page=(string)$archive->getFromName('pages/page-1.json');
@@ -79,6 +104,7 @@ try {
         test_assert_same(['protected_pages'=>1,'unavailable_media'=>0,'unresolved_links'=>0],$inventory['omitted']);
         $projected=json_decode($page,true,512,JSON_THROW_ON_ERROR);
         test_assert_same($alternatives,array_column($projected['blocks'],'image_alt'));
+        test_assert_same($alternatives,array_column($verified['editable_pages'][0]['blocks'],'image_alt'));
         test_assert_same(['image-1'],array_values(array_unique(array_column($projected['blocks'],'image_asset'))));
         test_assert_same(hash('sha256',$owned['bytes']),hash('sha256',(string)$archive->getFromName('media/image-1.png')));
     } finally { $archive->close(); }
@@ -107,7 +133,7 @@ try {
     }
     $mutate->execute([json_encode(['version'=>2,'sections'=>[
         ['type'=>'hero','heading'=>'Public trail','button'=>['label'=>'Schedule','url'=>'/private-schedule/']],
-        ['type'=>'content','heading'=>'Hours','link_url'=>'https://not-fetched.example.invalid/'],
+        ['type'=>'content','heading'=>'Hours','cta_label'=>'Protected label itself','cta_url'=>'https://not-fetched.example.invalid/'],
         ['type'=>'content','heading'=>'Home','link_url'=>'/'],
     ]],JSON_THROW_ON_ERROR),$currentRevision]);
     file_put_contents($path,$capture->captureArchive(1,10,7));
@@ -116,7 +142,7 @@ try {
         $manifest=(string)$archive->getFromName('project.json');
         $projected=(string)$archive->getFromName('pages/page-1.json');
         test_assert_same(2,BuilderProjectManifest::inspect($manifest)['omitted']['unresolved_links']);
-        foreach (['/private-schedule','not-fetched.example.invalid'] as $blocked) {
+        foreach (['/private-schedule','not-fetched.example.invalid','Protected label itself'] as $blocked) {
             test_assert_true(!str_contains($manifest.$projected,$blocked));
         }
         test_assert_same('/',json_decode($projected,true,512,JSON_THROW_ON_ERROR)['blocks'][2]['link_url_route']);
@@ -148,8 +174,9 @@ try {
     file_put_contents($path,$capture->captureArchive(1,10,7));
     test_assert_same(true,$archive->open($path,ZipArchive::RDONLY|ZipArchive::CHECKCONS));
     try {
-        $checked=BuilderProjectArchive::inspect($archive);
+        $checked=BuilderProjectArchive::inspect($archive,true);
         test_assert_same(67,$checked['verified_entries']);
+        test_assert_same(2,count($checked['editable_pages']));
     } finally { $archive->close(); }
     $mutate->execute([json_encode(['version'=>2,'sections'=>$second],JSON_THROW_ON_ERROR),$secondId]);
     test_assert_throws(static fn()=>$capture->captureArchive(1,10,7),DomainException::class,'More than 64 distinct images');

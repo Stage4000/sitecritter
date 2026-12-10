@@ -71,6 +71,8 @@ final class CustomerInvoiceDetailsController
                 }
             }
             $header = $records[0];
+            $linkedRenewal = $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
+                ? $this->latestRenewalService($invoice, $customer, $header['status']) : null;
             return $this->app->render('customer/invoice-details', [
                 'hostingCoverage'=>$header['status'] === 'paid'
                     ? RawHostingCoverageSummary::forInvoice($this->app->db()->pdo(), $customer, $invoice) : null,
@@ -83,8 +85,8 @@ final class CustomerInvoiceDetailsController
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),
-                'renewalService'=>$header['status'] === 'paid' && $header['order_type'] === 'renewal'
-                    ? $this->paidRenewalService($invoice, $customer) : null,
+                'renewalService'=>$header['status'] === 'paid' ? $linkedRenewal : null,
+                'openRenewalService'=>in_array($header['status'], ['unpaid','overdue'], true) ? $linkedRenewal : null,
             ])->withHeaders(self::HEADERS);
         } catch (Throwable) {
             return new Response('Invoice details are temporarily unavailable. Return to the dashboard and try again.', 503, self::HEADERS);
@@ -128,20 +130,27 @@ final class CustomerInvoiceDetailsController
     }
 
     /** @return array{id:int,status:string,billing:string}|null */
-    private function paidRenewalService(int $invoice, int $customer): ?array
+    private function latestRenewalService(int $invoice, int $customer, string $status): ?array
     {
         try {
-            // Never pick a service from a mixed invoice. The subscription must
-            // identify this exact paid renewal as its latest recorded invoice.
+            // Paid renewals must be the last settled invoice. New renewals may
+            // not be recorded there until settlement, so require one open invoice.
+            $settlement = $status === 'paid'
+                ? ' AND sub.last_invoice_id=i.id'
+                : " AND i.paid_at IS NULL AND o.status='pending'
+                    AND (sub.last_invoice_id IS NULL OR i.id>=sub.last_invoice_id)
+                    AND NOT EXISTS(SELECT 1 FROM invoices other
+                        JOIN orders other_order ON other_order.id=other.order_id AND other_order.customer_id=other.customer_id
+                        JOIN order_items other_item ON other_item.order_id=other_order.id AND other_item.service_id=s.id
+                        WHERE other.customer_id=i.customer_id AND other.id<>i.id AND other.status IN ('unpaid','overdue'))";
             $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status,s.billing_status
                 FROM invoices i
                 JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id AND o.order_type='renewal'
                 JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
                     FROM order_items item WHERE item.order_id=o.id) AND s.customer_id=i.customer_id
-                JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=i.customer_id AND sub.last_invoice_id=i.id
-                WHERE i.id=? AND i.customer_id=? AND i.status='paid'
-                LIMIT 2");
-            $query->execute([$invoice, $customer]);
+                JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=i.customer_id
+                WHERE i.id=? AND i.customer_id=? AND i.status=?" . $settlement . " LIMIT 2");
+            $query->execute([$invoice, $customer, $status]);
             $rows = $query->fetchAll(PDO::FETCH_ASSOC);
             if (count($rows) !== 1) { return null; }
             $row = $rows[0];
@@ -149,7 +158,7 @@ final class CustomerInvoiceDetailsController
             if ($id === null || !is_string($row['status'] ?? null) || !is_string($row['billing_status'] ?? null)) { return null; }
             return ['id'=>$id,'status'=>$row['status'],'billing'=>$row['billing_status']];
         } catch (Throwable) {
-            // A service lookup failure must not hide the recorded paid receipt.
+            // A service lookup failure must not hide the recorded invoice.
             return null;
         }
     }

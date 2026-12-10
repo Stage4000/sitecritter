@@ -22,7 +22,10 @@ final class SiteConnectionSummary
             'tls' => ['HTTPS connection', 'Review the certificate and hostname in HTTPS details.', '#ssl'],
             'content' => ['Verification file', 'Review the current file instructions and make the file directly available over HTTPS.', '/connection#connection-file-instructions'],
         ] as $kind => [$label, $next, $anchor]) {
-            $state = self::stepState($observation[$kind] ?? null);
+            /** @var mixed $part */
+            $part = $observation[$kind] ?? null;
+            $state = self::stepState($part);
+            [$next, $anchor] = self::nextStep($kind, $state, $part, $next, $anchor);
             $steps[] = [
                 'label' => $label,
                 'status' => match ($state) {
@@ -92,6 +95,30 @@ final class SiteConnectionSummary
             return null;
         }
         return ['dateTime'=>$expiry, 'label'=>self::time($expiry)];
+    }
+
+    /** @return array{string,string} */
+    private static function nextStep(string $kind, string $state, mixed $part, string $next, string $anchor): array
+    {
+        $reason = is_array($part) && is_string($part['reason'] ?? null) ? $part['reason'] : '';
+        if (!in_array($reason, SiteConnectionObservation::REASONS[$kind][$state] ?? [], true)) {
+            return [$next, $anchor];
+        }
+        // Copy is selected from saved codes; no address, URL, response body or
+        // internal diagnostic text from the transport is printed or linked.
+        return match ($reason) {
+            'no_addresses' => ['Add a public address record for the website hostname, then run a new check.', '#domains'],
+            'unsafe_address' => ['Review records for this hostname. The website needs an address visitors can reach publicly.', '#domains'],
+            'too_many_addresses' => ['Review the number of public addresses this hostname returns with your DNS provider.', '#domains'],
+            'dns_not_passed' => ['Resolve the public DNS step before running another check.', '#domains'],
+            'tls_verification_failed' => ['Check that the site serves a trusted certificate for this exact hostname.', '#ssl'],
+            'peer_mismatch' => ['Check that public DNS points to the server intended to serve this site.', '#domains'],
+            'tls_not_verified' => ['Resolve the HTTPS connection before checking the verification file again.', '#ssl'],
+            'http_status' => ['Make the verification file open directly over HTTPS without a redirect or sign-in.', '/connection#connection-file-instructions'],
+            'challenge_mismatch' => ['Download the current verification file again and replace the uploaded copy without changing its contents.', '/connection#connection-file-instructions'],
+            'response_limit' => ['Serve only the small verification file at its address, not a full web page.', '/connection#connection-file-instructions'],
+            default => [$next, $anchor],
+        };
     }
 
     private static function stepState(mixed $part): string

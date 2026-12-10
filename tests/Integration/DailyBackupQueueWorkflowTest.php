@@ -77,10 +77,27 @@ try {
     $payload = $pdo->query("SELECT payload_json FROM jobs WHERE type='backup.create'")->fetchColumn();
     test_assert_same(['service_id'=>10,'backup_id'=>$daily], json_decode($payload,true));
     test_assert_same(0,(int) $pdo->query('SELECT COUNT(*) FROM backups WHERE service_id=11')->fetchColumn());
-    $pdo->exec("UPDATE backups SET status='completed' WHERE id=" . $daily);
+    echo "[PASS] Three overlapping sweeps save one exact job and skip suspended sites\n";
+
+    // A retry can cross midnight with its receipt marked failed by the previous attempt.
+    $pdo->exec("UPDATE backups SET status='failed', created_at=DATE_SUB(NOW(),INTERVAL 1 DAY) WHERE id=" . $daily);
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(),INTERVAL 1 MINUTE) WHERE type='backup.create'");
     $app->backups()->handleDailySweep([]);
     test_assert_same([1,1], $counts());
-    echo "[PASS] Three overlapping sweeps save one exact job; completed and suspended sites are skipped\n";
+    $pdo->exec("UPDATE jobs SET status='running' WHERE type='backup.create'");
+    $app->backups()->handleDailySweep([]);
+    test_assert_same([1,1], $counts());
+    $pdo->exec("UPDATE jobs SET status='completed' WHERE type='backup.create'");
+    $pdo->exec("UPDATE backups SET status='completed', completed_at=NOW() WHERE id=" . $daily);
+    $app->backups()->handleDailySweep([]);
+    test_assert_same([1,1], $counts());
+    echo "[PASS] Cross-midnight retries and completed-today recovery points block a second daily job\n";
+
+    $pdo->exec("UPDATE backups SET status='queued', completed_at=NULL, created_at=NOW() WHERE id=" . $daily);
+    $pdo->exec("UPDATE jobs SET status='failed' WHERE type='backup.create'");
+    $app->backups()->handleDailySweep([]);
+    test_assert_same([2,2], $counts());
+    echo "[PASS] Terminal work with a stale receipt can be replaced without a false pending state\n";
 } finally {
     foreach ($workers as [$process,$pipes]) {
         proc_terminate($process);

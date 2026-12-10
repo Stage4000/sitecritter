@@ -44,6 +44,27 @@ final class BuilderReleaseAssets
                     $expectedSources[$index] = '/' . $relative;
                     continue;
                 }
+                if (is_string($path) && BuilderPrivateProjectMedia::privatePath($path)) {
+                    if ($source !== $path && ($platform === '' || $source !== $platform . $path)) {
+                        throw new RuntimeException('A private project picture does not match its checked website.');
+                    }
+                    $service = is_array($context['service'] ?? null) ? CustomerSupportGrants::id($context['service']['id'] ?? null) : null;
+                    $website = is_array($context['website'] ?? null) ? CustomerSupportGrants::id($context['website']['id'] ?? null) : null;
+                    if ($service === null || $website === null) {
+                        throw new RuntimeException('A private project picture needs a verified checked website.');
+                    }
+                    try {
+                        $privateId = BuilderPrivateProjectMedia::idAt($path,$service);
+                        $media = (new BuilderPrivateProjectMedia($this->app))->read($website,$privateId);
+                    } catch (\DomainException) {
+                        throw new RuntimeException('A private project picture could not be verified for this release.');
+                    }
+                    $relative = 'media/' . $media['digest'] . '.' . $media['extension'];
+                    $artifact['files'][$relative] = $media['bytes'];
+                    $replacements[] = ['offset'=>$image['offset'],'length'=>$image['length'],'value'=>'/' . $relative];
+                    $expectedSources[$index] = '/' . $relative;
+                    continue;
+                }
                 if (!is_string($path) || !str_starts_with($path, '/uploads/')) { continue; }
                 $host = parse_url($source, PHP_URL_HOST);
                 if ($host !== null && $host !== parse_url((string) $this->app->config('url'), PHP_URL_HOST)) {

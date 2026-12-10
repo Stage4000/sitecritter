@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+
+use App\Services\StatisticsPeriod;
+use App\Services\StatisticsSavedPages;
+
+function statistics_page_fixture():PDO
+{
+    $pdo=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT);
+        CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,publish_status TEXT,builder_enrolled INTEGER);
+        CREATE TABLE website_pages(id INTEGER PRIMARY KEY,website_id INTEGER,is_published INTEGER,published_revision_id INTEGER);
+        CREATE TABLE website_page_revisions(id INTEGER PRIMARY KEY,page_id INTEGER,content_json TEXT);
+        CREATE TABLE website_statistics_pilot_days(service_id INTEGER,customer_id INTEGER,website_binding INTEGER,reporting_zone TEXT,local_date TEXT,views INTEGER);
+        CREATE TABLE website_statistics_pilot_page_days(service_id INTEGER,customer_id INTEGER,website_binding INTEGER,reporting_zone TEXT,
+            local_date TEXT,page_counts_json TEXT,PRIMARY KEY(service_id,customer_id,website_binding,reporting_zone,local_date));
+        INSERT INTO services VALUES(10,1,'website_hosting','active'),(11,2,'website_hosting','active');
+        INSERT INTO websites VALUES(20,10,'published',1),(21,11,'published',1);
+        INSERT INTO website_pages VALUES(31,20,1,41),(32,20,1,42),(33,20,1,43),(34,21,1,44);
+        INSERT INTO website_page_revisions VALUES(41,31,'{}'),(42,32,'{}'),(43,33,'{}'),(44,34,'{}');
+        INSERT INTO website_statistics_pilot_days VALUES (10,1,20,'UTC','2026-12-01',8),(10,1,20,'UTC','2026-12-02',7);");
+    $p=$pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
+    foreach ([41,42,44] as $id) {$p->execute(['{"sections":[{"type":"content"}]}',$id]);}
+    $p->execute(['{"sections":[],"page_access":{"mode":"members","offer_id":1,"offer_revision":1,"visitor_copy":"Private"}}',43]);
+    return $pdo;
+}
+
+function statistics_page_json(array $days):string
+{
+    return json_encode([1,10,1,20,'UTC',$days],JSON_THROW_ON_ERROR);
+}
+
+return [
+    'Page coverage promotes a ranking only for the exact completed selected dates and current public revisions' => static function():void {
+        $pdo=statistics_page_fixture();
+        $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-02','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
+        $daily=[['date'=>'2026-12-01','views'=>8],['date'=>'2026-12-02','views'=>7]];
+        $read=static fn(int $customer=1):?array=>StatisticsSavedPages::ranking($pdo,10,$customer,20,$period,$daily);
+        $first=['2026-12-01',2,[[32,42,2],[31,41,4]]];
+        $second=['2026-12-02',1,[[31,41,2],[32,42,4]]];
+        $raw=statistics_page_json([$first,$second]);
+        $preview=StatisticsSavedPages::import($pdo,$raw,10,'UTC');
+        test_assert_same(['new'=>2,'unchanged'=>0,'batch_sha256'=>hash('sha256',$raw)],$preview);
+        test_assert_same(null,$read());
+        $part=statistics_page_json([$first]);
+        StatisticsSavedPages::import($pdo,$part,10,'UTC',hash('sha256',$part));
+        test_assert_same(null,$read());
+        test_assert_same(['new'=>1,'unchanged'=>1,'batch_sha256'=>hash('sha256',$raw)],
+            StatisticsSavedPages::import($pdo,$raw,10,'UTC',hash('sha256',$raw)));
+        test_assert_same([['page'=>31,'views'=>6],['page'=>32,'views'=>6]],$read());
+        test_assert_same(null,$read(2));
+        $pdo->exec('UPDATE website_pages SET published_revision_id=42 WHERE id=31');
+        test_assert_same(null,$read());
+    },
+    'Page breakdown rejects mismatch, ambiguity, private metadata or partial application' => static function():void {
+        $pdo=statistics_page_fixture();
+        $first=['2026-12-01',2,[[31,41,4],[32,42,2]]];
+        foreach ([
+            [$first,['2026-12-02',0,[[31,41,6]]]],
+            [$first,['2026-12-02',0,[[33,43,7]]]],
+            [$first,['2026-12-02',0,[[34,44,7]]]],
+            [$first,['2026-12-02',0,[[31,41,1],[31,41,6]]]],
+            [$first,['2026-12-02',0,[['path'=>'/password-reset?key=DO_NOT_STORE','views'=>7]]]],
+        ] as $days) {
+            $raw=statistics_page_json($days);
+            test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$raw,10,'UTC',hash('sha256',$raw)),DomainException::class);
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
+            test_assert_same(false,$pdo->inTransaction());
+        }
+        $keyed='{"0":1,"1":10,"2":1,"3":20,"4":"UTC","5":[["2026-12-01",8,[]]]}';
+        test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$keyed,10,'UTC'),DomainException::class);
+        $valid=statistics_page_json([$first]);
+        test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$valid,10,'UTC',str_repeat('0',64)),DomainException::class);
+    },
+];

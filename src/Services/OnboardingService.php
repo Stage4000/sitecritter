@@ -120,12 +120,12 @@ class OnboardingService
     {
         $serviceId = (int) ($service['id'] ?? 0);
         $website = $service['website'] ?? null;
-        $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
+        $domains = is_array($service['domains'] ?? null) ? array_filter($service['domains'], 'is_array') : [];
         $certificates = is_array($service['certificates'] ?? null) ? $service['certificates'] : [];
         $childServices = is_array($service['child_services'] ?? null) ? $service['child_services'] : [];
 
-        $primaries = array_values(array_filter($domains, static fn (mixed $domain): bool =>
-            is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
+        $primaries = array_values(array_filter($domains, static fn (array $domain): bool =>
+            in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
         $primaryDomain = count($primaries) === 1 ? $primaries[0] : null;
         $dnsReady = $this->dnsReady($primaryDomain);
         $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
@@ -142,17 +142,26 @@ class OnboardingService
         if (count($primaries) > 1) {
             $steps[] = $this->step('Choose one primary domain', 'action',
                 'More than one domain is marked primary. Resolve that before using any saved DNS or HTTPS status.',
-                'Review primary domain', '/services/' . $serviceId . '#primary-domain');
+                'Review connected domains', '/services/' . $serviceId . '#domains');
+        } elseif ($primaryDomain === null && $domains !== []) {
+            $steps[] = $this->step('Confirm your primary domain', 'action',
+                'Domains are connected, but none is marked primary. Review the saved domains without attaching one again.',
+                'Review connected domains', '/services/' . $serviceId . '#domains');
         } elseif ($primaryDomain === null) {
             $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
         } elseif ($dnsReady) {
             $steps[] = $this->step('Connect your domain', 'complete', 'Your domain is attached and DNS is ready.');
+        } elseif (DomainDelegationPolicy::savedCheckFailed($primaryDomain['delegation_error'] ?? null)) {
+            $steps[] = $this->step('Connect your domain', 'action',
+                'The latest delegation check did not confirm the expected nameservers. Review DNS and check again.',
+                'Review domain DNS', '/services/' . $serviceId . ($primaryDomainId > 0 ? '#connected-domain-' . $primaryDomainId : '#domains'));
         } else {
             $steps[] = $this->step('Connect your domain', 'action', 'Point your domain at the platform, then run the delegation check.', 'Finish domain setup', '/services/' . $serviceId . '#domains');
         }
 
         if ($primaryDomain === null) {
-            $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Connect a domain first. SSL can be issued after DNS is ready.');
+            $steps[] = $this->step('Secure your site with SSL', 'blocked',
+                $domains !== [] ? 'Confirm the primary domain before requesting SSL.' : 'Connect a domain first. SSL can be issued after DNS is ready.');
         } elseif (!$dnsReady) {
             $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Finish domain delegation first so SSL can be issued.');
         } elseif ($certificate !== null && !CertificateEvidence::matchesHostname($certificate['common_name'] ?? null, $primaryDomain['domain_name'] ?? null)) {
@@ -269,15 +278,26 @@ class OnboardingService
         $serviceId = (int) ($service['id'] ?? 0);
         $parentService = $service['parent_service'] ?? null;
         $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
-        $primaryDomain = $this->primaryDomain($domains);
+        $primaries = array_values(array_filter($domains, static fn (mixed $domain): bool =>
+            is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
+        $primaryDomain = count($primaries) === 1 ? $primaries[0] : null;
         $mailboxes = is_array($service['mailboxes'] ?? null) ? $service['mailboxes'] : [];
+        $held = !empty($service['parent_hold_service_id']);
+        $setupUrl = '/services/' . $serviceId . '#business-email';
 
         $steps = [
-            $this->provisioningStep($service),
+            $held
+                ? $this->step('Email service on hold', 'blocked',
+                    'Mail setup is paused because the linked hosting service is on hold.', 'Review email service', $setupUrl)
+                : $this->provisioningStep($service),
         ];
 
         if (!is_array($parentService)) {
             $steps[] = $this->step('Connect a website domain first', 'blocked', 'Business email depends on a website hosting service with domain authority.');
+        } elseif (count($primaries) > 1) {
+            $steps[] = $this->step('Review the website’s primary domain', 'action',
+                'More than one domain is marked primary. Choose one for guided setup, or pick the exact domain when creating a mailbox or forwarder.',
+                'Review primary domains', '/services/' . (int) ($parentService['id'] ?? 0) . '#primary-domain');
         } elseif ($primaryDomain === null) {
             $steps[] = $this->step('Connect a website domain first', 'action', 'Attach the business domain on your hosting service before creating mailboxes.', 'Open hosting service', '/services/' . $parentService['id'] . '#primary-domain');
         } elseif (!$this->dnsReady($primaryDomain)) {
@@ -288,14 +308,40 @@ class OnboardingService
 
         $steps[] = $this->firstMailboxStep($service, $mailboxes, $serviceId);
 
-        $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
-        if (count($forwarders) > 0) {
-            $steps[] = $this->step('Optional: add forwarders', 'complete', 'Forwarding rules are already configured.', optional: true);
-        } else {
-            $steps[] = $this->step('Optional: add forwarders', 'action', 'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', '/services/' . $serviceId . '#forwarders', optional: true);
-        }
+        $steps[] = $this->forwardingStep($service, $serviceId);
 
         return $steps;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<string, mixed>
+     */
+    private function forwardingStep(array $service, int $serviceId): array
+    {
+        $title = 'Optional: add forwarders';
+        $url = '/services/' . $serviceId . '#forwarders';
+        $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
+        $states = [];
+        /** @var mixed $forwarder */
+        foreach ($forwarders as $forwarder) {
+            if (is_array($forwarder) && is_string($forwarder['status'] ?? null)) {
+                $states[$forwarder['status']] = true;
+            }
+        }
+
+        return match (true) {
+            !empty($service['parent_hold_service_id']), ($service['status'] ?? null) !== 'active'
+                => $this->step($title, 'blocked', 'Forwarding setup is not available while email service is inactive or on hold.', optional: true),
+            isset($states['active']) => $this->step($title, 'complete',
+                'At least one forwarding rule is enabled on record. Delivery has not been checked.', optional: true),
+            isset($states['paused']) => $this->step($title, 'action',
+                'A forwarding rule is paused. Review your saved rules before adding or resuming one.', 'Review saved forwarders', $url, optional: true),
+            $forwarders !== [] => $this->step($title, 'waiting',
+                'Forwarding rules are saved, but their enabled status is unavailable.', 'Review saved forwarders', $url, optional: true),
+            default => $this->step($title, 'action',
+                'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', $url, optional: true),
+        };
     }
 
     /**
@@ -310,11 +356,13 @@ class OnboardingService
         $statuses = [];
         foreach ($mailboxes as $mailbox) {
             if (is_array($mailbox) && is_string($mailbox['status'] ?? null)) {
-                $statuses[$mailbox['status']] = true;
+                $statuses[!empty($mailbox['service_hold']) ? 'suspended' : $mailbox['status']] = true;
             }
         }
 
         return match (true) {
+            !empty($service['parent_hold_service_id']) => $this->step($title, 'blocked',
+                'Mailbox setup is paused until the linked hosting hold is cleared.'),
             ($service['status'] ?? null) !== 'active' => $this->step($title, 'blocked',
                 'Wait for the email service to be active before setting up a mailbox.'),
             isset($statuses['active']) => $this->step($title, 'complete',
@@ -399,26 +447,12 @@ class OnboardingService
     }
 
     /**
-     * @param array<mixed> $domains
-     * @return array<mixed>|null
-     */
-    private function primaryDomain(array $domains): ?array
-    {
-        foreach ($domains as $domain) {
-            if (is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
-                return $domain;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * @param array<mixed>|null $domain
      */
     private function dnsReady(?array $domain): bool
     {
-        return in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true);
+        return in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)
+            && !DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null);
     }
 
     /**

@@ -42,18 +42,37 @@ final class EmailDirectorySearch
 
     /**
      * @param array<mixed> $service
-     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxPage:int, mailboxPages:int, mailboxMatches:int, exactMailbox:bool, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
+     * @param array<mixed>|null $storage Already verified and supplied only to the authorized owner.
+     * @return array{storageReview:bool,storageWarnings:?int,mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxPage:int, mailboxPages:int, mailboxMatches:int, exactMailbox:bool, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
      */
-    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null, mixed $pageInput = null, ?int $focusedMailbox = null, mixed $mailboxReference = null): array
+    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null, mixed $pageInput = null, ?int $focusedMailbox = null, mixed $mailboxReference = null, mixed $storageInput = null, ?array $storage = null): array
     {
         if (($service['service_type'] ?? null) !== 'email_service') {
-            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'exactMailbox' => false, 'mailboxes' => [], 'forwarders' => []];
+            return ['storageReview'=>false,'storageWarnings'=>null,'mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'exactMailbox' => false, 'mailboxes' => [], 'forwarders' => []];
         }
 
         $mailboxQuery = DashboardServiceSearch::query($mailboxInput);
         $forwarderQuery = DashboardServiceSearch::query($forwarderInput);
         $mailboxState = self::mailboxState($stateInput);
         $savedMailboxes = self::savedRecords($service['mailboxes'] ?? null);
+        $reviewIds = [];
+        if ($storage !== null && ($service['status'] ?? null) === 'active' && empty($service['parent_hold_service_id'])) {
+            $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+            foreach ($savedMailboxes as $mailbox) {
+                $id = CustomerSupportGrants::id($mailbox['id'] ?? null);
+                if ($id === null || $serviceId === null || CustomerSupportGrants::id($mailbox['service_id'] ?? null) !== $serviceId
+                    || ($mailbox['status'] ?? null) !== 'active' || self::savedServiceHold($mailbox)) {
+                    continue;
+                }
+                /** @var mixed $sample */
+                $sample = $storage[$id] ?? null;
+                if (is_array($sample) && ($sample['stale'] ?? null) === false
+                    && in_array($sample['capacityWarning'] ?? null,['near','reached'],true)) {
+                    $reviewIds[$id] = true;
+                }
+            }
+        }
+        $storageReview = $storage !== null && $storageInput === 'review' && $mailboxReference === null;
         $domains = [];
         foreach ($savedMailboxes as $record) {
             $domain = self::domainFromAddress($record['email_address'] ?? null);
@@ -71,6 +90,11 @@ final class EmailDirectorySearch
             $mailboxes = array_values(array_filter($mailboxes,
                 static fn (array $mailbox): bool => $mailboxState === 'service_hold'
                     ? self::savedServiceHold($mailbox) : ($mailbox['status'] ?? null) === $mailboxState));
+        }
+
+        if ($storageReview) {
+            $mailboxes = array_values(array_filter($mailboxes,
+                static fn (array $mailbox): bool => isset($reviewIds[CustomerSupportGrants::id($mailbox['id'] ?? null) ?? 0])));
         }
 
         $exactMailbox = $mailboxReference !== null;
@@ -97,6 +121,8 @@ final class EmailDirectorySearch
         }
 
         return [
+            'storageReview' => $storageReview,
+            'storageWarnings' => $storage === null ? null : count($reviewIds),
             'mailboxQuery' => $mailboxQuery,
             'forwarderQuery' => $forwarderQuery,
             'mailboxState' => $mailboxState,

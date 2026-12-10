@@ -48,7 +48,7 @@ final class SiteHealthChecklist
                 $dnsText = match (true) {
                     $hasError => 'The last delegation check did not confirm the expected nameservers.',
                     in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)
-                        => 'The saved record says the expected nameservers were ready.',
+                        => 'The last lookup returned the expected nameservers. It did not verify your registrar settings or check every nameserver directly.',
                     default => 'A saved delegation check is available.',
                 };
                 if ($stale) {
@@ -124,9 +124,7 @@ final class SiteHealthChecklist
         $builderOwnsWebsite = $this->builderOwnsWebsite($website);
         $preparedRawHosting = false;
         if ($exactWebsiteRecord && !$builderOwnsWebsite && ($service['status'] ?? null) === 'runtime_ready') {
-            $rawMarkers = array_filter((array) ($service['events'] ?? []), static fn (mixed $event): bool =>
-                is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
-            $preparedRawHosting = count($rawMarkers) === 1;
+            $preparedRawHosting = ServiceActivity::hasRawPrepayment($service);
         }
         $customHosting = $exactWebsiteRecord && !$builderOwnsWebsite
             && ($website !== [] || ($service['status'] ?? null) === 'active' || $preparedRawHosting);
@@ -264,8 +262,50 @@ final class SiteHealthChecklist
             $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $lastUsableId;
             $backupCheck['earlier_copy_url'] = $base . '?backup_reference=' . $lastUsableId . '#backup-record-' . $lastUsableId;
         }
+        if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null) {
+            $restore = $this->latestBackupRestore($service, $lastUsableId);
+            if ($restore === null) {
+                $backupCheck['restore_detail'] = 'No restore request is recorded for backup #' . $lastUsableId . '.';
+            } else {
+                $outcome = match ($restore['status']) {
+                    'queued' => 'is queued',
+                    'running' => 'is running',
+                    'completed' => 'is recorded as completed',
+                    'failed' => 'failed',
+                    'cancelled' => 'was withdrawn',
+                    default => 'has no usable saved status',
+                };
+                $backupCheck['restore_detail'] = 'The latest restore request for backup #' . $lastUsableId . ' ' . $outcome . '.';
+                $backupCheck['restore_label'] = 'Review restore request #' . $restore['id'];
+                $backupCheck['restore_url'] = $base . '?restore_reference=' . $restore['id'] . '#restore-request-' . $restore['id'];
+            }
+        }
         $checks[] = $backupCheck;
         return $checks;
+    }
+
+    /** @param array<mixed> $service
+     * @return array{id:int,status:string}|null
+     */
+    private function latestBackupRestore(array $service, int $backupId): ?array
+    {
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        $history = is_array($service['backup_restores'] ?? null) ? $service['backup_restores'] : [];
+        $latest = null;
+        foreach ($history as $entry) {
+            if (!is_array($entry) || $serviceId === null
+                || CustomerSupportGrants::id($entry['service_id'] ?? null) !== $serviceId
+                || CustomerSupportGrants::id($entry['backup_id'] ?? null) !== $backupId) {
+                continue;
+            }
+            $id = CustomerSupportGrants::id($entry['id'] ?? null);
+            if ($id === null || ($latest !== null && $id <= $latest['id'])) {
+                continue;
+            }
+            $latest = ['id' => $id, 'status' => is_string($entry['status'] ?? null) ? $entry['status'] : ''];
+        }
+
+        return $latest;
     }
 
     /**
@@ -325,6 +365,31 @@ final class SiteHealthChecklist
             return null;
         }
         return null;
+    }
+
+    /**
+     * A recent failed connection check overrides the manual visit shortcut only for the same primary domain.
+     * @psalm-api Launch checklist view entry point.
+     * @param array<mixed> $service
+     * @param array<string,mixed>|null $observation
+     */
+    public function savedAddressHasRecentFailure(array $service, ?array $observation): bool
+    {
+        if ($observation === null || ($observation['stale'] ?? null) !== false
+            || ($observation['verificationExpired'] ?? false) === true
+            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed')) {
+            return false;
+        }
+        $domains = $this->primaryDomains((array) ($service['domains'] ?? []));
+        if (count($domains) !== 1) {
+            return false;
+        }
+        $domainId = CustomerSupportGrants::id($domains[0]['id'] ?? null);
+        /** @var mixed $hostname */
+        $hostname = $observation['hostname'] ?? null;
+
+        return $domainId !== null && ($observation['domainId'] ?? null) === $domainId
+            && is_string($hostname) && $hostname !== '' && $hostname === ($domains[0]['domain_name'] ?? null);
     }
 
     /** @param array<mixed> $website */

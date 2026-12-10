@@ -90,6 +90,36 @@ return [
             test_assert_throws(fn () => $builder->buildWebsiteRelease(2, 10, $origin, ''), RuntimeException::class);
         });
     },
+    'Builder release requires the saved homepage marker and root address to identify the same page' => static function () use ($withBuilderRelease): void {
+        $withBuilderRelease(static function (BuilderService $builder, App\Application $app, BuilderSocialLinksFixture $fixture): void {
+            $pdo = $app->db()->pdo();
+            $origin = 'https://sample-site.invalid';
+            $release = new BuilderReleaseCandidate($app->managedContentPaths());
+            $mustNotRender = static function (): string { throw new LogicException('An ambiguous homepage reached rendering.'); };
+            $published = $fixture->root . '/published/index.html';
+            file_put_contents($published, 'unchanged synthetic public site');
+            $before = $builder->buildWebsiteRelease(1,10,$origin,'');
+            $pages = $builder->websiteForCustomerService(1,10)['website']['pages'];
+            foreach ([[0,0], [1,1], [0,1], [null,0], [1,'01']] as [$root,$other]) {
+                $changed = $pages;
+                foreach ($changed as &$page) {
+                    $page['is_homepage'] = $page['slug'] === '/' ? $root : $other;
+                }
+                unset($page);
+                test_assert_throws(fn () => $release->build(20,10,1,$origin,$changed,'',$mustNotRender),
+                    RuntimeException::class,'exactly one saved homepage');
+            }
+
+            $change = $pdo->prepare('UPDATE website_pages SET is_homepage=0 WHERE id=?');
+            $change->execute([$fixture->homePageId]);
+            $writes = $pdo->query('SELECT total_changes()')->fetchColumn();
+            test_assert_throws(fn () => $builder->buildWebsiteRelease(1,10,$origin,''), RuntimeException::class,'exactly one saved homepage');
+            test_assert_same($writes,$pdo->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same('unchanged synthetic public site',file_get_contents($published));
+            $pdo->prepare('UPDATE website_pages SET is_homepage=1 WHERE id=?')->execute([$fixture->homePageId]);
+            test_assert_same($before,$builder->buildWebsiteRelease(1,10,$origin,''));
+        });
+    },
     'Builder release refuses invalid origins redirect source collisions and protected revisions before rendering' => static function () use ($withBuilderRelease): void {
         $withBuilderRelease(static function (BuilderService $builder, App\Application $app): void {
             $builder->createPage(1, 10, [

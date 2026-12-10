@@ -24,7 +24,11 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  }
  async function mediaRoutes(page,e){
   await page.route('**/*',async route=>{
-   const u=new URL(route.request().url());
+   const request=route.request(),u=new URL(request.url());
+   if(u.href==='https://platform.example.test/assets/builder-form-attempt.js'
+      &&request.method()==='GET'&&request.resourceType()==='script'){
+    return route.fulfill({contentType:'application/javascript',body:readFileSync(resolve(root,'public/assets/builder-form-attempt.js'))});
+   }
    if(u.origin===origin&&/^\/assets\/builder-demos\/(studio|advisory|table|stay|auto)-(hero|detail)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+u.pathname))});
    if(u.origin===origin&&/^\/media\/[a-f0-9]{64}\.webp$/.test(u.pathname)){
     const response=await e.fixture({public:true,path:u.pathname,method:'GET'});assert.equal(response.status,200,'checked release serves captured media');

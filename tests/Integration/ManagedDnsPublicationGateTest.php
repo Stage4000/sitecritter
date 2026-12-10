@@ -7,7 +7,10 @@ namespace App\Services {
     {
         \test_assert_same('managed.fixture.invalid',$name);
         \test_assert_same(DNS_NS,$mask);
-        return [['target'=>'ns1.fixture.invalid.'],['target'=>'ns2.fixture.invalid.']];
+        return array_map(
+            static fn(string $target): array => ['host'=>$name,'type'=>'NS','class'=>'IN','target'=>$target],
+            ['ns1.fixture.invalid.','ns2.fixture.invalid.'],
+        );
     }
 }
 namespace {
@@ -33,7 +36,9 @@ $host='managed.fixture.invalid';
 $server->exec("CREATE DATABASE `$db`");
 try {
     $connection=['dsn'=>$dsn.';dbname='.$db,'user'=>$user,'pass'=>$password,'options'=>$opts];
+    // The managed-zone admission requires an explicit address; all provider I/O is simulated.
     $native=['runtime_mode'=>'bind','bind_zone_dir'=>$directory,'bind_reload_command'=>'fixture reload',
+        'web_ipv4'=>'10.23.0.10',
         'nameservers'=>['ns1.fixture.invalid','ns2.fixture.invalid']];
     $reloadAllowed=false; $attempts=0;
     $provider=new BindAuthoritativeDnsService($native,null,static function(string $command)use(&$reloadAllowed,&$attempts):array{

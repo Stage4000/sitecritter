@@ -12,7 +12,11 @@ function currency_billing(BillingRenewalApplication $app, array &$requests, bool
     $stripe = new StripeService('synthetic-key', 'whsec_renewal_fixture', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$fail): array {
         parse_str($body, $request); $requests[] = $request;
         return $fail ? ['status' => 503, 'body' => '{"error":{"message":"Synthetic provider unavailable"}}']
-            : ['status' => 200, 'body' => '{"id":"cs_synthetic_currency","url":"https://fixture.invalid/checkout"}'];
+            : ['status'=>200,'body'=>json_encode([
+                'id'=>'cs_synthetic_currency','object'=>'checkout.session','mode'=>'payment','status'=>'open','payment_status'=>'unpaid',
+                'metadata'=>$request['metadata'],'amount_total'=>(int)$request['line_items'][0]['price_data']['unit_amount'],
+                'currency'=>'usd','url'=>'https://fixture.invalid/checkout',
+            ],JSON_THROW_ON_ERROR)];
     });
     return new BillingService($app, $stripe);
 }

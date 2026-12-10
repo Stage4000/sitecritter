@@ -60,7 +60,10 @@ final class RawHostingPurchasePolicy
                 WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1');
             $query->execute([$planId]);
             $plan = $query->fetch(PDO::FETCH_ASSOC);
-            return is_array($plan) && $this->offerReady($plan) ? 'configured' : 'configuration_incomplete';
+            if (!is_array($plan) || !$this->offerReady($plan)) {
+                return 'configuration_incomplete';
+            }
+            return $this->app->billing()->stripeSettlementConfigured() ? 'configured' : 'settlement_unavailable';
         } catch (\PDOException) {
             return 'unknown';
         }
@@ -72,7 +75,7 @@ final class RawHostingPurchasePolicy
         if (!$this->restricted($plan)) {
             return true;
         }
-        if ($customerId === null || !$this->offerReady($plan)) {
+        if ($customerId === null || !$this->offerReady($plan) || !$this->app->billing()->stripeSettlementConfigured()) {
             return false;
         }
         try {
@@ -91,6 +94,7 @@ final class RawHostingPurchasePolicy
     {
         try {
             if ($pdo->inTransaction() && $this->offerReady($plan)
+                && $this->app->billing()->stripeSettlementConfigured()
                 && $this->approvedActiveCustomer($pdo, $customerId, $lock)) {
                 return;
             }

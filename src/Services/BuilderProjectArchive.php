@@ -22,8 +22,12 @@ final class BuilderProjectArchive
     /** @var int */
     private const STREAM_CHUNK_BYTES = 8192;
 
-    /** @return array{manifest:array<string,mixed>,manifest_sha256:string,verified_entries:int} */
-    public static function inspect(ZipArchive $zip): array
+    /**
+     * Inspect exact archive members; editable mode also checks the full draft
+     * page schema before producing a nonmutating internal import preview.
+     * @return array{manifest:array<string,mixed>,manifest_sha256:string,verified_entries:int,editable_pages?:list<array{route:string,title:string,blocks:list<array<string,mixed>>}>,draft_media?:array<string,array{bytes:string,mime:string,sha256:string}>}
+     */
+    public static function inspect(ZipArchive $zip, bool $editable = false, bool $captureSmall = false): array
     {
         $inventory = self::inventory($zip);
         $root = $inventory['project.json'] ?? null;
@@ -32,6 +36,10 @@ final class BuilderProjectArchive
         }
         $json = self::memberBytes($zip, $root['index'], $root['size']);
         $manifest = BuilderProjectManifest::inspect($json);
+        if ($captureSmall && (!$editable || count($manifest['pages']) < 1 || count($manifest['pages']) > 2 || count($manifest['assets']) > 2)) {
+            throw new DomainException('The first draft import supports one or two pages and at most two distinct images.');
+        }
+
         $declared = ['project.json'=>true];
         foreach ($manifest['pages'] as $page) { $declared[$page['file']] = true; }
         foreach ($manifest['assets'] as $asset) { $declared[$asset['file']] = true; }
@@ -39,8 +47,24 @@ final class BuilderProjectArchive
             throw new DomainException('The project ZIP has missing or undeclared members.');
         }
 
+        if ($editable && ($manifest['missing_assets'] !== [] || $manifest['missing_routes'] !== [])) {
+            throw new DomainException('The Builder project has unresolved page or image references; no editable preview was produced.');
+        }
+        if ($editable) {
+            foreach (['name','footer_text','seo_title','seo_description'] as $field) {
+                BuilderProjectDraftPage::text($manifest['site'][$field]);
+            }
+        }
+        $editablePages = [];
         foreach ($manifest['pages'] as $page) {
             $bytes = self::verifyMember($zip, $inventory, $page['file'], $page['bytes'], $page['sha256']);
+            if ($editable) {
+                BuilderProjectDraftPage::text($page['seo_title']);
+                BuilderProjectDraftPage::text($page['seo_description']);
+                $editablePages[] = ['route'=>$page['route'],'title'=>BuilderProjectDraftPage::text($page['title']),
+                    'blocks'=>BuilderProjectDraftPage::inspect($bytes,$page['asset_refs'],$page['route_refs'])];
+                continue;
+            }
             try {
                 if (!json_decode($bytes, false, 48, JSON_THROW_ON_ERROR) instanceof stdClass) {
                     throw new DomainException('A Builder project page member is not a JSON object.');
@@ -49,6 +73,7 @@ final class BuilderProjectArchive
                 throw new DomainException('A Builder project page member is not valid JSON.');
             }
         }
+        $media = [];
         foreach ($manifest['assets'] as $asset) {
             $bytes = self::verifyMember($zip, $inventory, $asset['file'], $asset['bytes'], $asset['sha256']);
             try { $mime = WebsiteMedia::imageMime($bytes); }
@@ -56,9 +81,41 @@ final class BuilderProjectArchive
             if ($mime !== $asset['mime']) {
                 throw new DomainException('A Builder project image does not match its declared type.');
             }
+            if ($captureSmall) { $media[$asset['id']] = ['bytes'=>$bytes,'mime'=>$asset['mime'],'sha256'=>$asset['sha256']]; }
         }
 
-        return ['manifest'=>$manifest,'manifest_sha256'=>hash('sha256',$json),'verified_entries'=>count($inventory)];
+        $report = ['manifest'=>$manifest,'manifest_sha256'=>hash('sha256',$json),'verified_entries'=>count($inventory)];
+        if ($captureSmall) { $report['draft_media'] = $media; }
+        return $editable ? $report + ['editable_pages'=>$editablePages] : $report;
+    }
+
+    /**
+     * Return counts only to the private upload preview. Titles, image files,
+     * paths and untrusted project content are never reflected in the response.
+     *
+     * @return array{pages:int,images:int,protected:int,unavailable:int,links:int}
+     */
+    public static function editableSummary(ZipArchive $zip): array
+    {
+        return self::summarizeEditable(self::inspect($zip, true));
+    }
+
+    /**
+     * @param array{manifest:array<string,mixed>,editable_pages?:list<array{route:string,title:string,blocks:list<array<string,mixed>>}>,...} $inspection
+     * @return array{pages:int,images:int,protected:int,unavailable:int,links:int}
+     */
+    public static function summarizeEditable(array $inspection): array
+    {
+        $manifest = $inspection['manifest'];
+        $omitted = $manifest['omitted'] ?? null;
+        $assets = $manifest['assets'] ?? null;
+        if (!is_array($omitted) || !is_array($assets) || !isset($inspection['editable_pages'])
+            || !is_int($omitted['protected_pages'] ?? null) || !is_int($omitted['unavailable_media'] ?? null)
+            || !is_int($omitted['unresolved_links'] ?? null)) {
+            throw new DomainException('The editable project summary could not be verified.');
+        }
+        return ['pages'=>count($inspection['editable_pages']),'images'=>count($assets),
+            'protected'=>$omitted['protected_pages'],'unavailable'=>$omitted['unavailable_media'],'links'=>$omitted['unresolved_links']];
     }
 
     /** @return array<string,array{index:int,size:int}> */

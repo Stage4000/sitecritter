@@ -33,3 +33,29 @@ failed, not available for restore or copy, and can be retried. An unpublished
 local file can remain after a database failure; the next attempt can replace it
 while the record is not completed. This is not an atomic filesystem/database
 backup or proof of a remote copy or restore.
+
+## Verify a saved local backup without restoring
+
+For a separately approved operator check, the default-disabled CLI can compare
+the current local file with a completed backup's saved SHA-256 and byte count.
+It checks one exact service/backup pair. Use the configured, trusted backup
+directory, a local MariaDB socket DSN, and a dedicated account granted SELECT
+on the backups table only. Use these environment variables (not command-line
+credentials):
+
+- SITECRITTER_PRIVATE_LOCAL_BACKUP_VERIFY=1
+- SITECRITTER_LOCAL_BACKUP_VERIFY_DSN
+- SITECRITTER_LOCAL_BACKUP_VERIFY_DB_USER
+- SITECRITTER_LOCAL_BACKUP_VERIFY_DB_PASSWORD
+- SITECRITTER_LOCAL_BACKUP_VERIFY_ROOT
+
+`php bin/local-backup-verify.php SERVICE_ID BACKUP_ID`
+
+The command only reads the exact generated snapshot name and caps the read to
+32 MiB. A missing or unmatched receipt, wrong path, unexpected file change or
+bad integrity check never returns verified. It prints an outcome and backup
+reference, not the file, saved path, hash or credentials. Files in a directory
+writable by an untrusted process are outside this check's trust model. A match
+means the available bytes match the saved receipt at the time of checking, not
+that a restore works or that application databases, uploads or mail are covered.
+It does not change a record, queue a job, download offsite data or test a restore.
