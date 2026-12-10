@@ -116,17 +116,6 @@ if (in_array($id, [35, 36], true)) {
         'stale'=>$id === 36, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'passed',
         'tlsExpiresAt'=>'2026-12-07T12:00:00Z', 'tlsExpiryAttention'=>$id === 35];
 }
-if ($id === 40 || $id === 41) {
-    $service['status'] = 'active';
-    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
-        'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>$id === 40 ? 'failed' : 'passed'];
-    if ($id === 40) {
-        $savedConnectionObservation['verificationExpired'] = true;
-    } else {
-        $savedConnectionObservation += ['tlsExpiresAt'=>'2026-12-06T21:40:00Z',
-            'tlsExpiryAttention'=>true, 'observedCertificateExpired'=>true];
-    }
-}
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.
 if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }
@@ -138,6 +127,20 @@ if ($publicationView === 'builder' && $id === 10) {
     $authUser = ['roles'=>['customer']];
     require dirname(__DIR__,2).'/views/customer/builder-index.php';
 } else {
+    if (($argv[4] ?? '') === 'expiry' && ($id === 40 || $id === 41)) {
+        $service['status'] = 'active';
+        $service['connection_workspace_available'] = true;
+        $service['parent_hold_service_id'] = null;
+        $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
+            'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>$id === 40 ? 'failed' : 'passed'];
+        if ($id === 40) {
+            $savedConnectionObservation['verificationExpired'] = true;
+        } else {
+            $savedConnectionObservation += ['tlsExpiresAt'=>'2026-12-06T21:40:00Z',
+                'tlsExpiryAttention'=>true, 'observedCertificateExpired'=>true];
+        }
+        $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
+    }
     require dirname(__DIR__,2).'/views/customer/service-detail.php';
 }
 echo '</body></html>';

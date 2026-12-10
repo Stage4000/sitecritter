@@ -27,7 +27,7 @@ for (const width of [390, 1280]) {
             }
             assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39', '/services/40', '/services/41'].includes(url.pathname));
             requests++;
-            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || '', '', url.searchParams.get('evidence_fixture') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stderr, '');
             assert.ok(!/Warning:|Fatal error:/.test(result.stdout));
@@ -220,13 +220,13 @@ for (const width of [390, 1280]) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
 
-        await page.goto('https://health.example.test/services/40');
+        await page.goto('https://health.example.test/services/40?evidence_fixture=expiry');
         await openLaunchChecklist();
         const pastVerification = panel.getByRole('region', {name:'Last saved connection check'});
         assert.match(await pastVerification.innerText(), /verification file for this check has expired/);
         assert.equal(await pastVerification.getByRole('link', {name:'Review saved check #940'}).getAttribute('href'), '/services/40/connection?review_check=940');
         assert.equal(await panel.getByRole('heading', {name:'Review first: Website connection'}).count(), 0);
-        await page.goto('https://health.example.test/services/41');
+        await page.goto('https://health.example.test/services/41?evidence_fixture=expiry');
         await openLaunchChecklist();
         const pastCertificate = panel.getByRole('region', {name:'Last saved connection check'});
         assert.deepEqual(await pastCertificate.locator('dd').allTextContents(), ['Passed','Passed then; observed certificate expired','Passed']);
