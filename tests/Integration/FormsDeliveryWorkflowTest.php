@@ -228,9 +228,20 @@ try {
         INSERT INTO website_pages(id,website_id,title,slug,is_published,created_at,updated_at) VALUES(30,20,'Contact','/contact',1,NOW(),NOW());");
     $pdo->prepare('INSERT INTO website_page_revisions(id,page_id,revision_number,content_json,created_at) VALUES(40,30,1,:content,NOW())')->execute(['content'=>'{"sections":[{"type":"form","enabled":true,"success_message":"Stored receipt"}]}']);
     $pdo->exec('UPDATE website_pages SET current_revision_id=40,published_revision_id=40 WHERE id=30');
-    $request=new App\Http\Request('POST','/forms/submit/20/30',[],['name'=>'Synthetic visitor','email'=>'fixture@example.invalid','message'=>'Synthetic receipt only'],'',[]);
+    $queryFields = ['name'=>'Sample URL visitor','email'=>'url@example.invalid','phone'=>'555-0198','message'=>'Sample URL message',
+        'contact_extra'=>'ignored URL value'];
+    $queryOnly = new Request('POST','/forms/submit/20/30',$queryFields,[],'',[]);
+    test_assert_throws(fn () => $app->forms()->submit(20,30,$queryOnly), RuntimeException::class, 'Name, email, and message are required.');
+    foreach (['website_form_submissions','form_delivery_intents','jobs'] as $table) {
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+    }
+    $request=new Request('POST','/forms/submit/20/30',$queryFields,['name'=>'Synthetic visitor','email'=>'fixture@example.invalid','message'=>'Synthetic receipt only'],'',[]);
     $app->formDelivery()->saveSettings(1,10,'recipient@example.test',true,0);
     $app->forms()->submit(20,30,$request);
+    $contact = $pdo->query('SELECT submitted_name,submitted_email,submitted_phone,submitted_message FROM website_form_submissions')->fetch();
+    test_assert_same(['submitted_name'=>'Synthetic visitor','submitted_email'=>'fixture@example.invalid','submitted_phone'=>null,
+        'submitted_message'=>'Synthetic receipt only'],$contact);
+    echo "[PASS] MariaDB receives contact fields only from the POST body and ignores URL metadata\n";$passed++;
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_intents')->fetchColumn());
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
