@@ -63,6 +63,13 @@ if ($id === 39) {
     array_unshift($service['backups'], ['id'=>2,'status'=>'completed','backup_type'=>'manual',
         'completed_at'=>gmdate('Y-m-d H:i:s',time()-240),'created_at'=>gmdate('Y-m-d H:i:s',time()-240),
         'storage_path'=>null,'size_bytes'=>null,'last_error'=>null,'content_summary'=>[]]);
+    $service['backup_restores'] = [
+        ['id'=>73,'service_id'=>39,'backup_id'=>1,'status'=>'failed','created_at'=>'2026-12-09 21:00:00',
+            'requested_by_name'=>'Fixture owner','last_error'=>'PRIVATE_RESTORE_FIXTURE'],
+        ['id'=>74,'service_id'=>39,'backup_id'=>2,'status'=>'completed','created_at'=>'2026-12-09 21:01:00',
+            'requested_by_name'=>'Fixture owner'],
+    ];
+    $restoreReferenceInput = $argv[4] ?? null;
 }
 $backupReferenceInput = $argv[2] ?? null;
 if ($id === 22) {

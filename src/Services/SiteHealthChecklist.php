@@ -264,8 +264,50 @@ final class SiteHealthChecklist
             $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $lastUsableId;
             $backupCheck['earlier_copy_url'] = $base . '?backup_reference=' . $lastUsableId . '#backup-record-' . $lastUsableId;
         }
+        if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null) {
+            $restore = $this->latestBackupRestore($service, $lastUsableId);
+            if ($restore === null) {
+                $backupCheck['restore_detail'] = 'No restore request is recorded for backup #' . $lastUsableId . '.';
+            } else {
+                $outcome = match ($restore['status']) {
+                    'queued' => 'is queued',
+                    'running' => 'is running',
+                    'completed' => 'is recorded as completed',
+                    'failed' => 'failed',
+                    'cancelled' => 'was withdrawn',
+                    default => 'has no usable saved status',
+                };
+                $backupCheck['restore_detail'] = 'The latest restore request for backup #' . $lastUsableId . ' ' . $outcome . '.';
+                $backupCheck['restore_label'] = 'Review restore request #' . $restore['id'];
+                $backupCheck['restore_url'] = $base . '?restore_reference=' . $restore['id'] . '#restore-request-' . $restore['id'];
+            }
+        }
         $checks[] = $backupCheck;
         return $checks;
+    }
+
+    /** @param array<mixed> $service
+     * @return array{id:int,status:string}|null
+     */
+    private function latestBackupRestore(array $service, int $backupId): ?array
+    {
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        $history = is_array($service['backup_restores'] ?? null) ? $service['backup_restores'] : [];
+        $latest = null;
+        foreach ($history as $entry) {
+            if (!is_array($entry) || $serviceId === null
+                || CustomerSupportGrants::id($entry['service_id'] ?? null) !== $serviceId
+                || CustomerSupportGrants::id($entry['backup_id'] ?? null) !== $backupId) {
+                continue;
+            }
+            $id = CustomerSupportGrants::id($entry['id'] ?? null);
+            if ($id === null || ($latest !== null && $id <= $latest['id'])) {
+                continue;
+            }
+            $latest = ['id' => $id, 'status' => is_string($entry['status'] ?? null) ? $entry['status'] : ''];
+        }
+
+        return $latest;
     }
 
     /**

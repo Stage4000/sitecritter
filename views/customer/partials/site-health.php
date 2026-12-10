@@ -150,6 +150,14 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                             <p class="small mb-1">This is a saved record, not proof that the backup can be restored.</p>
                         </div>
                     <?php endif; ?>
+                    <?php if (isset($check['restore_detail'])): ?>
+                        <div class="mt-2">
+                            <p class="small mb-1"><?= e($check['restore_detail']) ?> This history does not verify recovery for the live site.</p>
+                            <?php if (isset($check['restore_label'], $check['restore_url'])): ?>
+                                <a class="health-next" href="<?= e($check['restore_url']) ?>"><?= e($check['restore_label']) ?></a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($check['title'] === 'Domain and DNS'): ?>
                         <details class="health-dns-guide border rounded px-3 mt-2">
                             <summary class="health-manual-summary">Help: read your DNS check</summary>
