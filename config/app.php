@@ -64,6 +64,7 @@ return [
     'stripe' => [
         'secret_key' => env('STRIPE_SECRET_KEY', ''),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET', ''),
+        'sandbox_payment_method_configuration' => env('STRIPE_SANDBOX_PAYMENT_METHOD_CONFIGURATION', ''),
     ],
     'pixabay' => [
         'api_key' => env('PIXABAY_API_KEY', ''),
