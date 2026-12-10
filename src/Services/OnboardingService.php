@@ -271,9 +271,14 @@ class OnboardingService
         $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
         $primaryDomain = $this->primaryDomain($domains);
         $mailboxes = is_array($service['mailboxes'] ?? null) ? $service['mailboxes'] : [];
+        $held = !empty($service['parent_hold_service_id']);
+        $setupUrl = '/services/' . $serviceId . '#business-email';
 
         $steps = [
-            $this->provisioningStep($service),
+            $held
+                ? $this->step('Email service on hold', 'blocked',
+                    'Mail setup is paused because the linked hosting service is on hold.', 'Review email service', $setupUrl)
+                : $this->provisioningStep($service),
         ];
 
         if (!is_array($parentService)) {
@@ -288,14 +293,40 @@ class OnboardingService
 
         $steps[] = $this->firstMailboxStep($service, $mailboxes, $serviceId);
 
-        $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
-        if (count($forwarders) > 0) {
-            $steps[] = $this->step('Optional: add forwarders', 'complete', 'Forwarding rules are already configured.', optional: true);
-        } else {
-            $steps[] = $this->step('Optional: add forwarders', 'action', 'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', '/services/' . $serviceId . '#forwarders', optional: true);
-        }
+        $steps[] = $this->forwardingStep($service, $serviceId);
 
         return $steps;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<string, mixed>
+     */
+    private function forwardingStep(array $service, int $serviceId): array
+    {
+        $title = 'Optional: add forwarders';
+        $url = '/services/' . $serviceId . '#forwarders';
+        $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
+        $states = [];
+        /** @var mixed $forwarder */
+        foreach ($forwarders as $forwarder) {
+            if (is_array($forwarder) && is_string($forwarder['status'] ?? null)) {
+                $states[$forwarder['status']] = true;
+            }
+        }
+
+        return match (true) {
+            !empty($service['parent_hold_service_id']), ($service['status'] ?? null) !== 'active'
+                => $this->step($title, 'blocked', 'Forwarding setup is not available while email service is inactive or on hold.', optional: true),
+            isset($states['active']) => $this->step($title, 'complete',
+                'At least one forwarding rule is enabled on record. Delivery has not been checked.', optional: true),
+            isset($states['paused']) => $this->step($title, 'action',
+                'A forwarding rule is paused. Review your saved rules before adding or resuming one.', 'Review saved forwarders', $url, optional: true),
+            $forwarders !== [] => $this->step($title, 'waiting',
+                'Forwarding rules are saved, but their enabled status is unavailable.', 'Review saved forwarders', $url, optional: true),
+            default => $this->step($title, 'action',
+                'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', $url, optional: true),
+        };
     }
 
     /**
@@ -310,11 +341,13 @@ class OnboardingService
         $statuses = [];
         foreach ($mailboxes as $mailbox) {
             if (is_array($mailbox) && is_string($mailbox['status'] ?? null)) {
-                $statuses[$mailbox['status']] = true;
+                $statuses[!empty($mailbox['service_hold']) ? 'suspended' : $mailbox['status']] = true;
             }
         }
 
         return match (true) {
+            !empty($service['parent_hold_service_id']) => $this->step($title, 'blocked',
+                'Mailbox setup is paused until the linked hosting hold is cleared.'),
             ($service['status'] ?? null) !== 'active' => $this->step($title, 'blocked',
                 'Wait for the email service to be active before setting up a mailbox.'),
             isset($statuses['active']) => $this->step($title, 'complete',

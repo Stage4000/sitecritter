@@ -333,6 +333,33 @@ test('email setup shows saved mailbox preparation or failure without suggesting 
         await fits(page);
     }
 });
+test('email setup shows forwarding state and does not offer new setup or resume during a hosting hold',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const state of ['held','paused','enabled']) {
+        await page.goto(origin+'/services/11?onboarding_mail_fixture='+state+'#email-setup');
+        const checklist=page.locator('#email-setup');
+        const forwarding=checklist.locator('.border.rounded').filter({hasText:'Optional: add forwarders'});
+        const mailbox=checklist.locator('.border.rounded').filter({hasText:'Create your first mailbox'});
+        assert.equal(await checklist.isVisible(),true);
+        if(state==='held') {
+            assert.match(await mailbox.innerText(),/setup is paused until the linked hosting hold is cleared/);
+            assert.match(await forwarding.innerText(),/inactive or on hold/);
+            assert.equal(await page.locator('form[action="/services/11/mailboxes"]').count(),0);
+            assert.equal(await page.locator('form[action="/services/11/forwarders"]').count(),0);
+            assert.equal(await page.getByRole('button',{name:/^Resume forwarding for/}).count(),0);
+            assert.match(await page.locator('#forwarders').innerText(),/Forwarder creation is paused/);
+        } else if(state==='paused') {
+            assert.match(await forwarding.innerText(),/A forwarding rule is paused/);
+            const review=forwarding.getByRole('link',{name:'Review saved forwarders',exact:true});
+            await review.focus();
+            assert.equal(await review.getAttribute('href'),'/services/11#forwarders');
+            assert.ok(await review.evaluate(el=>el===document.activeElement));
+        } else {
+            assert.match(await forwarding.innerText(),/enabled on record. Delivery has not been checked/);
+        }
+        await fits(page);
+    }
+});
 test('domain card distinguishes the previous DNS check from the next action',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#ssl');
