@@ -128,6 +128,19 @@ final class BackupRecoveryScope
     }
 
     /** @param array<mixed> $entry An already authorized saved restore record. */
+    public static function savedFailureExplanation(array $entry): ?string
+    {
+        if (($entry['status'] ?? null) !== 'failed') {
+            return null;
+        }
+        $neverStarted = ($entry['last_error'] ?? null) === RestoreExecutionClaims::NOT_STARTED
+            && array_key_exists('started_at', $entry) && $entry['started_at'] === null
+            && array_key_exists('execution_claim', $entry) && $entry['execution_claim'] === null;
+        return ($neverStarted ? 'This restore did not start. ' : 'This record does not confirm what changed on your website. ')
+            . 'Contact support with this request reference before requesting another restore.';
+    }
+
+    /** @param array<mixed> $entry An already authorized saved restore record. */
     public static function savedWithdrawalExplanation(array $entry): ?string
     {
         if (($entry['status'] ?? null) !== 'cancelled') {
@@ -181,6 +194,18 @@ final class BackupRecoveryScope
             if ($backup === null) {
                 return null;
             }
+            $ownedBackups = is_array($service['backups'] ?? null) ? $service['backups'] : [];
+            $bound = false;
+            /** @var mixed $ownedBackup */
+            foreach ($ownedBackups as $ownedBackup) {
+                if (is_array($ownedBackup) && CustomerSupportGrants::id($ownedBackup['id'] ?? null) === $backup) {
+                    $bound = true;
+                    break;
+                }
+            }
+            if (!$bound) {
+                return null;
+            }
             $status = match ($entry['status'] ?? null) {
                 'completed' => 'Completed on record',
                 'failed' => 'Failed',
@@ -202,6 +227,10 @@ final class BackupRecoveryScope
             $elapsed = self::savedExecutionTime($entry);
             if ($elapsed !== null) {
                 $lines[] = 'Recorded execution time: ' . $elapsed . ' (not website downtime).';
+            }
+            $failure = self::savedFailureExplanation($entry);
+            if ($failure !== null) {
+                $lines[] = $failure;
             }
             $withdrawn = self::savedWithdrawalExplanation($entry);
             if ($withdrawn !== null) {
