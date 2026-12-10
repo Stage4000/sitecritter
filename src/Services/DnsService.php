@@ -28,8 +28,9 @@ class DnsService
 
     public function provisionMailRecordsForDomain(int $customerId, int $serviceId, int $domainId, string $domainName): int
     {
+        $records = $this->mailRecordTemplate($domainName);
         $zoneId = $this->ensureZone($customerId, $serviceId, $domainId, $domainName);
-        $this->upsertRecordSet($zoneId, $this->mailRecordTemplate($domainName));
+        $this->upsertRecordSet($zoneId, $records);
         $this->syncAuthoritativeZone($zoneId, $serviceId, $domainId, $domainName, true);
 
         return $zoneId;
@@ -302,12 +303,14 @@ class DnsService
      */
     private function mailRecordTemplate(string $domainName): array
     {
-        return (new DnsRecordTemplatePolicy())->requiredMailRecords(
-            $domainName,
-            (string) $this->app->config('mail.host'),
-            (string) $this->app->config('mail.ip'),
-            (string) $this->app->config('mail.dkim_public_key', 'replace-with-public-key')
-        );
+        $host = (string) $this->app->config('mail.host');
+        $ipv4 = (string) $this->app->config('mail.ip');
+        $dkim = (string) $this->app->config('mail.dkim_public_key', 'replace-with-public-key');
+        if (strtolower(trim((string) $this->app->config('dns.runtime_mode', 'simulated'))) === 'bind') {
+            [$host, $ipv4, $dkim] = MailDnsPublicationPolicy::authoritativeSettings($host, $ipv4, $dkim);
+        }
+
+        return (new DnsRecordTemplatePolicy())->requiredMailRecords($domainName, $host, $ipv4, $dkim);
     }
 
     private function shouldCarryMailRecords(int $serviceId): bool
