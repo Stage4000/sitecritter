@@ -58,7 +58,7 @@ try {
     $app = new Application([
         'url' => RawHostingPaidOrderFixture::BASE_URL,
         'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => 'root', 'pass' => ''],
-        'stripe' => ['webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET],
+        'stripe' => ['secret_key' => 'sk_live_123', 'webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET],
         'notifications' => ['email_transport' => 'log'],
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true],
     ], $adapter);

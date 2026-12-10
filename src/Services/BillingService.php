@@ -43,6 +43,12 @@ class BillingService
     {
     }
 
+    /** Read effective local configuration; never contacts Stripe or proves webhook delivery. */
+    public function stripeSettlementConfigured(): bool
+    {
+        return $this->stripeCheckoutEnabled() && $this->stripe()->isWebhookConfigured();
+    }
+
     public function createOrderFromPlan(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId = null): int
     {
         return $this->createOrder($customerId, $planId, $actorUserId, $parentServiceId, null);
