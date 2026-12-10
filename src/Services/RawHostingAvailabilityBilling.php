@@ -12,6 +12,37 @@ use RuntimeException;
 final class RawHostingAvailabilityBilling
 {
     /**
+     * Raw plans never become ordinary because their prepaid record is missing.
+     * A paid admission marker also preserves classification if a plan changes.
+     */
+    public static function requiresFirstCoverage(PDO $pdo, int $serviceId): bool
+    {
+        if ($serviceId < 1) {
+            throw new RuntimeException('Raw hosting classification could not be confirmed.');
+        }
+        $lock = $pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $plan = $pdo->prepare("SELECT p.raw_hosting_pilot FROM services s JOIN plans p ON p.id=s.plan_id
+            WHERE s.id=? AND s.service_type='website_hosting'" . $lock);
+        $plan->execute([$serviceId]);
+        $flag = $plan->fetchColumn();
+        $plan->closeCursor();
+        if (!in_array($flag, [0, '0', 1, '1'], true)) {
+            throw new RuntimeException('Raw hosting classification could not be confirmed.');
+        }
+        $marker = $pdo->prepare("SELECT event_type FROM service_events
+            WHERE service_id=? AND event_type='raw_hosting_prepaid' LIMIT 2" . $lock);
+        $marker->execute([$serviceId]);
+        $records = $marker->fetchAll(PDO::FETCH_COLUMN);
+        if ($records === [] && in_array($flag, [0, '0'], true)) {
+            return false;
+        }
+        if ($records !== ['raw_hosting_prepaid']) {
+            throw new RuntimeException('Raw hosting requires one exact paid admission.');
+        }
+        return true;
+    }
+
+    /**
      * Called only when the protected worker accepts currently observed initial frontend
      * proof after its locked authority recheck. The enclosing lifecycle transaction
      * commits admission, first coverage and the subscription update atomically.
@@ -25,13 +56,9 @@ final class RawHostingAvailabilityBilling
             || ($service['status'] ?? null) !== 'active' || ($service['service_type'] ?? null) !== 'website_hosting') {
             throw new RuntimeException('Raw hosting activation requires its locked, verified service.');
         }
-        $serviceId = (int) $service['id'];
-        $marker = $pdo->prepare("SELECT COUNT(*) FROM service_events WHERE service_id=? AND event_type='raw_hosting_prepaid'");
-        $marker->execute([$serviceId]);
-        $count = (int) $marker->fetchColumn();
-        if ($count === 0) return; // Ordinary hosting does not use this clock.
-        if ($count !== 1) {
-            throw new RuntimeException('Raw hosting requires one exact paid admission.');
+        $serviceId = (int) ($service['id'] ?? 0);
+        if (!self::requiresFirstCoverage($pdo, $serviceId)) {
+            return; // Ordinary hosting does not use this clock.
         }
 
         $query = $pdo->prepare('SELECT * FROM subscriptions WHERE service_id=? AND customer_id=? FOR UPDATE');
