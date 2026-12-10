@@ -1397,6 +1397,22 @@ for(const [maintenance,heading] of [
     await fits(page);
 });
 
+test('an open renewal links to the exact website without starting checkout',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/132');
+    await page.getByRole('heading',{name:'Invoice #132',exact:true}).waitFor();
+    const service=page.getByRole('region',{name:'Service on this invoice'});
+    assert.match(await service.innerText(),/Payment has not been recorded/);
+    assert.equal(await page.getByRole('region',{name:'Service after renewal'}).count(),0);
+    assert.equal(await page.locator('main form').count(),0);
+    const link=service.getByRole('link',{name:'Open service #10',exact:true});
+    assert.equal(await link.getAttribute('href'),'/services/10');
+    assert.ok((await link.boundingBox()).height>=44);
+    await fits(page);
+    await follow(page,link,origin+'/services/10');
+    await page.getByRole('heading',{name:'First website',exact:true}).first().waitFor();
+});
+
 test('paid renewal keeps invoice and service restoration separate at 320px without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
     await page.goto(origin+'/billing/invoices/131');
