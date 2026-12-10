@@ -29,6 +29,12 @@ final class ManualBackupTransaction
         self::runForTables($pdo, $write, ['services', 'backups', 'jobs']);
     }
 
+    /** @param callable(): void $write */
+    public static function runOffsiteReconciliation(PDO $pdo, callable $write): void
+    {
+        self::runForTables($pdo, $write, ['backups', 'backup_offsite_replications', 'jobs', 'job_attempts', 'audit_logs']);
+    }
+
     /**
      * @template T
      * @param callable(): T $write
