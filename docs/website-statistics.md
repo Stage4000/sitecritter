@@ -217,7 +217,8 @@ with that value and the same file. Even formatting changes require a fresh
 preview. The checksum is not a permission grant; apply rechecks the active
 owner, website binding and existing days under its transaction. A batch contains 1–31 unique,
 completed local days; extra fields (including URLs or visitor identifiers),
-unfinished dates, wrong site/timezone, and conflicting replays abort the whole
+unfinished dates, repeated JSON fields (including escaped aliases), non-list
+day collections, wrong site/timezone, and conflicting replays abort the whole
 batch. An exact repeat reports unchanged and never replaces saved totals. A true
 zero remains zero; an absent date is still unknown. Stop and reconcile any
 uncertain run before retrying or repurposing the site. Tool output contains only the byte checksum and

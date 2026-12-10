@@ -166,4 +166,31 @@ return [
         test_assert_same(5, (int) $db->query('SELECT views FROM website_statistics_pilot_days')->fetchColumn());
         test_assert_same(false, $db->inTransaction());
     },
+    'statistics imports refuse ambiguous JSON before preview or any reviewed write' => static function (): void {
+        $db = statistics_import_synthetic_database();
+        $now = new DateTimeImmutable('2026-11-04T10:00:00Z');
+        $good = statistics_import_envelope([
+            statistics_import_day('2026-11-01', 5), statistics_import_day('2026-11-02', 6),
+        ]);
+        $decoded = json_decode($good);
+        $numberedObject = json_encode(['days'=>(object) $decoded->days] + (array) $decoded, JSON_THROW_ON_ERROR);
+        $duplicate = [
+            str_replace('"customer_id":1', '"customer_id":2,"customer_id":1', $good),
+            str_replace('"views":5', '"views":99,"v\u0069ews":5', $good),
+            str_replace('"date":"2026-11-01"', '"date":"2026-10-01","date":"2026-11-01"', $good),
+        ];
+        foreach ($duplicate as $batch) {
+            foreach ([null,hash('sha256',$batch)] as $reviewed) {
+                test_assert_throws(fn () => StatisticsDailyImport::process($db,$batch,10,'America/Los_Angeles',$now,$reviewed),
+                    DomainException::class,'repeats a field');
+                test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
+                test_assert_same(false, $db->inTransaction());
+            }
+        }
+        test_assert_throws(fn () => StatisticsDailyImport::process($db,$numberedObject,10,'America/Los_Angeles',$now),
+            DomainException::class,'does not match');
+        $preview = StatisticsDailyImport::process($db,$good,10,'America/Los_Angeles',$now);
+        test_assert_same(2, $preview['new']);
+        test_assert_same($preview, StatisticsDailyImport::process($db,$good,10,'America/Los_Angeles',$now,$preview['batch_sha256']));
+    },
 ];
