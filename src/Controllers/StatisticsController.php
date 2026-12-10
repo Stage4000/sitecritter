@@ -82,8 +82,11 @@ final class StatisticsController
         if ($download === null && $canDownload && ($report['state'] ?? null) === 'noSavedDays') {
             foreach (['olderSavedDay'=>false, 'newerSavedDay'=>true] as $key => $newer) {
                 try {
-                    $report[$key] = StatisticsSavedDays::neighboringSavedDay($this->app->db()->pdo(), $service,
-                        $customer, (int) $site['website_id'], $period, $now, $newer);
+                    $pdo = $this->app->db()->pdo();
+                    $website = (int) $site['website_id'];
+                    $report[$key] = $newer
+                        ? StatisticsSavedDays::neighboringSavedDay($pdo, $service, $customer, $website, $period, $now, true)
+                        : StatisticsSavedDays::olderSavedDay($pdo, $service, $customer, $website, $period, $now);
                 } catch (\Throwable) {
                     // Optional shortcuts must not change the current report.
                 }

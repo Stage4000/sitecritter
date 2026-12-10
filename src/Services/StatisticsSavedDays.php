@@ -71,6 +71,13 @@ final class StatisticsSavedDays
             'daily'=>$current,'previousDaily'=>$previous];
     }
 
+    /** @return array{query:string,label:string}|null */
+    public static function olderSavedDay(PDO $pdo, int $service, int $customer, int $website,
+        StatisticsPeriod $period, DateTimeImmutable $now): ?array
+    {
+        return self::neighboringSavedDay($pdo, $service, $customer, $website, $period, $now, false);
+    }
+
     /**
      * At most one indexed saved day in each direction, tied anew to the
      * current owner and exact website binding. Never fills a missing date.
