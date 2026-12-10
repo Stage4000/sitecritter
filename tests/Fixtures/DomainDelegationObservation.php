@@ -65,6 +65,19 @@ $cases = [
         test_assert_same('ssl_active', $read()['status']);
         test_assert_true(str_contains($read()['delegation_error'],'none detected'));
         test_assert_same('delegation_pending',$pdo->query('SELECT event_type FROM service_events')->fetchColumn());
+        // An old nameserver can still answer even if all requested servers were also added.
+        $answer = [['target'=>'NS1.example.invalid.'],['target'=>'ns2.example.invalid'],['target'=>'old.example.invalid']];
+        $pdo->exec("UPDATE domains SET status='pending_dns'; UPDATE dns_zones SET status='pending' WHERE customer_id=1;");
+        $domains->handleDelegationCheck($job);
+        test_assert_same('pending_dns', $read()['status']);
+        test_assert_true(str_contains($read()['delegation_error'], 'old.example.invalid'));
+        test_assert_same('pending', $pdo->query("SELECT status FROM dns_zones WHERE customer_id=1 AND zone_name='customer.example.invalid'")->fetchColumn());
+        test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
+        $pdo->exec("UPDATE domains SET status='ssl_active'");
+        $domains->handleDelegationCheck($job);
+        test_assert_same('ssl_active', $read()['status'], 'A saved failed check does not dismantle an existing certificate.');
+        test_assert_true(str_contains($read()['delegation_error'], 'old.example.invalid'));
+
         $answer = [['target'=>'NS1.example.invalid.'],['target'=>'ns2.example.invalid']];
         $domains->handleDelegationCheck($job);
         test_assert_same('ssl_active', $read()['status']);

@@ -80,6 +80,7 @@ for (const width of [390, 1280]) {
         await Promise.all([page.waitForURL('https://health.example.test/services/10#site-dns-nameservers'), page.keyboard.press('Enter')]);
         const instructions = page.getByRole('heading', { name: 'Delegation instructions' });
         assert.equal(await instructions.evaluate(el => el === document.activeElement), true);
+        assert.match(await instructions.locator('..').innerText(), /replace the existing nameservers with this complete list/);
         assert.match(await instructions.locator('..').innerText(), /ns1\.example\.test/);
         assert.equal(await essential.isVisible(), true);
         await guideControl.focus();
