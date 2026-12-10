@@ -48,7 +48,7 @@ final class SiteHealthChecklist
                 $dnsText = match (true) {
                     $hasError => 'The last delegation check did not confirm the expected nameservers.',
                     in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)
-                        => 'The saved record says the expected nameservers were ready.',
+                        => 'The last lookup returned the expected nameservers. It did not verify your registrar settings or check every nameserver directly.',
                     default => 'A saved delegation check is available.',
                 };
                 if ($stale) {

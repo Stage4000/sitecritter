@@ -299,6 +299,9 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByRole('link', {name:'Open builder', exact:true}).count(), 0);
         assert.equal(requests, beforeSetup);
         await page.goto('https://health.example.test/services/24#site-health');
+        const matchedDns = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Domain and DNS/ }) });
+        assert.match(await matchedDns.innerText(), /returned the expected nameservers.*did not verify your registrar settings or check every nameserver directly/);
+        assert.match(await matchedDns.innerText(), /Last verification: Not verified here/);
         const renewal = panel.getByRole('region', { name: 'Review first: HTTPS' });
         const next = renewal.getByRole('link', { name: 'Review certificate renewal' });
         assert.match(await renewal.innerText(), /does not verify the certificate currently served to visitors/);
