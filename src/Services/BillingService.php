@@ -386,6 +386,9 @@ class BillingService
             if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
                 return $observed['url'];
             }
+            if ($observed['status'] === 'complete' && $observed['payment'] === 'unpaid') {
+                throw new StripeCheckoutPending($invoiceId);
+            }
             if ($observed['status'] !== 'expired' || $observed['payment'] !== 'unpaid') {
                 throw new RuntimeException('The previous checkout may already be completed. Refresh the invoice before retrying.');
             }
