@@ -369,6 +369,31 @@ final class SiteHealthChecklist
         return null;
     }
 
+    /**
+     * A recent failed connection check overrides the manual visit shortcut only for the same primary domain.
+     * @psalm-api Launch checklist view entry point.
+     * @param array<mixed> $service
+     * @param array<string,mixed>|null $observation
+     */
+    public function savedAddressHasRecentFailure(array $service, ?array $observation): bool
+    {
+        if ($observation === null || ($observation['stale'] ?? null) !== false
+            || ($observation['verificationExpired'] ?? false) === true
+            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed')) {
+            return false;
+        }
+        $domains = $this->primaryDomains((array) ($service['domains'] ?? []));
+        if (count($domains) !== 1) {
+            return false;
+        }
+        $domainId = CustomerSupportGrants::id($domains[0]['id'] ?? null);
+        /** @var mixed $hostname */
+        $hostname = $observation['hostname'] ?? null;
+
+        return $domainId !== null && ($observation['domainId'] ?? null) === $domainId
+            && is_string($hostname) && $hostname !== '' && $hostname === ($domains[0]['domain_name'] ?? null);
+    }
+
     /** @param array<mixed> $website */
     private function builderOwnsWebsite(array $website): bool
     {

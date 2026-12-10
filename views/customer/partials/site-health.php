@@ -16,6 +16,10 @@ foreach ($healthChecks as $check) {
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
 $connectionRecordId = \App\Services\CustomerSupportGrants::id($savedConnectionObservation['id'] ?? null);
 $connectionRecordUrl = $connectionRecordId !== null ? $connectionUrl . '?review_check=' . $connectionRecordId : null;
+$savedAddressBlocked = $savedPublicAddress !== null && $healthPolicy->savedAddressHasRecentFailure(
+    $service,
+    is_array($savedConnectionObservation ?? null) ? $savedConnectionObservation : null
+);
 $connectionChecks = ['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'];
 $failedConnectionChecks = [];
 $verificationExpired = ($savedConnectionObservation['verificationExpired'] ?? false) === true;
@@ -112,21 +116,30 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
             <ol class="mb-0">
                 <li class="mb-2">
-                    Open your public website address in a private browser window. Make sure the address is the one you expect
-                    and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
-                    <?php if ($savedPublicAddress !== null): ?>
-                        <p class="mb-0 mt-2">Saved address: <code><?= e($savedPublicAddress) ?></code>. Copy it into a private window, or
-                            <a class="health-manual-next" href="<?= e($savedPublicAddress) ?>" target="_blank" rel="noopener noreferrer">open in a new tab</a>.
-                            Opening this address does not run a SiteCritter check.</p>
+                    <?php if ($savedAddressBlocked): ?>
+                        <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <a class="health-manual-next" href="<?= e($connectionRecordUrl ?? $connectionUrl) ?>">Review the connection check</a>
                     <?php else: ?>
-                        <p class="mb-0 mt-2">No saved HTTPS address is available to open here. Review the domain and HTTPS details below.</p>
+                        Open your public website address in a private browser window. Make sure the address is the one you expect
+                        and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
+                        <?php if ($savedPublicAddress !== null): ?>
+                            <p class="mb-0 mt-2">Saved address: <code><?= e($savedPublicAddress) ?></code>. Copy it into a private window, or
+                                <a class="health-manual-next" href="<?= e($savedPublicAddress) ?>" target="_blank" rel="noopener noreferrer">open in a new tab</a>.
+                                Opening this address does not run a SiteCritter check.</p>
+                        <?php else: ?>
+                            <p class="mb-0 mt-2">No saved HTTPS address is available to open here. Review the domain and HTTPS details below.</p>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#domains">Find this site’s domain</a>
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#ssl">Review this site’s HTTPS details</a>
                 </li>
                 <li class="mb-2">
-                    On your phone, open the home page and a few important pages, such as Contact. Check that your menu, text,
-                    and images are easy to use without signing in. If you see an old or unexpected page, review this website’s setup.
+                    <?php if ($savedAddressBlocked): ?>
+                        After resolving the connection problem, check the website on your phone.
+                    <?php else: ?>
+                        On your phone, open the home page and a few important pages, such as Contact.
+                    <?php endif; ?>
+                    Check that your menu, text, and images are easy to use without signing in. If you see an old or unexpected page, review this website’s setup.
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s setup</a>
                 </li>
                 <li>

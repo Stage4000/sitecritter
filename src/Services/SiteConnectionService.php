@@ -24,6 +24,9 @@ final class SiteConnectionService
      * exact current target and file. An in-flight attempt must not be hidden
      * by showing an older success.
      *
+     * @phpstan-return array{id:int,domainId:int,hostname:string,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
+     * @psalm-return array{id:int,domainId:int,hostname:string,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
+     *
      * @psalm-api Called by the routed customer website detail screen.
      * @return array{id:int,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
      */
@@ -76,7 +79,7 @@ final class SiteConnectionService
                     $summary['observedCertificateExpired'] = true;
                 }
             }
-            return $summary;
+            return ['id'=>$recordId, 'domainId'=>$scope['target']['domainId'], 'hostname'=>$scope['target']['hostname']] + $summary;
         });
     }
 

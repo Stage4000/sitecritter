@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide the Bootstrap 5.3.3 stylesheet.');
+const css = [readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),
+    ...['app.css','panel-product.css'].map(name=>readFileSync(new URL('../../public/assets/'+name,import.meta.url),'utf8'))].join('\n');
+const fixture = fileURLToPath(new URL('./site-health-connection-evidence-fixture.php', import.meta.url));
+const origin = 'https://health.example.test';
+const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false]]);
+
+for (const width of [390,1280]) {
+    test(`Only recent DNS or HTTPS problems for this exact domain replace the public visit at ${width}px`, async t=>{
+        const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+        t.after(()=>browser.close());
+        const page = await browser.newPage({viewport:{width,height:900},javaScriptEnabled:false});
+        const requests = [];
+        const unexpected = [];
+        await page.route('**/*', async route=>{
+            const { origin: source, pathname } = new URL(route.request().url());
+            if(source === origin && route.request().method()==='GET'
+                && /^\/assets\/scenes\/sitecritter-workshop-red-v2-(512|1024|1536)\.webp$/.test(pathname)) {
+                return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+pathname,import.meta.url))});
+            }
+            const id = Number(pathname.split('/').at(-1));
+            if(source !== origin || route.request().method() !== 'GET' || pathname !== '/services/'+id || !cases.has(id)) {
+                unexpected.push(route.request().url());
+                return route.abort();
+            }
+            requests.push(id);
+            const response=spawnSync(process.env.PHP_BINARY || 'php',[fixture,String(id)],{encoding:'utf8'});
+            assert.equal(response.status,0,response.stderr);
+            assert.equal(response.stderr,'');
+            await route.fulfill({contentType:'text/html',body:`<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><main>${response.stdout}</main></html>`});
+        });
+        for (const [id,blocked] of cases) {
+            await page.goto(origin+'/services/'+id+'#site-health');
+            const panel=page.locator('#site-health');
+            await panel.waitFor({state:'visible'});
+            const guide=panel.locator('details').filter({has:page.getByText('Check your site before sharing it',{exact:true})});
+            await guide.locator('summary').press('Enter');
+            const visit=guide.getByRole('link',{name:'open in a new tab',exact:true});
+            const review=guide.getByRole('link',{name:'Review the connection check',exact:true});
+            if(blocked) {
+                assert.equal(await visit.count(),0);
+                assert.match(await guide.innerText(),/recent check of this address found a DNS or HTTPS problem/);
+                assert.equal(await review.getAttribute('href'),'/services/'+id+'/connection?review_check='+(900+id));
+                await review.focus();
+                assert.ok((await review.boundingBox()).height>=44);
+            } else {
+                assert.equal(await visit.getAttribute('href'),'https://custom.example.test/');
+                assert.equal(await review.count(),0);
+            }
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        }
+        assert.deepEqual(requests,[...cases.keys()]);
+        assert.deepEqual(unexpected,[]);
+    });
+}

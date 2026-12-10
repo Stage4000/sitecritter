@@ -19,7 +19,8 @@ return [
             $fixture->check();
             $count = (int)$fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn();
             $id = (int) $fixture->pdo->query("SELECT MAX(id) FROM site_connection_operations WHERE operation='check'")->fetchColumn();
-            $expected = ['id'=>$id, 'completedAt'=>'2030-04-10T10:00:00Z', 'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'failed'];
+            $expected = ['id'=>$id, 'domainId'=>(int) $fixture->pdo->query("SELECT id FROM domains WHERE service_id=10 AND is_primary=1")->fetchColumn(),
+                'hostname'=>'example.com', 'completedAt'=>'2030-04-10T10:00:00Z', 'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'failed'];
             test_assert_same($expected, $fixture->service()->launchObservation(1, 10, 1));
             $fixture->advance(900);
             test_assert_same($expected, $fixture->service()->launchObservation(1, 10, 1));

@@ -471,6 +471,24 @@ return [
         test_assert_same('failed',$policy->checks($service,$now)[1]['state']);
         $service['certificates']=[$service['certificates'][0]];test_assert_same('unknown',$policy->checks($service,$now)[1]['state']);
     },
+    'Manual launch shortcut only yields to fresh DNS or TLS failure on the same primary identity' => static function (): void {
+        $service = ['domains'=>[['id'=>'12','is_primary'=>true,'domain_name'=>'live.example.test'],
+            ['id'=>13,'is_primary'=>false,'domain_name'=>'alias.example.test']]];
+        $policy = new SiteHealthChecklist();
+        $base = ['domainId'=>12,'hostname'=>'live.example.test','stale'=>false,
+            'dns'=>'failed','tls'=>'not_checked','content'=>'not_checked'];
+        test_assert_true($policy->savedAddressHasRecentFailure($service, $base));
+        test_assert_true($policy->savedAddressHasRecentFailure($service, array_replace($base, ['dns'=>'passed','tls'=>'failed'])));
+        foreach ([
+            ['stale'=>true], ['stale'=>0], ['verificationExpired'=>true], ['domainId'=>13], ['hostname'=>'former.example.test'],
+            ['dns'=>'passed','tls'=>'passed','content'=>'failed'], ['dns'=>'unavailable','tls'=>'not_checked'],
+        ] as $change) {
+            test_assert_same(false, $policy->savedAddressHasRecentFailure($service, array_replace($base, $change)));
+        }
+        test_assert_same(false, $policy->savedAddressHasRecentFailure($service, null));
+        $service['domains'][1]['is_primary'] = true;
+        test_assert_same(false, $policy->savedAddressHasRecentFailure($service, $base));
+    },
     'launch guide offers only a saved primary HTTPS address and works without Builder' => static function (): void {
         $service = ['id'=>10, 'service_type'=>'website_hosting','status'=>'active','website'=>['publish_status'=>'draft'],
             'domains'=>[['id'=>2,'is_primary'=>1,'domain_name'=>'website.example.invalid','status'=>'ssl_active']],
