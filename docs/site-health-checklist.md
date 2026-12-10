@@ -17,6 +17,13 @@ DNS, certificates, publication, mail, backup or recovery settings. Provider time
 work is therefore not introduced by this slice. Existing explicit checks remain
 outside this read-only screen and their live-provider acceptance is not claimed.
 
+Only an authorized, direct customer session gets a connection-workspace link
+from the launch checklist. Held or inactive hosting offers saved connection
+history, not a new-check prompt or an actionable previous observation. A
+restricted view can still use the saved launch checklist but does not expose
+a connection link or an owner-only observation. The actual connection-route
+permissions and fresh-check requirements are unchanged.
+
 ## Evidence rules
 
 - DNS reports the primary domain's `delegation_checked_at` as the last delegation

@@ -123,6 +123,13 @@ if (in_array($id, [35, 36], true)) {
         'stale'=>$id === 36, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'passed',
         'tlsExpiresAt'=>'2026-12-07T12:00:00Z', 'tlsExpiryAttention'=>$id === 35];
 }
+$service['connection_workspace_available'] = $id !== 40;
+if ($id === 40 || $id === 41) {
+    $service['status'] = 'active';
+    $service['parent_hold_service_id'] = $id === 41 ? 42 : null;
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>false,
+        'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
+}
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.
 if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }

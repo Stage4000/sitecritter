@@ -14,6 +14,15 @@ foreach ($healthChecks as $check) {
     }
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
+$canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
+$connectionHeld = !empty($service['parent_hold_service_id'])
+    || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true);
+$canCheckConnection = $canOpenConnection && !$connectionHeld && ($service['status'] ?? null) === 'active';
+if (!$canCheckConnection) {
+    // Do not carry an actionable result into a read-only or restricted view.
+    $savedConnectionObservation = null;
+}
+
 $connectionRecordId = \App\Services\CustomerSupportGrants::id($savedConnectionObservation['id'] ?? null);
 $connectionRecordUrl = $connectionRecordId !== null ? $connectionUrl . '?review_check=' . $connectionRecordId : null;
 $savedAddressBlocked = $savedPublicAddress !== null && $healthPolicy->savedAddressHasRecentFailure(
@@ -58,7 +67,14 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
-            <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
+            <?php if ($canCheckConnection): ?>
+                <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
+            <?php elseif ($canOpenConnection): ?>
+                <p class="small mb-1"><?= $connectionHeld ? 'New connection checks are paused while this hosting service is on hold.' : 'New connection checks are available after hosting is active.' ?></p>
+                <p><a class="health-next" href="<?= e($connectionUrl . '?history=1') ?>">Review connection history</a></p>
+            <?php else: ?>
+                <p class="small">Only the website owner can open connection checks. The saved launch checklist is still available here.</p>
+            <?php endif; ?>
             <?php if (is_array($savedConnectionObservation ?? null)): ?>
                 <section class="border rounded p-3 mb-3" aria-labelledby="saved-connection-observation-heading">
                     <h3 class="h6" id="saved-connection-observation-heading">Last saved connection check</h3>
@@ -91,7 +107,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                         <a class="health-next" href="<?= e($connectionRecordUrl) ?>">Review saved check #<?= (int) $connectionRecordId ?></a>
                     <?php endif; ?>
                 </section>
-            <?php else: ?>
+            <?php elseif ($canCheckConnection): ?>
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
             <?php endif; ?>
         <?php endif; ?>
