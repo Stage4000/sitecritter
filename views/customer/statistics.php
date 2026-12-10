@@ -172,8 +172,8 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             </details>
         <?php endif; ?>
         <p><?= e($stateText) ?></p>
-        <?php if ($state === 'savedZoneMismatch' && isset($statisticsSourceZone)): ?>
-            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e(http_build_query(['timezone'=>$statisticsSourceZone], '', '&', PHP_QUERY_RFC3986)) ?>">Show the last 7 days in <?= e($statisticsSourceZone) ?></a></p>
+        <?php if (isset($statisticsSourceRecovery)): ?>
+            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsSourceRecovery['query']) ?>"><?= e($statisticsSourceRecovery['label']) ?></a></p>
         <?php endif; ?>
         <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
         <?php if (isset($statisticsCompleteSubrange)): ?>

@@ -62,6 +62,7 @@ final class StatisticsController
             $status = 422;
         }
         $report = StatisticsAggregate::unavailable($period);
+        $sourceRecovery = null;
         if ($pilot && $status === 200) {
             if ($sourceZone === null) {
                 $report = StatisticsSavedDays::emptyReport($period, 'savedDaysError');
@@ -69,6 +70,7 @@ final class StatisticsController
             } elseif ($period->timezone !== $sourceZone) {
                 // The source's completed local-day buckets cannot be relabeled into another timezone.
                 $report = StatisticsSavedDays::emptyReport($period, 'savedZoneMismatch');
+                $sourceRecovery = self::sourceRecovery($period, $sourceZone, $now);
                 $status = 422;
             } else {
                 try {
@@ -114,11 +116,33 @@ final class StatisticsController
         return $this->app->render('customer/statistics', ['site'=>$site, 'service'=>$site, 'workspaceSection'=>'statistics',
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
-            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone, 'statisticsDailyExportQuery'=>$dailyExportQuery,
+            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone,
+            'statisticsSourceRecovery'=>$sourceRecovery, 'statisticsDailyExportQuery'=>$dailyExportQuery,
             'statisticsComparisonExportQuery'=>$comparisonExportQuery, 'statisticsCompleteSubrange'=>$completeSubrange,
             'statisticsPreviousSubrange'=>$previousSubrange], $status)
             ->withHeaders(self::PRIVATE_REPORT);
     }
+    /** @return array{query:string,label:string} */
+    private static function sourceRecovery(StatisticsPeriod $period, string $zone, DateTimeImmutable $now): array
+    {
+        $selection = ['period'=>$period->preset, 'timezone'=>$zone];
+        $label = 'Show the last ' . $period->preset . ' days in ' . $zone;
+        if ($period->preset === 'custom') {
+            $selection['start'] = $period->start->format('Y-m-d');
+            $selection['end'] = $period->end->format('Y-m-d');
+            try {
+                // These are calendar labels, not another timezone's event timestamps.
+                // Keep the complete selection only if the source can report those dates.
+                new StatisticsPeriod($selection, $now);
+                $label = 'Show the selected dates in ' . $zone;
+            } catch (DomainException) {
+                $selection = ['period'=>'7', 'timezone'=>$zone];
+                $label = 'Show the last 7 days in ' . $zone;
+            }
+        }
+        return ['query'=>http_build_query($selection, '', '&', PHP_QUERY_RFC3986), 'label'=>$label];
+    }
+
     private static function dailyCsv(mixed $daily, StatisticsPeriod $period, mixed $previous = null): ?string
     {
         if (preg_match('/\A[A-Za-z][A-Za-z0-9_+\/.\-]*\z/D', $period->timezone) !== 1) {
