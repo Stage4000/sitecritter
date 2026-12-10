@@ -245,8 +245,10 @@ data, not collection or attribution evidence.
 Before proposing a retention period or repurposing a pilot site, an operator
 can preview how many **aggregate day rows** precede a proposed local cutoff
 (exclusive). The report also counts current rows at or after the cutoff and
-other binding/timezone rows **for the same current owner** separately. It never
-reports visitor/view counts, identifiers, or per-day data. Wrong ownership,
+other binding/timezone rows **for the same current owner** separately. The
+oldest and newest eligible local dates are included (both null if nothing is
+eligible). These are bounds on saved rows, not a continuous date span. The
+preview never reports visitor/view counts, identifiers, or per-day data. Wrong ownership,
 ambiguous Builder binding and future/invalid cutoffs fail closed; an empty
 valid scope reports zeros. The output is a point-in-time estimate of stored
 row inventory, not a purge plan, proof of purge or a count of dates with traffic.
