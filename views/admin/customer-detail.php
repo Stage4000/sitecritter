@@ -42,7 +42,7 @@
         <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. Open sites, edit supported drafts, order services, and view invoices from the customer’s workspace.</p>
     <?php endif; ?>
 
-    <?php if (isset($rawHostingAccess) && ($rawHostingAccess || ($customer['status'] ?? null) === 'active')): ?>
+    <?php if (isset($rawHostingAccess, $rawHostingApprovalReceipt) && ($rawHostingAccess || ($customer['status'] ?? null) === 'active')): ?>
         <section class="card table-card mb-4" aria-labelledby="raw-hosting-access-heading">
             <div class="card-body">
                 <h2 class="h5" id="raw-hosting-access-heading">Raw hosting eligibility</h2>
@@ -60,6 +60,7 @@
                 <p>Record approval for selected customers who manage their own website files without Builder. Approval applies to new orders. Removing it does not cancel existing orders or invoices, and does not change existing sites.</p>
                 <form method="post" action="/admin/customers/<?= (int) $customer['id'] ?>/raw-hosting-access">
                     <?= csrf_input() ?>
+                    <input type="hidden" name="approval_receipt" value="<?= e($rawHostingApprovalReceipt) ?>">
                     <button class="btn btn-outline-primary" type="submit" name="access" value="<?= $rawHostingAccess ? 'revoke' : 'grant' ?>"><?= $rawHostingAccess ? 'Block new raw hosting orders' : 'Record raw hosting approval' ?></button>
                 </form>
             </div>

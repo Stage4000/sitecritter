@@ -565,6 +565,41 @@ try {
     test_assert_true(str_contains($detailsBody, '2027-01-01 00:00:00 UTC'));
     test_assert_same($monthlyInvoice, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other)['invoiceId'] ?? null);
     echo "PASS the latest website and invoice period is withheld without the exact saved receipt.\n";
+
+    // Two independent connections review the same untouched synthetic account.
+    $_SESSION = [];
+    $pdo->exec("INSERT INTO customers(name,billing_email,status,created_at,updated_at)
+        VALUES('Approval review fixture','raw-review@example.invalid','active',NOW(),NOW())");
+    $reviewCustomer = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO users(name,email,password_hash,created_at,updated_at)
+        VALUES('Fixture admin','raw-admin@example.invalid','unused',NOW(),NOW())");
+    $fixtureAdmin = (int) $pdo->lastInsertId();
+    $approvalApp = static fn () => new class($config, $fixtureAdmin) extends Application {
+        public function __construct(array $config, private readonly int $fixtureAdmin) { parent::__construct($config); }
+        public function auth(): AuthService
+        {
+            return new class($this, $this->fixtureAdmin) extends AuthService {
+                public function __construct(Application $app, private readonly int $fixtureAdmin) { parent::__construct($app); }
+                public function refreshUser(): ?array { return ['id' => $this->fixtureAdmin, 'roles' => ['admin']]; }
+            };
+        }
+    };
+    $firstReview = new App\Services\RawHostingAccess($approvalApp());
+    $secondReview = new App\Services\RawHostingAccess($approvalApp());
+    $initial = $firstReview->review($reviewCustomer);
+    test_assert_true(is_array($initial));
+    test_assert_same(false, $initial['approved']);
+    test_assert_same(true, $secondReview->setApproval($reviewCustomer, true, $initial['receipt']));
+    $newReview = $secondReview->review($reviewCustomer);
+    test_assert_true(is_array($newReview));
+    test_assert_same(true, $secondReview->setApproval($reviewCustomer, false, $newReview['receipt']));
+    test_assert_throws(fn () => $firstReview->setApproval($reviewCustomer, true, $initial['receipt']),
+        RuntimeException::class, 'changed since you opened');
+    test_assert_same(false, $firstReview->review($reviewCustomer)['approved'] ?? null);
+    test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE entity_type='customer'
+        AND entity_id=" . $reviewCustomer . " AND action LIKE 'hosting.raw_access_%'")->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM services WHERE customer_id=' . $reviewCustomer)->fetchColumn());
+    echo "PASS an old raw-hosting approval cannot undo another connection's later revoke.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

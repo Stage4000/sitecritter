@@ -30,8 +30,13 @@ final class AdminRawHostingAccessController
         if ($customerId === null || !in_array($action, ['grant', 'revoke'], true)) {
             return new Response('Choose a customer and approval action.', 422);
         }
+        $receipt = $request->bodyInput('approval_receipt');
+        if (!is_string($receipt) || preg_match('/\A[a-f0-9]{64}\z/D', $receipt) !== 1) {
+            return (new Response('Open the customer page again to review the current raw hosting approval.', 422))
+                ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
+        }
         try {
-            $changed = (new RawHostingAccess($this->app))->setApproval($customerId, $action === 'grant');
+            $changed = (new RawHostingAccess($this->app))->setApproval($customerId, $action === 'grant', $receipt);
             flash('success', $changed ? 'Raw hosting approval updated. Existing services have not changed.' : 'Raw hosting approval is already set.');
         } catch (\PDOException) {
             flash('danger', 'Raw hosting approval could not be confirmed. Reload before retrying.');

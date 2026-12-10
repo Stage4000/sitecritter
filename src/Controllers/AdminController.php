@@ -183,10 +183,13 @@ class AdminController
             ? array_filter($this->app->catalog()->listPlans(), [\App\Services\FreeWebsiteSignup::class, 'eligible'])
             : [];
         $rawHostingAccess = null;
+        $rawHostingApprovalReceipt = null;
         $rawHostingOfferState = null;
         if (\App\Services\PlatformSuperAdmin::isDirectSession()) {
             try {
-                $rawHostingAccess = (new \App\Services\RawHostingAccess($this->app))->approved((int) $customer['id']);
+                $rawHostingReview = (new \App\Services\RawHostingAccess($this->app))->review((int) $customer['id']);
+                $rawHostingAccess = $rawHostingReview['approved'] ?? null;
+                $rawHostingApprovalReceipt = $rawHostingReview['receipt'] ?? null;
                 if ($rawHostingAccess || $customer['status'] === 'active') {
                     $rawHostingOfferState = (new \App\Services\RawHostingPurchasePolicy($this->app))->staffOfferState();
                 }
@@ -194,7 +197,7 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord'))
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingApprovalReceipt', 'rawHostingOfferState', 'invoiceServiceRecord'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
