@@ -25,7 +25,7 @@ function mailboxRaceApp(string $dsn, string $user, string $password, ?string $ma
     ]);
 }
 
-if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child'], true)) {
+if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child', '--mailbox-status-child'], true)) {
     $input = json_decode((string)stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     test_assert_true(is_array($input) && preg_match('/\Asitecritter_mailbox_test_[0-9a-f]{12}\z/D', (string)($input['database'] ?? '')) === 1);
     $mailRoot = sys_get_temp_dir() . '/' . $input['database'];
@@ -34,6 +34,21 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
     $pdo->exec('SET SESSION innodb_lock_wait_timeout=8');
     echo (int)$pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
     flush();
+    if ($argv[1] === '--mailbox-status-child') {
+        // MariaDB 11.8 can enforce snapshot isolation before a locking read.
+        if ($pdo->query("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")->fetchColumn() === 'innodb_snapshot_isolation') {
+            $pdo->exec('SET SESSION innodb_snapshot_isolation=ON');
+        }
+        try {
+            $child->email()->updateMailboxStatus(1, 12, (int)$input['mailbox'], 'active', 101);
+            echo "ACTIVE\n";
+        } catch (RuntimeException $error) {
+            test_assert_same('This mailbox cannot be activated while its email service is on hold.', $error->getMessage());
+            test_assert_same(false, $pdo->inTransaction());
+            echo "HELD\n";
+        }
+        exit(0);
+    }
     if ($argv[1] === '--mailbox-provision-child') {
         test_assert_true(is_dir($mailRoot) && !is_link($mailRoot));
         $child->email()->handleMailboxProvision(['payload' => ['mailbox_id' => $input['mailbox']]]);
@@ -57,9 +72,9 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
 /** @param array{customer:int,service:int,domain:int,actor:int,local:string}|array{mailbox:int} $scope
  * @return array{resource,resource,resource,int}
  */
-function startMailboxSeatChild(string $database, array $scope, bool $provision = false): array
+function startMailboxSeatChild(string $database, array $scope, bool $provision = false, bool $statusChange = false): array
 {
-    $child = proc_open([PHP_BINARY, __FILE__, $provision ? '--mailbox-provision-child' : '--mailbox-seat-child'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
+    $child = proc_open([PHP_BINARY, __FILE__, $statusChange ? '--mailbox-status-child' : ($provision ? '--mailbox-provision-child' : '--mailbox-seat-child')], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
     test_assert_true(is_resource($child), 'Could not start competing mailbox request.');
     fwrite($pipes[0], json_encode(['database'=>$database]+$scope, JSON_THROW_ON_ERROR));
     fclose($pipes[0]);
@@ -239,6 +254,48 @@ try {
     echo "[PASS] Concurrent mailbox provisioning creates one ready event, notification, and audit\n";
 
     $fixture->email()->updateMailboxStatus(1, 12, $mailboxId, 'suspended', 101);
+    $statusReceipt = static fn (): array => [
+        (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=12 AND event_type IN ('mailbox_suspended','mailbox_active')")->fetchColumn(),
+        (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='email.mailbox_status_updated'")->fetchColumn(),
+    ];
+    $statusRow = $getMailbox($mailboxId);
+    $statusMetadata = $statusRow['mailbox_path'].'/mailbox.json';
+    $beforeMetadata = file_get_contents($statusMetadata);
+    test_assert_same([1,1], $statusReceipt());
+    $fixture->email()->updateMailboxStatus(1, 12, $mailboxId, 'suspended', 101);
+    test_assert_same([1,1], $statusReceipt());
+
+    $pdo->exec("CREATE TRIGGER reject_mailbox_status_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+        BEGIN IF NEW.action='email.mailbox_status_updated' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic status audit failure'; END IF; END");
+    test_assert_throws(fn () => $fixture->email()->updateMailboxStatus(1,12,$mailboxId,'active',101), PDOException::class, 'synthetic status audit failure');
+    $pdo->exec('DROP TRIGGER reject_mailbox_status_audit');
+    test_assert_same($statusRow, $getMailbox($mailboxId));
+    test_assert_same($beforeMetadata, file_get_contents($statusMetadata));
+    test_assert_same([1,1], $statusReceipt());
+
+    $gate->beginTransaction();
+    $gate->exec("UPDATE services SET status='suspended' WHERE id=11");
+    $children['status']=startMailboxSeatChild($database,['mailbox'=>$mailboxId], statusChange:true);
+    $blocked=0;
+    for ($i=0; $i<27; $i++) {
+        $pending->execute([$children['status'][3],$children['status'][3]]);
+        $blocked=(int)$pending->fetchColumn();
+        $pending->closeCursor();
+        if ($blocked===1) { break; }
+        usleep(150000);
+    }
+    test_assert_same(1,$blocked,'An activation must wait for the exact parent authority change.');
+    $gate->commit();
+    $statusChild=$children['status']; unset($children['status']);
+    test_assert_same('HELD',finishMailboxSeatChild($statusChild));
+    test_assert_same($statusRow,$getMailbox($mailboxId));
+    test_assert_same($beforeMetadata,file_get_contents($statusMetadata));
+    test_assert_same([1,1],$statusReceipt());
+    $pdo->exec("UPDATE services SET status='active' WHERE id=11; UPDATE domains SET service_id=21 WHERE id=1001");
+    test_assert_throws(fn () => $fixture->email()->updateMailboxStatus(1,12,$mailboxId,'active',101), RuntimeException::class, 'Mailbox not found for this service.');
+    $pdo->exec("UPDATE domains SET service_id=11 WHERE id=1001");
+    test_assert_same([1,1],$statusReceipt());
+    echo "[PASS] Mailbox status respects concurrent parent holds, exact domain ownership, and atomic audit\n";
     $fixture->email()->applyServiceHold(12, true);
     $paused = $getMailbox($mailboxId);
     test_assert_same(0, (int)$paused['restore_after_service_hold']);

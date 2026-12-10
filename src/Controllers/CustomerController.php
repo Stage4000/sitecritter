@@ -1058,6 +1058,9 @@ class CustomerController
                 $targetState,
                 (int) $user['id']
             );
+        } catch (\PDOException) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger',
+                'The mailbox status change could not be confirmed. Try again shortly.');
         } catch (RuntimeException $exception) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
