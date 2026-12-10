@@ -222,6 +222,30 @@ try {
     $assertSuperseded($id,$job);
     echo "[PASS] Missing billing storage fails before transport and a retry sees the current state\n";
 
+    $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at)
+        VALUES(71,1,1,'mail-notice-fixture.invalid','dns_ready',NOW(),NOW());
+        INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,quota_mb,status,created_at,updated_at)
+        VALUES(91,1,71,'setup','setup@mail-notice-fixture.invalid','synthetic-hash',256,'failed',NOW(),NOW())");
+    $mailboxNotice = static fn (array $binding): int => $app->notifications()->notifyCustomer(1,'email.mailbox_failed',
+        'Mailbox setup needs attention','Synthetic setup notice.', $binding);
+    $binding = ['service_id'=>1,'mailbox_id'=>91,'email_address'=>'setup@mail-notice-fixture.invalid'];
+    $id = $mailboxNotice($binding); $job = $noticeJob();
+    $second->exec("UPDATE mailboxes SET status='active',provisioned_at=NOW() WHERE id=91");
+    $assertSuperseded($id,$job);
+    $pdo->exec("UPDATE mailboxes SET status='failed',provisioned_at=NULL,service_hold=1 WHERE id=91");
+    $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
+    $pdo->exec("UPDATE mailboxes SET service_hold=0 WHERE id=91");
+    $id = $mailboxNotice(array_replace($binding,['mailbox_id'=>99])); $assertSuperseded($id,$noticeJob());
+    $second->exec("UPDATE domains SET customer_id=2 WHERE id=71");
+    $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
+    $pdo->exec("UPDATE domains SET customer_id=1 WHERE id=71");
+    $id = $mailboxNotice($binding); $job = $noticeJob(); $start = $calls;
+    $service->handleDelivery($job); $secondService->handleDelivery($job);
+    test_assert_same($start+1,$calls);
+    test_assert_same('submitted',$state($id));
+    test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+    echo "[PASS] Recovered, held or mismatched mailbox setup failures send nothing; a still-failed exact target can claim once.\n";
+
     $id = $create();
     $job = $app->queue()->claimNext('synthetic-nontransactional');
     test_assert_true(is_array($job));
