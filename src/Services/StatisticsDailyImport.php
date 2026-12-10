@@ -55,7 +55,7 @@ final class StatisticsDailyImport
             $finalized = strlen($stamp) === 20 ? DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z', $stamp, $utc) : false;
             if (!$boundary || $boundary->format('Y-m-d') !== $date || (int) $boundary->format('Y') < 2000
                 || !$finalized || $finalized->format('Y-m-d\TH:i:s\Z') !== $stamp || $finalized > $now
-                || $finalized < $boundary->modify('+1 day') || $views < 0 || $views > 100000000
+                || $finalized < $boundary->modify('tomorrow') || $views < 0 || $views > 100000000
                 || $visitors < 0 || $visitors > $views || isset($days[$date])) {
                 throw new DomainException('The batch contains duplicate, unfinished or invalid daily totals.');
             }

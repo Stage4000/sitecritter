@@ -36,8 +36,10 @@ are CLI-only and populated previews are explicitly labelled synthetic.
 
 `StatisticsPeriod` accepts 7/30 completed-day presets or 1–31 custom completed
 calendar days from year 2000 onward. It validates an IANA reporting timezone,
-defaults to UTC and uses calendar arithmetic through DST. The same number of
-immediately preceding local dates forms the comparison. The timezone is a
+defaults to UTC and counts date labels through DST, even when a local day
+starts after midnight. If a zone skipped an entire local date, that date is not
+counted as missing or zero. The same number of immediately preceding dates that
+existed in the reporting timezone forms the non-overlapping comparison. The timezone is a
 report filter, not an invented persisted site timezone. Bad filters return 422,
 explain recovery and display the default period; no writes occur.
 
@@ -155,7 +157,9 @@ site is repurposed without changing its service or website ID; this is not a
 replacement for source identity, deletion or privacy approval.
 
 The pilot accepts only finalized completed-day counts, with a strict local
-midnight boundary, capped values and a UTC finalization time. A known zero is
+midnight boundary, capped values and a UTC finalization time. A day that
+started after midnight because clocks advanced does not move the following
+day’s cutoff later. A known zero is
 displayed as zero. Missing current or previous rows withhold the corresponding
 totals; missing ranges, broken storage and stale historical totals are distinct
 states. It deliberately carries no page ranking, paths, URLs, visitor identifiers,

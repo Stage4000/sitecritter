@@ -112,6 +112,32 @@ return [
             test_assert_same(0,$fixture->observer->calls);
         }, ['statistics_pilot_service'=>10]);
     },
+    'The owner report and comparison CSV agree on actual dates when the reporting zone skipped a whole day' => static function (): void {
+        $zone = 'Pacific/Apia';
+        statistics_custom_hosting_fixture(static function ($fixture,$send) use ($zone): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            foreach ([
+                ['2011-12-28',5,'2011-12-29 12:00:00'],
+                ['2011-12-29',7,'2011-12-30 10:00:00'],
+                ['2011-12-31',11,'2011-12-31 12:00:00'],
+                ['2012-01-01',13,'2012-01-01 12:00:00'],
+            ] as [$date,$total,$stamp]) {
+                statistics_saved_day($db,$date,$total,2,$stamp,zone:$zone);
+            }
+            $db->exec('PRAGMA query_only=ON');
+            $range = ['period'=>'custom','start'=>'2011-12-31','end'=>'2012-01-01'];
+            $report = $send(query:$range);
+            test_assert_same(200,$report['status']);
+            test_assert_true(str_contains($report['body'],'28 Dec 2011 – 29 Dec 2011'));
+            test_assert_true(str_contains($report['body'],'12 more vs previous period'));
+            $csv = $send(query:['download_daily'=>'comparison'] + $range);
+            test_assert_same(200,$csv['status']);
+            test_assert_same("Period,Local date,Reporting timezone,Estimated visitors (daily),Page views\r\n"
+                . "Selected,2011-12-31,Pacific/Apia,2,11\r\nSelected,2012-01-01,Pacific/Apia,2,13\r\n"
+                . "Previous,2011-12-28,Pacific/Apia,2,5\r\nPrevious,2011-12-29,Pacific/Apia,2,7\r\n",$csv['body']);
+        }, ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>$zone]);
+    },
     'Missing and invalid saved days never become zero or fall back to a fabricated result' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $db = $fixture->pdo;

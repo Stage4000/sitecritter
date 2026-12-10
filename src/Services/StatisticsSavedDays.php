@@ -119,7 +119,7 @@ final class StatisticsSavedDays
         $finalized = is_string($stamp) ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $stamp, $utc) : false;
         if (!is_string($date) || !$boundary || $boundary->format('Y-m-d') !== $date || $views === false
             || $visitors === false || $visitors > $views || !$finalized || $finalized->format('Y-m-d H:i:s') !== $stamp
-            || $finalized > $now || $finalized < $boundary->modify('+1 day')) {
+            || $finalized > $now || $finalized < $boundary->modify('tomorrow')) {
             throw new DomainException('Invalid saved daily statistics.');
         }
         return ['date'=>$date,'views'=>$views,'visitors'=>$visitors,'finalized'=>$finalized];
