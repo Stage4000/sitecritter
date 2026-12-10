@@ -12,9 +12,10 @@ $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
     INSERT INTO services VALUES(10,1),(11,2);
     INSERT INTO service_events VALUES(19,10,'dns_ready','Nameserver check','2026-12-07'),
         (20,11,'backup_completed','Foreign backup is not part of this history','2026-12-07');");
-$event = $pdo->prepare("INSERT INTO service_events VALUES(?,10,'backup_completed',?,'2026-12-06')");
+$event = $pdo->prepare("INSERT INTO service_events VALUES(?,10,?,?,'2026-12-06')");
 for ($id = 1; $id <= 18; $id++) {
-    $event->execute([$id, 'Backup receipt '.$id]);
+    $event->execute([$id, $id === 2 ? 'backup_completed' : 'backup_queued',
+        $id === 2 ? 'Backup created at /srv/private/SYNTHETIC_PAGED_BACKUP_PATH' : 'Backup receipt '.$id]);
 }
 $pdo->exec('PRAGMA query_only=ON');
 $service = ['id'=>10];

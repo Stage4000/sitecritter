@@ -67,14 +67,38 @@ return [
             INSERT INTO services VALUES(10,1);
             INSERT INTO service_events VALUES(1,10,'mailbox_failed','synthetic private SQL detail','2026-12-06'),
                 (2,10,' MAILBOX_RECONCILED_FAILED ','synthetic private storage path','2026-12-06'),
-                (3,10,'backup_completed','public backup receipt','2026-12-06');");
+                (3,10,'backup_completed','Backup #3 completed.','2026-12-06');");
         $pdo->exec('PRAGMA query_only=ON');
         $messages = array_column(ServiceActivity::storedPage($pdo,1,10,null,null)['rows'],'message');
-        test_assert_same(['public backup receipt',App\Services\MailboxFailureCopy::STORAGE,App\Services\MailboxFailureCopy::SETUP],$messages);
+        test_assert_same(['Backup #3 completed.',App\Services\MailboxFailureCopy::STORAGE,App\Services\MailboxFailureCopy::SETUP],$messages);
         test_assert_same('synthetic private SQL detail',$pdo->query('SELECT message FROM service_events WHERE id=1')->fetchColumn());
     },
+    'Older backup pages mask legacy completion text in stored and fallback activity' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER);
+            CREATE TABLE service_events(id INTEGER PRIMARY KEY,service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
+            INSERT INTO services VALUES(10,1),(11,2);");
+        $events = [
+            ['event_type'=>'backup_completed','message'=>'Backup created at /srv/private/SYNTHETIC_PAGED_BACKUP_PATH','created_at'=>'2026-12-06'],
+            ['event_type'=>'backup_completed','message'=>'Backup #2 completed.','created_at'=>'2026-12-06'],
+        ];
+        $events = array_merge($events,array_fill(0,15,['event_type'=>'backup_queued','message'=>'Pending backup','created_at'=>'2026-12-07']));
+        $insert = $pdo->prepare('INSERT INTO service_events VALUES(?,?,?,?,?)');
+        foreach ($events as $i => $event) {
+            $insert->execute([$i+1,10,$event['event_type'],$event['message'],$event['created_at']]);
+        }
+        $insert->execute([18,11,'backup_completed','Foreign backup','2026-12-08']);
+        $pdo->exec('PRAGMA query_only=ON');
+        foreach ([null,'backup'] as $category) {
+            $page = ServiceActivity::storedPage($pdo,1,10,$category,'2');
+            test_assert_same($page,ServiceActivity::browse(array_reverse($events),$category,'2'));
+            test_assert_same(['Backup #2 completed.','A service backup completed. Review the saved backup records.'],array_column($page['rows'],'message'));
+            test_assert_same(17,$page['count']);
+        }
+        test_assert_true(str_contains((string)$pdo->query('SELECT message FROM service_events WHERE id=1')->fetchColumn(),'SYNTHETIC_PAGED_BACKUP_PATH'));
+    },
     'activity links preserve the same service and selected category and escape existing event text' => static function (): void {
-        $service = ['id'=>17,'events'=>array_fill(0,18,['event_type'=>'backup_completed','message'=>'<script>fixture</script>','created_at'=>'2026-12-06'])];
+        $service = ['id'=>17,'events'=>array_fill(0,18,['event_type'=>'backup_queued','message'=>'<script>fixture</script>','created_at'=>'2026-12-06'])];
         $activityCategoryInput = 'backup';
         ob_start();
         require dirname(__DIR__,2) . '/views/customer/partials/service-activity.php';

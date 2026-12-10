@@ -137,7 +137,7 @@ final class ServiceActivity
         $message = match (strtolower(trim($type))) {
             'mailbox_failed' => MailboxFailureCopy::SETUP,
             'mailbox_reconciled_failed' => MailboxFailureCopy::STORAGE,
-            default => $message,
+            default => BackupActivityCopy::display($type, $message),
         };
         return ['type'=>ucfirst(str_replace('_',' ', $type)), 'message'=>$message, 'at'=>$at];
     }
