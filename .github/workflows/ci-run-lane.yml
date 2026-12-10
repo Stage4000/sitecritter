@@ -864,6 +864,15 @@ jobs:
           php tests/Integration/DailyBackupQueueWorkflowTest.php
           php tests/Integration/ScheduledSweepAdmissionTest.php
 
+      - name: Verify Builder import receipts and replay on MariaDB
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BuilderImportReceiptTest.php
+
       - name: Run checked Builder release recovery on MariaDB
         if: inputs.lane == 'Backend'
         env:

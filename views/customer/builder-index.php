@@ -426,6 +426,7 @@
                             <div class="form-text" id="builder-import-file-help">
                                 <p class="mb-2"><strong>HTML ZIP:</strong> Export the site's HTML with index.html or index.htm at the top level or inside one shared export folder. Use an empty, unpublished Builder site. Page text and nested URLs become drafts; review links and re-create unsupported features before publishing.</p>
                                 <p class="mb-2"><strong>Other supported files:</strong> Compatible Builder JSON (alone or in a ZIP) and single HTML files can replace existing Builder drafts.</p>
+                                <p class="mb-2"><strong>File limits:</strong> Up to 1 MB for HTML, 4 MB for JSON, or 32 MB for ZIP. A ZIP can contain up to 100 HTML or JSON files, each up to 1 MB and 8 MB combined when unpacked. Smaller server upload limits may apply.</p>
                                 <p class="mb-0"><strong>Not accepted here:</strong> Site.pro Backup/Restore archives are not HTML exports. Use an HTML export, or ask support about migration if you only have a backup. Editable .sitecritter project files need a separate importer.</p>
                             </div>
                         </div>
