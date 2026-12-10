@@ -345,10 +345,13 @@ class ServiceQueryService
         $hierarchy = new ServiceHierarchyPolicy();
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 
-        $eventStatement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
-        );
-        $eventStatement->execute(['service_id' => $service['id']]);
+        $eventStatement = null;
+        if (!$inboxSummary) {
+            $eventStatement = $this->app->db()->pdo()->prepare(
+                'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
+            );
+            $eventStatement->execute(['service_id' => $service['id']]);
+        }
 
         $domainAuthority = ['service_id' => $domainAuthorityServiceId];
         if ($requireDomainAuthority || $domainAuthorityServiceId !== (int) $service['id']) {
@@ -456,7 +459,7 @@ class ServiceQueryService
             unset($importJob);
         }
 
-        $service['events'] = $eventStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['events'] = $eventStatement instanceof \PDOStatement ? $eventStatement->fetchAll(PDO::FETCH_ASSOC) : [];
         $service['provisioning_steps'] = $this->provisioningStepsByService((int) $service['id']);
         $service['domains'] = $domainStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['dns_records'] = $dnsStatement->fetchAll(PDO::FETCH_ASSOC);
@@ -471,6 +474,20 @@ class ServiceQueryService
         $service['backup_restores'] = $restoreStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mailboxes'] = $mailboxStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
+        if ($inboxSummary) {
+            $service['raw_prepaid_marker_count'] = 0;
+            if (($service['service_type'] ?? null) === 'website_hosting') {
+                // No activity-table lookup is attempted until the owned service is found.
+                $marker = $this->app->db()->pdo()->prepare(
+                    "SELECT COUNT(*) FROM service_events e INNER JOIN services s ON s.id = e.service_id
+                     WHERE s.id = :service AND s.customer_id = :customer
+                       AND HEX(e.event_type) = HEX('raw_hosting_prepaid')"
+                );
+                $marker->execute(['service' => (int) $service['id'], 'customer' => (int) $service['customer_id']]);
+                $service['raw_prepaid_marker_count'] = (int) $marker->fetchColumn();
+            }
+
+        }
         $service['mail_settings'] = $this->app->email()->connectionSettings();
         $service['dns_nameservers'] = (array) $this->app->config('dns.nameservers', []);
         // Keep raw historical mailbox diagnostics out of all hydrated activity views.

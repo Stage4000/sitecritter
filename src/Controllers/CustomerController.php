@@ -567,15 +567,24 @@ class CustomerController
             && $service['service_type'] === 'website_hosting') {
             // Only raw prepaid websites need a second billing lookup. The
             // scoped ledger query also rechecks this marker before displaying anything.
-            $rawMarkers = array_filter(is_array($service['events'] ?? null) ? $service['events'] : [],
-                static fn(mixed $event): bool => is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
-            if (count($rawMarkers) === 1) {
+            if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
             }
         }
 
+        $serviceActivity = null;
+        if (array_key_exists('raw_prepaid_marker_count', $service)) {
+            try {
+                $serviceActivity = \App\Services\ServiceActivity::storedPage(
+                    $this->app->db()->pdo(), (int) $user['customer_id'], (int) $service['id'],
+                    $request->input('activity_category'), $request->input('activity_page'));
+            } catch (\PDOException) {
+                $serviceActivity = \App\Services\ServiceActivity::unavailable();
+            }
+        }
         $response = $this->app->render('customer/service-detail', [
+            'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),

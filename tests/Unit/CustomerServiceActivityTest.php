@@ -5,6 +5,37 @@ declare(strict_types=1);
 use App\Services\ServiceActivity;
 
 return [
+    'Stored activity transfers only one owned page and preserves exact category boundaries' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER);
+            CREATE TABLE service_events(id INTEGER PRIMARY KEY, service_id INTEGER, event_type TEXT COLLATE NOCASE, message TEXT, created_at TEXT);
+            INSERT INTO services VALUES(10,1),(11,2);");
+        $write = $pdo->prepare("INSERT INTO service_events VALUES(?,?,?,?,?)");
+        $now = '2026-12-06';
+        $known = ['website_restore_applied','website_published','ssl_renewed','email_failed','invoice_paid','future_event','BACKUP_completed','backupXcompleted','raw_hosting_prepaid'];
+        $all = [];
+        for ($id=1; $id<=1203; $id++) {
+            $type = $known[$id-1] ?? 'backup_completed';
+            $message = 'Update '.$id;
+            $write->execute([$id,10,$type,$message,$now]);
+            $all[] = ['event_type'=>$type,'message'=>$message,'created_at'=>$now];
+        }
+        $write->execute([1204,11,'backup_completed','Foreign activity',$now]);
+        $pdo->exec('PRAGMA query_only=ON');
+        foreach ([null,'backup','domains','web','billing','mail','other',['mail'],'invalid'] as $category) {
+            foreach ([null,'1','2','9999999', '9223372036854775807'] as $page) {
+                $expected = ServiceActivity::browse(array_reverse($all), $category, $page);
+                $result = ServiceActivity::storedPage($pdo,1,10,$category,$page);
+                test_assert_same($expected, $result);
+                test_assert_true(count($result['rows']) <= 15);
+            }
+        }
+        test_assert_same(0,ServiceActivity::storedPage($pdo,2,10,null,null)['count']);
+        test_assert_same(0,ServiceActivity::storedPage($pdo,1,11,null,null)['count']);
+        test_assert_true(ServiceActivity::hasRawPrepayment(['raw_prepaid_marker_count'=>'1','events'=>[]]));
+        test_assert_true(!ServiceActivity::hasRawPrepayment(['raw_prepaid_marker_count'=>2,'events'=>[$all[8]]]));
+        test_assert_true(ServiceActivity::unavailable()['unavailable']);
+    },
     'saved activity filters preserve order, window, and exact recovery category' => static function (): void {
         $events = [['event_type'=>'website_restore_applied','message'=>'Restored content','created_at'=>'2026-12-06']];
         for ($i=20; $i>=1; $i--) {
@@ -28,6 +59,43 @@ return [
         $invalid = ServiceActivity::browse($events,['backup'],[1]);
         test_assert_true($invalid['invalid']);
         test_assert_same([],$invalid['rows']);
+    },
+    'Paged customer activity never exposes raw historical mailbox diagnostics' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER);
+            CREATE TABLE service_events(id INTEGER PRIMARY KEY,service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
+            INSERT INTO services VALUES(10,1);
+            INSERT INTO service_events VALUES(1,10,'mailbox_failed','synthetic private SQL detail','2026-12-06'),
+                (2,10,' MAILBOX_RECONCILED_FAILED ','synthetic private storage path','2026-12-06'),
+                (3,10,'backup_completed','Backup #3 completed.','2026-12-06');");
+        $pdo->exec('PRAGMA query_only=ON');
+        $messages = array_column(ServiceActivity::storedPage($pdo,1,10,null,null)['rows'],'message');
+        test_assert_same(['Backup #3 completed.',App\Services\MailboxFailureCopy::STORAGE,App\Services\MailboxFailureCopy::SETUP],$messages);
+        test_assert_same('synthetic private SQL detail',$pdo->query('SELECT message FROM service_events WHERE id=1')->fetchColumn());
+    },
+    'Older backup pages mask legacy completion text in stored and fallback activity' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER);
+            CREATE TABLE service_events(id INTEGER PRIMARY KEY,service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
+            INSERT INTO services VALUES(10,1),(11,2);");
+        $events = [
+            ['event_type'=>'backup_completed','message'=>'Backup created at /srv/private/SYNTHETIC_PAGED_BACKUP_PATH','created_at'=>'2026-12-06'],
+            ['event_type'=>'backup_completed','message'=>'Backup #2 completed.','created_at'=>'2026-12-06'],
+        ];
+        $events = array_merge($events,array_fill(0,15,['event_type'=>'backup_queued','message'=>'Pending backup','created_at'=>'2026-12-07']));
+        $insert = $pdo->prepare('INSERT INTO service_events VALUES(?,?,?,?,?)');
+        foreach ($events as $i => $event) {
+            $insert->execute([$i+1,10,$event['event_type'],$event['message'],$event['created_at']]);
+        }
+        $insert->execute([18,11,'backup_completed','Foreign backup','2026-12-08']);
+        $pdo->exec('PRAGMA query_only=ON');
+        foreach ([null,'backup'] as $category) {
+            $page = ServiceActivity::storedPage($pdo,1,10,$category,'2');
+            test_assert_same($page,ServiceActivity::browse(array_reverse($events),$category,'2'));
+            test_assert_same(['Backup #2 completed.','A service backup completed. Review the saved backup records.'],array_column($page['rows'],'message'));
+            test_assert_same(17,$page['count']);
+        }
+        test_assert_true(str_contains((string)$pdo->query('SELECT message FROM service_events WHERE id=1')->fetchColumn(),'SYNTHETIC_PAGED_BACKUP_PATH'));
     },
     'activity links preserve the same service and selected category and escape existing event text' => static function (): void {
         $service = ['id'=>17,'events'=>array_fill(0,18,['event_type'=>'backup_queued','message'=>'<script>fixture</script>','created_at'=>'2026-12-06'])];
