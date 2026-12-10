@@ -157,5 +157,16 @@ return [
 
         test_assert_true(str_contains($output, 'Provisioning job reference: #40'));
         test_assert_true(!str_contains($output, '/admin/jobs/40'));
+        $service['mailboxes'] = [['id'=>81,'email_address'=>'synthetic@example.invalid','display_name'=>'Fixture',
+            'status'=>'failed','quota_mb'=>1024,'provisioned_at'=>null,'responder_enabled'=>0,
+            'last_error'=>'PRIVATE_MAILBOX_PATH and SQL text']];
+        ob_start();
+        try { require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $output = (string)ob_get_contents(); }
+        finally { ob_end_clean(); }
+        test_assert_true(str_contains($output,'id="staff-mailbox-81"'));
+        test_assert_true(str_contains($output,'Mailbox needs review.'));
+        test_assert_true(str_contains($output,'href="/admin/jobs?job_status=failed"'));
+        test_assert_true(!str_contains($output,'PRIVATE_MAILBOX_PATH'));
+
     },
 ];

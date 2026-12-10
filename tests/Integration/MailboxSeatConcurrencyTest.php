@@ -247,6 +247,34 @@ try {
     test_assert_same('failed', $failed['status']);
     test_assert_same(null, $failed['provisioned_at']);
     test_assert_same([1, 1, 1], $completed());
+    $readyAudit = $pdo->query("SELECT context_json FROM audit_logs WHERE action='email.mailbox_provisioned' AND entity_id=".$mailboxId)->fetchColumn();
+    test_assert_true(is_string($readyAudit));
+    test_assert_true(!str_contains($readyAudit,'mailbox_path') && !str_contains($readyAudit,$mailRoot));
+    $failure = $pdo->query("SELECT message FROM service_events WHERE service_id=23 AND event_type='mailbox_failed' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    test_assert_same('Mailbox setup did not complete. Contact SiteCritter support if it stays failed.', $failure);
+    test_assert_same($failure, $failed['last_error']);
+    $queuedFailure = $pdo->query("SELECT subject,message,context_json FROM notifications WHERE event_type='email.mailbox_failed' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    $context = json_decode((string) $queuedFailure['context_json'],true,8,JSON_THROW_ON_ERROR);
+    test_assert_same($legacyId,$context['mailbox_id']);
+    test_assert_true(!str_contains((string) $queuedFailure['context_json'],'synthetic audit failure'));
+    test_assert_true(!array_key_exists('error',$context));
+    $pdo->exec("INSERT INTO service_events(service_id,event_type,message,created_at)
+        VALUES(23,'mailbox_failed','old private path /fixture/private/file and synthetic SQL',NOW()),
+              (23,'mailbox_reconciled_failed','old private filesystem detail',NOW())");
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $staff = $fixture->services()->forAdmin(23);
+        $owner = $fixture->services()->forCustomer((int)$staff['customer_id'],23);
+        foreach ([$staff,$owner] as $detail) {
+            $events = array_filter($detail['events'],static fn (array $event): bool => in_array($event['event_type'],['mailbox_failed','mailbox_reconciled_failed'],true));
+            test_assert_same(3,count($events));
+            test_assert_same(['Mailbox storage needs review.',$failure,$failure],array_column($events,'message'));
+        }
+        test_assert_true(str_contains((string)$pdo->query("SELECT message FROM service_events WHERE service_id=23 AND event_type='mailbox_failed' ORDER BY id DESC LIMIT 1")->fetchColumn(),'old private path'));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Current and historical mailbox failures keep private worker details out of service history and email context\n";
     $pdo->exec('DROP TRIGGER reject_provision_audit');
     $fixture->email()->handleMailboxProvision($legacyJob);
     $held = $getMailbox($legacyId);

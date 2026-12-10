@@ -333,9 +333,13 @@ class ServiceQueryService
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 
         $eventStatement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
+            "SELECT id,service_id,event_type,created_at,
+                CASE event_type WHEN 'mailbox_failed' THEN :mailbox_setup_failure
+                     WHEN 'mailbox_reconciled_failed' THEN :mailbox_storage_failure ELSE message END AS message
+             FROM service_events WHERE service_id = :service_id ORDER BY id DESC"
         );
-        $eventStatement->execute(['service_id' => $service['id']]);
+        $eventStatement->execute(['service_id' => $service['id'],
+            'mailbox_setup_failure' => MailboxFailureCopy::SETUP, 'mailbox_storage_failure' => MailboxFailureCopy::STORAGE]);
 
         $domainStatement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM domains WHERE service_id = :service_id ORDER BY id DESC'
