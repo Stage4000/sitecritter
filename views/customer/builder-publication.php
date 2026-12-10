@@ -8,6 +8,9 @@ foreach ($reviewPages as $reviewPageBinding) { $reviewPageBindings[(int) $review
 $selectedId = $redirect_state['selected_release_id'] ?? null;
 $suggestionChoices = $suggestion_tokens ?? [];
 $stagedRedirectText = !empty($submitted['stage']);
+$selectedOnlyPaths = $selected_only_page_paths ?? [];
+$nextPagePaths = array_fill_keys(array_column($reviewPages, 'path'), true);
+$nextRedirects = is_array($reviewManifest) ? array_column($reviewManifest['redirects'] ?? [], 'to', 'from') : [];
 ?>
 <div class="container py-4 site-workspace publication-workspace" data-workspace-unsaved="<?= ($submitted ?? null) !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
     <style>
@@ -98,6 +101,24 @@ $stagedRedirectText = !empty($submitted['stage']);
             </li>
             <?php endforeach; ?>
         </ul><?php endif; ?>
+        <?php if ($selectedOnlyPaths !== []): ?>
+            <section class="release-review-advanced" aria-labelledby="release-selected-old-pages">
+                <h3 class="h6" id="release-selected-old-pages">Previous pages still in the selected release</h3>
+                <p>These pages are no longer in the saved draft. They remain in the selected release until you select a different one. This does not check the live site.</p>
+                <ul class="list-unstyled mb-0">
+                    <?php foreach ($selectedOnlyPaths as $selectedOnlyPath): ?>
+                        <li class="mb-2"><code><?= e($selectedOnlyPath) ?></code>:
+                            <?php if ($reviewManifest === null): ?>No checked replacement is ready to review.
+                            <?php elseif (isset($nextPagePaths[$selectedOnlyPath])): ?>The next checked release includes a different page at this address.
+                            <?php elseif (isset($nextRedirects[$selectedOnlyPath])): ?>The next checked release redirects to <code><?= e($nextRedirects[$selectedOnlyPath]) ?></code>.
+                            <?php else: ?>The next checked release has no page or redirect at this address.
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <a class="d-inline-flex align-items-center" href="#redirect-draft">Review redirect options</a>
+            </section>
+        <?php endif; ?>
     </section>
     <section class="site-builder-release-stage" aria-labelledby="saved-link-checks"><h2 id="saved-link-checks" tabindex="-1">Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
         <?php if (isset($report) && ($report['complete'] ?? false) !== true): ?>

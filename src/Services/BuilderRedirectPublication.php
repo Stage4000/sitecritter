@@ -33,6 +33,7 @@ final class BuilderRedirectPublication
         $context['suggestion_tokens'] = [];
         $context['selected_error'] = null;
         $context['selected_page_bindings'] = null;
+        $context['selected_only_page_paths'] = [];
         if ($context['redirect_state']['selected_release_id'] !== null) {
             try {
                 $selected = $this->release($site, (string) $context['redirect_state']['selected_release_id']);
@@ -47,8 +48,11 @@ final class BuilderRedirectPublication
                         'path' => $published['path'], 'revision' => $published['revision_id'],
                     ];
                 }
+                $currentIds = [];
                 foreach ($website['pages'] as $page) {
-                    $binding = $selectedPages[(int) $page['id']] ?? null;
+                    $pageId = (int) $page['id'];
+                    $currentIds[$pageId] = true;
+                    $binding = $selectedPages[$pageId] ?? null;
                     if ($binding !== null && $binding['path'] !== $page['slug']) {
                         $line = $binding['path'] . ' -> ' . $page['slug'];
                         $context['suggestions'][] = $line;
@@ -61,6 +65,7 @@ final class BuilderRedirectPublication
                     }
                 }
                 $context['selected_page_bindings'] = $selectedPages;
+                $context['selected_only_page_paths'] = array_column(array_diff_key($selectedPages, $currentIds), 'path');
             } catch (RuntimeException $error) {
                 // Refuse serving corrupt bytes, but keep recovery to a prior verified release reachable.
                 $context['selected_error'] = $error->getMessage();
