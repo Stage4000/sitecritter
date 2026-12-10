@@ -129,6 +129,7 @@ class JobQueue
     {
         // Exception prose can carry database values, user input, or provider secrets.
         $description = match (true) {
+            $errorMessage instanceof SslInitialDelegationHeld => SslInitialDelegationHeld::DESCRIPTION,
             $errorMessage instanceof RegistrarOperationHeld => RegistrarOperationHeld::DESCRIPTION,
             $errorMessage instanceof HostingIntentChanged => 'The job no longer matches the current hosting request.',
             $errorMessage instanceof FormDeliveryConflict => 'Form delivery state changed and needs review.',
@@ -199,6 +200,8 @@ class JobQueue
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
         try {
+            $sslResolution = $error === SslInitialDelegationHeld::DESCRIPTION ? new SslInitialDelegationResolution() : null;
+            $sslTarget = $sslResolution?->lockServiceForJob($pdo, $jobId);
             $restoreClaims = $error === null ? null : new RestoreExecutionClaims($this->app);
             $restoreContext = $restoreClaims?->lockJobFailure($jobId, $restoreDeferred);
             $job = $this->lockJob($pdo, $jobId);
@@ -212,6 +215,10 @@ class JobQueue
             $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :error WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
             $attempt->execute(['status' => $error === null ? 'completed' : ($retryable ? 'requeued' : 'failed'), 'error' => $error, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
             if ($attempt->rowCount() !== 1) { throw new RuntimeException('Attempt result lost its compare-and-swap.'); }
+            if ($status === 'failed' && $sslResolution !== null && $sslTarget !== null
+                && ($job['type'] ?? null) === 'ssl.request' && $job['payload_json'] === $sslTarget['payload']) {
+                $sslResolution->finalize($pdo, $jobId, (int) $job['attempts'], $sslTarget);
+            }
             if ($status === 'failed' && $restoreClaims !== null && $restoreContext !== null) {
                 $restoreClaims->finishUnstartedJob($job, $restoreContext);
             }

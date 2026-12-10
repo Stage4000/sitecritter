@@ -115,6 +115,90 @@ try {
     test_assert_true($app->ssl()->queueCertificateRequest(1, 3, null) > 0);
     echo "[PASS] Queue write failure rolls back certificate, service event and audit; retry works.\n";
 
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(),INTERVAL 1 DAY) WHERE status='queued';
+        INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at) VALUES
+        (5,1,1,'held.example.invalid','dns_ready',NOW(),NOW()),(6,1,1,'uncertain.example.invalid','dns_ready',NOW(),NOW()),
+        (7,1,1,'duplicated.example.invalid','dns_ready',NOW(),NOW())");
+    $queue = $app->queue();
+    $take = static function (int $jobId) use ($queue): array {
+        $job = $queue->claimNext('disposable-initial-ssl-worker');
+        test_assert_same($jobId, (int)($job['id'] ?? 0));
+        return $job;
+    };
+    $hold = static function (array $job) use ($app): App\Services\SslInitialDelegationHeld {
+        try {
+            $app->ssl()->handle($job);
+        } catch (App\Services\SslInitialDelegationHeld $held) {
+            return $held;
+        }
+        throw new RuntimeException('Expected the pending request to stop before simulated issuance.');
+    };
+    $lookupCertificate = $pdo->prepare('SELECT id,status,issued_at,expires_at,last_error FROM certificates WHERE domain_id=? ORDER BY id DESC LIMIT 1');
+    $certificateFor = static function (int $domain) use ($lookupCertificate): array {
+        $lookupCertificate->execute([$domain]);
+        $record = $lookupCertificate->fetch(PDO::FETCH_ASSOC);
+        test_assert_true(is_array($record));
+        return $record;
+    };
+    $jobStatus = $pdo->prepare('SELECT status FROM jobs WHERE id=?');
+    $setMaxAttempts = $pdo->prepare('UPDATE jobs SET max_attempts=2 WHERE id=?');
+    $makeEligible = $pdo->prepare('UPDATE jobs SET available_at=NOW() WHERE id=?');
+    $recordMismatch = $pdo->prepare("UPDATE domains SET delegation_error='SYNTHETIC_PRIVATE_DNS_DETAILS' WHERE id=?");
+    $clearMismatch = $pdo->prepare('UPDATE domains SET delegation_error=NULL WHERE id=?');
+
+    $heldJob = $app->ssl()->queueCertificateRequest(1, 5, null);
+    $setMaxAttempts->execute([$heldJob]);
+    $recordMismatch->execute([5]);
+    $job = $take($heldJob);
+    $error = $hold($job);
+    test_assert_true($queue->fail($heldJob, $error, true, $job['attempt_id']));
+    test_assert_same('pending', $certificateFor(5)['status']);
+    $makeEligible->execute([$heldJob]);
+    $job = $take($heldJob);
+    $error = $hold($job);
+    $pdo->exec("CREATE TRIGGER reject_terminal_certificate_failure BEFORE UPDATE ON certificates FOR EACH ROW
+        BEGIN IF NEW.domain_id=5 AND NEW.status='failed' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture receipt unavailable'; END IF; END");
+    test_assert_throws(fn () => $queue->fail($heldJob, $error, true, $job['attempt_id']), PDOException::class, 'Fixture receipt unavailable');
+    $jobStatus->execute([$heldJob]);
+    test_assert_same('running', $jobStatus->fetchColumn());
+    test_assert_same('pending', $certificateFor(5)['status']);
+    $pdo->exec('DROP TRIGGER reject_terminal_certificate_failure');
+    test_assert_true($queue->fail($heldJob, $error, true, $job['attempt_id']));
+    test_assert_same(false, $queue->fail($heldJob, $error, true, $job['attempt_id']));
+    $failed = $certificateFor(5);
+    test_assert_same('failed', $failed['status']);
+    test_assert_same(null, $failed['expires_at']);
+    test_assert_same(App\Services\SslInitialDelegationHeld::DESCRIPTION, $failed['last_error']);
+    $clearMismatch->execute([5]);
+    $newJob = $app->ssl()->queueCertificateRequest(1, 5, null);
+    test_assert_true($newJob > $heldJob && (int)$certificateFor(5)['id'] !== (int)$failed['id']);
+    $pdo->exec('UPDATE jobs SET available_at=DATE_ADD(NOW(),INTERVAL 1 DAY) WHERE id=' . $newJob);
+    echo "[PASS] Fully preflight-only failures release the request atomically after exhaustion; DNS recheck allows a new request.\n";
+
+    $uncertainJob = $app->ssl()->queueCertificateRequest(1, 6, null);
+    $setMaxAttempts->execute([$uncertainJob]);
+    $job = $take($uncertainJob);
+    test_assert_true($queue->fail($uncertainJob, new RuntimeException('Unknown historical provider outcome'), true, $job['attempt_id']));
+    $recordMismatch->execute([6]);
+    $makeEligible->execute([$uncertainJob]);
+    $job = $take($uncertainJob);
+    test_assert_true($queue->fail($uncertainJob, $hold($job), true, $job['attempt_id']));
+    test_assert_same('pending', $certificateFor(6)['status']);
+    $clearMismatch->execute([6]);
+    test_assert_throws(fn () => $app->ssl()->queueCertificateRequest(1, 6, null), RuntimeException::class, 'already exists');
+    echo "[PASS] An earlier uncertain attempt is never released or replayed solely because the last attempt stopped at DNS.\n";
+
+
+    $duplicateJob = $app->ssl()->queueCertificateRequest(1, 7, null);
+    $legacyPayload = json_encode(['certificate_id'=>(string)$certificateFor(7)['id'],'service_id'=>'1','domain_id'=>'7'], JSON_THROW_ON_ERROR);
+    $pdo->prepare("INSERT INTO jobs(type,status,payload_json,attempts,max_attempts,available_at,created_at,updated_at)
+        VALUES('ssl.request','failed',?,1,1,NOW(),NOW(),NOW())")->execute([$legacyPayload]);
+    $recordMismatch->execute([7]);
+    $job = $take($duplicateJob);
+    test_assert_true($queue->fail($duplicateJob, $hold($job), false, $job['attempt_id']));
+    test_assert_same('pending', $certificateFor(7)['status']);
+    echo "[PASS] A historical second job tied to the same certificate, including a string ID, blocks release.\n";
+
     $pdo->exec("UPDATE certificates SET status='active',issued_at=DATE_SUB(NOW(),INTERVAL 88 DAY),
         expires_at=DATE_ADD(NOW(),INTERVAL 2 DAY) WHERE domain_id IN (1,2,3);
         UPDATE domains SET status='pending_dns' WHERE id=3;
