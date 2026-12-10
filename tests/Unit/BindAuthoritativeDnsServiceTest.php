@@ -81,7 +81,8 @@ return [
         $dir = sys_get_temp_dir() . '/sc-dns-keep-' . bin2hex(random_bytes(8));
         mkdir($dir,0700);
         $zone = $dir . '/fixture.invalid.zone';
-        $old = "; existing complete zone\n";
+        $old = (new BindZoneRenderer())->render('fixture.invalid', [['type'=>'A','host'=>'@','value'=>'203.0.113.11']],
+            ['ns1.fixture.invalid','ns2.fixture.invalid'], serial: 2026120901);
         $calls = 0;
         file_put_contents($zone,$old);
         chmod($zone,0640);
@@ -104,6 +105,9 @@ return [
             test_assert_same([],glob($dir . '/.zone-stage-*'));
         } finally {
             @unlink($zone);
+            if (is_file($zone . '.serial-attempt')) {
+                unlink($zone . '.serial-attempt');
+            }
             @unlink($zone . '.lock');
             rmdir($dir);
         }
