@@ -51,7 +51,6 @@ final class StatisticsPeriod
         $this->selected = $selected;
         $this->previous = $this->neighborDates($this->start, $this->days, false);
         $this->previousStart = $this->previous[0];
-        $this->previousEnd = $this->previous[array_key_last($this->previous)];
     }
 
     private readonly DateTimeImmutable $today;
@@ -61,7 +60,6 @@ final class StatisticsPeriod
     public readonly DateTimeImmutable $start;
     public readonly DateTimeImmutable $end;
     public readonly DateTimeImmutable $previousStart;
-    public readonly DateTimeImmutable $previousEnd;
     /** @var list<DateTimeImmutable> */
     private readonly array $selected;
     /** @var non-empty-list<DateTimeImmutable> */
@@ -77,11 +75,17 @@ final class StatisticsPeriod
         return is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
     }
 
+    /** Last real date in the previous period, shared by navigation and the view. */
+    public function previousEnd(): DateTimeImmutable
+    {
+        return $this->previous[array_key_last($this->previous)];
+    }
+
     /** A same-length completed calendar period, preserving the reporting timezone. */
     public function adjacentQuery(bool $forward): ?string
     {
         $start = $this->previousStart;
-        $end = $this->previousEnd;
+        $end = $this->previousEnd();
         if ($forward) {
             $dates = $this->neighborDates($this->end, $this->days, true);
             $start = $dates[0];
