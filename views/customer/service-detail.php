@@ -43,7 +43,8 @@
                 }
             }
         }
-        $emailActive = $isEmailService && $service['status'] === 'active';
+        $emailHeld = $isEmailService && !empty($service['parent_hold_service_id']);
+        $emailActive = $isEmailService && !$emailHeld && $service['status'] === 'active';
         $parent = $service['parent_service'] ?? null;
         $parentId = $isEmailService && is_array($parent)
             && (int) ($parent['customer_id'] ?? 0) > 0
@@ -538,7 +539,7 @@
                         <?php endif; ?>
                         <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
-                            <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
+                            <p class="text-muted mb-3"><?= $emailHeld ? 'Mailbox creation is paused while linked hosting is on hold.' : 'This email service must be active before you can create mailboxes.' ?> <a href="#email-setup">Review setup and billing steps</a>.</p>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
                             <p class="text-muted mb-3">All mailbox slots are in use. You can still manage your existing mailboxes below.</p>
                         <?php elseif (!$service['domains']): ?>
@@ -773,7 +774,7 @@
                     <?php $linkedForwarding = (int) ($service['parent_service_id'] ?? $parentId) > 0;
                     $localForwarderOptions = $linkedForwarding ? \App\Services\WebsiteForwarderDestination::savedOptions($service) : []; ?>
                     <?php if (!$emailActive): ?>
-                        <p class="text-muted mb-3">This email service must be active before you can create a forwarder. <a href="#email-setup">Review setup and billing steps</a>.</p>
+                        <p class="text-muted mb-3"><?= $emailHeld ? 'Forwarder creation is paused while linked hosting is on hold.' : 'This email service must be active before you can create a forwarder.' ?> <a href="#email-setup">Review setup and billing steps</a>.</p>
                     <?php elseif (!$service['domains']): ?>
                         <p class="text-muted mb-0">Attach a domain before creating forwarders.
                             <?php if ($parentId > 0): ?>

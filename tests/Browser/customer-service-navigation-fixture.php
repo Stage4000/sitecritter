@@ -352,6 +352,15 @@ while (($line = fgets(STDIN)) !== false) {
             $service['mailboxes'] = [];
             $service['last_error'] = 'Synthetic private email setup error.';
         }
+        $forwardingSetup = $query['onboarding_mail_fixture'] ?? null;
+        if ($path === '/services/11' && in_array($forwardingSetup, ['held','paused','enabled'], true)) {
+            $service['email_accounts'] = 5;
+            $service['parent_hold_service_id'] = $forwardingSetup === 'held' ? 10 : null;
+            foreach ($service['mail_forwarders'] as &$savedForwarder) {
+                $savedForwarder['status'] = $forwardingSetup === 'enabled' ? 'active' : 'paused';
+            }
+            unset($savedForwarder);
+        }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
         if (isset($query['mailbox_reference'])) {

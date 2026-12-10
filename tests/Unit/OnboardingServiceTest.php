@@ -273,7 +273,7 @@ return [
         $onboarding = new OnboardingService();
         $service = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
             'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']],
-            'mailboxes' => [['id' => 1, 'status' => 'active']], 'mail_forwarders' => [['id' => 1]]];
+            'mailboxes' => [['id' => 1, 'status' => 'active']], 'mail_forwarders' => [['id' => 1, 'status' => 'active']]];
         $service['onboarding'] = $onboarding->serviceChecklist($service);
         test_assert_same(null, $service['onboarding']['next_step']);
         test_assert_same('Setup recorded', $service['onboarding']['status_label']);

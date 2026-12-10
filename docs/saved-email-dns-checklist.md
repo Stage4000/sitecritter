@@ -10,3 +10,9 @@ The guide points out multiple saved SPF/DMARC entries, saved no-mail MX values
 and missing or sample DKIM keys. Selector CNAME delegations are labelled without
 following them. No DNS settings, authentication, delivery or sender policy
 are changed by opening the checklist.
+
+A paused forwarder is not counted as enabled in the email setup checklist.
+An enabled rule is only a saved record, not proof of delivery. Forwarding
+remains optional. While linked hosting is on hold, the setup screen still
+shows saved mailboxes and forwarders but does not offer to create new ones
+or resume a paused rule.
