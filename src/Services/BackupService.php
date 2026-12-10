@@ -140,61 +140,57 @@ class BackupService
         if ($recoveryScope === CheckedBuilderReleaseBackup::SCOPE) {
             return $this->queueCheckedRestore($serviceId, $backupId, $actorUserId);
         }
-        $service = $this->app->services()->forAdmin($serviceId);
-
-        if (!$service) {
-            throw new RuntimeException('Service not found.');
+        $pdo = $this->app->db()->pdo();
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        try {
+            return ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $backupId, $actorUserId): int {
+                $this->lockRestoreService($pdo, $lock, $serviceId);
+                $backup = $this->findBackup($backupId, $lock);
+                if ($backup === null || (int) $backup['service_id'] !== $serviceId) {
+                    throw new \DomainException('Backup not found for this service.');
+                }
+                if (BuilderService::usesCheckedReleases($this->app, $serviceId)) {
+                    throw new \DomainException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
+                }
+                if ($this->hasCheckedReleaseHistory($serviceId)) {
+                    throw new \DomainException('This website has checked release history. Repair requires its original binding and a checked release backup.');
+                }
+                if ((string) $backup['status'] !== 'completed') {
+                    throw new \DomainException('Only completed backups can be restored.');
+                }
+                $summary = $backup['content_summary_json']
+                    ? json_decode((string) $backup['content_summary_json'], true) ?: []
+                    : [];
+                if (empty($summary['has_website'])) {
+                    throw new \DomainException('This backup does not include restorable website data.');
+                }
+                if (!BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
+                    throw new \DomainException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
+                }
+                if (($summary['version'] ?? 1) !== 1) {
+                    throw new \DomainException('This snapshot requires its own recovery option.');
+                }
+                return $this->enqueueRestore($serviceId, $backupId, $actorUserId, BackupRecoveryScope::BUILDER_METADATA);
+            }, ['backup_restores', 'websites', 'website_redirect_drafts', 'website_builder_releases']);
+        } catch (\DomainException $error) {
+            // Preserve the legacy restore entry point's policy error contract.
+            throw new RuntimeException($error->getMessage(), 0, $error);
         }
-
-        $backup = $this->findBackup($backupId);
-
-        if (!$backup || (int) $backup['service_id'] !== $serviceId) {
-            throw new RuntimeException('Backup not found for this service.');
-        }
-
-        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
-        if ($this->hasCheckedReleaseHistory($serviceId)) {
-            throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
-        }
-
-        if ((string) $backup['status'] !== 'completed') {
-            throw new RuntimeException('Only completed backups can be restored.');
-        }
-
-        $summary = $backup['content_summary_json']
-            ? json_decode((string) $backup['content_summary_json'], true) ?: []
-            : [];
-
-        if (empty($summary['has_website'])) {
-            throw new RuntimeException('This backup does not include restorable website data.');
-        }
-
-        if (!BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
-            throw new RuntimeException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
-        }
-
-        if (($summary['version'] ?? 1) !== 1) {
-            throw new RuntimeException('This snapshot requires its own recovery option.');
-        }
-
-        return $this->enqueueRestore($serviceId, $backupId, $actorUserId, $recoveryScope);
     }
 
     private function enqueueRestore(int $serviceId, int $backupId, ?int $actorUserId, string $recoveryScope): int
     {
         $checked = $recoveryScope === CheckedBuilderReleaseBackup::SCOPE;
+        // Both callers already hold the exact service lock. Do not lock empty
+        // restore ranges, which can overlap a different service in MariaDB.
         $runningStatement = $this->app->db()->pdo()->prepare(
-            'SELECT COUNT(*)
-             FROM backup_restores
-             WHERE service_id = :service_id AND status IN (\'queued\', \'running\')'
+            "SELECT id FROM backup_restores
+             WHERE service_id = :service_id AND status IN ('queued', 'running')
+             ORDER BY id LIMIT 1"
         );
         $runningStatement->execute(['service_id' => $serviceId]);
-
-        if ((int) $runningStatement->fetchColumn() > 0) {
-            if ($checked) {
-                throw new \DomainException('A backup restore is already queued or running for this service.');
-            }
-            throw new RuntimeException('A backup restore is already queued or running for this service.');
+        if ($runningStatement->fetchColumn() !== false) {
+            throw new \DomainException('A backup restore is already queued or running for this service.');
         }
 
         $insert = $this->app->db()->pdo()->prepare(

@@ -18,6 +18,18 @@ if($childDb!==null){
     $restore=filter_var($argv[2]??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     $backup=filter_var($argv[3]??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     if($restore===false||$backup===false){throw new RuntimeException('Invalid fixture identity.');}
+    if (($argv[4] ?? '') === 'enqueue') {
+        $app = new Application($config);
+        $app->db()->pdo()->exec("INSERT INTO fixture_restore_results(outcome) VALUES('ENQUEUE_ENTERED')");
+        try {
+            $app->backups()->queueRestore($restore, $backup, 1);
+            echo "QUEUED\n";
+        } catch (RuntimeException $error) {
+            test_assert_true(str_contains($error->getMessage(), 'already queued or running'));
+            echo "REFUSED\n";
+        }
+        exit(0);
+    }
     try{
         $app=new Application($config);$claims=new App\Services\RestoreExecutionClaims($app);$execution=$claims->claim($restore,$backup);
         if($execution===null){$app->db()->pdo()->exec("INSERT INTO fixture_restore_results(outcome) VALUES('NOOP')");echo "NOOP\n";exit(0);}
@@ -55,6 +67,17 @@ try{
         CREATE TABLE fixture_restore_results(id INTEGER AUTO_INCREMENT PRIMARY KEY,outcome VARCHAR(20)) ENGINE=InnoDB;
         INSERT INTO backup_restores(id,service_id,backup_id,status,created_at) VALUES(1,10,1,'queued',NOW()),(2,10,2,'queued',NOW()),(3,20,3,'queued',NOW());
         UPDATE backups SET storage_path='/fixture/admission-does-not-read-files'");
+    $pdo->exec("UPDATE backup_restores SET status='failed';
+        CREATE TRIGGER reject_restore_enqueue BEFORE INSERT ON jobs FOR EACH ROW
+        BEGIN IF NEW.type='backup.restore' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture queue write rejected'; END IF; END");
+    $tables=['backup_restores','jobs','service_events','notifications','audit_logs'];
+    $totals=static fn (): array => array_map(static fn (string $table): int =>
+        (int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn(), $tables);
+    $before=$totals();
+    test_assert_throws(fn () => $app->backups()->queueRestore(10,1,1),RuntimeException::class);
+    test_assert_same($before,$totals(),'A final queue write failure must leave no restore request or receipt.');
+    $pdo->exec("DROP TRIGGER reject_restore_enqueue; UPDATE backup_restores SET status='queued'");
+    echo "[PASS] MariaDB restore queue refusal rolls back every request write\n";$passed++;
     $claims=new App\Services\RestoreExecutionClaims($app);
     $run=static function(array $ids,string $mode='')use(&$children,$database):array{
         foreach($ids as $id){$pipes=[];$process=proc_open([PHP_BINARY,__FILE__,$database,(string)$id,(string)$id,$mode],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);if(!is_resource($process)){throw new RuntimeException('Unable to start claim process.');}fclose($pipes[0]);$children[]=[$process,$pipes];}
@@ -62,6 +85,51 @@ try{
         foreach($children as [$process,$pipes]){$stdout=stream_get_contents($pipes[1]);$stderr=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);$code=proc_close($process);test_assert_same(0,$code,(string)$stderr);$out[]=trim((string)$stdout);}
         $children=[];sort($out);return $out;
     };
+    $pdo->exec("UPDATE backup_restores SET status='failed'");
+    $locker = (new Application($config))->db()->pdo();
+    $locker->beginTransaction();
+    $locker->query('SELECT id FROM services WHERE id=10 FOR UPDATE')->closeCursor();
+    $enqueueChildren = [];
+    try {
+        foreach ([1, 2] as $candidate) {
+            $pipes = [];
+            $process = proc_open([PHP_BINARY,__FILE__,$database,'10',(string)$candidate,'enqueue'],
+                [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+            if (!is_resource($process)) { throw new RuntimeException('Unable to start queue request process.'); }
+            fclose($pipes[0]);
+            $enqueueChildren[] = [$process,$pipes];
+        }
+        $deadline = microtime(true) + 8;
+        while ((int)$pdo->query("SELECT COUNT(*) FROM fixture_restore_results WHERE outcome='ENQUEUE_ENTERED'")->fetchColumn() !== 2) {
+            if (microtime(true) >= $deadline) { throw new RuntimeException('Both queue requests did not reach the service lock.'); }
+            usleep(10000);
+        }
+        test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM backup_restores WHERE status='queued'")->fetchColumn());
+    } finally {
+        $locker->rollBack();
+    }
+    $outcomes = [];
+    foreach ($enqueueChildren as [$process,$pipes]) {
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        test_assert_same(0,proc_close($process),(string)$stderr);
+        $outcomes[] = trim((string)$stdout);
+    }
+    sort($outcomes);
+    test_assert_same(['QUEUED','REFUSED'],$outcomes);
+    $request = $pdo->query("SELECT id,backup_id FROM backup_restores WHERE status='queued'")->fetch(PDO::FETCH_ASSOC);
+    $jobs = $pdo->query("SELECT payload_json FROM jobs WHERE type='backup.restore'")->fetchAll(PDO::FETCH_COLUMN);
+    test_assert_same(1,count($jobs));
+    $payload = json_decode((string)$jobs[0],true,8,JSON_THROW_ON_ERROR);
+    test_assert_same(['service_id'=>10,'backup_id'=>(int)$request['backup_id'],'backup_restore_id'=>(int)$request['id'],
+        'recovery_scope'=>'builder_metadata'],$payload);
+    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='backup_restore_queued'")->fetchColumn());
+    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE event_type='backup.restore_queued'")->fetchColumn());
+    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='backup.restore_queued'")->fetchColumn());
+    $pdo->exec("DELETE FROM backup_restores WHERE id>3; DELETE FROM jobs; DELETE FROM service_events;
+        DELETE FROM notifications; DELETE FROM audit_logs; UPDATE backup_restores SET status='queued'; TRUNCATE fixture_restore_results");
+    echo "[PASS] MariaDB concurrent restore requests commit exactly one matching job and receipt\n";$passed++;
     $out=$run([1,1]);test_assert_same(1,count(array_filter($out,fn($x)=>$x==='ADMITTED')));test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM fixture_restore_effects')->fetchColumn());
     echo "[PASS] MariaDB competing deliveries admit one same-request effect only\n";$passed++;
     $pdo->exec("UPDATE backup_restores SET status='queued',execution_claim=NULL; TRUNCATE fixture_restore_effects; TRUNCATE fixture_restore_results");
