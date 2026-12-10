@@ -182,15 +182,47 @@ class NotificationService
         });
     }
 
+    /** A bundled reminder must still refer to all and only the exact owned order items. */
+    private function overdueBundleStillApplies(int $invoice, int $owner, mixed $references): bool
+    {
+        if (!is_array($references) || !array_is_list($references) || count($references) < 2) {
+            return false;
+        }
+        $expected = [];
+        $previous = 0;
+        foreach ($references as $reference) {
+            if (!is_int($reference) || $reference <= $previous) {
+                return false;
+            }
+            $expected[] = $reference;
+            $previous = $reference;
+        }
+        $lookup = $this->app->db()->prepare("SELECT s.id FROM invoices i
+            JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+            JOIN order_items oi ON oi.order_id=o.id
+            LEFT JOIN services s ON s.id=oi.service_id AND s.customer_id=i.customer_id
+            WHERE i.id=:invoice AND i.customer_id=:owner AND i.status='overdue' AND i.due_at<NOW()
+            ORDER BY oi.service_id ASC, oi.id ASC LIMIT " . (count($expected) + 1));
+        $lookup->execute(['invoice'=>$invoice,'owner'=>$owner]);
+        $current = array_map(CustomerSupportGrants::id(...), $lookup->fetchAll(PDO::FETCH_COLUMN));
+        return $current === $expected;
+    }
+
     /** @param array<mixed> $row */
     private function overdueNoticeStillApplies(array $row): bool
     {
         $context = is_string($row['context_json'] ?? null) ? json_decode($row['context_json'], true, 16) : null;
         if (!is_array($context)) { return false; }
         $invoice = CustomerSupportGrants::id($context['invoice_id'] ?? null);
-        $service = CustomerSupportGrants::id($context['service_id'] ?? null);
         $owner = CustomerSupportGrants::id($row['customer_id'] ?? null);
-        if ($invoice === null || $service === null || $owner === null) { return false; }
+        if ($invoice === null || $owner === null) { return false; }
+        if (array_key_exists('service_ids', $context)) {
+            return !array_key_exists('service_id', $context)
+                && $this->overdueBundleStillApplies($invoice, $owner, $context['service_ids']);
+        }
+        // Existing queued notices were written with one service reference.
+        $service = CustomerSupportGrants::id($context['service_id'] ?? null);
+        if ($service === null) { return false; }
 
         // Read the current business fact before claiming transport. The
         // checkout lock is never held across sending an external email.
