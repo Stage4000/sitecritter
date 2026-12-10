@@ -674,6 +674,24 @@ test('an owned raw hosting period opens the exact older invoice without JavaScri
     assert.equal(await coverage.count(),0);
 });
 
+test('upfront paid raw hosting does not ask customers to pay again before coverage begins at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    const url=origin+'/services/10';
+    await page.goto(url+'?prepaid_fixture=owned');
+    const note=page.getByRole('region',{name:'First hosting period hasn’t started',exact:true});
+    assert.match(await note.innerText(),/Your upfront invoice is paid.*starts once SiteCritter confirms public access/s);
+    assert.equal(await note.locator('form,button').count(),0);
+    const link=note.getByRole('link',{name:'View paid invoice #130',exact:true});
+    assert.equal(await link.getAttribute('href'),'/billing/invoices/130');
+    await link.focus();
+    assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await link.boundingBox()).height>=44);
+    assert.equal(await page.getByRole('region',{name:'Latest paid hosting period',exact:true}).count(),0);
+    await fits(page);
+    await page.goto(url+'?prepaid_fixture=support');
+    assert.equal(await note.count(),0);
+});
+
 test('invoice group counts lead to the exact section by keyboard without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1');
