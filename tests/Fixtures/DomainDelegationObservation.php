@@ -29,7 +29,16 @@ $cases = [
             {
                 return new class extends NotificationService {
                     public function __construct() {}
-                    public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int { return 1; }
+                    public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int
+                    {
+                        test_assert_same(10, $serviceId);
+                        test_assert_same('domain.delegation_verified', $type);
+                        test_assert_same('Expected nameservers found', $title);
+                        test_assert_same(['domain_id' => 21], $payload);
+                        test_assert_true(str_contains($message, 'returned the expected nameservers'));
+                        test_assert_true(str_contains($message, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
+                        return 1;
+                    }
                 };
             }
         };
@@ -72,6 +81,9 @@ $cases = [
         $pdo->exec("UPDATE domains SET status='pending_dns'");
         $domains->handleDelegationCheck($job);
         test_assert_same('dns_ready', $read()['status']);
+        $event = $pdo->query("SELECT message FROM service_events WHERE event_type='dns_ready'")->fetchColumn();
+        test_assert_true(is_string($event) && str_contains($event, 'DNS lookup returned the expected nameservers'));
+        test_assert_true(str_contains((string) $event, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
         test_assert_same('pending', $pdo->query('SELECT status FROM dns_zones WHERE customer_id=2')->fetchColumn());
         test_assert_same('pending', $pdo->query("SELECT status FROM dns_zones WHERE zone_name='stale.example.invalid'")->fetchColumn());
 

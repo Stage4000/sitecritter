@@ -786,14 +786,14 @@ class DomainService
         $event->execute([
             'service_id' => $serviceId,
             'event_type' => 'dns_ready',
-            'message' => 'Nameserver delegation verified. Domain is DNS-ready for SSL issuance via ' . implode(', ', $expectedNameservers) . '.',
+            'message' => 'The DNS lookup returned the expected nameservers: ' . implode(', ', $expectedNameservers) . '. This does not confirm your registrar settings, every nameserver, or public HTTPS.',
         ]);
 
         $this->app->notifications()->notifyService(
             $serviceId,
             'domain.delegation_verified',
-            'Domain delegation verified',
-            'Your domain delegation has been verified and the domain is ready for SSL issuance.',
+            'Expected nameservers found',
+            'A DNS lookup returned the expected nameservers. You can review SSL setup in SiteCritter. The lookup does not confirm your registrar settings, every nameserver, or public HTTPS.',
             ['domain_id' => $domainId]
         );
 

@@ -22,7 +22,9 @@ outside this read-only screen and their live-provider acceptance is not claimed.
 - DNS reports the primary domain's `delegation_checked_at` as the last delegation
   check. Live verification is unavailable. A check over 24 hours old is stale,
   with its saved outcome still visible. A recent mismatch is pending, and a
-  recent ready flag leaves live health unknown. Missing, invalid or future times
+  recent match means a DNS lookup returned the expected nameservers, not that
+  the registrar's parent delegation or every intended authority was checked.
+  The successful lookup notice uses the same distinction. Missing, invalid or future times
   are unknown.
 - HTTPS binds the certificate to the primary domain. Failed, errored or expired
   records need attention; issuance requests are pending. Issuance time is shown

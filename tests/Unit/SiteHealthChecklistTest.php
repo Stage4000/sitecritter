@@ -190,6 +190,11 @@ return [
         test_assert_same('Last delegation check',$checks[0]['record_label']);
         test_assert_same('',$checks[0]['verified_at']);
         $service['domains'][1]['delegation_checked_at']='2026-11-16 11:00:00';
+        $matched = $policy->checks($service, $now)[0];
+        test_assert_same('unknown', $matched['state']);
+        test_assert_same('', $matched['verified_at']);
+        test_assert_true(str_contains($matched['description'], 'returned the expected nameservers'));
+        test_assert_true(str_contains($matched['description'], 'did not verify your registrar settings or check every nameserver directly'));
         $service['domains'][1]['delegation_error']='Provider error: secret diagnostic';
         $service['certificates'][1]=['domain_id'=>2,'status'=>'active','last_error'=>'secret'];
         $service['backups']=[['status'=>'failed','last_error'=>'secret']];
