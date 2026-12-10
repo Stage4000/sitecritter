@@ -34,6 +34,10 @@ do {
     echo 'Processing ' . $reference . PHP_EOL;
 
     try {
+        if (!is_array($job['payload'])) {
+            throw new App\Services\InvalidJobPayload();
+        }
+
         switch ($job['type']) {
             case 'service.provision':
                 $app->provisioning()->handle($job);
@@ -115,7 +119,8 @@ do {
         $accepted = $app->queue()->complete($jobId, $attemptId);
         echo ($accepted ? 'Completed ' : 'Stale completion ignored for ') . $reference . PHP_EOL;
     } catch (Throwable $throwable) {
-        $retryable = ((int) $job['attempts']) < ((int) $job['max_attempts']);
+        $retryable = !($throwable instanceof App\Services\InvalidJobPayload)
+            && ((int) $job['attempts']) < ((int) $job['max_attempts']);
         try {
             $accepted = $app->queue()->fail($jobId, $throwable, $retryable, $attemptId);
         } catch (Throwable) {
