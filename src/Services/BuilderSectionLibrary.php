@@ -41,7 +41,10 @@ final class BuilderSectionLibrary
     public function download(int $customer,int $service,int $actor,?callable $authorize=null):string
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context):string {
-            $website = (int)$context['website']['id'];
+            if (!is_array($context['website'] ?? null) || !is_int($context['website']['id'] ?? null) || $context['website']['id'] < 1) {
+                throw new RuntimeException('This website library is unavailable.');
+            }
+            $website = $context['website']['id'];
             $list = $pdo->prepare('SELECT id FROM website_builder_sections WHERE website_id=? ORDER BY id ASC LIMIT 201');
             $list->execute([$website]);
             $ids = $list->fetchAll(PDO::FETCH_COLUMN);
