@@ -722,14 +722,16 @@ jobs:
           php tests/Integration/FrontendRenewalGrantPolicyTest.php
           php tests/Integration/RegistrarOperationConcurrencyTest.php
 
-      - name: Run durable MariaDB Builder restore admission regressions
+      - name: Run MariaDB restore admission and reviewed intent regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/RestoreExecutionClaimsTest.php
+        run: |
+          php tests/Integration/RestoreExecutionClaimsTest.php
+          php tests/Integration/RawRestoreCurrentIntentTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
         if: inputs.lane == 'Backend'
