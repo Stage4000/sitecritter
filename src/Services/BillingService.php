@@ -1409,12 +1409,20 @@ class BillingService
             foreach ($serviceIds as $serviceId) {
                 $serviceWrite->execute([$serviceId, $customerId]);
                 $event->execute([$serviceId, 'Invoice #' . $invoiceId . ' is overdue.']);
-                $this->app->notifications()->notifyCustomer(
-                    $customerId, 'billing.invoice_overdue', 'Invoice overdue',
-                    'An invoice is overdue and may lead to service suspension if it remains unpaid.',
-                    ['invoice_id' => $invoiceId, 'service_id' => $serviceId]
-                );
             }
+            $context = ['invoice_id' => $invoiceId];
+            if (count($serviceIds) === 1) {
+                $context['service_id'] = reset($serviceIds);
+            } else {
+                $linkedServices = array_values($serviceIds);
+                sort($linkedServices, SORT_NUMERIC);
+                $context['service_ids'] = $linkedServices;
+            }
+            $this->app->notifications()->notifyCustomer(
+                $customerId, 'billing.invoice_overdue', 'Invoice overdue',
+                'An invoice is overdue and may lead to service suspension if it remains unpaid.',
+                $context,
+            );
             if (!$pdo->commit()) { throw new RuntimeException('Invoice collection commit could not be confirmed.'); }
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }

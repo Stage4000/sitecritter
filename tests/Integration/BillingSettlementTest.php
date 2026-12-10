@@ -775,6 +775,28 @@ try {
     test_assert_same(0,$overdueNoticeCount($due));
     echo "[PASS] Overdue marking rolls back state and notices together and refuses a foreign order item\n";
 
+
+    [$bundleDue, $bundleOrder, $bundleService] = $prepareDue();
+    [, , $secondBundleService] = $prepareDue();
+    $copyLine = $pdo->prepare('INSERT INTO order_items
+        (order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+        SELECT order_id,?,description,unit_amount,quantity,total_amount,NOW()
+        FROM order_items WHERE order_id=? LIMIT 1');
+    $copyLine->execute([$secondBundleService,$bundleOrder]);
+    settlement_overdue_transition($app, $bundleDue);
+    settlement_overdue_transition($app, $bundleDue);
+    test_assert_same(1, $overdueNoticeCount($bundleDue));
+    $q = $pdo->prepare("SELECT context_json FROM notifications WHERE event_type='billing.invoice_overdue'
+        AND JSON_UNQUOTE(JSON_EXTRACT(context_json,'$.invoice_id')) = ?");
+    $q->execute([(string)$bundleDue]);
+    $expected = [$bundleService,$secondBundleService]; sort($expected, SORT_NUMERIC);
+    test_assert_same(['invoice_id'=>$bundleDue,'service_ids'=>$expected],json_decode((string)$q->fetchColumn(),true,flags:JSON_THROW_ON_ERROR));
+    foreach ($expected as $linked) {
+        test_assert_same('overdue', $pdo->query("SELECT billing_status FROM services WHERE id=$linked")->fetchColumn());
+        test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=$linked AND event_type='invoice_overdue'")->fetchColumn());
+    }
+    echo "[PASS] One overdue invoice emails its owner once while recording the event for both services\n";
+
     $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');

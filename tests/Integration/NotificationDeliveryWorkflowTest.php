@@ -211,6 +211,33 @@ try {
     test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
     echo "[PASS] An exact still-overdue invoice uses the original transport fence once\n";
 
+    $pdo->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        VALUES(3,1,1,'Synthetic bundled service','email_service','active','overdue',NOW(),NOW());
+        INSERT INTO order_items(id,order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+        VALUES(3,1,3,'Synthetic bundle line',3,1,3,NOW())");
+    foreach ([
+        ['invoice_id'=>1,'service_ids'=>[1,2]],
+        ['invoice_id'=>1,'service_ids'=>[1]],
+        ['invoice_id'=>1,'service_ids'=>[1,1]],
+        ['invoice_id'=>1,'service_ids'=>[3,1]],
+        ['invoice_id'=>1,'service_ids'=>[1,3],'service_id'=>1],
+    ] as $scope) {
+        $id = $notice($scope);
+        $assertSuperseded($id,$noticeJob());
+    }
+    $id = $notice(['invoice_id'=>1,'service_ids'=>[1,3]]);
+    $job = $noticeJob(); $start = $calls;
+    $second->exec('UPDATE order_items SET service_id=2 WHERE id=3');
+    $assertSuperseded($id,$job);
+    $pdo->exec('UPDATE order_items SET service_id=3 WHERE id=3');
+    $id = $notice(['invoice_id'=>1,'service_ids'=>[1,3]]);
+    $job = $noticeJob();
+    $service->handleDelivery($job); $secondService->handleDelivery($job);
+    test_assert_same($start+1,$calls);
+    test_assert_same('submitted',$state($id));
+    test_assert_true($app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+    echo "[PASS] Bundled overdue mail claims the exact owner and complete current services once; changed bindings never send\n";
+
     $id=$notice(['invoice_id'=>1,'service_id'=>1]); $job=$noticeJob(); $start=$calls;
     $pdo->exec('RENAME TABLE invoices TO hidden_invoices');
     try {
