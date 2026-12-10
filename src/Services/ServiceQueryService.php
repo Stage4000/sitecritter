@@ -48,7 +48,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$service) {
+        if ($service === false) {
             return null;
         }
         $service['raw_prepaid_marker_count'] = 0;
