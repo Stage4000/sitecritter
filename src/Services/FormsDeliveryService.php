@@ -18,6 +18,7 @@ final class FormsDeliveryService
             'disabled'=>'Email notifications were off', 'held'=>'Saved; email sending is paused',
             'queued'=>'Waiting to send', 'sending'=>'Email started; outcome not confirmed',
             'queue_stopped'=>'Email alert stopped; review the saved message',
+            'queue_delayed'=>'Email alert has not started; review the saved message',
             'accepted'=>'Accepted by the mail system; inbox delivery not confirmed',
             'recorded'=>'Recorded locally only; no email sent', 'failed_preflight'=>'Not sent',
             'cancelled'=>'Email cancelled before sending', 'unknown'=>'Email outcome unknown; do not resend automatically',

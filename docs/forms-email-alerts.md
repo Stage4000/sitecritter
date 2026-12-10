@@ -120,3 +120,11 @@ or unconfirmed alerts**. The inbox, folder counts, detail and filtered export
 use the same saved job binding. A swapped or unrelated job does not qualify.
 This is a cautious display status only: the visitor’s message remains saved,
 the alert is not moved, and the screen does not retry, resend, or infer delivery.
+
+
+A worker can also reserve an alert but stop or slow down before it starts
+sending. When its exact current job has been reserved for at least 15 minutes
+and the alert is still queued and unclaimed, the same review filter shows it as
+not started. This is not proof the worker stopped. A fresh reservation or a
+regular wait in the queue is not flagged. This read does not restart jobs,
+send email or change the saved visitor message.
