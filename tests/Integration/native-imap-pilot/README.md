@@ -67,15 +67,18 @@ The purchased-inbox provisioning rehearsal submits a different quota and verifie
 The lifecycle test opens two selected TLS IMAP sessions for the exact synthetic
 mailbox and one for its neighbor before the application commits a service hold
 or password rotation. New logins with the old credentials fail. Existing
-sessions remain usable until the fixture explicitly disconnects the exact
-canonical mailbox in its local Dovecot instance. Both old connections must then
+sessions remain usable until the fixture explicitly disconnects only the
+prior generation of that mailbox inside its local Dovecot instance. Both old connections must then
 return a protocol disconnect, the neighbor must still read its own message, and
-only the new password may open a fresh session after rotation. A timeout alone
+a session opened with the new password before the old-generation disconnect
+must still read mail after two dispatches. A timeout alone
 does not count.
 
 Require both `SC_NATIVE_IMAP_HOLD_SESSIONS_DISCONNECTED` and
 `SC_NATIVE_IMAP_ROTATED_SESSIONS_DISCONNECTED` in the guest log. This is
 isolated operator evidence, not an automatic production hook, relay/session
 revocation, or proof across multiple mail servers. The privileged command uses
-only a fixed synthetic recipient and local socket; no wildcard or web-request
-argument is accepted. See [Dovecot’s session tools](https://doc.dovecot.org/2.4.2/core/config/proxy/overview.html).
+a fixed synthetic mailbox ID, checked prior generation, and local socket; no
+wildcard or web-request argument is accepted. The fixture adds a test-only
+MariaDB trigger to increment this generation on a password change or active
+mailbox hold, in the same transaction. The tag contains no password material. See [Dovecot’s session tools](https://doc.dovecot.org/2.4.2/core/config/proxy/overview.html).
