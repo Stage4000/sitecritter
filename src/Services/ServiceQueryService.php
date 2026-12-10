@@ -61,7 +61,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service !== false ? $this->hydrateDetail($service, customerView: true, requireDomainAuthority: $domainAuthority) : null;
+        return $service !== false ? $this->hydrateDetail($service, inboxSummary: true, requireDomainAuthority: $domainAuthority) : null;
     }
 
     /**
@@ -83,7 +83,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service !== false ? $this->hydrateDetail($service, customerView: false) : null;
+        return $service !== false ? $this->hydrateDetail($service, inboxSummary: false) : null;
     }
 
     /**
@@ -337,7 +337,7 @@ class ServiceQueryService
      * @param array<mixed> $service
      * @return array<mixed>
      */
-    private function hydrateDetail(array $service, bool $customerView, bool $requireDomainAuthority = false): array
+    private function hydrateDetail(array $service, bool $inboxSummary, bool $requireDomainAuthority = false): array
     {
         if (($service['service_type'] ?? null) === 'email_service' && ($service['purchased_mailbox_slots'] ?? null) !== null) {
             $service['email_accounts'] = (int) $service['purchased_mailbox_slots'];
@@ -436,7 +436,7 @@ class ServiceQueryService
             $pageStatement->execute(['website_id' => $website['id']]);
             $website['pages'] = $pageStatement->fetchAll(PDO::FETCH_ASSOC);
 
-            $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], 10, $customerView);
+            $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], 10, $inboxSummary);
 
             $importStatement = $this->app->db()->pdo()->prepare(
                 'SELECT *
@@ -478,9 +478,9 @@ class ServiceQueryService
         $parentId = (int) ($service['parent_service_id'] ?? 0);
         $owner = (int) $service['customer_id'];
         $service['parent_service'] = $parentId < 1 ? null
-            : ($customerView ? $this->loadForCustomer($owner, $parentId, true) : $this->forAdmin($parentId));
+            : ($inboxSummary ? $this->loadForCustomer($owner, $parentId, true) : $this->forAdmin($parentId));
         $children = $this->childrenForParent((int) $service['id']);
-        $service['child_services'] = $customerView ? array_values(array_filter($children, static fn (array $child): bool =>
+        $service['child_services'] = $inboxSummary ? array_values(array_filter($children, static fn (array $child): bool =>
             (int) $child['customer_id'] === $owner && $child['service_type'] === 'email_service')) : $children;
 
         return $service;
