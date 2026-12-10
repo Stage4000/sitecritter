@@ -82,6 +82,16 @@ return ['Builder HTML ZIP upload creates route-correct drafts and keeps original
         test_assert_throws(static fn () => $app->imports()->handle($blocked), RuntimeException::class, 'empty Builder');
         test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
 
+        $wrongSource = uploadBuilderHtmlZip($app,$fixture,$source);
+        test_assert_true(is_array($wrongSource));
+        $wrongId = (int) $wrongSource['payload']['import_job_id'];
+        mkdir($fixture->root.'/imports/service-11',0700);
+        $foreignPath = $fixture->root.'/imports/service-11/20261209230000-0123abcd.zip';
+        file_put_contents($foreignPath,'Other service fixture');
+        $pdo->prepare('UPDATE import_jobs SET storage_path=? WHERE id=?')->execute([$foreignPath,$wrongId]);
+        test_assert_throws(static fn () => $app->imports()->handle($wrongSource),RuntimeException::class,'Stored import source file is missing.');
+        test_assert_same(2,(int) $pdo->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+
         $pdo->exec('DELETE FROM website_pages');
         $pdo->exec('DELETE FROM website_page_revisions');
         $sentinel = $fixture->root . '/published/index.html';

@@ -20,14 +20,14 @@ $database = $child ?? ('sitecritter_import_test_' . bin2hex(random_bytes(8)));
 if (preg_match('/\Asitecritter_import_test_[a-f0-9]{16}\z/D', $database) !== 1) {
     throw new RuntimeException('Invalid disposable import fixture database.');
 }
-$base = ['db'=>['dsn'=>$dsn . ';dbname=' . $database,'user'=>$user,'pass'=>$password,'options'=>$options]];
+$dir = sys_get_temp_dir() . '/sc-import-db-' . substr($database,-16);
+$base = ['paths'=>['imports'=>$dir . '/imports'],'db'=>['dsn'=>$dsn . ';dbname=' . $database,'user'=>$user,'pass'=>$password,'options'=>$options]];
 $job = ['payload'=>['import_job_id'=>1]];
 if ($child !== null) {
     (new Application($base))->imports()->handle($job);
     exit(0);
 }
-$dir = sys_get_temp_dir() . '/sc-import-db-' . bin2hex(random_bytes(8));
-mkdir($dir, 0700);
+mkdir($dir . '/imports/service-10', 0700, true);
 $server = new PDO($dsn, $user, $password, $options);
 $server->exec('CREATE DATABASE ' . $database);
 $children = [];
@@ -46,7 +46,7 @@ try {
             VALUES(10,1,1,'Fixture','website_hosting','active','paid',NOW(),NOW());");
     $pdo->prepare("INSERT INTO websites(id,service_id,name,site_path,builder_enrolled,created_at,updated_at)
         VALUES(20,10,'Fixture',?,1,NOW(),NOW())")->execute([$dir]);
-    $source = $dir . '/draft.json';
+    $source = $dir . '/imports/service-10/20261209230000-0123abcd.json';
     file_put_contents($source, '{"pages":[{"title":"Imported fixture","slug":"/","content":"Synthetic body"}]}');
     $pdo->prepare("INSERT INTO import_jobs(id,service_id,website_id,original_filename,storage_path,created_at,updated_at)
         VALUES(1,10,20,'draft.json',?,NOW(),NOW())")->execute([$source]);
@@ -93,6 +93,7 @@ try {
         proc_close($process);
     }
     $server->exec('DROP DATABASE ' . $database);
-    foreach (glob($dir . '/*') ?: [] as $file) { unlink($file); }
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($files as $file) { $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname()); }
     rmdir($dir);
 }

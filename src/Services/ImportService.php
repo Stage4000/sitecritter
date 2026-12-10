@@ -158,12 +158,10 @@ class ImportService
                 throw new RuntimeException('Import website does not belong to this service.');
             }
             BuilderService::assertLegacyOutputAllowed($this->app, (int) $import['service_id']);
-            if (!is_file((string) $import['storage_path'])) {
-                throw new RuntimeException('Stored import source file is missing.');
-            }
+            $storagePath = $this->storedSourcePath($import);
             $this->markRunning($importJobId, 'parsing');
             $htmlDescriptions = new HtmlImportSeoDescriptions();
-            $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename'], $htmlDescriptions);
+            $parsed = $this->parseImport($storagePath, (string) $import['original_filename'], $htmlDescriptions);
             $this->applyImport((int) $import['website_id'], $parsed, $htmlDescriptions, $import);
         } catch (\Throwable $throwable) {
             $publicError = BuilderImportFailureMessage::fromFailure($throwable);
@@ -205,7 +203,7 @@ class ImportService
     /**
      * @param array<mixed> $import
      * @param array<mixed> $parsed
-     * @param array<mixed> $report
+     * @param array{status:string,imported_pages:int,imported_assets:int,...} $report
      */
     private function recordCompletion(array $import, array $parsed, array $report): void
     {
@@ -365,6 +363,39 @@ class ImportService
     }
 
     /**
+     * Resolve only the generated filename in this service's operator-configured private root.
+     * @param array<mixed> $import
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
+    private function storedSourcePath(array $import): string
+    {
+        /** @var mixed $saved */
+        $saved = $import['storage_path'] ?? null;
+        $serviceId = CustomerSupportGrants::id($import['service_id'] ?? null);
+        $base = rtrim((string) $this->app->config('paths.imports'), '/');
+        $root = $base !== '' && str_starts_with($base, '/') ? realpath($base) : false;
+        if (!is_string($saved) || $serviceId === null || $root === false || $root === '/' || !is_dir($root)) {
+            throw new RuntimeException('Stored import source file is missing.');
+        }
+        $leaf = basename($saved);
+        if (preg_match('/\A[0-9]{14}-[a-f0-9]{8}\.(?:html|htm|json|zip)\z/D', $leaf) !== 1
+            || pathinfo($leaf, PATHINFO_EXTENSION) !== strtolower(pathinfo((string) $import['original_filename'], PATHINFO_EXTENSION))) {
+            throw new RuntimeException('Stored import source file is missing.');
+        }
+        $suffix = '/service-' . $serviceId . '/' . $leaf;
+        $expected = $root . $suffix;
+        if (($saved !== $expected && $saved !== $base . $suffix)
+            || is_link(dirname($expected)) || is_link($expected) || !is_file($expected) || realpath($expected) !== $expected) {
+            throw new RuntimeException('Stored import source file is missing.');
+        }
+
+        return $expected;
+    }
+
+    /**
      * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseImport(string $storagePath, string $originalFilename, HtmlImportSeoDescriptions $htmlDescriptions): array
@@ -389,6 +420,7 @@ class ImportService
         $raw = BuilderImportInputLimit::readText($storagePath, 'json');
 
         try {
+            /** @var mixed $data */
             $data = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw new RuntimeException('Import JSON is invalid.');
