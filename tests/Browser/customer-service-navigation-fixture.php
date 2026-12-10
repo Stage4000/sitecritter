@@ -148,6 +148,7 @@ while (($line = fgets(STDIN)) !== false) {
         }
         if (($query['checkout_review_fixture'] ?? null) === '1') {
             $data['checkoutReview'] = [42=>true,43=>true];
+            $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
             $data['stripe_checkout_enabled'] = true;
         }
         if (($input['invoiceHistory'] ?? false) === true) {

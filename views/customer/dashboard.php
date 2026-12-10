@@ -427,12 +427,15 @@ $nextAction += [
                                             // A return URL is navigation, never proof of payment.
                                             $returnState = $checkoutReturn['payment'] ?? null;
                                             $checkoutNotice = null;
+                                            $checkoutNeedsReview = $group === 'payment' && !empty($checkoutReview[(int)$invoice['id']]);
                                             if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
                                                 && in_array($returnState, ['success', 'cancelled'], true)) {
                                                 $checkoutNotice = match ($invoice['status']) {
                                                     'paid' => 'Payment confirmed. This invoice is paid.',
                                                     'unpaid', 'overdue' => $returnState === 'success'
-                                                        ? 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.'
+                                                        ? ($checkoutNeedsReview
+                                                            ? 'Payment has not been confirmed yet. Keep any payment confirmation for support.'
+                                                            : 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.')
                                                         : 'You left Stripe checkout. This invoice is still awaiting payment.',
                                                     default => null,
                                                 };
@@ -460,7 +463,7 @@ $nextAction += [
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
                                             <?php elseif ($group === 'payment'): ?>
-                                                <?php if (!empty($checkoutReview[(int)$invoice['id']])): ?>
+                                                <?php if ($checkoutNeedsReview): ?>
                                                     <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2" role="status">
                                                         <strong>Checkout needs review.</strong> An earlier payment link hasn’t been confirmed. Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
                                                     </div>

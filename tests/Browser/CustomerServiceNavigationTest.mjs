@@ -54,6 +54,11 @@ test('checkout review stays on the exact overdue invoice and leaves other paymen
     assert.equal(await page.locator('#invoice-43').getByText('Checkout needs review.',{exact:true}).count(),0);
     assert.equal(await page.locator('#invoice-44').getByRole('button',{name:'Pay with Stripe'}).count(),0);
     await fits(page);
+    await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1&checkout_invoice=42&payment=success#invoice-42');
+    assert.match(await review.innerText(),/Payment has not been confirmed yet[\s\S]*confirmation for support/);
+    assert.doesNotMatch(await review.innerText(),/refresh this page before trying again/);
+    assert.equal(await review.locator('form[action="/billing/checkout"]').count(),0);
+    await fits(page);
 });
 
 test('subscription opens its exact saved invoice and billed service without checkout',async t=>{
