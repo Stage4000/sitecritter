@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/AcmeCertificateFixture.php';
 
 use App\Application;
 
@@ -216,6 +217,42 @@ try {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review includes runtime-ready hosting and attributes only exact or legacy renewal jobs.\n";
+
+    $renewalApp = new Application([
+        'db' => ['dsn'=>$fixtureDsn,'user'=>$user,'pass'=>$password,'options'=>$options],
+        'ssl' => ['provider'=>'acme_dns01', 'wildcard_enabled'=>false],
+    ]);
+    $action = 'move';
+    $fixture = new AcmeCertificateFixture('first.example.invalid');
+    $fixture->write(AcmeCertificateFixture::pem(6, 'first.example.invalid'));
+    $provider = new App\Services\AcmeDnsCertificateService(
+        ['acme_email'=>'fixture@example.invalid','dns_credentials_file'=>'/fixture-only.ini'],
+        static function (string $command) use ($locker, $renewalApp, &$action, $fixture): array {
+            test_assert_true(str_contains($command, 'first.example.invalid'));
+            test_assert_same(false, $renewalApp->db()->pdo()->inTransaction());
+            if ($action === 'move') {
+                $locker->exec("UPDATE domains SET domain_name='relocated.example.invalid' WHERE id=1");
+            } else {
+                $locker->exec("UPDATE certificates SET issued_at='2035-01-01 12:00:00',expires_at='2035-02-01 12:00:00',
+                    last_error=NULL WHERE domain_id=1");
+            }
+            return $fixture->certbotResult();
+        }, $fixture->directory
+    );
+    $renewal = new App\Services\SslService($renewalApp, $provider);
+    $job = ['payload'=>['service_id'=>1,'domain_id'=>1,'certificate_id'=>$certificate]];
+    $snapshot = $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC);
+    test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
+    test_assert_same($snapshot, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    test_assert_same('relocated.example.invalid', $pdo->query('SELECT domain_name FROM domains WHERE id=1')->fetchColumn());
+    $pdo->exec("UPDATE domains SET domain_name='first.example.invalid' WHERE id=1");
+    $action = 'replace';
+    test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
+    test_assert_same('2035-02-01 12:00:00', $pdo->query("SELECT expires_at FROM certificates WHERE domain_id=1")->fetchColumn());
+    test_assert_same(null, $pdo->query("SELECT last_error FROM certificates WHERE domain_id=1")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
+    echo "[PASS] Actual MariaDB retains a newer certificate and rejects stale results for a domain moved by another connection.\n";
 
 } finally {
     if ($locker !== null && $locker->inTransaction()) {
