@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState=''}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture=''}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -1319,6 +1319,37 @@ test('mailbox capacity warns only from recent verified samples at 320px',async t
     await page.goto(origin+'/services/11?storage_fixture=old-reached#saved-mailboxes');
     assert.match(await active.innerText(),/more than 24 hours old/);
     assert.equal(await active.getByText(/mailbox limit when measured/).count(),0);
+});
+
+test('storage review opens only recent mailbox warnings by keyboard at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,mailboxStorageFixture:'near'});
+    await page.goto(origin+'/services/11#saved-mailboxes');
+    const review=page.getByRole('region',{name:'Mailbox storage to review',exact:true});
+    assert.match(await review.innerText(),/1 mailbox has a recent saved storage warning/);
+    const open=review.getByRole('link',{name:'Show mailboxes with storage warnings',exact:true});
+    assert.ok((await open.boundingBox()).height>=44);
+    await follow(page,open,origin+'/services/11?mailbox_storage=review#saved-mailboxes');
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    assert.equal(await active.count(),1);
+    assert.equal(await suspended.count(),0);
+    const search=page.getByRole('search',{name:'Find a mailbox'});
+    await search.getByRole('searchbox',{name:'Find a mailbox'}).fill('billing');
+    await search.getByRole('button',{name:'Find',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('mailbox_storage')==='review'&&url.searchParams.get('mailbox_search')==='billing');
+    assert.match(await page.locator('main').innerText(),/No matching mailbox has a recent saved storage warning/);
+    await follow(page,review.getByRole('link',{name:'Clear storage review filter',exact:true}),origin+'/services/11?mailbox_search=billing#saved-mailboxes');
+    assert.equal(await suspended.count(),1);
+    assert.equal(await active.count(),0);
+    await fits(page);
+});
+
+test('an unconfigured mailbox storage pilot cannot be enabled by a review query',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/services/11?mailbox_storage=review#saved-mailboxes');
+    assert.equal(await page.getByRole('region',{name:'Mailbox storage to review'}).count(),0);
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
+    assert.equal(await page.getByRole('region',{name:'billing@first.example.invalid',exact:true}).count(),1);
 });
 
 test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
