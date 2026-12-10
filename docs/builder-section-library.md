@@ -12,7 +12,10 @@ so current unsaved work stays in the editor. **Save a section** offers saved pag
 then blocks, an authored preview, and an explicit confirmation. Save the source
 page first; unsaved editor JSON is never accepted as capture authority. Legacy
 pages explain why they must first be saved with the block editor. Members-only
-pages cannot supply public reusable sections.
+pages cannot supply public reusable sections. The picker reads up to 25 saved
+page summaries at once and inspects one revision at a time, up to 6 MiB per
+revision. A page above that limit is marked unavailable without blocking the
+other page choices; nothing is changed.
 
 Choose a library entry to insert an independent copy into the current stack.
 Normal **Save → Preview → Publish** remains necessary. Refused insertion retains

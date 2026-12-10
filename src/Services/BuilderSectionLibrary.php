@@ -13,6 +13,7 @@ use Throwable;
 final class BuilderSectionLibrary
 {
     public const MAX_SECTIONS = 200;
+    private const MAX_SOURCE_BYTES = 6291456;
     private const TABLES = ['users','user_roles','roles','services','plans','websites','website_pages',
         'website_page_revisions','website_assets','audit_logs','website_builder_sections','website_builder_section_operations'];
     public function __construct(private readonly Application $app) {}
@@ -56,21 +57,33 @@ final class BuilderSectionLibrary
     public function captureContext(int $customer,int $service,int $actor,?int $page=null,?int $position=null,?int $pageBefore=null,?callable $authorize=null):array
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$page,$position,$pageBefore):array {
-            $sql='SELECT p.id,p.title,p.current_revision_id AS currentRevisionId,r.revision_number AS revisionNumber,r.content_json FROM website_pages p
-                INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id WHERE p.website_id=:website';
+            $byteLength = self::sourceByteLength($pdo);
+            $sql='SELECT p.id,p.title,p.current_revision_id AS currentRevisionId,r.revision_number AS revisionNumber,
+                CASE WHEN r.content_json IS NOT NULL AND '.$byteLength.'<='.self::MAX_SOURCE_BYTES.' THEN 1 ELSE 0 END AS within_limit
+                FROM website_pages p INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
+                WHERE p.website_id=:website';
             $parameters=['website'=>$context['website']['id']];
             if($pageBefore!==null) { if($pageBefore<1)throw new DomainException('Saved page unavailable.');$sql.=' AND p.id<:before';$parameters['before']=$pageBefore; }
             $query=$pdo->prepare($sql.' ORDER BY p.id DESC LIMIT 26');$query->execute($parameters);$pages=$query->fetchAll(PDO::FETCH_ASSOC);
             $next=null;if(count($pages)>25) { array_pop($pages);$next=(int)$pages[24]['id']; }
+            // Fetch and inspect one bounded immutable revision at a time. The
+            // page list must not buffer every page's complete JSON.
+            $content=$pdo->prepare('SELECT r.content_json FROM website_page_revisions r
+                WHERE r.id=? AND r.page_id=? AND '.$byteLength.'<='.self::MAX_SOURCE_BYTES);
             foreach($pages as &$choice) {
                 $choice['eligible']=false;$choice['issue']='Save this page using the block editor first.';
+                $withinLimit=(int)$choice['within_limit']===1;
+                unset($choice['within_limit']);
+                if(!$withinLimit) { $choice['issue']='This saved page is too large to inspect.'; continue; }
                 try {
-                    $schema=is_string($choice['content_json']) && strlen($choice['content_json'])<=6*1024*1024
-                        ?json_decode($choice['content_json'],true,32,JSON_THROW_ON_ERROR):null;
+                    $content->execute([$choice['currentRevisionId'],$choice['id']]);
+                    $raw=$content->fetchColumn();
+                    $content->closeCursor();
+                    $schema=is_string($raw)?json_decode($raw,true,32,JSON_THROW_ON_ERROR):null;
                     if(is_array($schema) && BuilderPageAccess::policy($schema)!==null) { $choice['issue']='Members-only pages are not reusable public sections.'; }
                     elseif(is_array($schema) && ($stored=BuilderBlockStack::stored($schema))!==null && $stored!==[] && count($stored)<=BuilderBlockStack::MAX_BLOCKS) { $choice['eligible']=true;$choice['issue']=''; }
                 }catch(Throwable) { $choice['issue']='This saved page could not be verified.'; }
-                unset($choice['content_json']);
+                finally { unset($raw,$schema,$stored); }
             }
             unset($choice);
             $source=null;$blocks=[];$candidate=null;
@@ -232,10 +245,12 @@ final class BuilderSectionLibrary
     /** @return array{source:array<mixed>,blocks:list<array<mixed>>} */
     private function source(PDO $pdo,int $website,int $page):array
     {
-        $query=$pdo->prepare('SELECT p.id,p.title,p.current_revision_id,r.revision_number,r.content_json FROM website_pages p
-            INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id WHERE p.website_id=? AND p.id=?'.$this->lock($pdo));
+        $query=$pdo->prepare('SELECT p.id,p.title,p.current_revision_id,r.revision_number,
+            CASE WHEN '.self::sourceByteLength($pdo).'<='.self::MAX_SOURCE_BYTES.' THEN r.content_json ELSE NULL END AS content_json
+            FROM website_pages p INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
+            WHERE p.website_id=? AND p.id=?'.$this->lock($pdo));
         $query->execute([$website,$page]);$row=$query->fetch(PDO::FETCH_ASSOC);if(!is_array($row))throw new DomainException('Saved page unavailable.');
-        if(!is_string($row['content_json']) || strlen($row['content_json'])>6*1024*1024)throw new RuntimeException('Saved page could not be verified.');
+        if(!is_string($row['content_json']) || strlen($row['content_json'])>self::MAX_SOURCE_BYTES)throw new RuntimeException('Saved page could not be verified.');
         $schema=json_decode($row['content_json'],true,32,JSON_THROW_ON_ERROR);
         if(!is_array($schema))throw new RuntimeException('Saved page could not be verified.');
         if(BuilderPageAccess::policy($schema)!==null)throw new BuilderSectionValidationException('Members-only pages cannot be saved into a reusable public section.');
@@ -243,6 +258,12 @@ final class BuilderSectionLibrary
         if(($schema['version']??null)!==2 || !is_array($rawBlocks) || !array_is_list($rawBlocks) || count($rawBlocks)>BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException('Save this page with the block editor before choosing a reusable section.');
         $blocks=[];foreach($rawBlocks as $block) { if(!is_array($block))throw new RuntimeException('Saved section could not be verified.');$blocks[]=$block; }
         return ['source'=>['id'=>(int)$row['id'],'title'=>(string)$row['title'],'currentRevisionId'=>(int)$row['current_revision_id'],'revisionNumber'=>(int)$row['revision_number']], 'blocks'=>$blocks];
+    }
+
+    private static function sourceByteLength(PDO $pdo): string
+    {
+        return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'
+            ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
     }
 
     /** @param array<mixed> $context
