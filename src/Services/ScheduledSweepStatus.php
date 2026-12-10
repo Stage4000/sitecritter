@@ -28,7 +28,8 @@ final class ScheduledSweepStatus
         WHERE $source = 'system-scheduler'
         ORDER BY id DESC LIMIT 1");
         $rows = [];
-        foreach ((new AutomationSchedulePolicy())->jobTypes() as $type) {
+        $types = array_filter((new AutomationSchedulePolicy())->jobTypes(), 'is_string');
+        foreach ($types as $type) {
             $statement->execute(['type'=>$type]);
             $job = $statement->fetch(PDO::FETCH_ASSOC);
             $statement->closeCursor();
