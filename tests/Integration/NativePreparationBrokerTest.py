@@ -461,4 +461,6 @@ class OwnedFixtureTest(unittest.TestCase):
         self.assertEqual(b"",result.stderr)
 
 
-if __name__ == "__main__": unittest.main(verbosity=2)
+if __name__ == "__main__":
+    from RawRestoreDestinationTest import DestinationTest
+    unittest.main(verbosity=2)
