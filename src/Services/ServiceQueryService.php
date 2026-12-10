@@ -229,6 +229,7 @@ class ServiceQueryService
             'The job no longer matches the current hosting request.',
             'Form delivery state changed and needs review.',
             'A database operation failed while processing this job.',
+            InvalidJobPayload::DESCRIPTION,
             'The job could not proceed because an operation requirement was not met.',
             'An application error stopped this job.',
             'An unexpected error stopped this job.',

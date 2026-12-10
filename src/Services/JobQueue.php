@@ -134,7 +134,7 @@ class JobQueue
     {
         // Exception prose can carry database values, user input, or provider secrets.
         $description = match (true) {
-            $errorMessage instanceof InvalidJobPayload => 'The saved job payload could not be read. No handler was run.',
+            $errorMessage instanceof InvalidJobPayload => InvalidJobPayload::DESCRIPTION,
             $errorMessage instanceof RegistrarOperationHeld => RegistrarOperationHeld::DESCRIPTION,
             $errorMessage instanceof HostingIntentChanged => 'The job no longer matches the current hosting request.',
             $errorMessage instanceof FormDeliveryConflict => 'Form delivery state changed and needs review.',
