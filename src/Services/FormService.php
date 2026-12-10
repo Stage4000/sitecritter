@@ -35,8 +35,12 @@ class FormService
     private const FOLDER_COUNT_SCOPE = "s.id=:service AND s.customer_id=:customer AND w.id=:website
         AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
     /** @var string */
+    private const STOPPED_QUEUED_ALERT = "(HEX(d.state)=HEX('queued') AND d.claim_token IS NULL AND EXISTS (
+        SELECT 1 FROM jobs j WHERE j.id=d.job_id AND HEX(j.type)=HEX('forms.deliver') AND HEX(j.status)=HEX('failed')
+          AND HEX(j.payload_json)=HEX(REPLACE('{\"intent_id\":@}', '@', d.id))))";
+    /** @var string */
     private const ATTENTION_STATE = "(d.state IN ('failed_preflight', 'unknown')
-        OR (d.state = 'sending' AND d.updated_at <= alert_window.stale_before))";
+        OR (d.state = 'sending' AND d.updated_at <= alert_window.stale_before) OR " . self::STOPPED_QUEUED_ALERT . ")";
     /** @var string */
     private const ATTENTION_WINDOW_JOIN = ' CROSS JOIN (SELECT :email_stale_before AS stale_before) alert_window ';
 
@@ -176,7 +180,8 @@ class FormService
             : "m.id, m.submitted_name, " . $content . ",
                        m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
-                       d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
+                       d.id AS email_intent_id,CASE WHEN " . self::STOPPED_QUEUED_ALERT . " THEN 'queue_stopped' ELSE d.state END AS email_state,
+                       d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient, CASE WHEN " . self::ATTENTION_STATE . " THEN 1 ELSE 0 END AS email_needs_attention";
         $scopeSql = "
                 FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "

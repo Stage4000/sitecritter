@@ -114,3 +114,9 @@ yet. The same database-clock cutoff is used for folder counts, review results,
 the detail return link, and this filter's CSV export. This is a read-only
 triage signal; it does not change delivery status, clear a claim, resend mail,
 or make an unconfirmed handoff safe to retry.
+
+A queued alert with an exact saved job that has failed also appears in **Failed
+or unconfirmed alerts**. The inbox, folder counts, detail and filtered export
+use the same saved job binding. A swapped or unrelated job does not qualify.
+This is a cautious display status only: the visitor’s message remains saved,
+the alert is not moved, and the screen does not retry, resend, or infer delivery.

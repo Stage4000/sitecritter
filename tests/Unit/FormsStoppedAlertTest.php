@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\FormInboxDateRange;
+
+require_once dirname(__DIR__) . '/Support/FormsDeliveryFixture.php';
+
+return [
+    'An exact failed job moves an unclaimed queued alert into attention without changing the visitor receipt' => static function (): void {
+        [$fixture,$app,$pdo,$request] = forms_delivery_fixture();
+        try {
+            $app->formDelivery()->saveSettings(1,10,'recipient@example.test',true,0);
+            for ($i = 0; $i < 6; $i++) {
+                $app->forms()->submit(20,$fixture->contactPageId,$request);
+            }
+            $intents = $pdo->query('SELECT id, submission_id, job_id FROM form_delivery_intents ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            [$stopped,$archive,$wrongType,$wrongPayload,$unproven,$waiting] = $intents;
+            $mark=$pdo->prepare("UPDATE jobs SET status='failed', last_error='fixture-private-worker-detail' WHERE id=?");
+            foreach ([$stopped,$archive,$wrongType,$wrongPayload,$unproven] as $intent) {
+                $mark->execute([$intent['job_id']]);
+            }
+            $pdo->prepare("UPDATE jobs SET type='fixture.other' WHERE id=?")->execute([$wrongType['job_id']]);
+            $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=?')->execute([
+                json_encode(['intent_id'=>(int)$stopped['id']], JSON_THROW_ON_ERROR),$wrongPayload['job_id'],
+            ]);
+            $pdo->prepare('UPDATE form_delivery_intents SET claim_token=? WHERE id=?')->execute([str_repeat('a',48),$unproven['id']]);
+            $pdo->prepare("UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=?")->execute([$archive['submission_id']]);
+            $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+            $pdo->exec('PRAGMA query_only=ON');
+            $read = static fn(array $intent): array => $app->forms()->workspace(1,10,submissionId:(int)$intent['submission_id'])['message'];
+            $detail = $read($stopped);
+            test_assert_same('queue_stopped',$detail['email_state']);
+            test_assert_true(!(bool)$detail['email_can_retry']);
+            test_assert_true(!str_contains(json_encode($detail, JSON_THROW_ON_ERROR),'fixture-private-worker-detail'));
+            foreach ([$wrongType,$wrongPayload,$unproven,$waiting] as $intent) {
+                test_assert_same('queued',$read($intent)['email_state']);
+            }
+            $attention = $app->forms()->workspace(1,10,alertAttention:true);
+            test_assert_same(['inbox'=>1,'archive'=>1],$attention['alertAttentionCounts']);
+            test_assert_same([(int)$stopped['submission_id']],array_column($attention['messages'],'id'));
+            $dates = FormInboxDateRange::fromInput(null,null);
+            test_assert_true($dates !== null);
+            $export = $app->forms()->exportMessages(1,10,false,true,'',null,$dates,'');
+            test_assert_same([(int)$stopped['submission_id']],array_column($export,'id'));
+            test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(array_fill(0,6,'queued'),$pdo->query('SELECT state FROM form_delivery_intents ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        } finally {
+            unset($pdo,$app);
+            $fixture->cleanup();
+        }
+    },
+];
