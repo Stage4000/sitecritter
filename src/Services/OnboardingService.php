@@ -269,7 +269,9 @@ class OnboardingService
         $serviceId = (int) ($service['id'] ?? 0);
         $parentService = $service['parent_service'] ?? null;
         $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
-        $primaryDomain = $this->primaryDomain($domains);
+        $primaries = array_values(array_filter($domains, static fn (mixed $domain): bool =>
+            is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
+        $primaryDomain = count($primaries) === 1 ? $primaries[0] : null;
         $mailboxes = is_array($service['mailboxes'] ?? null) ? $service['mailboxes'] : [];
 
         $steps = [
@@ -278,6 +280,10 @@ class OnboardingService
 
         if (!is_array($parentService)) {
             $steps[] = $this->step('Connect a website domain first', 'blocked', 'Business email depends on a website hosting service with domain authority.');
+        } elseif (count($primaries) > 1) {
+            $steps[] = $this->step('Review the website’s primary domain', 'action',
+                'More than one domain is marked primary. Choose one for guided setup, or pick the exact domain when creating a mailbox or forwarder.',
+                'Review primary domains', '/services/' . (int) ($parentService['id'] ?? 0) . '#primary-domain');
         } elseif ($primaryDomain === null) {
             $steps[] = $this->step('Connect a website domain first', 'action', 'Attach the business domain on your hosting service before creating mailboxes.', 'Open hosting service', '/services/' . $parentService['id'] . '#primary-domain');
         } elseif (!$this->dnsReady($primaryDomain)) {
@@ -396,21 +402,6 @@ class OnboardingService
             'suspended', 'suspending' => $this->step('Finish service setup', 'blocked', (string) (($service['suspension_reason'] ?? null) ?: 'This service is currently on hold. Resolve the hold before continuing.'), 'Review service', '/services/' . $serviceId),
             default => $this->step('Finish service setup', 'waiting', 'The service is still moving through setup.'),
         };
-    }
-
-    /**
-     * @param array<mixed> $domains
-     * @return array<mixed>|null
-     */
-    private function primaryDomain(array $domains): ?array
-    {
-        foreach ($domains as $domain) {
-            if (is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
-                return $domain;
-            }
-        }
-
-        return null;
     }
 
     /**

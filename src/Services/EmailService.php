@@ -20,7 +20,7 @@ class EmailService
     public function createMailbox(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
         $service = $this->serviceContext($customerId, $serviceId);
-        $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
+        $domain = $this->selectedDomain($service, $input['domain_id'] ?? null);
         $localPart = $this->requireEmailName($input['local_part'] ?? '', 'Mailbox name is required.');
         $password = (string) ($input['password'] ?? '');
 
@@ -283,7 +283,7 @@ class EmailService
     public function createForwarder(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
         $service = $this->serviceContext($customerId, $serviceId);
-        $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
+        $domain = $this->selectedDomain($service, $input['domain_id'] ?? null);
         $sourceLocalPart = $this->requireEmailName($input['source_local_part'] ?? '', 'Forwarder mailbox name is required.');
         $destination = is_string($input['destination_address'] ?? null) ? strtolower(trim($input['destination_address'])) : '';
 
@@ -799,22 +799,27 @@ class EmailService
      * @param array<mixed> $service
      * @return array<mixed>
      */
-    private function selectedDomain(array $service, int $domainId): array
+    private function selectedDomain(array $service, mixed $requested): array
     {
+        $domainId = CustomerSupportGrants::id($requested);
+        if ($domainId === null && $requested !== null && $requested !== '' && $requested !== 0 && $requested !== '0') {
+            throw new RuntimeException('Choose a valid website domain for this email address.');
+        }
         $selected = null;
         $domains = $this->effectiveDomains($service);
 
         foreach ($domains as $domain) {
-            if ($domainId > 0 && (int) $domain['id'] === $domainId) {
-                $selected = $domain;
-                break;
+            if (!is_array($domain)) { continue; }
+            if ($domainId !== null && CustomerSupportGrants::id($domain['id'] ?? null) === $domainId) {
+                return $domain;
             }
-
-            if ($domainId < 1 && (int) $domain['is_primary'] === 1) {
+            if ($domainId === null && in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
+                if ($selected !== null) {
+                    throw new RuntimeException('More than one domain is marked primary. Choose the exact domain for this email address.');
+                }
                 $selected = $domain;
             }
         }
-
         if (!$selected) {
             throw new RuntimeException('Attach a primary domain before setting up business email.');
         }

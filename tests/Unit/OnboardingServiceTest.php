@@ -146,6 +146,20 @@ return [
         $service['status'] = 'suspended';
         test_assert_same('blocked', $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['status']);
     },
+    'linked email setup does not silently pick a primary when the hosting service has two' => static function (): void {
+        $policy = new OnboardingService();
+        $mail = ['id'=>77,'service_type'=>'email_service','status'=>'active','parent_service'=>['id'=>44],
+            'domains'=>[
+                ['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'first.example.invalid'],
+                ['id'=>13,'is_primary'=>'1','status'=>'ssl_active','domain_name'=>'second.example.invalid'],
+            ],'mailboxes'=>[]];
+        $result = $policy->serviceChecklist($mail);
+        test_assert_same('action',$result['steps'][1]['status']);
+        test_assert_same('Review the website’s primary domain',$result['next_step']['title']);
+        test_assert_same('/services/44#primary-domain',$result['next_step']['action_url']);
+        $mail['domains'][1]['is_primary'] = 0;
+        test_assert_same('complete',$policy->serviceChecklist($mail)['steps'][1]['status']);
+    },
     'optional forwarders never reduce completed email setup progress' => static function (): void {
         $policy = new OnboardingService();
         $service = ['id'=>77,'service_type'=>'email_service','status'=>'active','parent_service'=>['id'=>44],
