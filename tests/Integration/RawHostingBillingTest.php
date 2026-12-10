@@ -379,6 +379,41 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
     test_assert_same(false, in_array('publish', $observer->events, true));
     $activation = new SiteCritter\Native\FrontendActivation($app, $observer, rawBilling: $clock);
+    // Restore the synthetic marker after testing how an explicitly raw plan
+    // behaves when the historical prepayment evidence is unavailable.
+    $planId = (int) $pdo->query('SELECT plan_id FROM services WHERE id=' . $serviceId)->fetchColumn();
+    $priorFlag = (int) $pdo->query('SELECT raw_hosting_pilot FROM plans WHERE id=' . $planId)->fetchColumn();
+    $pdo->exec('UPDATE plans SET raw_hosting_pilot=1 WHERE id=' . $planId);
+    $hideMarker = $pdo->prepare("UPDATE service_events SET event_type='fixture_raw_prepaid_hidden'
+        WHERE service_id=? AND event_type='raw_hosting_prepaid'");
+    $hideMarker->execute([$serviceId]);
+    test_assert_same(1,$hideMarker->rowCount());
+    try {
+        test_assert_throws(fn () => $activation->run($frontendJob),RuntimeException::class,'one exact paid admission');
+        test_assert_same('runtime_ready', $pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+        test_assert_true(!in_array('publish',$observer->events,true));
+    } finally {
+        $restoreMarker = $pdo->prepare("UPDATE service_events SET event_type='raw_hosting_prepaid'
+            WHERE service_id=? AND event_type='fixture_raw_prepaid_hidden'");
+        $restoreMarker->execute([$serviceId]);
+        $restoreFlag = $pdo->prepare('UPDATE plans SET raw_hosting_pilot=? WHERE id=?');
+        $restoreFlag->execute([$priorFlag,$planId]);
+    }
+    // The prepayment marker alone is not enough: refuse before the observer
+    // reserves any frontend state if the original invoice no longer matches.
+    $alterPayment = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
+    $alterPayment->execute(['12.51',$invoice]);
+    try {
+        test_assert_throws(fn () => $activation->run($frontendJob),RuntimeException::class,'original settled invoice');
+        test_assert_same([],array_values(array_intersect($observer->events,['inputs','hold','publish'])));
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+        test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+    } finally {
+        $alterPayment->execute(['12.50',$invoice]);
+    }
     $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
         if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
             throw new RuntimeException('simulate worker loss before notice');
