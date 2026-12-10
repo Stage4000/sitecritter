@@ -147,6 +147,7 @@ jobs:
           python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Contracts/FrontendActivationProtocolTest.py
           python3 tests/Integration/NativeCompositionTest.py
+          python3 -B tests/Integration/ResoluteCommissioningReadbackTest.py
 
       - name: Run unprivileged native preparation broker acceptance
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend Core')
@@ -170,6 +171,7 @@ jobs:
           python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Contracts/FrontendActivationProtocolTest.py
           python3 tests/Integration/NativeCompositionTest.py
+          python3 -B tests/Integration/ResoluteCommissioningReadbackTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
