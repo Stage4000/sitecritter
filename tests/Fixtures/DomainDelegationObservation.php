@@ -10,7 +10,11 @@ namespace App\Services {
         if (!$resolver instanceof \Closure) {
             throw new \LogicException('No synthetic nameserver response configured.');
         }
-        return $resolver($hostname, $type);
+        $records = $resolver($hostname, $type);
+        return $records === false ? false : array_map(
+            static fn (array $record): array => $record + ['host'=>$hostname,'type'=>'NS','class'=>'IN'],
+            $records,
+        );
     }
 }
 
@@ -60,6 +64,16 @@ $cases = [
         test_assert_same($initial, $read());
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        // Alias and unrelated records are not evidence for this domain.
+        $answer = [
+            ['host'=>'another.example.invalid','target'=>'ns1.example.invalid'],
+            ['type'=>'CNAME','target'=>'ns2.example.invalid'],
+        ];
+        $domains->handleDelegationCheck($job);
+        test_assert_same('ssl_active', $read()['status']);
+        test_assert_true(str_contains($read()['delegation_error'],'none detected'));
+        test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
+        $pdo->exec('DELETE FROM service_events; DELETE FROM audit_logs;');
         $answer = [];
         $domains->handleDelegationCheck($job);
         test_assert_same('ssl_active', $read()['status']);
@@ -69,6 +83,12 @@ $cases = [
         $domains->handleDelegationCheck($job);
         test_assert_same('ssl_active', $read()['status']);
         test_assert_same(null, $read()['delegation_error']);
+        $answer = [
+            ['host'=>'CUSTOMER.EXAMPLE.INVALID.','target'=>'ns1.example.invalid'],
+            ['target'=>'ns2.example.invalid'],
+            ['host'=>'other.example.invalid','target'=>'uninvolved.example.invalid'],
+            ['type'=>'CNAME','target'=>'secondary-name.example.invalid'],
+        ];
         $pdo->exec("UPDATE domains SET status='pending_dns'");
         $domains->handleDelegationCheck($job);
         test_assert_same('dns_ready', $read()['status']);
