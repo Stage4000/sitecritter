@@ -19,6 +19,7 @@ RUNDIR = Path('/run/sitecritter-mail-auth-rehearsal')
 DB = 'sitecritter_dovecot_auth_fixture'
 SQL_SOCKET = '/run/mysqld/mysqld.sock'
 READER = 'sc_dovecot_auth_fixture'
+DELIVERY_READER = 'sc_dovecot_delivery_fixture'
 ADDRESS = 'inbox@customer-1.invalid'
 FOREIGN = 'other@customer-2.invalid'
 PATH = '/usr/sbin:/usr/bin'
@@ -61,7 +62,7 @@ def hash_password(password):
     return output
 
 
-def seed(cleanup, reader_password, original, foreign):
+def seed(cleanup, reader_password, original, foreign, delivery_password=None):
     sql('CREATE DATABASE '+DB)
     cleanup.callback(sql,'DROP DATABASE '+DB)
     sql('\n\n'.join(migration.read_text() for migration in sorted((ROOT/'migrations').glob('*.sql'))),DB,timeout=120)
@@ -87,23 +88,29 @@ INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_
     sql(f"CREATE USER '{READER}'@'localhost' IDENTIFIED BY '{reader_password}'")
     cleanup.callback(sql,f"DROP USER '{READER}'@'localhost'")
     grants()
+    if delivery_password is not None:
+        sql(f"CREATE USER '{DELIVERY_READER}'@'localhost' IDENTIFIED BY '{delivery_password}'")
+        cleanup.callback(sql,f"DROP USER '{DELIVERY_READER}'@'localhost'")
+        grants(delivery=True)
 
 
-def grants():
+def grants(delivery=False):
     # Column-level reader for the exact production lookup only.
     for table, fields in (
         ('services','id,parent_service_id,customer_id,service_type,status,parent_hold_service_id'),
         ('domains','id,service_id,customer_id,domain_name,status'),
         ('mailboxes','id,email_address,local_part,quota_mb,password_hash,service_id,domain_id,status,service_hold,provisioned_at,mailbox_path'),
     ):
-        sql(f"GRANT SELECT ({fields}) ON {DB}.{table} TO '{READER}'@'localhost'")
+        username=DELIVERY_READER if delivery else READER
+        sql(f"GRANT SELECT ({fields.replace('password_hash,','') if delivery else fields}) ON {DB}.{table} TO '{username}'@'localhost'")
 
 
 class Authority:
-    def __init__(self, auth, reader_password):
+    def __init__(self, auth, reader_password, delivery_password):
         self.worker = auth
         self.account = pwd.getpwnam('nobody')
         self.reader_password = reader_password
+        self.delivery_password = delivery_password
         self.socket = socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         self.socket_path = RUNDIR/'authority.sock'
         self.socket.bind(str(self.socket_path))
@@ -130,29 +137,39 @@ class Authority:
                         peer.sendall(b'T')
                         continue
                     with peer.makefile('rb') as stream:
+                        opcode = stream.readline(3)
                         address_size = stream.readline(6)
                         password_size = stream.readline(6)
                         if not all(line.endswith(b'\n') and line[:-1].isdigit() for line in (address_size,password_size)):
                             peer.sendall(b'T')
                             continue
                         a, p = int(address_size), int(password_size)
-                        if not (1 <= a <= 254 and 1 <= p <= 4096):
+                        delivery=opcode==b'R\n'
+                        if (not 1 <= a <= 254
+                                or (delivery and (p != 0 or self.delivery_password is None))
+                                or (not delivery and (opcode != b'A\n' or not 1 <= p <= 4096))):
                             peer.sendall(b'T')
                             continue
                         address, password = stream.read(a), stream.read(p)
                     if len(address) != a or len(password) != p:
                         peer.sendall(b'T')
                         continue
-                    request = json.dumps({'address':address.decode(),'password':password.decode()}).encode()
-                    proof = subprocess.run(['/usr/bin/php',str(ROOT/'bin/mailbox-auth-plan.php'),'1','12','--session'],
+                    request = address+b'\n' if delivery else json.dumps({'address':address.decode(),'password':password.decode()}).encode()
+                    runner = ['bin/mailbox-recipient-plan.php','1','12'] if delivery else ['bin/mailbox-auth-plan.php','1','12','--session']
+                    username = DELIVERY_READER if delivery else READER
+                    secret = self.delivery_password if delivery else self.reader_password
+                    proof = subprocess.run(['/usr/bin/php',str(ROOT/runner[0]),*runner[1:]],
                             input=request,capture_output=True,timeout=4,
                             user=self.account.pw_uid,group=self.account.pw_gid,extra_groups=[],
                             env=ENV|{'SITECRITTER_PRIVATE_MAIL_PILOT':'1',
                             'SITECRITTER_PILOT_MAIL_DSN':f'mysql:unix_socket={SQL_SOCKET};dbname={DB};charset=utf8mb4',
-                            'SITECRITTER_PILOT_MAIL_DB_USER':READER,'SITECRITTER_PILOT_MAIL_DB_PASSWORD':self.reader_password})
+                            'SITECRITTER_PILOT_MAIL_DB_USER':username,'SITECRITTER_PILOT_MAIL_DB_PASSWORD':secret})
                     if proof.returncode == 0 and proof.stdout:
                         result = json.loads(proof.stdout)
-                        if result == {'authenticated':False}:
+                        if delivery:
+                            allowed={'eligible':True,'relativeMaildir':'service-12/domains/customer-1.invalid/mailboxes/inbox/Maildir','quotaMb':64}
+                            answer=b'A' if result==allowed else (b'D' if result=={'eligible':False} else b'T')
+                        elif result == {'authenticated':False}:
                             answer=b'D'
                         elif result == {'authenticated':True,'session':{'recipient':ADDRESS,
                               'relativeMaildir':'service-12/domains/customer-1.invalid/mailboxes/inbox/Maildir','quotaMb':64}}:
@@ -219,13 +236,17 @@ def main():
     original,foreign,rotated,reader_password=[secrets.token_hex(20) for _ in range(4)]
     with ExitStack() as cleanup:
         use_imaps=os.environ.get('SITECRITTER_NATIVE_DOVECOT_IMAPS_REHEARSAL')=='1'
+        use_lmtp=os.environ.get('SITECRITTER_NATIVE_DOVECOT_LMTP_REHEARSAL')=='1'
+        if use_lmtp and not use_imaps:
+            raise RuntimeError('The local delivery proof requires the private IMAPS reader')
+        delivery_password=secrets.token_hex(20) if use_lmtp else None
         RUNDIR.mkdir(mode=0o750)
         cleanup.callback(shutil.rmtree,RUNDIR)
         os.chown(RUNDIR,0,auth.pw_gid)
         state=RUNDIR/'state'
         state.mkdir(mode=0o755)
-        seed(cleanup,reader_password,original,foreign)
-        authority=Authority(auth,reader_password)
+        seed(cleanup,reader_password,original,foreign,delivery_password)
+        authority=Authority(auth,reader_password,delivery_password)
         cleanup.callback(authority.close)
         plugin=RUNDIR/'auth.lua'
         plugin.write_bytes(Path(__file__).with_name('NativeMailboxDovecotAuth.lua').read_bytes())
@@ -233,13 +254,13 @@ def main():
         additional=''
         if use_imaps:
             from NativeMailboxPrivateImaps import imaps_options
-            additional,context=imaps_options(cleanup,RUNDIR)
+            additional,context=imaps_options(cleanup,RUNDIR,use_lmtp)
         config=RUNDIR/'dovecot.conf'
         config.write_text(f"""dovecot_config_version = 2.4.0
 dovecot_storage_version = 2.4.0
 base_dir = {state}
 state_dir = {state}
-protocols = imap
+protocols = {'imap lmtp' if use_lmtp else 'imap'}
 listen = 127.0.0.1
 ssl = {"required" if use_imaps else "no"}
 auth_mechanisms = plain
@@ -273,6 +294,15 @@ passdb lua {{
         if use_imaps:
             with config.open('a') as stream:
                 stream.write(additional)
+                if use_lmtp:
+                    stream.write('''service lmtp {
+  unix_listener sc-lmtp {
+    mode = 0600
+    user = root
+    group = root
+  }
+}
+''')
         # The optional IMAPS listener is private loopback. SMTP is never enabled.
         run(['/usr/bin/doveconf','-c',str(config),'-n'])
         proc=subprocess.Popen(['/usr/sbin/dovecot','-F','-c',str(config)],env=ENV,
@@ -317,6 +347,15 @@ passdb lua {{
         if use_imaps:
             prove_private_imaps(context,ADDRESS,rotated,FOREIGN,foreign,
                 lambda held: sql(f'UPDATE mailboxes SET service_hold={int(held)} WHERE id=11',DB))
+            if use_lmtp:
+                from NativeMailboxPrivateLmtp import prove_private_lmtp
+                def delivery_grant(enabled):
+                    if enabled:
+                        grants(delivery=True)
+                    else:
+                        sql(f"REVOKE SELECT (status) ON {DB}.mailboxes FROM '{DELIVERY_READER}'@'localhost'")
+                prove_private_lmtp(state/'sc-lmtp',ADDRESS,rotated,FOREIGN,context,
+                    lambda held: sql(f'UPDATE mailboxes SET service_hold={int(held)} WHERE id=11',DB),delivery_grant)
             assert_mail_listeners(True)
         else:
             assert not run(['/usr/bin/ss','-H','-lnt'])

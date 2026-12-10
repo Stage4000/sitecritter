@@ -77,3 +77,16 @@ sign in again. Require both named success markers, including
 zero after the listener, fixture user and mail storage are cleaned up.
 This still does not send or receive mail via an MTA, verify a public
 certificate, enforce live quota, or evict an already-connected session.
+
+With IMAPS enabled, `SITECRITTER_NATIVE_DOVECOT_LMTP_REHEARSAL=1` also enables
+one fixture-owned Unix-domain delivery socket. Install the distribution
+`dovecot-lmtpd` package in the disposable image first. The recipient lookup
+uses the existing scoped PHP plan and a distinct local database user that
+cannot read credential hashes. Only the exact native recipient is mapped to
+the synthetic mailbox. The fixture verifies one locally delivered message
+by reading it over certificate-checked IMAPS, refuses a foreign or held
+recipient, and returns a temporary failure when recipient authority is
+unavailable. Require the additional marker
+`SC_REAL_DOVECOT_PRIVATE_LMTP_DELIVERY_AND_IMAPS_READ_VERIFIED` and zero exit
+after cleanup. No public SMTP service, MX cutover, relaying, or production
+adapter is configured.

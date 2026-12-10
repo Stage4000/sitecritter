@@ -33,7 +33,7 @@ def remove_fixture_group():
     run('/usr/sbin/groupdel',NAME)
 
 
-def imaps_options(cleanup, work):
+def imaps_options(cleanup, work, use_lmtp=False):
     run('/usr/sbin/groupadd','--gid',str(GID),NAME)
     cleanup.callback(remove_fixture_group)
     run('/usr/sbin/useradd','--uid',str(UID),'--gid',str(GID),'--no-create-home',
@@ -68,7 +68,18 @@ ssl_server_key_file = {key}
 ssl_min_protocol = TLSv1.2
 mail_path = {home}/Maildir
 mail_driver = maildir
-userdb static {{
+"""
+    if use_lmtp:
+        settings=work/'delivery-userdb.lua'
+        settings.write_text(f'return {{uid="{UID}", gid="{GID}", home="{home}"}}\n')
+        settings.chmod(0o644)
+        config+=f"""userdb lua {{
+  lua_file = {work}/auth.lua
+  use_worker = yes
+}}
+"""
+    else:
+        config+=f"""userdb static {{
   fields {{
     uid = {UID}
     gid = {GID}
