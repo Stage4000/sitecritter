@@ -34,21 +34,44 @@ final class BuilderSectionLibrary
         });
     }
 
+    private const MAX_REFERENCE_BYTES = 6291456;
+
     /** Export only authored names and stored blocks, never account or operation metadata.
      * @return string Complete JSON document, or no document on any failure. */
     public function download(int $customer,int $service,int $actor,?callable $authorize=null):string
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context):string {
-            $query=$pdo->prepare('SELECT name,block_json,block_sha256 FROM website_builder_sections WHERE website_id=? ORDER BY id ASC LIMIT 201');
-            $query->execute([$context['website']['id']]);
-            $sections=[];
-            while(($row=$query->fetch(PDO::FETCH_ASSOC))!==false) {
-                if(count($sections)>=self::MAX_SECTIONS)throw new BuilderSectionConflict('The section download exceeds the library limit. No partial file was returned.');
-                $sections[]=['name'=>self::validateName((string)$row['name']),'block'=>$this->storedBlock($row)];
+            $website = (int)$context['website']['id'];
+            $list = $pdo->prepare('SELECT id FROM website_builder_sections WHERE website_id=? ORDER BY id ASC LIMIT 201');
+            $list->execute([$website]);
+            $ids = $list->fetchAll(PDO::FETCH_COLUMN);
+            $list->closeCursor();
+            if (count($ids) > self::MAX_SECTIONS) {
+                throw new BuilderSectionConflict('The section download exceeds the library limit. No partial file was returned.');
             }
-            $body=self::json(['schema'=>1,'kind'=>'sitecritter-section-reference','sections'=>$sections]);
-            if(strlen($body)>6*1024*1024)throw new BuilderSectionConflict('The section download exceeds 6 MiB. No partial file was returned.');
-            return $body;
+
+            $bytes = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? 'OCTET_LENGTH(block_json)' : 'LENGTH(CAST(block_json AS BLOB))';
+            $statement = $pdo->prepare('SELECT name,block_sha256,
+                CASE WHEN '.$bytes.'<='.BuilderPageSubmission::MAX_BYTES.' THEN block_json ELSE NULL END AS block_json
+                FROM website_builder_sections WHERE website_id=? AND id=?');
+            $body = '{"schema":1,"kind":"sitecritter-section-reference","sections":[';
+            $end = ']}';
+            foreach ($ids as $index => $id) {
+                $statement->execute([$website,$id]);
+                $row = $statement->fetch(PDO::FETCH_ASSOC);
+                $statement->closeCursor();
+                if (!is_array($row) || !is_string($row['name'] ?? null)) {
+                    throw new RuntimeException('Saved section could not be verified.');
+                }
+                $entry = self::json(['name'=>self::validateName($row['name']),'block'=>$this->storedBlock($row)]);
+                $separator = $index === 0 ? '' : ',';
+                if (strlen($body) + strlen($separator) + strlen($entry) + strlen($end) > self::MAX_REFERENCE_BYTES) {
+                    throw new BuilderSectionConflict('The section download exceeds 6 MiB. No partial file was returned.');
+                }
+                $body .= $separator . $entry;
+            }
+            return $body . $end;
         });
     }
 

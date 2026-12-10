@@ -352,6 +352,14 @@ return [
             $before=builder_sections_rows($f->pdo);$response=$f->dispatch('GET','/services/10/builder/sections/download');
             test_assert_same(409,$response['status']);test_assert_true(!str_contains($response['body'],str_repeat('x',100)),'No partial JSON was returned.');
             test_assert_same($before,builder_sections_rows($f->pdo));
+            $f->pdo->exec("UPDATE website_builder_sections SET block_sha256='invalid' WHERE id=(SELECT MAX(id) FROM website_builder_sections)");
+            $before=$f->snapshot();
+            test_assert_throws(static fn ()=>$model->download(1,10,1),BuilderSectionConflict::class,'exceeds 6 MiB');
+            $overflow=$f->dispatch('GET','/services/10/builder/sections/download');
+            test_assert_same(409,$overflow['status']);
+            test_assert_true(!isset($overflow['headers']['Content-Disposition']));
+            test_assert_true(!str_contains($overflow['body'],str_repeat('x',100)));
+            test_assert_same($before,$f->snapshot());
         });
     },
     'Long Unicode headings suggest a valid name without changing authored source content'=>static function():void {

@@ -64,6 +64,11 @@ library entries are not included in current backup/export formats.** Inserted
 copies saved into pages retain those pages' existing backup behavior. Do not
 present the library as a separate disaster-recovery system.
 
+The private JSON reference download reads one verified library entry at a time.
+It returns a complete document of at most 6 MiB, including all punctuation, or
+an error with no attachment. It does not export rendered HTML, whole sites,
+account metadata or operation receipts.
+
 ## Reproducible verification
 
 Off-network SQLite and routed browser fixtures create only disposable synthetic
