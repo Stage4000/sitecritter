@@ -203,6 +203,10 @@ environment. They do not install or enable SiteCritter's native backend on the
 development server. A skipped container stage leaves native component evidence
 unavailable; passing it still leaves the protected pilot gates below open.
 
+For DNS, the [isolated cutover lab and evidence checklist](native-dns-cutover-evidence.md)
+separate the direct parent referral, each authority, and application HTTPS.
+The lab is standalone and is not a stage in the collector above.
+
 ## Synthetic non-Builder acceptance matrix
 
 Use an existing fixed custom-site fixture; do not enroll it in Builder or infer
