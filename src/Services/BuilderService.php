@@ -2182,6 +2182,7 @@ HTML;
                         </label>
 HTML;
         }
+        $retrySupport = '';
         if ($preview) {
             $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
             $notice = "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
@@ -2198,7 +2199,10 @@ HTML;
             $notice = '';
             $open = "<form method=\"post\" action=\"{$formAction}\" class=\"contact-form\">";
             $close = '</form>';
-            $hidden = '<input type="hidden" name="contact_extra" value="">';
+            $hidden = '<input type="hidden" name="contact_extra" value=""><input type="hidden" name="form_attempt" value="">';
+            $script = htmlspecialchars(rtrim((string)$this->app->config('url'),'/').'/assets/builder-form-attempt.js',
+                ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+            $retrySupport = '<script src="' . $script . '" defer></script>';
             $button = '<button type="submit">' . $submitLabel . '</button>';
         }
 
@@ -2231,6 +2235,7 @@ HTML;
                         <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
                         {$button}
                     {$close}
+                    {$retrySupport}
                 </div>
             </div>
         </section>

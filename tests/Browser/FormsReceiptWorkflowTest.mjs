@@ -62,6 +62,12 @@ async function environment(t, { width, javascript }) {
     const controls = { customer: 1, failAudit: false, enlargeText: false };
     await context.route('**/*', async route => {
         const request = route.request();
+        if (request.url() === platformOrigin + '/assets/builder-form-attempt.js' && request.method() === 'GET') {
+            await route.fulfill({ contentType: 'application/javascript',
+                body: readFileSync(new URL('../../public/assets/builder-form-attempt.js', import.meta.url)) });
+            return;
+        }
+
         const url = new URL(request.url());
         if (url.origin === platformOrigin && /^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname) && request.method() === 'GET') {
             return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });

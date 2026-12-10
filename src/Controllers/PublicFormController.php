@@ -37,6 +37,11 @@ class PublicFormController
                 self::RECEIPT_HEADERS + ['Retry-After' => (string) $exception->retryAfterSeconds],
             );
         } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === FormService::ATTEMPT_COLLISION_ERROR) {
+                return new Response($this->renderMessage('This attempt already has a saved message',
+                    'Your changes were not saved. Reopen the website to start a separate message.'),
+                    409, ['Content-Type'=>'text/html; charset=utf-8']);
+            }
             if ($exception->getMessage() === FormService::TARGET_CHANGED_ERROR) {
                 return new Response($this->renderMessage('This form changed',
                     'Your message was not saved. Reopen the website and send it from the current form.'), 409,
