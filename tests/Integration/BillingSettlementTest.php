@@ -23,57 +23,12 @@ function settlement_app(string $dsn, string $user, string $password): Applicatio
         'stripe' => ['webhook_secret' => 'whsec_disposable_settlement'], 'notifications' => ['email_transport' => 'log']]);
 }
 
-function settlement_request(int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
-    ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
-): Request
-{
-    $payload = json_encode(['type' => $type, 'data' => ['object' => [
-        'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
-        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
-        'client_reference_id' => (string) $invoiceId,
-        'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
-    ]]], JSON_THROW_ON_ERROR);
-    $time = time();
-    $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, $validSignature ? 'whsec_disposable_settlement' : 'whsec_invalid');
-    return new Request('POST','/webhooks/stripe',[],[],$payload,['HTTP_STRIPE_SIGNATURE'=>$signature]);
-}
-
 function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
     ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
 ): void
 {
     $request=settlement_request($invoiceId,$customerId,$amount,$currency,$reference,$type,$validSignature);
     $app->billing()->handleStripeWebhook($request->rawBody(), (string)$request->header('Stripe-Signature'));
-}
-
-final class SettlementCommitFault extends PDO
-{
-    public string $nextCommit = '';
-    public bool $rejectNextBegin = false;
-
-    public function beginTransaction(): bool
-    {
-        if ($this->rejectNextBegin) {
-            $this->rejectNextBegin = false;
-            return false;
-        }
-        return parent::beginTransaction();
-    }
-
-    public function commit(): bool
-    {
-        $fault = $this->nextCommit;
-        $this->nextCommit = '';
-        if ($fault === 'before') { return false; }
-        $committed = parent::commit();
-        return $fault === 'after' ? false : $committed;
-    }
-}
-
-function settlement_webhook_status(WebhookController $webhook, Request $request): int
-{
-    $response = $webhook->stripe($request);
-    return (new ReflectionProperty(Response::class, 'status'))->getValue($response);
 }
 
 if (($argv[1] ?? '') === '--order-email-addon') {
@@ -196,6 +151,51 @@ function settlement_reactivation_jobs(PDO $pdo, int $service): array
     $query = $pdo->prepare("SELECT * FROM jobs WHERE type='service.reactivate' AND CAST(JSON_EXTRACT(payload_json,'$.service_id') AS UNSIGNED)=:service");
     $query->execute(['service' => $service]);
     return $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function settlement_request(int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
+    ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
+): Request
+{
+    $payload = json_encode(['type' => $type, 'data' => ['object' => [
+        'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
+        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
+        'client_reference_id' => (string) $invoiceId,
+        'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
+    ]]], JSON_THROW_ON_ERROR);
+    $time = time();
+    $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, $validSignature ? 'whsec_disposable_settlement' : 'whsec_invalid');
+    return new Request('POST','/webhooks/stripe',[],[],$payload,['HTTP_STRIPE_SIGNATURE'=>$signature]);
+}
+
+final class SettlementCommitFault extends PDO
+{
+    public string $nextCommit = '';
+    public bool $rejectNextBegin = false;
+
+    public function beginTransaction(): bool
+    {
+        if ($this->rejectNextBegin) {
+            $this->rejectNextBegin = false;
+            return false;
+        }
+        return parent::beginTransaction();
+    }
+
+    public function commit(): bool
+    {
+        $fault = $this->nextCommit;
+        $this->nextCommit = '';
+        if ($fault === 'before') { return false; }
+        $committed = parent::commit();
+        return $fault === 'after' ? false : $committed;
+    }
+}
+
+function settlement_webhook_status(WebhookController $webhook, Request $request): int
+{
+    $response = $webhook->stripe($request);
+    return (new ReflectionProperty(Response::class, 'status'))->getValue($response);
 }
 
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
