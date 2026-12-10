@@ -102,7 +102,7 @@ try {
     $pdo=$fixture->db()->pdo();
     foreach (['001_initial.sql','002_operational_details.sql','003_hosting_foundation.sql','008_email_services.sql',
         '009_service_operations_and_notifications.sql','011_backup_restore_support.sql','012_subscription_billing.sql',
-        '013_service_hierarchy.sql','020_parent_cascade_hold.sql','057_product_billing_terms.sql','100_mailbox_hold_restore_provenance.sql'] as $file) {
+        '013_service_hierarchy.sql','015_notification_deliveries.sql','020_parent_cascade_hold.sql','057_product_billing_terms.sql','100_mailbox_hold_restore_provenance.sql'] as $file) {
         $schema=file_get_contents(dirname(__DIR__,2).'/migrations/'.$file);
         test_assert_true(is_string($schema));
         $pdo->exec($schema);
@@ -312,6 +312,105 @@ try {
     $fixture->email()->handleMailboxProvision($otherJob);
     test_assert_same('active', $getMailbox($otherMailbox)['status']);
     test_assert_same([3, 3, 3], $completed());
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued'");
+    $sent = [];
+    $transport = new App\Services\TransactionalEmailService('mail', 'sender@fixture.example', 'Fixture', '',
+        static function (string $recipient, string $subject) use (&$sent): bool {
+            $sent[] = [$recipient, $subject];
+            return true;
+        });
+    $deliver = new App\Services\NotificationService($fixture, $transport);
+    $queue = $fixture->queue();
+    $noticeCount = static fn (): int => (int)$pdo->query(
+        "SELECT COUNT(*) FROM notifications WHERE event_type='email.mailbox_failed'")->fetchColumn();
+    $create = static fn (string $local): int => $fixture->email()->createMailbox(2, 23, [
+        'local_part'=>$local, 'domain_id'=>2001, 'password'=>bin2hex(random_bytes(24)), 'quota_mb'=>512,
+    ], 201);
+    $takeProvision = static function (int $id) use ($queue): array {
+        $job = $queue->claimNext('disposable-mail-retry-fixture');
+        test_assert_same('email.mailbox_provision', $job['type'] ?? null);
+        test_assert_same($id, $job['payload']['mailbox_id'] ?? null);
+        return $job;
+    };
+    $trigger = static fn () => $pdo->exec("CREATE TRIGGER reject_terminal_fixture_provision BEFORE INSERT ON audit_logs FOR EACH ROW
+        BEGIN IF NEW.action='email.mailbox_provisioned' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic attempt failure'; END IF; END");
+    $performFailedAttempt = static function (array $job) use ($fixture): Throwable {
+        try {
+            $fixture->email()->handleMailboxProvision($job);
+        } catch (PDOException $error) {
+            test_assert_true(str_contains($error->getMessage(), 'synthetic attempt failure'));
+            return $error;
+        }
+        throw new RuntimeException('Expected the fixture to fail during provisioning.');
+    };
+    $resume = $pdo->prepare('UPDATE jobs SET available_at=NOW() WHERE id=?');
+    $attemptState = $pdo->prepare('SELECT status FROM job_attempts WHERE id=?');
+    $sendNext = static function () use ($queue, $deliver): void {
+        $job = $queue->claimNext('disposable-notification-fixture');
+        test_assert_same('notification.deliver', $job['type'] ?? null);
+        $deliver->handleDelivery($job);
+        test_assert_true($queue->complete((int)$job['id'], $job['attempt_id']));
+    };
+
+    $transient = $create('transient-retry');
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY)
+        WHERE status='queued' AND type='notification.deliver'");
+    $trigger();
+    $job = $takeProvision($transient);
+    $reason = $performFailedAttempt($job);
+    test_assert_true($queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    $attemptState->execute([$job['attempt_id']]);
+    test_assert_same('requeued', $attemptState->fetchColumn());
+    test_assert_same('failed', $getMailbox($transient)['status']);
+    test_assert_same(null, $queue->claimNext('disposable-in-between-fixture'));
+    test_assert_same(0, $noticeCount());
+    $pdo->exec('DROP TRIGGER reject_terminal_fixture_provision');
+    $resume->execute([$job['id']]);
+    $job = $takeProvision($transient);
+    $fixture->email()->handleMailboxProvision($job);
+    test_assert_true($queue->complete((int)$job['id'], $job['attempt_id']));
+    $sendNext();
+    test_assert_same([['beta@fixture.example', 'Mailbox ready']], $sent);
+    test_assert_same(0, $noticeCount());
+    echo "[PASS] A failed automatic attempt records staff history and recovery sends only the ready notice\n";
+
+    $terminal = $create('terminal-retry');
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY)
+        WHERE status='queued' AND type='notification.deliver'");
+    $trigger();
+    $job = $takeProvision($terminal);
+    $reason = $performFailedAttempt($job);
+    $pdo->prepare('UPDATE jobs SET max_attempts=2 WHERE id=?')->execute([$job['id']]);
+    test_assert_true($queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    test_assert_same(null, $queue->claimNext('disposable-in-between-fixture'));
+    $resume->execute([$job['id']]);
+    $job = $takeProvision($terminal);
+    $reason = $performFailedAttempt($job);
+    $pdo->exec("CREATE TRIGGER reject_terminal_fixture_notice BEFORE INSERT ON notifications FOR EACH ROW
+        BEGIN IF NEW.event_type='email.mailbox_failed' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic notice failure'; END IF; END");
+    test_assert_throws(fn () => $queue->fail((int)$job['id'], $reason, true, $job['attempt_id']), PDOException::class, 'synthetic notice failure');
+    $attemptState->execute([$job['attempt_id']]);
+    test_assert_same('running', $attemptState->fetchColumn());
+    test_assert_same(0, $noticeCount());
+    $pdo->exec('DROP TRIGGER reject_terminal_fixture_notice');
+    test_assert_true($queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    test_assert_same(false, $queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    $attemptState->execute([$job['attempt_id']]);
+    test_assert_same('failed', $attemptState->fetchColumn());
+    test_assert_same(1, $noticeCount());
+    $savedNotice = $pdo->query("SELECT customer_id,message,context_json FROM notifications WHERE event_type='email.mailbox_failed'")->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(2, (int)$savedNotice['customer_id']);
+    test_assert_true(str_contains($savedNotice['message'], 'terminal-retry@beta.example'));
+    test_assert_true(!str_contains($savedNotice['message'], 'synthetic attempt failure'));
+    test_assert_same(['email_address'=>'terminal-retry@beta.example','mailbox_id'=>$terminal,'service_id'=>23],
+        json_decode($savedNotice['context_json'], true, flags: JSON_THROW_ON_ERROR));
+    $sendNext();
+    test_assert_same([['beta@fixture.example', 'Mailbox ready'], ['beta@fixture.example', 'Mailbox setup failed']], $sent);
+    test_assert_same(null, $queue->claimNext('disposable-terminal-empty-fixture'));
+    $pdo->exec('DROP TRIGGER reject_terminal_fixture_provision');
+    echo "[PASS] Retry exhaustion and a single owner notice commit together; stale job replay leaves no duplicate\n";
+
+
     echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
     $activeOther = $getMailbox($otherMailbox);
     $activeMetadata = $activeOther['mailbox_path'] . '/mailbox.json';

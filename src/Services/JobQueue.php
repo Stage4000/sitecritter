@@ -267,6 +267,9 @@ class JobQueue
             if ($status === 'failed' && $restoreClaims !== null && $restoreContext !== null) {
                 $restoreClaims->finishUnstartedJob($job, $restoreContext);
             }
+            if ($status === 'failed' && ($job['type'] ?? null) === 'email.mailbox_provision') {
+                (new MailboxProvisioningFailureNotice($this->app))->queueForFailedJob($job['payload_json'] ?? null);
+            }
             if (!$pdo->commit()) { throw new RuntimeException('Job result commit could not be confirmed.'); }
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }

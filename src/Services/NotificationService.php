@@ -70,6 +70,12 @@ class NotificationService
         array $context = [],
         string $channel = 'email'
     ): int {
+        // Setup can fail between automatic attempts. Only the fenced terminal
+        // job transition may create this customer email; the mailbox handler
+        // still records each failure for operations.
+        if ($eventType === 'email.mailbox_failed') {
+            return 0;
+        }
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT customer_id FROM services WHERE id = :id LIMIT 1'
         );
