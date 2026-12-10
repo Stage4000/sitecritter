@@ -147,6 +147,10 @@ class OnboardingService
             $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
         } elseif ($dnsReady) {
             $steps[] = $this->step('Connect your domain', 'complete', 'Your domain is attached and DNS is ready.');
+        } elseif (DomainDelegationPolicy::savedCheckFailed($primaryDomain['delegation_error'] ?? null)) {
+            $steps[] = $this->step('Connect your domain', 'action',
+                'The latest delegation check did not confirm the expected nameservers. Review DNS and check again.',
+                'Review domain DNS', '/services/' . $serviceId . ($primaryDomainId > 0 ? '#connected-domain-' . $primaryDomainId : '#domains'));
         } else {
             $steps[] = $this->step('Connect your domain', 'action', 'Point your domain at the platform, then run the delegation check.', 'Finish domain setup', '/services/' . $serviceId . '#domains');
         }
@@ -418,7 +422,8 @@ class OnboardingService
      */
     private function dnsReady(?array $domain): bool
     {
-        return in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true);
+        return in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)
+            && !DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null);
     }
 
     /**

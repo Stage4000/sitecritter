@@ -105,6 +105,13 @@ try {
     test_assert_throws(static fn () => $app->ssl()->queueCertificateRequest(1, 4, null), RuntimeException::class, 'Domain not found');
     echo "[PASS] Running job reuses; completed orphan, active certificate, foreign and DNS-unready targets do not duplicate.\n";
 
+    $pdo->exec("UPDATE domains SET status='dns_ready',delegation_error='Synthetic stale nameservers' WHERE id=3");
+    test_assert_throws(static fn () => $app->ssl()->queueCertificateRequest(1, 3, null), RuntimeException::class, 'DNS-ready');
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM certificates WHERE domain_id=3')->fetchColumn());
+    test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_requested'")->fetchColumn());
+    $pdo->exec("UPDATE domains SET delegation_error=NULL WHERE id=3");
+    echo "[PASS] A failed saved delegation check blocks fresh issuance until a successful check clears it.\n";
+
     $pdo->exec("UPDATE domains SET status='dns_ready' WHERE id=3;
         CREATE TRIGGER reject_ssl_queue BEFORE INSERT ON jobs
         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture queue unavailable'");

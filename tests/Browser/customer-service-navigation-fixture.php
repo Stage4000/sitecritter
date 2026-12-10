@@ -231,6 +231,9 @@ while (($line = fgets(STDIN)) !== false) {
                 $service['certificates'][] = array_replace($website['certificates'][0], ['id' => 42,
                     'domain_id' => 22, 'common_name' => 'second.example.invalid', 'status' => 'pending', 'last_error' => null]);
             }
+            if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'failed-delegation') {
+                $service['domains'][0]['delegation_error'] = 'Synthetic saved delegation mismatch';
+            }
             if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'ambiguous') {
                 $service['domains'][1]['is_primary'] = 1;
             }

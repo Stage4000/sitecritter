@@ -29,6 +29,7 @@
         $isWebsiteService = $service['service_type'] === 'website_hosting';
         $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($isWebsiteService ? array_filter($service['domains'], 'is_array') : []);
         $primaryTlsDomain = $tlsTarget['domain'];
+        $primaryDelegationFailed = \App\Services\DomainDelegationPolicy::savedCheckFailed($primaryTlsDomain['delegation_error'] ?? null);
         $certificateRequests = [];
         $activeCertificateIssuers = [];
         if ($isWebsiteService) {
@@ -445,7 +446,8 @@
                                             <button class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" style="min-height:44px" type="submit">Run delegation check</button>
                                         </form>
                                     <?php endif; ?>
-                                    <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])): ?>
+                                    <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])
+                                        && !\App\Services\DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null)): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                             <?= csrf_input() ?>
                                             <input type="hidden" name="domain_id" value="<?= e((string) $domain['id']) ?>">
@@ -875,6 +877,7 @@
                 : match (true) {
                     $tlsTarget['ambiguous'] => 'Primary domains need review',
                     $primaryTlsDomain === null => 'Primary domain needed',
+                    $primaryDelegationFailed => 'DNS verification needed',
                     $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'simulated' => 'Simulation only',
                     $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'unknown' => 'Issuer unverified',
                     $primaryCertificateState === 'active' => 'Certificate on record',
@@ -900,7 +903,10 @@
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
                             <?php else: ?>
                                 <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
-                                <?php if ($primaryCertificateState === 'active' && $primaryCertificateIssuer !== 'issued'): ?>
+                                <?php if ($primaryDelegationFailed): ?>
+                                    <p class="small text-muted mb-2">The latest check did not confirm the expected nameservers. Check DNS before requesting a certificate.</p>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                <?php elseif ($primaryCertificateState === 'active' && $primaryCertificateIssuer !== 'issued'): ?>
                                     <p class="small text-muted mb-2"><?= $primaryCertificateIssuer === 'simulated'
                                         ? 'Only a simulated certificate is on record. It does not secure this site.'
                                         : 'The saved record does not identify a supported certificate issuer.' ?></p>
