@@ -90,6 +90,12 @@ class StripeService
             throw new RuntimeException('Stripe checkout session response is missing required fields.');
         }
 
+        if (preg_match('/\Acs_[A-Za-z0-9_]{1,252}\z/D', $response['id']) !== 1
+            || ($response['object'] ?? null) !== 'checkout.session' || ($response['mode'] ?? null) !== 'payment'
+            || ($response['status'] ?? null) !== 'open' || ($response['payment_status'] ?? null) !== 'unpaid'
+            || !self::matchesCheckoutInvoice($response, $invoiceId, $customerId, $currency, $amountMinorUnits)) {
+            throw new RuntimeException('The provider checkout does not match the saved invoice.');
+        }
         if (!self::isCheckoutUrl($response['url'])) {
             throw new RuntimeException('Stripe checkout did not return a usable HTTPS link.');
         }
@@ -109,15 +115,25 @@ class StripeService
             throw new RuntimeException('The saved checkout session is invalid.');
         }
         $row = $this->sendFormRequest('/checkout/sessions/' . $session, [], 'GET');
-        $metadata = is_array($row['metadata'] ?? null) ? $row['metadata'] : [];
-        if (($row['id'] ?? null) !== $session || ($metadata['invoice_id'] ?? null) !== (string)$invoice
-            || ($metadata['customer_id'] ?? null) !== (string)$customer
-            || ($row['amount_total'] ?? null) !== $cents || ($row['currency'] ?? null) !== $this->normalizeCurrency($currency)
+        if (($row['id'] ?? null) !== $session
+            || !self::matchesCheckoutInvoice($row, $invoice, $customer, $this->normalizeCurrency($currency), $cents)
             || !is_string($row['status'] ?? null) || !is_string($row['payment_status'] ?? null)) {
             throw new RuntimeException('The provider checkout does not match the saved invoice.');
         }
         $url = is_string($row['url'] ?? null) && self::isCheckoutUrl($row['url']) ? $row['url'] : null;
         return ['status'=>$row['status'],'payment'=>$row['payment_status'],'url'=>$url];
+    }
+
+    /** @param array<mixed> $row */
+    private static function matchesCheckoutInvoice(array $row, int $invoice, int $customer, string $currency, int $cents): bool
+    {
+        if (!is_array($row['metadata'] ?? null)) {
+            return false;
+        }
+        $metadata = $row['metadata'];
+        return ($metadata['invoice_id'] ?? null) === (string) $invoice
+            && ($metadata['customer_id'] ?? null) === (string) $customer
+            && ($row['amount_total'] ?? null) === $cents && ($row['currency'] ?? null) === $currency;
     }
 
     private static function isCheckoutUrl(string $url): bool

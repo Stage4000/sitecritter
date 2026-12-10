@@ -19,6 +19,12 @@ function settlement_app(string $dsn, string $user, string $password): Applicatio
         'stripe' => ['webhook_secret' => 'whsec_disposable_settlement'], 'notifications' => ['email_transport' => 'log']]);
 }
 
+function settlement_checkout_object(string $id, string $url, int $invoice, int $customer, int $amount): array
+{
+    return ['id'=>$id,'url'=>$url,'object'=>'checkout.session','mode'=>'payment','status'=>'open','payment_status'=>'unpaid',
+        'metadata'=>['invoice_id'=>(string)$invoice,'customer_id'=>(string)$customer],'currency'=>'usd','amount_total'=>$amount];
+}
+
 function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
     ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
 ): void
@@ -479,7 +485,8 @@ try {
             parse_str($body, $request); $requests[] = $request;
             $keys[] = array_values(array_filter($headers, static fn (string $header): bool=>str_starts_with($header,'Idempotency-Key: ')));
             return $fail ? ['status' => 503, 'body' => '{"error":{"message":"Synthetic checkout failure"}}']
-                : ['status' => 200, 'body' => json_encode(['id'=>'cs_synthetic_currency_'.$renewal,'url'=>'https://fixture.invalid/checkout'])];
+                : ['status' => 200, 'body' => json_encode(settlement_checkout_object('cs_synthetic_currency_'.$renewal,'https://fixture.invalid/checkout',
+                    $renewal,1,(int)$request['line_items'][0]['price_data']['unit_amount']))];
         });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Stripe rejected the request.');
@@ -532,7 +539,7 @@ try {
             $loseFirstResponse = false;
             throw new RuntimeException('Synthetic response lost after provider acceptance.');
         }
-        return ['status'=>200,'body'=>json_encode(['id'=>$id,'url'=>'https://fixture.invalid/'.$id])];
+        return ['status'=>200,'body'=>json_encode(settlement_checkout_object($id,'https://fixture.invalid/'.$id,$checkoutInvoice,1,9000))];
     });
     $checkout = new App\Services\BillingService($app,$provider);
     test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'could not be completed');
@@ -562,6 +569,31 @@ try {
     test_assert_count(3,$post);
     echo "[PASS] Lost provider response recovers one checkout session, open session reuses it, and only proven expired matching checkout rotates\n";
 
+    $readbackService = settlement_suspended_service($pdo);
+    $readbackInvoice = settlement_renewal($pdo,$readbackService,1);
+    $readbackKeys = [];
+    $correctObject = false;
+    $readback = new App\Services\BillingService($app,new App\Services\StripeService('synthetic-key','whsec_readback_fixture',
+        static function (string $method,string $url,array $headers,string $body) use (&$readbackKeys,&$correctObject,$readbackInvoice): array {
+            test_assert_same('POST',$method);
+            $readbackKeys[] = array_values(array_filter($headers,static fn (string $h): bool => str_starts_with($h,'Idempotency-Key: ')));
+            $response = settlement_checkout_object('cs_synthetic_readback','https://fixture.invalid/readback',$readbackInvoice,$correctObject?1:2,9000);
+            return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
+        }));
+    test_assert_throws(static fn()=>$readback->startStripeCheckoutForCustomer(1,$readbackInvoice,null),RuntimeException::class,'does not match');
+    $savedReadback = "SELECT session_id FROM invoice_stripe_checkout_attempts WHERE invoice_id=$readbackInvoice";
+    test_assert_same(null,$pdo->query($savedReadback)->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.stripe_checkout_started' AND entity_id=$readbackInvoice")->fetchColumn());
+    test_assert_same('overdue',$pdo->query("SELECT status FROM invoices WHERE id=$readbackInvoice")->fetchColumn());
+    $correctObject = true;
+    test_assert_same('https://fixture.invalid/readback',$readback->startStripeCheckoutForCustomer(1,$readbackInvoice,null));
+    test_assert_count(2,$readbackKeys);
+    test_assert_count(1,$readbackKeys[0]);
+    test_assert_same($readbackKeys[0],$readbackKeys[1]);
+    test_assert_same('cs_synthetic_readback',$pdo->query($savedReadback)->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$readbackInvoice")->fetchColumn());
+    echo "[PASS] Mismatched checkout response commits no session or startup receipt and retry uses the original provider key\n";
+
     $agedService = settlement_suspended_service($pdo);
     $agedInvoice = settlement_renewal($pdo,$agedService,1);
     $agedBase = "https://fixture.invalid/dashboard?checkout_invoice=$agedInvoice&payment=";
@@ -584,7 +616,8 @@ try {
             $interleave = false;
             test_assert_same('https://fixture.invalid/parallel',$parallel->startStripeCheckoutForCustomer(1,$parallelInvoice,null));
         }
-        return ['status'=>200,'body'=>'{"id":"cs_synthetic_parallel","url":"https://fixture.invalid/parallel"}'];
+        return ['status'=>200,'body'=>json_encode(settlement_checkout_object('cs_synthetic_parallel','https://fixture.invalid/parallel',
+            $parallelInvoice,1,9000))];
     });
     $parallel = new App\Services\BillingService($app,$parallelStripe);
     test_assert_same('https://fixture.invalid/parallel',$parallel->startStripeCheckoutForCustomer(1,$parallelInvoice,null));
