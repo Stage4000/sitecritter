@@ -577,8 +577,10 @@ class HealthComponents(unittest.TestCase):
         code, checks = self.health()
         self.assertEqual(code, 1)
         self.assertEqual(checks['database'], 'ok')
-        self.assertEqual(checks['schema_migrations'], 'failed: missing candidate migration receipts (1)')
+        self.assertEqual(checks['schema_migrations'],
+                         'failed: missing candidate migration receipts (1); database receipts outside the candidate release (1)')
         self.assertNotIn(latest, json.dumps(checks))
+        self.assertNotIn(latest.upper(), json.dumps(checks))
         with sqlite3.connect(self.root / 'health.sqlite') as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM migrations WHERE migration=?', (latest,)).fetchone(), (0,))
             db.execute('DROP TABLE migrations')
@@ -615,6 +617,18 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual(checks['schema_migrations'], 'failed: migration ledger is unavailable')
         subprocess.run([PHP, '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/migrate.php')],
                        env=clean_env(), stdout=subprocess.DEVNULL, check=True, timeout=90)
+        self.assertEqual(self.health()[1]['schema_migrations'], 'ok')
+        # Simulate a code-only rollback: hide the newest artifact migration,
+        # but leave the actual MariaDB schema and receipt intact.
+        latest = self.root / 'migrations' / self.expected[-1]
+        detached = latest.with_suffix('.held')
+        latest.rename(detached)
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['database'], 'ok')
+        self.assertEqual(checks['schema_migrations'], 'failed: database receipts outside the candidate release (1)')
+        self.assertNotIn(latest.name, json.dumps(checks))
+        detached.rename(latest)
         self.assertEqual(self.health()[1]['schema_migrations'], 'ok')
         script(self.config['DB_DSN'], '$p->exec("DELETE FROM migrations ORDER BY id DESC LIMIT 1");')
         code, checks = self.health()

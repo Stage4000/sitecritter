@@ -49,9 +49,15 @@ if ($database !== null) {
             $recorded = $ledger->fetchAll(PDO::FETCH_COLUMN);
             $expected = array_map('basename', $files);
             $pending = count(array_diff($expected, $recorded));
-            $checks['schema_migrations'] = $pending === 0
-                ? 'ok'
-                : 'failed: missing candidate migration receipts (' . $pending . ')';
+            $ahead = count(array_diff($recorded, $expected));
+            $mismatches = [];
+            if ($pending > 0) {
+                $mismatches[] = 'missing candidate migration receipts (' . $pending . ')';
+            }
+            if ($ahead > 0) {
+                $mismatches[] = 'database receipts outside the candidate release (' . $ahead . ')';
+            }
+            $checks['schema_migrations'] = $mismatches === [] ? 'ok' : 'failed: ' . implode('; ', $mismatches);
         } catch (Throwable) {
             $checks['schema_migrations'] = 'failed: migration ledger is unavailable';
         }
