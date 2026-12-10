@@ -387,6 +387,19 @@ try {
         $restoreFlag = $pdo->prepare('UPDATE plans SET raw_hosting_pilot=? WHERE id=?');
         $restoreFlag->execute([$priorFlag,$planId]);
     }
+    // The prepayment marker alone is not enough: refuse before the observer
+    // reserves any frontend state if the original invoice no longer matches.
+    $alterPayment = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
+    $alterPayment->execute(['12.51',$invoice]);
+    try {
+        test_assert_throws(fn () => $activation->run($frontendJob),RuntimeException::class,'original settled invoice');
+        test_assert_same([],array_values(array_intersect($observer->events,['inputs','hold','publish'])));
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+        test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+    } finally {
+        $alterPayment->execute(['12.50',$invoice]);
+    }
     $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
         if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
             throw new RuntimeException('simulate worker loss before notice');
