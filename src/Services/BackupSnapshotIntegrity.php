@@ -8,7 +8,10 @@ use RuntimeException;
 
 class BackupSnapshotIntegrity
 {
-    /** @return array{sha256: string, size_bytes: int} */
+    /**
+     * @psalm-api Called from the queued backup capture worker.
+     * @return array{sha256: string, size_bytes: int}
+     */
     public static function write(string $path, string $payload): array
     {
         $path = self::localWritePath($path);
@@ -59,6 +62,7 @@ class BackupSnapshotIntegrity
      * @psalm-taint-escape file
      * @psalm-taint-escape ssrf
      * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
      */
     private static function localWritePath(string $path): string
     {
