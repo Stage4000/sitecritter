@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState=''}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture=''}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -352,6 +352,33 @@ test('email setup shows saved mailbox preparation or failure without suggesting 
         await fits(page);
     }
 });
+test('email setup shows forwarding state and does not offer new setup or resume during a hosting hold',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const state of ['held','paused','enabled']) {
+        await page.goto(origin+'/services/11?onboarding_mail_fixture='+state+'#email-setup');
+        const checklist=page.locator('#email-setup');
+        const forwarding=checklist.locator('.border.rounded').filter({hasText:'Optional: add forwarders'});
+        const mailbox=checklist.locator('.border.rounded').filter({hasText:'Create your first mailbox'});
+        assert.equal(await checklist.isVisible(),true);
+        if(state==='held') {
+            assert.match(await mailbox.innerText(),/setup is paused until the linked hosting hold is cleared/);
+            assert.match(await forwarding.innerText(),/inactive or on hold/);
+            assert.equal(await page.locator('form[action="/services/11/mailboxes"]').count(),0);
+            assert.equal(await page.locator('form[action="/services/11/forwarders"]').count(),0);
+            assert.equal(await page.getByRole('button',{name:/^Resume forwarding for/}).count(),0);
+            assert.match(await page.locator('#forwarders').innerText(),/Forwarder creation is paused/);
+        } else if(state==='paused') {
+            assert.match(await forwarding.innerText(),/A forwarding rule is paused/);
+            const review=forwarding.getByRole('link',{name:'Review saved forwarders',exact:true});
+            await review.focus();
+            assert.equal(await review.getAttribute('href'),'/services/11#forwarders');
+            assert.ok(await review.evaluate(el=>el===document.activeElement));
+        } else {
+            assert.match(await forwarding.innerText(),/enabled on record. Delivery has not been checked/);
+        }
+        await fits(page);
+    }
+});
 test('domain card distinguishes the previous DNS check from the next action',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#ssl');
@@ -395,7 +422,7 @@ test('SSL panel leads to the missing or unverified primary domain without submit
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const [id,message,label,target] of [
         [16,'Connect a primary domain before requesting a certificate.','Connect a domain','#primary-domain'],
-        [10,'Verify this domain’s DNS before requesting a certificate.','Review this domain’s DNS','#connected-domain-21'],
+        [10,'The latest check did not confirm the expected nameservers. Check DNS before requesting a certificate.','Review this domain’s DNS','#connected-domain-21'],
     ]){
         const service=origin+'/services/'+id;await page.goto(service+'#ssl');
         const ssl=page.locator('#ssl');
@@ -410,6 +437,20 @@ test('SSL panel leads to the missing or unverified primary domain without submit
         await fits(page);
     }
 });
+test('SSL request controls stay off after a saved DNS failure at 390px',async t=>{
+    const {page}=await environment(t,{width:390,theme:'light',javascript:false});
+    await page.goto(origin+'/services/17?ssl_fixture=failed-delegation#ssl');
+    const ssl=page.locator('#ssl');
+    const review=ssl.getByRole('link',{name:'Review this domain’s DNS',exact:true});
+    await review.waitFor({state:'visible'});
+    assert.match(await ssl.innerText(),/latest check did not confirm the expected nameservers/);
+    assert.equal(await page.locator('form[action$="/ssl/request"]').count(),0);
+    assert.equal(await review.getAttribute('href'),'/services/17#connected-domain-21');
+    await follow(page,review,origin+'/services/17#connected-domain-21');
+    assert.equal(await page.locator(':target').getAttribute('id'),'connected-domain-21');
+    await fits(page);
+});
+
 test('SSL forms bind the ready primary domain and do not duplicate a listed request',async t=>{
     const {page}=await environment(t,{width:390,theme:'light',javascript:false});
     for(const [id,message] of [
@@ -569,7 +610,7 @@ test('primary HTTPS request keeps the exact hostname and refuses an ambiguous pr
     assert.equal(await action.locator('input[name=certificate_scope]').getAttribute('value'),'primary');
     await page.goto(origin+'/services/17?ssl_fixture=ambiguous#ssl');
     assert.match(await ssl.innerText(),/More than one domain is marked primary/);
-    assert.equal(await ssl.getByRole('link',{name:'Review connected domains',exact:true}).getAttribute('href'),'#domains');
+    assert.equal(await ssl.getByRole('link',{name:'Review connected domains',exact:true}).getAttribute('href'),'/services/17#domains');
     assert.equal(await action.count(),0);
     assert.equal(await page.locator('#connected-domain-21 form[action$="/ssl/request"] input[name=domain_id]').getAttribute('value'),'21');
     await fits(page);
@@ -1340,6 +1381,37 @@ test('mailbox capacity warns only from recent verified samples at 320px',async t
     assert.equal(await active.getByText(/mailbox limit when measured/).count(),0);
 });
 
+test('storage review opens only recent mailbox warnings by keyboard at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,mailboxStorageFixture:'near'});
+    await page.goto(origin+'/services/11#saved-mailboxes');
+    const review=page.getByRole('region',{name:'Mailbox storage to review',exact:true});
+    assert.match(await review.innerText(),/1 mailbox has a recent saved storage warning/);
+    const open=review.getByRole('link',{name:'Show mailboxes with storage warnings',exact:true});
+    assert.ok((await open.boundingBox()).height>=44);
+    await follow(page,open,origin+'/services/11?mailbox_storage=review#saved-mailboxes');
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    assert.equal(await active.count(),1);
+    assert.equal(await suspended.count(),0);
+    const search=page.getByRole('search',{name:'Find a mailbox'});
+    await search.getByRole('searchbox',{name:'Find a mailbox'}).fill('billing');
+    await search.getByRole('button',{name:'Find',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('mailbox_storage')==='review'&&url.searchParams.get('mailbox_search')==='billing');
+    assert.match(await page.locator('main').innerText(),/No matching mailbox has a recent saved storage warning/);
+    await follow(page,review.getByRole('link',{name:'Clear storage review filter',exact:true}),origin+'/services/11?mailbox_search=billing#saved-mailboxes');
+    assert.equal(await suspended.count(),1);
+    assert.equal(await active.count(),0);
+    await fits(page);
+});
+
+test('an unconfigured mailbox storage pilot cannot be enabled by a review query',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/services/11?mailbox_storage=review#saved-mailboxes');
+    assert.equal(await page.getByRole('region',{name:'Mailbox storage to review'}).count(),0);
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
+    assert.equal(await page.getByRole('region',{name:'billing@first.example.invalid',exact:true}).count(),1);
+});
+
 test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
     const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?invoice_search=%23101#invoice-101');
@@ -1416,6 +1488,22 @@ for(const [maintenance,heading] of [
     await fits(page);
 });
 
+test('an open renewal links to the exact website without starting checkout',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/132');
+    await page.getByRole('heading',{name:'Invoice #132',exact:true}).waitFor();
+    const service=page.getByRole('region',{name:'Service on this invoice'});
+    assert.match(await service.innerText(),/Payment has not been recorded/);
+    assert.equal(await page.getByRole('region',{name:'Service after renewal'}).count(),0);
+    assert.equal(await page.locator('main form').count(),0);
+    const link=service.getByRole('link',{name:'Open service #10',exact:true});
+    assert.equal(await link.getAttribute('href'),'/services/10');
+    assert.ok((await link.boundingBox()).height>=44);
+    await fits(page);
+    await follow(page,link,origin+'/services/10');
+    await page.getByRole('heading',{name:'First website',exact:true}).first().waitFor();
+});
+
 test('paid renewal keeps invoice and service restoration separate at 320px without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
     await page.goto(origin+'/billing/invoices/131');
@@ -1445,4 +1533,18 @@ test('unverified registrar records lead to the exact owned domain without submit
     await fits(page);
     await follow(page,exact,origin+'/services/17#connected-domain-22');
     assert.equal(await page.locator('#connected-domain-22').evaluate(el=>el===document.activeElement),true);
+});
+
+test('a completed but unpaid checkout points to the saved invoice without asserting payment', async t => {
+    const {page} = await environment(t, {width: 390, javascript: false, invoiceHistory: true});
+    await page.goto(origin + '/dashboard?checkout_invoice=130&payment=pending#invoice-130');
+    const unpaid = page.locator('#invoice-130');
+    assert.equal(await unpaid.getByText(/awaiting payment confirmation/).count(), 1);
+    assert.equal(await unpaid.getByText('Payment confirmed. This invoice is paid.').count(), 0);
+    await page.goto(origin + '/dashboard?checkout_invoice=101&payment=pending#invoice-101');
+    assert.equal(await page.locator('#invoice-101').getByText('Payment confirmed. This invoice is paid.').count(), 1);
+    assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
+    await page.goto(origin + '/dashboard?checkout_invoice=999&payment=pending#invoice-999');
+    assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
+    await fits(page);
 });

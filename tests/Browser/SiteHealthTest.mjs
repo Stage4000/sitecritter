@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import './site-health-connection-evidence-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -25,9 +26,9 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39', '/services/40', '/services/41'].includes(url.pathname));
             requests++;
-            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || '', '', url.searchParams.get('evidence_fixture') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stderr, '');
             assert.ok(!/Warning:|Fatal error:/.test(result.stdout));
@@ -80,6 +81,7 @@ for (const width of [390, 1280]) {
         await Promise.all([page.waitForURL('https://health.example.test/services/10#site-dns-nameservers'), page.keyboard.press('Enter')]);
         const instructions = page.getByRole('heading', { name: 'Delegation instructions' });
         assert.equal(await instructions.evaluate(el => el === document.activeElement), true);
+        assert.match(await instructions.locator('..').innerText(), /replace the existing nameservers with this complete list/);
         assert.match(await instructions.locator('..').innerText(), /ns1\.example\.test/);
         assert.equal(await essential.isVisible(), true);
         await guideControl.focus();
@@ -109,14 +111,14 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('#site-health-check-1 + p ~ a').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Jump links must not make a network request');
-        const connection = panel.getByRole('link', { name: 'Check website connection', exact: true });
-        assert.equal(await connection.getAttribute('href'), '/services/10/connection');
+        const connection = panel.getByRole('link', { name: 'Review connection history', exact: true });
+        assert.equal(await connection.getAttribute('href'), '/services/10/connection?history=1');
         for (let tabs = 0; tabs < 80 && !await connection.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
         assert.equal(await connection.evaluate(el => el === document.activeElement), true);
         assert.equal(await connection.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
         assert.ok((await connection.boundingBox()).height >= 44);
         assert.equal(requests, 1, 'Inspecting the connection entry must not run a check or navigate');
-        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/10/connection"])');
+        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href^="/services/10/connection"])');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
             ['/services/10#website','/services/10#domains','/services/10#ssl','/services/10#website','/services/10#backups',
              '/services/10#connected-domain-2','/services/10#saved-certificate-1','/services/10#website',
@@ -220,6 +222,21 @@ for (const width of [390, 1280]) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
 
+        await page.goto('https://health.example.test/services/40?evidence_fixture=expiry');
+        await openLaunchChecklist();
+        const pastVerification = panel.getByRole('region', {name:'Last saved connection check'});
+        assert.match(await pastVerification.innerText(), /verification file for this check has expired/);
+        assert.equal(await pastVerification.getByRole('link', {name:'Review saved check #940'}).getAttribute('href'), '/services/40/connection?review_check=940');
+        assert.equal(await panel.getByRole('heading', {name:'Review first: Website connection'}).count(), 0);
+        await page.goto('https://health.example.test/services/41?evidence_fixture=expiry');
+        await openLaunchChecklist();
+        const pastCertificate = panel.getByRole('region', {name:'Last saved connection check'});
+        assert.deepEqual(await pastCertificate.locator('dd').allTextContents(), ['Passed','Passed then; observed certificate expired','Passed']);
+        const httpsPriority = panel.getByRole('region', {name:'Review first: HTTPS connection'});
+        assert.match(await httpsPriority.innerText(), /Recheck to see what visitors get now/);
+        assert.equal(await httpsPriority.getByRole('link', {name:'Check website connection again'}).getAttribute('href'), '/services/41/connection');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
         await page.goto('https://health.example.test/services/28#site-health');
         await panel.waitFor({state:'visible'});
         for (const [id, expectedPriority] of [[30, 'Website connection'], [31, null], [32, 'Publish state']]) {
@@ -240,15 +257,32 @@ for (const width of [390, 1280]) {
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
+        for (const [id, text] of [[40, /Only the website owner can open connection checks/], [41, /New connection checks are paused/]]) {
+            await page.goto('https://health.example.test/services/'+id);
+            await openLaunchChecklist();
+            assert.match(await panel.innerText(), text);
+            assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(),0);
+            assert.equal(await panel.getByRole('region',{name:'Last saved connection check'}).count(),0);
+            assert.equal(await panel.getByRole('heading',{name:'Review first: Website connection'}).count(),0);
+            const history = panel.getByRole('link',{name:'Review connection history',exact:true});
+            if (id === 40) {
+                assert.equal(await history.count(),0);
+                assert.equal(await panel.locator('a[href^="/services/40/connection"]').count(),0);
+            } else {
+                assert.equal(await history.getAttribute('href'),'/services/41/connection?history=1');
+                await history.focus();
+                assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+            }
+        }
         await page.goto('https://health.example.test/services/21');
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
-        const unknownConnection = panel.getByRole('link', { name: 'Check website connection', exact: true });
-        assert.equal(await unknownConnection.getAttribute('href'), '/services/21/connection');
+        const unknownConnection = panel.getByRole('link', { name: 'Review connection history', exact: true });
+        assert.equal(await unknownConnection.getAttribute('href'), '/services/21/connection?history=1');
         assert.ok((await unknownConnection.boundingBox()).height >= 44);
-        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/21/connection"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
+        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href^="/services/21/connection"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
         const connect = panel.getByRole('link', { name: 'Connect a domain', exact: true });
@@ -282,6 +316,9 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByRole('link', {name:'Open builder', exact:true}).count(), 0);
         assert.equal(requests, beforeSetup);
         await page.goto('https://health.example.test/services/24#site-health');
+        const matchedDns = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Domain and DNS/ }) });
+        assert.match(await matchedDns.innerText(), /returned the expected nameservers.*did not verify your registrar settings or check every nameserver directly/);
+        assert.match(await matchedDns.innerText(), /Last verification: Not verified here/);
         const renewal = panel.getByRole('region', { name: 'Review first: HTTPS' });
         const next = renewal.getByRole('link', { name: 'Review certificate renewal' });
         assert.match(await renewal.innerText(), /does not verify the certificate currently served to visitors/);
@@ -407,7 +444,7 @@ test('Saved service activity filters, pages and clears with native browser contr
         assert.equal(url.pathname, '/services/10');
         assert.equal(route.request().method(), 'GET');
         const result = spawnSync(process.env.PHP_BINARY || 'php',
-            [fileURLToPath(new URL('./service-activity-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
+            [fileURLToPath(new URL('./service-activity-backup-history-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stderr);
         await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</head>', `<style>${css}</style></head>`) });
     });
@@ -419,7 +456,9 @@ test('Saved service activity filters, pages and clears with native browser contr
     assert.equal(await page.getByText('Nameserver check').count(), 0);
     await Promise.all([page.waitForURL(/activity_category=backup&activity_page=2#service-activity$/), page.getByRole('link', { name: 'Older updates' }).press('Enter')]);
     assert.equal(await page.getByRole('article').count(), 3);
-    assert.ok(await page.getByText('Backup receipt 1', { exact: true }).isVisible());
+    assert.ok(await page.getByText('Backup #1 completed.', { exact: true }).isVisible());
+    assert.ok(await page.getByText('A service backup completed. Review the saved backup records.', { exact: true }).isVisible());
+    assert.equal((await page.content()).includes('SYNTHETIC_BACKUP_PATH'),false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await Promise.all([page.waitForURL('https://health.example.test/services/10#service-activity'), page.getByRole('link', { name: 'Show all activity' }).press('Enter')]);
     assert.ok(await page.getByText('Nameserver check').isVisible());
@@ -466,6 +505,7 @@ for (const width of [320, 1280]) {
         const page = await browser.newPage({ viewport: { width, height: 840 }, javaScriptEnabled: false });
         const origin = 'https://health.example.test';
         const trail = [];
+        let activeFixture = 'owner';
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -479,7 +519,7 @@ for (const width of [320, 1280]) {
                 return route.fulfill({ contentType: 'text/html', body: '<main><h1>Website connection</h1></main>' });
             }
             assert.equal(url.pathname, '/services/51');
-            const mode = url.searchParams.get('fixture') ?? 'owner';
+            const mode = url.searchParams.get('fixture') ?? activeFixture;
             const fixture = fileURLToPath(new URL('./custom-website-operations-fixture.php', import.meta.url));
             const php = spawnSync(process.env.PHP_BINARY || 'php', [fixture, mode], { encoding: 'utf8' });
             assert.equal(php.status, 0, php.stderr);
@@ -511,6 +551,24 @@ for (const width of [320, 1280]) {
             assert.equal(await link.count(),0);
             assert.equal(await website.getByRole('link',{name:'Review backup coverage'}).count(),1);
             if (mode === 'held') assert.equal(await enrollment.count(),0);
+        }
+        for (const mode of ['no-primary','ambiguous-primary']) {
+            activeFixture = mode;
+            await page.goto(origin + '/services/51?fixture=' + mode);
+            const review = website.getByRole('link',{name:'Review connected domains',exact:true});
+            assert.equal(await review.getAttribute('href'), '/services/51#domains');
+            assert.ok((await review.boundingBox()).height >= 44);
+            assert.equal(await website.getByRole('link',{name:'Connect your domain',exact:true}).count(), 0);
+            assert.equal(await link.count(),0);
+            await Promise.all([page.waitForURL(origin + '/services/51#domains'),review.press('Enter')]);
+            const domains=page.locator('#domains');
+            assert.equal(await domains.evaluate(el=>document.activeElement===el),true);
+            const warning=domains.getByRole('region',{name:'Review the primary domain'});
+            assert.equal(await warning.isVisible(),true);
+            assert.match(await warning.textContent(),mode === 'no-primary' ? /none is marked primary/ : /More than one connected domain/);
+            assert.match(await warning.textContent(), /service #51/);
+            assert.equal(await page.locator('#ssl form[action$="/ssl/request"]').count(),0);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
         await page.goto(origin + '/services/51?fixture=hosting-only');
         assert.equal(await link.isVisible(), true);
@@ -565,3 +623,42 @@ test('prepared custom hosting stays private without a Builder step at 390px', as
     assert.equal(requests,before);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const width of [390, 1280]) {
+    test('Launch links directly to the exact prior backup restore at ' + width + 'px', async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: false });
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, 'https://health.example.test');
+            assert.equal(route.request().method(), 'GET');
+            if (url.pathname.startsWith('/assets/')) return route.abort();
+            assert.equal(url.pathname, '/services/39');
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [
+                fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), '39', '', '',
+                url.searchParams.get('restore_reference') || '',
+            ], { encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</body>', '<style>' + css + '\n' + appCss + '\n' + panelCss + '</style></body>') });
+        });
+        await page.goto('https://health.example.test/services/39');
+        const panel = page.locator('#site-health');
+        await page.locator('.site-service-guidance summary').filter({ hasText: 'Review the launch checklist' }).press('Enter');
+        const backup = panel.locator('li').filter({has: page.getByRole('heading', {name: /Backup record and coverage/})});
+        assert.match(await backup.innerText(), /The latest restore request for backup #1 failed.*does not verify recovery/);
+        assert.doesNotMatch(await backup.innerText(), /PRIVATE_RESTORE_FIXTURE|restore request #74/);
+        const link = backup.getByRole('link', {name:'Review restore request #73'});
+        assert.ok((await link.boundingBox()).height >= 44);
+        await link.focus();
+        await Promise.all([
+            page.waitForURL('https://health.example.test/services/39?restore_reference=73#restore-request-73'),
+            page.keyboard.press('Enter'),
+        ]);
+        const match = page.locator('#restore-request-73');
+        assert.equal(await match.isVisible(), true);
+        assert.match(await match.innerText(), /Failed/);
+        assert.match(await page.getByRole('status').filter({hasText:'Showing restore request #73 on backup #1'}).innerText(), /#73 on backup #1/);
+    });
+}

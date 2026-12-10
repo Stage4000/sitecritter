@@ -40,10 +40,22 @@ final class BuilderProjectSourcePreview
     public function captureArchive(int $customer, int $service, int $actor): string
     {
         $media = new WebsiteMedia($this->app);
-        $package = $this->withCurrent($customer, $service, $actor, static function (array $snapshot) use ($media, $customer, $service, $actor): array {
+        $privateMedia = new BuilderPrivateProjectMedia($this->app);
+        $package = $this->withCurrent($customer, $service, $actor, static function (array $snapshot) use ($media, $privateMedia, $customer, $service, $actor): array {
             return BuilderProjectDraftProjection::project(
                 $snapshot,
-                static fn (string $path): array => $media->captureProjectImage($customer, $service, $actor, $snapshot['website'], $path),
+                static function (string $path) use ($media, $privateMedia, $customer, $service, $actor, $snapshot): array {
+                    if (!BuilderPrivateProjectMedia::privatePath($path)) {
+                        return $media->captureProjectImage($customer, $service, $actor, $snapshot['website'], $path);
+                    }
+                    try {
+                        $id = BuilderPrivateProjectMedia::idAt($path, $service);
+                        $image = $privateMedia->read($snapshot['website'], $id, true);
+                        return ['status'=>'available','bytes'=>$image['bytes'],'mime'=>$image['mime'],'alt'=>''];
+                    } catch (DomainException) {
+                        return ['status'=>'unavailable'];
+                    }
+                },
             );
         }, true);
         // Only captured, verified bytes survive the owner snapshot; the ZIP

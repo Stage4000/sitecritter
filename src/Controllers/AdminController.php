@@ -61,6 +61,7 @@ class AdminController
         }
 
         $paymentHistory = (new AdminPaymentHistory($this->app))->recent();
+        $certificateReviewTime = new DateTimeImmutable();
 
         $data = [
             'paymentHistory' => $paymentHistory,
@@ -78,7 +79,8 @@ class AdminController
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
                 'unconfirmed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status IN ('submitting', 'unknown')"),
-                'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), new DateTimeImmutable()),
+                'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime),
+                'incomplete_certificate_dates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime, 'incomplete-dates'),
                 'open_operator_alerts' => $this->app->alerts()->openCount(),
             ],
             'jobs' => $this->app->queue()->recent(8),
@@ -183,10 +185,13 @@ class AdminController
             ? array_filter($this->app->catalog()->listPlans(), [\App\Services\FreeWebsiteSignup::class, 'eligible'])
             : [];
         $rawHostingAccess = null;
+        $rawHostingApprovalReceipt = null;
         $rawHostingOfferState = null;
         if (\App\Services\PlatformSuperAdmin::isDirectSession()) {
             try {
-                $rawHostingAccess = (new \App\Services\RawHostingAccess($this->app))->approved((int) $customer['id']);
+                $rawHostingReview = (new \App\Services\RawHostingAccess($this->app))->review((int) $customer['id']);
+                $rawHostingAccess = $rawHostingReview['approved'] ?? null;
+                $rawHostingApprovalReceipt = $rawHostingReview['receipt'] ?? null;
                 if ($rawHostingAccess || $customer['status'] === 'active') {
                     $rawHostingOfferState = (new \App\Services\RawHostingPurchasePolicy($this->app))->staffOfferState();
                 }
@@ -195,7 +200,7 @@ class AdminController
             }
         }
         $checkoutReview = \App\Services\StripeCheckoutReview::display($this->app->db()->pdo(), (int)$customer['id']);
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord', 'checkoutReview'))
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingApprovalReceipt', 'rawHostingOfferState', 'invoiceServiceRecord', 'checkoutReview'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
@@ -900,8 +905,17 @@ class AdminController
             $jobs = $statement->fetchAll(PDO::FETCH_ASSOC);
         }
 
+        $scheduledSweeps = null;
+        if ($notice === '' && $status === '' && $id === null) {
+            try {
+                $scheduledSweeps = (new \App\Services\ScheduledSweepStatus())->recent($this->app->db()->pdo());
+            } catch (\PDOException) {
+                // Keep ordinary job search working when this optional read is unavailable.
+            }
+        }
+
         return $this->app->render('admin/jobs', [
-            'jobs' => $jobs,
+            'jobs' => $jobs, 'scheduledSweeps' => $scheduledSweeps,
             'jobStatuses' => $statuses, 'jobStatus' => $status, 'jobReference' => $id, 'jobNotice' => $notice,
         ], $notice === '' ? 200 : 422)->withHeaders(['Cache-Control'=>'private, no-store']);
     }

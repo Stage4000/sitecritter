@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {test} from 'node:test';
+import {browser,environment,png} from './media-workspace-environment.mjs';
+
+test('one checked draft Save is private and the exact image is public only after explicit publication',{timeout:45000},async t=>{
+    const {page,context,control,origin,login}=await environment(t,{viewport:{width:390,height:950},javaScriptEnabled:false});
+    const project=Buffer.from(await control({op:'project-setup'}),'base64');
+    await control({op:'project-checked'});
+    const root=origin+'/services/13/builder',preview=root+'/project-preview',save=root+'/project-draft';
+    const packageFile={name:'checked.sitecritter',mimeType:'application/zip',buffer:project};
+    assert.equal((await page.goto(preview)).status(),200);
+    await page.getByLabel('SiteCritter project file',{exact:true}).setInputFiles(packageFile);
+    await page.getByRole('button',{name:'Check project',exact:true}).press('Enter');
+    const saveForm=page.locator('form[action$="/project-draft"]');
+    await saveForm.waitFor();
+    const csrf=await saveForm.locator('[name=_csrf]').inputValue(), receipt=await saveForm.locator('[name=receipt]').inputValue();
+    const payload={_csrf:csrf,receipt,project:packageFile};
+    const before=await control({op:'project-target-state'});
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:0,receipts:0});
+    assert.equal((await context.request.post(save,{multipart:{...payload,receipt:'a'.repeat(64)}})).status(),409);
+    const wrong=Buffer.concat([project,Buffer.from('X')]);
+    assert.equal((await context.request.post(save,{multipart:{...payload,project:{...packageFile,buffer:wrong}}})).status(),409);
+    await control({op:'project-fault',on:true});
+    const failed=await context.request.post(save,{multipart:payload});
+    assert.equal(failed.status(),503);
+    assert.doesNotMatch(await failed.text(),/synthetic-project-receipt-failure|\.sitecritter/);
+    assert.deepEqual(await control({op:'project-target-state'}),before);
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:0,receipts:0});
+    await control({op:'project-fault',on:false});
+
+    const publicImage='/media/'+createHash('sha256').update(png).digest('hex')+'.png';
+    assert.equal((await control({op:'project-public',path:publicImage})).status,404);
+    await page.getByLabel('Confirm the same project file',{exact:true}).setInputFiles(packageFile);
+    const [saved]=await Promise.all([page.waitForResponse(r=>r.url()===save && r.request().method()==='POST'),
+        page.getByRole('button',{name:'Save project draft',exact:true}).press('Enter')]);
+    assert.equal(saved.status(),303);
+    const editor=saved.headers().location;
+    assert.match(editor,/^\/services\/13\/builder\/pages\/\d+$/);
+    await page.waitForURL(origin+editor);
+    const retry=await context.request.post(save,{multipart:payload,maxRedirects:0});
+    assert.equal(retry.status(),303);
+    assert.equal(retry.headers().location,editor);
+    const drafted=await control({op:'project-target-state'});
+    assert.equal(drafted.pages,1);assert.equal(drafted.releases,0);
+    assert.deepEqual(drafted.site_state.files,before.site_state.files);
+    assert.deepEqual(drafted.site_state.published,before.site_state.published);
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:1,receipts:1});
+    assert.equal((await control({op:'project-public',path:publicImage})).status,404);
+    assert.equal((await control({op:'project-public',path:'/'})).status,404);
+
+    assert.equal((await page.goto(origin+editor+'/preview')).status(),200);
+    const photo=page.locator('img[src*="/builder/project-media/"]');
+    await photo.waitFor();
+    await page.waitForFunction(()=>document.querySelector('img[src*="/builder/project-media/"]')?.naturalWidth===1);
+    assert.equal(await photo.getAttribute('alt'),'');
+    const privateUrl=new URL(await photo.getAttribute('src'),origin);
+    assert.equal(privateUrl.origin,origin);
+    const read=await context.request.get(privateUrl.href);
+    assert.equal(read.status(),200);
+    assert.equal(read.headers()['cache-control'],'private, no-store');
+    assert.deepEqual(await read.body(),png);
+    assert.equal((await context.request.get(origin+privateUrl.pathname.replace('/13/','/10/'))).status(),404);
+    assert.equal((await control({op:'project-public',path:privateUrl.pathname})).status,404);
+    await page.goto(origin+editor);
+    const field=page.locator('[name=block_stack_json]');
+    const stack=JSON.parse(await field.inputValue());
+    assert.equal(stack[0].image_url,privateUrl.pathname);
+    stack[0].heading='Updated in the native Builder';
+    await field.evaluate((input,json)=>{input.value=json;},JSON.stringify(stack));
+    const saveEditor=page.locator('#builder-save-button');
+    const [updated]=await Promise.all([page.waitForResponse(r=>r.url()===origin+editor && r.request().method()==='POST'),
+        saveEditor.press('Enter')]);
+    assert.ok([302,303].includes(updated.status()));
+    await page.goto(origin+editor+'/preview');
+    await page.getByText('Updated in the native Builder',{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('img[src*="/builder/project-media/"]')?.naturalWidth===1);
+    assert.equal(await page.locator('img[src*="/builder/project-media/"]').getAttribute('alt'),'');
+
+    const author=await browser.newContext({storageState:await context.storageState(),viewport:{width:800,height:900}});
+    t.after(()=>author.close());
+    await author.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
+    const visual=await author.newPage();
+    await visual.goto(origin+editor);
+    const card=visual.locator('#block-studio details').filter({has:visual.locator('.studio-block-summary')}).first();
+    await card.waitFor();
+    if(await card.getAttribute('open')===null) await card.locator('.studio-block-summary').first().press('Enter');
+    await card.getByLabel('Heading',{exact:true}).fill('Updated in the visual block editor');
+    const editable=JSON.parse(await visual.locator('[name=block_stack_json]').inputValue());
+    assert.equal(editable[0].heading,'Updated in the visual block editor');
+    assert.equal(editable[0].image_url,privateUrl.pathname);
+    await Promise.all([visual.waitForResponse(r=>r.url()===origin+editor&&r.request().method()==='POST'),
+        visual.locator('#builder-save-button').press('Enter')]);
+    await page.goto(origin+editor+'/preview');
+    await page.getByText('Updated in the visual block editor',{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('img[src*="/builder/project-media/"]')?.naturalWidth===1);
+
+
+    await page.goto(root+'/releases');
+    await page.getByLabel('I approve selecting this reviewed release.').check();
+    await page.getByRole('button',{name:'Publish checked release',exact:true}).press('Enter');
+    await page.getByRole('status').filter({hasText:'Checked release selected'}).waitFor();
+    const site=await control({op:'project-public',path:'/'});
+    assert.equal(site.status,200);
+    const html=Buffer.from(site.body,'base64').toString('utf8');
+    assert.ok(html.includes(publicImage));
+    assert.ok(!html.includes(privateUrl.pathname));
+    const published=await control({op:'project-public',path:publicImage});
+    assert.equal(published.status,200);
+    assert.deepEqual(Buffer.from(published.body,'base64'),png);
+    assert.equal((await control({op:'project-public',path:privateUrl.pathname})).status,404);
+    await context.clearCookies();
+    assert.equal((await context.request.get(privateUrl.href)).status(),404);
+    await login('other-media-owner@example.test');
+    assert.equal((await context.request.get(privateUrl.href)).status(),404);
+});

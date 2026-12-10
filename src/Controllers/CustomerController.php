@@ -396,6 +396,13 @@ class CustomerController
             );
 
             return $this->app->redirect($url, 303);
+        } catch (\App\Services\StripeCheckoutPending $pending) {
+            $invoice = $pending->invoiceId();
+            return $this->app->redirect('/dashboard?checkout_invoice=' . $invoice . '&payment=pending#invoice-' . $invoice, 303);
+        } catch (\PDOException) {
+            \App\Support\FlashMessages::add('danger', 'SiteCritter could not confirm this checkout. Check your invoice before trying again.');
+
+            return $this->app->redirect('/dashboard', 303);
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
@@ -524,7 +531,8 @@ class CustomerController
                 is_string($domain['domain_name'] ?? null) && stripos($domain['domain_name'], $domainSearch) !== false));
         }
 
-        $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
+        $service['connection_workspace_available'] = !$this->app->auth()->inCustomerSupport()
+            && SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
         if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
             && ($service['status'] ?? null) === 'active') {
@@ -563,15 +571,24 @@ class CustomerController
             && $service['service_type'] === 'website_hosting') {
             // Only raw prepaid websites need a second billing lookup. The
             // scoped ledger query also rechecks this marker before displaying anything.
-            $rawMarkers = array_filter(is_array($service['events'] ?? null) ? $service['events'] : [],
-                static fn(mixed $event): bool => is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
-            if (count($rawMarkers) === 1) {
+            if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
             }
         }
 
+        $serviceActivity = null;
+        if (array_key_exists('raw_prepaid_marker_count', $service)) {
+            try {
+                $serviceActivity = \App\Services\ServiceActivity::storedPage(
+                    $this->app->db()->pdo(), (int) $user['customer_id'], (int) $service['id'],
+                    $request->input('activity_category'), $request->input('activity_page'));
+            } catch (\PDOException) {
+                $serviceActivity = \App\Services\ServiceActivity::unavailable();
+            }
+        }
         $response = $this->app->render('customer/service-detail', [
+            'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
@@ -593,11 +610,12 @@ class CustomerController
             'activityCategoryInput' => $request->input('activity_category'),
             'activityPageInput' => $request->input('activity_page'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain'),
-                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference')),
+                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference'),
+                $request->input('mailbox_storage'), $savedMailboxStorage),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
-        return $rawPaidCoverage === null ? $response : $response->withHeaders([
+        return $rawPaidCoverage === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
             'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }
@@ -1043,6 +1061,9 @@ class CustomerController
                 $targetState,
                 (int) $user['id']
             );
+        } catch (\PDOException) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger',
+                'The mailbox status change could not be confirmed. Try again shortly.');
         } catch (RuntimeException $exception) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }

@@ -101,6 +101,20 @@ try {
     $originalArtifact = $publication->selected(1, 10);
     test_assert_true(str_contains($originalArtifact['files']['index.html'], '$49'));
     test_assert_true(str_contains($originalArtifact['files']['index.html'], 'builder-pricing'));
+    $releaseCount=$pdo->query('SELECT COUNT(*) FROM website_builder_releases')->fetchColumn();
+    $staleCandidate=$publication->review(1,10)['candidate']['id'];
+    $flag=$pdo->prepare('UPDATE website_pages SET is_homepage=:flag WHERE id=:page AND website_id=20');
+    $flag->execute(['flag'=>1,'page'=>$page]);
+    $badHome=$publication->review(1,10);
+    test_assert_same(null,$badHome['candidate']);
+    test_assert_true(str_contains((string)$badHome['release_error'],'exactly one saved homepage'));
+    test_assert_throws(fn () => $publication->publish(1,10,1,$revision(),$staleCandidate), RuntimeException::class,
+        'exactly one saved homepage');
+    test_assert_same($releaseCount,$pdo->query('SELECT COUNT(*) FROM website_builder_releases')->fetchColumn());
+    test_assert_same($originalArtifact,$publication->selected(1,10));
+    $flag->execute(['flag'=>0,'page'=>$page]);
+    test_assert_same($staleCandidate,$publication->review(1,10)['candidate']['id']);
+    echo "[PASS] MariaDB ambiguous homepage blocks reviewed selection and preserves the last accepted release.\n";
     $revisionRow = $pdo->query('SELECT r.* FROM website_page_revisions r JOIN website_pages p
         ON p.published_revision_id = r.id WHERE p.id = ' . $page)->fetch();
     $visitor = static fn (string $message): Request => new Request('POST', '/forms/submit/20/' . $page, [],

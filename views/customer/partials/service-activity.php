@@ -1,5 +1,5 @@
 <?php
-$activity = \App\Services\ServiceActivity::browse((array) ($service['events'] ?? []), $activityCategoryInput ?? null, $activityPageInput ?? null);
+$activity = $serviceActivity ?? \App\Services\ServiceActivity::browse((array) ($service['events'] ?? []), $activityCategoryInput ?? null, $activityPageInput ?? null);
 $activityBase = '/services/' . (int) $service['id'];
 $activityLink = static function (int $page) use ($activity, $activityBase): string {
     $query = $activity['category'] !== '' ? ['activity_category'=>$activity['category']] : [];
@@ -10,7 +10,7 @@ $activityLink = static function (int $page) use ($activity, $activityBase): stri
 <section class="card table-card" id="service-activity" aria-labelledby="service-activity-heading" tabindex="-1">
     <div class="card-body">
         <h2 class="h5 mb-3" id="service-activity-heading">Service activity</h2>
-        <?php if (($service['events'] ?? []) !== [] || $activity['invalid'] || $activity['category'] !== ''): ?>
+        <?php if (!$activity['unavailable'] && ($activity['count'] > 0 || $activity['invalid'] || $activity['category'] !== '')): ?>
             <form method="get" action="<?= e($activityBase) ?>#service-activity" class="mb-3">
                 <label for="activity-category" class="form-label">Type of update</label>
                 <div class="d-flex flex-wrap align-items-center gap-2">
@@ -26,7 +26,9 @@ $activityLink = static function (int $page) use ($activity, $activityBase): stri
                 </div>
             </form>
         <?php endif; ?>
-        <?php if ($activity['invalid']): ?>
+        <?php if ($activity['unavailable']): ?>
+            <p class="mb-0" role="status">Saved service updates are temporarily unavailable. Reload this page to try again.</p>
+        <?php elseif ($activity['invalid']): ?>
             <p class="mb-0" role="alert">Choose one of the listed activity types.</p>
         <?php elseif ($activity['count'] === 0): ?>
             <p class="text-muted mb-0"><?= $activity['category'] === '' ? 'No service updates recorded yet.' : 'No service updates match this activity type.' ?></p>
@@ -38,7 +40,8 @@ $activityLink = static function (int $page) use ($activity, $activityBase): stri
                         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
                             <div class="text-break">
                                 <h3 class="h6 mb-1"><?= e($event['type']) ?></h3>
-                                <p class="text-muted small mb-0"><?= e($event['message']) ?></p>
+                                <p class="text-muted small mb-0"><?= e($event['type'] === 'Backup completed'
+                                    ? \App\Services\BackupActivityCopy::display('backup_completed', $event['message']) : $event['message']) ?></p>
                             </div>
                             <div class="small text-muted"><?= e($event['at']) ?></div>
                         </div>

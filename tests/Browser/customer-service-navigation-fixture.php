@@ -38,8 +38,8 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
     CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
     CREATE TABLE payments(invoice_id INTEGER,gateway TEXT,paid_at TEXT,amount NUMERIC);
     INSERT INTO orders VALUES(99,1,'initial','unpaid',NULL),(100,1,'renewal','paid','2026-12-08'),
-        (101,1,'renewal','paid','2026-11-30'),(125,1,'renewal','paid','2026-12-01');
-    INSERT INTO order_items VALUES(1,100,11),(2,101,10),(3,125,10);
+        (101,1,'renewal','paid','2026-11-30'),(125,1,'renewal','paid','2026-12-01'),(132,1,'renewal','pending',NULL);
+    INSERT INTO order_items VALUES(1,100,11),(2,101,10),(3,125,10),(4,132,10);
     INSERT INTO services VALUES(11,1,'reactivating','current','email_service'),(10,1,'active','paid','website_hosting');
     INSERT INTO subscriptions VALUES(1,1,11,131),(2,1,10,125);
     INSERT INTO service_events VALUES(10,'raw_hosting_prepaid');
@@ -50,7 +50,8 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
     INSERT INTO invoices VALUES(130,1,99,'unpaid','19.00','USD','2026-12-10',NULL),
         (131,1,100,'paid','9.00','USD','2026-12-10','2026-12-08'),
         (101,1,101,'paid','6.46','USD','2026-11-30','2026-11-30'),
-        (125,1,125,'paid','12.50','USD','2026-12-01','2026-12-01');
+        (125,1,125,'paid','12.50','USD','2026-12-01','2026-12-01'),
+        (132,1,132,'overdue','12.50','USD','2026-12-10',NULL);
     INSERT INTO invoice_items VALUES(1,130,'Website hosting <North>','10.00'),(2,130,'Business email (2 inboxes)','9.00');");
 
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
@@ -79,7 +80,7 @@ $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'se
     'parent_service_id' => 10, 'parent_service' => $website]);
 unset($email['dashboard_domains']);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
-    $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
+    $email['mailboxes'][] = ['id' => $id, 'service_id' => 11, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
         'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => '2026-12-01 08:00:00',
         'mailbox_path' => '/private/mail/fixture-' . $id, 'service_hold' => 0,
         'last_error' => $id === 31 ? 'Synthetic mailbox provider failure: /private/mail/diagnostic.log' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
@@ -93,7 +94,7 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
-    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131'], true)) {
+    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
         if ($path === '/billing/invoices/130') {
             parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
@@ -112,8 +113,9 @@ while (($line = fgets(STDIN)) !== false) {
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
-    if (in_array($query['storage_fixture'] ?? null, ['fresh','stale','near','reached','old-reached'], true)) {
-        $sample = $query['storage_fixture'];
+    $storageFixture = $query['storage_fixture'] ?? $input['mailboxStorageFixture'] ?? null;
+    if (in_array($storageFixture, ['fresh','stale','near','reached','old-reached'], true)) {
+        $sample = $storageFixture;
         $used = match ($sample) { 'near'=>1006632960, 'reached','old-reached'=>1073741824, 'stale'=>4096, default=>0 };
         $storage = ['usedBytes'=>$used,'limitBytes'=>1073741824,
             'observedAt'=>'2026-12-08T07:00:00Z','stale'=>in_array($sample, ['stale','old-reached'], true)];
@@ -236,6 +238,9 @@ while (($line = fgets(STDIN)) !== false) {
                 $service['certificates'][] = array_replace($website['certificates'][0], ['id' => 42,
                     'domain_id' => 22, 'common_name' => 'second.example.invalid', 'status' => 'pending', 'last_error' => null]);
             }
+            if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'failed-delegation') {
+                $service['domains'][0]['delegation_error'] = 'Synthetic saved delegation mismatch';
+            }
             if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'ambiguous') {
                 $service['domains'][1]['is_primary'] = 1;
             }
@@ -354,8 +359,18 @@ while (($line = fgets(STDIN)) !== false) {
             $service['mailboxes'] = [];
             $service['last_error'] = 'Synthetic private email setup error.';
         }
+        $forwardingSetup = $query['onboarding_mail_fixture'] ?? null;
+        if ($path === '/services/11' && in_array($forwardingSetup, ['held','paused','enabled'], true)) {
+            $service['email_accounts'] = 5;
+            $service['parent_hold_service_id'] = $forwardingSetup === 'held' ? 10 : null;
+            foreach ($service['mail_forwarders'] as &$savedForwarder) {
+                $savedForwarder['status'] = $forwardingSetup === 'enabled' ? 'active' : 'paused';
+            }
+            unset($savedForwarder);
+        }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
-        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
+        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null,
+            storageInput: $query['mailbox_storage'] ?? null, storage: $data['savedMailboxStorage'] ?? null);
         if (isset($query['mailbox_reference'])) {
             $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
                 mailboxReference: $query['mailbox_reference']);

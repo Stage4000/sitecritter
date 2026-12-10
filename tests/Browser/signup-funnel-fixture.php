@@ -18,6 +18,7 @@ $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
     'paths'=>['views'=>dirname(__DIR__,2).'/views','storage'=>$root],
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
     'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]],
+    'stripe'=>['secret_key'=>'sk_live_123','webhook_secret'=>($argv[1] ?? '') === 'missing-webhook' ? '' : 'whsec_fixture_123'],
     'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], $pilotRuntime) extends App\Application {
     public function auth(): App\Services\AuthService {
         return new class($this) extends App\Services\AuthService {
@@ -34,7 +35,8 @@ $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
     }
 };
 $pdo=$app->db()->pdo();$pdo->sqliteCreateFunction('NOW',static fn()=>gmdate('Y-m-d H:i:s'));
-$pdo->exec("CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT,created_at TEXT,updated_at TEXT);
+$pdo->exec("CREATE TABLE platform_integration_credentials(setting_name TEXT PRIMARY KEY,key_version TEXT,nonce_base64 TEXT,ciphertext_base64 TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT,created_at TEXT,updated_at TEXT);
 CREATE TABLE users(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,email TEXT UNIQUE,password_hash TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
 CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER,created_at TEXT);
 CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);

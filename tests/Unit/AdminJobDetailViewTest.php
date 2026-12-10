@@ -14,12 +14,25 @@ function adminJobsReviewFixture(): Tests\Support\SiteConnectionFixture
         ALTER TABLE jobs ADD COLUMN max_attempts INTEGER DEFAULT 5;
         ALTER TABLE jobs ADD COLUMN reserved_by TEXT;
         ALTER TABLE jobs ADD COLUMN updated_at TEXT;
+        ALTER TABLE jobs ADD COLUMN available_at TEXT;
+        ALTER TABLE jobs ADD COLUMN reserved_at TEXT;
         ALTER TABLE jobs ADD COLUMN last_error TEXT DEFAULT 'PRIVATE_LEGACY_JOB_ERROR';
         UPDATE jobs SET status='failed' WHERE id=1;");
     $insert = $fixture->pdo->prepare("INSERT INTO jobs(id,type,status,payload_json,updated_at)
         VALUES (?,'synthetic.new','completed','PRIVATE_JOB_PAYLOAD','2026-12-07 10:00:00')");
     for ($id = 2; $id <= 60; $id++) { $insert->execute([$id]); }
     return $fixture;
+}
+
+function adminMaintenanceSweepFixture(Tests\Support\SiteConnectionFixture $fixture): void
+{
+    $write = $fixture->pdo->prepare("UPDATE jobs SET type=?,status=?,payload_json=?,updated_at=?,available_at=?,reserved_at=? WHERE id=?");
+    $then = '2026-12-07 09:30:00';
+    $write->execute(['backup.daily_sweep','queued','{"trigger":"system-scheduler","private":"PRIVATE_SCHEDULER_DETAIL"}',$then,$then,null,2]);
+    $write->execute(['backup.daily_sweep','completed','{"trigger":"staff-manual"}',$then,$then,null,59]);
+    $write->execute(['backup.daily_sweep','running','not-json PRIVATE_INVALID_PAYLOAD',$then,$then,$then,60]);
+    $write->execute(['ssl.renewal_sweep','running','{"trigger":"system-scheduler"}',$then,$then,$then,3]);
+    $write->execute(['dns.reconcile_sweep','queued','{"trigger":"system-scheduler"}',$then,'2099-12-09 10:00:00',null,4]);
 }
 
 return [
@@ -68,6 +81,32 @@ return [
         test_assert_true(str_contains($output, '2026-04-24 07:59:05'));
         test_assert_true(!str_contains($output, 'Website root directories are ready.'));
         test_assert_true(!str_contains($output, 'PRIVATE_LEGACY_'));
+    },
+    'Maintenance jobs report exact bounded scheduled evidence without manual or private details' => static function (): void {
+        $fixture = adminJobsReviewFixture();
+        try {
+            adminMaintenanceSweepFixture($fixture);
+            $before = $fixture->rows('jobs');
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $sweeps = (new App\Services\ScheduledSweepStatus())->recent($fixture->pdo,new DateTimeImmutable('2026-12-07T10:00:00Z'));
+            test_assert_same(8,count($sweeps));
+            $rows = array_column($sweeps,null,'label');
+            test_assert_same(2,$rows['Daily backups']['id']);
+            test_assert_true(str_contains((string) $rows['Daily backups']['note'],'Eligible for at least 15 minutes'));
+            test_assert_same('Running',$rows['Certificate renewal']['status']);
+            test_assert_true(str_contains((string) $rows['Certificate renewal']['note'],'Running for at least 15 minutes'));
+            test_assert_same(null,$rows['DNS reconciliation']['note']);
+            test_assert_same(null,$rows['Registrar status']['id']);
+            test_assert_same('Not recorded',$rows['Registrar status']['status']);
+            [$status,$headers,$html] = $fixture->dispatch('GET','/admin/jobs');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($headers['Cache-Control'],'private, no-store'));
+            test_assert_true(str_contains($html,'Inspect sweep #2'));
+            test_assert_true(!str_contains($html,'Inspect sweep #59'));
+            test_assert_true(!str_contains($html,'PRIVATE_SCHEDULER_DETAIL'));
+            test_assert_true(!str_contains($html,'PRIVATE_INVALID_PAYLOAD'));
+            test_assert_same($before,$fixture->rows('jobs'));
+        } finally { $fixture->close(); }
     },
     'Admin jobs find older exact references and show only bounded safe metadata' => static function (): void {
         $fixture = adminJobsReviewFixture();

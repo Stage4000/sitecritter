@@ -26,6 +26,23 @@
                     <?php endif; ?>
                 </div>
             </form>
+            <?php if (is_array($scheduledSweeps ?? null)): ?>
+                <details class="border rounded p-3 mb-4">
+                    <summary class="fw-semibold py-2">Scheduled maintenance</summary>
+                    <p class="text-muted small mt-2">These are the last saved scheduled jobs. They do not confirm the scheduler is running or that DNS, billing, or other services changed. Manually queued jobs are not included.</p>
+                    <ul class="list-unstyled mb-0">
+                        <?php foreach ($scheduledSweeps as $sweep): ?>
+                            <li class="border-top py-2">
+                                <strong><?= e($sweep['label']) ?></strong>
+                                <span class="badge text-bg-light border"><?= e($sweep['status']) ?></span>
+                                <?php if ($sweep['updated'] !== null): ?><span class="small">Updated <?= e($sweep['updated']) ?></span><?php endif; ?>
+                                <?php if ($sweep['note'] !== null): ?><p class="small mb-0"><?= e($sweep['note']) ?></p><?php endif; ?>
+                                <?php if ($sweep['id'] !== null): ?><a class="d-inline-flex align-items-center py-2" href="/admin/jobs/<?= (int) $sweep['id'] ?>">Inspect sweep #<?= (int) $sweep['id'] ?></a><?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+            <?php endif; ?>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Jobs table">
                 <table class="table align-middle mb-0">
                     <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Attempts</th><th>Worker</th><th>Updated</th></tr></thead>

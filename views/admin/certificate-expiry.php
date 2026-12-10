@@ -9,12 +9,12 @@ $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admi
         <div>
             <p class="site-module-eyebrow">Domains and HTTPS</p>
             <h1>Certificate expiry review</h1>
-            <p class="site-module-description">Review saved, issued certificates that have expired or expire in the next 30 days. These records do not tell you which certificate a public site serves.</p>
+            <p class="site-module-description">Review saved certificates that have expired, expire in the next 30 days, or have incomplete dates. These records do not tell you which certificate a public site serves.</p>
         </div>
         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/admin">Back to admin dashboard</a>
     </header>
     <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Certificate review filters">
-        <?php foreach (['all'=>'All to review','next-10-days'=>'Expiring within 10 days','expired'=>'Expired on record','renewal-failed'=>'Latest renewal failed'] as $option=>$label): ?>
+        <?php foreach (['all'=>'All to review','next-10-days'=>'Expiring within 10 days','expired'=>'Expired on record','renewal-failed'=>'Latest renewal failed','incomplete-dates'=>'Incomplete dates'] as $option=>$label): ?>
             <a class="btn <?= $filter === $option ? 'btn-primary' : 'btn-outline-secondary' ?> d-inline-flex align-items-center" style="min-height:44px"
                href="<?= e($certificateQueueUrl($option)) ?>"<?= $filter === $option ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
         <?php endforeach; ?>
@@ -22,6 +22,8 @@ $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admi
     <section aria-label="Certificates to review">
         <?php if ($filter === 'next-10-days'): ?>
             <p class="text-muted">Shows certificates not yet expired on record. This is a review window, not a renewal schedule.</p>
+        <?php elseif ($filter === 'incomplete-dates'): ?>
+            <p class="text-muted">These certificate records have missing or conflicting dates. Their expiry is unverified; they are not counted as expiring or expired.</p>
         <?php endif; ?>
         <p class="text-muted"><?= e((string) $total) ?> saved certificate<?= $total === 1 ? '' : 's' ?> to review</p>
         <?php if ($records === []): ?>
@@ -32,8 +34,13 @@ $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admi
                     <article class="card">
                         <div class="card-body">
                             <h2 class="h6 text-break"><?= e($record['domain']) ?></h2>
-                            <p class="mb-2"><?= $record['expired'] ? 'Expired on record:' : 'Recorded expiry:' ?>
-                                <time datetime="<?= e(str_replace(' ', 'T', $record['expiresAt']) . 'Z') ?>"><?= e($record['expiresAt']) ?> UTC</time>
+                            <p class="mb-2">
+                                <?php if (($record['expiresAt'] ?? null) === null): ?>
+                                    <strong>Expiry unverified.</strong>
+                                <?php else: ?>
+                                    <?= $record['expired'] ? 'Expired on record:' : 'Recorded expiry:' ?>
+                                    <time datetime="<?= e(str_replace(' ', 'T', $record['expiresAt']) . 'Z') ?>"><?= e($record['expiresAt']) ?> UTC</time>
+                                <?php endif; ?>
                                 <span class="text-muted"> · Certificate #<?= (int) $record['id'] ?></span>
                             </p>
                             <?php if (($record['renewalFailedAt'] ?? null) !== null && ($record['renewalJobId'] ?? null) !== null): ?>

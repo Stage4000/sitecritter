@@ -58,6 +58,11 @@ final class BuilderReleaseCandidate
                 || $path === null || isset($records[$path]) || isset($ids[$pageId])) {
                 throw new RuntimeException('A saved page address or revision could not be verified.');
             }
+            $homepageFlag = $page['is_homepage'] ?? null;
+            if (!in_array($homepageFlag, [0, '0', false, 1, '1', true], true)
+                || (($path === '/') !== in_array($homepageFlag, [1, '1', true], true))) {
+                throw new RuntimeException('Choose exactly one saved homepage at / in Builder before preparing a release.');
+            }
             $ids[$pageId] = true;
             $schema = BuilderPageAccess::publicSchema($page['current_content_json'] ?? null);
             if (!empty($page['publish_blocked']) || !is_array($schema['sections'] ?? null) || !array_is_list($schema['sections'])) {

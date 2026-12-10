@@ -4,6 +4,10 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Application;
+use App\Controllers\WebhookController;
+use App\Database\Database;
+use App\Http\Request;
+use App\Http\Response;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
@@ -19,19 +23,18 @@ function settlement_app(string $dsn, string $user, string $password): Applicatio
         'stripe' => ['webhook_secret' => 'whsec_disposable_settlement'], 'notifications' => ['email_transport' => 'log']]);
 }
 
+function settlement_checkout_object(string $id, string $url, int $invoice, int $customer, int $amount): array
+{
+    return ['id'=>$id,'url'=>$url,'object'=>'checkout.session','mode'=>'payment','status'=>'open','payment_status'=>'unpaid',
+        'metadata'=>['invoice_id'=>(string)$invoice,'customer_id'=>(string)$customer],'currency'=>'usd','amount_total'=>$amount];
+}
+
 function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
     ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
 ): void
 {
-    $payload = json_encode(['type' => $type, 'data' => ['object' => [
-        'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
-        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
-        'client_reference_id' => (string) $invoiceId,
-        'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
-    ]]], JSON_THROW_ON_ERROR);
-    $time = time();
-    $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, $validSignature ? 'whsec_disposable_settlement' : 'whsec_invalid');
-    $app->billing()->handleStripeWebhook($payload, $signature);
+    $request=settlement_request($invoiceId,$customerId,$amount,$currency,$reference,$type,$validSignature);
+    $app->billing()->handleStripeWebhook($request->rawBody(), (string)$request->header('Stripe-Signature'));
 }
 
 if (($argv[1] ?? '') === '--order-email-addon') {
@@ -156,6 +159,51 @@ function settlement_reactivation_jobs(PDO $pdo, int $service): array
     return $query->fetchAll(PDO::FETCH_ASSOC);
 }
 
+function settlement_request(int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
+    ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
+): Request
+{
+    $payload = json_encode(['type' => $type, 'data' => ['object' => [
+        'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
+        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
+        'client_reference_id' => (string) $invoiceId,
+        'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
+    ]]], JSON_THROW_ON_ERROR);
+    $time = time();
+    $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, $validSignature ? 'whsec_disposable_settlement' : 'whsec_invalid');
+    return new Request('POST','/webhooks/stripe',[],[],$payload,['HTTP_STRIPE_SIGNATURE'=>$signature]);
+}
+
+final class SettlementCommitFault extends PDO
+{
+    public string $nextCommit = '';
+    public bool $rejectNextBegin = false;
+
+    public function beginTransaction(): bool
+    {
+        if ($this->rejectNextBegin) {
+            $this->rejectNextBegin = false;
+            return false;
+        }
+        return parent::beginTransaction();
+    }
+
+    public function commit(): bool
+    {
+        $fault = $this->nextCommit;
+        $this->nextCommit = '';
+        if ($fault === 'before') { return false; }
+        $committed = parent::commit();
+        return $fault === 'after' ? false : $committed;
+    }
+}
+
+function settlement_webhook_status(WebhookController $webhook, Request $request): int
+{
+    $response = $webhook->stripe($request);
+    return (new ReflectionProperty(Response::class, 'status'))->getValue($response);
+}
+
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_settlement_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`');
@@ -267,13 +315,40 @@ try {
     test_assert_same([], $evidence());
     echo "[PASS] Bad signature, tenant, amount or currency cannot record duplicate-payment evidence\n";
 
+    $fault = new SettlementCommitFault($fixtureDsn,$user,$password,[
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+    ]);
+    $faultDb = new class($fault) extends Database {
+        public function __construct(private readonly PDO $connection) { parent::__construct([]); }
+        public function pdo(): PDO { return $this->connection; }
+    };
+    $faultApp = new class($faultDb) extends Application {
+        public function __construct(private readonly Database $connection) {
+            parent::__construct(['url'=>'https://fixture.invalid',
+                'stripe'=>['webhook_secret'=>'whsec_disposable_settlement'], 'notifications'=>['email_transport'=>'log']]);
+        }
+        public function db(): Database { return $this->connection; }
+    };
+    $webhook = new WebhookController($faultApp);
+    test_assert_same(400, settlement_webhook_status($webhook, settlement_request(1,1,validSignature:false)));
     $pdo->exec("CREATE TRIGGER reject_reconciliation_audit BEFORE INSERT ON audit_logs
         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit storage failure'");
     test_assert_throws(static fn () => settlement_deliver($app, 1, 1, reference: $additional), PDOException::class);
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
     test_assert_same(0, $alertCount(), 'An alert without durable audit evidence must roll back.');
     $pdo->exec('DROP TRIGGER reject_reconciliation_audit');
 
-    settlement_deliver($app, 1, 1, reference: $additional);
+    $fault->nextCommit = 'before';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same(0, $alertCount());
+    test_assert_same([], $evidence());
+
+    $fault->nextCommit = 'after';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same(1, $alertCount());
+    test_assert_same(200, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
     settlement_deliver($app, 1, 1, reference: $additional, type: 'checkout.session.async_payment_succeeded');
     test_assert_same(1, $alertCount());
     $entries = $evidence();
@@ -304,7 +379,21 @@ try {
     // Exercise the actual purchase -> signed settlement -> durable provisioning
     // queue path. Never run the provisioning or notification worker/provider.
     $invoice = $app->billing()->createOrderFromPlan(1, 1, null);
-    settlement_deliver($app, $invoice, 1);
+    $fault->rejectNextBegin = true;
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    $fault->nextCommit = 'before';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    $fault->nextCommit = 'after';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same(200, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    echo "[PASS] Unconfirmed commits return 503; redelivery settles or reconciles once without sending external effects\n";
     settlement_deliver($app, $invoice, 1);
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same('queued', $pdo->query('SELECT status FROM services ORDER BY id DESC LIMIT 1')->fetchColumn());
@@ -446,17 +535,41 @@ try {
     }
     echo "[PASS] Foreign service or subscription and duplicate order links cannot publish payment or reactivation\n";
 
+    $service = settlement_suspended_service($pdo);
+    $guardedInvoice = settlement_renewal($pdo, $service, 1);
+    $noSigning = new \App\Services\BillingService($app,
+        new \App\Services\StripeService('synthetic-key', '', static function (): never {
+            throw new LogicException('Checkout contacted a provider without a signing secret.');
+        }));
+    test_assert_same(false, $noSigning->stripeCheckoutEnabled());
+    test_assert_throws(static fn () => $noSigning->startStripeCheckoutForCustomer(1,$guardedInvoice,null),
+        RuntimeException::class, 'No new payment was started');
+    test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$guardedInvoice")->fetchColumn());
+    test_assert_same(0,(int) $pdo->query("SELECT COUNT(*) FROM invoice_stripe_checkout_attempts WHERE invoice_id=$guardedInvoice")->fetchColumn());
+    test_assert_same(0,(int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$guardedInvoice")->fetchColumn());
+    test_assert_same([],settlement_reactivation_jobs($pdo,$service));
+    // This application has a signing secret but no outbound key. An older valid paid session
+    // must still be able to settle, even though we cannot start another Checkout.
+    test_assert_same(false,$app->billing()->stripeCheckoutEnabled());
+    settlement_deliver($app,$guardedInvoice,1);
+    settlement_deliver($app,$guardedInvoice,1);
+    test_assert_same('paid',$pdo->query("SELECT status FROM invoices WHERE id=$guardedInvoice")->fetchColumn());
+    test_assert_same(1,(int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$guardedInvoice")->fetchColumn());
+    test_assert_count(1,settlement_reactivation_jobs($pdo,$service));
+    echo "[PASS] Missing signing secret blocks Checkout; signed in-flight payment still settles once without an outbound key\n";
+
     foreach ([['0.01', 1], ['19.99', 1999], ['999999.99', 99_999_999]] as [$decimal, $cents]) {
         $service = settlement_suspended_service($pdo);
         $renewal = settlement_renewal($pdo, $service, 1);
         $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal;
             UPDATE orders SET total_amount=$decimal WHERE id=(SELECT order_id FROM invoices WHERE id=$renewal)");
         $requests = []; $keys = []; $fail = true;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$keys, &$fail, $renewal): array {
+        $stripe = new App\Services\StripeService('synthetic-key', 'whsec_synthetic_billing_fixture', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$keys, &$fail, $renewal): array {
             parse_str($body, $request); $requests[] = $request;
             $keys[] = array_values(array_filter($headers, static fn (string $header): bool=>str_starts_with($header,'Idempotency-Key: ')));
             return $fail ? ['status' => 503, 'body' => '{"error":{"message":"Synthetic checkout failure"}}']
-                : ['status' => 200, 'body' => json_encode(['id'=>'cs_synthetic_currency_'.$renewal,'url'=>'https://fixture.invalid/checkout'])];
+                : ['status' => 200, 'body' => json_encode(settlement_checkout_object('cs_synthetic_currency_'.$renewal,'https://fixture.invalid/checkout',
+                    $renewal,1,(int)$request['line_items'][0]['price_data']['unit_amount']))];
         });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Stripe rejected the request.');
@@ -485,7 +598,7 @@ try {
     $loseFirstResponse = true;
     $states = [];
     $wrongCustomer = false;
-    $provider = new App\Services\StripeService('synthetic-key','',static function (string $method,string $url,array $headers,string $body)
+    $provider = new App\Services\StripeService('synthetic-key','whsec_synthetic_billing_fixture',static function (string $method,string $url,array $headers,string $body)
         use ($checkoutInvoice,&$seen,&$post,&$states,&$loseFirstResponse,&$wrongCustomer): array {
         if ($method === 'GET') {
             $id = basename($url);
@@ -509,7 +622,7 @@ try {
             $loseFirstResponse = false;
             throw new RuntimeException('Synthetic response lost after provider acceptance.');
         }
-        return ['status'=>200,'body'=>json_encode(['id'=>$id,'url'=>'https://fixture.invalid/'.$id])];
+        return ['status'=>200,'body'=>json_encode(settlement_checkout_object($id,'https://fixture.invalid/'.$id,$checkoutInvoice,1,9000))];
     });
     $checkout = new App\Services\BillingService($app,$provider);
     test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'could not be completed');
@@ -539,6 +652,31 @@ try {
     test_assert_count(3,$post);
     echo "[PASS] Lost provider response recovers one checkout session, open session reuses it, and only proven expired matching checkout rotates\n";
 
+    $readbackService = settlement_suspended_service($pdo);
+    $readbackInvoice = settlement_renewal($pdo,$readbackService,1);
+    $readbackKeys = [];
+    $correctObject = false;
+    $readback = new App\Services\BillingService($app,new App\Services\StripeService('synthetic-key','whsec_readback_fixture',
+        static function (string $method,string $url,array $headers,string $body) use (&$readbackKeys,&$correctObject,$readbackInvoice): array {
+            test_assert_same('POST',$method);
+            $readbackKeys[] = array_values(array_filter($headers,static fn (string $h): bool => str_starts_with($h,'Idempotency-Key: ')));
+            $response = settlement_checkout_object('cs_synthetic_readback','https://fixture.invalid/readback',$readbackInvoice,$correctObject?1:2,9000);
+            return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
+        }));
+    test_assert_throws(static fn()=>$readback->startStripeCheckoutForCustomer(1,$readbackInvoice,null),RuntimeException::class,'does not match');
+    $savedReadback = "SELECT session_id FROM invoice_stripe_checkout_attempts WHERE invoice_id=$readbackInvoice";
+    test_assert_same(null,$pdo->query($savedReadback)->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.stripe_checkout_started' AND entity_id=$readbackInvoice")->fetchColumn());
+    test_assert_same('overdue',$pdo->query("SELECT status FROM invoices WHERE id=$readbackInvoice")->fetchColumn());
+    $correctObject = true;
+    test_assert_same('https://fixture.invalid/readback',$readback->startStripeCheckoutForCustomer(1,$readbackInvoice,null));
+    test_assert_count(2,$readbackKeys);
+    test_assert_count(1,$readbackKeys[0]);
+    test_assert_same($readbackKeys[0],$readbackKeys[1]);
+    test_assert_same('cs_synthetic_readback',$pdo->query($savedReadback)->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$readbackInvoice")->fetchColumn());
+    echo "[PASS] Mismatched checkout response commits no session or startup receipt and retry uses the original provider key\n";
+
     $agedService = settlement_suspended_service($pdo);
     $agedInvoice = settlement_renewal($pdo,$agedService,1);
     $agedBase = "https://fixture.invalid/dashboard?checkout_invoice=$agedInvoice&payment=";
@@ -553,7 +691,7 @@ try {
     $parallel = null;
     $interleave = true;
     $parallelKeys = [];
-    $parallelStripe = new App\Services\StripeService('synthetic-key','',static function(string $method,string $url,array $headers)
+    $parallelStripe = new App\Services\StripeService('synthetic-key','whsec_synthetic_billing_fixture',static function(string $method,string $url,array $headers)
         use (&$parallel,&$interleave,&$parallelKeys,$parallelInvoice): array {
         test_assert_same('POST',$method);
         $parallelKeys[] = array_values(array_filter($headers,static fn(string $header):bool=>str_starts_with($header,'Idempotency-Key: ')))[0] ?? '';
@@ -561,7 +699,8 @@ try {
             $interleave = false;
             test_assert_same('https://fixture.invalid/parallel',$parallel->startStripeCheckoutForCustomer(1,$parallelInvoice,null));
         }
-        return ['status'=>200,'body'=>'{"id":"cs_synthetic_parallel","url":"https://fixture.invalid/parallel"}'];
+        return ['status'=>200,'body'=>json_encode(settlement_checkout_object('cs_synthetic_parallel','https://fixture.invalid/parallel',
+            $parallelInvoice,1,9000))];
     });
     $parallel = new App\Services\BillingService($app,$parallelStripe);
     test_assert_same('https://fixture.invalid/parallel',$parallel->startStripeCheckoutForCustomer(1,$parallelInvoice,null));
@@ -586,7 +725,7 @@ try {
             $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal; UPDATE orders SET total_amount=$decimal WHERE id=$order");
         }
         $requests = 0;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
+        $stripe = new App\Services\StripeService('synthetic-key', 'whsec_synthetic_billing_fixture', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class);
         test_assert_same(0, $requests);
@@ -608,7 +747,7 @@ try {
         }
         $pdo->exec("UPDATE subscriptions SET currency='EUR' WHERE service_id=$service");
         $requests = 0;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
+        $stripe = new App\Services\StripeService('synthetic-key', 'whsec_synthetic_billing_fixture', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'USD');
         test_assert_same(0, $requests);
@@ -774,6 +913,28 @@ try {
     test_assert_same('unpaid',$pdo->query("SELECT status FROM invoices WHERE id=$due")->fetchColumn());
     test_assert_same(0,$overdueNoticeCount($due));
     echo "[PASS] Overdue marking rolls back state and notices together and refuses a foreign order item\n";
+
+
+    [$bundleDue, $bundleOrder, $bundleService] = $prepareDue();
+    [, , $secondBundleService] = $prepareDue();
+    $copyLine = $pdo->prepare('INSERT INTO order_items
+        (order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+        SELECT order_id,?,description,unit_amount,quantity,total_amount,NOW()
+        FROM order_items WHERE order_id=? LIMIT 1');
+    $copyLine->execute([$secondBundleService,$bundleOrder]);
+    settlement_overdue_transition($app, $bundleDue);
+    settlement_overdue_transition($app, $bundleDue);
+    test_assert_same(1, $overdueNoticeCount($bundleDue));
+    $q = $pdo->prepare("SELECT context_json FROM notifications WHERE event_type='billing.invoice_overdue'
+        AND JSON_UNQUOTE(JSON_EXTRACT(context_json,'$.invoice_id')) = ?");
+    $q->execute([(string)$bundleDue]);
+    $expected = [$bundleService,$secondBundleService]; sort($expected, SORT_NUMERIC);
+    test_assert_same(['invoice_id'=>$bundleDue,'service_ids'=>$expected],json_decode((string)$q->fetchColumn(),true,flags:JSON_THROW_ON_ERROR));
+    foreach ($expected as $linked) {
+        test_assert_same('overdue', $pdo->query("SELECT billing_status FROM services WHERE id=$linked")->fetchColumn());
+        test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=$linked AND event_type='invoice_overdue'")->fetchColumn());
+    }
+    echo "[PASS] One overdue invoice emails its owner once while recording the event for both services\n";
 
     $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
