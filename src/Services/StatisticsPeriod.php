@@ -61,7 +61,6 @@ final class StatisticsPeriod
     public readonly DateTimeImmutable $start;
     public readonly DateTimeImmutable $end;
     public readonly DateTimeImmutable $previousStart;
-    /** @psalm-api Rendered end date for the comparison shown in the customer view. */
     public readonly DateTimeImmutable $previousEnd;
     /** @var list<DateTimeImmutable> */
     private readonly array $selected;
@@ -81,9 +80,13 @@ final class StatisticsPeriod
     /** A same-length completed calendar period, preserving the reporting timezone. */
     public function adjacentQuery(bool $forward): ?string
     {
-        $dates = $forward ? $this->neighborDates($this->end, $this->days, true) : $this->previous;
-        $start = $dates[0];
-        $end = $dates[$this->days - 1];
+        $start = $this->previousStart;
+        $end = $this->previousEnd;
+        if ($forward) {
+            $dates = $this->neighborDates($this->end, $this->days, true);
+            $start = $dates[0];
+            $end = $dates[array_key_last($dates)];
+        }
         if ((int) $start->format('Y') < 2000 || $end >= $this->today) {
             return null;
         }
