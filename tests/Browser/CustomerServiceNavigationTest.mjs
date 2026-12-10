@@ -42,6 +42,20 @@ async function openPanelMenu(page){
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
 
+test('checkout review stays on the exact overdue invoice and leaves other payment options alone',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1#invoice-42');
+    const review=page.locator('#invoice-42');
+    const notice=review.getByRole('status');
+    assert.equal(await notice.count(),1);
+    assert.match(await notice.innerText(),/Checkout needs review[\s\S]*invoice #42/);
+    assert.equal(await review.locator('form[action="/billing/checkout"]').count(),0);
+    assert.equal(await page.locator('#invoice-41').getByRole('button',{name:'Pay with Stripe'}).count(),1);
+    assert.equal(await page.locator('#invoice-43').getByText('Checkout needs review.',{exact:true}).count(),0);
+    assert.equal(await page.locator('#invoice-44').getByRole('button',{name:'Pay with Stripe'}).count(),0);
+    await fits(page);
+});
+
 test('subscription opens its exact saved invoice and billed service without checkout',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
     const overview=origin+'/dashboard?subscription_fixture=1#subscriptions';

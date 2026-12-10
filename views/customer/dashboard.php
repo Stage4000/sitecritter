@@ -460,7 +460,11 @@ $nextAction += [
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
                                             <?php elseif ($group === 'payment'): ?>
-                                                <?php if (!empty($stripe_checkout_enabled)): ?>
+                                                <?php if (!empty($checkoutReview[(int)$invoice['id']])): ?>
+                                                    <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2" role="status">
+                                                        <strong>Checkout needs review.</strong> An earlier payment link hasn’t been confirmed. Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
+                                                    </div>
+                                                <?php elseif (!empty($stripe_checkout_enabled)): ?>
                                                     <form method="post" action="/billing/checkout" class="m-0">
                                                         <?= csrf_input() ?>
                                                         <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">

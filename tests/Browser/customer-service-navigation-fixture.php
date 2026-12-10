@@ -146,6 +146,10 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 44, 'status' => 'waived'] + $invoice,
             ];
         }
+        if (($query['checkout_review_fixture'] ?? null) === '1') {
+            $data['checkoutReview'] = [42=>true,43=>true];
+            $data['stripe_checkout_enabled'] = true;
+        }
         if (($input['invoiceHistory'] ?? false) === true) {
             $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'currency'=>'USD','paid_at'=>'2026-12-01',
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];

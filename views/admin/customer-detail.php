@@ -124,7 +124,12 @@
                                                 <span class="text-muted">No single service on record</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span></td>
+                                        <td>
+                                            <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span>
+                                            <?php if (!empty($checkoutReview[(int)$invoice['id']])): ?>
+                                                <p class="small mb-0"><strong>Checkout needs review.</strong> Check the earlier provider attempt before offering another payment link.</p>
+                                            <?php endif; ?>
+                                        </td>
                                         <td><?= e(\App\Services\DashboardInvoiceFilter::invoiceAmount($invoice['total_amount'] ?? null, $invoice['currency'] ?? null) ?? 'Saved amount unavailable') ?></td>
                                         <td><?= e((string) $invoice['due_at']) ?></td>
                                     </tr>

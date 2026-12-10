@@ -194,7 +194,8 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord'))
+        $checkoutReview = \App\Services\StripeCheckoutReview::display($this->app->db()->pdo(), (int)$customer['id']);
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord', 'checkoutReview'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
