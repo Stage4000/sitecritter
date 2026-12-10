@@ -376,7 +376,7 @@ test('SSL panel leads to the missing or unverified primary domain without submit
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const [id,message,label,target] of [
         [16,'Connect a primary domain before requesting a certificate.','Connect a domain','#primary-domain'],
-        [10,'Verify this domain’s DNS before requesting a certificate.','Review this domain’s DNS','#connected-domain-21'],
+        [10,'The latest check did not confirm the expected nameservers. Check DNS before requesting a certificate.','Review this domain’s DNS','#connected-domain-21'],
     ]){
         const service=origin+'/services/'+id;await page.goto(service+'#ssl');
         const ssl=page.locator('#ssl');
@@ -391,6 +391,20 @@ test('SSL panel leads to the missing or unverified primary domain without submit
         await fits(page);
     }
 });
+test('SSL request controls stay off after a saved DNS failure at 390px',async t=>{
+    const {page}=await environment(t,{width:390,theme:'light',javascript:false});
+    await page.goto(origin+'/services/17?ssl_fixture=failed-delegation#ssl');
+    const ssl=page.locator('#ssl');
+    const review=ssl.getByRole('link',{name:'Review this domain’s DNS',exact:true});
+    await review.waitFor({state:'visible'});
+    assert.match(await ssl.innerText(),/latest check did not confirm the expected nameservers/);
+    assert.equal(await page.locator('form[action$="/ssl/request"]').count(),0);
+    assert.equal(await review.getAttribute('href'),'/services/17#connected-domain-21');
+    await follow(page,review,origin+'/services/17#connected-domain-21');
+    assert.equal(await page.locator(':target').getAttribute('id'),'connected-domain-21');
+    await fits(page);
+});
+
 test('SSL forms bind the ready primary domain and do not duplicate a listed request',async t=>{
     const {page}=await environment(t,{width:390,theme:'light',javascript:false});
     for(const [id,message] of [

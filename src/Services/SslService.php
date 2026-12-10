@@ -30,7 +30,7 @@ class SslService
                 throw new RuntimeException('SSL can only be requested by the parent website hosting service.');
             }
             $domainStatement = $pdo->prepare(
-                'SELECT domain_name, status FROM domains WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id'
+                'SELECT domain_name, status, delegation_error FROM domains WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id'
                 . ($mysql ? ' FOR UPDATE' : '')
             );
             $domainStatement->execute(['id' => $domainId, 'service_id' => $serviceId, 'customer_id' => $service['customer_id']]);
@@ -38,8 +38,9 @@ class SslService
             if (!is_array($domain) || !is_string($domain['domain_name'] ?? null)) {
                 throw new RuntimeException('Domain not found.');
             }
-            if (!in_array($domain['status'], ['dns_ready', 'ssl_active'], true)) {
-                throw new RuntimeException('The domain must be DNS-ready before requesting SSL.');
+            if (!in_array($domain['status'], ['dns_ready', 'ssl_active'], true)
+                || DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null)) {
+                throw new RuntimeException('The domain must be DNS-ready before requesting SSL. Review DNS and run the delegation check again.');
             }
             $certificateLookup = $pdo->prepare("SELECT id, service_id, common_name, status FROM certificates
                 WHERE domain_id = ? AND status IN ('pending','active') ORDER BY id LIMIT 2");

@@ -6,6 +6,12 @@ namespace App\Services;
 
 class DomainDelegationPolicy
 {
+    /** A later failed check does not change an older DNS-ready status. */
+    public static function savedCheckFailed(mixed $error): bool
+    {
+        return is_string($error) ? trim($error) !== '' : $error !== null;
+    }
+
     /**
      * @param list<string> $nameservers
      * @return list<string>
