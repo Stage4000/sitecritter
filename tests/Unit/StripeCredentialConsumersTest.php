@@ -12,7 +12,7 @@ use Tests\Support\BillingRenewalApplication;
 require_once dirname(__DIR__) . '/Support/BillingRenewalFakes.php';
 
 return [
-    'Stripe checkout and signed webhooks resolve separate encrypted fields independently' => static function (): void {
+    'Checkout needs both encrypted credentials while signed webhooks need only the signing secret' => static function (): void {
         $env = [];
         $values = ['SC_SETTINGS_MASTER_VERSION'=>'V42','SC_SETTINGS_MASTER_KEY_V42'=>base64_encode(str_repeat('K', 32)),
             'SC_SETTINGS_CRYPTO_SCOPE'=>'synthetic-credential-consumers'];
@@ -60,11 +60,11 @@ return [
                    nonce_base64=(SELECT nonce_base64 FROM platform_integration_credentials WHERE setting_name='stripe_secret_key'),
                    ciphertext_base64=(SELECT ciphertext_base64 FROM platform_integration_credentials WHERE setting_name='stripe_secret_key')
                    WHERE setting_name='stripe_webhook_secret'");
-            test_assert_true($app->billing()->stripeCheckoutEnabled());
+            test_assert_same(false,$app->billing()->stripeCheckoutEnabled());
             test_assert_same([400,'Stripe webhook was rejected.'],$deliver($event,'sk_test_EncryptedFixture23'));
             test_assert_same([400,'Stripe webhook was rejected.'],$deliver($event,'whsec_DeploymentFixture23'));
             $pdo->exec("UPDATE platform_integration_credentials SET ciphertext_base64='broken' WHERE setting_name='stripe_webhook_secret'");
-            test_assert_true($app->billing()->stripeCheckoutEnabled());
+            test_assert_same(false,$app->billing()->stripeCheckoutEnabled());
             test_assert_same([400,'Stripe webhook was rejected.'],$deliver($event,'whsec_DeploymentFixture23'));
             $set('stripe_webhook_secret','whsec_EncryptedFixture23');
             $pdo->exec("UPDATE platform_integration_credentials SET ciphertext_base64='broken' WHERE setting_name='stripe_secret_key'");

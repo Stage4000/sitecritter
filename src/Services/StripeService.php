@@ -30,9 +30,14 @@ class StripeService
         );
     }
 
-    public function isCheckoutConfigured(): bool
+    public function isCheckoutConfigured(?bool $liveMode = null): bool
     {
-        return $this->secretKey !== '';
+        if ($liveMode === null) {
+            return $this->secretKey !== '';
+        }
+
+        $prefix = $liveMode ? '/\A(?:sk|rk)_live_/' : '/\A(?:sk|rk)_test_/';
+        return preg_match($prefix, $this->secretKey) === 1;
     }
 
     public function isWebhookConfigured(): bool
