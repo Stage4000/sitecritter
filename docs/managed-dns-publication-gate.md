@@ -19,3 +19,13 @@ changed by this gate.
 This is a statement about the local managed reload. It never claims every
 public nameserver agrees or the website is currently reachable over HTTPS.
 External or simulated DNS keeps its existing behavior.
+
+The publisher reserves the next unsigned SOA serial before exposing new zone
+bytes. It advances beyond both the installed serial and the last local
+attempt, not the wall clock. A rollback or ambiguous reload does not release
+an attempted serial: a secondary may already have transferred it. Keep the
+private serial reservation alongside the zone when backing up or restoring the
+directory. If both files were restored from an older snapshot, or the
+previous serial cannot be read safely, check the live authoritative history
+before resuming publication. Local file evidence alone is not a secondary
+observation.

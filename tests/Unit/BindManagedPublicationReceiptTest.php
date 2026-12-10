@@ -46,7 +46,7 @@ return [
             }
             test_assert_same(false,$withoutReload->hasPublishedRecords($domain,$records));
         } finally {
-            foreach ([$zone,$zone.'.publication',$zone.'.lock'] as $path) {
+            foreach ([$zone,$zone.'.publication',$zone.'.lock',$zone.'.serial-attempt'] as $path) {
                 if (is_file($path)) { unlink($path); }
             }
             if (is_dir($directory)) { rmdir($directory); }

@@ -62,7 +62,8 @@ class BindAuthoritativeDnsService
             if ((is_file($receipt) || is_link($receipt)) && !unlink($receipt)) {
                 throw new RuntimeException('The previous managed DNS publication receipt could not be cleared.');
             }
-            $result = $this->syncZoneRaw($zoneName,$records);
+            $serial = BindZoneSerialLedger::reserve($zoneFile);
+            $result = $this->syncZoneRaw($zoneName,$records,$serial);
             $expected = is_string($result['zone_content_sha256'] ?? null) ? $result['zone_content_sha256'] : null;
             unset($result['zone_content_sha256']);
             $acknowledged = ($result['enabled'] ?? false) === true
@@ -94,7 +95,7 @@ class BindAuthoritativeDnsService
      * @param array<mixed> $records
      * @return array<mixed>
      */
-    private function syncZoneRaw(string $zoneName, array $records): array
+    private function syncZoneRaw(string $zoneName, array $records, ?int $serial = null): array
     {
         $zoneName = $this->normalizeZoneName($zoneName);
 
@@ -129,7 +130,7 @@ class BindAuthoritativeDnsService
                 (array) ($this->config['nameservers'] ?? [])
             )),
             max(60, (int) ($this->config['default_ttl'] ?? 3600)),
-            null,
+            $serial,
             trim((string) ($this->config['soa_mname'] ?? '')),
             trim((string) ($this->config['soa_rname'] ?? ''))
         );

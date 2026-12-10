@@ -66,7 +66,7 @@ return [
             test_assert_same('rndc reload example.com', $capturedCommand);
         } finally {
             $zoneFile = $zoneDir . DIRECTORY_SEPARATOR . 'example.com.zone';
-            foreach ([$zoneFile,$zoneFile.'.publication'] as $fixture) {
+            foreach ([$zoneFile,$zoneFile.'.publication',$zoneFile.'.serial-attempt'] as $fixture) {
                 if (is_file($fixture)) { @unlink($fixture); }
             }
 
