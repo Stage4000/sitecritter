@@ -75,17 +75,11 @@ final class StatisticsPeriod
         return is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
     }
 
-    /** Last real date in the previous period, shared by navigation and the view. */
-    public function previousEnd(): DateTimeImmutable
-    {
-        return $this->previous[array_key_last($this->previous)];
-    }
-
     /** A same-length completed calendar period, preserving the reporting timezone. */
     public function adjacentQuery(bool $forward): ?string
     {
         $start = $this->previousStart;
-        $end = $this->previousEnd();
+        $end = $this->previous[array_key_last($this->previous)];
         if ($forward) {
             $dates = $this->neighborDates($this->end, $this->days, true);
             $start = $dates[0];

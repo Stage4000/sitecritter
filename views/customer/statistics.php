@@ -1,4 +1,7 @@
 <?php
+$previousDateLabels = $period->dates(true);
+$previousEnd = new \DateTimeImmutable($previousDateLabels[array_key_last($previousDateLabels)], $period->zone);
+
 /** @var \App\Services\StatisticsPeriod $period */
 $number = static fn($value): string => $value === null ? '—' : number_format($value);
 $compare = static function ($current, $previous): string {
@@ -140,7 +143,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             <span>No later completed period</span>
         <?php endif; ?>
     </nav>
-    <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->previousEnd()->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></p>
+    <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($previousEnd->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></p>
     <?php
     $missingPeriods = [];
     if (!$blankChart) {
@@ -217,7 +220,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 <?php if ($hasPreviousDaily): ?>
                     <h3 class="stats-note stats-chart-label">Previous period</h3>
                     <div class="stats-chart stats-chart-prior" role="img" aria-label="Previous period page views by day, on the same scale as the selected period. Exact values and missing days are in the Previous period daily totals table below."><?php foreach ($previousDaily as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php elseif ($row['views'] === 0): ?><div class="stats-zero"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
-                    <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($period->previousEnd()->format('d M')) ?></span></div>
+                    <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($previousEnd->format('d M')) ?></span></div>
                 <?php endif; ?>
             <?php endif; ?>
             <details id="statistics-traffic-table" tabindex="-1"<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
@@ -225,7 +228,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 <details id="statistics-previous-daily">
                     <summary>Previous period daily totals</summary>
                     <table>
-                        <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->previousEnd()->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
+                        <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($previousEnd->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
                         <tbody><?php foreach ($previousDaily as $row): ?><tr><th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody>
                     </table>
