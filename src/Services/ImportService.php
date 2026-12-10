@@ -52,18 +52,33 @@ class ImportService
 
         $storedName = date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
         $destination = $importDir . '/' . $storedName;
-        $moved = is_uploaded_file($tmpName)
-            ? move_uploaded_file($tmpName, $destination)
-            : rename($tmpName, $destination);
-
-        if (!$moved) {
-            throw new RuntimeException('Failed to store import source file.');
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Import upload requires its own supported database transaction.');
+        }
+        if (!$pdo->beginTransaction()) {
+            throw new RuntimeException('The import queue could not begin.');
         }
 
-        $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
-
+        $sourceIdentity = null;
+        $commitAttempted = false;
         try {
+            if ($driver === 'mysql') {
+                self::requireTransactionalUploadStore($pdo);
+            }
+            $moved = is_uploaded_file($tmpName)
+                ? move_uploaded_file($tmpName, $destination)
+                : rename($tmpName, $destination);
+            if (!$moved) {
+                throw new RuntimeException('Failed to store import source file.');
+            }
+            $sourceIdentity = self::stagedUploadIdentity($destination);
+            if ($sourceIdentity === null) {
+                throw new RuntimeException('The staged import file could not be identified.');
+            }
+
             $insert = $pdo->prepare(
                 'INSERT INTO import_jobs
                     (service_id, website_id, source_type, original_filename, storage_path, mime_type, status, stage,
@@ -116,13 +131,57 @@ class ImportService
                 'filename' => $originalName,
             ]);
 
-            $pdo->commit();
+            $commitAttempted = true;
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The import queue result could not be confirmed.');
+            }
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            // If commit was tried, the receipt may exist even when its acknowledgement
+            // failed. Keep the only source copy in that case.
+            try {
+                $rolledBack = $pdo->inTransaction() && $pdo->rollBack();
+            } catch (\Throwable) {
+                $rolledBack = false;
+            }
+            if (!$commitAttempted && $rolledBack && $sourceIdentity !== null
+                && self::stagedUploadIdentity($destination) === $sourceIdentity) {
+                @unlink($destination);
+            }
             throw $throwable;
         }
 
         return $importJobId;
+    }
+
+    /** @return array{dev:int,ino:int}|null */
+    private static function stagedUploadIdentity(string $path): ?array
+    {
+        clearstatcache(true, $path);
+        $stat = @lstat($path);
+        if ($stat === false || ($stat['mode'] & 0170000) !== 0100000) {
+            return null;
+        }
+        return ['dev'=>$stat['dev'],'ino'=>$stat['ino']];
+    }
+
+    private static function requireTransactionalUploadStore(PDO $pdo): void
+    {
+        $tables = ['services','websites','import_jobs','jobs','service_events','notifications','audit_logs'];
+        foreach ($tables as $table) {
+            $probe = $pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
+            if ($probe === false) { throw new RuntimeException('The import queue tables are unavailable.'); }
+            $probe->closeCursor();
+        }
+        $statement = $pdo->query("SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('services','websites','import_jobs','jobs','service_events','notifications','audit_logs')");
+        if ($statement === false) { throw new RuntimeException('The import queue table engines could not be confirmed.'); }
+        $engines = $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+        foreach ($tables as $table) {
+            $engine = $engines[$table] ?? null;
+            if (!is_string($engine) || strtoupper($engine) !== 'INNODB') {
+                throw new RuntimeException('The import queue requires transactional InnoDB tables.');
+            }
+        }
     }
 
     /**
