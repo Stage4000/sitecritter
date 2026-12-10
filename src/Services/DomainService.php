@@ -732,8 +732,14 @@ class DomainService
         }
 
         $nameservers = [];
+        $expectedOwner = strtolower(rtrim($domainName, '.'));
 
         foreach ($records as $record) {
+            $owner = $record['host'] ?? null;
+            if (!is_string($owner) || strtolower(rtrim($owner, '.')) !== $expectedOwner
+                || ($record['type'] ?? null) !== 'NS' || ($record['class'] ?? null) !== 'IN') {
+                continue;
+            }
             $target = $record['target'] ?? null;
 
             if (is_string($target) && $target !== '') {
