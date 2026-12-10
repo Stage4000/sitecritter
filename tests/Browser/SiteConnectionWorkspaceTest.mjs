@@ -109,6 +109,9 @@ test('exact stored failure stays readable without JavaScript after a later check
     const results=page.getByRole('region',{name:'Recorded results'});
     assert.deepEqual(await results.locator('dt').allTextContents(),['Public DNS','HTTPS connection','Verification file']);
     assert.match(await results.locator('dd').nth(2).innerText(),/Needs attention/);
+    const advice=results.getByRole('link',{name:/replace the uploaded copy without changing its contents/i});
+    await advice.waitFor();
+    assert.equal(await advice.getAttribute('href'),'/services/10/connection#connection-file-instructions');
     assert.equal(await page.getByRole('article',{name:'Saved connection check #'+id}).locator('form').count(),0);
     assert.equal(await page.getByRole('link',{name:'Back to launch checklist'}).getAttribute('href'),'/services/10#site-health');
     await capture('saved-record-at-phone-width');
@@ -150,6 +153,7 @@ test('Connection summary downloads a saved observation without rerunning the che
     assert.match(summary,/HTTPS connection: Passed/);
     assert.match(summary,/Verification file: Needs attention/);
     assert.match(summary,/does not confirm current availability or launch readiness/);
+    assert.match(summary,/open directly over HTTPS without a redirect or sign-in/);
     assert.equal(summary.includes(proof.trim()),false);
     assert.equal(summary.includes(challenge.split('/').at(-1)),false);
     assert.equal((await call({op:'state'})).calls,1);
