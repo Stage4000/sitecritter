@@ -446,6 +446,21 @@ class ServiceQueryService
         $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mail_settings'] = $this->app->email()->connectionSettings();
         $service['dns_nameservers'] = (array) $this->app->config('dns.nameservers', []);
+        // Keep raw historical mailbox diagnostics out of all hydrated activity views.
+        /** @var mixed $event */
+        foreach ($service['events'] as &$event) {
+            if (is_array($event) && is_string($event['event_type'] ?? null)) {
+                $safeMessage = match (strtolower(trim($event['event_type']))) {
+                    'mailbox_failed' => MailboxFailureCopy::SETUP,
+                    'mailbox_reconciled_failed' => MailboxFailureCopy::STORAGE,
+                    default => null,
+                };
+                if ($safeMessage !== null) {
+                    $event['message'] = $safeMessage;
+                }
+            }
+        }
+        unset($event);
         $service['website'] = $website;
         $service['domain_authority_service_id'] = $domainAuthorityServiceId;
         $service['parent_service'] = $service['parent_service_id']

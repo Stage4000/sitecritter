@@ -613,7 +613,6 @@ class EmailService
 
             $this->app->audit()->log(null, 'email.mailbox_provisioned', 'mailbox', $mailboxId, [
                 'service_id' => $mailbox['service_id'],
-                'mailbox_path' => $mailboxPath,
             ]);
             $this->persistMailboxState($mailboxId);
             self::commitMailboxProvisioning($pdo);
@@ -626,7 +625,7 @@ class EmailService
             );
             $failed->execute([
                 'status' => 'failed',
-                'last_error' => $throwable->getMessage(),
+                'last_error' => MailboxFailureCopy::SETUP,
                 'id' => $mailboxId,
                 'service_id' => $serviceId,
             ]);
@@ -641,7 +640,7 @@ class EmailService
             $event->execute([
                 'service_id' => $mailbox['service_id'],
                 'event_type' => 'mailbox_failed',
-                'message' => 'Mailbox provisioning failed for ' . $mailbox['email_address'] . ': ' . $throwable->getMessage(),
+                'message' => MailboxFailureCopy::SETUP,
             ]);
 
             $this->app->notifications()->notifyService(
@@ -651,7 +650,7 @@ class EmailService
                 'Mailbox provisioning failed for ' . $mailbox['email_address'] . '.',
                 [
                     'email_address' => $mailbox['email_address'],
-                    'error' => $throwable->getMessage(),
+                    'mailbox_id' => $mailboxId,
                 ]
             );
 
