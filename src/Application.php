@@ -532,6 +532,7 @@ class Application
             \App\Controllers\MemberDownloadOwnerController::class => new \App\Controllers\MemberDownloadOwnerController($this),
             \App\Controllers\MemberDownloadController::class => new \App\Controllers\MemberDownloadController($this),
             \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
+            \App\Controllers\FormsRetentionPreviewController::class => new \App\Controllers\FormsRetentionPreviewController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             \App\Controllers\SiteConnectionController::class => new \App\Controllers\SiteConnectionController($this),
             \App\Controllers\AdminStaffController::class => new \App\Controllers\AdminStaffController($this),

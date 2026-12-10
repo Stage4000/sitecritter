@@ -95,7 +95,7 @@ async function environment(t, { width, javascript }) {
         const exporting = url.origin === platformOrigin && url.pathname === '/services/10/forms/export' && request.method() === 'POST';
         const archiving = url.origin === platformOrigin && /^\/services\/10\/forms(?:\/\d+)?\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
-            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings))?)?$/.test(url.pathname)));
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings|retention-preview))?)?$/.test(url.pathname)));
         if (!submitting && !visiting && !saving && !archiving && !settingsSave && !exporting) {
             unexpected.push(url.href);
             return route.abort();
@@ -134,6 +134,41 @@ async function environment(t, { width, javascript }) {
     const page = await context.newPage();
     return { page, context, fixture, submissions, redirects, unexpected, controls };
 }
+
+
+test('an owner previews older inbox and archived message counts without any action', {timeout:30000},async t=>{
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+    await page.goto(inbox);
+    await page.locator('summary[aria-label="Message tools"]').press('Enter');
+    await page.getByRole('link',{name:'Preview older messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'/retention-preview');
+    const date=page.getByLabel('Count messages received before',{exact:true});
+    await date.fill('2026-12-06');
+    const next=page.waitForResponse(r=>r.url()===inbox+'/retention-preview?before=2026-12-06');
+    await page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter');
+    const response=await next;
+    assert.equal(response.status(),200);
+    assert.equal(response.headers()['cache-control'],'private, no-store');
+    const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','1','26']);
+    assert.doesNotMatch(await counts.innerText(),/Sample visitor|sample-visitor|555-0100|LongMessageWord/);
+    assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
+    const later=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-12-06'});
+    assert.deepEqual(later.state,seeded.state);
+    for(const [authority,status] of [[{customer:2},404],[{customer:1,supportSession:true},404],
+        [{customer:null},302],[{customer:1,administrator:true},302]]) {
+        const denied=await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',...authority});
+        assert.equal(denied.status,status);
+        assert.doesNotMatch(denied.body,/Saved messages before/);
+    }
+    const invalid=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2099-12-06'});
+    assert.equal(invalid.status,422);
+    assert.match(invalid.body,/Choose a valid cutoff date/);
+    assert.doesNotMatch(invalid.body,/Saved messages before/);
+    assert.deepEqual(unexpected,[]);
+    await checkWidth(page);
+});
 
 async function submit(page, name, message) {
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);

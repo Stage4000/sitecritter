@@ -80,6 +80,13 @@ without copying message data. Surface the next scheduled run and the latest
 result to the owner. Historical rows with legacy network metadata and backup
 expiry need an operator decision. Automatic expiry is awaiting implementation.
 
+Direct customer accounts can open **Tools → Preview older messages** in Website
+messages. The saved-calendar cutoff excludes the selected date and counts eligible
+receipt records from Inbox and Archive together. The page reports counts only.
+Missing, misbound, unrecognized, queued or uncertain alert records remain in
+review. It does not delete records, change retention, send or retry delivery, or
+inventory copies in backups, exports or email.
+
 Automated tests cover actual controller response paths, known validation,
 escaped configured text, no error leakage, back-control HTML, and a real SQLite
 fixture where a missing event table is rejected before any write. Separate atomicity
