@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use PDO;
+use RuntimeException;
 
 class DnsService
 {
@@ -45,9 +47,10 @@ class DnsService
     {
         $statement = $this->app->db()->query(
             "SELECT d.id AS domain_id, d.customer_id, d.service_id, d.domain_name, d.dns_target,
-                    z.id AS zone_id, s.service_type
+                    z.id AS zone_id, z.customer_id AS zone_customer_id, z.service_id AS zone_service_id,
+                    z.zone_name, s.service_type
              FROM domains d
-             INNER JOIN services s ON s.id = d.service_id
+             INNER JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
              LEFT JOIN dns_zones z ON z.domain_id = d.id
              WHERE d.status IN ('pending_dns', 'dns_ready', 'ssl_active')"
         );
@@ -56,6 +59,11 @@ class DnsService
         foreach ($domains as $domain) {
             $zoneId = (int) ($domain['zone_id'] ?? 0);
 
+            if ($zoneId !== 0 && ((int) $domain['zone_customer_id'] !== (int) $domain['customer_id']
+                || (int) $domain['zone_service_id'] !== (int) $domain['service_id']
+                || $domain['zone_name'] !== $domain['domain_name'])) {
+                continue; // An old zone is not an authoritative destination for the new owner.
+            }
             if ($zoneId === 0) {
                 $zoneId = $this->ensureZone(
                     (int) $domain['customer_id'],
@@ -167,12 +175,24 @@ class DnsService
     private function ensureZone(int $customerId, int $serviceId, int $domainId, string $domainName): int
     {
         $pdo = $this->app->db()->pdo();
-        $zoneLookup = $pdo->prepare('SELECT id FROM dns_zones WHERE domain_id = :domain_id LIMIT 1');
-        $zoneLookup->execute(['domain_id' => $domainId]);
-        $zoneId = (int) $zoneLookup->fetchColumn();
-
-        if ($zoneId !== 0) {
-            return $zoneId;
+        $domain = $pdo->prepare(
+            'SELECT d.domain_name FROM domains d JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+             WHERE d.id=? AND d.customer_id=? AND d.service_id=?'
+             . ($pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '')
+        );
+        $domain->execute([$domainId,$customerId,$serviceId]);
+        if ($domain->fetchColumn() !== $domainName) {
+            throw new RuntimeException('The saved DNS domain no longer matches its owning service.');
+        }
+        $zoneLookup = $pdo->prepare('SELECT id,customer_id,service_id,zone_name FROM dns_zones WHERE domain_id=?');
+        $zoneLookup->execute([$domainId]);
+        $zone = $zoneLookup->fetch(PDO::FETCH_ASSOC);
+        if (is_array($zone)) {
+            if ((int) $zone['customer_id'] !== $customerId || (int) $zone['service_id'] !== $serviceId
+                || $zone['zone_name'] !== $domainName) {
+                throw new RuntimeException('The existing DNS zone requires ownership review.');
+            }
+            return (int) $zone['id'];
         }
 
         $zoneInsert = $pdo->prepare(
@@ -305,15 +325,30 @@ class DnsService
         string $domainName,
         bool $emitEvent
     ): void {
-        $records = $this->existingRecords($zoneId);
-
-        $zoneStatement = $this->app->db()->pdo()->prepare(
-            'SELECT zone_name FROM dns_zones WHERE id = :id LIMIT 1'
-        );
-        $zoneStatement->execute(['id' => $zoneId]);
-        $zoneName = (string) ($zoneStatement->fetchColumn() ?: $domainName);
-
-        $result = $this->authoritativeDns()->syncZone($zoneName, $records);
+        if (!$this->authoritativeDns()->isEnabled()) {
+            return; // Simulated setups have neither side effects nor a publication job.
+        }
+        $pdo = $this->app->db()->pdo();
+        if (!$this->matchesAuthoritativeTarget($pdo, $zoneId, $serviceId, $domainId, $domainName)) {
+            return;
+        }
+        if ($pdo->inTransaction()) {
+            // The job is committed with its records and is invisible if the
+            // surrounding domain or mailbox operation rolls back.
+            $payload = ['zone_id'=>$zoneId,'service_id'=>$serviceId,'domain_id'=>$domainId,'domain_name'=>$domainName];
+            $encoded = json_encode($payload, JSON_THROW_ON_ERROR);
+            $pending = $pdo->prepare("SELECT id FROM jobs WHERE type='dns.sync_zone' AND status='queued'
+                AND payload_json=? ORDER BY id LIMIT 1");
+            $pending->execute([$encoded]);
+            if ($pending->fetchColumn() === false) {
+                if ($this->app->queue()->dispatch('dns.sync_zone', $payload, null) < 1) {
+                    throw new RuntimeException('The authoritative DNS publication could not be queued.');
+                }
+            }
+            return;
+        }
+        $zoneName = $domainName;
+        $result = $this->authoritativeDns()->syncZone($zoneName, $this->existingRecords($zoneId));
 
         if (!($result['enabled'] ?? false)) {
             return;
@@ -340,4 +375,41 @@ class DnsService
             'reload_command' => (string) ($result['reload_command'] ?? ''),
         ]);
     }
+
+    /** @param array<mixed> $job
+     * @psalm-api Called by the queue worker after the enclosing writer commits.
+     */
+    public function handleZonePublication(array $job): void
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Authoritative DNS publication requires committed records.');
+        }
+        /** @var mixed $payload */
+        $payload = $job['payload'] ?? null;
+        if (!is_array($payload) || count($payload) !== 4
+            || !is_int($payload['zone_id'] ?? null) || $payload['zone_id'] < 1
+            || !is_int($payload['service_id'] ?? null) || $payload['service_id'] < 1
+            || !is_int($payload['domain_id'] ?? null) || $payload['domain_id'] < 1
+            || !is_string($payload['domain_name'] ?? null) || $payload['domain_name'] === '') {
+            throw new RuntimeException('The DNS publication job has an invalid zone binding.');
+        }
+        $this->syncAuthoritativeZone($payload['zone_id'],$payload['service_id'],$payload['domain_id'],$payload['domain_name'],true);
+    }
+
+    private function matchesAuthoritativeTarget(PDO $pdo, int $zoneId, int $serviceId, int $domainId, string $domainName): bool
+    {
+        $query = $pdo->prepare(
+            "SELECT z.zone_name,d.domain_name FROM dns_zones z
+             JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id AND d.customer_id=z.customer_id
+             JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+             WHERE z.id=? AND z.service_id=? AND z.domain_id=?
+                 AND d.status IN ('pending_dns','dns_ready','ssl_active')"
+             . ($pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '')
+        );
+        $query->execute([$zoneId,$serviceId,$domainId]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) && $row['zone_name'] === $domainName && $row['domain_name'] === $domainName;
+    }
+
 }

@@ -883,6 +883,7 @@ jobs:
           php tests/Integration/BillingSettlementTest.php
           php tests/Integration/BillingSuspensionAdmissionTest.php
           php tests/Integration/CertificateRequestQueueTest.php
+          php tests/Integration/DnsCommittedPublicationMariaDbTest.php
           php tests/Integration/RawHostingBillingTest.php
           php tests/Integration/InitialInvoiceWaiverTest.php
 
