@@ -95,6 +95,29 @@ try {
                 $result = base64_encode(App\Services\BuilderProjectDraftPackageWriter::write(json_encode($manifest,JSON_THROW_ON_ERROR),[
                     'pages/home.json'=>$page,'media/media-one.png'=>$png,
                 ])); break;
+            case 'project-history':
+                $tables = [
+                    'receipt'=>['website_form_submissions','(website_id,page_id,submitted_name,submitted_email,submitted_message,created_at)',
+                        "?,NULL,'Private fixture visitor','visitor@example.invalid','Private receipt text',NOW()"],
+                    'estimate'=>['website_store_estimates','(website_id,customer_id,revision,title,notes,created_at,updated_at)',
+                        "?,1,1,'Private fixture quote','Private quote notes',NOW(),NOW()"],
+                    'forum'=>['forum_categories','(website_id,name,name_key,description)',
+                        "?,'Private fixture forum','" . str_repeat('f',64) . "','Private forum description'"],
+                    'membership'=>['paid_access_member_portals','(website_id,service_id,customer_id,portal_key)',
+                        "?,?,1,'private-fixture-member-token-01'"],
+                ];
+                $kind = (string) ($command['kind'] ?? '');
+                if (!isset($tables[$kind])) throw new RuntimeException('Unknown project history fixture.');
+                [$table,$columns,$values] = $tables[$kind];
+                $other = ($command['other'] ?? false) === true;
+                $website = $other ? 20 : 23;
+                // Delete only this synthetic fixture's rows via its exact website binding.
+                $remove = ($command['remove'] ?? false) === true;
+                $sql = $remove ? "DELETE FROM $table WHERE website_id=?" : "INSERT INTO $table $columns VALUES($values)";
+                if (($command['read'] ?? false) !== true) {
+                    $pdo->prepare($sql)->execute(!$remove && $kind === 'membership' ? [$website,$other ? 10 : 13] : [$website]);
+                }
+                $result = (int) $pdo->query("SELECT COUNT(*) FROM $table WHERE website_id=".$website)->fetchColumn(); break;
             case 'project-stale':
                 $pdo->exec("UPDATE websites SET name='Changed fresh project target' WHERE id=23"); break;
             case 'project-target-state':

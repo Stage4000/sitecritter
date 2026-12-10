@@ -35,6 +35,6 @@ The eventual authenticated workflow still has to authorize the target project, p
 
 ### Owner-facing preview-only checkpoint
 
-The empty Builder page links to a no-JavaScript multipart preview. The app checks the real signed-in customer, active service and genuinely empty site before and after inspecting the upload; the submitted target fingerprint must still match. The HTTP response is private/no-store/no-referrer and includes counts only. No page, media, import job, settings, release or filesystem destination is changed.
+The empty Builder page links to a no-JavaScript multipart preview. The app checks the real signed-in customer, active service and genuinely empty site before and after inspecting the upload; the submitted target fingerprint must still match. The HTTP response is private/no-store/no-referrer and includes counts only. No page, media, import job, settings, release or filesystem destination is changed. A page-less site with saved Forms receipts, quotes, forum categories or a member portal is not a fresh target. Only the presence of records for the exact destination is checked; their content and categories are not shown in the preview.
 
 Existing managed uploads are public under the web root, so explicit draft Save cannot safely reuse that write path. Preserve any later package images separately until checked publication; the first vertical proof should fit one page and one original image inside the existing six-megabyte checked artifact limit. The package inspection limit is not itself a promise that all bytes can be published.

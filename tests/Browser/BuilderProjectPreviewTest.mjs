@@ -63,3 +63,35 @@ test('the owner checks native multipart package bytes without writing to a fresh
     assert.doesNotMatch(await admin.text(),/Changed fresh|Private incoming/);
     assert.deepEqual(await control({op:'project-target-state'}),replacement);
 });
+
+
+test('page-less sites with saved business records are not fresh project targets', {timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t,{viewport:{width:390,height:900}});
+    const bytes=Buffer.from(await control({op:'project-setup'}),'base64');
+    const preview=origin+'/services/13/builder/project-preview';
+    assert.equal((await page.goto(preview)).status(),200);
+    const fields={_csrf:await page.locator('[name=_csrf]').first().inputValue(),target:await page.locator('[name=target]').inputValue(),
+        project:{name:'source.sitecritter',mimeType:'application/zip',buffer:bytes}};
+    for (const kind of ['receipt','estimate','forum','membership']) {
+        assert.equal(await control({op:'project-history',kind}),1);
+        const occupied=await context.request.get(preview);
+        assert.equal(occupied.status(),200);
+        const html=await occupied.text();
+        assert.match(html,/not an empty, unpublished Builder target/);
+        assert.doesNotMatch(html,/name="project"|Private fixture|visitor@example|private-fixture-member/);
+        const refused=await context.request.post(preview,{multipart:fields});
+        assert.equal(refused.status(),409);
+        assert.equal(refused.headers()['cache-control'],'private, no-store');
+        assert.doesNotMatch(await refused.text(),/id="project-check-title"|Private fixture|visitor@example|private-fixture-member/);
+        assert.equal(await control({op:'project-history',kind,read:true}),1);
+        assert.equal(await control({op:'project-history',kind,remove:true}),0);
+    }
+    assert.equal(await control({op:'project-history',kind:'estimate',other:true}),1);
+    const isolated=await context.request.post(preview,{multipart:fields});
+    assert.equal(isolated.status(),200);
+    assert.match(await isolated.text(),/id="project-check-title"/);
+    assert.doesNotMatch(await isolated.text(),/Private fixture quote|Private quote notes/);
+    const saved=await control({op:'project-target-state'});
+    assert.equal(saved.pages,0);
+    assert.equal(saved.releases,0);
+});

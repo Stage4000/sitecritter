@@ -35,6 +35,10 @@ final class BuilderProjectPreviewTarget
                 EXISTS(SELECT 1 FROM website_store_products sp WHERE sp.website_id=w.id) AS has_products,
                 EXISTS(SELECT 1 FROM import_jobs ij WHERE ij.website_id=w.id) AS has_imports,
                 EXISTS(SELECT 1 FROM website_builder_releases wr WHERE wr.website_id=w.id) AS has_releases,
+                EXISTS(SELECT 1 FROM website_form_submissions fs WHERE fs.website_id=w.id) AS has_receipts,
+                EXISTS(SELECT 1 FROM website_store_estimates se WHERE se.website_id=w.id) AS has_estimates,
+                EXISTS(SELECT 1 FROM forum_categories fc WHERE fc.website_id=w.id) AS has_forum,
+                EXISTS(SELECT 1 FROM paid_access_member_portals ap WHERE ap.website_id=w.id) AS has_member_portal,
                 EXISTS(SELECT 1 FROM website_redirect_drafts d WHERE d.website_id=w.id
                     AND (d.revision<>0 OR d.selected_release_id IS NOT NULL)) AS has_redirects
                 FROM services s JOIN customers c ON c.id=s.customer_id JOIN plans p ON p.id=s.plan_id
@@ -48,7 +52,8 @@ final class BuilderProjectPreviewTarget
                 'website'=>['builder_enrolled'=>$row['builder_enrolled'] ?? null],
             ])) { throw new DomainException('Website unavailable.'); }
             $fresh = ($row['publish_status'] ?? null) === 'draft' && ($row['status'] ?? null) === 'active';
-            foreach (['has_pages','has_media','has_articles','has_products','has_imports','has_releases','has_redirects'] as $flag) {
+            foreach (['has_pages','has_media','has_articles','has_products','has_imports','has_releases','has_redirects',
+                'has_receipts','has_estimates','has_forum','has_member_portal'] as $flag) {
                 if (!in_array($row[$flag] ?? null,[0,'0',false],true)) { $fresh = false; }
             }
             $binding = isset(((array) $this->app->config('builder.release_bindings', []))[$service]);
