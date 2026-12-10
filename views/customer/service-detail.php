@@ -640,6 +640,8 @@
                                 <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
                             <?php elseif (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
+                            <?php elseif (!$emailDirectory['mailboxes'] && !empty($emailDirectory['storageReview'])): ?>
+                                <p class="text-muted mb-0">No matching mailbox has a recent saved storage warning. Missing or older measurements are not counted.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes match these filters. Try another address or status, or show all.</p>
                             <?php endif; ?>
@@ -647,7 +649,8 @@
                                 <?php
                                 $mailboxFilters = array_filter(['mailbox_search'=>$emailDirectory['mailboxQuery'],
                                     'mailbox_state'=>$emailDirectory['mailboxState'], 'mailbox_domain'=>$emailDirectory['mailboxDomain'],
-                                    'forwarder_search'=>$emailDirectory['forwarderQuery']], static fn (string $value): bool => $value !== '');
+                                    'forwarder_search'=>$emailDirectory['forwarderQuery'],
+                                    'mailbox_storage'=>!empty($emailDirectory['storageReview']) ? 'review' : ''], static fn (string $value): bool => $value !== '');
                                 $mailboxPageLink = static fn (int $page): string => '/services/' . (int)$service['id'] . '?'
                                     . http_build_query($mailboxFilters + ['mailbox_page'=>$page], '', '&', PHP_QUERY_RFC3986) . '#saved-mailboxes';
                                 ?>

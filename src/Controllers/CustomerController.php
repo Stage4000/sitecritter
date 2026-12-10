@@ -607,11 +607,12 @@ class CustomerController
             'activityCategoryInput' => $request->input('activity_category'),
             'activityPageInput' => $request->input('activity_page'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain'),
-                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference')),
+                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference'),
+                $request->input('mailbox_storage'), $savedMailboxStorage),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
-        return $rawPaidCoverage === null ? $response : $response->withHeaders([
+        return $rawPaidCoverage === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
             'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }

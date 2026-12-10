@@ -79,7 +79,7 @@ $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'se
     'parent_service_id' => 10, 'parent_service' => $website]);
 unset($email['dashboard_domains']);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
-    $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
+    $email['mailboxes'][] = ['id' => $id, 'service_id' => 11, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
         'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => '2026-12-01 08:00:00',
         'mailbox_path' => '/private/mail/fixture-' . $id, 'service_hold' => 0,
         'last_error' => $id === 31 ? 'Synthetic mailbox provider failure: /private/mail/diagnostic.log' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
@@ -112,8 +112,9 @@ while (($line = fgets(STDIN)) !== false) {
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
-    if (in_array($query['storage_fixture'] ?? null, ['fresh','stale','near','reached','old-reached'], true)) {
-        $sample = $query['storage_fixture'];
+    $storageFixture = $query['storage_fixture'] ?? $input['mailboxStorageFixture'] ?? null;
+    if (in_array($storageFixture, ['fresh','stale','near','reached','old-reached'], true)) {
+        $sample = $storageFixture;
         $used = match ($sample) { 'near'=>1006632960, 'reached','old-reached'=>1073741824, 'stale'=>4096, default=>0 };
         $storage = ['usedBytes'=>$used,'limitBytes'=>1073741824,
             'observedAt'=>'2026-12-08T07:00:00Z','stale'=>in_array($sample, ['stale','old-reached'], true)];
@@ -362,7 +363,8 @@ while (($line = fgets(STDIN)) !== false) {
             unset($savedForwarder);
         }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
-        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
+        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null,
+            storageInput: $query['mailbox_storage'] ?? null, storage: $data['savedMailboxStorage'] ?? null);
         if (isset($query['mailbox_reference'])) {
             $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
                 mailboxReference: $query['mailbox_reference']);
