@@ -67,6 +67,42 @@ return [
             test_assert_same(3, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
         }
     },
+    'Queued mailbox setup failures are sent only while the exact mailbox still needs setup review' => static function (): void {
+        foreach ([
+            ['active','2026-11-16 11:59:00',1,9,'2026-11-16 11:00:00','queued','superseded'],
+            ['failed',null,2,9,'2026-11-16 11:00:00','queued','superseded'],
+            ['failed',null,1,99,'2026-11-16 11:00:00','queued','superseded'],
+            ['failed',null,1,null,'2026-11-16 12:00:01','queued','superseded'],
+            ['failed','2026-11-16 11:59:00',1,9,'2026-11-16 11:00:00','queued','superseded'],
+            ['failed',null,1,9,'2026-11-16 11:00:00','queued','submitted'],
+            ['failed',null,1,null,'2026-11-16 11:00:00','queued','submitted'],
+            ['active','2026-11-16 11:59:00',1,9,'2026-11-16 11:00:00','unknown','unknown'],
+        ] as [$mailboxStatus,$provisioned,$owner,$boundId,$created,$initial,$expected]) {
+            [$app,$pdo]=notification_delivery_state_fixture(sys_get_temp_dir());
+            $pdo->exec("ALTER TABLE notifications ADD COLUMN event_type TEXT; ALTER TABLE notifications ADD COLUMN context_json TEXT;
+                ALTER TABLE notifications ADD COLUMN created_at TEXT;
+                CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER);
+                CREATE TABLE mailboxes(id INTEGER PRIMARY KEY,service_id INTEGER,email_address TEXT,status TEXT,created_at TEXT,provisioned_at TEXT,service_hold INTEGER NOT NULL DEFAULT 0);");
+            $pdo->prepare("INSERT INTO services VALUES(17,?,'email_service','active',NULL)")->execute([$owner]);
+            $pdo->prepare("INSERT INTO mailboxes VALUES(9,17,'confirmed@example.invalid',?,?,?,0)")->execute([$mailboxStatus,$created,$provisioned]);
+            $context=['service_id'=>17,'email_address'=>'confirmed@example.invalid'];
+            if($boundId!==null)$context['mailbox_id']=$boundId;
+            $pdo->prepare("UPDATE notifications SET status=?,event_type='email.mailbox_failed',created_at='2026-11-16 12:00:00',context_json=?")
+                ->execute([$initial,json_encode($context,JSON_THROW_ON_ERROR)]);
+            $calls=0;
+            $transport=new TransactionalEmailService('mail','sender@example.test','Fixture','',static function () use (&$calls):bool {++$calls;return true;});
+            $service=new NotificationService($app,$transport);
+            $job=['payload'=>['notification_id'=>1],'attempts'=>1];
+            $service->handleDelivery($job); $service->handleDelivery($job);
+            test_assert_same($expected,$pdo->query('SELECT status FROM notifications')->fetchColumn());
+            test_assert_same($expected==='submitted'?1:0,$calls);
+            test_assert_same($expected==='unknown'?0:1,(int)$pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
+            if($expected==='superseded') {
+                test_assert_same('superseded',$pdo->query('SELECT status FROM notification_deliveries')->fetchColumn());
+                test_assert_same(null,$pdo->query('SELECT provider FROM notification_deliveries')->fetchColumn());
+            }
+        }
+    },
     'notification log transport is recorded locally without claiming email delivery or replaying' => static function (): void {
         $directory = sys_get_temp_dir() . '/notification-state-' . bin2hex(random_bytes(8));
         try {

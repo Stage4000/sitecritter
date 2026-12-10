@@ -148,13 +148,20 @@ class NotificationService
             if ($previous !== 'queued' && !($previous === 'failed' && $recipientRetry && $this->hasUnsentRecipientHistory($row))) {
                 return null;
             }
-            if (($row['event_type'] ?? null) === 'billing.invoice_overdue' && !$this->overdueNoticeStillApplies($row)) {
+            $obsoleteReason = match ($row['event_type'] ?? null) {
+                'billing.invoice_overdue' => $this->overdueNoticeStillApplies($row) ? null
+                    : 'The saved invoice no longer supports sending this overdue notice.',
+                'email.mailbox_failed' => $this->mailboxFailureStillApplies($row) ? null
+                    : 'The saved mailbox no longer supports sending this setup failure notice.',
+                default => null,
+            };
+            if ($obsoleteReason !== null) {
                 $supersede = $this->app->db()->prepare("UPDATE notifications SET status='superseded', delivered_at=NULL
                     WHERE id=:id AND status=:previous AND LOWER(TRIM(channel))='email'");
                 $supersede->execute(['id'=>$id,'previous'=>$previous]);
                 if ($supersede->rowCount() === 1) {
                     $this->insertDeliveryAttempt($id, 'email', 'superseded', null, null,
-                        'The saved invoice no longer supports sending this overdue notice.');
+                        $obsoleteReason);
                 }
                 return null;
             }
@@ -189,6 +196,40 @@ class NotificationService
               AND i.status='overdue' AND i.due_at<NOW()
             LIMIT 1");
         $lookup->execute(['invoice'=>$invoice,'owner'=>$owner,'service'=>$service]);
+        return $lookup->fetchColumn() !== false;
+    }
+
+    /** Recheck the current owner and failure before claiming mail transport.
+     * @param array<mixed> $row
+     */
+    private function mailboxFailureStillApplies(array $row): bool
+    {
+        /** @var mixed $context */
+        $context = is_string($row['context_json'] ?? null) ? json_decode($row['context_json'], true, 16) : null;
+        if (!is_array($context) || !is_string($context['email_address'] ?? null)
+            || strlen($context['email_address']) > 254 || filter_var($context['email_address'], FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+        $owner = CustomerSupportGrants::id($row['customer_id'] ?? null);
+        $service = CustomerSupportGrants::id($context['service_id'] ?? null);
+        $recorded = \App\Support\SavedTimestamp::parse($row['created_at'] ?? null);
+        $mailbox = CustomerSupportGrants::id($context['mailbox_id'] ?? null);
+        if ($owner === null || $service === null || $recorded === null
+            || (array_key_exists('mailbox_id', $context) && $mailbox === null)) {
+            return false;
+        }
+
+        // Earlier notices did not carry a mailbox ID. The exact stored address,
+        // service, owner and original creation boundary must still agree.
+        $lookup = $this->app->db()->prepare("SELECT 1 FROM mailboxes m JOIN services s ON s.id=m.service_id
+            WHERE s.id=:service AND s.customer_id=:owner AND s.service_type='email_service'
+              AND s.status='active' AND s.parent_hold_service_id IS NULL
+              AND HEX(m.email_address)=HEX(:address) AND m.created_at<=:recorded
+              AND m.status='failed' AND m.provisioned_at IS NULL AND m.service_hold=0"
+            . ($mailbox === null ? '' : ' AND m.id=:mailbox') . ' LIMIT 1');
+        $params = ['owner'=>$owner,'service'=>$service,'address'=>$context['email_address'],'recorded'=>$recorded->format('Y-m-d H:i:s')];
+        if ($mailbox !== null) { $params['mailbox']=$mailbox; }
+        $lookup->execute($params);
         return $lookup->fetchColumn() !== false;
     }
 
