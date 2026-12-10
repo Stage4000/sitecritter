@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\UniqueJsonObjectKeys;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -28,9 +29,11 @@ final class StatisticsDailyImport
             || !hash_equals($digest, $reviewedDigest))) {
             throw new DomainException('The batch differs from the reviewed preview. Preview this exact file before applying it.');
         }
-        /** @var mixed $batch */
-        $batch = json_decode($json, true, 10, JSON_THROW_ON_ERROR);
-        if (!is_array($batch) || count($batch) !== 5 || ($batch['service_id'] ?? null) !== $pilotService
+        /** @var mixed $decoded */
+        $decoded = json_decode($json, false, 10, JSON_THROW_ON_ERROR);
+        UniqueJsonObjectKeys::requireUnique($json);
+        $batch = $decoded instanceof \stdClass ? get_object_vars($decoded) : [];
+        if (count($batch) !== 5 || ($batch['service_id'] ?? null) !== $pilotService
             || ($batch['timezone'] ?? null) !== $pilotZone || !is_int($batch['customer_id'] ?? null) || $batch['customer_id'] < 1
             || !is_int($batch['website_binding'] ?? null) || $batch['website_binding'] < 0
             || !is_array($batch['days'] ?? null) || !array_is_list($batch['days']) || count($batch['days']) < 1 || count($batch['days']) > 31) {
@@ -41,8 +44,10 @@ final class StatisticsDailyImport
         $zone = new DateTimeZone($pilotZone);
         $utc = new DateTimeZone('UTC');
         $days = [];
-        foreach ($batch['days'] as $input) {
-            if (!is_array($input) || count($input) !== 4 || !is_string($input['date'] ?? null)
+        /** @var mixed $row */
+        foreach ($batch['days'] as $row) {
+            $input = $row instanceof \stdClass ? get_object_vars($row) : [];
+            if (count($input) !== 4 || !is_string($input['date'] ?? null)
                 || !is_int($input['views'] ?? null) || !is_int($input['visitor_days'] ?? null)
                 || !is_string($input['finalized_at_utc'] ?? null)) {
                 throw new DomainException('Each row must contain only one date, two counts and a UTC finalization time.');
