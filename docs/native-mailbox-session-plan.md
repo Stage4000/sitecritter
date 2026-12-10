@@ -36,3 +36,31 @@ An unsuccessful initial attempt remains retryable. The SQL completion and
 success records roll back together on a late database failure. Local folders
 may already exist and are reused on a retry; this is not a mailbox restore or
 proof of live mail delivery.
+
+## Offline Dovecot authentication rehearsal
+
+The disposable Ubuntu 26.04 exercise uses distribution Dovecot 2.4.2,
+`dovecot-auth-lua`, LuaSocket and local MariaDB. This is a daemon **auth
+socket** check, not an IMAP login or a send/receive test. The launcher must
+create a new no-NIC VM named `sc-native-dovecot-auth-proof`, with no shared
+mounts or native acceptance file, install the verified offline packages, and
+stop the stock Dovecot and all TCP listeners first. MariaDB must be available
+on its local Unix socket, with networking disabled and no prior fixture
+database or reader.
+
+From the reviewed checkout inside that VM:
+
+```sh
+SITECRITTER_NATIVE_DOVECOT_AUTH_REHEARSAL=1 \
+  python3.14 -B -u tests/Integration/NativeMailboxDovecotAuthRehearsal.py
+```
+
+The fixture accepts only the configured Dovecot auth-worker Unix identity,
+calls the existing scoped PHP mailbox check over stdin, and does not expose
+the password hash to Dovecot. It verifies current owner, wrong password,
+held mailbox, rotated password, and a temporarily unavailable database
+reader against the actual auth daemon. No login decision may be reused
+after a saved change. Require the success marker
+`SC_REAL_DOVECOT_FRESH_OWNED_MAILBOX_AUTH_VERIFIED` **and** zero exit after
+cleanup. No existing session is revoked by this test. Public IMAP, SMTP,
+quota, mail delivery and production daemon wiring remain separate.
