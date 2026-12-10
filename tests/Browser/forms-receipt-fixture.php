@@ -175,6 +175,18 @@ try {
                     VALUES (27,20,10,1,'fixture@example.test',1,'sending',1,NOW(),'2000-01-01 00:00:00'),
                     (26,20,10,1,'fixture@example.test',1,'sending',1,NOW(),'2099-01-01 00:00:00')");
             }
+            if (($input['seedStoppedAlert'] ?? false) || ($input['seedDelayedAlert'] ?? false)) {
+                $database->exec("INSERT INTO form_delivery_intents (id,submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at)
+                    VALUES (70,27,20,10,1,'fixture@example.test',1,'queued',0,NOW(),NOW())");
+                $jobId = $app->queue()->dispatch('forms.deliver', ['intent_id'=>70]);
+                if ($input['seedDelayedAlert'] ?? false) {
+                    $database->prepare("UPDATE jobs SET status='running', attempts=1, reserved_at='2000-01-01 00:00:00',
+                        reserved_by='fixture-private-delayed-alert' WHERE id=?")->execute([$jobId]);
+                } else {
+                    $database->prepare("UPDATE jobs SET status='failed',last_error='fixture-private-stopped-alert' WHERE id=?")->execute([$jobId]);
+                }
+                $database->prepare('UPDATE form_delivery_intents SET job_id=? WHERE id=70')->execute([$jobId]);
+            }
             if ($input['seedReadOnlyRetryCases'] ?? false) {
                 $database->exec("UPDATE form_delivery_intents SET recipient='sample-recipient@example.test' WHERE submission_id=28");
                 $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at)

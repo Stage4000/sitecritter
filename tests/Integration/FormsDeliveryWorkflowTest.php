@@ -320,7 +320,52 @@ try {
     $unknown->handle($job);$unknown->handle($job);$query=$pdo->prepare("SELECT submission_id FROM form_delivery_intents WHERE state='unknown' AND job_id=:job");$query->execute(['job'=>$job['id']]);$submission=(int)$query->fetchColumn();
     test_assert_true($submission>0);test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,$submission,1),DomainException::class);
     echo "[PASS] MariaDB ambiguous handoff persists unknown and refuses resend\n";$passed++;
-    $app->forms()->submit(20,30,$request);$app->formDelivery()->saveSettings(1,10,'recipient@example.test',false,1);
+    $app->forms()->submit(20,30,$request);
+    $stopped=$pdo->query("SELECT id,submission_id,job_id FROM form_delivery_intents WHERE state='queued' ORDER BY id DESC LIMIT 1")->fetch();
+    $jobId=(int)$stopped['job_id']; $receiptId=(int)$stopped['submission_id'];
+    $pdo->prepare("UPDATE jobs SET status='failed',last_error='fixture-private-forms-alert' WHERE id=?")->execute([$jobId]);
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $detail=$app->forms()->workspace(1,10,submissionId:$receiptId)['message'];
+        test_assert_same('queue_stopped',$detail['email_state']);
+        test_assert_true(!(bool)$detail['email_can_retry']);
+        test_assert_true(!str_contains(json_encode($detail,JSON_THROW_ON_ERROR),'fixture-private-forms-alert'));
+        $review=$app->forms()->workspace(1,10,alertAttention:true);
+        test_assert_true(in_array($receiptId,array_map('intval',array_column($review['messages'],'id')),true));
+        test_assert_same('queued',$pdo->query('SELECT state FROM form_delivery_intents WHERE job_id='.$jobId)->fetchColumn());
+    } finally { $pdo->rollBack(); }
+    echo "[PASS] MariaDB stopped queued alert appears in private review with no write or resend\n";$passed++;
+    $app->forms()->submit(20,30,$request);
+    $reservation = $app->queue()->claimNext('fixture-unstarted-worker');
+    test_assert_true(is_array($reservation));
+    $reservedId = (int) $reservation['id'];
+    $reservedReceipt = $pdo->prepare("SELECT submission_id FROM form_delivery_intents WHERE job_id=? AND state='queued' AND claim_token IS NULL");
+    $reservedReceipt->execute([$reservedId]);
+    $reservedMessage = (int) $reservedReceipt->fetchColumn();
+    test_assert_true($reservedMessage > 0);
+    $getReserved = static fn (): array => $app->forms()->workspace(1,10,submissionId:$reservedMessage)['message'];
+    test_assert_same('queued',$getReserved()['email_state']);
+    $pdo->prepare('UPDATE jobs SET reserved_at=DATE_SUB(NOW(), INTERVAL 16 MINUTE) WHERE id=?')->execute([$reservedId]);
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $delayed = $getReserved();
+        test_assert_same('queue_delayed',$delayed['email_state']);
+        test_assert_true(!(bool)$delayed['email_can_retry']);
+        test_assert_true(!str_contains(json_encode($delayed, JSON_THROW_ON_ERROR),'fixture-unstarted-worker'));
+        $review = $app->forms()->workspace(1,10,alertAttention:true);
+        test_assert_true(in_array($reservedMessage,array_map('intval',array_column($review['messages'],'id')),true));
+        $reservedReceipt->execute([$reservedId]);
+        test_assert_same($reservedMessage,(int)$reservedReceipt->fetchColumn());
+    } finally { $pdo->rollBack(); }
+    test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,$reservedMessage,1),DomainException::class);
+    $beforeCalls = $calls;
+    $worker->handle($reservation); $worker->handle($reservation);
+    test_assert_same($beforeCalls+1,$calls);
+    test_assert_true($app->queue()->complete($reservedId,(int)$reservation['attempt_id']));
+    test_assert_same('accepted',$getReserved()['email_state']);
+    echo "[PASS] MariaDB old unstarted reservation needs review; original handler can still send once to the fake transport\n";$passed++;
+
+    $app->formDelivery()->saveSettings(1,10,'recipient@example.test',false,1);
     test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM form_delivery_intents WHERE state='queued'")->fetchColumn());
     echo "[PASS] MariaDB disable cancels unclaimed without clearing uncertain outcome\n";$passed++;
     foreach(['form_delivery_settings'=>['fk_form_delivery_settings_website','website_id','websites'], 'form_delivery_intents'=>['fk_form_delivery_intent_submission','submission_id','website_form_submissions']] as $table=>$foreign) {
