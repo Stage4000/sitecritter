@@ -25,7 +25,7 @@ return [
         foreach ([
             [['expires_at'=>'2026-12-16 12:00:01'], 'stale'],
             [['expires_at'=>'2026-11-16 12:00:00'], 'failed'],
-            [['expires_at'=>'not a date'], 'stale'],
+            [['expires_at'=>'not a date'], 'unknown'],
             [['issued_at'=>'2026-11-16 12:00:01'], 'unknown'],
             [['common_name'=>'other.example.test'], 'unknown'],
             [['domain_id'=>3], 'unknown'],

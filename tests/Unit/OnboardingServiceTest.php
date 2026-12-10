@@ -107,7 +107,7 @@ return [
             'domains' => [['id' => 23, 'is_primary' => 0, 'status' => 'pending_dns'],
                 ['id' => 12, 'is_primary' => '1', 'status' => 'ssl_active', 'domain_name' => 'current.example.invalid']],
             'certificates' => [['domain_id' => 23, 'status' => 'pending'],
-                ['domain_id' => '12', 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'expires_at' => '2099-12-31 00:00:00']]];
+                ['domain_id' => '12', 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'issued_at' => '2026-01-01 00:00:00', 'expires_at' => '2099-12-31 00:00:00']]];
         $service['onboarding'] = $checklist = $onboarding->serviceChecklist($service);
         test_assert_same('complete', $checklist['steps'][1]['status']);
         test_assert_same('complete', $checklist['steps'][2]['status']);
@@ -118,7 +118,7 @@ return [
         $service = ['id'=>44, 'name'=>'Existing site', 'service_type'=>'website_hosting', 'status'=>'active', 'builder_enabled'=>1,
             'website'=>['id'=>6,'builder_enrolled'=>0,'publish_status'=>'published'],
             'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid']],
-            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','expires_at'=>'2099-12-31 00:00:00']]];
+            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','issued_at'=>'2026-01-01 00:00:00','expires_at'=>'2099-12-31 00:00:00']]];
         $service['onboarding'] = $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]));
         test_assert_same('Check your existing website', $service['onboarding']['next_step']['title']);
         test_assert_same(75, $service['onboarding']['progress']);
@@ -134,7 +134,7 @@ return [
         $policy = new OnboardingService();
         $service = ['id'=>44,'service_type'=>'website_hosting','status'=>'active','website'=>['id'=>8],
             'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid'],['id'=>13,'is_primary'=>true,'status'=>'dns_ready']],
-            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','expires_at'=>'2099-12-31 00:00:00']]];
+            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','issued_at'=>'2026-01-01 00:00:00','expires_at'=>'2099-12-31 00:00:00']]];
         $list = $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]));
         test_assert_same('Choose one primary domain', $list['next_step']['title']);
         test_assert_same('blocked', $list['steps'][2]['status']);
@@ -179,7 +179,7 @@ return [
             ['2099-02-30 00:00:00', 'no usable expiration date'],
             ['tomorrow', 'no usable expiration date'],
         ] as [$date, $message]) {
-            $service['certificates'] = [['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'expires_at' => $date]];
+            $service['certificates'] = [['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'issued_at' => '1999-01-01 00:00:00', 'expires_at' => $date]];
             $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];
             test_assert_same('action', $step['status']);
             test_assert_same('/services/44#ssl', $step['action_url']);
@@ -187,12 +187,30 @@ return [
             test_assert_true(str_contains($step['description'], $message));
         }
     },
+    'website onboarding requires a saved issuance date before crediting HTTPS setup' => static function (): void {
+        $onboarding = new OnboardingService();
+        $service = ['id'=>44,'service_type'=>'website_hosting','status'=>'active',
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'dns_ready','domain_name'=>'current.example.invalid']]];
+        $certificate = ['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot',
+            'common_name'=>'current.example.invalid','issued_at'=>'2026-01-01 00:00:00','expires_at'=>'2099-12-31 00:00:00'];
+        foreach ([null,'now','2099-01-01 00:00:00','2099-12-31T01:00:00+01:00'] as $issuedAt) {
+            $service['certificates'] = [array_replace($certificate,['issued_at'=>$issuedAt]),$certificate];
+            $list = $onboarding->serviceChecklist($service);
+            test_assert_same('action', $list['steps'][2]['status']);
+            test_assert_same('/services/44#ssl', $list['next_step']['action_url']);
+            test_assert_true(str_contains($list['steps'][2]['description'], 'certificate dates need review'));
+        }
+        $service['certificates'] = [$certificate];
+        $step = $onboarding->serviceChecklist($service)['steps'][2];
+        test_assert_same('complete', $step['status']);
+        test_assert_true(str_contains($step['description'], 'Live HTTPS has not been verified'));
+    },
     'HTTPS setup remains incomplete for simulator and unsupported issuer records' => static function (): void {
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
             'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active', 'domain_name' => 'current.example.invalid']]];
         foreach (['internal-simulated', 'unknown-provider', null] as $provider) {
             $service['certificates'] = [['domain_id' => 12, 'status' => 'active',
-                'provider' => $provider, 'common_name' => 'current.example.invalid', 'expires_at' => '2099-12-31 00:00:00']];
+                'provider' => $provider, 'common_name' => 'current.example.invalid', 'issued_at' => '2026-01-01 00:00:00', 'expires_at' => '2099-12-31 00:00:00']];
             $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];
             test_assert_same('action', $step['status']);
             test_assert_same('/services/44#ssl', $step['action_url']);
@@ -202,7 +220,7 @@ return [
     'an older active certificate does not hide a newer failed or pending certificate' => static function (): void {
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
             'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready', 'domain_name' => 'current.example.invalid']]];
-        $valid = ['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'expires_at' => '2099-12-31 00:00:00'];
+        $valid = ['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'issued_at' => '2026-01-01 00:00:00', 'expires_at' => '2099-12-31 00:00:00'];
         foreach ([
             [['status'=>'failed', 'last_error'=>'private renewal diagnostic'], 'action'],
             [['status'=>'pending'], 'waiting'],

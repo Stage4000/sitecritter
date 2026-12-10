@@ -70,6 +70,7 @@ final class SiteHealthChecklist
         $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $issued = $issuer === 'issued' ? $this->time($certificate['issued_at'] ?? null, $now) : null;
         $expires = $issuer === 'issued' ? SavedTimestamp::parse($certificate['expires_at'] ?? null) : null;
+        $usableDates = CertificateEvidence::hasUsableDateRange($issued, $expires, $now);
         $sslState = 'unknown';
         $sslAction = 'Review SSL details';
         $sslText = $ambiguousPrimary
@@ -78,7 +79,7 @@ final class SiteHealthChecklist
         if ($mismatchedHostname) {
             $sslText = 'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.';
             $issued = null;
-        } elseif (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
+        } elseif (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($usableDates && $expires !== null && $expires <= $now)) {
             $sslState = 'failed';
             $sslText = 'The certificate record reports a failure or an expired certificate. Review SSL details before relying on HTTPS.';
         } elseif (($certificate['status'] ?? '') === 'pending') {
@@ -88,8 +89,11 @@ final class SiteHealthChecklist
             $sslText = 'Only a simulated certificate is on record. This is not evidence of real issuance or live HTTPS.';
         } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'unknown') {
             $sslText = 'The saved record does not identify a supported certificate issuer. Live HTTPS has not been verified.';
+        } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active' && !$usableDates) {
+            $sslText = 'The saved certificate dates need review. This record does not verify live HTTPS.';
+            $issued = null;
         } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
-            && $issued !== null && $expires !== null && $expires > $issued
+            && $expires !== null && $usableDates
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
@@ -312,12 +316,13 @@ final class SiteHealthChecklist
             if (!is_array($certificate) || (int) ($certificate['domain_id'] ?? 0) !== $id) {
                 continue;
             }
+            $issued = SavedTimestamp::parse($certificate['issued_at'] ?? null);
             $expiration = SavedTimestamp::parse($certificate['expires_at'] ?? null);
             if (($certificate['status'] ?? null) === 'active' && empty($certificate['last_error'])
                 && ($certificate['common_name'] ?? null) === $host
                 && CertificateEvidence::issuer($certificate['provider'] ?? null) === 'issued'
-                && $this->time($certificate['issued_at'] ?? null, $now) !== null
-                && $expiration !== null && $expiration > $now) {
+                && $expiration !== null && $expiration > $now
+                && CertificateEvidence::hasUsableDateRange($issued, $expiration, $now)) {
                 // The first same-domain record is the most recent. This
                 // indicates saved evidence, not that public HTTPS is working.
                 return 'https://' . $host . '/';
