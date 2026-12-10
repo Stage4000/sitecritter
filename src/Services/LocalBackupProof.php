@@ -45,7 +45,9 @@ final class LocalBackupProof
         if ($size === false || !is_string($serialized) || strlen($serialized) > 65536) {
             return 'invalid_receipt';
         }
+        /** @var mixed $summary */
         $summary = json_decode($serialized, true, 16);
+        /** @var mixed $integrity */
         $integrity = is_array($summary) ? ($summary['integrity'] ?? null) : null;
         if (!BackupSnapshotIntegrity::isVerifiable($integrity) || $integrity['size_bytes'] !== $size) {
             return 'invalid_receipt';
