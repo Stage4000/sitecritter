@@ -61,6 +61,22 @@ return [
             test_assert_throws(static fn() => $renderer->render($target, apache_domains(), 'panel.control.invalid', 'unknown'), RuntimeException::class);
         });
     },
+    'Standalone preview cannot open static or PHP serving for an active binding' => static function(): void {
+        with_apache_target(static function($target): void {
+            $renderer = new ApacheSiteConfig();
+            $active = $renderer->render($target, apache_domains(), 'panel.control.invalid', 'active');
+            $preview = $renderer->renderPreview($target, apache_domains(), 'panel.control.invalid', 'active');
+            test_assert_true(str_contains($preview, 'ServerName site.customer.invalid'));
+            test_assert_true(str_contains($preview, 'Require all denied'));
+            foreach (['Require expr', 'ProxyPassMatch', '.sock'] as $forbidden) {
+                test_assert_true(!str_contains($preview, $forbidden));
+            }
+            $pending = apache_domains(); $pending[0]['status'] = 'pending_dns';
+            test_assert_throws(static fn () => $renderer->renderPreview($target, $pending, 'panel.control.invalid', 'active'),
+                RuntimeException::class, 'readiness');
+            test_assert_same($active, $renderer->render($target, apache_domains(), 'panel.control.invalid', 'active'));
+        });
+    },
     'Foreign stale duplicate or ambiguous domain records never produce a site mapping' => static function(): void {
         with_apache_target(static function($target): void {
             foreach ([['customer_id' => 3], ['customer_id' => ['2']], ['service_id' => 2], ['status' => 'pending_dns'], ['is_primary' => 2],

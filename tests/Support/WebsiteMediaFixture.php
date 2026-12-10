@@ -6,7 +6,7 @@ require_once __DIR__ . '/FormsDeliveryFixture.php';
 require_once __DIR__ . '/WorkspaceNavigationSchema.php';
 
 /** SQLite grammar compatibility only; identity, passwords and sessions are real. */
-class WebsiteMediaFixturePDO extends PDO
+trait WebsiteMediaFixtureFaults
 {
     public ?string $commitFault = null;
 
@@ -28,15 +28,31 @@ class WebsiteMediaFixturePDO extends PDO
     }
 }
 
+class WebsiteMediaFixturePDO extends PDO
+{
+    use WebsiteMediaFixtureFaults;
+}
+
+if (class_exists(\Pdo\Sqlite::class)) {
+    class WebsiteMediaFixtureSqlite extends \Pdo\Sqlite
+    {
+        use WebsiteMediaFixtureFaults;
+    }
+}
+
 class WebsiteMediaFixtureDatabase extends App\Database\Database
 {
-    private WebsiteMediaFixturePDO $connection;
+    private WebsiteMediaFixturePDO|WebsiteMediaFixtureSqlite $connection;
 
     public function __construct(array $config, string $root)
     {
         parent::__construct($config);
-        $this->connection = new WebsiteMediaFixturePDO($config['dsn'], $config['user'], $config['pass'], $config['options']);
-        if ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        $this->connection = str_starts_with($config['dsn'], 'sqlite:') && class_exists(\Pdo\Sqlite::class)
+            ? new WebsiteMediaFixtureSqlite($config['dsn'], $config['user'], $config['pass'], $config['options'])
+            : new WebsiteMediaFixturePDO($config['dsn'], $config['user'], $config['pass'], $config['options']);
+        if ($this->connection instanceof WebsiteMediaFixtureSqlite) {
+            $this->connection->createFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'));
+        } elseif ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $this->connection->sqliteCreateFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'));
         }
         $this->connection->commitFault = $root . '/commit-fault';
@@ -49,9 +65,9 @@ class WebsiteMediaFixtureApplication extends App\Application
 {
     private WebsiteMediaFixtureDatabase $fixtureDatabase;
 
-    public function __construct(array $config, string $root)
+    public function __construct(array $config, string $root, ?App\Services\ManagedPathRegistry $managed = null)
     {
-        parent::__construct($config);
+        parent::__construct($config,managedPathRegistry:$managed);
         $this->fixtureDatabase = new WebsiteMediaFixtureDatabase($config['db'], $root);
     }
 
@@ -114,13 +130,21 @@ final class WebsiteMediaFixture
         $db = ['dsn' => 'sqlite:' . $root . '/fixture.sqlite', 'user' => '', 'pass' => '',
             'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]];
         if (is_file($root . '/database-fixture.json')) { $db = json_decode(file_get_contents($root . '/database-fixture.json'), true, 16, JSON_THROW_ON_ERROR); }
+        $managed = is_file($root.'/checked-project-managed-conflict') ? new class implements App\Services\ManagedPathRegistry {
+            public function rootsForService(int $serviceId,int $customerId): array { return $serviceId===13 && $customerId===1 ? ['/reach'] : []; }
+        } : null;
         return new WebsiteMediaFixtureApplication([
             'name' => 'SiteCritter media fixture', 'url' => $origin,
             'db' => $db,
             'paths' => ['root' => dirname(__DIR__, 2), 'views' => dirname(__DIR__, 2) . '/views',
                 'uploads' => $root . '/uploads', 'imports' => $root . '/imports', 'storage' => $root . '/state'],
             'forms_delivery' => ['enabled' => false],
-        ], $root);
+            'builder_project_draft_save_service' => is_file($root.'/project-draft-save-pin')
+                ? (int) file_get_contents($root.'/project-draft-save-pin') : 0,
+            'builder' => ['release_bindings' => is_file($root.'/checked-project-fixture') ? [
+                13=>['website_id'=>23,'customer_id'=>1,'origin'=>'https://fresh-project.example.invalid'],
+            ] : []],
+        ], $root, $managed);
     }
 
     public function seed(int $service, string $name = 'Sample image.png', string $description = 'A sample image.'): array

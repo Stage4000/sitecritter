@@ -42,7 +42,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <div>
                 <?php if (!empty($canChangeInbox)): ?>
                     <?php if ($messages !== [] && !$messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a><?php endif; ?>
-                    <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a><?php endif; ?>
+                    <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a>
+                    <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview') ?>">Preview older messages</a>
+                <?php endif; ?>
                 <?php if (!empty($canExportMessages) && empty($messageNotice) && $messages !== []): ?>
                 <form method="post" action="<?= e($messageWorkspacePath . '/export') ?>" class="mb-2">
                     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">

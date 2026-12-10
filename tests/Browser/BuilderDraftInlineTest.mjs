@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,7 +14,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, clock = false, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, clock = false, nativeRedirect = false, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./builder-draft-save-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -26,15 +27,64 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
     const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, colorScheme: theme });
     if (!fetch) await context.addInitScript(() => { window.fetch = undefined; });
     let documents = 0; const posts = [], responses = [], errors = [];
+    const respond = async (method, url, form, accept, navigation) => {
+        if (method === 'POST') posts.push(form);
+        else if (navigation && url.pathname === path) ++documents;
+        const r = await fixture({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), form, headers: { HTTP_ACCEPT: accept || '' } });
+        responses.push({ ...r, browserUrl: url.href, requestMethod: method });
+        assert.deepEqual(r.state.published, initial.state.published, 'Draft saves never alter published file bytes');
+        assert.equal(String(r.state.page.published_revision_id), String(initial.state.page.published_revision_id));
+        assert.equal(r.state.page.is_published, initial.state.page.is_published);
+        assert.equal(JSON.stringify(r.state.session).includes('Authored inline text'), false);
+        return r;
+    };
+    let fixtureOrigin = origin;
+    let loopback;
+    if (nativeRedirect) {
+        // Intercepted redirects may leave Playwright's route handler. Serve the
+        // real redirect over a private loopback socket so both requests stay local.
+        loopback = createServer(async (request, response) => {
+            try {
+                const url = new URL(request.url, fixtureOrigin);
+                assert.equal(url.origin, fixtureOrigin);
+                // Chromium can request its default icon without passing
+                // through Playwright's asset route after a real redirect.
+                if (url.pathname === '/favicon.ico' && request.method === 'GET') {
+                    response.writeHead(204).end();
+                    return;
+                }
+                assert.ok(url.pathname === path
+                    || (url.pathname === path + '/preview' && request.method === 'GET')
+                    || (url.pathname === path + '/revisions/restore' && request.method === 'POST'));
+                assert.ok(['GET', 'POST'].includes(request.method));
+                let encoded = '';
+                for await (const chunk of request) encoded += chunk;
+                const r = await respond(request.method, url, Object.fromEntries(new URLSearchParams(encoded)), request.headers.accept, true);
+                response.writeHead(r.status, r.headers);
+                response.end(r.body);
+            } catch (error) {
+                errors.push(String(request.method) + " " + String(request.url) + ": " + String(error.stack));
+                response.writeHead(500).end('Builder fixture failed.');
+            }
+        });
+        loopback.listen(0, '127.0.0.1');
+        await once(loopback, 'listening');
+        fixtureOrigin = 'http://127.0.0.1:' + loopback.address().port;
+    }
     let releaseEnhancement; const enhancementGate = new Promise(resolve => releaseEnhancement = resolve);
     t.after(() => releaseEnhancement());
     t.after(async () => {
-        await context.close(); await pending; child.stdin.end(); assert.equal((await completed)[0], 0, stderr); assert.deepEqual(errors, []);
+        await context.close();
+        if (loopback) {
+            loopback.closeAllConnections();
+            await new Promise(resolve => loopback.close(resolve));
+        }
+        await pending; child.stdin.end(); assert.equal((await completed)[0], 0, stderr); assert.deepEqual(errors, []);
     });
     await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
-        if (url.origin !== origin) return route.abort(); // No external requests or provider effects.
+        if (url.origin !== fixtureOrigin) return route.abort(); // No external requests or provider effects.
         if (url.pathname === '/assets/builder-draft-save.js' && !asset) return route.abort();
         if (url.pathname === '/assets/builder-draft-save.js' && deferEnhancement) await enhancementGate;
         if (url.pathname === '/assets/block-studio.js' && !blocks) return route.abort();
@@ -43,23 +93,17 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
             return route.fulfill({ contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'image/webp', body: readFileSync(file) });
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        if (loopback) return route.continue();
         const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
-        if (req.method() === 'POST') posts.push(form);
-        else if (req.isNavigationRequest() && url.pathname === path) ++documents;
-        const r = await fixture({ method: req.method(), path: url.pathname, query: Object.fromEntries(url.searchParams), form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push({ ...r, browserUrl: url.href, requestMethod: req.method() });
-        assert.deepEqual(r.state.published, initial.state.published, 'Draft saves never alter published file bytes');
-        assert.equal(String(r.state.page.published_revision_id), String(initial.state.page.published_revision_id));
-        assert.equal(r.state.page.is_published, initial.state.page.is_published);
-        assert.equal(JSON.stringify(r.state.session).includes('Authored inline text'), false);
+        const r = await respond(req.method(), url, form, req.headers().accept, req.isNavigationRequest());
         if (req.method() === 'POST' && intercept) return intercept(route, r, form, posts.length);
-        // Follow the real controller's Location using the same deterministic
-        // synthetic navigation transport as the existing settings fixtures.
+        // Keep the synthetic refresh transport for response-order cases.
         if (r.headers.Location) return route.fulfill({ status: 200, headers: { refresh: '0; url=' + new URL(r.headers.Location, url).href }, body: '' });
         return deliver(route, r);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
     if (clock) await page.clock.install();
-    await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
+    await page.goto(fixtureOrigin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
     await page.getByText('Search listing and page appearance',{exact:true}).click();
     return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
 }
@@ -221,7 +265,7 @@ test('Builder aborts an unconfirmed save after its actual timeout and never repl
     assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep timed-out draft'); assert.equal(posts.length, 1); release();
 });
 test('Builder search preference saves by keyboard at 320px without JavaScript', async t => {
-    const { page, posts } = await environment(t, { width: 320, javascript: false });
+    const { page, posts, responses } = await environment(t, { width: 320, javascript: false, nativeRedirect: true });
     const choice = page.getByRole('checkbox', { name: 'Ask search engines not to list this page' });
     const previous = await version(page).inputValue();
     assert.equal(await choice.isChecked(), false);
@@ -236,11 +280,16 @@ test('Builder search preference saves by keyboard at 320px without JavaScript', 
 
     await choice.press('Space');
     assert.equal(await choice.isChecked(), true);
-    await page.locator('#builder-save-button').press('Enter');
-    await page.waitForFunction(old => {
-        const current = document.querySelector('[name=access_revision]')?.value;
-        return current && current !== old;
-    }, previous);
+    const redirected = page.waitForResponse(response => {
+        const request = response.request();
+        return request.isNavigationRequest() && request.method() === 'GET'
+            && new URL(response.url()).pathname === path && request.redirectedFrom()?.method() === 'POST';
+    });
+    const loaded = page.waitForEvent('domcontentloaded');
+    const [response] = await Promise.all([redirected, loaded, page.locator('#builder-save-button').press('Enter')]);
+    assert.equal(response.status(), 200);
+    assert.ok([302, 303].includes(lastSave(responses).status));
+    assert.notEqual(await version(page).inputValue(), previous);
     const searchDetails = page.getByText('Search listing and page appearance', { exact: true });
     if (!(await searchDetails.locator('..').getAttribute('open'))) await searchDetails.press('Enter');
     assert.equal(await choice.isChecked(), true);
@@ -318,7 +367,7 @@ test('Builder opens an exact saved-history preview by keyboard without altering 
     await history.close();
 });
 test('Builder restores a historical design through the real no-JS keyboard form at 320px', async t => {
-    const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false });
+    const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false, nativeRedirect: true });
     const opened = responses.find(r => r.requestMethod === 'GET' && r.state.page.title === 'Contact');
     const baselineContent = JSON.parse(opened.state.page.content_json);
     const originalRevision = String(opened.state.page.current_revision_id);
@@ -327,21 +376,29 @@ test('Builder restores a historical design through the real no-JS keyboard form 
     await page.reload();
     assert.equal(await title(page).inputValue(), 'Peer saved title');
     const restore = page.getByRole('button', { name: 'Restore revision 1 as draft', exact: true });
-    await restore.press('Enter');
-    await page.waitForFunction(old => {
-        const value = document.querySelector('[name=access_revision]')?.value;
-        return value && value !== old;
-    }, expectedRevision);
+    const redirected = page.waitForResponse(response => {
+        const request = response.request();
+        const post = request.redirectedFrom();
+        return request.isNavigationRequest() && request.method() === 'GET'
+            && new URL(response.url()).pathname === path && post?.method() === 'POST'
+            && new URL(post.url()).pathname === path + '/revisions/restore';
+    });
+    const loaded = page.waitForEvent('domcontentloaded');
+    const [result] = await Promise.all([redirected, loaded, restore.press('Enter')]);
+    assert.equal(result.status(), 200);
     assert.match(page.url(), /#builder-revision-history$/);
     assert.equal(posts.length, 1);
     assert.equal(posts[0].source_revision, originalRevision);
     assert.equal(posts[0].expected_revision, expectedRevision);
     assert.equal(posts[0].title, undefined, 'Only the restore form is submitted');
     const receipt = lastSave(responses);
+    assert.ok([302, 303].includes(receipt.status));
+    assert.match(receipt.headers.Location, /#builder-revision-history$/);
     assert.equal(receipt.state.page.title, 'Peer saved title');
     assert.equal(receipt.state.revisions, changed.state.revisions + 1);
     assert.deepEqual(JSON.parse(receipt.state.page.content_json).sections, baselineContent.sections);
     assert.notEqual(String(receipt.state.page.current_revision_id), originalRevision);
+    assert.equal(await version(page).inputValue(), String(receipt.state.page.current_revision_id));
 });
 test('Builder late failure keeps edits and permits comparison in a separate fresh tab', async t => {
     const { page, fixture, posts } = await environment(t); const old = await version(page).inputValue();

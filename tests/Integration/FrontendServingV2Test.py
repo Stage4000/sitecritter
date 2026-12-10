@@ -106,7 +106,7 @@ def probe(host, protocol, handler, *, sid=0, cid=0, sni=None, authorizer='$gener
 
 
 @functools.lru_cache(maxsize=2)
-def fixture(second_held=False, cutover_raw=None, profile_version=4):
+def fixture(second_held=False, cutover_raw=None, profile_version=4, denied_marker=None):
     inventory = [dict(domain_name=HOST, service_id=1, customer_id=2, status='dns_ready', is_primary=1)]
     cutover = v.decode(cutover_raw) if cutover_raw is not None else dict(legacy_processes=[], remaining_processes=[], legacy_listeners=[], remaining_listeners=[])
     routing = {}
@@ -139,6 +139,13 @@ def fixture(second_held=False, cutover_raw=None, profile_version=4):
                     tls={host: dict(sni=host, certificate_sha256=H, chain_sha256=H, trust_sha256=H,
                                     not_before_utc_s=1_700_000_000, not_after_utc_s=1_900_000_000) for host in (HOST, PANEL)},
                     routing=routing)
+    if denied_marker is not None:
+        namespace, pid, ticks, http_port, https_port, body_digest = denied_marker
+        for protocol, port in (('http', http_port), ('https', https_port)):
+            row = expected['routing']['default:' + protocol]
+            row['body_sha256'] = body_digest
+            expected['listeners'][0 if protocol == 'http' else 1].update(
+                namespace_inode=namespace,owner_pid=pid,owner_started_ticks=ticks,port=port)
     configuration = dict(files={v.process_observation.LAYOUT.master:H}, environment_sha256=H,
                          cohort_key_sha256=H, worker_uid=33, probe_port=990)
     plan = v.canonical(dict(version=profile_version, purpose='frontend-serving-profile', panel_host=PANEL,

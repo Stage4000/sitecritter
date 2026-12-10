@@ -94,3 +94,12 @@ authoring executor; these checks require independent validation before source
 publication. Prior independent validation of the same registrar source passed;
 the combined current-baseline candidate still requires its own validation.
 Screenshot tooling, dependencies and artifacts are excluded from this increment.
+
+### Saved registrar update failures
+
+In **Domain registration expiry review**, **Registrar update failed** lists
+managed active or expired registrations with a saved failure, including those
+whose last saved expiry date is more than 30 days away or unknown. Open the
+exact domain record to review it. This is a read-only inventory of saved
+information: it does not display raw provider errors, make a live registrar
+request, refresh a date, or initiate a renewal.

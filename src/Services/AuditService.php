@@ -50,6 +50,37 @@ class AuditService
         $statement->bindValue('limit', $limit, PDO::PARAM_INT);
         $statement->execute();
 
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
+        $entries = $statement->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($entries as &$entry) {
+            if (($entry['action'] ?? null) !== 'dns.authoritative_synced') {
+                continue;
+            }
+            /** @var mixed $saved */
+            $saved = $entry['context_json'] ?? null;
+            /** @var mixed $data */
+            $data = is_string($saved) ? json_decode($saved, true, 16) : null;
+            $safe = [];
+            if (is_array($data)) {
+                $serviceId = PlatformSuperAdmin::id($data['service_id'] ?? null);
+                if ($serviceId !== null) {
+                    $safe['service_id'] = $serviceId;
+                }
+                /** @var mixed $zone */
+                $zone = $data['zone'] ?? null;
+                if (is_string($zone)) {
+                    try {
+                        if ((new RegistrarDomainPolicy())->assertValidDomain($zone) === $zone) {
+                            $safe['zone'] = $zone;
+                        }
+                    } catch (RuntimeException) {
+                        // An invalid or free-form historical value is not a displayed zone identifier.
+                    }
+                }
+            }
+            $entry['context_json'] = json_encode((object) $safe, JSON_THROW_ON_ERROR);
+        }
+        unset($entry);
+
+        return $entries;
     }
 }

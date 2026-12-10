@@ -19,6 +19,18 @@ final class ApacheSiteConfig
         return $this->renderBody($target, $domainInventory, $controlPlaneHost, $state);
     }
 
+    /**
+     * Standalone inspection preserves binding validation but never serves content.
+     * @param array<mixed> $domainInventory
+     * @psalm-api Called by the non-activating hosting-site-config CLI.
+     */
+    public function renderPreview(RuntimeTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
+    {
+        $target->assertConfigurationSafe();
+        return "# Standalone preview: refuses all requests; not an activation receipt.\n"
+            . $this->renderBody($target, $domainInventory, $controlPlaneHost, $state, true);
+    }
+
     /** Pure source candidate: no path observations and no claim of installed ownership.
      * @param array<mixed> $domainInventory
      */
@@ -40,7 +52,7 @@ final class ApacheSiteConfig
     }
 
     /** @param array<mixed> $domainInventory */
-    private function renderBody(RuntimeTarget|ApacheRenderTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
+    private function renderBody(RuntimeTarget|ApacheRenderTarget $target, array $domainInventory, string $controlPlaneHost, string $state, bool $preview = false): string
     {
         if (!in_array($state, ['active', 'suspended'], true)) { throw new RuntimeException('Unsupported site configuration state.'); }
         $panel = $this->hostname($controlPlaneHost);
@@ -90,6 +102,7 @@ final class ApacheSiteConfig
         $hostGate = "tolower(req('Host')) in { " . implode(', ', $hosts) . ' }';
         $fingerprint = $target->fingerprint();
         $public = $target->publicPath;
+        $directoryAccess = $preview ? 'Require all denied' : 'Require expr "' . $hostGate . '"';
         $body = <<<APACHE
 # Source configuration only; no accepted runtime or TLS binding.
 # Service {$target->serviceId}, customer {$target->customerId}, target {$fingerprint}
@@ -108,7 +121,7 @@ final class ApacheSiteConfig
         AllowOverrideList None
         Options None
         SetHandler none
-        Require expr "{$hostGate}"
+        {$directoryAccess}
     </Directory>
     <IfModule dir_module>
         DirectoryIndex index.php index.html
@@ -119,7 +132,7 @@ final class ApacheSiteConfig
     </IfModule>
 
 APACHE;
-        if ($state === 'suspended') {
+        if ($state === 'suspended' || $preview) {
             return $body . <<<'APACHE'
     <Location "/">
         AuthMerging Off

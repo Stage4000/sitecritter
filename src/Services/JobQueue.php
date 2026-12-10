@@ -135,6 +135,7 @@ class JobQueue
         // Exception prose can carry database values, user input, or provider secrets.
         $description = match (true) {
             $errorMessage instanceof InvalidJobPayload => InvalidJobPayload::DESCRIPTION,
+            $errorMessage instanceof SslInitialDelegationHeld => SslInitialDelegationHeld::DESCRIPTION,
             $errorMessage instanceof RegistrarOperationHeld => RegistrarOperationHeld::DESCRIPTION,
             $errorMessage instanceof HostingIntentChanged => 'The job no longer matches the current hosting request.',
             $errorMessage instanceof FormDeliveryConflict => 'Form delivery state changed and needs review.',
@@ -199,12 +200,66 @@ class JobQueue
         });
     }
 
+    /** Quarantine a confirmed interrupted offsite attempt. Never replay or touch the remote copy.
+     * @psalm-api Called only by the dedicated operator CLI.
+     */
+    public function quarantineInterruptedOffsite(int $jobId, int $attemptId, bool $workersStopped): void
+    {
+        if (!$workersStopped || $jobId < 1 || $attemptId < 1) {
+            throw new RuntimeException('Offsite recovery requires exact identifiers and asserted stopped workers.');
+        }
+        $pdo = $this->app->db()->pdo();
+        ManualBackupTransaction::runOffsiteReconciliation($pdo, function () use ($pdo, $jobId, $attemptId): void {
+            $job = $this->lockJob($pdo, $jobId);
+            if ($job === false || $job['type'] !== 'backup.offsite_replicate' || !$this->lockRunningAttempt($pdo, $job, $attemptId)) {
+                throw new DomainException('The selected job is not the current interrupted offsite attempt.');
+            }
+            /** @var mixed $payload */
+            $payload = json_decode((string) $job['payload_json'], true, 8);
+            $backupId = is_array($payload) ? CustomerSupportGrants::id($payload['backup_id'] ?? null) : null;
+            $copyId = is_array($payload) ? CustomerSupportGrants::id($payload['replication_id'] ?? null) : null;
+            if ($backupId === null || $copyId === null) {
+                throw new DomainException('The selected job has no valid offsite copy binding.');
+            }
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $copy = $pdo->prepare("SELECT r.service_id FROM backup_offsite_replications r
+                JOIN backups b ON b.id=r.backup_id AND b.service_id=r.service_id
+                WHERE r.id=? AND r.backup_id=? AND r.provider='sftp' AND r.encrypted=1
+                  AND r.status='running' AND b.status='completed'" . $lock);
+            $copy->execute([$copyId,$backupId]);
+            $serviceId = CustomerSupportGrants::id($copy->fetchColumn());
+            if ($serviceId === null) {
+                throw new DomainException('The selected offsite copy is not a matching interrupted transfer.');
+            }
+
+            $message = 'The interrupted offsite transfer needs review. No upload was retried.';
+            $updateCopy = $pdo->prepare("UPDATE backup_offsite_replications SET status='needs_review', last_error=?
+                WHERE id=? AND backup_id=? AND service_id=? AND provider='sftp' AND encrypted=1 AND status='running'");
+            $updateJob = $pdo->prepare("UPDATE jobs SET status='failed', last_error=?, reserved_at=NULL,
+                reserved_by=NULL, updated_at=NOW() WHERE id=? AND type='backup.offsite_replicate' AND status='running' AND attempts=?");
+            $updateAttempt = $pdo->prepare("UPDATE job_attempts SET status='interrupted',finished_at=NOW(),error_message=?
+                WHERE id=? AND job_id=? AND status='running' AND attempt_number=?");
+            $updateCopy->execute([$message,$copyId,$backupId,$serviceId]);
+            $updateJob->execute([$message,$jobId,$job['attempts']]);
+            $updateAttempt->execute([$message,$attemptId,$jobId,$job['attempts']]);
+            if ($updateCopy->rowCount() !== 1 || $updateJob->rowCount() !== 1 || $updateAttempt->rowCount() !== 1) {
+                throw new RuntimeException('Offsite quarantine lost its binding.');
+            }
+            $this->app->audit()->log(null, 'backup.offsite.interrupted', 'backup', $backupId, [
+                'job_id'=>$jobId, 'attempt_id'=>$attemptId, 'replication_id'=>$copyId,
+                'service_id'=>$serviceId, 'workers_stopped_asserted'=>true,
+            ]);
+        });
+    }
+
     private function finishAttempt(int $jobId, ?int $attemptId, ?string $error, bool $retryable, bool $restoreDeferred = false): bool
     {
         if ($jobId < 1 || $attemptId === null || $attemptId < 1) { return false; }
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
         try {
+            $sslResolution = $error === SslInitialDelegationHeld::DESCRIPTION ? new SslInitialDelegationResolution() : null;
+            $sslTarget = $sslResolution?->lockServiceForJob($pdo, $jobId);
             $restoreClaims = $error === null ? null : new RestoreExecutionClaims($this->app);
             $restoreContext = $restoreClaims?->lockJobFailure($jobId, $restoreDeferred);
             $job = $this->lockJob($pdo, $jobId);
@@ -218,8 +273,15 @@ class JobQueue
             $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :error WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
             $attempt->execute(['status' => $error === null ? 'completed' : ($retryable ? 'requeued' : 'failed'), 'error' => $error, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
             if ($attempt->rowCount() !== 1) { throw new RuntimeException('Attempt result lost its compare-and-swap.'); }
+            if ($status === 'failed' && $sslResolution !== null && $sslTarget !== null
+                && ($job['type'] ?? null) === 'ssl.request' && $job['payload_json'] === $sslTarget['payload']) {
+                $sslResolution->finalize($pdo, $jobId, (int) $job['attempts'], $sslTarget);
+            }
             if ($status === 'failed' && $restoreClaims !== null && $restoreContext !== null) {
                 $restoreClaims->finishUnstartedJob($job, $restoreContext);
+            }
+            if ($status === 'failed' && ($job['type'] ?? null) === 'email.mailbox_provision') {
+                (new MailboxProvisioningFailureNotice($this->app))->queueForFailedJob($job['payload_json'] ?? null);
             }
             if (!$pdo->commit()) { throw new RuntimeException('Job result commit could not be confirmed.'); }
         } catch (\Throwable $throwable) {
@@ -280,7 +342,7 @@ class JobQueue
 
     /**
      * @param list<string> $types
-     * @return array<mixed>
+     * @return list<string>
      */
     public function pendingTypes(array $types): array
     {

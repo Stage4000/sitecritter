@@ -67,3 +67,13 @@ ambiguous and missing history, byte-exact diagnostics despite case-insensitive
 collation, a post-transport persistence fault, row-lock contention and refusal of
 nontransactional delivery tables. Its transport is an injected callback; it
 sends no mail. The primary and compatibility CI lanes run this fixture.
+
+## Superseded mailbox setup notices
+
+Before claiming a queued setup-failure email, the worker checks the exact
+mailbox, service, owner and original record time. A mailbox that recovered,
+changed ownership, was replaced, or is no longer awaiting initial setup
+recovery does not generate a stale failure email. The worker records
+**Superseded** without contacting the transport. This is a saved-state check at
+claim time, not a statement about live mail connectivity. It never reopens
+an uncertain or already submitted delivery.

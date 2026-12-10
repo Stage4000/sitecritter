@@ -34,6 +34,7 @@ if (!is_string($dsn) || preg_match('~\Amysql:unix_socket=/[a-zA-Z0-9_./-]+;dbnam
 }
 try {
     require_once dirname(__DIR__) . '/src/Services/StatisticsPeriod.php';
+    require_once dirname(__DIR__) . '/src/Support/UniqueJsonObjectKeys.php';
     require_once dirname(__DIR__) . '/src/Services/StatisticsDailyImport.php';
     $json = stream_get_contents(STDIN, StatisticsDailyImport::MAX_BYTES + 1);
     if (!is_string($json) || strlen($json) > StatisticsDailyImport::MAX_BYTES) {

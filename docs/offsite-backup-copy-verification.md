@@ -55,3 +55,15 @@ To explicitly allow one operator check in that environment:
 A match proves only that the encrypted bytes read back match the saved receipt.
 It does not establish a restore, ongoing remote availability, or a recovery
 time. An unverified result leaves the saved receipt and provider untouched.
+
+## Require read-back before a new upload is marked complete
+
+For an approved offsite environment, the deployment operator can opt in by
+setting `BACKUP_OFFSITE_REQUIRE_READBACK=1` in addition to the existing
+offsite settings. It is off by default and never enables offsite by itself.
+The pinned SFTP account must have permission to read its newly written object.
+The worker compares the bounded encrypted stream with the exact receipt
+before marking the copy complete. A missing, mismatched or unacknowledged
+read leaves **Needs review** with that receipt intact and does not upload
+again. Existing copies and the operator read-only commands are unchanged.
+A match is not a restore or evidence that the object will remain available.

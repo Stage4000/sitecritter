@@ -211,6 +211,33 @@ try {
     test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
     echo "[PASS] An exact still-overdue invoice uses the original transport fence once\n";
 
+    $pdo->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        VALUES(3,1,1,'Synthetic bundled service','email_service','active','overdue',NOW(),NOW());
+        INSERT INTO order_items(id,order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+        VALUES(3,1,3,'Synthetic bundle line',3,1,3,NOW())");
+    foreach ([
+        ['invoice_id'=>1,'service_ids'=>[1,2]],
+        ['invoice_id'=>1,'service_ids'=>[1]],
+        ['invoice_id'=>1,'service_ids'=>[1,1]],
+        ['invoice_id'=>1,'service_ids'=>[3,1]],
+        ['invoice_id'=>1,'service_ids'=>[1,3],'service_id'=>1],
+    ] as $scope) {
+        $id = $notice($scope);
+        $assertSuperseded($id,$noticeJob());
+    }
+    $id = $notice(['invoice_id'=>1,'service_ids'=>[1,3]]);
+    $job = $noticeJob(); $start = $calls;
+    $second->exec('UPDATE order_items SET service_id=2 WHERE id=3');
+    $assertSuperseded($id,$job);
+    $pdo->exec('UPDATE order_items SET service_id=3 WHERE id=3');
+    $id = $notice(['invoice_id'=>1,'service_ids'=>[1,3]]);
+    $job = $noticeJob();
+    $service->handleDelivery($job); $secondService->handleDelivery($job);
+    test_assert_same($start+1,$calls);
+    test_assert_same('submitted',$state($id));
+    test_assert_true($app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+    echo "[PASS] Bundled overdue mail claims the exact owner and complete current services once; changed bindings never send\n";
+
     $id=$notice(['invoice_id'=>1,'service_id'=>1]); $job=$noticeJob(); $start=$calls;
     $pdo->exec('RENAME TABLE invoices TO hidden_invoices');
     try {
@@ -221,6 +248,30 @@ try {
     $pdo->exec("UPDATE invoices SET status='waived' WHERE id=1");
     $assertSuperseded($id,$job);
     echo "[PASS] Missing billing storage fails before transport and a retry sees the current state\n";
+
+    $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at)
+        VALUES(71,1,1,'mail-notice-fixture.invalid','dns_ready',NOW(),NOW());
+        INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,quota_mb,status,created_at,updated_at)
+        VALUES(91,1,71,'setup','setup@mail-notice-fixture.invalid','synthetic-hash',256,'failed',NOW(),NOW())");
+    $mailboxNotice = static fn (array $binding): int => $app->notifications()->notifyCustomer(1,'email.mailbox_failed',
+        'Mailbox setup needs attention','Synthetic setup notice.', $binding);
+    $binding = ['service_id'=>1,'mailbox_id'=>91,'email_address'=>'setup@mail-notice-fixture.invalid'];
+    $id = $mailboxNotice($binding); $job = $noticeJob();
+    $second->exec("UPDATE mailboxes SET status='active',provisioned_at=NOW() WHERE id=91");
+    $assertSuperseded($id,$job);
+    $pdo->exec("UPDATE mailboxes SET status='failed',provisioned_at=NULL,service_hold=1 WHERE id=91");
+    $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
+    $pdo->exec("UPDATE mailboxes SET service_hold=0 WHERE id=91");
+    $id = $mailboxNotice(array_replace($binding,['mailbox_id'=>99])); $assertSuperseded($id,$noticeJob());
+    $second->exec("UPDATE domains SET customer_id=2 WHERE id=71");
+    $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
+    $pdo->exec("UPDATE domains SET customer_id=1 WHERE id=71");
+    $id = $mailboxNotice($binding); $job = $noticeJob(); $start = $calls;
+    $service->handleDelivery($job); $secondService->handleDelivery($job);
+    test_assert_same($start+1,$calls);
+    test_assert_same('submitted',$state($id));
+    test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+    echo "[PASS] Recovered, held or mismatched mailbox setup failures send nothing; a still-failed exact target can claim once.\n";
 
     $id = $create();
     $job = $app->queue()->claimNext('synthetic-nontransactional');

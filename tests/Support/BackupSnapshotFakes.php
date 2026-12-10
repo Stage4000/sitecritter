@@ -29,6 +29,7 @@ class BackupSnapshotApplication extends Application
             CREATE TABLE backup_restores (id INTEGER PRIMARY KEY,service_id INTEGER,backup_id INTEGER,status TEXT,notes TEXT,requested_by_user_id INTEGER,created_at TEXT,started_at TEXT,completed_at TEXT,last_error TEXT,execution_claim TEXT);
             CREATE TABLE service_events (service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
             CREATE TABLE notifications (id INTEGER PRIMARY KEY);
+            CREATE TABLE users (id INTEGER PRIMARY KEY);
             CREATE TABLE audit_logs (id INTEGER PRIMARY KEY);
             CREATE TABLE jobs (id INTEGER PRIMARY KEY);
             CREATE TABLE website_pages (id INTEGER PRIMARY KEY,website_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,is_published INTEGER,current_revision_id INTEGER,published_revision_id INTEGER,created_at TEXT,updated_at TEXT);

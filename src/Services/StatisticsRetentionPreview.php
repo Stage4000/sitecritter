@@ -13,7 +13,8 @@ use PDO;
  */
 final class StatisticsRetentionPreview
 {
-    /** @return array{before_local_date:string,eligible_days:int,days_at_or_after_cutoff:int,other_binding_or_zone_days:int} */
+    /** @return array{before_local_date:string,eligible_days:int,days_at_or_after_cutoff:int,other_binding_or_zone_days:int,
+     *     oldest_eligible_local_date:?string,newest_eligible_local_date:?string} */
     public static function inspect(PDO $pdo, int $service, int $customer, int $website, mixed $zone, string $before, DateTimeImmutable $now): array
     {
         if ($service < 1 || $customer < 1 || $website < 0 || !StatisticsPeriod::allowsTimezone($zone)) {
@@ -34,13 +35,24 @@ final class StatisticsRetentionPreview
                 SELECT services.id, services.customer_id FROM services CROSS JOIN binding
                 WHERE services.id = ? AND services.customer_id = ? AND service_type = 'website_hosting'
                 AND status = 'active' AND matches_count <= 1 AND website_id = ?
+            ), daily_inventory AS (
+                SELECT scope.id AS scoped_service, d.local_date,
+                    CASE
+                        WHEN d.local_date IS NULL THEN 'none'
+                        WHEN d.website_binding <> ? OR d.reporting_zone <> ? THEN 'other'
+                        WHEN d.local_date < ? THEN 'eligible'
+                        ELSE 'retained'
+                    END AS bucket
+                FROM scope LEFT JOIN website_statistics_pilot_days d ON d.service_id = scope.id AND d.customer_id = scope.customer_id
             )
-            SELECT COUNT(scope.id) > 0 AS valid_scope,
-                COUNT(CASE WHEN d.website_binding = ? AND d.reporting_zone = ? AND d.local_date < ? THEN 1 END) AS old_count,
-                COUNT(CASE WHEN d.website_binding = ? AND d.reporting_zone = ? AND d.local_date >= ? THEN 1 END) AS keep_count,
-                COUNT(CASE WHEN d.website_binding <> ? OR d.reporting_zone <> ? THEN 1 END) AS mismatched_count
-            FROM scope LEFT JOIN website_statistics_pilot_days d ON d.service_id = scope.id AND d.customer_id = scope.customer_id");
-        foreach ([$service, $service, $customer, $website, $website, $zone, $before, $website, $zone, $before, $website, $zone] as $i => $value) {
+            SELECT COUNT(scoped_service) > 0 AS valid_scope,
+                COUNT(CASE WHEN bucket='eligible' THEN 1 END) AS old_count,
+                COUNT(CASE WHEN bucket='retained' THEN 1 END) AS keep_count,
+                COUNT(CASE WHEN bucket='other' THEN 1 END) AS mismatched_count,
+                MIN(CASE WHEN bucket='eligible' THEN local_date END) AS oldest_eligible,
+                MAX(CASE WHEN bucket='eligible' THEN local_date END) AS newest_eligible
+            FROM daily_inventory");
+        foreach ([$service, $service, $customer, $website, $website, $zone, $before] as $i => $value) {
             $query->bindValue($i + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
         $query->execute();
@@ -48,11 +60,35 @@ final class StatisticsRetentionPreview
         if (!is_array($row) || (string) $row[0] !== '1') {
             throw new DomainException('The active owner and exact website binding could not be verified.');
         }
+        $oldest = $row[4] ?? null;
+        $newest = $row[5] ?? null;
+        if ((int) $row[1] > 0) {
+            $oldest = self::savedLocalDate($oldest, $before);
+            $newest = self::savedLocalDate($newest, $before);
+            if ($oldest > $newest) {
+                throw new DomainException('Stored retention date bounds could not be verified.');
+            }
+        } elseif ($oldest !== null || $newest !== null) {
+            throw new DomainException('Stored retention date bounds could not be verified.');
+        }
         return [
             'before_local_date' => $before,
             'eligible_days' => (int) $row[1],
             'days_at_or_after_cutoff' => (int) $row[2],
             'other_binding_or_zone_days' => (int) $row[3],
+            'oldest_eligible_local_date' => $oldest,
+            'newest_eligible_local_date' => $newest,
         ];
+    }
+
+    private static function savedLocalDate(mixed $value, string $before): string
+    {
+        $date = is_string($value) && preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/D', $value) === 1
+            ? DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('UTC')) : false;
+        if (!is_string($value) || $date === false || $date->format('Y-m-d') !== $value
+            || (int) $date->format('Y') < 2000 || $value >= $before) {
+            throw new DomainException('Stored retention date bounds could not be verified.');
+        }
+        return $value;
     }
 }

@@ -26,6 +26,19 @@ function public_receipt_response(string|RuntimeException $outcome): array
 }
 
 return [
+    'Every public form receipt refuses storage and suppresses referrer and indexing' => static function (): void {
+        foreach (['Thanks.', new App\Services\FormRequestLimitReached(24),
+            new RuntimeException(App\Services\FormService::TARGET_CHANGED_ERROR),
+            new RuntimeException('Name, email, and message are required.'),
+            new RuntimeException('SYNTHETIC_PRIVATE_PROVIDER_DETAIL')] as $outcome) {
+            $response = public_receipt_response($outcome);
+            test_assert_same('private, no-store', $response['headers']['Cache-Control']);
+            test_assert_same('no-referrer', $response['headers']['Referrer-Policy']);
+            test_assert_same('noindex, nofollow', $response['headers']['X-Robots-Tag']);
+            test_assert_same('nosniff', $response['headers']['X-Content-Type-Options']);
+            test_assert_true(!str_contains($response['body'], 'PRIVATE-USER-TEXT'));
+        }
+    },
     'A busy contact form returns a retry time and plain instructions' => static function (): void {
         $response = public_receipt_response(new App\Services\FormRequestLimitReached(24));
         test_assert_same(429, $response['status']);

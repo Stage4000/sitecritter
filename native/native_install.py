@@ -15,6 +15,7 @@ import stat
 BUNDLE='/usr/lib/sitecritter/native'
 APPROVAL='/etc/sitecritter/native.install.accepted.json'
 PROFILE_REVIEW='/etc/sitecritter/native.profile.review.json'
+RESOLUTE_INSTALL_APPROVAL='/etc/sitecritter/native.resolute.install.json'
 JOURNAL='/etc/sitecritter/native.install.journal.json'
 INSTALL_FILES={'/etc/sitecritter/native.json','/usr/lib/tmpfiles.d/sitecritter-native.conf'}|{'/etc/systemd/system/sitecritter-native-'+name for name in ('control.socket','control.service','admission.socket','admission.service','monitor.service')}
 
@@ -72,6 +73,22 @@ class Installer:
         expected={path:hashlib.sha256(raw.encode()).hexdigest() for path,raw in files.items()}
         if (type(approval) is not dict or set(approval)!={'version','purpose','files'} or type(approval['version']) is not int or approval['version']!=1
                 or approval['purpose']!='install-disabled-native-source' or approval['files']!=expected):raise RuntimeError('installation_not_approved')
+        self._apply_disabled(files)
+
+    def apply_resolute(self,files,approval,review_raw,profile):
+        if set(files)!=INSTALL_FILES or profile!='ubuntu-26.04-amd64':raise RuntimeError('invalid_install_plan')
+        config=json.loads(files['/etc/sitecritter/native.json'])
+        if (type(config) is not dict or config.get('enabled') is not False or type(config.get('version')) is not int
+                or config['version']!=2 or config.get('runtime_profile')!=profile):raise RuntimeError('invalid_install_plan')
+        expected={path:hashlib.sha256(raw.encode()).hexdigest() for path,raw in files.items()}
+        if (type(approval) is not dict or set(approval)!={'version','purpose','runtime_profile','files','review_sha256'}
+                or type(approval['version']) is not int or approval['version']!=2
+                or approval['purpose']!='install-disabled-resolute-native-source' or approval['runtime_profile']!=profile
+                or approval['files']!=expected or approval['review_sha256']!=hashlib.sha256(review_raw).hexdigest()):
+            raise RuntimeError('resolute_installation_not_approved')
+        self._apply_disabled(files)
+
+    def _apply_disabled(self,files):
         # All parents/preprovisioned role directories must already be trusted.
         # No managed paths or runtime acceptance can be silently adopted.
         for path in [JOURNAL,'/etc/sitecritter/native.accepted.json']+list(files):
@@ -103,8 +120,9 @@ class Installer:
         finally:os.close(fd)
 
 
-def pinned_manifest(io, control, path, keys):
-    manifest=control.decode(io.file(path,0o600))
+def pinned_document(io, control, path, keys):
+    raw=io.file(path,0o600)
+    manifest=control.decode(raw)
     if (type(manifest) is not dict or set(manifest)!=keys|{'bundle'}
             or type(manifest['bundle']) is not dict or set(manifest['bundle'])!=set(control.FILES)
             or io.names()!=sorted(control.FILES)):
@@ -112,7 +130,11 @@ def pinned_manifest(io, control, path, keys):
     for name in control.FILES:
         if manifest['bundle'][name]!=hashlib.sha256(io.file(BUNDLE+'/'+name,limit=262144)).hexdigest():
             raise RuntimeError('untrusted_bundle')
-    return {key:value for key,value in manifest.items() if key!='bundle'}
+    return {key:value for key,value in manifest.items() if key!='bundle'},raw
+
+
+def pinned_manifest(io, control, path, keys):
+    return pinned_document(io,control,path,keys)[0]
 
 
 def review_entry(io, control, load_templates):
@@ -121,10 +143,27 @@ def review_entry(io, control, load_templates):
     return review_disabled_profile(io,load_templates(),approval)
 
 
+def resolute_install_entry(io,control,load_templates,installer):
+    approval,approval_raw=pinned_document(io,control,RESOLUTE_INSTALL_APPROVAL,
+                                           {'version','purpose','runtime_profile','files','review_sha256'})
+    review,review_raw=pinned_document(io,control,PROFILE_REVIEW,
+                                      {'version','purpose','runtime_profile','files','dependencies'})
+    if approval['review_sha256']!=hashlib.sha256(review_raw).hexdigest():
+        raise RuntimeError('resolute_review_not_bound')
+    templates=load_templates()
+    profile=review_disabled_profile(io,templates,review)
+    for name in control.ROLES.values():
+        uid,gid=io.account(name)
+        if uid<=0 or gid<=0:raise RuntimeError('identities_required')
+    if io.file(RESOLUTE_INSTALL_APPROVAL,0o600)!=approval_raw or io.file(PROFILE_REVIEW,0o600)!=review_raw:
+        raise RuntimeError('resolute_approval_changed')
+    installer.apply_resolute(templates.candidate_files(profile),approval,review_raw,profile)
+
+
 def main():
     if not sys.flags.isolated or not sys.flags.no_site or not sys.dont_write_bytecode or __file__!=BUNDLE+'/native_install.py' or os.geteuid()!=0:raise RuntimeError('trusted_install_required')
     command=sys.argv[1:]
-    if command not in (['--install-disabled'],['--review-disabled-resolute']):raise RuntimeError('explicit_opt_in_required')
+    if command not in (['--install-disabled'],['--review-disabled-resolute'],['--install-disabled-resolute']):raise RuntimeError('explicit_opt_in_required')
     # The staged launcher and installer must already have been verified and
     # copied as immutable root code by the operator's trusted artifact bootstrap.
     def load(name):
@@ -138,6 +177,9 @@ def main():
     control=load('control_plane');io=control.RootIO()
     if command==['--review-disabled-resolute']:
         print(review_entry(io,control,lambda:load('native_templates')))
+        return
+    if command==['--install-disabled-resolute']:
+        resolute_install_entry(io,control,lambda:load('native_templates'),Installer(io))
         return
     approval=pinned_manifest(io,control,APPROVAL,{'version','purpose','files'})
     templates=load('native_templates')

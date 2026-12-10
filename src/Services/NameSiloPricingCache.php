@@ -94,7 +94,7 @@ final class NameSiloPricingCache
                 }
                 throw new RuntimeException('NameSilo pricing cache lock failed.');
             }
-            $current = $this->read($directory, $now);
+            $current = $this->read($directory, $now, true);
             if ($current !== null && $now - $current['fetched_at'] < self::REFRESH_SECONDS) {
                 return 'not-due';
             }
@@ -160,7 +160,7 @@ final class NameSiloPricingCache
     }
 
     /** @return Snapshot|null */
-    private function read(string $directory, int $now): ?array
+    private function read(string $directory, int $now, bool $recoverCorrupt = false): ?array
     {
         $path = $directory . '/' . self::FILE;
         if (is_link($path) || (file_exists($path) && !is_file($path))) {
@@ -170,10 +170,33 @@ final class NameSiloPricingCache
             return null;
         }
         $raw = @file_get_contents($path, false, null, 0, self::MAX_BYTES + 1);
-        $data = is_string($raw) && strlen($raw) <= self::MAX_BYTES ? json_decode($raw, true, 8) : null;
+        if (!is_string($raw)) {
+            throw new RuntimeException('NameSilo pricing cache could not be read.');
+        }
+        /** @var mixed $data */
+        $data = strlen($raw) <= self::MAX_BYTES ? json_decode($raw, true, 8) : null;
+        // Do not replace metadata that could come from a newer deployment or a
+        // clock ahead of this process. Operators must resolve the inconsistency.
+        if (is_array($data) && ((is_int($data['version'] ?? null) && $data['version'] > 1)
+            || (is_int($data['fetched_at'] ?? null) && $data['fetched_at'] > $now))) {
+            throw new RuntimeException('NameSilo pricing cache has an unsupported version or future timestamp.');
+        }
+        try {
+            return self::validateSnapshot($data);
+        } catch (RuntimeException $error) {
+            if (!$recoverCorrupt) { throw $error; }
+            // The caller holds the exclusive refresh lock. Existing bytes stay
+            // intact unless a complete provider response is validated and swapped in.
+            return null;
+        }
+    }
+
+    /** @return Snapshot */
+    private static function validateSnapshot(mixed $data): array
+    {
         if (!is_array($data) || ($data['version'] ?? null) !== 1 || ($data['provider'] ?? null) !== 'namesilo'
             || ($data['currency'] ?? null) !== 'USD' || !is_int($data['fetched_at'] ?? null) || $data['fetched_at'] <= 0
-            || $data['fetched_at'] > $now || !is_array($data['rates'] ?? null) || $data['rates'] === []) {
+            || !is_array($data['rates'] ?? null) || $data['rates'] === []) {
             throw new RuntimeException('NameSilo pricing cache has an invalid envelope or timestamp.');
         }
         $rates = [];

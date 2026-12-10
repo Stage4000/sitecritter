@@ -17,6 +17,9 @@ from RawHostingPaidNativeComponent import billing
 import TenantPhpDatabaseAcceptance as native
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "native"))
+from raw_restore_target import RestoreBinding, RestoreTargetDenied, SiteIdentity, reserve_target
+
 sql = native.sql
 ASSET = b"/* exact synthetic uploaded asset */\n:root { color: #1b475a; }\n"
 ASSET_NAME = "fixture-asset.css"
@@ -61,7 +64,7 @@ def verify(raw, receipt, source):
 
 def assert_fresh(target):
     sql.own_rows(target, [])
-    sql.require(not (Path(target.runtime.base) / "public").exists(), "Restore destination already has public files")
+    sql.require(not os.path.lexists(Path(target.runtime.base) / "public"), "Restore destination already has public files")
 
 
 def restore_rows(target, rows):
@@ -73,36 +76,50 @@ def restore_rows(target, rows):
                       uid=target.uid)
 
 
-def begin_isolated_attempt(attempt, target, receipt, rows):
-    # Reserve this exact attempt before the first write. Never reopen an existing reservation.
-    attempt.mkdir(mode=0o700)
-    state = {"target_service": target.service_id, "snapshot": receipt, "state": "uncertain", "automatic_retry": False}
-    with (attempt / "state.json").open("x", encoding="utf-8") as stream:
-        json.dump(state, stream, sort_keys=True)
-        stream.flush()
-        os.fsync(stream.fileno())
-    for directory in (attempt, attempt.parent):
-        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-    assert_fresh(target)
+def identity(target):
+    _, schema = sql.account_and_schema(target)
+    return SiteIdentity(target.customer_id, target.service_id, target.uid, str(target.runtime.base), schema)
+
+
+def admission(scratch, source, target, receipt, job, attempt):
+    # Protected fixtures assign the job, target and held generation independently
+    # of archive contents. Nothing here enables a production write hold.
+    binding = RestoreBinding(identity(source), identity(target), receipt, job, attempt, "c" * 64)
+
+    def readback(expected, generation):
+        sql.require(generation == "c" * 64 and expected == identity(target),
+                    "Unexpected disposable identity or generation")
+        assert_fresh(target)
+        # The only permissible object is this fixture's intentionally seeded marker table.
+        _, schema = sql.account_and_schema(target)
+        inventory = sql.backend(
+            f"SELECT CONCAT(TABLE_NAME, ':', TABLE_TYPE) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{schema}';"
+            f"SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='{schema}';"
+            f"SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='{schema}';"
+            f"SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA='{schema}';"
+        ).stdout.splitlines()
+        return inventory == ["marker:BASE TABLE"]
+
+    fd = os.open(scratch, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        reserve_target(fd, binding, binding, readback)
+    finally:
+        os.close(fd)
+
+
+def hold_after_import(scratch, source, target, receipt, rows, ready):
+    admission(scratch, source, target, receipt, 2, "b" * 64)
     restore_rows(target, rows)
-
-
-def hold_after_import(attempt, target, receipt, rows, ready):
-    begin_isolated_attempt(attempt, target, receipt, rows)
     ready.send(True)
     signal.pause()
 
 
-def verify_interrupted_restore(scratch, target, receipt, rows):
+def verify_interrupted_restore(scratch, source, target, receipt, rows):
     assert_fresh(target)
-    attempt = Path(scratch) / f"interrupted-{target.service_id}"
+    attempt = Path(scratch) / f"target-{target.service_id}"
     context = multiprocessing.get_context("fork")
     parent, child = context.Pipe(duplex=False)
-    worker = context.Process(target=hold_after_import, args=(attempt, target, receipt, rows, child))
+    worker = context.Process(target=hold_after_import, args=(scratch, source, target, receipt, rows, child))
     worker.start()
     child.close()
     try:
@@ -117,16 +134,27 @@ def verify_interrupted_restore(scratch, target, receipt, rows):
             worker.join()
         parent.close()
     sql.own_rows(target, rows)
-    sql.require(not (Path(target.runtime.base) / "public").exists(), "Interrupted paid target was published")
+    sql.require(not os.path.lexists(Path(target.runtime.base) / "public"), "Interrupted paid target was published")
     before = (attempt / "state.json").read_bytes()
-    sql.require(json.loads(before) == {"target_service": target.service_id, "snapshot": receipt,
-                "state": "uncertain", "automatic_retry": False}, "Interrupted paid attempt lost its reservation")
+    record = json.loads(before)
+    sql.require(record["binding"]["source"]["service"] == source.service_id
+                and record["binding"]["target"]["service"] == target.service_id
+                and record["binding"]["archive_digest"] == receipt
+                and record["state"] == "uncertain" and record["automatic_retry"] is False,
+                "Interrupted paid attempt lost its reservation")
+    # Even if a replacement worker reports fresh state, the protected previous
+    # reservation is never abandoned merely because the job has a new attempt.
+    binding = RestoreBinding(identity(source), identity(target), receipt, 2, "d" * 64, "c" * 64)
+    fd = os.open(scratch, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        begin_isolated_attempt(attempt, target, receipt, rows)
-    except FileExistsError:
-        pass
-    else:
-        raise RuntimeError("An uncertain paid attempt was replayed")
+        try:
+            reserve_target(fd, binding, binding, lambda *_: True)
+        except RestoreTargetDenied as error:
+            sql.require("unresolved reservation" in str(error), "Wrong replacement attempt rejection")
+        else:
+            raise RuntimeError("An uncertain paid attempt was replayed")
+    finally:
+        os.close(fd)
     sql.require((attempt / "state.json").read_bytes() == before, "Replay changed the attempt receipt")
     sql.own_rows(target, rows)
     print("SC_PAID_NATIVE_INTERRUPTED_RESTORE_NO_REPLAY_OK", flush=True)
@@ -169,9 +197,24 @@ def rehearse(identities, datadir):
             raise RuntimeError("Modified archive was accepted")
         assert_fresh(target)
         files, rows = verify(raw, expected, source)
-        verify_interrupted_restore(scratch, interrupted, expected, rows)
+        verify_interrupted_restore(scratch, source, interrupted, expected, rows)
         sql.own_rows(source, rows)
         sql.own_rows(neighbor, ["own write", f"tenant {neighbor.service_id}", "written by PHP"])
+        _, target_schema = sql.account_and_schema(target)
+        sql.backend(f"CREATE VIEW `{target_schema}`.unexpected AS SELECT 1 AS value")
+        try:
+            try:
+                admission(scratch, source, target, expected, 1, "a" * 64)
+            except RestoreTargetDenied as error:
+                sql.require("not fresh and private" in str(error), "Wrong unexpected-object rejection")
+            else:
+                raise RuntimeError("A target with an unexpected schema object was accepted")
+        finally:
+            sql.backend(f"DROP VIEW `{target_schema}`.unexpected")
+        sql.require(not (Path(scratch) / f"target-{target.service_id}").exists(),
+                    "Failed freshness check reserved the existing database")
+        print("SC_RAW_RESTORE_TARGET_UNEXPECTED_OBJECT_DENIED", flush=True)
+        admission(scratch, source, target, expected, 1, "a" * 64)
         restore_rows(target, rows)
         sql.own_rows(target, rows)
         sql.own_rows(source, rows)
