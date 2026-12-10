@@ -30,7 +30,9 @@ return [
         $stripe = new StripeService('synthetic-mode-key','whsec_pending_fixture',static function (string $method) use (&$requests): array {
             $requests[] = $method;
             $response = $method === 'POST'
-                ? ['id'=>'cs_fixture_pending','url'=>'https://checkout.stripe.com/synthetic']
+                ? ['id'=>'cs_fixture_pending','object'=>'checkout.session','mode'=>'payment','status'=>'open',
+                    'payment_status'=>'unpaid','amount_total'=>9000,'currency'=>'usd','metadata'=>['invoice_id'=>'1','customer_id'=>'1'],
+                    'url'=>'https://checkout.stripe.com/synthetic']
                 : ['id'=>'cs_fixture_pending','status'=>'complete','payment_status'=>'unpaid','amount_total'=>9000,
                     'currency'=>'usd','metadata'=>['invoice_id'=>'1','customer_id'=>'1'],'url'=>null];
             return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
