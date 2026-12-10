@@ -394,7 +394,7 @@ class CustomerController
 
             return $this->app->redirect($url, 303);
         } catch (\App\Services\StripeCheckoutPending $pending) {
-            $invoice = $pending->invoiceId;
+            $invoice = $pending->invoiceId();
             return $this->app->redirect('/dashboard?checkout_invoice=' . $invoice . '&payment=pending#invoice-' . $invoice, 303);
         } catch (\PDOException) {
             \App\Support\FlashMessages::add('danger', 'SiteCritter could not confirm this checkout. Check your invoice before trying again.');
