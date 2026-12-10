@@ -287,39 +287,66 @@ class DomainService
             throw new RuntimeException('Delegation check job is missing a valid service or domain reference.');
         }
 
-        $pdo = $this->app->db()->pdo();
-        $binding = 'SELECT d.domain_name, d.customer_id
-                    FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
-                    WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
-        $statement = $pdo->prepare($binding);
-        $statement->execute([
-            'id' => $domainId,
-            'service_id' => $serviceId,
-        ]);
-        $domain = $statement->fetch(\PDO::FETCH_ASSOC);
-
-        if (!$domain) {
-            throw new RuntimeException('Domain not found for delegation verification.');
-        }
-
         $expectedNameservers = $this->expectedNameservers();
         if ($expectedNameservers === []) {
             throw new RuntimeException('Nameserver verification is unavailable until expected nameservers are configured.');
         }
+
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true)
+            || $pdo->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION || $pdo->inTransaction()) {
+            throw new RuntimeException('Nameserver verification requires a fresh transactional database connection.');
+        }
+        $binding = 'SELECT d.domain_name, d.customer_id, d.delegation_observation_token
+                    FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
+                    WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
+        $ids = ['id' => $domainId, 'service_id' => $serviceId];
+        $token = bin2hex(random_bytes(16));
+
+        // Advance private ordering without changing the saved verdict or its timestamp.
+        // A later lookup supersedes this one even if its resolver ends up unavailable.
+        self::beginDelegationObservation($pdo);
+        try {
+            $reserve = $pdo->prepare('UPDATE domains SET delegation_observation_token = :token
+                WHERE id = :id AND service_id = :service_id
+                AND EXISTS (SELECT 1 FROM services s WHERE s.id=domains.service_id AND s.customer_id=domains.customer_id)');
+            $reserve->execute(['token'=>$token] + $ids);
+            if ($reserve->rowCount() !== 1) {
+                throw new RuntimeException('Domain not found for delegation verification.');
+            }
+            $start = $pdo->prepare($binding . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
+            $start->execute($ids);
+            $domain = $start->fetch(\PDO::FETCH_ASSOC);
+            if (!is_array($domain) || $domain['delegation_observation_token'] !== $token) {
+                throw new RuntimeException('Cannot confirm the reserved nameserver observation.');
+            }
+            self::commitDelegationObservation($pdo);
+        } catch (\Throwable $error) {
+            self::rollbackDelegationObservation($pdo);
+            throw $error;
+        }
+
         $observedNameservers = $this->lookupNameservers((string) $domain['domain_name']);
         $policy = new DomainDelegationPolicy();
         $delegated = $policy->matchesExpectedNameservers($observedNameservers, $expectedNameservers);
 
-        // The resolver runs without database locks. Publish only if the exact
-        // hostname and owner are still bound to the same service afterwards.
-        $pdo->beginTransaction();
+        // The resolver runs without database locks. Reacquire the exact domain
+        // identity and observation slot before publishing any result or notice.
+        self::beginDelegationObservation($pdo);
         try {
-            $guard = $pdo->prepare($binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
-            $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
+            if ($driver === 'sqlite') {
+                // Take the SQLite writer reservation before the read/modify steps.
+                $lock = $pdo->prepare('UPDATE domains SET id=id WHERE id=:id AND service_id=:service_id');
+                $lock->execute($ids);
+            }
+            $guard = $pdo->prepare($binding . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
+            $guard->execute($ids);
             $current = $guard->fetch(\PDO::FETCH_ASSOC);
             if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
-                || (int) $current['customer_id'] !== (int) $domain['customer_id']) {
-                $pdo->commit();
+                || (int) $current['customer_id'] !== (int) $domain['customer_id']
+                || $current['delegation_observation_token'] !== $token) {
+                $pdo->rollBack();
                 return;
             }
             if ($delegated) {
@@ -327,11 +354,30 @@ class DomainService
             } else {
                 $this->markDelegationPending($serviceId, $domainId, $expectedNameservers, $observedNameservers);
             }
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
+            self::commitDelegationObservation($pdo);
+        } catch (\Throwable $error) {
+            self::rollbackDelegationObservation($pdo);
+            throw $error;
         }
+    }
+
+    private static function beginDelegationObservation(\PDO $pdo): void
+    {
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Cannot start a nameserver observation transaction.');
+        }
+    }
+
+    private static function commitDelegationObservation(\PDO $pdo): void
+    {
+        if (!$pdo->commit()) {
+            throw new RuntimeException('Cannot confirm the nameserver observation.');
+        }
+    }
+
+    private static function rollbackDelegationObservation(\PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
     }
 
     /**
