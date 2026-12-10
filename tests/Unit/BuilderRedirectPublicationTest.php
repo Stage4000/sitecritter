@@ -74,15 +74,22 @@ return [
         $failedContext=$f->publication->context(1,10);
         test_assert_true($failedContext['selected_error']!==null);
         test_assert_same(null,$failedContext['selected_page_bindings']);
+        test_assert_same([], $failedContext['selected_only_page_paths']);
         $f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($first,$f->publication->selected(1,10)['id']);
     });},
     'deleted draft page cannot change selected routes until explicit publication' => static function()use($with):void{$with(static function($f):void{
-        $first=$f->publish();$pdo=$f->app->db()->pdo();$pdo->exec('DELETE FROM website_pages WHERE id=' . $f->source->contactPageId);
+        $first=$f->publish();$pdo=$f->app->db()->pdo();
+        test_assert_same([], $f->publication->context(1,10)['selected_only_page_paths']);
+        $pdo->exec('DELETE FROM website_pages WHERE id=' . $f->source->contactPageId);
+        $before=$pdo->query('SELECT total_changes()')->fetchColumn();
+        test_assert_same(['/contact'], $f->publication->context(1,10)['selected_only_page_paths']);
+        test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
         test_assert_same($first,$f->publication->selected(1,10)['id']);
         $f->publication->save(1,10,1,$f->revision(),'/contact -> /',[]);test_assert_same($first,$f->publication->selected(1,10)['id']);
         $second=$f->publish();test_assert_true(!isset($f->publication->selected(1,10)['files']['contact/index.html']));
         test_assert_throws(fn()=>$f->publication->rollback(1,10,1,$f->revision(),$first),RuntimeException::class,'unavailable');
         test_assert_same($second,$f->publication->selected(1,10)['id']);
+        test_assert_same([], $f->publication->context(1,10)['selected_only_page_paths']);
     });},
     'referenced owned uploads are snapshotted stale approvals refused and rollback ignores later upload edits' => static function()use($with):void{$with(static function($f):void{
         $dir=$f->source->root.'/uploads/service-10';mkdir($dir,0700,true);$bytes=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=');file_put_contents($dir.'/sample.png',$bytes);

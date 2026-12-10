@@ -177,7 +177,37 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  const dir=process.env.BUILDER_RELEASE_SCREENSHOTS;if(dir){mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});}
  const before=results.at(-1);const denied=await call({method:'POST',path:'/services/10/builder/releases',form:{_csrf:'wrong',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(denied.status,409);assert.equal(denied.revision,before.revision);assert.equal(denied.selected.id,first.id);
  const revoked=await call({method:'POST',path:'/services/10/builder/releases',active:false,form:{_csrf:'publication-fixture-token',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(revoked.status,409);assert.equal(revoked.selected.id,first.id);assert.equal(revoked.revision,before.revision);
- assert.equal((await call({method:'GET',path:'/services/10/builder/releases',customer:2})).status,404);assert.deepEqual(unexpected,[]);
+ assert.equal((await call({method:'GET',path:'/services/10/builder/releases',customer:2})).status,404);
+ const deletion=await call({method:'GET',path:'/services/10/builder/releases',active:true,removeSyntheticContactDraft:true});
+ assert.equal(deletion.selected.id,first.id);
+ await page.goto(base+'/releases');
+ const previous=page.getByRole('region',{name:'Previous pages still in the selected release',exact:true});
+ assert.match(await previous.innerText(), /\/contact:\s*No checked replacement is ready to review/);
+ assert.equal(results.at(-1).audits,deletion.audits);
+ assert.equal((await publicGet('/contact/')).status,200,'Only selecting a new release can retire the old route.');
+ const redirectOptions=previous.getByRole('link',{name:'Review redirect options',exact:true});
+ assert.ok((await redirectOptions.boundingBox()).height>=44);
+ await redirectOptions.press('Enter');
+ await page.waitForURL(url=>url.hash==='#redirect-draft');
+ assert.equal(await page.locator('#redirect-draft').evaluate(el=>el===document.activeElement),true);
+ await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('');
+ await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);
+ await page.getByRole('status').waitFor();
+ assert.match(await previous.innerText(), /\/contact:\s*The next checked release has no page or redirect/);
+ await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');
+ await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);
+ await page.getByRole('status').waitFor();
+ assert.match(await previous.innerText(), /\/contact:\s*The next checked release redirects to \//);
+ assert.equal(results.at(-1).selected.id,first.id);
+ assert.equal((await publicGet('/contact/')).status,200);
+ await page.getByLabel('I approve selecting this reviewed release.').check();
+ await submit(page.getByRole('button',{name:'Publish checked release'}),true);
+ assert.equal(await previous.count(),0);
+ const redirected=await publicGet('/contact/');
+ assert.equal(redirected.status,308);
+ assert.equal(redirected.headers.Location,publicOrigin+'/');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.deepEqual(unexpected,[]);
 });
 
 test('no selected release preserves the redirect draft and the link checks remain reachable without JavaScript', async t => {
