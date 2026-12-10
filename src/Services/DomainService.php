@@ -17,27 +17,41 @@ class DomainService
     {
         $domainName = $this->domainPolicy()->assertValidDomain($domainName);
 
-        $service = $this->app->services()->forCustomer($customerId, $serviceId);
-
-        if (!$service) {
-            throw new RuntimeException('Service not found.');
-        }
-
-        if (($service['service_type'] ?? null) !== 'website_hosting') {
-            throw new RuntimeException('Primary domains can only be attached to website hosting services.');
-        }
-
         $pdo = $this->app->db()->pdo();
-        $domainId = 0;
         $pdo->beginTransaction();
 
         try {
-            $updateExisting = $pdo->prepare(
-                'UPDATE domains
-                 SET is_primary = 0, updated_at = NOW()
-                 WHERE service_id = :service_id'
-            );
-            $updateExisting->execute(['service_id' => $serviceId]);
+            $mysql = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql';
+            if ($mysql) {
+                // Serialize attachments for this customer. The admission
+                // triggers read all services, so don't take an exclusive
+                // service row lock before one of those triggers runs.
+                $customer = $pdo->prepare('SELECT id FROM customers WHERE id=:id FOR UPDATE');
+                $customer->execute(['id'=>$customerId]);
+                if ($customer->fetchColumn() === false) {
+                    throw new RuntimeException('Service not found.');
+                }
+            }
+            // Keep the owned service binding stable throughout this change.
+            $owner = $pdo->prepare('SELECT service_type, plan_id FROM services
+                WHERE id = :service_id AND customer_id = :customer_id' . ($mysql ? ' LOCK IN SHARE MODE' : ''));
+            $owner->execute(['service_id'=>$serviceId, 'customer_id'=>$customerId]);
+            $service = $owner->fetch(\PDO::FETCH_ASSOC);
+            if ($service === false) {
+                throw new RuntimeException('Service not found.');
+            }
+            if ($service['service_type'] !== 'website_hosting') {
+                throw new RuntimeException('Primary domains can only be attached to website hosting services.');
+            }
+            $plan = $pdo->prepare("SELECT pl.email_accounts, EXISTS (
+                SELECT 1 FROM services mail WHERE mail.parent_service_id=:service_id
+                  AND mail.customer_id=:customer_id AND mail.service_type='email_service'
+                ) AS linked_mail FROM plans pl WHERE pl.id=:plan_id");
+            $plan->execute(['plan_id'=>(int) $service['plan_id'], 'service_id'=>$serviceId, 'customer_id'=>$customerId]);
+            $planRow = $plan->fetch(\PDO::FETCH_ASSOC);
+            if ($planRow === false) {
+                throw new RuntimeException('Website hosting plan not found.');
+            }
 
             $existing = $pdo->prepare(
                 'SELECT id FROM domains WHERE domain_name = :domain_name LIMIT 1'
@@ -46,6 +60,19 @@ class DomainService
 
             if ($existing->fetchColumn()) {
                 throw new RuntimeException('That domain is already attached in this system.');
+            }
+
+            $scope = ['service_id'=>$serviceId, 'customer_id'=>$customerId];
+            $primaries = $pdo->prepare('SELECT id FROM domains
+                WHERE service_id = :service_id AND customer_id = :customer_id AND is_primary = 1 ORDER BY id');
+            $primaries->execute($scope);
+            $updateExisting = $pdo->prepare(
+                'UPDATE domains SET is_primary = 0, updated_at = NOW()
+                 WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id AND is_primary = 1'
+            );
+            // Touch only the exact prior primary rows for this customer.
+            foreach ($primaries->fetchAll(\PDO::FETCH_COLUMN) as $prior) {
+                $updateExisting->execute($scope + ['id'=>(int) $prior]);
             }
 
             $insert = $pdo->prepare(
@@ -63,6 +90,22 @@ class DomainService
             ]);
 
             $domainId = (int) $pdo->lastInsertId();
+            if ($domainId < 1) {
+                throw new RuntimeException('The new domain reference could not be confirmed.');
+            }
+
+            // This is a newly inserted domain under the customer lock. No
+            // other transaction can enqueue a check for this uncommitted ID.
+            // Save the first check before any authoritative DNS adapter is called.
+            try {
+                $job = $this->app->queue()->dispatch('domain.verify_delegation',
+                    ['domain_id'=>$domainId, 'service_id'=>$serviceId], $actorUserId);
+                if ($job < 1) {
+                    throw new RuntimeException('Unable to confirm the new DNS job.');
+                }
+            } catch (RuntimeException $error) {
+                throw new RuntimeException('The initial DNS check could not be queued. No domain was attached.', 0, $error);
+            }
 
             $this->app->dns()->provisionZoneForDomain(
                 $customerId,
@@ -72,7 +115,7 @@ class DomainService
                 $this->defaultDnsTarget()
             );
 
-            if ($this->hasLinkedEmailAddOn($serviceId) || (int) $service['email_accounts'] > 0) {
+            if ((int) $planRow['linked_mail'] === 1 || (int) $planRow['email_accounts'] > 0) {
                 $this->app->dns()->provisionMailRecordsForDomain(
                     $customerId,
                     $serviceId,
@@ -95,13 +138,15 @@ class DomainService
                 'domain_name' => $domainName,
             ]);
 
-            $pdo->commit();
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The domain change could not be confirmed. Review the saved domains before trying again.');
+            }
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $throwable;
         }
-
-        $this->queueDelegationCheck($serviceId, $domainId, $actorUserId);
 
         return $domainId;
     }
@@ -687,20 +732,6 @@ class DomainService
     private function defaultDnsTarget(): string
     {
         return $this->app->dns()->defaultWebTarget();
-    }
-
-    private function hasLinkedEmailAddOn(int $serviceId): bool
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            "SELECT id
-             FROM services
-             WHERE parent_service_id = :parent_service_id
-               AND service_type = 'email_service'
-             LIMIT 1"
-        );
-        $statement->execute(['parent_service_id' => $serviceId]);
-
-        return (bool) $statement->fetchColumn();
     }
 
     /**

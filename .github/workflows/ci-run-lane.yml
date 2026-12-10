@@ -897,6 +897,7 @@ jobs:
           php tests/Integration/DnsCommittedPublicationMariaDbTest.php
           php tests/Integration/RawHostingBillingTest.php
           php tests/Integration/InitialInvoiceWaiverTest.php
+          php tests/Integration/DomainAttachmentTransactionTest.php
 
       - name: Run account privacy and real authentication regressions
         if: inputs.lane == 'Backend'
