@@ -27,7 +27,9 @@
         $isEmailService = $service['service_type'] === 'email_service';
         $emailDirectory = $emailDirectoryFilters ?? \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
-        $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($isWebsiteService ? array_filter($service['domains'], 'is_array') : []);
+        $savedWebsiteDomains = $isWebsiteService ? array_filter($service['domains'], 'is_array') : [];
+        $hasSavedWebsiteDomains = $savedWebsiteDomains !== [];
+        $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($savedWebsiteDomains);
         $primaryTlsDomain = $tlsTarget['domain'];
         $certificateRequests = [];
         $activeCertificateIssuers = [];
@@ -335,6 +337,13 @@
             <div class="card table-card" id="domains" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Domains</h2>
+                    <?php if ($hasSavedWebsiteDomains && $primaryTlsDomain === null): ?>
+                        <section class="alert alert-warning mb-3" aria-labelledby="primary-domain-review-heading">
+                            <h3 class="h6" id="primary-domain-review-heading">Review the primary domain</h3>
+                            <p class="mb-1"><?= $tlsTarget['ambiguous'] ? 'More than one connected domain is marked primary.' : 'Domains are connected, but none is marked primary.' ?></p>
+                            <p class="mb-0">Ask support to confirm the primary domain for service #<?= (int) $service['id'] ?>. Include the domain you want visitors to use. Don’t attach it again or change your registrar settings just to fix this label.</p>
+                        </section>
+                    <?php endif; ?>
                     <?php
                         $domainSearch ??= '';
                         $connectedDomains ??= $service['domains'];
@@ -892,9 +901,9 @@
                     <h2 class="h5 mb-3">SSL certificates</h2>
                     <?php if ($isWebsiteService): ?>
                         <div class="mb-3">
-                            <?php if ($tlsTarget['ambiguous']): ?>
-                                <p class="small text-muted mb-2">More than one domain is marked primary. Review your connected domains before requesting a certificate for the primary domain.</p>
-                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#domains">Review connected domains</a>
+                            <?php if ($hasSavedWebsiteDomains && $primaryTlsDomain === null): ?>
+                                <p class="small text-muted mb-2"><?= $tlsTarget['ambiguous'] ? 'More than one domain is marked primary.' : 'Domains are connected, but none is marked primary.' ?> Review this before requesting a certificate for the primary domain.</p>
+                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#domains">Review connected domains</a>
                             <?php elseif ($primaryTlsDomain === null): ?>
                                 <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>

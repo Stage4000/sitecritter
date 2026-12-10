@@ -550,7 +550,7 @@ test('primary HTTPS request keeps the exact hostname and refuses an ambiguous pr
     assert.equal(await action.locator('input[name=certificate_scope]').getAttribute('value'),'primary');
     await page.goto(origin+'/services/17?ssl_fixture=ambiguous#ssl');
     assert.match(await ssl.innerText(),/More than one domain is marked primary/);
-    assert.equal(await ssl.getByRole('link',{name:'Review connected domains',exact:true}).getAttribute('href'),'#domains');
+    assert.equal(await ssl.getByRole('link',{name:'Review connected domains',exact:true}).getAttribute('href'),'/services/17#domains');
     assert.equal(await action.count(),0);
     assert.equal(await page.locator('#connected-domain-21 form[action$="/ssl/request"] input[name=domain_id]').getAttribute('value'),'21');
     await fits(page);
