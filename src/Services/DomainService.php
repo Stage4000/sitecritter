@@ -628,6 +628,7 @@ class DomainService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Registrar synchronization entry point called by the queue worker.
      */
     public function handleDomainSync(array $job): void
     {
@@ -639,69 +640,79 @@ class DomainService
             throw new RuntimeException('Domain sync job is missing a valid service or domain reference.');
         }
 
-        $domain = $this->findDomainForService($serviceId, $domainId);
-        if (!$domain) {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction() || $pdo->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Registrar sync requires a fresh database connection.');
+        }
+        $domain = $this->registrarSyncSnapshot($serviceId,$domainId,false);
+        if ($domain === null) {
             throw new RuntimeException('Domain not found for registrar synchronization.');
         }
 
-        if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
+        $provider = $domain['registrar_provider'];
+        if (!is_string($provider) || trim($provider) === '') {
             return;
         }
-
-        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+        $registrar = $this->registrar();
+        if ($provider !== $registrar->provider()) {
             throw new RuntimeException('Registrar provider mismatch; synchronization was not attempted.');
         }
 
         try {
-            $result = $this->registrar()->sync(
-                (string) $domain['domain_name'],
-                (string) ($domain['expires_at'] ?? '')
-            );
-
-            $status = $this->domainPolicy()->normalizeRegistrarStatus((string) ($result['status'] ?? 'active'));
-            $this->updateDomainRegistrarState($domainId, [
-                'registrar_status' => $status,
-                'expires_at' => (string) ($result['expires_at'] ?? ''),
-                'registrar_auto_renew' => (bool) ($result['auto_renew'] ?? true),
-                'registrar_last_error' => null,
-            ]);
-
-            $this->recordRegistrarEvent(
-                $domainId,
-                'sync',
-                'succeeded',
-                (string) ($result['provider'] ?? $this->registrar()->provider()),
-                (string) ($result['provider_reference'] ?? ''),
-                $result,
-                null
-            );
-
-            if ($status === 'expired') {
-                $this->app->notifications()->notifyService(
-                    $serviceId,
-                    'domain.expired',
-                    'Domain expired',
-                    'Your registered domain appears expired at the registrar and may require immediate renewal.',
-                    ['domain_id' => $domainId]
-                );
-            }
-        } catch (\Throwable $throwable) {
-            $this->updateDomainRegistrarState($domainId, [
-                'registrar_last_error' => $throwable->getMessage(),
-            ]);
-
-            $this->recordRegistrarEvent(
-                $domainId,
-                'sync',
-                'failed',
-                $this->registrar()->provider(),
-                null,
-                [],
-                $throwable->getMessage()
-            );
-
-            throw $throwable;
+            $result = $registrar->sync((string)$domain['domain_name'], (string)($domain['expires_at'] ?? ''));
+        } catch (\Throwable) {
+            // Never store a response body, credential, or SQL error as a provider failure.
+            $result = null;
         }
+
+        $applied = ServiceLifecycleTransaction::run(
+            $pdo, $serviceId, function (array $service) use ($domain,$domainId,$serviceId,$provider,$result): bool {
+                if ((int)($service['customer_id'] ?? 0) !== (int)$domain['customer_id']
+                    || $this->registrarSyncSnapshot($serviceId,$domainId,true) !== $domain) {
+                    return false;
+                }
+                if ($result === null) {
+                    $message = 'Registrar status could not be verified.';
+                    $this->updateDomainRegistrarState($domainId,['registrar_last_error'=>$message]);
+                    $this->recordRegistrarEvent($domainId,'sync','failed',$provider,null,[],$message);
+                    return true;
+                }
+
+                $status = $this->domainPolicy()->normalizeRegistrarStatus((string)($result['status'] ?? 'active'));
+                $this->updateDomainRegistrarState($domainId,[
+                    'registrar_status'=>$status,
+                    'expires_at'=>(string)($result['expires_at'] ?? ''),
+                    'registrar_auto_renew'=>(bool)($result['auto_renew'] ?? true),
+                    'registrar_last_error'=>null,
+                ]);
+                $this->recordRegistrarEvent($domainId,'sync','succeeded',$provider,
+                    (string)($result['provider_reference'] ?? ''),$result,null);
+                if ($status === 'expired' && $domain['registrar_status'] !== 'expired') {
+                    $this->app->notifications()->notifyService($serviceId,'domain.expired','Domain expired',
+                        'Your registered domain appears expired at the registrar and may require immediate renewal.',
+                        ['domain_id'=>$domainId]);
+                }
+                return true;
+            }
+        );
+        if ($applied && $result === null) {
+            throw new RuntimeException('Registrar status could not be verified.');
+        }
+    }
+
+    /** @return array<mixed>|null Exact owned sync inputs and last observation, not DNS state. */
+    private function registrarSyncSnapshot(int $serviceId, int $domainId, bool $lock): ?array
+    {
+        $pdo = $this->app->db()->pdo();
+        $sql = 'SELECT d.domain_name,d.customer_id,d.registrar_provider,d.registrar_domain_id,
+                    d.registrar_status,d.registrar_auto_renew,d.registered_at,d.expires_at,
+                    d.registrar_last_synced_at,d.registrar_last_error
+                FROM domains d JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+                WHERE d.id=:id AND d.service_id=:service_id';
+        $stmt = $pdo->prepare($sql . ($lock && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+        $stmt->execute(['id'=>$domainId,'service_id'=>$serviceId]);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
     }
 
     private function domainPolicy(): RegistrarDomainPolicy
