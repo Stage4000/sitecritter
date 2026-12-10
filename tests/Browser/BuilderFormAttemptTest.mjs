@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
@@ -21,6 +22,10 @@ test('Public Builder form posts the same attempt on retry, rotates after edits, 
      const req=route.request();
      if (req.url()===origin&&req.method()==='GET') {
       await route.fulfill({contentType:'text/html; charset=utf-8',body:rendered.live});
+      return;
+     }
+     if (req.url()===new URL('/assets/builder-form-attempt.js',rendered.action).href&&req.method()==='GET') {
+      await route.fulfill({contentType:'application/javascript',body:readFileSync(new URL('../../public/assets/builder-form-attempt.js',import.meta.url))});
       return;
      }
      if (req.url()===rendered.action&&req.method()==='POST') {

@@ -2161,23 +2161,9 @@ HTML;
             $open = "<form method=\"post\" action=\"{$formAction}\" class=\"contact-form\">";
             $close = '</form>';
             $hidden = '<input type="hidden" name="contact_extra" value=""><input type="hidden" name="form_attempt" value="">';
-            $retrySupport = <<<'SCRIPT'
-<script>
-(() => {
-  const form = document.currentScript.previousElementSibling;
-  if (!(form instanceof HTMLFormElement) || !window.crypto?.getRandomValues) return;
-  const attempt = form.elements.namedItem('form_attempt');
-  if (!(attempt instanceof HTMLInputElement)) return;
-  form.addEventListener('input', event => {
-    if (event.target !== attempt) attempt.value = '';
-  });
-  form.addEventListener('submit', () => {
-    if (!attempt.value) attempt.value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-      byte => byte.toString(16).padStart(2, '0')).join('');
-  });
-})();
-</script>
-SCRIPT;
+            $script = htmlspecialchars(rtrim((string)$this->app->config('url'),'/').'/assets/builder-form-attempt.js',
+                ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+            $retrySupport = '<script src="' . $script . '" defer></script>';
             $button = '<button type="submit">' . $submitLabel . '</button>';
         }
 
