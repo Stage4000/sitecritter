@@ -879,6 +879,7 @@ jobs:
           php tests/Integration/BillingSuspensionAdmissionTest.php
           php tests/Integration/CertificateRequestQueueTest.php
           php tests/Integration/RawHostingBillingTest.php
+          php tests/Integration/RawCaptureReceiptLedgerTest.php
           php tests/Integration/InitialInvoiceWaiverTest.php
 
       - name: Run account privacy and real authentication regressions
