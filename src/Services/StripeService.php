@@ -56,7 +56,8 @@ class StripeService
         int $amountMinorUnits,
         string $successUrl,
         string $cancelUrl,
-        ?string $idempotencyKey = null
+        ?string $idempotencyKey = null,
+        ?string $sandboxConfiguration = null
     ): array {
         if (!$this->isCheckoutConfigured()) {
             throw new RuntimeException('Stripe checkout is not configured.');
@@ -84,7 +85,12 @@ class StripeService
             'metadata[customer_id]' => (string) $customerId,
         ];
 
+        $this->requireSandboxCheckoutKey($sandboxConfiguration);
+        if ($sandboxConfiguration !== null) {
+            $payload['payment_method_configuration'] = $sandboxConfiguration;
+        }
         $response = $this->sendFormRequest('/checkout/sessions', $payload, 'POST', $idempotencyKey);
+        self::confirmSandboxConfiguration($response, $sandboxConfiguration);
 
         if (!isset($response['id'], $response['url']) || !is_string($response['id']) || !is_string($response['url'])) {
             throw new RuntimeException('Stripe checkout session response is missing required fields.');
@@ -109,11 +115,13 @@ class StripeService
      * @psalm-api Retrieves a stored Checkout session for the billing application.
      * @return array{status:string,payment:string,url:?string}
      */
-    public function retrieveCheckoutSession(string $session, int $invoice, int $customer, string $currency, int $cents): array
+    public function retrieveCheckoutSession(string $session, int $invoice, int $customer, string $currency, int $cents,
+        ?string $sandboxConfiguration = null): array
     {
         if (preg_match('/\Acs_[A-Za-z0-9_]{1,252}\z/D', $session) !== 1) {
             throw new RuntimeException('The saved checkout session is invalid.');
         }
+        $this->requireSandboxCheckoutKey($sandboxConfiguration);
         $row = $this->sendFormRequest('/checkout/sessions/' . $session, [], 'GET');
         if (($row['id'] ?? null) !== $session
             || !self::matchesCheckoutInvoice($row, $invoice, $customer, $this->normalizeCurrency($currency), $cents)
@@ -121,6 +129,7 @@ class StripeService
             throw new RuntimeException('The provider checkout does not match the saved invoice.');
         }
         $url = is_string($row['url'] ?? null) && self::isCheckoutUrl($row['url']) ? $row['url'] : null;
+        self::confirmSandboxConfiguration($row, $sandboxConfiguration);
         return ['status'=>$row['status'],'payment'=>$row['payment_status'],'url'=>$url];
     }
 
@@ -141,6 +150,34 @@ class StripeService
         $parts = parse_url($url);
         return is_array($parts) && ($parts['scheme'] ?? null) === 'https' && ($parts['host'] ?? '') !== ''
             && !isset($parts['user']) && !isset($parts['pass']) && filter_var($url, FILTER_VALIDATE_URL) !== false;
+    }
+
+    /** @psalm-api Shared validator for the optional development-only setting. */
+    public static function sandboxCheckoutConfiguration(mixed $value): ?string
+    {
+        if ($value === '') { return null; }
+        if (!is_string($value) || preg_match('/\Apmc_[A-Za-z0-9]{1,128}\z/D', $value) !== 1) {
+            throw new RuntimeException('The Stripe sandbox payment settings could not be verified.');
+        }
+        return $value;
+    }
+
+    private function requireSandboxCheckoutKey(?string $configuration): void
+    {
+        if ($configuration !== null && (self::sandboxCheckoutConfiguration($configuration) === null
+            || preg_match('/\A(?:sk|rk)_test_/', $this->secretKey) !== 1)) {
+            throw new RuntimeException('The invoice payment configuration can only be used with Stripe test credentials.');
+        }
+    }
+
+    /** @param array<mixed> $response */
+    private static function confirmSandboxConfiguration(array $response, ?string $configuration): void
+    {
+        if ($configuration === null) { return; }
+        $details = $response['payment_method_configuration_details'] ?? null;
+        if (($response['livemode'] ?? null) !== false || !is_array($details) || ($details['id'] ?? null) !== $configuration) {
+            throw new RuntimeException('Stripe did not confirm the sandbox payment configuration for this invoice.');
+        }
     }
 
     public function verifySignature(string $payload, string $signatureHeader, int $toleranceSeconds = 300): bool

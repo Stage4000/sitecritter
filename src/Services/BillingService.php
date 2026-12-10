@@ -364,7 +364,15 @@ class BillingService
         $success = $baseUrl . $returnPath . 'success' . $invoiceAnchor;
         $cancel = $baseUrl . $returnPath . 'cancelled' . $invoiceAnchor;
         $currency = (string) $invoice['currency'];
-        $fingerprint = hash('sha256', json_encode([$invoiceId,$customerId,$currency,$amount,$success,$cancel],JSON_THROW_ON_ERROR));
+        // Pilot settings are ignored on all other hosts. Preserve the
+        // default fingerprint so existing unscoped checkouts remain intact.
+        $sandboxConfiguration = $this->isSiteCritterDev()
+            ? StripeService::sandboxCheckoutConfiguration($this->app->config('stripe.sandbox_payment_method_configuration', '')) : null;
+        $attemptIdentity = [$invoiceId,$customerId,$currency,$amount,$success,$cancel];
+        if ($sandboxConfiguration !== null) {
+            $attemptIdentity[] = $sandboxConfiguration;
+        }
+        $fingerprint = hash('sha256', json_encode($attemptIdentity,JSON_THROW_ON_ERROR));
         $pdo = $this->app->db()->pdo();
         $attempt = StripeCheckoutAttempt::reserve($pdo,$invoiceId,$customerId,$fingerprint,time());
         for ($step=0; $step<2; $step++) {
@@ -374,7 +382,7 @@ class BillingService
                     throw new RuntimeException('An earlier checkout must be reconciled before retrying.');
                 }
                 $session = $stripe->createCheckoutSession($invoiceId,$customerId,$currency,$amount,$success,$cancel,
-                    'sitecritter-invoice-' . $attempt['key']);
+                    'sitecritter-invoice-' . $attempt['key'],$sandboxConfiguration);
                 if (StripeCheckoutAttempt::attach($pdo,$invoiceId,$customerId,$fingerprint,$attempt['key'],$session['id'])) {
                     $this->app->audit()->log($actorUserId,'billing.stripe_checkout_started','invoice',$invoiceId,[
                         'stripe_session_id'=>$session['id'],'customer_id'=>$customerId,
@@ -382,7 +390,7 @@ class BillingService
                 }
                 return $session['url'];
             }
-            $observed = $stripe->retrieveCheckoutSession($attempt['session'],$invoiceId,$customerId,$currency,$amount);
+            $observed = $stripe->retrieveCheckoutSession($attempt['session'],$invoiceId,$customerId,$currency,$amount,$sandboxConfiguration);
             if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
                 return $observed['url'];
             }
