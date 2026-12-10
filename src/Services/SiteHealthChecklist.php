@@ -344,6 +344,7 @@ final class SiteHealthChecklist
             return false;
         }
         $domainId = CustomerSupportGrants::id($domains[0]['id'] ?? null);
+        /** @var mixed $hostname */
         $hostname = $observation['hostname'] ?? null;
 
         return $domainId !== null && ($observation['domainId'] ?? null) === $domainId
