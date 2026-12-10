@@ -263,6 +263,42 @@ try {
     test_assert_true(str_contains($body,'Unpaid'));
     test_assert_true(!str_contains($body,'99.99'));
     echo "[PASS] Real customer invoice route shows the exact saved unpaid renewal and original inbox price\n";
+    $pdo->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at)
+        VALUES(2,'Synthetic unrelated owner','unrelated@example.invalid',NOW(),NOW());
+        INSERT INTO services(customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        VALUES(2,$hosting,'Synthetic unrelated hosting','website_hosting','active','paid',NOW(),NOW())");
+    $unrelated = (int)$pdo->lastInsertId();
+    $pdo->exec("UPDATE services SET parent_service_id=$unrelated WHERE id=$service");
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        test_assert_same(null,$app->services()->forCustomer(1,$service),'A mailbox add-on with an unrelated domain authority is not an owned workspace.');
+        $other = $app->services()->forCustomer(2,$unrelated);
+        test_assert_true(is_array($other));
+        test_assert_true(!in_array($service,array_map('intval',array_column($other['child_services'],'id')),true),
+            'A similarly malformed child will not be represented as belonging to the website owner.');
+    } finally { $pdo->rollBack(); }
+    $pdo->exec("UPDATE services SET parent_service_id=$parent WHERE id=$service");
+    test_assert_same($parent,(int)$app->services()->forCustomer(1,$service)['parent_service']['id']);
+    $seedDomain = $pdo->prepare("INSERT INTO domains(customer_id,service_id,domain_name,status,created_at,updated_at) VALUES(?,?,?,'dns_ready',NOW(),NOW())");
+    $seedZone = $pdo->prepare("INSERT INTO dns_zones(customer_id,service_id,domain_id,zone_name,status,created_at,updated_at) VALUES(?,?,?,?,'active',NOW(),NOW())");
+    $seedRecord = $pdo->prepare("INSERT INTO dns_records(zone_id,type,host,value,ttl,created_at,updated_at) VALUES(?,'TXT','@',?,300,NOW(),NOW())");
+    $seedCert = $pdo->prepare("INSERT INTO certificates(service_id,domain_id,common_name,status,created_at,updated_at) VALUES(?,?,?,'active',NOW(),NOW())");
+    foreach ([1=>'owner-fixture.invalid',2=>'unrelated-fixture.invalid'] as $owner=>$host) {
+        $seedDomain->execute([$owner,$parent,$host]);
+        $domainId = (int)$pdo->lastInsertId();
+        $seedZone->execute([$owner,$parent,$domainId,$host]);
+        $seedRecord->execute([(int)$pdo->lastInsertId(),$host]);
+        $seedCert->execute([$parent,$domainId,$host]);
+    }
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $linked = $app->services()->forCustomer(1,$service);
+        foreach (['domains'=>'domain_name','dns_records'=>'zone_name','certificates'=>'domain_name'] as $bucket=>$field) {
+            test_assert_same(['owner-fixture.invalid'],array_values(array_filter(array_column($linked[$bucket],$field), static fn (string $host): bool => str_ends_with($host,'-fixture.invalid'))));
+        }
+    } finally { $pdo->rollBack(); }
+    echo "[PASS] Read-only customer service projection requires a same-owner hosting parent and omits unrelated children.\n";
+
 } finally {
     foreach ($children as [$child,$pipes]) {
         if (is_resource($child)) {

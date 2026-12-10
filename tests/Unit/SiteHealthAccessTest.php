@@ -44,10 +44,10 @@ return [
         $pdo=$app->db()->pdo();
         $pdo->exec('CREATE TABLE customers(id INTEGER,name TEXT);CREATE TABLE products(id INTEGER,name TEXT);
             CREATE TABLE plans(id INTEGER,product_id INTEGER,name TEXT,storage_gb INTEGER,email_accounts INTEGER,builder_enabled INTEGER);
-            CREATE TABLE services(id INTEGER,customer_id INTEGER,plan_id INTEGER);
+            CREATE TABLE services(id INTEGER,customer_id INTEGER,plan_id INTEGER,service_type TEXT,parent_service_id INTEGER);
             INSERT INTO customers VALUES(1,"Owner"),(2,"Other");INSERT INTO products VALUES(1,"Hosting");
-            INSERT INTO plans VALUES(1,1,"Plan",5,0,1);INSERT INTO services VALUES(10,1,1),(20,2,1);');
-        foreach([[1,20],[2,10],[1,999]] as [$customer,$service]){test_assert_same(null,$app->services()->forCustomer($customer,$service));}
-        test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
+            INSERT INTO plans VALUES(1,1,"Plan",5,0,1);INSERT INTO services VALUES(10,1,1,"website_hosting",NULL),(20,2,1,"website_hosting",NULL),(21,1,1,"email_service",20);');
+        foreach([[1,20],[2,10],[1,999],[1,21]] as [$customer,$service]){test_assert_same(null,$app->services()->forCustomer($customer,$service));}
+        test_assert_same(3,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
     },
 ];
