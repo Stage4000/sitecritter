@@ -419,7 +419,9 @@ test('Saved service activity filters, pages and clears with native browser contr
     assert.equal(await page.getByText('Nameserver check').count(), 0);
     await Promise.all([page.waitForURL(/activity_category=backup&activity_page=2#service-activity$/), page.getByRole('link', { name: 'Older updates' }).press('Enter')]);
     assert.equal(await page.getByRole('article').count(), 3);
-    assert.ok(await page.getByText('Backup receipt 1', { exact: true }).isVisible());
+    assert.ok(await page.getByText('Backup #1 completed.', { exact: true }).isVisible());
+    assert.ok(await page.getByText('A service backup completed. Review the saved backup records.', { exact: true }).isVisible());
+    assert.equal((await page.content()).includes('SYNTHETIC_BACKUP_PATH'),false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await Promise.all([page.waitForURL('https://health.example.test/services/10#service-activity'), page.getByRole('link', { name: 'Show all activity' }).press('Enter')]);
     assert.ok(await page.getByText('Nameserver check').isVisible());

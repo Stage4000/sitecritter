@@ -10,7 +10,7 @@ $service = ['id'=>10, 'events'=>[
     ['event_type'=>'dns_ready','message'=>'Nameserver check','created_at'=>'2026-12-07'],
 ]];
 for ($id = 18; $id >= 1; $id--) {
-    $service['events'][] = ['event_type'=>'backup_completed','message'=>'Backup receipt '.$id,'created_at'=>'2026-12-06'];
+    $service['events'][] = ['event_type'=>'backup_completed','message'=>$id === 2 ? 'Backup created at /srv/private/SYNTHETIC_BACKUP_PATH' : 'Backup #' . $id . ' completed.','created_at'=>'2026-12-06'];
 }
 ?>
 <!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>

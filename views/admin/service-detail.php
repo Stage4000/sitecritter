@@ -175,7 +175,7 @@
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div>
                                         <div class="fw-semibold"><?= e($event['event_type']) ?></div>
-                                        <div class="small text-muted"><?= e($event['message']) ?></div>
+                                        <div class="small text-muted"><?= e(\App\Services\BackupActivityCopy::display((string) $event['event_type'], (string) $event['message'])) ?></div>
                                     </div>
                                     <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
                                 </div>

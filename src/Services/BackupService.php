@@ -509,16 +509,15 @@ class BackupService
 
         $dir = $this->app->config('paths.backups') . '/service-' . $backup['service_id'];
 
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('Failed to create backup directory.');
-        }
-
         $serviceId = (int) $backup['service_id'];
         $checkedService = BuilderService::usesCheckedReleases($this->app, $serviceId);
         $file = $dir . '/backup-' . $backupId . '.json';
         $pdo = $this->app->db()->pdo();
 
         try {
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new RuntimeException('Failed to create backup directory.');
+            }
             $snapshot = $this->buildSnapshot($backup);
             $summary = $this->buildSummary($snapshot);
             $format = JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR;
@@ -566,7 +565,7 @@ class BackupService
             $event->execute([
                 'service_id' => $backup['service_id'],
                 'event_type' => 'backup_completed',
-                'message' => 'Backup created at ' . $file,
+                'message' => BackupActivityCopy::completed($backupId),
             ]);
 
             $this->app->notifications()->notifyService(
@@ -581,7 +580,6 @@ class BackupService
             );
             $this->app->audit()->log(null, 'backup.completed', 'backup', $backupId, [
                 'service_id' => $backup['service_id'],
-                'storage_path' => $file,
                 'summary' => $summary,
             ]);
 
@@ -594,7 +592,7 @@ class BackupService
                 $pdo->rollBack();
             }
 
-            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : $throwable->getMessage();
+            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : BackupActivityCopy::FAILED;
             $error = $pdo->prepare(
                 "UPDATE backups SET status = :status, last_error = :last_error
                  WHERE id = :id AND service_id = :service_id AND status <> 'completed'"
