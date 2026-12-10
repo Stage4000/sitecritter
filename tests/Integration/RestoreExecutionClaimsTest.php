@@ -109,6 +109,11 @@ try{
     test_assert_same(null,$pdo->query('SELECT execution_claim FROM backup_restores WHERE id=4')->fetchColumn());
     test_assert_same(null,$pdo->query('SELECT started_at FROM backup_restores WHERE id=4')->fetchColumn());
     test_assert_same(App\Services\RestoreExecutionClaims::NOT_STARTED,$pdo->query('SELECT last_error FROM backup_restores WHERE id=4')->fetchColumn());
+    $saved = $pdo->query('SELECT * FROM backup_restores WHERE id=4')->fetch(PDO::FETCH_ASSOC);
+    $boundBackup = $pdo->query('SELECT id FROM backups WHERE id='.(int)$saved['backup_id'])->fetch(PDO::FETCH_ASSOC);
+    $note = (string) App\Services\BackupRecoveryScope::savedRestoreNote(['backup_restores'=>[$saved], 'backups'=>[$boundBackup]], 4);
+    test_assert_true(str_contains($note, 'This restore did not start.'));
+    test_assert_true(!str_contains($note, 'private raw diagnostic'));
     $claims->finish($running,null);
     $replacementJob=$app->backups()->queueRestore(20,3,1);
     $replacementPayload=json_decode((string)$pdo->query('SELECT payload_json FROM jobs WHERE id='.$replacementJob)->fetchColumn(),true,512,JSON_THROW_ON_ERROR);
