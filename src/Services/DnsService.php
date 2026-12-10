@@ -33,6 +33,24 @@ class DnsService
         return $zoneId;
     }
 
+    public function managedRecordsPublished(int $serviceId, int $domainId, string $domainName): bool
+    {
+        $authority = $this->authoritativeDns();
+        if (!$authority->isEnabled()) {
+            return true; // External or simulated DNS keeps its existing behavior.
+        }
+        $query = $this->app->db()->pdo()->prepare(
+            'SELECT z.id FROM dns_zones z
+             JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id AND d.customer_id=z.customer_id
+             JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+             WHERE d.id=? AND d.service_id=? AND d.domain_name=? AND z.zone_name=? LIMIT 2'
+        );
+        $query->execute([$domainId,$serviceId,$domainName,$domainName]);
+        $rows = $query->fetchAll(\PDO::FETCH_COLUMN);
+        $zoneId = count($rows) === 1 ? CustomerSupportGrants::id($rows[0]) : null;
+        return $zoneId !== null && $authority->hasPublishedRecords($domainName,$this->existingRecords($zoneId));
+    }
+
     public function queueReconciliationSweep(?int $actorUserId): int
     {
         return $this->app->queue()->dispatch('dns.reconcile_sweep', [], $actorUserId);
@@ -251,7 +269,7 @@ class DnsService
     private function existingRecords(int $zoneId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT type, host, value, priority
+            'SELECT type, host, value, priority, ttl
              FROM dns_records
              WHERE zone_id = :zone_id'
         );
@@ -298,6 +316,20 @@ class DnsService
         return $this->authoritativeDns;
     }
 
+    private function recheckAfterManagedPublication(int $serviceId,int $domainId,string $domainName): void
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) {
+            return; // The attachment's first check already shares its commit.
+        }
+        $query = $pdo->prepare("SELECT id FROM domains WHERE id=? AND service_id=? AND domain_name=?
+            AND status='pending_dns' AND delegation_checked_at IS NOT NULL AND delegation_error IS NULL");
+        $query->execute([$domainId,$serviceId,$domainName]);
+        if ($query->fetchColumn() !== false && $this->managedRecordsPublished($serviceId,$domainId,$domainName)) {
+            $this->app->domains()->queueDelegationCheck($serviceId,$domainId,null);
+        }
+    }
+
     private function syncAuthoritativeZone(
         int $zoneId,
         int $serviceId,
@@ -317,6 +349,10 @@ class DnsService
 
         if (!($result['enabled'] ?? false)) {
             return;
+        }
+
+        if (($result['publication_confirmed'] ?? false) === true) {
+            $this->recheckAfterManagedPublication($serviceId,$domainId,$domainName);
         }
 
         if (!$emitEvent) {

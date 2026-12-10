@@ -35,6 +35,67 @@ class BindAuthoritativeDnsService
      */
     public function syncZone(string $zoneName, array $records): array
     {
+        if (!$this->isEnabled()) {
+            return $this->syncZoneRaw($zoneName,$records);
+        }
+        $zoneName = $this->normalizeZoneName($zoneName);
+        if (trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName)) === '') {
+            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        }
+        $directory = $this->localPublicationDirectory((string) ($this->config['bind_zone_dir'] ?? ''));
+        if ($directory === null || (!is_dir($directory) && !mkdir($directory,0775,true) && !is_dir($directory))) {
+            throw new RuntimeException('The authoritative DNS destination is not an approved local path.');
+        }
+        $zoneFile = $this->publicationPath($directory,$zoneName);
+        if ($zoneFile === null) {
+            throw new RuntimeException('The authoritative DNS destination is not an approved local path.');
+        }
+        $receipt = $zoneFile . '.publication';
+        $lock = $this->publicationLock($directory,true);
+        if ($lock === null) {
+            throw new RuntimeException('Another managed DNS publication is in progress.');
+        }
+        try {
+            if (is_link($zoneFile)) {
+                throw new RuntimeException('The managed DNS zone file is not a regular publication target.');
+            }
+            if ((is_file($receipt) || is_link($receipt)) && !unlink($receipt)) {
+                throw new RuntimeException('The previous managed DNS publication receipt could not be cleared.');
+            }
+            $result = $this->syncZoneRaw($zoneName,$records);
+            $expected = is_string($result['zone_content_sha256'] ?? null) ? $result['zone_content_sha256'] : null;
+            unset($result['zone_content_sha256']);
+            $acknowledged = ($result['enabled'] ?? false) === true
+                && is_string($result['reload_command'] ?? null) && $result['reload_command'] !== '';
+            if ($acknowledged) {
+                clearstatcache(true,$zoneFile);
+                $size = @filesize($zoneFile);
+                $installed = is_int($size) && $size <= 4 * 1024 * 1024 && !is_link($zoneFile)
+                    ? @hash_file('sha256',$zoneFile) : false;
+                if (($result['zone_file'] ?? null) !== $zoneFile || !is_string($installed)
+                    || !is_string($expected) || !hash_equals($expected,$installed)) {
+                    throw new RuntimeException('The managed DNS zone did not match the expected publication.');
+                }
+                $proof = $this->recordFingerprint($zoneName,$records) . "\n" . $installed . "\n";
+                if (@file_put_contents($receipt,$proof,LOCK_EX) !== strlen($proof)) {
+                    @unlink($receipt);
+                    throw new RuntimeException('The managed DNS publication receipt could not be saved.');
+                }
+            }
+            $result['publication_confirmed'] = $acknowledged;
+            return $result;
+        } finally {
+            flock($lock,LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * @param array<mixed> $records
+     * @return array<mixed>
+     */
+    private function syncZoneRaw(string $zoneName, array $records): array
+    {
         $zoneName = $this->normalizeZoneName($zoneName);
 
         if ($zoneName === '') {
@@ -104,7 +165,119 @@ class BindAuthoritativeDnsService
             'zone_file' => $zoneFile,
             'reload_command' => $reloadCommand,
             'command_stdout' => $commandStdout,
+            'zone_content_sha256' => hash('sha256',$zoneContent),
         ];
+    }
+
+    /** @param array<mixed> $records No new network request is made. */
+    public function hasPublishedRecords(string $zoneName, array $records): bool
+    {
+        if (!$this->isEnabled()) {
+            return false;
+        }
+        $zoneName = $this->normalizeZoneName($zoneName);
+        $directory = $this->localPublicationDirectory((string) ($this->config['bind_zone_dir'] ?? ''));
+        if ($directory === null || !is_dir($directory)) {
+            return false;
+        }
+        $zoneFile = $this->publicationPath($directory,$zoneName);
+        if ($zoneFile === null) {
+            return false;
+        }
+        $lock = $this->publicationLock($directory,false);
+        if ($lock === null) {
+            return false;
+        }
+        try {
+            $receipt = $zoneFile . '.publication';
+            clearstatcache(true, $zoneFile);
+            clearstatcache(true, $receipt);
+            if (is_link($zoneFile) || is_link($receipt) || !is_file($zoneFile) || !is_file($receipt)
+                || filesize($receipt) !== 130 || filesize($zoneFile) > 4 * 1024 * 1024) {
+                return false;
+            }
+            $proof = @file_get_contents($receipt, false, null, 0, 131);
+            if (!is_string($proof) || preg_match('/\A([a-f0-9]{64})\n([a-f0-9]{64})\n\z/D',$proof,$matches) !== 1
+                || !hash_equals($matches[1],$this->recordFingerprint($zoneName,$records))) {
+                return false;
+            }
+            $installed = @hash_file('sha256', $zoneFile);
+            return is_string($installed) && hash_equals($matches[2],$installed);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * Accept only a trusted configured absolute directory, never a remote stream.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_path
+     */
+    private function localPublicationDirectory(string $configured): ?string
+    {
+        $directory = rtrim(trim($configured),'/');
+        if (!str_starts_with($directory,'/')
+            || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F\\\\]~',$directory) !== 0) {
+            return null;
+        }
+        return $directory;
+    }
+
+    /**
+     * Require a canonical approved directory and a normalized immediate child.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_path
+     */
+    private function publicationPath(string $directory,string $zone): ?string
+    {
+        if (realpath($directory) !== $directory || strlen($zone) > 253 || str_contains($zone,'..')
+            || preg_match('/\A[a-z0-9][a-z0-9.-]*\z/D',$zone) !== 1) {
+            return null;
+        }
+        return $directory . '/' . $zone . '.zone';
+    }
+
+    /** @return resource|null */
+    private function publicationLock(string $directory,bool $exclusive)
+    {
+        $handle = @fopen($directory,'r');
+        if (!is_resource($handle)) {
+            return null;
+        }
+        clearstatcache(true,$directory);
+        $entry = @lstat($directory);
+        $opened = fstat($handle);
+        if ($entry === false || $opened === false || ($entry['mode'] & 0170000) !== 0040000
+            || $entry['ino'] !== $opened['ino'] || $entry['dev'] !== $opened['dev']
+            || !flock($handle,$exclusive ? (LOCK_EX | LOCK_NB) : (LOCK_SH | LOCK_NB))) {
+            fclose($handle);
+            return null;
+        }
+        return $handle;
+    }
+
+    /** @param array<mixed> $records */
+    private function recordFingerprint(string $zoneName, array $records): string
+    {
+        $rows = [];
+        foreach ($records as $record) {
+            if (!is_array($record)) {
+                continue;
+            }
+            $rows[] = json_encode([
+                $record['type'] ?? null, $record['host'] ?? null,
+                $record['value'] ?? null, $record['priority'] ?? null, $record['ttl'] ?? null,
+            ], JSON_THROW_ON_ERROR);
+        }
+        sort($rows,SORT_STRING);
+        return hash('sha256', json_encode([
+            1, $zoneName, $this->config['nameservers'] ?? [], $this->config['default_ttl'] ?? 3600,
+            $this->config['soa_mname'] ?? '', $this->config['soa_rname'] ?? '',
+            $this->config['bind_reload_command'] ?? null, $rows,
+        ], JSON_THROW_ON_ERROR));
     }
 
     /**

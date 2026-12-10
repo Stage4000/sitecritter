@@ -35,6 +35,10 @@ class SslService
             );
             $domainStatement->execute(['id' => $domainId, 'service_id' => $serviceId, 'customer_id' => $service['customer_id']]);
             $domain = $domainStatement->fetch(PDO::FETCH_ASSOC);
+            if (is_array($domain) && is_string($domain['domain_name'] ?? null)
+                && !$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$domain['domain_name'])) {
+                throw new RuntimeException('SiteCritter has not confirmed publication of this managed DNS zone. Check again after the managed records are published.');
+            }
             if (!is_array($domain) || !is_string($domain['domain_name'] ?? null)) {
                 throw new RuntimeException('Domain not found.');
             }
@@ -131,6 +135,9 @@ class SslService
         $certificate = $this->initialTarget($pdo, $certificateId, $domainId, $serviceId);
         if ($certificate['status'] === 'active') {
             return; // Worker completion can be retried after publication committed.
+        }
+        if (!$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$certificate['domain_name'])) {
+            throw new RuntimeException('The SSL request target is not ready for issuance: managed DNS publication has not been confirmed.');
         }
         $this->activateCertificate($certificate, false);
     }
