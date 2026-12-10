@@ -262,6 +262,21 @@ custom-site files or application databases into the platform restore workflow.
 The offline `RecoveryFileTreeCLI` engine and its recovery fixtures already exist,
 but do not expand that routed contract or close the native pilot gates above.
 
+## Profile-bound denied-route component
+
+The read-only static HTTP/HTTPS observer can compare default and held refusals
+against an already approved profile. It requires the same boot and selected
+manifest, pinned listener identities, two explicit 403s and the two approved
+response digests. TLS trust for denied names remains separately pinned by the
+caller. A failed request, wrong listener, different body or mismatched profile
+does not supply refusal evidence. The existing component methods without a
+profile comparison are not a substitute for this pinned check.
+
+This covers static route responses only. It does not prove whether the
+authorizer was called, does not observe an admitted PHP request or verify tenant
+isolation, and cannot produce a complete serving receipt. The production
+observer, activation, billing and recovery gates above remain separate.
+
 ## Existing CI and detailed references
 
 - `native-tenant-http-smoke.yml`: real network-none Apache/FPM/MariaDB component
