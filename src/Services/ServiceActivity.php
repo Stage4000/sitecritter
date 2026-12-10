@@ -32,7 +32,7 @@ final class ServiceActivity
                 }
                 $type = $event['event_type'];
                 if ($category === '' || $category === self::category($type)) {
-                    $rows[] = ['type'=>ucfirst(str_replace('_',' ', $type)), 'message'=>BackupActivityCopy::display($type,$event['message']), 'at'=>$event['created_at']];
+                    $rows[] = ['type'=>ucfirst(str_replace('_',' ', $type)), 'message'=>$event['message'], 'at'=>$event['created_at']];
                 }
             }
         }

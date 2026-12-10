@@ -407,7 +407,7 @@ test('Saved service activity filters, pages and clears with native browser contr
         assert.equal(url.pathname, '/services/10');
         assert.equal(route.request().method(), 'GET');
         const result = spawnSync(process.env.PHP_BINARY || 'php',
-            [fileURLToPath(new URL('./service-activity-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
+            [fileURLToPath(new URL('./service-activity-backup-history-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stderr);
         await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</head>', `<style>${css}</style></head>`) });
     });
