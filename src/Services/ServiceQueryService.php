@@ -333,13 +333,9 @@ class ServiceQueryService
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 
         $eventStatement = $this->app->db()->pdo()->prepare(
-            "SELECT id,service_id,event_type,created_at,
-                CASE event_type WHEN 'mailbox_failed' THEN :mailbox_setup_failure
-                     WHEN 'mailbox_reconciled_failed' THEN :mailbox_storage_failure ELSE message END AS message
-             FROM service_events WHERE service_id = :service_id ORDER BY id DESC"
+            'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
         );
-        $eventStatement->execute(['service_id' => $service['id'],
-            'mailbox_setup_failure' => MailboxFailureCopy::SETUP, 'mailbox_storage_failure' => MailboxFailureCopy::STORAGE]);
+        $eventStatement->execute(['service_id' => $service['id']]);
 
         $domainStatement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM domains WHERE service_id = :service_id ORDER BY id DESC'
@@ -450,6 +446,21 @@ class ServiceQueryService
         $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mail_settings'] = $this->app->email()->connectionSettings();
         $service['dns_nameservers'] = (array) $this->app->config('dns.nameservers', []);
+        // Keep raw historical mailbox diagnostics out of all hydrated activity views.
+        /** @var mixed $event */
+        foreach ($service['events'] as &$event) {
+            if (is_array($event) && is_string($event['event_type'] ?? null)) {
+                $safeMessage = match (strtolower(trim($event['event_type']))) {
+                    'mailbox_failed' => MailboxFailureCopy::SETUP,
+                    'mailbox_reconciled_failed' => MailboxFailureCopy::STORAGE,
+                    default => null,
+                };
+                if ($safeMessage !== null) {
+                    $event['message'] = $safeMessage;
+                }
+            }
+        }
+        unset($event);
         $service['website'] = $website;
         $service['domain_authority_service_id'] = $domainAuthorityServiceId;
         $service['parent_service'] = $service['parent_service_id']

@@ -268,10 +268,18 @@ try {
     try {
         $staff = $fixture->services()->forAdmin(23);
         $owner = $fixture->services()->forCustomer((int)$staff['customer_id'],23);
-        foreach ([$staff,$owner] as $detail) {
-            $events = array_filter($detail['events'],static fn (array $event): bool => in_array($event['event_type'],['mailbox_failed','mailbox_reconciled_failed'],true));
-            test_assert_same(3,count($events));
-            test_assert_same(['Mailbox storage needs review.',$failure,$failure],array_column($events,'message'));
+        $failureEvents = static fn (array $rows): array => array_filter($rows,
+            static fn (array $event): bool => in_array($event['event_type'],['mailbox_failed','mailbox_reconciled_failed'],true));
+        $expectedActivity = ['Mailbox storage needs review.',$failure,$failure];
+        test_assert_same($expectedActivity,array_column($failureEvents($staff['events']),'message'));
+        if (method_exists(App\Services\ServiceActivity::class, 'storedPage')) {
+            // The opt-in customer pager no longer hydrates all activity on the detail record.
+            $page = App\Services\ServiceActivity::storedPage($pdo,(int)$staff['customer_id'],23,'mail',1);
+            $ownerFailures = array_filter($page['rows'],static fn (array $event): bool =>
+                in_array($event['type'],['Mailbox failed','Mailbox reconciled failed'],true));
+            test_assert_same($expectedActivity,array_column($ownerFailures,'message'));
+        } else {
+            test_assert_same($expectedActivity,array_column($failureEvents($owner['events']),'message'));
         }
         test_assert_true(str_contains((string)$pdo->query("SELECT message FROM service_events WHERE service_id=23 AND event_type='mailbox_failed' ORDER BY id DESC LIMIT 1")->fetchColumn(),'old private path'));
     } finally {
