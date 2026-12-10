@@ -85,10 +85,10 @@ class PrivateAuthorizer:
         self.socket.close()
         assert not self.thread.is_alive() and self.fail is None,self.fail
 
-def request(port, path, host=HOST, *, context=None):
+def request(port, path, host=HOST, *, context=None, address='127.0.0.1'):
     # All traffic stays on the isolated guest's loopback. TLS verification
     # uses the intended hostname for SNI and certificate validation.
-    with socket.create_connection(('127.0.0.1',port),timeout=4) as tcp:
+    with socket.create_connection((address,port),timeout=4) as tcp:
         with (context.wrap_socket(tcp,server_hostname=host) if context else tcp) as stream:
             stream.sendall(f'GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n'.encode())
             response=http.client.HTTPResponse(stream)
@@ -112,6 +112,10 @@ def proof(targets, _):
     base=Path(target.runtime.base)
     public,data=base/'public',base/'data'
     with ExitStack() as cleanup, tempfile.TemporaryDirectory(prefix='sc-https-native-',dir='/var/tmp') as area:
+        dns = None
+        if os.environ.get('SITECRITTER_NATIVE_JOINED_DNS_REHEARSAL') == '1':
+            from NativePrivateDnsAddress import private_dns
+            dns = cleanup.enter_context(private_dns(HOST))
         work=Path(area)
         work.chmod(0o755)
         for folder in (public,data,data/'tmp',data/'sessions'):
@@ -217,22 +221,27 @@ def proof(targets, _):
                 with listener_observation.LinuxProc().open(apache.pid) as process:
                     info=process.process()
                 assert info.pid==apache.pid and info.namespace_inode>0
-                first=request(hp,'/style.txt')
+                address = dns() if dns else '127.0.0.1'
+                first=request(hp,'/style.txt',address=address)
                 assert first==(200,b'fixed-file\n'),(first,(work/'apache.log').read_text()[-4000:])
-                good=request(sp,'/probe.php',context=ssl_context)
+                good=request(sp,'/probe.php',context=ssl_context,address=address)
                 assert good==(200,b'fpm-fcgi:1'),(good,(work/'apache.log').read_text()[-4000:])
-                assert request(hp,'/probe.php')==(200,b'fpm-fcgi:2')
+                assert request(hp,'/probe.php',address=address)==(200,b'fpm-fcgi:2')
                 tested_before=auth.calls
                 fixture.evidence['held']=True
+                held_address = dns() if dns else address
+                assert held_address == address
                 for port,tlscontext in ((hp,None),(sp,ssl_context)):
                     for path in ('/style.txt','/probe.php'):
-                        status,_=request(port,path,context=tlscontext)
+                        status,_=request(port,path,context=tlscontext,address=held_address)
                         assert status==403,(port,path,status)
                 assert auth.calls>tested_before
                 assert sql.backend(f"SELECT COUNT(*) FROM {schema}.marker WHERE value='route-fixture-visit'").stdout.strip()=='2'
                 _,ns=sql.account_and_schema(neighbor)
                 assert sql.backend(f"SELECT COUNT(*) FROM {ns}.marker WHERE value='route-fixture-visit'").stdout.strip()=='0'
                 print('SC_REAL_TLS_APACHE_FPM_MARIADB_AND_LIVE_HOLD_VERIFIED',flush=True)
+                if dns:
+                    print('SC_REAL_PRIVATE_DNS_HTTPS_AND_LIVE_HOLD_VERIFIED',flush=True)
             finally:
                 apache.terminate()
                 try:apache.wait(5)

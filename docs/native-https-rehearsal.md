@@ -30,3 +30,21 @@ evidence. The application admission record is synthetic and the fixture’s
 loopback authorizer transport is not commissioned. This does not prove a
 production configuration, external DNS or TLS, public delivery, an actual
 customer’s eligibility, or the paid hosting activation.
+
+## Join private DNS to that same HTTPS request
+
+In the same offline VM only, install the distribution's BIND server and
+tools from the verified offline package source. Stop the stock DNS resolver
+and BIND service first. No existing process may serve the fixture's loopback
+DNS addresses. Add `SITECRITTER_NATIVE_JOINED_DNS_REHEARSAL=1` to the command
+above. The fixture creates a private parent, two authoritative instances and
+a recursive resolver for its fixed `.invalid` hostname. It checks ownership,
+type, the full referral, and both authoritative answers before using the
+resolved loopback address for the actual certificate-verified request.
+After changing the admission hold it resolves the same name again; DNS
+must still agree but the website must return HTTP 403, with the same SQL
+counts. Neither the system's resolver configuration nor real DNS is changed.
+
+Require `SC_REAL_PRIVATE_DNS_HTTPS_AND_LIVE_HOLD_VERIFIED` **and** exit status
+zero. This is one joined private rehearsal, not evidence of registrar
+delegation, ACME issuance, public visibility or authorized production hosting.
