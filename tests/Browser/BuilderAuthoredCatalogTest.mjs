@@ -3,7 +3,7 @@ import {registerPrincipleReflowTests} from './builder-principle-reflow-cases.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
@@ -323,11 +323,16 @@ test('canonical authored sections survive typed parsing batched saves immutable 
   page.setDefaultTimeout(7000);
   let current='';const unexpected=[];const pageErrors=[];
   page.on('pageerror',error=>pageErrors.push(error.message));
-  const allowedOrigins=new Set([origin,new URL(data.platformOrigin).origin]);
+  const platformOrigin=new URL(data.platformOrigin).origin;
+  const allowedOrigins=new Set([origin,platformOrigin]);
+  const formAttemptScript=readFileSync(new URL('../../public/assets/builder-form-attempt.js',import.meta.url));
   await page.route('**/*',route=>{
    const request=route.request(),url=new URL(request.url());
    if(request.method()!=='GET'){unexpected.push(request.method()+' '+url.href);return route.abort();}
    if(url.origin===origin&&url.pathname==='/case')return route.fulfill({contentType:'text/html',body:current});
+   if(url.href===platformOrigin+'/assets/builder-form-attempt.js'&&request.resourceType()==='script'){
+    return route.fulfill({contentType:'application/javascript',body:formAttemptScript});
+   }
    if(allowedOrigins.has(url.origin)&&Object.hasOwn(data.media,url.pathname)){
     const media=data.media[url.pathname];return route.fulfill({contentType:media.mime,body:Buffer.from(media.base64,'base64')});
    }
@@ -570,7 +575,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    const ordinary=actual.at(-1);assert.equal(ordinary.id,'stacked');assert.ok(normalize(ordinary.text).includes(data.plain.body));assert.deepEqual(ordinary.overflow,[],'ordinary block keeps fitting');
    report.checks.push({width,kind,batch:batchIndex,cases:batch.cases.length,complete:true});
   }
-  assert.deepEqual(unexpected,[],'only exact intercepted fixture documents/media are requested');
+  assert.deepEqual(unexpected,[],'only exact fixture documents, approved media, and the first-party form helper are requested');
   assert.deepEqual(pageErrors,[],'rendered authored pages produce no browser errors');
   await page.close();
  }
