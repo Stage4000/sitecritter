@@ -48,22 +48,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        if ($service === false) {
-            return null;
-        }
-        $service['raw_prepaid_marker_count'] = 0;
-        if (($service['service_type'] ?? null) === 'website_hosting') {
-            // No activity-table lookup is attempted until the owned service is found.
-            $marker = $this->app->db()->pdo()->prepare(
-                "SELECT COUNT(*) FROM service_events e INNER JOIN services s ON s.id = e.service_id
-                 WHERE s.id = :service AND s.customer_id = :customer
-                   AND HEX(e.event_type) = HEX('raw_hosting_prepaid')"
-            );
-            $marker->execute(['service' => $serviceId, 'customer' => $customerId]);
-            $service['raw_prepaid_marker_count'] = (int) $marker->fetchColumn();
-        }
-
-        return $this->hydrateDetail($service, inboxSummary: true);
+        return $service ? $this->hydrateDetail($service, inboxSummary: true) : null;
     }
 
     /**
@@ -462,6 +447,20 @@ class ServiceQueryService
         $service['backup_restores'] = $restoreStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mailboxes'] = $mailboxStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
+        if ($inboxSummary) {
+            $service['raw_prepaid_marker_count'] = 0;
+            if (($service['service_type'] ?? null) === 'website_hosting') {
+                // No activity-table lookup is attempted until the owned service is found.
+                $marker = $this->app->db()->pdo()->prepare(
+                    "SELECT COUNT(*) FROM service_events e INNER JOIN services s ON s.id = e.service_id
+                     WHERE s.id = :service AND s.customer_id = :customer
+                       AND HEX(e.event_type) = HEX('raw_hosting_prepaid')"
+                );
+                $marker->execute(['service' => (int) $service['id'], 'customer' => (int) $service['customer_id']]);
+                $service['raw_prepaid_marker_count'] = (int) $marker->fetchColumn();
+            }
+
+        }
         $service['mail_settings'] = $this->app->email()->connectionSettings();
         $service['dns_nameservers'] = (array) $this->app->config('dns.nameservers', []);
         $service['website'] = $website;
