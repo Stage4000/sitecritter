@@ -20,13 +20,13 @@ function initial_ssl_worker_fixture(callable $provider, bool $material = true): 
     if ($pdo instanceof \Pdo\Sqlite) { $pdo->createFunction('NOW', $now); }
     else { $pdo->sqliteCreateFunction('NOW', $now); }
     $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER);
-        CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,updated_at TEXT);
+        CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,updated_at TEXT,delegation_error TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,common_name TEXT,status TEXT,
             provider TEXT,issued_at TEXT,expires_at TEXT,last_error TEXT,updated_at TEXT);
         CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
         CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
         INSERT INTO services VALUES(1,11,'website_hosting','active',NULL),(2,22,'website_hosting','active',NULL);
-        INSERT INTO domains VALUES(3,1,11,'one.example.invalid','dns_ready',NULL),(4,2,22,'two.example.invalid','dns_ready',NULL);
+        INSERT INTO domains VALUES(3,1,11,'one.example.invalid','dns_ready',NULL,NULL),(4,2,22,'two.example.invalid','dns_ready',NULL,NULL);
         INSERT INTO certificates(id,service_id,domain_id,common_name,status) VALUES
             (5,1,3,'one.example.invalid','pending'),(6,2,4,'two.example.invalid','pending')");
     $fixture = new AcmeCertificateFixture('one.example.invalid');
@@ -92,6 +92,22 @@ return [
         }
         test_assert_same(0, $calls);
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    },
+    'A queued request does not contact the issuer after a subsequent failed DNS check' => static function (): void {
+        $calls = 0;
+        [$pdo, $ssl] = initial_ssl_worker_fixture(static function () use (&$calls): void { ++$calls; });
+        $pdo->exec("UPDATE domains SET delegation_error='synthetic nameserver mismatch' WHERE id=3");
+        test_assert_throws(static fn () => $ssl->handle(initial_ssl_worker_job()), App\Services\SslInitialDelegationHeld::class);
+        test_assert_same(0, $calls);
+        test_assert_same('pending', $pdo->query('SELECT status FROM certificates WHERE id=5')->fetchColumn());
+        test_assert_same(0, (int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+        $pdo->exec("UPDATE domains SET delegation_error=NULL WHERE id=3");
+        $ssl->handle(initial_ssl_worker_job());
+        test_assert_same(1, $calls);
+        test_assert_same('active', $pdo->query('SELECT status FROM certificates WHERE id=5')->fetchColumn());
+        $pdo->exec("UPDATE domains SET delegation_error='another synthetic mismatch' WHERE id=3");
+        $ssl->handle(initial_ssl_worker_job());
+        test_assert_same(1, $calls);
     },
     'A domain changed during issuance cannot publish stale certificate evidence' => static function (): void {
         [$pdo, $ssl] = initial_ssl_worker_fixture(static function (PDO $pdo): void {

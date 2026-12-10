@@ -140,7 +140,7 @@ class SslService
     private function initialTarget(PDO $pdo, int $certificateId, int $domainId, int $serviceId, bool $lock = false): array
     {
         $statement = $pdo->prepare(
-            'SELECT cert.status, cert.common_name, d.domain_name, d.status AS domain_status, s.status AS service_status
+            'SELECT cert.status, cert.common_name, d.domain_name, d.status AS domain_status, d.delegation_error, s.status AS service_status
              FROM certificates cert
              JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
              JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
@@ -158,6 +158,11 @@ class SslService
         if ($status === 'pending' && (!in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)
                 || in_array($row['service_status'], ['suspending', 'suspended', 'terminated'], true))) {
             throw new RuntimeException('The SSL request target is not ready for issuance.');
+        }
+        if (!$lock && $status === 'pending' && is_string($row['delegation_error'] ?? null)
+            && trim($row['delegation_error']) !== '') {
+            // This exception proves only that the current attempt never reached the issuer.
+            throw new SslInitialDelegationHeld();
         }
         return [
             'id' => $certificateId, 'domain_id' => $domainId, 'service_id' => $serviceId,
