@@ -25,5 +25,10 @@ $service = [
     'mail_settings'=>['hostname'=>'mail.example.test','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS'],
     'dns_nameservers'=>['ns1.example.test','ns2.example.test'],
 ];
+if ($mode === 'no-primary') {
+    $service['domains'][0]['is_primary'] = 0;
+} elseif ($mode === 'ambiguous-primary') {
+    $service['domains'][] = array_replace($service['domains'][0], ['id'=>3,'domain_name'=>'second.example.test']);
+}
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 require dirname(__DIR__, 2) . '/views/customer/service-detail.php';

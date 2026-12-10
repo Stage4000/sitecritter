@@ -72,13 +72,11 @@ The read-only entry point is:
 php bin/hosting-site-config.php SERVICE_ID CUSTOMER_ID
 ```
 
-Only an active database service without a parent hold renders active source.
-Other lifecycle states render a deny-all hold with no PHP forwarding. Repeated
-active output is deterministic across suspend/reactivate snapshots; there is no
-runtime transition, reload or manual-hold override. Suspension can render owned
-non-ready domain records without re-enabling forwarding. Invalid ownership,
-paths or origin bindings still fail; an eventual executor must disable the old
-service configuration on validation failure, not leave it active. Publication
+The standalone CLI validates the saved domain, paths and current readiness but
+always renders denial with no PHP forwarding. Even an active database service
+does not authorize this preview to serve content. Held records can be inspected
+without relaxing runtime admission. The separate trusted renderer can produce
+active source when it has the required authority. Publication
 must revalidate current intent and domain bindings under appropriate locks;
 neither CLI output nor its target fingerprint authorizes a later installation.
 

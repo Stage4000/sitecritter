@@ -116,6 +116,30 @@ return [
                 test_assert_same(200, $validInvoice);
                 test_assert_true(!str_contains($without, 'Service after renewal'), 'Unbound invoice '.$id.' must not expose a service.');
             }
+            $pdo->exec("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'pending';
+                UPDATE subscriptions SET last_invoice_id=123 WHERE service_id=20");
+            [,,$openRenewal] = $send('/billing/invoices/210');
+            foreach (['Service on this invoice','Payment has not been recorded','href="/services/20"'] as $expected) {
+                test_assert_true(str_contains($openRenewal,$expected));
+            }
+            test_assert_true(!str_contains($openRenewal,'<form'));
+            $pdo->exec("UPDATE invoices SET status='unpaid' WHERE id IN (207,210);
+                UPDATE services SET status='suspended' WHERE id=20");
+            [,,$unpaidRenewal] = $send('/billing/invoices/210');
+            test_assert_true(str_contains($unpaidRenewal,'Review the service’s current status before paying.'));
+            foreach (['201','207','208','209'] as $id) {
+                [,,$unknown] = $send('/billing/invoices/'.$id);
+                test_assert_true(!str_contains($unknown,'Service on this invoice'));
+            }
+            $pdo->exec('UPDATE subscriptions SET last_invoice_id=300 WHERE service_id=20');
+            [,,$supersededOpen] = $send('/billing/invoices/210');
+            test_assert_true(!str_contains($supersededOpen,'Service on this invoice'));
+            $pdo->exec('UPDATE subscriptions SET last_invoice_id=123 WHERE service_id=20');
+            $pdo->exec("INSERT INTO orders VALUES(110,1,'renewal','pending');
+                INSERT INTO order_items VALUES(7,110,20);
+                INSERT INTO invoices VALUES(211,1,110,'overdue','39.00','USD','2026-12-10',NULL)");
+            [,,$ambiguousOpen] = $send('/billing/invoices/210');
+            test_assert_true(!str_contains($ambiguousOpen,'Service on this invoice'));
             $pdo->exec("UPDATE services SET status='active' WHERE id=17");
             [,,$active] = $send('/billing/invoices/206');
             test_assert_true(str_contains($active, 'This is not a live availability check.'));

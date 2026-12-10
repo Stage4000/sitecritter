@@ -8,6 +8,7 @@ use App\Application;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use PDOException;
 use RuntimeException;
 
 class BillingService
@@ -41,6 +42,12 @@ class BillingService
 
     public function __construct(private readonly Application $app, private readonly ?StripeService $stripeService = null)
     {
+    }
+
+    /** Read effective local configuration; never contacts Stripe or proves webhook delivery. */
+    public function stripeSettlementConfigured(): bool
+    {
+        return $this->stripeCheckoutEnabled() && $this->stripe()->isWebhookConfigured();
     }
 
     public function createOrderFromPlan(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId = null): int
@@ -310,7 +317,9 @@ class BillingService
 
     public function stripeCheckoutEnabled(): bool
     {
-        return $this->stripe()->isCheckoutConfigured();
+        $stripe = $this->stripe();
+
+        return $stripe->isWebhookConfigured() && $stripe->isCheckoutConfigured($this->expectedStripeLiveMode());
     }
 
     /** @psalm-api Called by the authorized customer Checkout route. */
@@ -318,8 +327,13 @@ class BillingService
     {
         $stripe = $this->stripe();
 
-        if (!$stripe->isCheckoutConfigured()) {
+        if (!$stripe->isCheckoutConfigured($this->expectedStripeLiveMode())) {
             throw new RuntimeException('Stripe checkout is not configured.');
+        }
+
+        // There is no trusted fallback to settle a payment from the browser return.
+        if (!$stripe->isWebhookConfigured()) {
+            throw new RuntimeException('Online payment is temporarily unavailable. No new payment was started.');
         }
 
         $invoiceStatement = $this->app->db()->pdo()->prepare(
@@ -357,7 +371,15 @@ class BillingService
         $success = $baseUrl . $returnPath . 'success' . $invoiceAnchor;
         $cancel = $baseUrl . $returnPath . 'cancelled' . $invoiceAnchor;
         $currency = (string) $invoice['currency'];
-        $fingerprint = hash('sha256', json_encode([$invoiceId,$customerId,$currency,$amount,$success,$cancel],JSON_THROW_ON_ERROR));
+        // Pilot settings are ignored on all other hosts. Preserve the
+        // default fingerprint so existing unscoped checkouts remain intact.
+        $sandboxConfiguration = $this->isSiteCritterDev()
+            ? StripeService::sandboxCheckoutConfiguration($this->app->config('stripe.sandbox_payment_method_configuration', '')) : null;
+        $attemptIdentity = [$invoiceId,$customerId,$currency,$amount,$success,$cancel];
+        if ($sandboxConfiguration !== null) {
+            $attemptIdentity[] = $sandboxConfiguration;
+        }
+        $fingerprint = hash('sha256', json_encode($attemptIdentity,JSON_THROW_ON_ERROR));
         $pdo = $this->app->db()->pdo();
         $attempt = StripeCheckoutAttempt::reserve($pdo,$invoiceId,$customerId,$fingerprint,time());
         for ($step=0; $step<2; $step++) {
@@ -367,7 +389,7 @@ class BillingService
                     throw new RuntimeException('An earlier checkout must be reconciled before retrying.');
                 }
                 $session = $stripe->createCheckoutSession($invoiceId,$customerId,$currency,$amount,$success,$cancel,
-                    'sitecritter-invoice-' . $attempt['key']);
+                    'sitecritter-invoice-' . $attempt['key'],$sandboxConfiguration);
                 if (StripeCheckoutAttempt::attach($pdo,$invoiceId,$customerId,$fingerprint,$attempt['key'],$session['id'])) {
                     $this->app->audit()->log($actorUserId,'billing.stripe_checkout_started','invoice',$invoiceId,[
                         'stripe_session_id'=>$session['id'],'customer_id'=>$customerId,
@@ -375,9 +397,12 @@ class BillingService
                 }
                 return $session['url'];
             }
-            $observed = $stripe->retrieveCheckoutSession($attempt['session'],$invoiceId,$customerId,$currency,$amount);
+            $observed = $stripe->retrieveCheckoutSession($attempt['session'],$invoiceId,$customerId,$currency,$amount,$sandboxConfiguration);
             if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
                 return $observed['url'];
+            }
+            if ($observed['status'] === 'complete' && $observed['payment'] === 'unpaid') {
+                throw new StripeCheckoutPending($invoiceId);
             }
             if ($observed['status'] !== 'expired' || $observed['payment'] !== 'unpaid') {
                 throw new RuntimeException('The previous checkout may already be completed. Refresh the invoice before retrying.');
@@ -504,8 +529,11 @@ class BillingService
         }
 
         $event = $stripe->verifyAndParseWebhook($payload, $signatureHeader);
-        if ($this->isSiteCritterDev() && ($event['livemode'] ?? null) !== false) {
-            throw new RuntimeException('This development site accepts only Stripe test-mode events.');
+        $liveMode = $this->expectedStripeLiveMode();
+        if ($liveMode !== null && ($event['livemode'] ?? null) !== $liveMode) {
+            throw new RuntimeException($liveMode
+                ? 'This production site accepts only Stripe live-mode events.'
+                : 'This development site accepts only Stripe test-mode events.');
         }
         $eventType = (string) ($event['type'] ?? '');
 
@@ -850,7 +878,9 @@ class BillingService
         }
         // Begin before reading status, so concurrent signed deliveries cannot both
         // observe an unpaid invoice and advance its subscription twice.
-        $pdo->beginTransaction();
+        if (!$pdo->beginTransaction()) {
+            throw new PDOException('The Stripe settlement transaction could not be started.');
+        }
         try {
             if ($driver === 'sqlite') {
                 $reserve = $pdo->prepare('UPDATE invoices SET id = id WHERE id = :id');
@@ -884,7 +914,7 @@ class BillingService
                 $this->flagAdditionalStripePayment(
                     $pdo, $driver, $invoiceId, $reference, $session['amount_total'], $session['currency']
                 );
-                $pdo->commit();
+                self::confirmStripeSettlementCommit($pdo);
                 return;
             }
             if (!in_array($invoice['status'], ['unpaid', 'overdue'], true)) {
@@ -997,10 +1027,19 @@ class BillingService
                 ]
             );
 
-            $pdo->commit();
+            self::confirmStripeSettlementCommit($pdo);
         } catch (\Throwable $throwable) {
             self::rollbackBillingWriteIfOpen($pdo);
             throw $throwable;
+        }
+    }
+
+    private static function confirmStripeSettlementCommit(PDO $pdo): void
+    {
+        if (!$pdo->commit()) {
+            // Acknowledging without a confirmed commit would discard a valid
+            // payment. A later signed delivery is safe even if it already committed.
+            throw new PDOException('The Stripe settlement transaction outcome could not be confirmed.');
         }
     }
 
@@ -1409,12 +1448,20 @@ class BillingService
             foreach ($serviceIds as $serviceId) {
                 $serviceWrite->execute([$serviceId, $customerId]);
                 $event->execute([$serviceId, 'Invoice #' . $invoiceId . ' is overdue.']);
-                $this->app->notifications()->notifyCustomer(
-                    $customerId, 'billing.invoice_overdue', 'Invoice overdue',
-                    'An invoice is overdue and may lead to service suspension if it remains unpaid.',
-                    ['invoice_id' => $invoiceId, 'service_id' => $serviceId]
-                );
             }
+            $context = ['invoice_id' => $invoiceId];
+            if (count($serviceIds) === 1) {
+                $context['service_id'] = reset($serviceIds);
+            } else {
+                $linkedServices = array_values($serviceIds);
+                sort($linkedServices, SORT_NUMERIC);
+                $context['service_ids'] = $linkedServices;
+            }
+            $this->app->notifications()->notifyCustomer(
+                $customerId, 'billing.invoice_overdue', 'Invoice overdue',
+                'An invoice is overdue and may lead to service suspension if it remains unpaid.',
+                $context,
+            );
             if (!$pdo->commit()) { throw new RuntimeException('Invoice collection commit could not be confirmed.'); }
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
@@ -1627,15 +1674,22 @@ class BillingService
         return is_string($host) && rtrim(strtolower($host), '.') === 'test.sitecritter.com';
     }
 
+    private function expectedStripeLiveMode(): ?bool
+    {
+        if ($this->isSiteCritterDev()) {
+            return false;
+        }
+
+        $environment = (string) $this->app->config('env', '');
+        return strtolower(trim($environment)) === 'production' ? true : null;
+    }
+
     private function stripe(): StripeService
     {
         if ($this->stripeService !== null) {
             return $this->stripeService;
         }
         $config = (new PlatformIntegrationCredentials($this->app))->stripeConfig();
-        if ($this->isSiteCritterDev() && preg_match('/\A(?:sk|rk)_test_/', trim($config['secret_key'])) !== 1) {
-            $config['secret_key'] = '';
-        }
         return StripeService::fromConfig($config);
     }
 }

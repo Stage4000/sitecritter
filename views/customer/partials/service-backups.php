@@ -172,7 +172,7 @@
                                             <div class="small site-backup-muted">
                                                 <?= e(match ($latestRestore['status'] ?? null) {
                                                     'queued', 'running' => 'Refresh this page for the saved status. No new request is needed.',
-                                                    'failed' => 'Contact support with this request reference.',
+                                                    'failed' => \App\Services\BackupRecoveryScope::savedFailureExplanation($latestRestore),
                                                     'completed' => 'This is the saved restore result. It does not verify your live website.',
                                                     'cancelled' => \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)
                                                         . ' If you still need recovery, contact support with this request and backup reference.',
@@ -271,6 +271,9 @@
                                 <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore)) !== null): ?>
                                     <p class="small site-backup-muted mb-2">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
                                 <?php endif; ?>
+                                <?php if (($failure = \App\Services\BackupRecoveryScope::savedFailureExplanation($latestRestore)) !== null): ?>
+                                    <p class="small site-backup-muted mb-2"><?= e($failure) ?></p>
+                                <?php endif; ?>
                                 <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
                                     <p class="small mb-2"><?= e($note) ?></p>
                                 <?php endif; ?>
@@ -323,7 +326,7 @@
                                                     <?= e($restoreStatusLabel($restore['status'] ?? null)) ?>
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
-                                                    <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
+                                                    <?php if (($failure = \App\Services\BackupRecoveryScope::savedFailureExplanation($restore)) !== null): ?><?= e($failure) ?><?php endif; ?>
                                                     <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($restore)) !== null): ?>
                                                         <span class="d-block">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</span>
                                                     <?php endif; ?>

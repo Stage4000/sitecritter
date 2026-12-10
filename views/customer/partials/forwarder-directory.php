@@ -56,7 +56,7 @@
                        aria-label="<?= e('Review destination inbox for ' . $forwarder['source_address']) ?>">Review destination inbox</a>
                 <?php endif; ?>
                 <?php if (!empty($canManageForwarders) && isset($service['id']) && ($forwarderState === 'active'
-                    || ($forwarderState === 'paused' && ($service['status'] ?? null) === 'active'))): ?>
+                    || ($forwarderState === 'paused' && ($service['status'] ?? null) === 'active' && empty($service['parent_hold_service_id'])))): ?>
                     <form class="mt-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/status">
                         <?= csrf_input() ?>
                         <?php if (isset($emailDirectory)) require __DIR__ . '/mailbox-return-fields.php'; ?>

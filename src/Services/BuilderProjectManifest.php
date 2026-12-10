@@ -49,7 +49,7 @@ final class BuilderProjectManifest
         try {
             $manifest = self::record(json_decode($json, false, 16, JSON_THROW_ON_ERROR),
                 ['format','version','site','pages','assets','omitted']);
-            self::requireUniqueKeys($json);
+            self::assertUniqueObjectKeys($json);
         } catch (JsonException) {
             throw new DomainException('The Builder project manifest is not valid JSON.');
         }
@@ -175,7 +175,7 @@ final class BuilderProjectManifest
     }
 
     /** The input is already valid JSON. Preserve object identity even for escaped or repeated keys. */
-    private static function requireUniqueKeys(string $json): void
+    public static function assertUniqueObjectKeys(string $json): void
     {
         $objects = [];
         $length = strlen($json);
@@ -194,7 +194,7 @@ final class BuilderProjectManifest
             $key = json_decode(substr($json, $start, $i - $start + 1), true, 2, JSON_THROW_ON_ERROR);
             $scope = count($objects) - 1;
             if (!is_string($key) || !isset($objects[$scope]) || isset($objects[$scope][$key])) {
-                throw new DomainException('A Builder project manifest repeats an object field.');
+                throw new DomainException('A Builder project JSON record repeats an object field.');
             }
             $objects[$scope][$key] = true;
         }

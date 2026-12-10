@@ -169,6 +169,43 @@ return [
         test_assert_same(false,in_array('hold',$observer->events,true));
         test_assert_same(false,in_array('publish',$observer->events,true));
     },
+    'An explicit raw plan with missing or duplicate paid admission never starts frontend effects' => static function(): void {
+        foreach ([0,2] as $markers) {
+            foreach ([false,true] as $clockAvailable) {
+                [$app,$pdo,$observer,$job]=frontend_activation_fixture();
+                $pdo->exec('UPDATE plans SET raw_hosting_pilot=1');
+                for ($i=0;$i<$markers;$i++) {
+                    $pdo->exec("INSERT INTO service_events(service_id,event_type) VALUES(1,'raw_hosting_prepaid')");
+                }
+                $clock = $clockAvailable ? new App\Services\RawHostingAvailabilityBilling() : null;
+                $activation = new SiteCritter\Native\FrontendActivation($app,$observer,rawBilling:$clock);
+                test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'one exact paid admission');
+                test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+                test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services')->fetchColumn());
+                test_assert_same([],array_values(array_intersect($observer->events,['inputs','hold','publish'])));
+            }
+        }
+    },
+    'Raw plan reclassification during a hold refuses progress before delivery can open' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+        $observer->hook=static function(string $stage) use($pdo): void {
+            if ($stage==='hold') { $pdo->exec('UPDATE plans SET raw_hosting_pilot=1'); }
+        };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'one exact paid admission');
+        test_assert_same('prepared',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services')->fetchColumn());
+        test_assert_true(!in_array('publish',$observer->events,true));
+    },
+    'Classification is rechecked at the final admission edge after a staged proof' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+        $observer->hook=static function(string $stage) use($pdo): void {
+            if ($stage==='publish') { $pdo->exec('UPDATE plans SET raw_hosting_pilot=1'); }
+        };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'one exact paid admission');
+        test_assert_same('proof-published',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same('held',$activation->deliveryStatus(1));
+        test_assert_same([], $app->messages->notifications);
+    },
     'Wrong ledger engine metadata refuses before durable activation or effects' => static function(): void {
         [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$pdo->badEngine=true;
         test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'activation_requires_innodb');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());test_assert_same(false,in_array('hold',$observer->events,true));

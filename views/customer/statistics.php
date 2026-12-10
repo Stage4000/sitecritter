@@ -1,4 +1,7 @@
 <?php
+$previousDateLabels = $period->dates(true);
+$previousEnd = new \DateTimeImmutable($previousDateLabels[array_key_last($previousDateLabels)], $period->zone);
+
 /** @var \App\Services\StatisticsPeriod $period */
 $number = static fn($value): string => $value === null ? '—' : number_format($value);
 $compare = static function ($current, $previous): string {
@@ -140,7 +143,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             <span>No later completed period</span>
         <?php endif; ?>
     </nav>
-    <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></p>
+    <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($previousEnd->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></p>
     <?php
     $missingPeriods = [];
     if (!$blankChart) {
@@ -172,8 +175,8 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             </details>
         <?php endif; ?>
         <p><?= e($stateText) ?></p>
-        <?php if ($state === 'savedZoneMismatch' && isset($statisticsSourceZone)): ?>
-            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e(http_build_query(['timezone'=>$statisticsSourceZone], '', '&', PHP_QUERY_RFC3986)) ?>">Show the last 7 days in <?= e($statisticsSourceZone) ?></a></p>
+        <?php if (isset($statisticsSourceRecovery)): ?>
+            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsSourceRecovery['query']) ?>"><?= e($statisticsSourceRecovery['label']) ?></a></p>
         <?php endif; ?>
         <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
         <?php if (isset($statisticsCompleteSubrange)): ?>
@@ -184,9 +187,17 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             <p>Open a separate report for the verified dates from the previous period.</p>
         <?php endif; ?>
     </section>
-    <?php if (isset($report['olderSavedDay'])): ?>
-        <p class="stats-note"><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($report['olderSavedDay']['query']) ?>">Open an older saved day: <?= e($report['olderSavedDay']['label']) ?></a>.
-            This opens a separate report in <?= e($period->timezone) ?>. It does not fill missing dates.</p>
+    <?php if (isset($report['olderSavedDay']) || isset($report['newerSavedDay'])): ?>
+        <nav class="stats-note" aria-label="Saved days outside this period">
+            <div class="d-flex flex-wrap gap-3">
+                <?php foreach (['olderSavedDay'=>'an older', 'newerSavedDay'=>'a newer'] as $outsideKey=>$outsideLabel): ?>
+                    <?php if (isset($report[$outsideKey])): ?>
+                        <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($report[$outsideKey]['query']) ?>">Open <?= e($outsideLabel) ?> saved day: <?= e($report[$outsideKey]['label']) ?></a>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </div>
+            <p>This opens a separate report in <?= e($period->timezone) ?>. It does not fill missing dates.</p>
+        </nav>
     <?php endif; ?>
     <section class="stats-cards" aria-label="Traffic summaries">
         <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
@@ -217,7 +228,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 <?php if ($hasPreviousDaily): ?>
                     <h3 class="stats-note stats-chart-label">Previous period</h3>
                     <div class="stats-chart stats-chart-prior" role="img" aria-label="Previous period page views by day, on the same scale as the selected period. Exact values and missing days are in the Previous period daily totals table below."><?php foreach ($previousDaily as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php elseif ($row['views'] === 0): ?><div class="stats-zero"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
-                    <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($period->start->modify('-1 day')->format('d M')) ?></span></div>
+                    <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($previousEnd->format('d M')) ?></span></div>
                 <?php endif; ?>
             <?php endif; ?>
             <details id="statistics-traffic-table" tabindex="-1"<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
@@ -225,7 +236,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 <details id="statistics-previous-daily">
                     <summary>Previous period daily totals</summary>
                     <table>
-                        <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
+                        <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($previousEnd->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
                         <tbody><?php foreach ($previousDaily as $row): ?><tr><th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody>
                     </table>
@@ -252,7 +263,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 </details>
             <?php endif; ?>
         </section>
-        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $savedPilot ? 'This pilot saves only daily totals, not individual pages.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.') ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
+        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
     <?php if ($daysWithVisitorEstimates !== []): ?>
         <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">

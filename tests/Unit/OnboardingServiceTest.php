@@ -146,6 +146,20 @@ return [
         $service['status'] = 'suspended';
         test_assert_same('blocked', $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['status']);
     },
+    'linked email setup does not silently pick a primary when the hosting service has two' => static function (): void {
+        $policy = new OnboardingService();
+        $mail = ['id'=>77,'service_type'=>'email_service','status'=>'active','parent_service'=>['id'=>44],
+            'domains'=>[
+                ['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'first.example.invalid'],
+                ['id'=>13,'is_primary'=>'1','status'=>'ssl_active','domain_name'=>'second.example.invalid'],
+            ],'mailboxes'=>[]];
+        $result = $policy->serviceChecklist($mail);
+        test_assert_same('action',$result['steps'][1]['status']);
+        test_assert_same('Review the website’s primary domain',$result['next_step']['title']);
+        test_assert_same('/services/44#primary-domain',$result['next_step']['action_url']);
+        $mail['domains'][1]['is_primary'] = 0;
+        test_assert_same('complete',$policy->serviceChecklist($mail)['steps'][1]['status']);
+    },
     'optional forwarders never reduce completed email setup progress' => static function (): void {
         $policy = new OnboardingService();
         $service = ['id'=>77,'service_type'=>'email_service','status'=>'active','parent_service'=>['id'=>44],
@@ -155,6 +169,21 @@ return [
         test_assert_same(3, $service['onboarding']['total']);
         test_assert_same('Setup recorded', $service['onboarding']['status_label']);
         test_assert_same(true, $policy->dashboardSummary([$service])['optional']);
+    },
+    'a failed saved delegation check overrides older DNS-ready statuses in onboarding' => static function (): void {
+        $policy = new OnboardingService();
+        $domain = ['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid',
+            'delegation_error'=>'SYNTHETIC_PRIVATE_DELEGATION_DETAIL'];
+        $site = ['id'=>44,'service_type'=>'website_hosting','status'=>'active','domains'=>[$domain]];
+        $list = $policy->serviceChecklist($site);
+        test_assert_same('action',$list['steps'][1]['status']);
+        test_assert_same('blocked',$list['steps'][2]['status']);
+        test_assert_same('/services/44#connected-domain-12',$list['next_step']['action_url']);
+        test_assert_true(!str_contains(json_encode($list, JSON_THROW_ON_ERROR),'SYNTHETIC_PRIVATE_DELEGATION_DETAIL'));
+        $email = ['id'=>47,'service_type'=>'email_service','status'=>'active','domains'=>[$domain],'parent_service'=>['id'=>44]];
+        test_assert_same('action',$policy->serviceChecklist($email)['steps'][1]['status']);
+        $site['domains'][0]['delegation_error'] = null;
+        test_assert_same('complete',$policy->serviceChecklist($site)['steps'][1]['status']);
     },
     'hosting does not count pending or active certificates on other domains' => static function (): void {
         $onboarding = new OnboardingService();
@@ -262,7 +291,7 @@ return [
         $onboarding = new OnboardingService();
         $service = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
             'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']],
-            'mailboxes' => [['id' => 1, 'status' => 'active']], 'mail_forwarders' => [['id' => 1]]];
+            'mailboxes' => [['id' => 1, 'status' => 'active']], 'mail_forwarders' => [['id' => 1, 'status' => 'active']]];
         $service['onboarding'] = $onboarding->serviceChecklist($service);
         test_assert_same(null, $service['onboarding']['next_step']);
         test_assert_same('Setup recorded', $service['onboarding']['status_label']);
