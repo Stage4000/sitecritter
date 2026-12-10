@@ -47,7 +47,8 @@ function offsite_worker_setup(?string $trust = "backup.fixture.test ssh-ed25519 
     $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-07 02:30:00');
     $pdo->exec("CREATE TABLE backups(id INTEGER PRIMARY KEY,service_id INTEGER,status TEXT,storage_path TEXT,content_summary_json TEXT);
         CREATE TABLE backup_offsite_replications(id INTEGER PRIMARY KEY,service_id INTEGER,backup_id INTEGER,provider TEXT,status TEXT,
-            encrypted INTEGER,started_at TEXT,completed_at TEXT,destination_path TEXT,size_bytes INTEGER,checksum_sha256 TEXT,last_error TEXT);
+            encrypted INTEGER,started_at TEXT,completed_at TEXT,destination_path TEXT,size_bytes INTEGER,checksum_sha256 TEXT,last_error TEXT,created_at TEXT);
+        CREATE TABLE jobs(id INTEGER PRIMARY KEY,type TEXT,status TEXT,payload_json TEXT,attempts INTEGER,max_attempts INTEGER,available_at TEXT,created_at TEXT,updated_at TEXT);
         CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
         INSERT INTO backup_offsite_replications(id,service_id,backup_id,provider,status,encrypted) VALUES
             (8,1,5,'sftp','queued',1),(9,2,5,'sftp','queued',1)");
@@ -82,6 +83,42 @@ function offsite_worker_job(int $replication = 8): array
 }
 
 return [
+    'A failed job audit does not leave a stranded offsite copy or job' => static function (): void {
+        [$pdo, $service, $directory] = offsite_worker_setup();
+        try {
+            $pdo->exec("DELETE FROM backup_offsite_replications WHERE id=8; DELETE FROM backup_offsite_replications WHERE id=9;
+                CREATE TRIGGER fail_job_audit BEFORE INSERT ON audit_logs WHEN NEW.action='job.queued'
+                BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END");
+            test_assert_throws(static fn () => $service->queueOffsiteReplication(5, null), RuntimeException::class);
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM backup_offsite_replications')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            $pdo->exec('DROP TRIGGER fail_job_audit');
+            $jobId = $service->queueOffsiteReplication(5, null);
+            test_assert_true($jobId > 0);
+            test_assert_same(0, $service->queueOffsiteReplication(5, null));
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM backup_offsite_replications')->fetchColumn());
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            test_assert_same([], $service->uploads);
+        } finally { offsite_worker_cleanup($directory); }
+    },
+    'An enclosing backup transaction can roll back the offsite row and its exact dispatch together' => static function (): void {
+        [$pdo, $service, $directory] = offsite_worker_setup();
+        try {
+            $pdo->exec('DELETE FROM backup_offsite_replications');
+            $pdo->beginTransaction();
+            test_assert_true($service->queueOffsiteReplication(5, null) > 0);
+            test_assert_same(true, $pdo->inTransaction());
+            $witness = new PDO('sqlite:' . $directory . '/receipt.sqlite');
+            test_assert_same(0, (int) $witness->query('SELECT COUNT(*) FROM backup_offsite_replications')->fetchColumn());
+            test_assert_same(0, (int) $witness->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            $pdo->rollBack();
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM backup_offsite_replications')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        } finally {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            offsite_worker_cleanup($directory);
+        }
+    },
     'Missing or mismatched endpoint trust stops the worker before an upload receipt is saved' => static function (): void {
         foreach ([null, '', "other.fixture.test ssh-ed25519 AAAA\n",
             "backup.fixture.test ssh-ed25519 AAAA\nbackup.fixture.test ssh-ed25519 BBBB\n"] as $trust) {

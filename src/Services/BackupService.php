@@ -687,43 +687,94 @@ class BackupService
             return 0;
         }
 
-        $backup = $this->findBackup($backupId);
-
-        if (!$backup || (string) ($backup['status'] ?? '') !== 'completed') {
-            return 0;
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['sqlite', 'mysql'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Offsite replication enqueue requires a supported transactional database.');
         }
 
-        $existing = $this->app->db()->pdo()->prepare(
-            "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
-               AND (status IN ('queued', 'running', 'needs_review', 'completed')
-                    OR destination_path IS NOT NULL OR size_bytes IS NOT NULL OR checksum_sha256 IS NOT NULL) LIMIT 1"
-        );
-        $existing->execute(['backup_id' => $backupId]);
-        if ($existing->fetchColumn() !== false) {
-            return 0;
+        // The capture worker already owns the backup row and its transaction.
+        // Standalone enqueues own their own transaction. Both serialize on the
+        // same backup row before they check for an existing remote copy.
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction && !$pdo->beginTransaction()) {
+            throw new RuntimeException('Offsite replication enqueue transaction could not start.');
         }
+        try {
+            $enqueue = function () use ($pdo, $backupId, $actorUserId, $driver): int {
+                $mysql = $driver === 'mysql';
+                $lock = $mysql ? ' FOR UPDATE' : '';
+                if (!$mysql) {
+                    // SQLite needs the writer reservation before reading an empty copy list.
+                    $reserve = $pdo->prepare('UPDATE backups SET id=id WHERE id=?');
+                    $reserve->execute([$backupId]);
+                }
+                $backup = $this->findBackup($backupId, $lock);
+                if ($backup === null || $backup['status'] !== 'completed') { return 0; }
+                $serviceId = CustomerSupportGrants::id($backup['service_id'] ?? null);
+                if ($serviceId === null) {
+                    throw new RuntimeException('The completed backup has no valid service.');
+                }
 
-        $insert = $this->app->db()->pdo()->prepare(
-            'INSERT INTO backup_offsite_replications
-                (service_id, backup_id, provider, status, encrypted, created_at)
-             VALUES
-                (:service_id, :backup_id, :provider, :status, :encrypted, NOW())'
-        );
-        $insert->execute([
-            'service_id' => (int) $backup['service_id'],
-            'backup_id' => $backupId,
-            'provider' => 'sftp',
-            'status' => 'queued',
-            'encrypted' => 1,
-        ]);
+                $existing = $pdo->prepare(
+                    "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
+                       AND (status IN ('queued', 'running', 'needs_review', 'completed')
+                            OR destination_path IS NOT NULL OR size_bytes IS NOT NULL OR checksum_sha256 IS NOT NULL) LIMIT 1" . $lock
+                );
+                $existing->execute(['backup_id' => $backupId]);
+                if ($existing->fetchColumn() !== false) { return 0; }
 
-        $replicationId = (int) $this->app->db()->pdo()->lastInsertId();
+                if ($mysql) {
+                    // Hold metadata locks until the commit. Job dispatch also writes
+                    // audit_logs, and no part of this enqueue may commit independently.
+                    foreach (['jobs', 'audit_logs'] as $table) {
+                        $query = $pdo->query('SELECT * FROM ' . $table . ' LIMIT 0');
+                        if (!$query instanceof \PDOStatement) { throw new RuntimeException('Offsite enqueue could not verify its tables.'); }
+                        $query->closeCursor();
+                    }
+                    $tables = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
+                        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('backups','backup_offsite_replications','jobs','audit_logs')");
+                    $engines = $tables instanceof \PDOStatement ? $tables->fetchAll(PDO::FETCH_KEY_PAIR) : [];
+                    foreach (['backups', 'backup_offsite_replications', 'jobs', 'audit_logs'] as $table) {
+                        if (strtolower((string) ($engines[$table] ?? '')) !== 'innodb') {
+                            throw new RuntimeException('Offsite replication enqueue requires transactional tables.');
+                        }
+                    }
+                }
 
-        return $this->app->queue()->dispatch('backup.offsite_replicate', [
-            'backup_id' => $backupId,
-            'replication_id' => $replicationId,
-        ], $actorUserId);
+                $insert = $pdo->prepare(
+                    "INSERT INTO backup_offsite_replications
+                        (service_id, backup_id, provider, status, encrypted, created_at)
+                     VALUES (:service_id, :backup_id, 'sftp', 'queued', 1, NOW())"
+                );
+                $insert->execute(['service_id' => $serviceId, 'backup_id' => $backupId]);
+
+                $replicationId = (int) $pdo->lastInsertId();
+                if ($replicationId < 1) {
+                    throw new RuntimeException('Offsite replication enqueue could not confirm its copy reference.');
+                }
+                $jobId = $this->app->queue()->dispatch('backup.offsite_replicate', [
+                    'backup_id' => $backupId,
+                    'replication_id' => $replicationId,
+                ], $actorUserId);
+                if ($jobId < 1) {
+                    throw new RuntimeException('Offsite replication enqueue could not confirm its job reference.');
+                }
+                return $jobId;
+            };
+            $jobId = $enqueue();
+            if ($ownsTransaction && !$pdo->commit()) {
+                throw new RuntimeException('Offsite replication enqueue could not be confirmed.');
+            }
+            return $jobId;
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $pdo->inTransaction() && !$pdo->rollBack()) {
+                throw new RuntimeException('Offsite replication enqueue rollback could not be confirmed.', 0, $error);
+            }
+            throw $error;
+        }
     }
+
 
     /**
      * @psalm-api Receives the offsite replication job in bin/worker.php.
