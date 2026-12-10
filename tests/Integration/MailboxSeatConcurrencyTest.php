@@ -124,6 +124,25 @@ try {
         INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
         VALUES(1001,1,11,'alpha.example',1,'active',NOW(),NOW()),(2001,2,21,'beta.example',1,'active',NOW(),NOW());
     SQL);
+    $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
+        VALUES(1002,1,11,'second-alpha.example',1,'active',NOW(),NOW())");
+    $mailInput = ['local_part'=>'ambiguous-inbox','password'=>bin2hex(random_bytes(24)),'quota_mb'=>512];
+    $forwardInput = ['source_local_part'=>'explicit-forwarder','destination_address'=>'target@alpha.example'];
+    test_assert_throws(fn () => $fixture->email()->createMailbox(1,12,$mailInput,101),RuntimeException::class,'More than one domain');
+    test_assert_throws(fn () => $fixture->email()->createForwarder(1,12,$forwardInput,101),RuntimeException::class,'More than one domain');
+    test_assert_throws(fn () => $fixture->email()->createMailbox(1,12,$mailInput+['domain_id'=>'1002-invalid'],101),
+        RuntimeException::class,'Choose a valid website domain');
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM mailboxes')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='email.mailbox_provision'")->fetchColumn());
+    $pdo->exec("INSERT INTO mailboxes(service_id,domain_id,local_part,email_address,password_hash,quota_mb,
+        status,mailbox_path,provisioned_at,created_at,updated_at)
+        VALUES(12,1001,'target','target@alpha.example','synthetic',512,'active','/disposable-mail-target',NOW(),NOW(),NOW())");
+    $selectedForwarder = $fixture->email()->createForwarder(1,12,$forwardInput+['domain_id'=>'1002'],101);
+    $readForwarder = $pdo->prepare('SELECT source_address FROM mail_forwarders WHERE id=?');
+    $readForwarder->execute([$selectedForwarder]);
+    test_assert_same('explicit-forwarder@second-alpha.example',$readForwarder->fetchColumn());
+    $pdo->exec("DELETE FROM mailboxes WHERE email_address='target@alpha.example'; UPDATE domains SET is_primary=0 WHERE id=1002");
+    echo "[PASS] Ambiguous defaults fail without side effects; an explicitly selected domain still works\n";
     $gate=mailboxRaceApp($dsn.';dbname='.$database,$user,$password)->db()->pdo();
     $gate->beginTransaction();
     test_assert_same(12,(int)$gate->query('SELECT id FROM services WHERE id=12 FOR UPDATE')->fetchColumn());
