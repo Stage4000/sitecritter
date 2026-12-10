@@ -60,6 +60,19 @@ return [
         test_assert_true($invalid['invalid']);
         test_assert_same([],$invalid['rows']);
     },
+    'Paged customer activity never exposes raw historical mailbox diagnostics' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER);
+            CREATE TABLE service_events(id INTEGER PRIMARY KEY,service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
+            INSERT INTO services VALUES(10,1);
+            INSERT INTO service_events VALUES(1,10,'mailbox_failed','synthetic private SQL detail','2026-12-06'),
+                (2,10,' MAILBOX_RECONCILED_FAILED ','synthetic private storage path','2026-12-06'),
+                (3,10,'backup_completed','public backup receipt','2026-12-06');");
+        $pdo->exec('PRAGMA query_only=ON');
+        $messages = array_column(ServiceActivity::storedPage($pdo,1,10,null,null)['rows'],'message');
+        test_assert_same(['public backup receipt',App\Services\MailboxFailureCopy::STORAGE,App\Services\MailboxFailureCopy::SETUP],$messages);
+        test_assert_same('synthetic private SQL detail',$pdo->query('SELECT message FROM service_events WHERE id=1')->fetchColumn());
+    },
     'activity links preserve the same service and selected category and escape existing event text' => static function (): void {
         $service = ['id'=>17,'events'=>array_fill(0,18,['event_type'=>'backup_completed','message'=>'<script>fixture</script>','created_at'=>'2026-12-06'])];
         $activityCategoryInput = 'backup';

@@ -134,6 +134,11 @@ final class ServiceActivity
     /** @return array{type:string,message:string,at:string} */
     private static function row(string $type, string $message, string $at): array
     {
+        $message = match (strtolower(trim($type))) {
+            'mailbox_failed' => MailboxFailureCopy::SETUP,
+            'mailbox_reconciled_failed' => MailboxFailureCopy::STORAGE,
+            default => $message,
+        };
         return ['type'=>ucfirst(str_replace('_',' ', $type)), 'message'=>$message, 'at'=>$at];
     }
 
