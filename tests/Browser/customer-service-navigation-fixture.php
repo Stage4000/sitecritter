@@ -38,8 +38,8 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
     CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
     CREATE TABLE payments(invoice_id INTEGER,gateway TEXT,paid_at TEXT,amount NUMERIC);
     INSERT INTO orders VALUES(99,1,'initial','unpaid',NULL),(100,1,'renewal','paid','2026-12-08'),
-        (101,1,'renewal','paid','2026-11-30'),(125,1,'renewal','paid','2026-12-01');
-    INSERT INTO order_items VALUES(1,100,11),(2,101,10),(3,125,10);
+        (101,1,'renewal','paid','2026-11-30'),(125,1,'renewal','paid','2026-12-01'),(132,1,'renewal','pending',NULL);
+    INSERT INTO order_items VALUES(1,100,11),(2,101,10),(3,125,10),(4,132,10);
     INSERT INTO services VALUES(11,1,'reactivating','current','email_service'),(10,1,'active','paid','website_hosting');
     INSERT INTO subscriptions VALUES(1,1,11,131),(2,1,10,125);
     INSERT INTO service_events VALUES(10,'raw_hosting_prepaid');
@@ -50,7 +50,8 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
     INSERT INTO invoices VALUES(130,1,99,'unpaid','19.00','USD','2026-12-10',NULL),
         (131,1,100,'paid','9.00','USD','2026-12-10','2026-12-08'),
         (101,1,101,'paid','6.46','USD','2026-11-30','2026-11-30'),
-        (125,1,125,'paid','12.50','USD','2026-12-01','2026-12-01');
+        (125,1,125,'paid','12.50','USD','2026-12-01','2026-12-01'),
+        (132,1,132,'overdue','12.50','USD','2026-12-10',NULL);
     INSERT INTO invoice_items VALUES(1,130,'Website hosting <North>','10.00'),(2,130,'Business email (2 inboxes)','9.00');");
 
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
@@ -93,7 +94,7 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
-    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131'], true)) {
+    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
         if ($path === '/billing/invoices/130') {
             parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
