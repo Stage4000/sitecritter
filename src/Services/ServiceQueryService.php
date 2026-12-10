@@ -55,7 +55,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service ? $this->hydrateDetail($service, customerView: true) : null;
+        return $service !== false ? $this->hydrateDetail($service, customerView: true) : null;
     }
 
     /**
@@ -77,7 +77,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service ? $this->hydrateDetail($service, customerView: false) : null;
+        return $service !== false ? $this->hydrateDetail($service, customerView: false) : null;
     }
 
     /**
