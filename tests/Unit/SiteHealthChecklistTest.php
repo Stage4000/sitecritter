@@ -480,7 +480,7 @@ return [
         test_assert_true($policy->savedAddressHasRecentFailure($service, $base));
         test_assert_true($policy->savedAddressHasRecentFailure($service, array_replace($base, ['dns'=>'passed','tls'=>'failed'])));
         foreach ([
-            ['stale'=>true], ['stale'=>0], ['domainId'=>13], ['hostname'=>'former.example.test'],
+            ['stale'=>true], ['stale'=>0], ['verificationExpired'=>true], ['domainId'=>13], ['hostname'=>'former.example.test'],
             ['dns'=>'passed','tls'=>'passed','content'=>'failed'], ['dns'=>'unavailable','tls'=>'not_checked'],
         ] as $change) {
             test_assert_same(false, $policy->savedAddressHasRecentFailure($service, array_replace($base, $change)));

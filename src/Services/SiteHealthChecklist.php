@@ -336,6 +336,7 @@ final class SiteHealthChecklist
     public function savedAddressHasRecentFailure(array $service, ?array $observation): bool
     {
         if ($observation === null || ($observation['stale'] ?? null) !== false
+            || ($observation['verificationExpired'] ?? false) === true
             || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed')) {
             return false;
         }
