@@ -9,6 +9,7 @@ use App\Services\StatisticsAggregate;
 use App\Services\BuilderEnrollmentPolicy;
 use App\Services\StatisticsPeriod;
 use App\Services\StatisticsSavedDays;
+use App\Services\StatisticsSavedPages;
 use DateTimeImmutable;
 use DomainException;
 use PDO;
@@ -92,6 +93,21 @@ final class StatisticsController
                 } catch (\Throwable) {
                     // Optional shortcuts must not change the current report.
                 }
+            }
+        }
+        // Missing optional ranking storage must not suppress saved site totals.
+        $report['pageBreakdownAvailable'] = false;
+        if ($download === null && $pilot && $canDownload && $status === 200
+            && in_array($report['state'] ?? null,['ready','stale'],true) && is_array($report['daily'] ?? null)) {
+            try {
+                $ranking=StatisticsSavedPages::ranking($this->app->db()->pdo(),$service,$customer,
+                    (int)$site['website_id'],$period,$report['daily']);
+                if ($ranking!==null) {
+                    $report['pageBreakdownAvailable']=true;
+                    $report['pages']=$ranking;
+                }
+            } catch (\Throwable) {
+                // No page ranking from incomplete, unavailable, or replaced records.
             }
         }
         $isPartial = $pilot && $status === 200 && ($report['state'] ?? null) === 'partial';

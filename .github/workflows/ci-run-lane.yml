@@ -699,6 +699,7 @@ jobs:
           php tests/Integration/RecurringProductPriceTest.php
           php tests/Integration/StatisticsDailyImportWorkflowTest.php
           php tests/Integration/CatalogProductEditTest.php
+          php tests/Integration/StatisticsPageBreakdownTest.php
 
       - name: Run concurrent MariaDB lifecycle publication regressions
         if: inputs.lane == 'Backend'

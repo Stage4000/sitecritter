@@ -73,7 +73,7 @@ return [
             $res = $send(query:$q+['service'=>999,'customer'=>2,'website'=>20]);
             test_assert_same(200,$res['status']);
             test_assert_same('private, no-store',$res['headers']['Cache-Control']);
-            foreach (['12 fewer vs previous period','7 fewer vs previous period','This pilot saves only daily totals','Sampling: Not supplied'] as $text) {
+            foreach (['12 fewer vs previous period','7 fewer vs previous period','Page rankings need a complete, currently verified public-page breakdown','Sampling: Not supplied'] as $text) {
                 test_assert_true(str_contains($res['body'],$text),$text);
             }
             test_assert_true(str_contains($res['body'], '<time datetime="2026-10-02T00:00:00Z">02 Oct 2026 00:00:00 UTC</time>'));
