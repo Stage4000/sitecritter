@@ -47,7 +47,15 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
             try {
                 const url = new URL(request.url, fixtureOrigin);
                 assert.equal(url.origin, fixtureOrigin);
-                assert.ok(url.pathname === path || (url.pathname === path + '/preview' && request.method === 'GET'));
+                // Chromium can request its default icon without passing
+                // through Playwright's asset route after a real redirect.
+                if (url.pathname === '/favicon.ico' && request.method === 'GET') {
+                    response.writeHead(204).end();
+                    return;
+                }
+                assert.ok(url.pathname === path
+                    || (url.pathname === path + '/preview' && request.method === 'GET')
+                    || (url.pathname === path + '/revisions/restore' && request.method === 'POST'));
                 assert.ok(['GET', 'POST'].includes(request.method));
                 let encoded = '';
                 for await (const chunk of request) encoded += chunk;
@@ -55,7 +63,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
                 response.writeHead(r.status, r.headers);
                 response.end(r.body);
             } catch (error) {
-                errors.push(String(error));
+                errors.push(String(request.method) + " " + String(request.url) + ": " + String(error.stack));
                 response.writeHead(500).end('Builder fixture failed.');
             }
         });
@@ -359,7 +367,7 @@ test('Builder opens an exact saved-history preview by keyboard without altering 
     await history.close();
 });
 test('Builder restores a historical design through the real no-JS keyboard form at 320px', async t => {
-    const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false });
+    const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false, nativeRedirect: true });
     const opened = responses.find(r => r.requestMethod === 'GET' && r.state.page.title === 'Contact');
     const baselineContent = JSON.parse(opened.state.page.content_json);
     const originalRevision = String(opened.state.page.current_revision_id);
@@ -368,21 +376,29 @@ test('Builder restores a historical design through the real no-JS keyboard form 
     await page.reload();
     assert.equal(await title(page).inputValue(), 'Peer saved title');
     const restore = page.getByRole('button', { name: 'Restore revision 1 as draft', exact: true });
-    await restore.press('Enter');
-    await page.waitForFunction(old => {
-        const value = document.querySelector('[name=access_revision]')?.value;
-        return value && value !== old;
-    }, expectedRevision);
+    const redirected = page.waitForResponse(response => {
+        const request = response.request();
+        const post = request.redirectedFrom();
+        return request.isNavigationRequest() && request.method() === 'GET'
+            && new URL(response.url()).pathname === path && post?.method() === 'POST'
+            && new URL(post.url()).pathname === path + '/revisions/restore';
+    });
+    const loaded = page.waitForEvent('domcontentloaded');
+    const [result] = await Promise.all([redirected, loaded, restore.press('Enter')]);
+    assert.equal(result.status(), 200);
     assert.match(page.url(), /#builder-revision-history$/);
     assert.equal(posts.length, 1);
     assert.equal(posts[0].source_revision, originalRevision);
     assert.equal(posts[0].expected_revision, expectedRevision);
     assert.equal(posts[0].title, undefined, 'Only the restore form is submitted');
     const receipt = lastSave(responses);
+    assert.ok([302, 303].includes(receipt.status));
+    assert.match(receipt.headers.Location, /#builder-revision-history$/);
     assert.equal(receipt.state.page.title, 'Peer saved title');
     assert.equal(receipt.state.revisions, changed.state.revisions + 1);
     assert.deepEqual(JSON.parse(receipt.state.page.content_json).sections, baselineContent.sections);
     assert.notEqual(String(receipt.state.page.current_revision_id), originalRevision);
+    assert.equal(await version(page).inputValue(), String(receipt.state.page.current_revision_id));
 });
 test('Builder late failure keeps edits and permits comparison in a separate fresh tab', async t => {
     const { page, fixture, posts } = await environment(t); const old = await version(page).inputValue();
