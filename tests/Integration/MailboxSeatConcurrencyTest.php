@@ -274,6 +274,31 @@ try {
     test_assert_same('active', $getMailbox($otherMailbox)['status']);
     test_assert_same([3, 3, 3], $completed());
     echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
+    $activeOther = $getMailbox($otherMailbox);
+    $activeMetadata = $activeOther['mailbox_path'] . '/mailbox.json';
+    test_assert_true(unlink($activeMetadata));
+    $legacyMailbox = $getMailbox($legacyId);
+    $legacyPath = $mailRoot . '/legacy-import-unverified';
+    mkdir($legacyPath, 0700);
+    $opaque = '{"state":"legacy record remains untouched"}';
+    file_put_contents($legacyPath . '/mailbox.json', $opaque);
+    $pdo->prepare("UPDATE mailboxes SET mailbox_path=?,last_error='Review saved import location' WHERE id=?")
+        ->execute([$legacyPath,$legacyId]);
+    $fixture->email()->handleMailboxReconciliationSweep([]);
+    $repaired = json_decode(file_get_contents($activeMetadata), true, 8, JSON_THROW_ON_ERROR);
+    test_assert_same($activeOther['email_address'], $repaired['email_address']);
+    test_assert_same($opaque, file_get_contents($legacyPath . '/mailbox.json'));
+    test_assert_same('Review saved import location', $getMailbox($legacyId)['last_error']);
+    $pdo->prepare('UPDATE mailboxes SET mailbox_path=? WHERE id=?')->execute([$legacyMailbox['mailbox_path'],$legacyId]);
+    test_assert_true(unlink($activeMetadata));
+    // A validly formatted domain row moved to another owner while stale records
+    // still refer to it. The sweep must not assume the stored linkage authorizes repair.
+    $pdo->prepare('UPDATE domains SET customer_id=1 WHERE id=?')->execute([$activeOther['domain_id']]);
+    $fixture->email()->handleMailboxReconciliationSweep([]);
+    test_assert_same(false, file_exists($activeMetadata));
+    test_assert_same($activeOther['status'],$getMailbox($otherMailbox)['status']);
+    echo "[PASS] Reconciliation repairs an exact known mailbox only; unverified paths and stale domain ownership are untouched.\n";
+
 } finally {
     if ($gate instanceof PDO && $gate->inTransaction()) { $gate->rollBack(); }
     foreach ($children as [$process,$out,$err]) {

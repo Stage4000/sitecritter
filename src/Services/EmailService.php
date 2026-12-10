@@ -10,6 +10,17 @@ use RuntimeException;
 
 class EmailService
 {
+    /** @var string */
+    private const RECONCILABLE_MAILBOXES =
+        "SELECT m.*, d.domain_name
+         FROM mailboxes m
+         JOIN services s ON s.id=m.service_id AND s.service_type='email_service'
+         JOIN domains d ON d.id=m.domain_id AND d.customer_id=s.customer_id
+            AND d.service_id=COALESCE(s.parent_service_id, s.id)
+         LEFT JOIN services h ON h.id=s.parent_service_id AND h.customer_id=s.customer_id
+            AND h.service_type='website_hosting'";
+
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -747,19 +758,27 @@ class EmailService
      */
     public function handleMailboxReconciliationSweep(array $job): void
     {
-        $statement = $this->app->db()->query(
-            'SELECT m.*, d.domain_name
-             FROM mailboxes m
-             INNER JOIN domains d ON d.id = m.domain_id
-             ORDER BY m.id ASC'
-        );
+        $statement = $this->app->db()->query(self::RECONCILABLE_MAILBOXES
+            . ' WHERE (s.parent_service_id IS NULL OR h.id IS NOT NULL) ORDER BY m.id ASC');
         $mailboxes = $statement->fetchAll(PDO::FETCH_ASSOC);
         $policy = new MailboxReconciliationPolicy();
 
         foreach ($mailboxes as $mailbox) {
-            $mailboxPath = (string) ($mailbox['mailbox_path'] ?? '');
-            $pathExists = $mailboxPath !== '' && is_dir($mailboxPath);
-            $metadataExists = $pathExists && is_file(rtrim($mailboxPath, '/\\') . '/mailbox.json');
+            $saved = $mailbox['mailbox_path'] ?? null;
+            if ($saved !== null && (!is_string($saved) || !$this->reconcilableMailboxPath($mailbox, $saved))) {
+                // A legacy or mismatched location is not evidence of missing storage.
+                // Do not clear an existing warning or write metadata into it.
+                continue;
+            }
+            $pathExists = is_string($saved) && is_dir($saved);
+            $metadataExists = false;
+            if ($pathExists) {
+                $entry = @lstat($saved . '/mailbox.json');
+                if ($entry !== false && (($entry['mode'] & 0170000) !== 0100000 || $entry['nlink'] !== 1)) {
+                    continue; // Leave unknown metadata alone; this sweep is not a repair override.
+                }
+                $metadataExists = $entry !== false;
+            }
             $decision = $policy->classify($mailbox, $pathExists, $metadataExists);
 
             if ($decision['should_fail']) {
@@ -772,9 +791,28 @@ class EmailService
             }
 
             if ($decision['should_rewrite_metadata'] || $pathExists) {
-                $this->persistMailboxState((int) $mailbox['id']);
+                $this->persistMailboxState((int) $mailbox['id'], $saved);
             }
         }
+    }
+
+    /** @param array<mixed> $mailbox */
+    private function reconcilableMailboxPath(array $mailbox, string $saved): bool
+    {
+        if ($saved === '') {
+            return true; // The existing missing-storage policy handles empty paths.
+        }
+        try {
+            $expected = $this->provisioningPath((int) $mailbox['service_id'], $mailbox);
+        } catch (RuntimeException) {
+            return false;
+        }
+        if ($saved !== $expected) {
+            return false;
+        }
+        clearstatcache(true, $expected);
+        $real = realpath($expected);
+        return $real === $expected || ($real === false && @lstat($expected) === false);
     }
 
     /**
@@ -911,11 +949,21 @@ class EmailService
         return $mailbox ?: null;
     }
 
-    private function persistMailboxState(int $mailboxId): void
+    private function persistMailboxState(int $mailboxId, ?string $recheckedPath = null): void
     {
-        $mailbox = $this->mailboxDetail($mailboxId);
+        if ($recheckedPath === null) {
+            $mailbox = $this->mailboxDetail($mailboxId);
+        } else {
+            $query = $this->app->db()->pdo()->prepare(self::RECONCILABLE_MAILBOXES
+                . ' WHERE (s.parent_service_id IS NULL OR h.id IS NOT NULL) AND m.id=?');
+            $query->execute([$mailboxId]);
+            $row = $query->fetch(PDO::FETCH_ASSOC);
+            $mailbox = $row === false ? null : $row;
+        }
 
-        if (!$mailbox || empty($mailbox['mailbox_path'])) {
+        if ($mailbox === null || empty($mailbox['mailbox_path'])
+            || ($recheckedPath !== null && ($mailbox['mailbox_path'] !== $recheckedPath
+                || !$this->reconcilableMailboxPath($mailbox, $recheckedPath)))) {
             return;
         }
 
