@@ -243,6 +243,48 @@ try {
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM account_password_resets WHERE token_hash='$recentHash'")->fetchColumn());
     echo "[PASS] Bounded cleanup removes old reset metadata but retains the recent diagnostic window\n";
 
+    $workerService = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, null, $dispatch, $key);
+    $workerService->request('owner@example.invalid');
+    $queuedId = (int) $pdo->query("SELECT id FROM jobs WHERE type='account.recovery.deliver' AND status='queued' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    test_assert_true($queuedId > 0);
+    $capturedMail = $root . '/captured-worker-mail.eml';
+    $fakeSendmail = $root . '/fake-sendmail.sh';
+    file_put_contents($fakeSendmail, "#!/bin/sh\n/bin/cat > " . escapeshellarg($capturedMail) . "\n");
+    chmod($fakeSendmail, 0700);
+    $worker = proc_open([PHP_BINARY, '-d', 'sendmail_path=' . $fakeSendmail,
+        dirname(__DIR__, 2) . '/bin/worker.php', '--once'],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes,
+        dirname(__DIR__, 2), [
+            'DB_DSN' => $dsn . ';dbname=' . $database,
+            'DB_USER' => $user,
+            'DB_PASS' => $pass,
+            'APP_URL' => 'https://recovery.example.invalid',
+            'NOTIFICATION_EMAIL_TRANSPORT' => 'mail',
+            'ACCOUNT_RECOVERY_KEY' => $key,
+            'MAIL_FROM_ADDRESS' => 'no-reply@example.invalid',
+            'MAIL_FROM_NAME' => 'SiteCritter',
+        ]);
+    test_assert_true(is_resource($worker));
+    fclose($pipes[0]);
+    $deadline = microtime(true) + 15;
+    do {
+        $workerState = proc_get_status($worker);
+        if (!$workerState['running']) break;
+        usleep(10_000);
+    } while (microtime(true) < $deadline);
+    if ($workerState['running']) proc_terminate($worker);
+    $workerOut = stream_get_contents($pipes[1]);
+    $workerErr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]); proc_close($worker);
+    test_assert_same(false, $workerState['running'], 'Synthetic worker exceeded its deadline.');
+    test_assert_same(0, $workerState['exitcode'], (string) $workerErr);
+    test_assert_true(str_contains((string) $workerOut, 'Completed job #' . $queuedId));
+    test_assert_same('completed', $pdo->query('SELECT status FROM jobs WHERE id=' . $queuedId)->fetchColumn());
+    $message = file_get_contents($capturedMail);
+    test_assert_true(is_string($message) && preg_match('/token=([a-f0-9]{64})/', $message, $match) === 1);
+    test_assert_same(true, $workerService->valid($match[1]));
+    echo "[PASS] Real CLI worker claims the queued reset and submits it only to isolated fake sendmail\n";
+
     $mailBeforeLimit = count($mail);
     for ($i = 0; $i < 3; $i++) recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'unlisted' . $i . '@example.invalid']);
     recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'owner@example.invalid'],
