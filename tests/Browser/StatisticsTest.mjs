@@ -527,6 +527,34 @@ test('empty Statistics periods link to the nearest older or newer owned saved da
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('Saved page attribution reconciles counts and disappears when coverage is withdrawn',async t=>{
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:950},javaScriptEnabled:false});
+    for(const [mode,expected] of [['saved-pages',['10','0','5']],['withdrawn-page',null]]){
+        const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
+            '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);assert.equal(result.stderr,'');
+        const fixture=JSON.parse(result.stdout);
+        assert.equal(fixture.status,200);
+        await page.setContent(fixture.html);
+        const region=page.getByRole('region',{name:'Where saved page views are counted'});
+        const site=page.locator('article.stats-card').filter({has:page.getByRole('heading',{name:'Page views',exact:true})});
+        assert.equal((await site.locator('.stats-value').innerText()).trim(),'15');
+        if(expected===null) {
+            assert.equal(await region.count(),0);
+        } else {
+            assert.deepEqual(await region.locator('dd').allTextContents(),expected);
+            assert.match(await region.innerText(),/All three counts are included in the saved site total/);
+            assert.doesNotMatch(await region.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
+        }
+        const layout=await page.evaluate(()=>({width:innerWidth,full:document.documentElement.scrollWidth,
+            items:[...document.querySelectorAll('#statistics *')].filter(x=>x.getBoundingClientRect().right>innerWidth+1 && x.checkVisibility())
+                .map(x=>[x.tagName,x.className,x.id,x.getBoundingClientRect().right]).slice(0,20)}));
+        assert.ok(layout.full<=layout.width,JSON.stringify(layout));
+    }
+});
+
 for (const width of [390,1280]) {
     test(`Saved page ranking keeps site totals after withdrawal at ${width}px without JavaScript`, async t=>{
         const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});

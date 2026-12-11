@@ -52,6 +52,53 @@ return [
         $pdo->exec('UPDATE website_pages SET published_revision_id=42 WHERE id=31');
         test_assert_same(null,$read());
     },
+    'A verified breakdown reconciles ranked, other public and unattributed views' => static function (): void {
+        $pdo=statistics_page_fixture();
+        $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-01','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
+        $day=[['date'=>'2026-12-01','views'=>69]];
+        $pdo->exec("UPDATE website_statistics_pilot_days SET views=69 WHERE local_date='2026-12-01'");
+        $page=$pdo->prepare('INSERT INTO website_pages VALUES (?,20,1,?)');
+        $revision=$pdo->prepare('INSERT INTO website_page_revisions VALUES (?,?,?)');
+        $counts=[];
+        for ($i=1;$i<=11;$i++){
+            $pid=100+$i;$rev=200+$i;
+            $page->execute([$pid,$rev]);$revision->execute([$rev,$pid,'{"sections":[{"type":"content"}]}']);
+            $counts[]=[$pid,$rev,12-$i];
+        }
+        $batch=statistics_page_json([['2026-12-01',3,$counts]]);
+        StatisticsSavedPages::import($pdo,$batch,10,'UTC',hash('sha256',$batch));
+        $result=StatisticsSavedPages::breakdown($pdo,10,1,20,$period,$day);
+        test_assert_true(is_array($result));
+        test_assert_same(65,$result['shown']);
+        test_assert_same(1,$result['otherPublic']);
+        test_assert_same(3,$result['unattributed']);
+        test_assert_same(range(101,110),array_column($result['ranking'],'page'));
+        test_assert_same($result['ranking'],StatisticsSavedPages::ranking($pdo,10,1,20,$period,$day));
+        test_assert_same(null,StatisticsSavedPages::breakdown($pdo,10,2,20,$period,$day));
+        test_assert_same(null,StatisticsSavedPages::breakdown($pdo,10,1,20,$period,[['date'=>'2026-12-01','views'=>68]]));
+    },
+    'An unattributed-only or zero breakdown still requires an exact currently published pilot' => static function (): void {
+        foreach ([8,0] as $total) {
+            $pdo=statistics_page_fixture();
+            $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-01','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
+            $update=$pdo->prepare("UPDATE website_statistics_pilot_days SET views=? WHERE local_date='2026-12-01'");
+            $update->execute([$total]);
+            $batch=statistics_page_json([['2026-12-01',$total,[]]]);
+            StatisticsSavedPages::import($pdo,$batch,10,'UTC',hash('sha256',$batch));
+            $day=[['date'=>'2026-12-01','views'=>$total]];
+            $read=static fn ():?array=>StatisticsSavedPages::breakdown($pdo,10,1,20,$period,$day);
+            test_assert_same(['ranking'=>[],'shown'=>0,'otherPublic'=>0,'unattributed'=>$total],$read());
+            foreach ([
+                ["UPDATE services SET status='suspended' WHERE id=10","UPDATE services SET status='active' WHERE id=10"],
+                ["UPDATE websites SET publish_status='draft' WHERE id=20","UPDATE websites SET publish_status='published' WHERE id=20"],
+                ['INSERT INTO websites VALUES(22,10,\'published\',1)','DELETE FROM websites WHERE id=22'],
+            ] as [$change,$revert]) {
+                $pdo->exec($change);
+                test_assert_same(null,$read());
+                $pdo->exec($revert);
+            }
+        }
+    },
     'Page breakdown rejects mismatch, ambiguity, private metadata or partial application' => static function():void {
         $pdo=statistics_page_fixture();
         $first=['2026-12-01',2,[[31,41,4],[32,42,2]]];

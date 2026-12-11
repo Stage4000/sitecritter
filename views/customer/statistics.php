@@ -108,6 +108,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 .stats-grid > .stats-card{min-width:0}
+.stats th .stats-note{white-space:normal;overflow-wrap:anywhere}
 :is(#statistics-paired-days,#statistics-visitor-comparison) table{table-layout:fixed}
 :is(#statistics-paired-days,#statistics-visitor-comparison) :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
 
@@ -265,6 +266,17 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         </section>
         <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
+    <?php if (isset($report['pageAttribution'])): ?>
+        <section class="stats-card stats-estimate-card" aria-labelledby="statistics-attribution">
+            <h2 id="statistics-attribution">Where saved page views are counted</h2>
+            <dl class="mb-2">
+                <dt>Shown in Popular pages</dt><dd><?= $number($report['pageAttribution']['shown']) ?></dd>
+                <dt>Other verified public pages</dt><dd><?= $number($report['pageAttribution']['otherPublic']) ?></dd>
+                <dt>Not assigned to a verified public page</dt><dd><?= $number($report['pageAttribution']['unattributed']) ?></dd>
+            </dl>
+            <p class="stats-note">All three counts are included in the saved site total. Views not assigned to a verified public page don’t identify a private page or explain why a view wasn’t assigned.</p>
+        </section>
+    <?php endif; ?>
     <?php if ($daysWithVisitorEstimates !== []): ?>
         <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">
             <h2 id="statistics-estimated-visitors-title">Estimated visitors by day</h2>
