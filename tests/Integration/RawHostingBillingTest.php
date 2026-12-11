@@ -613,6 +613,26 @@ try {
     test_assert_same(200, $detailsStatus);
     test_assert_true(str_contains($detailsBody, '2027-01-01 00:00:00 UTC'));
     test_assert_same($monthlyInvoice, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other)['invoiceId'] ?? null);
+    $monthOrder = (int)$pdo->query('SELECT order_id FROM invoices WHERE id='.$monthlyInvoice)->fetchColumn();
+    foreach ([
+        ['orders', 'total_amount', '12.49', 'id', '12.50'],
+        ['order_items', 'quantity', 2, 'order_id', 1],
+        ['order_items', 'unit_amount', '12.49', 'order_id', '12.50'],
+        ['order_items', 'total_amount', '12.49', 'order_id', '12.50'],
+        ['orders', 'currency', 'EUR', 'id', 'USD'],
+    ] as [$table, $column, $wrong, $key, $right]) {
+        $corrupt = $pdo->prepare("UPDATE $table SET $column=? WHERE $key=?");
+        $corrupt->execute([$wrong, $monthOrder]);
+        test_assert_same(null, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other));
+        [$summaryStatus, $summaryBody] = $invoiceSummary($monthlyInvoice);
+        test_assert_same(200, $summaryStatus);
+        test_assert_true(!str_contains($summaryBody, 'Recorded hosting period:'));
+        [$detailsStatus, $detailsBody] = $invoiceSummary($monthlyInvoice, $coverageCustomer, true);
+        test_assert_same(200, $detailsStatus);
+        test_assert_true(!str_contains($detailsBody, 'Paid hosting period'));
+        $corrupt->execute([$right, $monthOrder]);
+        test_assert_same($monthlyInvoice, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other)['invoiceId'] ?? null);
+    }
     echo "PASS the latest website and invoice period is withheld without the exact saved receipt.\n";
 
     // Two independent connections review the same untouched synthetic account.

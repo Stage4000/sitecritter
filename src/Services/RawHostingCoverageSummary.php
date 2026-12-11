@@ -13,11 +13,15 @@ use RuntimeException;
 /** Read only the verified invoice’s frozen period; never estimate dates from payments or subscriptions. */
 final class RawHostingCoverageSummary
 {
-    // Correlated against the already selected invoice alias. The paid label
-    // and frozen dates alone do not establish settled coverage.
-    public const RECORDED_PAYMENT_MATCH_SQL = "(SELECT COUNT(*)=1
-        AND COUNT(CASE WHEN p.gateway='stripe' AND p.paid_at IS NOT NULL
-            AND p.amount=i.total_amount THEN 1 END)=1 FROM payments p WHERE p.invoice_id=i.id)";
+    // Shared by the invoice attachment and the website/invoice views. An
+    // invoice-only match does not establish the exact purchased service term.
+    public const RECORDED_PAYMENT_MATCH_SQL = "(o.status='paid' AND o.paid_at IS NOT NULL
+        AND o.currency=i.currency AND o.total_amount=i.total_amount
+        AND (SELECT COUNT(*)=1 AND COUNT(CASE WHEN oi.quantity=1
+            AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount THEN 1 END)=1
+            FROM order_items oi WHERE oi.order_id=o.id)
+        AND (SELECT COUNT(*)=1 AND COUNT(CASE WHEN p.gateway='stripe' AND p.paid_at IS NOT NULL
+            AND p.amount=i.total_amount THEN 1 END)=1 FROM payments p WHERE p.invoice_id=i.id))";
 
     /**
      * @param array<mixed> $invoice
@@ -70,7 +74,7 @@ final class RawHostingCoverageSummary
                  JOIN services s ON s.id=sub.service_id AND s.customer_id=sub.customer_id
                  JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
                  WHERE " . $scope . " AND s.customer_id=:customer AND s.service_type='website_hosting'
-                   AND i.status='paid' AND i.paid_at IS NOT NULL AND o.status='paid' AND o.paid_at IS NOT NULL
+                   AND i.status='paid' AND i.paid_at IS NOT NULL
                    AND ((o.order_type='initial' AND c.period_kind='first')
                        OR (o.order_type='renewal' AND c.period_kind IN ('bridge','monthly')))
                    AND s.id=(SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id=o.id HAVING COUNT(*)=1)
