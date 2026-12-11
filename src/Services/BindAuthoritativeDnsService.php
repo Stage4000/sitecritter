@@ -35,8 +35,20 @@ class BindAuthoritativeDnsService
      */
     public function syncZone(string $zoneName, array $records): array
     {
+        return $this->syncCurrentZone($zoneName, static fn (): array => $records)
+            ?? throw new RuntimeException('The managed DNS records are unavailable.');
+    }
+
+    /**
+     * Read the exact committed zone under the same lock that sequences serials and writes.
+     * Null means the target changed, so no serial is reserved or receipt removed.
+     * @param callable():(array<mixed>|null) $readRecords
+     * @return array<mixed>|null
+     */
+    public function syncCurrentZone(string $zoneName, callable $readRecords): ?array
+    {
         if (!$this->isEnabled()) {
-            return $this->syncZoneRaw($zoneName,$records);
+            return $this->syncZoneRaw($zoneName,[]);
         }
         $zoneName = $this->normalizeZoneName($zoneName);
         if (trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName)) === '') {
@@ -56,6 +68,10 @@ class BindAuthoritativeDnsService
             throw new RuntimeException('Another managed DNS publication is in progress.');
         }
         try {
+            $records = $readRecords();
+            if ($records === null) {
+                return null;
+            }
             if (is_link($zoneFile)) {
                 throw new RuntimeException('The managed DNS zone file is not a regular publication target.');
             }

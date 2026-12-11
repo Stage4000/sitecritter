@@ -72,8 +72,9 @@ try {
     $hasPublicationWorker=method_exists($app->dns(),'handleZonePublication');
     if ($hasPublicationWorker) {
         $domain=$app->domains()->attachPrimaryDomain(1,12,$host,null);
-        test_assert_same(['domain.verify_delegation','dns.sync_zone'],
-            $witness->query('SELECT type FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        $jobOrder=$witness->query('SELECT type FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        test_assert_true($jobOrder===['domain.verify_delegation','dns.sync_zone']
+            || $jobOrder===['dns.sync_zone','domain.verify_delegation']);
     } else {
         $domain=71;
         $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,dns_target,created_at,updated_at)
@@ -107,6 +108,10 @@ try {
 
     $initialZoneStatus=$witness->query('SELECT status FROM dns_zones')->fetchColumn();
     test_assert_true(in_array($initialZoneStatus,['pending','draft'],true));
+    // Even on a queue that claims publication first, another worker can finish its
+    // delegation check before the reserved publication runs.
+    $publicationType=$hasPublicationWorker?'dns.sync_zone':'dns.reconcile_sweep';
+    $publication=($jobOrder[0] ?? null)===$publicationType ? $claim($publicationType) : null;
     $delegation=$claim('domain.verify_delegation');
     $app->domains()->handleDelegationCheck($delegation);
     $complete($delegation);
@@ -117,8 +122,7 @@ try {
     test_assert_same(null,$witness->query('SELECT delegation_error FROM domains')->fetchColumn());
     test_assert_same(0,(int)$witness->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
 
-    $publicationType=$hasPublicationWorker?'dns.sync_zone':'dns.reconcile_sweep';
-    $publication=$claim($publicationType);
+    $publication ??= $claim($publicationType);
     test_assert_throws(fn()=>$runPublication($publication),RuntimeException::class);
     test_assert_true($queue->fail((int)$publication['id'],'isolation fixture: reload error',false,(int)$publication['attempt_id']));
     test_assert_same(1,$attempts);
@@ -147,6 +151,51 @@ try {
     test_assert_throws(fn()=>$app->ssl()->handle($ssl),RuntimeException::class,'not ready for issuance');
     test_assert_same('pending',$witness->query('SELECT status FROM certificates')->fetchColumn());
     echo "PASS Managed DNS publication follows real queue and SSL admission; matched NS and a failed or stale reload cannot issue.\n";
+    if ($hasPublicationWorker) {
+        $jobPayload=$publication['payload'];
+        $zonePath=$directory.'/'.$host.'.zone';
+        $current=null;
+        $finishedNewerJob=false;
+        $beforeLock=static function() use($witness,$jobPayload,$app,$zonePath,&$current,&$finishedNewerJob):void {
+            $witness->exec("UPDATE dns_records SET ttl=420 WHERE type='A'");
+            $app->dns()->handleZonePublication(['payload'=>$jobPayload]);
+            $current=file_get_contents($zonePath);
+            test_assert_true(is_string($current) && str_contains($current,'@ 420 IN A 203.0.113.99'));
+            $finishedNewerJob=true;
+        };
+        $lateProvider=new class($native,$beforeLock) extends BindAuthoritativeDnsService {
+            public function __construct(array $config,private readonly Closure $beforeLock)
+            {
+                parent::__construct($config,null,static fn(string $command):array=>['exit_code'=>0,'stdout'=>'','stderr'=>'']);
+            }
+            public function syncCurrentZone(string $zoneName,callable $readRecords):?array
+            {
+                ($this->beforeLock)();
+                return parent::syncCurrentZone($zoneName,$readRecords);
+            }
+        };
+        $witness->exec("UPDATE dns_records SET ttl=120 WHERE type='A'");
+        (new DnsService($app,$lateProvider))->handleZonePublication(['payload'=>$jobPayload]);
+        test_assert_true($finishedNewerJob);
+        $final=file_get_contents($zonePath);
+        test_assert_true(is_string($final) && str_contains($final,'@ 420 IN A 203.0.113.99'));
+        test_assert_true(!str_contains($final,'@ 120 IN A 203.0.113.99'));
+        test_assert_same(true,$app->dns()->managedRecordsPublished(12,$domain,$host));
+        $receipt=file_get_contents($zonePath.'.publication');
+        $serialAttempt=file_get_contents($zonePath.'.serial-attempt');
+        $skipped=$provider->syncCurrentZone($host,static function() use($directory):?array {
+            $probe=fopen($directory,'r');
+            test_assert_true(is_resource($probe));
+            try { test_assert_same(false,flock($probe,LOCK_EX | LOCK_NB)); }
+            finally { fclose($probe); }
+            return null;
+        });
+        test_assert_same(null,$skipped);
+        test_assert_same($final,file_get_contents($zonePath));
+        test_assert_same($receipt,file_get_contents($zonePath.'.publication'));
+        test_assert_same($serialAttempt,file_get_contents($zonePath.'.serial-attempt'));
+        echo "PASS A late MariaDB publisher reloads the exact current committed records under lock; absent targets do not advance serials.\n";
+    }
 } finally {
     $server->exec("DROP DATABASE `$db`");
     foreach (glob($directory.'/*')?:[] as $file) { if(is_file($file)){unlink($file);} }

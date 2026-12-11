@@ -401,9 +401,10 @@ class DnsService
             return;
         }
         $zoneName = $domainName;
-        $result = $this->authoritativeDns()->syncZone($zoneName, $this->existingRecords($zoneId));
+        $result = $this->authoritativeDns()->syncCurrentZone($zoneName,
+            fn (): ?array => $this->committedPublicationRecords($pdo,$zoneId,$serviceId,$domainId,$zoneName));
 
-        if (!($result['enabled'] ?? false)) {
+        if ($result === null || !($result['enabled'] ?? false)) {
             return;
         }
 
@@ -450,6 +451,37 @@ class DnsService
             throw new RuntimeException('The DNS publication job has an invalid zone binding.');
         }
         $this->syncAuthoritativeZone($payload['zone_id'],$payload['service_id'],$payload['domain_id'],$payload['domain_name'],true);
+    }
+
+    /** @return list<array<string,mixed>>|null */
+    private function committedPublicationRecords(PDO $pdo, int $zoneId, int $serviceId, int $domainId, string $domainName): ?array
+    {
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Authoritative DNS publication requires an independent committed read.');
+        }
+        // One consistent statement binds the names and owner to the same record snapshot.
+        // It does not retain row locks while BIND reloads.
+        $query = $pdo->prepare("SELECT z.zone_name,d.domain_name,r.type,r.host,r.value,r.priority,r.ttl
+            FROM dns_zones z
+            JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id AND d.customer_id=z.customer_id
+            JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+            LEFT JOIN dns_records r ON r.zone_id=z.id
+            WHERE z.id=? AND z.service_id=? AND z.domain_id=?
+              AND d.status IN ('pending_dns','dns_ready','ssl_active')");
+        $query->execute([$zoneId,$serviceId,$domainId]);
+        /** @var list<array<string,mixed>> $rows */
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $first = $rows[0] ?? null;
+        if ($first === null || $first['zone_name'] !== $domainName || $first['domain_name'] !== $domainName) {
+            return null;
+        }
+        $records = [];
+        foreach ($rows as $row) {
+            if ($row['type'] === null) { continue; }
+            unset($row['zone_name'],$row['domain_name']);
+            $records[] = $row;
+        }
+        return $records;
     }
 
     private function matchesAuthoritativeTarget(PDO $pdo, int $zoneId, int $serviceId, int $domainId, string $domainName): bool

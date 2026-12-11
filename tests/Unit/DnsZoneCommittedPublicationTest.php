@@ -17,8 +17,10 @@ final class CommittedDnsPublicationFixture extends BindAuthoritativeDnsService
     /** @param array<mixed> $records
      * @return array<mixed>
      */
-    public function syncZone(string $zoneName, array $records): array
+    public function syncCurrentZone(string $zoneName, callable $readRecords): ?array
     {
+        $records = $readRecords();
+        if ($records === null) { return null; }
         test_assert_same(false, $this->authority->inTransaction(), 'The provider must not see uncommitted DNS records.');
         $this->published[] = ['zone'=>$zoneName,'records'=>$records];
         return ['enabled'=>true,'zone_file'=>'synthetic-zone','reload_command'=>'synthetic-reload'];
