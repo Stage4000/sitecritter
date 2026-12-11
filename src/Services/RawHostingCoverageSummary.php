@@ -47,6 +47,28 @@ final class RawHostingCoverageSummary
         return self::read($pdo, $customerId, $serviceId, false);
     }
 
+    /** Read a currently covering paid period only if the recorded rows are unambiguous.
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null
+     */
+    public static function currentForWebsite(PDO $pdo, int $customerId, int $serviceId, DateTimeImmutable $now): ?array
+    {
+        $window = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+        $period = self::read($pdo, $customerId, $serviceId, false, $window);
+        return $period !== null && self::position($period, $now) === 'current' ? $period : null;
+    }
+
+    /** @param array{startsAt:string,endsAt:string} $period */
+    public static function position(array $period, DateTimeImmutable $now): ?string
+    {
+        if (!str_ends_with($period['startsAt'], ' UTC') || !str_ends_with($period['endsAt'], ' UTC')) {
+            return null;
+        }
+        $start = self::utc(substr($period['startsAt'], 0, -4));
+        $end = self::utc(substr($period['endsAt'], 0, -4));
+        if ($start === null || $end === null || $start >= $end) { return null; }
+        return $now < $start ? 'upcoming' : ($now < $end ? 'current' : 'ended');
+    }
+
     /** The exact paid upfront invoice, without asserting a period has begun. */
     public static function pendingInitialInvoiceForWebsite(PDO $pdo, int $customerId, int $serviceId): ?int
     {
@@ -89,12 +111,19 @@ final class RawHostingCoverageSummary
     }
 
     /** @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null */
-    private static function read(PDO $pdo, int $customerId, int $id, bool $byInvoice): ?array
+    private static function read(PDO $pdo, int $customerId, int $id, bool $byInvoice, ?string $at = null): ?array
     {
         if ($customerId < 1 || $id < 1) {
             return null;
         }
         $scope = $byInvoice ? 'i.id=:id' : 's.id=:id';
+        $params = ['id'=>$id,'customer'=>$customerId];
+        $limit = '1';
+        if ($at !== null) {
+            $scope .= ' AND c.starts_at_utc<=:observed_start AND c.ends_at_utc>:observed_end';
+            $params += ['observed_start'=>$at,'observed_end'=>$at];
+            $limit = '2';
+        }
         try {
             $query = $pdo->prepare(
                 "SELECT i.id,i.status,i.paid_at,i.total_amount,i.currency,c.period_kind,c.starts_at_utc,c.ends_at_utc,
@@ -111,12 +140,14 @@ final class RawHostingCoverageSummary
                        OR (o.order_type='renewal' AND c.period_kind IN ('bridge','monthly')))
                    AND s.id=(SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id=o.id HAVING COUNT(*)=1)
                    AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
-                 ORDER BY c.starts_at_utc DESC,c.id DESC LIMIT 1"
+                 ORDER BY c.starts_at_utc DESC,c.id DESC LIMIT " . $limit
             );
-            if ($query === false || !$query->execute(['id'=>$id,'customer'=>$customerId])) {
+            if ($query === false || !$query->execute($params)) {
                 return null;
             }
-            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+            $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+            if (count($rows) !== 1) { return null; }
+            $invoice = $rows[0];
         } catch (PDOException) {
             // Optional pilot ledger, not a prerequisite for reading the service or invoice.
             return null;
