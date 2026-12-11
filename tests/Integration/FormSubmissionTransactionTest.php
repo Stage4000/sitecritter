@@ -80,6 +80,39 @@ try {
     test_assert_same(true,$pdo->inTransaction());test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());$pdo->rollBack();
     echo "[PASS] MariaDB ambient transaction and caller work preserved\n";$passed++;
+    $firstAttempt = ['name'=>'Synthetic visitor','email'=>'fixture@example.invalid','message'=>'Exact unconfirmed retry',
+        'form_attempt'=>str_repeat('b',32)];
+    $tokenPost = static fn (array $body): App\Http\Request => new App\Http\Request('POST','/forms/submit/20/30',[],$body,'',[]);
+    $fault = new class($dsn . ';dbname=' . $database,$user,$password) extends PDO {
+        public function __construct(string $dsn,string $user,string $password)
+        { parent::__construct($dsn,$user,$password,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]); }
+        public function commit(): bool {
+            $committed=parent::commit();
+            if ($committed) { throw new PDOException('Synthetic lost MariaDB commit acknowledgment'); }
+            return $committed;
+        }
+    };
+    $faultDb = new class($fault) extends App\Database\Database {
+        public function __construct(private readonly PDO $connection) { parent::__construct([]); }
+        public function pdo():PDO { return $this->connection; }
+    };
+    $faultApp = new class($app->config(),$faultDb) extends Application {
+        public function __construct(array $config,private readonly App\Database\Database $connection) { parent::__construct($config); }
+        public function db():App\Database\Database { return $this->connection; }
+    };
+    test_assert_throws(fn()=>$faultApp->forms()->submit(20,30,$tokenPost($firstAttempt)),RuntimeException::class,'could not be confirmed');
+    test_assert_same(false,$fault->inTransaction());
+    test_assert_same('Stored receipt',$app->forms()->submit(20,30,$tokenPost($firstAttempt)));
+    test_assert_throws(fn()=>$app->forms()->submit(20,30,$tokenPost(array_replace($firstAttempt,['message'=>'Other text']))),
+        RuntimeException::class,App\Services\FormService::ATTEMPT_COLLISION_ERROR);
+    foreach([...$tables,'form_delivery_intents'] as $table){
+        test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());
+    }
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    test_assert_same('Exact unconfirmed retry',$pdo->query('SELECT submitted_message FROM website_form_submissions')->fetchColumn());
+    foreach($tables as $table){$pdo->exec('DELETE FROM '.$table);}
+    echo "[PASS] Lost commit acknowledgment permits the same keyed receipt without a duplicate submission, audit or delivery\n";
+    $passed++;
     // Disposable fixture only: remove the new incoming outbox FK before testing MyISAM rejection.
     $pdo->exec('ALTER TABLE form_delivery_intents DROP FOREIGN KEY fk_form_delivery_intent_submission');
     // Only the disposable engine probe needs to fit MyISAM's smaller key limit.

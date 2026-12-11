@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/AcmeCertificateFixture.php';
 
 use App\Application;
 
@@ -104,6 +105,13 @@ try {
     test_assert_throws(static fn () => $app->ssl()->queueCertificateRequest(1, 4, null), RuntimeException::class, 'Domain not found');
     echo "[PASS] Running job reuses; completed orphan, active certificate, foreign and DNS-unready targets do not duplicate.\n";
 
+    $pdo->exec("UPDATE domains SET status='dns_ready',delegation_error='Synthetic stale nameservers' WHERE id=3");
+    test_assert_throws(static fn () => $app->ssl()->queueCertificateRequest(1, 3, null), RuntimeException::class, 'DNS-ready');
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM certificates WHERE domain_id=3')->fetchColumn());
+    test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_requested'")->fetchColumn());
+    $pdo->exec("UPDATE domains SET delegation_error=NULL WHERE id=3");
+    echo "[PASS] A failed saved delegation check blocks fresh issuance until a successful check clears it.\n";
+
     $pdo->exec("UPDATE domains SET status='dns_ready' WHERE id=3;
         CREATE TRIGGER reject_ssl_queue BEFORE INSERT ON jobs
         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture queue unavailable'");
@@ -114,6 +122,90 @@ try {
     $pdo->exec('DROP TRIGGER reject_ssl_queue');
     test_assert_true($app->ssl()->queueCertificateRequest(1, 3, null) > 0);
     echo "[PASS] Queue write failure rolls back certificate, service event and audit; retry works.\n";
+
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(),INTERVAL 1 DAY) WHERE status='queued';
+        INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at) VALUES
+        (5,1,1,'held.example.invalid','dns_ready',NOW(),NOW()),(6,1,1,'uncertain.example.invalid','dns_ready',NOW(),NOW()),
+        (7,1,1,'duplicated.example.invalid','dns_ready',NOW(),NOW())");
+    $queue = $app->queue();
+    $take = static function (int $jobId) use ($queue): array {
+        $job = $queue->claimNext('disposable-initial-ssl-worker');
+        test_assert_same($jobId, (int)($job['id'] ?? 0));
+        return $job;
+    };
+    $hold = static function (array $job) use ($app): App\Services\SslInitialDelegationHeld {
+        try {
+            $app->ssl()->handle($job);
+        } catch (App\Services\SslInitialDelegationHeld $held) {
+            return $held;
+        }
+        throw new RuntimeException('Expected the pending request to stop before simulated issuance.');
+    };
+    $lookupCertificate = $pdo->prepare('SELECT id,status,issued_at,expires_at,last_error FROM certificates WHERE domain_id=? ORDER BY id DESC LIMIT 1');
+    $certificateFor = static function (int $domain) use ($lookupCertificate): array {
+        $lookupCertificate->execute([$domain]);
+        $record = $lookupCertificate->fetch(PDO::FETCH_ASSOC);
+        test_assert_true(is_array($record));
+        return $record;
+    };
+    $jobStatus = $pdo->prepare('SELECT status FROM jobs WHERE id=?');
+    $setMaxAttempts = $pdo->prepare('UPDATE jobs SET max_attempts=2 WHERE id=?');
+    $makeEligible = $pdo->prepare('UPDATE jobs SET available_at=NOW() WHERE id=?');
+    $recordMismatch = $pdo->prepare("UPDATE domains SET delegation_error='SYNTHETIC_PRIVATE_DNS_DETAILS' WHERE id=?");
+    $clearMismatch = $pdo->prepare('UPDATE domains SET delegation_error=NULL WHERE id=?');
+
+    $heldJob = $app->ssl()->queueCertificateRequest(1, 5, null);
+    $setMaxAttempts->execute([$heldJob]);
+    $recordMismatch->execute([5]);
+    $job = $take($heldJob);
+    $error = $hold($job);
+    test_assert_true($queue->fail($heldJob, $error, true, $job['attempt_id']));
+    test_assert_same('pending', $certificateFor(5)['status']);
+    $makeEligible->execute([$heldJob]);
+    $job = $take($heldJob);
+    $error = $hold($job);
+    $pdo->exec("CREATE TRIGGER reject_terminal_certificate_failure BEFORE UPDATE ON certificates FOR EACH ROW
+        BEGIN IF NEW.domain_id=5 AND NEW.status='failed' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture receipt unavailable'; END IF; END");
+    test_assert_throws(fn () => $queue->fail($heldJob, $error, true, $job['attempt_id']), PDOException::class, 'Fixture receipt unavailable');
+    $jobStatus->execute([$heldJob]);
+    test_assert_same('running', $jobStatus->fetchColumn());
+    test_assert_same('pending', $certificateFor(5)['status']);
+    $pdo->exec('DROP TRIGGER reject_terminal_certificate_failure');
+    test_assert_true($queue->fail($heldJob, $error, true, $job['attempt_id']));
+    test_assert_same(false, $queue->fail($heldJob, $error, true, $job['attempt_id']));
+    $failed = $certificateFor(5);
+    test_assert_same('failed', $failed['status']);
+    test_assert_same(null, $failed['expires_at']);
+    test_assert_same(App\Services\SslInitialDelegationHeld::DESCRIPTION, $failed['last_error']);
+    $clearMismatch->execute([5]);
+    $newJob = $app->ssl()->queueCertificateRequest(1, 5, null);
+    test_assert_true($newJob > $heldJob && (int)$certificateFor(5)['id'] !== (int)$failed['id']);
+    $pdo->exec('UPDATE jobs SET available_at=DATE_ADD(NOW(),INTERVAL 1 DAY) WHERE id=' . $newJob);
+    echo "[PASS] Fully preflight-only failures release the request atomically after exhaustion; DNS recheck allows a new request.\n";
+
+    $uncertainJob = $app->ssl()->queueCertificateRequest(1, 6, null);
+    $setMaxAttempts->execute([$uncertainJob]);
+    $job = $take($uncertainJob);
+    test_assert_true($queue->fail($uncertainJob, new RuntimeException('Unknown historical provider outcome'), true, $job['attempt_id']));
+    $recordMismatch->execute([6]);
+    $makeEligible->execute([$uncertainJob]);
+    $job = $take($uncertainJob);
+    test_assert_true($queue->fail($uncertainJob, $hold($job), true, $job['attempt_id']));
+    test_assert_same('pending', $certificateFor(6)['status']);
+    $clearMismatch->execute([6]);
+    test_assert_throws(fn () => $app->ssl()->queueCertificateRequest(1, 6, null), RuntimeException::class, 'already exists');
+    echo "[PASS] An earlier uncertain attempt is never released or replayed solely because the last attempt stopped at DNS.\n";
+
+
+    $duplicateJob = $app->ssl()->queueCertificateRequest(1, 7, null);
+    $legacyPayload = json_encode(['certificate_id'=>(string)$certificateFor(7)['id'],'service_id'=>'1','domain_id'=>'7'], JSON_THROW_ON_ERROR);
+    $pdo->prepare("INSERT INTO jobs(type,status,payload_json,attempts,max_attempts,available_at,created_at,updated_at)
+        VALUES('ssl.request','failed',?,1,1,NOW(),NOW(),NOW())")->execute([$legacyPayload]);
+    $recordMismatch->execute([7]);
+    $job = $take($duplicateJob);
+    test_assert_true($queue->fail($duplicateJob, $hold($job), false, $job['attempt_id']));
+    test_assert_same('pending', $certificateFor(7)['status']);
+    echo "[PASS] A historical second job tied to the same certificate, including a string ID, blocks release.\n";
 
     $pdo->exec("UPDATE certificates SET status='active',issued_at=DATE_SUB(NOW(),INTERVAL 88 DAY),
         expires_at=DATE_ADD(NOW(),INTERVAL 2 DAY) WHERE domain_id IN (1,2,3);
@@ -216,6 +308,56 @@ try {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review includes runtime-ready hosting and attributes only exact or legacy renewal jobs.\n";
+    $pdo->exec('UPDATE certificates SET issued_at=NULL,expires_at=NULL WHERE id='.$certificate);
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $incomplete = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'incomplete-dates');
+        $found = array_values(array_filter($incomplete['records'], static fn (array $record): bool => $record['id'] === $certificate));
+        test_assert_count(1,$found);
+        test_assert_same([null,false,$failedJob,$correctJob],[$found[0]['expiresAt'],$found[0]['expired'],
+            $found[0]['renewalJobId'],$found[0]['pendingRenewalJobId']]);
+        test_assert_true(!in_array($certificate,array_column(App\Services\CertificateExpiryQueue::listing($pdo,$now,1)['records'],'id'),true));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Read-only MariaDB certificate review exposes incomplete dates without inventing expiry or dropping job attribution.\n";
+
+
+    $renewalApp = new Application([
+        'db' => ['dsn'=>$fixtureDsn,'user'=>$user,'pass'=>$password,'options'=>$options],
+        'ssl' => ['provider'=>'acme_dns01', 'wildcard_enabled'=>false],
+    ]);
+    $action = 'move';
+    $fixture = new AcmeCertificateFixture('first.example.invalid');
+    $fixture->write(AcmeCertificateFixture::pem(6, 'first.example.invalid'));
+    $provider = new App\Services\AcmeDnsCertificateService(
+        ['acme_email'=>'fixture@example.invalid','dns_credentials_file'=>'/fixture-only.ini'],
+        static function (string $command) use ($locker, $renewalApp, &$action, $fixture): array {
+            test_assert_true(str_contains($command, 'first.example.invalid'));
+            test_assert_same(false, $renewalApp->db()->pdo()->inTransaction());
+            if ($action === 'move') {
+                $locker->exec("UPDATE domains SET domain_name='relocated.example.invalid' WHERE id=1");
+            } else {
+                $locker->exec("UPDATE certificates SET issued_at='2035-01-01 12:00:00',expires_at='2035-02-01 12:00:00',
+                    last_error=NULL WHERE domain_id=1");
+            }
+            return $fixture->certbotResult();
+        }, $fixture->directory
+    );
+    $renewal = new App\Services\SslService($renewalApp, $provider);
+    $job = ['payload'=>['service_id'=>1,'domain_id'=>1,'certificate_id'=>$certificate]];
+    $snapshot = $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC);
+    test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
+    test_assert_same($snapshot, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    test_assert_same('relocated.example.invalid', $pdo->query('SELECT domain_name FROM domains WHERE id=1')->fetchColumn());
+    $pdo->exec("UPDATE domains SET domain_name='first.example.invalid' WHERE id=1");
+    $action = 'replace';
+    test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
+    test_assert_same('2035-02-01 12:00:00', $pdo->query("SELECT expires_at FROM certificates WHERE domain_id=1")->fetchColumn());
+    test_assert_same(null, $pdo->query("SELECT last_error FROM certificates WHERE domain_id=1")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
+    echo "[PASS] Actual MariaDB retains a newer certificate and rejects stale results for a domain moved by another connection.\n";
 
 } finally {
     if ($locker !== null && $locker->inTransaction()) {

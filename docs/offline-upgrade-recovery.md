@@ -6,7 +6,7 @@ This tool prepares and checks **operator-staged offline material** for a future 
 
 ## What is implemented
 
-`php bin/install-recovery.php create` copies five fixed, nonempty artifacts from a private immutable staging directory into a new private bundle. Source staging is left unchanged. Existing destinations, including incomplete candidates, are never replaced. Files are streamed rather than loaded into memory, protected with owner-only permissions on supported Unix hosts, and recorded with SHA256 and exact byte length. The final `manifest.json` is written last. A partial copy or partial manifest is not accepted as a complete bundle; retain failed candidates for operator inspection rather than blindly retrying into them.
+`php bin/install-recovery.php create` copies five fixed, nonempty artifacts from a private immutable staging directory into a new private bundle. Source staging is left unchanged. Existing destinations, including incomplete candidates, are never replaced. Files are streamed rather than loaded into memory, protected with owner-only permissions on supported Unix hosts, and recorded with SHA256 and exact byte length. Creation syncs each artifact, writes and syncs a temporary manifest, then publishes `manifest.json` and syncs the bundle and its containing directory before returning the trusted digest. Storage must support these sync operations. A failed command does not provide a trusted digest, even if a manifest is visible. These checks do not replace a power-loss or restore rehearsal. A partial copy or partial manifest is not accepted as a complete bundle; retain failed candidates for operator inspection rather than blindly retrying into them.
 
 The inventory is deliberately fixed:
 

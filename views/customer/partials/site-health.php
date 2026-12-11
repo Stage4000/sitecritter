@@ -14,12 +14,27 @@ foreach ($healthChecks as $check) {
     }
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
+$canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
+$connectionHeld = !empty($service['parent_hold_service_id'])
+    || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true);
+$canCheckConnection = $canOpenConnection && !$connectionHeld && ($service['status'] ?? null) === 'active';
+if (!$canCheckConnection) {
+    // Do not carry an actionable result into a read-only or restricted view.
+    $savedConnectionObservation = null;
+}
+
 $connectionRecordId = \App\Services\CustomerSupportGrants::id($savedConnectionObservation['id'] ?? null);
 $connectionRecordUrl = $connectionRecordId !== null ? $connectionUrl . '?review_check=' . $connectionRecordId : null;
+$savedAddressBlocked = $savedPublicAddress !== null && $healthPolicy->savedAddressHasRecentFailure(
+    $service,
+    is_array($savedConnectionObservation ?? null) ? $savedConnectionObservation : null
+);
 $connectionChecks = ['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'];
 $failedConnectionChecks = [];
+$verificationExpired = ($savedConnectionObservation['verificationExpired'] ?? false) === true;
+$observedCertificateExpired = ($savedConnectionObservation['observedCertificateExpired'] ?? false) === true;
 if (($service['service_type'] ?? null) === 'website_hosting' && is_array($savedConnectionObservation ?? null)
-    && $savedConnectionObservation['stale'] === false) {
+    && $savedConnectionObservation['stale'] === false && !$verificationExpired) {
     foreach ($connectionChecks as $kind => $label) {
         if ($savedConnectionObservation[$kind] === 'failed') {
             $failedConnectionChecks[] = $label;
@@ -35,6 +50,16 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
         'action_url' => $connectionRecordUrl ?? $connectionUrl,
     ];
 }
+if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $observedCertificateExpired
+    && ($savedConnectionObservation['tlsExpiryAttention'] ?? false) === true) {
+    $reviewFirst = [
+        'title' => 'HTTPS connection',
+        'state' => 'recorded',
+        'detail' => 'The certificate seen by the saved check has expired. Recheck to see what visitors get now.',
+        'action_label' => 'Check website connection again',
+        'action_url' => $connectionUrl,
+    ];
+}
 ?>
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
@@ -42,7 +67,14 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
-            <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
+            <?php if ($canCheckConnection): ?>
+                <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
+            <?php elseif ($canOpenConnection): ?>
+                <p class="small mb-1"><?= $connectionHeld ? 'New connection checks are paused while this hosting service is on hold.' : 'New connection checks are available after hosting is active.' ?></p>
+                <p><a class="health-next" href="<?= e($connectionUrl . '?history=1') ?>">Review connection history</a></p>
+            <?php else: ?>
+                <p class="small">Only the website owner can open connection checks. The saved launch checklist is still available here.</p>
+            <?php endif; ?>
             <?php if (is_array($savedConnectionObservation ?? null)): ?>
                 <section class="border rounded p-3 mb-3" aria-labelledby="saved-connection-observation-heading">
                     <h3 class="h6" id="saved-connection-observation-heading">Last saved connection check</h3>
@@ -51,11 +83,14 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                     <?php if ($savedConnectionObservation['stale']): ?>
                         <p class="small mb-2">This check is over 15 minutes old. Run a new check before relying on it.</p>
                     <?php endif; ?>
+                    <?php if ($verificationExpired): ?>
+                        <p class="small mb-2">The verification file for this check has expired. Prepare a new file and run the check again before relying on this result.</p>
+                    <?php endif; ?>
                     <dl class="row mb-0">
                         <?php foreach ($connectionChecks as $kind => $label): ?>
                             <dt class="col-sm-6"><?= e($label) ?></dt>
                             <dd class="col-sm-6"><?= e(match ($savedConnectionObservation[$kind]) {
-                                'passed'=>'Passed', 'failed'=>'Needs attention', 'not_checked'=>'Not checked', default=>'Unavailable',
+                                'passed'=>$kind === 'tls' && $observedCertificateExpired ? 'Passed then; observed certificate expired' : 'Passed', 'failed'=>'Needs attention', 'not_checked'=>'Not checked', default=>'Unavailable',
                             }) ?></dd>
                         <?php endforeach; ?>
                     </dl>
@@ -64,7 +99,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                             <time datetime="<?= e($savedConnectionObservation['tlsExpiresAt']) ?>"><?= e(str_replace(['T','Z'], [' ',' UTC'], $savedConnectionObservation['tlsExpiresAt'])) ?></time>.
                             This does not confirm which certificate visitors get now.</p>
                         <?php if ($savedConnectionObservation['tlsExpiryAttention'] ?? false): ?>
-                            <p class="small mb-2"><strong>Review HTTPS now.</strong> The date is within a day or has passed.
+                            <p class="small mb-2"><strong>Review HTTPS now.</strong> <?= $observedCertificateExpired ? 'The previously observed certificate has expired.' : 'The date is within a day.' ?>
                                 <a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection again</a></p>
                         <?php endif; ?>
                     <?php endif; ?>
@@ -72,7 +107,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                         <a class="health-next" href="<?= e($connectionRecordUrl) ?>">Review saved check #<?= (int) $connectionRecordId ?></a>
                     <?php endif; ?>
                 </section>
-            <?php else: ?>
+            <?php elseif ($canCheckConnection): ?>
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
             <?php endif; ?>
         <?php endif; ?>
@@ -97,21 +132,30 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
             <ol class="mb-0">
                 <li class="mb-2">
-                    Open your public website address in a private browser window. Make sure the address is the one you expect
-                    and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
-                    <?php if ($savedPublicAddress !== null): ?>
-                        <p class="mb-0 mt-2">Saved address: <code><?= e($savedPublicAddress) ?></code>. Copy it into a private window, or
-                            <a class="health-manual-next" href="<?= e($savedPublicAddress) ?>" target="_blank" rel="noopener noreferrer">open in a new tab</a>.
-                            Opening this address does not run a SiteCritter check.</p>
+                    <?php if ($savedAddressBlocked): ?>
+                        <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <a class="health-manual-next" href="<?= e($connectionRecordUrl ?? $connectionUrl) ?>">Review the connection check</a>
                     <?php else: ?>
-                        <p class="mb-0 mt-2">No saved HTTPS address is available to open here. Review the domain and HTTPS details below.</p>
+                        Open your public website address in a private browser window. Make sure the address is the one you expect
+                        and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
+                        <?php if ($savedPublicAddress !== null): ?>
+                            <p class="mb-0 mt-2">Saved address: <code><?= e($savedPublicAddress) ?></code>. Copy it into a private window, or
+                                <a class="health-manual-next" href="<?= e($savedPublicAddress) ?>" target="_blank" rel="noopener noreferrer">open in a new tab</a>.
+                                Opening this address does not run a SiteCritter check.</p>
+                        <?php else: ?>
+                            <p class="mb-0 mt-2">No saved HTTPS address is available to open here. Review the domain and HTTPS details below.</p>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#domains">Find this site’s domain</a>
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#ssl">Review this site’s HTTPS details</a>
                 </li>
                 <li class="mb-2">
-                    On your phone, open the home page and a few important pages, such as Contact. Check that your menu, text,
-                    and images are easy to use without signing in. If you see an old or unexpected page, review this website’s setup.
+                    <?php if ($savedAddressBlocked): ?>
+                        After resolving the connection problem, check the website on your phone.
+                    <?php else: ?>
+                        On your phone, open the home page and a few important pages, such as Contact.
+                    <?php endif; ?>
+                    Check that your menu, text, and images are easy to use without signing in. If you see an old or unexpected page, review this website’s setup.
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s setup</a>
                 </li>
                 <li>
@@ -133,6 +177,14 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                         <div>
                             <a class="health-next" href="<?= e($check['earlier_copy_url']) ?>"><?= e($check['earlier_copy_label']) ?></a>
                             <p class="small mb-1">This is a saved record, not proof that the backup can be restored.</p>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (isset($check['restore_detail'])): ?>
+                        <div class="mt-2">
+                            <p class="small mb-1"><?= e($check['restore_detail']) ?> This history does not verify recovery for the live site.</p>
+                            <?php if (isset($check['restore_label'], $check['restore_url'])): ?>
+                                <a class="health-next" href="<?= e($check['restore_url']) ?>"><?= e($check['restore_label']) ?></a>
+                            <?php endif; ?>
                         </div>
                     <?php endif; ?>
                     <?php if ($check['title'] === 'Domain and DNS'): ?>

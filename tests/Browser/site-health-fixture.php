@@ -24,6 +24,8 @@ $id = match ($argv[1] ?? '') {
     '37' => 37,
     '38' => 38,
     '39' => 39,
+    '40' => 40,
+    '41' => 41,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -61,6 +63,13 @@ if ($id === 39) {
     array_unshift($service['backups'], ['id'=>2,'status'=>'completed','backup_type'=>'manual',
         'completed_at'=>gmdate('Y-m-d H:i:s',time()-240),'created_at'=>gmdate('Y-m-d H:i:s',time()-240),
         'storage_path'=>null,'size_bytes'=>null,'last_error'=>null,'content_summary'=>[]]);
+    $service['backup_restores'] = [
+        ['id'=>73,'service_id'=>39,'backup_id'=>1,'status'=>'failed','created_at'=>'2026-12-09 21:00:00',
+            'requested_by_name'=>'Fixture owner','last_error'=>'PRIVATE_RESTORE_FIXTURE'],
+        ['id'=>74,'service_id'=>39,'backup_id'=>2,'status'=>'completed','created_at'=>'2026-12-09 21:01:00',
+            'requested_by_name'=>'Fixture owner'],
+    ];
+    $restoreReferenceInput = $argv[4] ?? null;
 }
 $backupReferenceInput = $argv[2] ?? null;
 if ($id === 22) {
@@ -114,6 +123,13 @@ if (in_array($id, [35, 36], true)) {
         'stale'=>$id === 36, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'passed',
         'tlsExpiresAt'=>'2026-12-07T12:00:00Z', 'tlsExpiryAttention'=>$id === 35];
 }
+$service['connection_workspace_available'] = $id !== 40;
+if ($id === 40 || $id === 41) {
+    $service['status'] = 'active';
+    $service['parent_hold_service_id'] = $id === 41 ? 42 : null;
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>false,
+        'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
+}
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.
 if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }
@@ -125,6 +141,20 @@ if ($publicationView === 'builder' && $id === 10) {
     $authUser = ['roles'=>['customer']];
     require dirname(__DIR__,2).'/views/customer/builder-index.php';
 } else {
+    if (($argv[4] ?? '') === 'expiry' && ($id === 40 || $id === 41)) {
+        $service['status'] = 'active';
+        $service['connection_workspace_available'] = true;
+        $service['parent_hold_service_id'] = null;
+        $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
+            'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>$id === 40 ? 'failed' : 'passed'];
+        if ($id === 40) {
+            $savedConnectionObservation['verificationExpired'] = true;
+        } else {
+            $savedConnectionObservation += ['tlsExpiresAt'=>'2026-12-06T21:40:00Z',
+                'tlsExpiryAttention'=>true, 'observedCertificateExpired'=>true];
+        }
+        $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
+    }
     require dirname(__DIR__,2).'/views/customer/service-detail.php';
 }
 echo '</body></html>';

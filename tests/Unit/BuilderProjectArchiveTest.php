@@ -20,7 +20,7 @@ function builder_project_zip_fixture(): array
 }
 
 /** @param array<string,string> $files */
-function inspect_actual_builder_project_zip(array $files, ?callable $configure = null): array
+function inspect_actual_builder_project_zip(array $files, ?callable $configure = null, bool $editable = false): array
 {
     $path = tempnam(sys_get_temp_dir(), 'sc-project-zip-');
     test_assert_true(is_string($path));
@@ -31,7 +31,7 @@ function inspect_actual_builder_project_zip(array $files, ?callable $configure =
         if ($configure !== null) { $configure($zip); }
         test_assert_same(true,$zip->close());
         test_assert_same(true,$zip->open($path,ZipArchive::RDONLY | ZipArchive::CHECKCONS));
-        try { return BuilderProjectArchive::inspect($zip); }
+        try { return BuilderProjectArchive::inspect($zip, $editable); }
         finally { $zip->close(); }
     } finally { unlink($path); }
 }
@@ -87,6 +87,83 @@ function builder_project_large_album(int $images): array
 
 
 return [
+    'Native editable dry-run validates the declared archive members and keeps typed page data' => static function ():void {
+        [$manifest,$members] = builder_project_zip_fixture();
+        $blocks = [
+            ['type'=>'hero','heading'=>'Trail entrance','style'=>['layout'=>'stacked','spacing'=>'normal'],
+                'image_asset'=>'photo','image_alt'=>'','button'=>['label'=>'Home','route'=>'/']],
+            ['type'=>'content','body'=>'Trail entrance after the gate.','image_asset'=>'photo','image_alt'=>'Wooden gate'],
+        ];
+        $body = json_encode(['version'=>1,'blocks'=>$blocks],JSON_THROW_ON_ERROR);
+        $manifest['pages'][0]['asset_refs'] = ['photo'];
+        $manifest['pages'][0]['route_refs'] = ['/'];
+        $manifest['pages'][0]['bytes'] = strlen($body);
+        $manifest['pages'][0]['sha256'] = hash('sha256',$body);
+        $members['pages/home.json'] = $body;
+        $result = inspect_actual_builder_project_zip(builder_project_zip_with_manifest($manifest,$members),null,true);
+        test_assert_same([['route'=>'/','title'=>'Home','blocks'=>$blocks]],$result['editable_pages']);
+        test_assert_same(3,$result['verified_entries']);
+    },
+    'Editable dry-run follows declared page order and refuses a late invalid page without returning a partial preview' => static function ():void {
+        [$manifest,$members] = builder_project_zip_fixture();
+        $home = json_encode(['version'=>1,'blocks'=>[
+            ['type'=>'hero','heading'=>'Index','image_asset'=>'photo','image_alt'=>'','button'=>['label'=>'Visit us','route'=>'/reach']],
+        ]],JSON_THROW_ON_ERROR);
+        $reach = ['version'=>1,'blocks'=>[
+            ['type'=>'hero','heading'=>'Reach','image_asset'=>'photo','image_alt'=>'Gate by the path','button'=>['label'=>'Back','route'=>'/']],
+        ]];
+        $manifest['pages'][0]['asset_refs'] = ['photo'];
+        $manifest['pages'][0]['route_refs'] = ['/reach'];
+        $manifest['pages'][0]['bytes'] = strlen($home);
+        $manifest['pages'][0]['sha256'] = hash('sha256',$home);
+        $twoPages = static function (array $second) use ($manifest,$members,$home): array {
+            $content=json_encode($second,JSON_THROW_ON_ERROR);
+            $manifest['pages'][]=['id'=>'reach','route'=>'/reach','title'=>'Reach','seo_title'=>'','seo_description'=>'',
+                'file'=>'pages/reach.json','bytes'=>strlen($content),'sha256'=>hash('sha256',$content),
+                'asset_refs'=>['photo'],'route_refs'=>['/']];
+            // Physical ZIP order is intentionally different from the manifest's page order.
+            return builder_project_zip_with_manifest($manifest,[
+                'pages/reach.json'=>$content,'media/photo.png'=>$members['media/photo.png'],'pages/home.json'=>$home,
+            ]);
+        };
+        $valid=inspect_actual_builder_project_zip($twoPages($reach),null,true);
+        test_assert_same(4,$valid['verified_entries']);
+        test_assert_same(['/','/reach'],array_column($valid['editable_pages'],'route'));
+        test_assert_same('', $valid['editable_pages'][0]['blocks'][0]['image_alt']);
+        test_assert_same('Gate by the path', $valid['editable_pages'][1]['blocks'][0]['image_alt']);
+        $reach['blocks'][0]['button']['route']='/private-not-declared';
+        $incorrect=$twoPages($reach);
+        $physical=inspect_actual_builder_project_zip($incorrect);
+        test_assert_same(4,$physical['verified_entries']);
+        test_assert_true(!array_key_exists('editable_pages',$physical));
+        test_assert_throws(static fn()=>inspect_actual_builder_project_zip($incorrect,null,true),DomainException::class,'undeclared image or link');
+    },
+    'Editable dry-run rejects semantic changes even when the archive hashes are correct' => static function ():void {
+        [$fixture,$members] = builder_project_zip_fixture();
+        $fixture['pages'][0]['asset_refs'] = ['photo'];
+        $fixture['pages'][0]['route_refs'] = [];
+        foreach ([
+            ['{"version":1,"blocks":[{"type":"content","page_access":{}}]}','unsupported'],
+            ['{"version":1,"blocks":[{"type":"content","body":"first","b\\u006fdy":"second"}]}','repeats'],
+            ['{"version":1,"blocks":[{"type":"hero","image_asset":"photo"}]}','explicit text alternative'],
+            ['{"version":1,"blocks":[{"type":"hero","image_asset":"wrong","image_alt":""}]}','undeclared'],
+            ['{"version":1,"blocks":[{"type":"content","link_url_route":"/undisclosed"}]}','undeclared'],
+            ['{"version":1,"blocks":[{"type":"hero","cta_label":"Orphaned private label"}]}','verified link'],
+            ['{"version":1,"blocks":[{"type":"content","style":{"custom":"unstructured"}}]}','styles'],
+            ['{"version":1,"blocks":[{"type":"content","body":"<b>not plain text</b>"}]}','no code or markup'],
+            ['{"version":1,"blocks":[{"type":"content","heading":"No image on this page"}]}','declared reference inventory'],
+        ] as [$body,$reason]) {
+            $fixture['pages'][0]['bytes'] = strlen($body);
+            $fixture['pages'][0]['sha256'] = hash('sha256',$body);
+            $members['pages/home.json'] = $body;
+            $archive = builder_project_zip_with_manifest($fixture,$members);
+            test_assert_same(3,inspect_actual_builder_project_zip($archive)['verified_entries']);
+            test_assert_throws(static fn()=>inspect_actual_builder_project_zip($archive,null,true),DomainException::class,$reason);
+        }
+        [$unresolved,$members] = builder_project_zip_fixture();
+        test_assert_throws(static fn()=>inspect_actual_builder_project_zip(builder_project_zip_with_manifest($unresolved,$members),null,true),
+            DomainException::class,'unresolved page or image references');
+    },
     'Native Builder project ZIP verifies exact member bytes and reports only declared missing references' => static function (): void {
         [$manifest,$files] = builder_project_zip_fixture();
         $files = builder_project_zip_with_manifest($manifest,$files);

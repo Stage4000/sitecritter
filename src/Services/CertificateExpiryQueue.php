@@ -69,19 +69,18 @@ final class CertificateExpiryQueue
     private const FILTER = "
         WHERE c.status='active' AND HEX(c.provider)=HEX('acme-dns01-certbot')
           AND s.service_type='website_hosting' AND s.status IN ('active','runtime_ready') AND s.parent_hold_service_id IS NULL
-          AND d.domain_name <> '' AND HEX(c.common_name)=HEX(d.domain_name)
-          AND c.issued_at >= '1000-01-01 00:00:00' AND c.expires_at > c.issued_at AND c.expires_at <= ?";
+          AND d.domain_name <> '' AND HEX(c.common_name)=HEX(d.domain_name)";
 
-    /** @return 'all'|'expired'|'renewal-failed'|'next-10-days' */
+    /** @return 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' */
     public static function filter(mixed $input): string
     {
         return match ($input) {
             'expired' => 'expired', 'renewal-failed' => 'renewal-failed',
-            'next-10-days' => 'next-10-days', default => 'all',
+            'next-10-days' => 'next-10-days', 'incomplete-dates' => 'incomplete-dates', default => 'all',
         };
     }
 
-    /** @param 'all'|'expired'|'renewal-failed'|'next-10-days' $filter */
+    /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter */
     public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'all'): int
     {
         $statement = $pdo->prepare('SELECT COUNT(*) ' . self::FROM
@@ -93,8 +92,8 @@ final class CertificateExpiryQueue
         return (int) $statement->fetchColumn();
     }
 
-    /** @param 'all'|'expired'|'renewal-failed'|'next-10-days' $filter
-     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
+    /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter
+     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:?string,expired:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
     public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all'): array
     {
         $total = self::count($pdo, $now, $filter);
@@ -122,9 +121,10 @@ final class CertificateExpiryQueue
         $records = [];
         $utc = self::utc($now);
         foreach ($rows as $row) {
-            if (!is_string($row['domain_name'] ?? null) || !is_string($row['expires_at'] ?? null)) {
+            if (!is_string($row['domain_name'] ?? null)) {
                 continue;
             }
+            $expiry = $filter !== 'incomplete-dates' && is_string($row['expires_at'] ?? null) ? $row['expires_at'] : null;
             $failed = in_array($row['renewal_attempt_status'] ?? null, ['requeued', 'failed'], true)
                 && is_string($row['renewal_failed_at'] ?? null);
             $pending = match ($row['pending_renewal_status'] ?? null) {
@@ -133,7 +133,7 @@ final class CertificateExpiryQueue
                 default => null,
             };
             $records[] = ['id'=>(int) ($row['id'] ?? 0), 'serviceId'=>(int) ($row['service_id'] ?? 0),
-                'domain'=>$row['domain_name'], 'expiresAt'=>$row['expires_at'], 'expired'=>$row['expires_at'] <= $utc,
+                'domain'=>$row['domain_name'], 'expiresAt'=>$expiry, 'expired'=>$expiry !== null && $expiry <= $utc,
                 'renewalJobId'=>$failed ? (int) $row['renewal_job_id'] : null,
                 'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null,
                 'pendingRenewalJobId'=>$pending === null ? null : (int) $row['pending_renewal_job_id'],
@@ -142,10 +142,15 @@ final class CertificateExpiryQueue
         return ['records'=>$records, 'total'=>$total, 'page'=>$page, 'lastPage'=>$lastPage];
     }
 
-    /** @param 'all'|'expired'|'renewal-failed'|'next-10-days' $filter */
+    /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter */
     private static function narrowing(string $filter): string
     {
-        return match ($filter) {
+        if ($filter === 'incomplete-dates') {
+            return " AND (c.issued_at IS NULL OR c.expires_at IS NULL OR c.issued_at < '1000-01-01 00:00:00'
+                OR c.expires_at <= c.issued_at OR c.issued_at > ?)";
+        }
+        return " AND c.issued_at >= '1000-01-01 00:00:00' AND c.issued_at <= ?
+            AND c.expires_at > c.issued_at AND c.expires_at <= ?" . match ($filter) {
             'expired' => ' AND c.expires_at <= ?',
             'next-10-days' => ' AND c.expires_at > ?',
             'renewal-failed' => " AND latest.status IN ('requeued','failed') AND latest.finished_at IS NOT NULL",
@@ -161,9 +166,11 @@ final class CertificateExpiryQueue
     /** @return list<string> */
     private static function windowParams(DateTimeImmutable $now, string $filter): array
     {
+        $utc = self::utc($now);
+        if ($filter === 'incomplete-dates') { return [$utc]; }
         $days = $filter === 'next-10-days' ? self::NEAR_TERM_WINDOW_DAYS : self::REVIEW_WINDOW_DAYS;
-        $params = [self::utc($now->setTimezone(new DateTimeZone('UTC'))->modify('+' . $days . ' days'))];
-        if ($filter === 'expired' || $filter === 'next-10-days') { $params[] = self::utc($now); }
+        $params = [$utc, self::utc($now->setTimezone(new DateTimeZone('UTC'))->modify('+' . $days . ' days'))];
+        if ($filter === 'expired' || $filter === 'next-10-days') { $params[] = $utc; }
         return $params;
     }
 }

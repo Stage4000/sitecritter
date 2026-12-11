@@ -561,6 +561,23 @@ class BuilderService
                     continue;
                 }
                 $page['published_content'] = BuilderPageAccess::publicSchema($page['current_content_json']) ?: $this->blankSchema($page['title']);
+                /** @var mixed $section */
+                foreach ((array) ($page['published_content']['sections'] ?? []) as $section) {
+                    if (!is_array($section)) { continue; }
+                    $placements = [$section];
+                    if (($section['type'] ?? null) === 'cards' && is_array($section['items'] ?? null)) {
+                        /** @var mixed $item */
+                        foreach ($section['items'] as $item) {
+                            if (is_array($item)) { $placements[] = $item; }
+                        }
+                    }
+                    foreach ($placements as $placement) {
+                        if (is_string($placement['image_url'] ?? null)
+                            && BuilderPrivateProjectMedia::privatePath($placement['image_url'])) {
+                            throw new RuntimeException('Private project pictures require checked publication. Restore the checked release binding.');
+                        }
+                    }
+                }
                 $export[] = $page;
             }
             $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
@@ -1338,10 +1355,32 @@ class BuilderService
     {
         $blocks = BuilderBlockStack::stored($current);
         if (($input['content_mode'] ?? null) === 'blocks') {
+            $paths = [];
+            $service = (int) ($website['service_id'] ?? 0);
+            $websiteId = (int) ($website['id'] ?? 0);
+            foreach ($blocks ?? [] as $currentBlock) {
+                $placements = [$currentBlock];
+                if (($currentBlock['type'] ?? null)==='cards' && is_array($currentBlock['items'] ?? null)) {
+                    /** @var mixed $card */
+                    foreach ($currentBlock['items'] as $card) { if (is_array($card)) { $placements[]=$card; } }
+                }
+                foreach ($placements as $placement) {
+                    $path = $placement['image_url'] ?? null;
+                    if (!is_string($path) || !BuilderPrivateProjectMedia::privatePath($path)) { continue; }
+                    try {
+                        $id = BuilderPrivateProjectMedia::idAt($path,$service);
+                        (new BuilderPrivateProjectMedia($this->app))->read($websiteId,$id);
+                        $paths[$path] = true;
+                    } catch (\DomainException) {
+                        throw new BuilderPageValidationException(['block_stack_json'=>'A saved private project picture could not be verified.']);
+                    }
+                }
+            }
             $blocks = BuilderBlockStack::parse(
                 $input['block_stack_json'] ?? null,
                 (array) ($website['assets'] ?? []),
-                (string) $this->app->config('url')
+                (string) $this->app->config('url'),
+                array_keys($paths)
             );
         }
         if ($blocks === null) {
@@ -2143,6 +2182,7 @@ HTML;
                         </label>
 HTML;
         }
+        $retrySupport = '';
         if ($preview) {
             $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
             $notice = "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
@@ -2159,7 +2199,10 @@ HTML;
             $notice = '';
             $open = "<form method=\"post\" action=\"{$formAction}\" class=\"contact-form\">";
             $close = '</form>';
-            $hidden = '<input type="hidden" name="contact_extra" value="">';
+            $hidden = '<input type="hidden" name="contact_extra" value=""><input type="hidden" name="form_attempt" value="">';
+            $script = htmlspecialchars(rtrim((string)$this->app->config('url'),'/').'/assets/builder-form-attempt.js',
+                ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+            $retrySupport = '<script src="' . $script . '" defer></script>';
             $button = '<button type="submit">' . $submitLabel . '</button>';
         }
 
@@ -2192,6 +2235,7 @@ HTML;
                         <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
                         {$button}
                     {$close}
+                    {$retrySupport}
                 </div>
             </div>
         </section>

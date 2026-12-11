@@ -25,7 +25,7 @@ function mailboxRaceApp(string $dsn, string $user, string $password, ?string $ma
     ]);
 }
 
-if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child'], true)) {
+if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child', '--mailbox-status-child'], true)) {
     $input = json_decode((string)stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     test_assert_true(is_array($input) && preg_match('/\Asitecritter_mailbox_test_[0-9a-f]{12}\z/D', (string)($input['database'] ?? '')) === 1);
     $mailRoot = sys_get_temp_dir() . '/' . $input['database'];
@@ -34,6 +34,21 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
     $pdo->exec('SET SESSION innodb_lock_wait_timeout=8');
     echo (int)$pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
     flush();
+    if ($argv[1] === '--mailbox-status-child') {
+        // MariaDB 11.8 can enforce snapshot isolation before a locking read.
+        if ($pdo->query("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")->fetchColumn() === 'innodb_snapshot_isolation') {
+            $pdo->exec('SET SESSION innodb_snapshot_isolation=ON');
+        }
+        try {
+            $child->email()->updateMailboxStatus(1, 12, (int)$input['mailbox'], 'active', 101);
+            echo "ACTIVE\n";
+        } catch (RuntimeException $error) {
+            test_assert_same('This mailbox cannot be activated while its email service is on hold.', $error->getMessage());
+            test_assert_same(false, $pdo->inTransaction());
+            echo "HELD\n";
+        }
+        exit(0);
+    }
     if ($argv[1] === '--mailbox-provision-child') {
         test_assert_true(is_dir($mailRoot) && !is_link($mailRoot));
         $child->email()->handleMailboxProvision(['payload' => ['mailbox_id' => $input['mailbox']]]);
@@ -57,9 +72,9 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
 /** @param array{customer:int,service:int,domain:int,actor:int,local:string}|array{mailbox:int} $scope
  * @return array{resource,resource,resource,int}
  */
-function startMailboxSeatChild(string $database, array $scope, bool $provision = false): array
+function startMailboxSeatChild(string $database, array $scope, bool $provision = false, bool $statusChange = false): array
 {
-    $child = proc_open([PHP_BINARY, __FILE__, $provision ? '--mailbox-provision-child' : '--mailbox-seat-child'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
+    $child = proc_open([PHP_BINARY, __FILE__, $statusChange ? '--mailbox-status-child' : ($provision ? '--mailbox-provision-child' : '--mailbox-seat-child')], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
     test_assert_true(is_resource($child), 'Could not start competing mailbox request.');
     fwrite($pipes[0], json_encode(['database'=>$database]+$scope, JSON_THROW_ON_ERROR));
     fclose($pipes[0]);
@@ -102,7 +117,7 @@ try {
     $pdo=$fixture->db()->pdo();
     foreach (['001_initial.sql','002_operational_details.sql','003_hosting_foundation.sql','008_email_services.sql',
         '009_service_operations_and_notifications.sql','011_backup_restore_support.sql','012_subscription_billing.sql',
-        '013_service_hierarchy.sql','020_parent_cascade_hold.sql','057_product_billing_terms.sql','100_mailbox_hold_restore_provenance.sql'] as $file) {
+        '013_service_hierarchy.sql','015_notification_deliveries.sql','020_parent_cascade_hold.sql','057_product_billing_terms.sql','100_mailbox_hold_restore_provenance.sql'] as $file) {
         $schema=file_get_contents(dirname(__DIR__,2).'/migrations/'.$file);
         test_assert_true(is_string($schema));
         $pdo->exec($schema);
@@ -124,6 +139,25 @@ try {
         INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
         VALUES(1001,1,11,'alpha.example',1,'active',NOW(),NOW()),(2001,2,21,'beta.example',1,'active',NOW(),NOW());
     SQL);
+    $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
+        VALUES(1002,1,11,'second-alpha.example',1,'active',NOW(),NOW())");
+    $mailInput = ['local_part'=>'ambiguous-inbox','password'=>bin2hex(random_bytes(24)),'quota_mb'=>512];
+    $forwardInput = ['source_local_part'=>'explicit-forwarder','destination_address'=>'target@alpha.example'];
+    test_assert_throws(fn () => $fixture->email()->createMailbox(1,12,$mailInput,101),RuntimeException::class,'More than one domain');
+    test_assert_throws(fn () => $fixture->email()->createForwarder(1,12,$forwardInput,101),RuntimeException::class,'More than one domain');
+    test_assert_throws(fn () => $fixture->email()->createMailbox(1,12,$mailInput+['domain_id'=>'1002-invalid'],101),
+        RuntimeException::class,'Choose a valid website domain');
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM mailboxes')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='email.mailbox_provision'")->fetchColumn());
+    $pdo->exec("INSERT INTO mailboxes(service_id,domain_id,local_part,email_address,password_hash,quota_mb,
+        status,mailbox_path,provisioned_at,created_at,updated_at)
+        VALUES(12,1001,'target','target@alpha.example','synthetic',512,'active','/disposable-mail-target',NOW(),NOW(),NOW())");
+    $selectedForwarder = $fixture->email()->createForwarder(1,12,$forwardInput+['domain_id'=>'1002'],101);
+    $readForwarder = $pdo->prepare('SELECT source_address FROM mail_forwarders WHERE id=?');
+    $readForwarder->execute([$selectedForwarder]);
+    test_assert_same('explicit-forwarder@second-alpha.example',$readForwarder->fetchColumn());
+    $pdo->exec("DELETE FROM mailboxes WHERE email_address='target@alpha.example'; UPDATE domains SET is_primary=0 WHERE id=1002");
+    echo "[PASS] Ambiguous defaults fail without side effects; an explicitly selected domain still works\n";
     $gate=mailboxRaceApp($dsn.';dbname='.$database,$user,$password)->db()->pdo();
     $gate->beginTransaction();
     test_assert_same(12,(int)$gate->query('SELECT id FROM services WHERE id=12 FOR UPDATE')->fetchColumn());
@@ -220,6 +254,48 @@ try {
     echo "[PASS] Concurrent mailbox provisioning creates one ready event, notification, and audit\n";
 
     $fixture->email()->updateMailboxStatus(1, 12, $mailboxId, 'suspended', 101);
+    $statusReceipt = static fn (): array => [
+        (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=12 AND event_type IN ('mailbox_suspended','mailbox_active')")->fetchColumn(),
+        (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='email.mailbox_status_updated'")->fetchColumn(),
+    ];
+    $statusRow = $getMailbox($mailboxId);
+    $statusMetadata = $statusRow['mailbox_path'].'/mailbox.json';
+    $beforeMetadata = file_get_contents($statusMetadata);
+    test_assert_same([1,1], $statusReceipt());
+    $fixture->email()->updateMailboxStatus(1, 12, $mailboxId, 'suspended', 101);
+    test_assert_same([1,1], $statusReceipt());
+
+    $pdo->exec("CREATE TRIGGER reject_mailbox_status_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+        BEGIN IF NEW.action='email.mailbox_status_updated' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic status audit failure'; END IF; END");
+    test_assert_throws(fn () => $fixture->email()->updateMailboxStatus(1,12,$mailboxId,'active',101), PDOException::class, 'synthetic status audit failure');
+    $pdo->exec('DROP TRIGGER reject_mailbox_status_audit');
+    test_assert_same($statusRow, $getMailbox($mailboxId));
+    test_assert_same($beforeMetadata, file_get_contents($statusMetadata));
+    test_assert_same([1,1], $statusReceipt());
+
+    $gate->beginTransaction();
+    $gate->exec("UPDATE services SET status='suspended' WHERE id=11");
+    $children['status']=startMailboxSeatChild($database,['mailbox'=>$mailboxId], statusChange:true);
+    $blocked=0;
+    for ($i=0; $i<27; $i++) {
+        $pending->execute([$children['status'][3],$children['status'][3]]);
+        $blocked=(int)$pending->fetchColumn();
+        $pending->closeCursor();
+        if ($blocked===1) { break; }
+        usleep(150000);
+    }
+    test_assert_same(1,$blocked,'An activation must wait for the exact parent authority change.');
+    $gate->commit();
+    $statusChild=$children['status']; unset($children['status']);
+    test_assert_same('HELD',finishMailboxSeatChild($statusChild));
+    test_assert_same($statusRow,$getMailbox($mailboxId));
+    test_assert_same($beforeMetadata,file_get_contents($statusMetadata));
+    test_assert_same([1,1],$statusReceipt());
+    $pdo->exec("UPDATE services SET status='active' WHERE id=11; UPDATE domains SET service_id=21 WHERE id=1001");
+    test_assert_throws(fn () => $fixture->email()->updateMailboxStatus(1,12,$mailboxId,'active',101), RuntimeException::class, 'Mailbox not found for this service.');
+    $pdo->exec("UPDATE domains SET service_id=11 WHERE id=1001");
+    test_assert_same([1,1],$statusReceipt());
+    echo "[PASS] Mailbox status respects concurrent parent holds, exact domain ownership, and atomic audit\n";
     $fixture->email()->applyServiceHold(12, true);
     $paused = $getMailbox($mailboxId);
     test_assert_same(0, (int)$paused['restore_after_service_hold']);
@@ -247,6 +323,45 @@ try {
     test_assert_same('failed', $failed['status']);
     test_assert_same(null, $failed['provisioned_at']);
     test_assert_same([1, 1, 1], $completed());
+    $readyAudit = $pdo->query("SELECT context_json FROM audit_logs WHERE action='email.mailbox_provisioned' AND entity_id=".$mailboxId)->fetchColumn();
+    test_assert_true(is_string($readyAudit));
+    test_assert_true(!str_contains($readyAudit,'mailbox_path') && !str_contains($readyAudit,$mailRoot));
+    $failure = $pdo->query("SELECT message FROM service_events WHERE service_id=23 AND event_type='mailbox_failed' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    test_assert_same('Mailbox setup did not complete. Contact SiteCritter support if it stays failed.', $failure);
+    test_assert_same($failure, $failed['last_error']);
+    $queuedFailure = $pdo->query("SELECT subject,message,context_json FROM notifications WHERE event_type='email.mailbox_failed' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    // A queued legacy notice must be redacted; a retry-aware worker can suppress it entirely.
+    if ($queuedFailure !== false) {
+        $context = json_decode((string) $queuedFailure['context_json'],true,8,JSON_THROW_ON_ERROR);
+        test_assert_same($legacyId,$context['mailbox_id']);
+        test_assert_true(!str_contains((string) $queuedFailure['context_json'],'synthetic audit failure'));
+        test_assert_true(!array_key_exists('error',$context));
+    }
+    $pdo->exec("INSERT INTO service_events(service_id,event_type,message,created_at)
+        VALUES(23,'mailbox_failed','old private path /fixture/private/file and synthetic SQL',NOW()),
+              (23,'mailbox_reconciled_failed','old private filesystem detail',NOW())");
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $staff = $fixture->services()->forAdmin(23);
+        $owner = $fixture->services()->forCustomer((int)$staff['customer_id'],23);
+        $failureEvents = static fn (array $rows): array => array_filter($rows,
+            static fn (array $event): bool => in_array($event['event_type'],['mailbox_failed','mailbox_reconciled_failed'],true));
+        $expectedActivity = ['Mailbox storage needs review.',$failure,$failure];
+        test_assert_same($expectedActivity,array_column($failureEvents($staff['events']),'message'));
+        if (method_exists(App\Services\ServiceActivity::class, 'storedPage')) {
+            // The opt-in customer pager no longer hydrates all activity on the detail record.
+            $page = App\Services\ServiceActivity::storedPage($pdo,(int)$staff['customer_id'],23,'mail',1);
+            $ownerFailures = array_filter($page['rows'],static fn (array $event): bool =>
+                in_array($event['type'],['Mailbox failed','Mailbox reconciled failed'],true));
+            test_assert_same($expectedActivity,array_column($ownerFailures,'message'));
+        } else {
+            test_assert_same($expectedActivity,array_column($failureEvents($owner['events']),'message'));
+        }
+        test_assert_true(str_contains((string)$pdo->query("SELECT message FROM service_events WHERE service_id=23 AND event_type='mailbox_failed' ORDER BY id DESC LIMIT 1")->fetchColumn(),'old private path'));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Current and historical mailbox failures keep private worker details out of service history and email context\n";
     $pdo->exec('DROP TRIGGER reject_provision_audit');
     $fixture->email()->handleMailboxProvision($legacyJob);
     $held = $getMailbox($legacyId);
@@ -273,7 +388,131 @@ try {
     $fixture->email()->handleMailboxProvision($otherJob);
     test_assert_same('active', $getMailbox($otherMailbox)['status']);
     test_assert_same([3, 3, 3], $completed());
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued'");
+    $sent = [];
+    $transport = new App\Services\TransactionalEmailService('mail', 'sender@fixture.example', 'Fixture', '',
+        static function (string $recipient, string $subject) use (&$sent): bool {
+            $sent[] = [$recipient, $subject];
+            return true;
+        });
+    $deliver = new App\Services\NotificationService($fixture, $transport);
+    $queue = $fixture->queue();
+    $noticeCount = static fn (): int => (int)$pdo->query(
+        "SELECT COUNT(*) FROM notifications WHERE event_type='email.mailbox_failed'")->fetchColumn();
+    $create = static fn (string $local): int => $fixture->email()->createMailbox(2, 23, [
+        'local_part'=>$local, 'domain_id'=>2001, 'password'=>bin2hex(random_bytes(24)), 'quota_mb'=>512,
+    ], 201);
+    $takeProvision = static function (int $id) use ($queue): array {
+        $job = $queue->claimNext('disposable-mail-retry-fixture');
+        test_assert_same('email.mailbox_provision', $job['type'] ?? null);
+        test_assert_same($id, $job['payload']['mailbox_id'] ?? null);
+        return $job;
+    };
+    $trigger = static fn () => $pdo->exec("CREATE TRIGGER reject_terminal_fixture_provision BEFORE INSERT ON audit_logs FOR EACH ROW
+        BEGIN IF NEW.action='email.mailbox_provisioned' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic attempt failure'; END IF; END");
+    $performFailedAttempt = static function (array $job) use ($fixture): Throwable {
+        try {
+            $fixture->email()->handleMailboxProvision($job);
+        } catch (PDOException $error) {
+            test_assert_true(str_contains($error->getMessage(), 'synthetic attempt failure'));
+            return $error;
+        }
+        throw new RuntimeException('Expected the fixture to fail during provisioning.');
+    };
+    $resume = $pdo->prepare('UPDATE jobs SET available_at=NOW() WHERE id=?');
+    $attemptState = $pdo->prepare('SELECT status FROM job_attempts WHERE id=?');
+    $sendNext = static function () use ($queue, $deliver): void {
+        $job = $queue->claimNext('disposable-notification-fixture');
+        test_assert_same('notification.deliver', $job['type'] ?? null);
+        $deliver->handleDelivery($job);
+        test_assert_true($queue->complete((int)$job['id'], $job['attempt_id']));
+    };
+
+    $transient = $create('transient-retry');
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY)
+        WHERE status='queued' AND type='notification.deliver'");
+    $trigger();
+    $job = $takeProvision($transient);
+    $reason = $performFailedAttempt($job);
+    test_assert_true($queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    $attemptState->execute([$job['attempt_id']]);
+    test_assert_same('requeued', $attemptState->fetchColumn());
+    test_assert_same('failed', $getMailbox($transient)['status']);
+    test_assert_same(null, $queue->claimNext('disposable-in-between-fixture'));
+    test_assert_same(0, $noticeCount());
+    $pdo->exec('DROP TRIGGER reject_terminal_fixture_provision');
+    $resume->execute([$job['id']]);
+    $job = $takeProvision($transient);
+    $fixture->email()->handleMailboxProvision($job);
+    test_assert_true($queue->complete((int)$job['id'], $job['attempt_id']));
+    $sendNext();
+    test_assert_same([['beta@fixture.example', 'Mailbox ready']], $sent);
+    test_assert_same(0, $noticeCount());
+    echo "[PASS] A failed automatic attempt records staff history and recovery sends only the ready notice\n";
+
+    $terminal = $create('terminal-retry');
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY)
+        WHERE status='queued' AND type='notification.deliver'");
+    $trigger();
+    $job = $takeProvision($terminal);
+    $reason = $performFailedAttempt($job);
+    $pdo->prepare('UPDATE jobs SET max_attempts=2 WHERE id=?')->execute([$job['id']]);
+    test_assert_true($queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    test_assert_same(null, $queue->claimNext('disposable-in-between-fixture'));
+    $resume->execute([$job['id']]);
+    $job = $takeProvision($terminal);
+    $reason = $performFailedAttempt($job);
+    $pdo->exec("CREATE TRIGGER reject_terminal_fixture_notice BEFORE INSERT ON notifications FOR EACH ROW
+        BEGIN IF NEW.event_type='email.mailbox_failed' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic notice failure'; END IF; END");
+    test_assert_throws(fn () => $queue->fail((int)$job['id'], $reason, true, $job['attempt_id']), PDOException::class, 'synthetic notice failure');
+    $attemptState->execute([$job['attempt_id']]);
+    test_assert_same('running', $attemptState->fetchColumn());
+    test_assert_same(0, $noticeCount());
+    $pdo->exec('DROP TRIGGER reject_terminal_fixture_notice');
+    test_assert_true($queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    test_assert_same(false, $queue->fail((int)$job['id'], $reason, true, $job['attempt_id']));
+    $attemptState->execute([$job['attempt_id']]);
+    test_assert_same('failed', $attemptState->fetchColumn());
+    test_assert_same(1, $noticeCount());
+    $savedNotice = $pdo->query("SELECT customer_id,message,context_json FROM notifications WHERE event_type='email.mailbox_failed'")->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(2, (int)$savedNotice['customer_id']);
+    test_assert_true(str_contains($savedNotice['message'], 'terminal-retry@beta.example'));
+    test_assert_true(!str_contains($savedNotice['message'], 'synthetic attempt failure'));
+    test_assert_same(['email_address'=>'terminal-retry@beta.example','mailbox_id'=>$terminal,'service_id'=>23],
+        json_decode($savedNotice['context_json'], true, flags: JSON_THROW_ON_ERROR));
+    $sendNext();
+    test_assert_same([['beta@fixture.example', 'Mailbox ready'], ['beta@fixture.example', 'Mailbox setup failed']], $sent);
+    test_assert_same(null, $queue->claimNext('disposable-terminal-empty-fixture'));
+    $pdo->exec('DROP TRIGGER reject_terminal_fixture_provision');
+    echo "[PASS] Retry exhaustion and a single owner notice commit together; stale job replay leaves no duplicate\n";
+
+
     echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
+    $activeOther = $getMailbox($otherMailbox);
+    $activeMetadata = $activeOther['mailbox_path'] . '/mailbox.json';
+    test_assert_true(unlink($activeMetadata));
+    $legacyMailbox = $getMailbox($legacyId);
+    $legacyPath = $mailRoot . '/legacy-import-unverified';
+    mkdir($legacyPath, 0700);
+    $opaque = '{"state":"legacy record remains untouched"}';
+    file_put_contents($legacyPath . '/mailbox.json', $opaque);
+    $pdo->prepare("UPDATE mailboxes SET mailbox_path=?,last_error='Review saved import location' WHERE id=?")
+        ->execute([$legacyPath,$legacyId]);
+    $fixture->email()->handleMailboxReconciliationSweep([]);
+    $repaired = json_decode(file_get_contents($activeMetadata), true, 8, JSON_THROW_ON_ERROR);
+    test_assert_same($activeOther['email_address'], $repaired['email_address']);
+    test_assert_same($opaque, file_get_contents($legacyPath . '/mailbox.json'));
+    test_assert_same('Review saved import location', $getMailbox($legacyId)['last_error']);
+    $pdo->prepare('UPDATE mailboxes SET mailbox_path=? WHERE id=?')->execute([$legacyMailbox['mailbox_path'],$legacyId]);
+    test_assert_true(unlink($activeMetadata));
+    // A validly formatted domain row moved to another owner while stale records
+    // still refer to it. The sweep must not assume the stored linkage authorizes repair.
+    $pdo->prepare('UPDATE domains SET customer_id=1 WHERE id=?')->execute([$activeOther['domain_id']]);
+    $fixture->email()->handleMailboxReconciliationSweep([]);
+    test_assert_same(false, file_exists($activeMetadata));
+    test_assert_same($activeOther['status'],$getMailbox($otherMailbox)['status']);
+    echo "[PASS] Reconciliation repairs an exact known mailbox only; unverified paths and stale domain ownership are untouched.\n";
+
 } finally {
     if ($gate instanceof PDO && $gate->inTransaction()) { $gate->rollBack(); }
     foreach ($children as [$process,$out,$err]) {

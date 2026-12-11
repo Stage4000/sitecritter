@@ -51,7 +51,7 @@ sudo bash bootstrap.sh --status
 sudo php /opt/unified-hosting-platform/current/bin/install-status.php
 ```
 
-The first command prints the root-private atomic status JSON even when no application release has activated. The second renders a human-readable stage number, versions, completion/failure state and rollback state. Status excludes saved configuration, passwords and raw failing command output. Individual migration results remain visible from the existing migration runner (`Applied migration: filename`, or the failing filename and partial-commit warning).
+The first command prints the root-private atomic status JSON even when no application release has activated. The second renders a human-readable stage number, versions, completion/failure state and rollback state. Status excludes saved configuration, passwords and raw failing command output. The candidate health check separately requires a readable ledger with a receipt for every packaged SQL migration. It does not apply or repair migrations, and receipts do not prove that tables were not changed afterward. Individual migration results remain visible from the existing migration runner (`Applied migration: filename`, or the failing filename and partial-commit warning).
 
 An existing `current` entry (including a dangling symlink), `shared` directory/entry or migration-pending marker blocks execution before saved configuration is persisted or packages, shared directories, environment, services or database are changed. Acknowledging migration repair does not bypass this guard. Do not remove these markers to force an update. Use a separately reviewed offline backup/recovery procedure; update automation must remain unavailable until that procedure is implemented and accepted.
 

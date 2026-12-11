@@ -6,7 +6,7 @@ function admin_dashboard_polish_render(array $records = []): string
 {
     $keys = ['customers', 'services', 'unpaid_invoices', 'overdue_invoices', 'queued_jobs', 'mailboxes',
         'subscriptions', 'pending_domains', 'expiring_registered_domains', 'failed_mailboxes', 'queued_notifications',
-        'failed_notifications', 'unconfirmed_notifications', 'expiring_certificates', 'open_operator_alerts'];
+        'failed_notifications', 'unconfirmed_notifications', 'expiring_certificates', 'incomplete_certificate_dates', 'open_operator_alerts'];
     $metrics = array_combine($keys, range(1, count($keys)));
     $jobs = $records['jobs'] ?? [];
     $alerts = $records['alerts'] ?? [];
@@ -39,11 +39,12 @@ return [
         test_assert_true(str_contains($html, 'href="/admin/mail/failed-mailboxes"'));
         test_assert_true(str_contains($html, 'href="/admin/domains/expiring"'));
         foreach (['Billing', 'Domains and HTTPS', 'Email and delivery', 'Unpaid invoices', 'Overdue invoices',
-            'Active subscriptions', 'Pending domains', 'Domain expiry records to review', 'Expiring certificates',
+            'Active subscriptions', 'Pending domains', 'Domain expiry records to review', 'Expiring certificates', 'Certificate dates to verify',
             'Mailboxes', 'Failed mailboxes', 'Queued notifications', 'Failed notifications', 'Unconfirmed notifications'] as $label) {
             test_assert_true(str_contains($html, $label), $label);
         }
-        test_assert_same(11, preg_match_all('/<dd class="fw-semibold mb-0">[0-9]+<\/dd>/', $html));
+        test_assert_true(str_contains($html, 'href="/admin/certificates/expiring?view=incomplete-dates"'));
+        test_assert_same(12, preg_match_all('/<dd class="fw-semibold mb-0">[0-9]+<\/dd>/', $html));
         test_assert_true(!str_contains($html, 'Phase 1'));
     },
     'recorded attention and jobs precede platform details and all manual automation is collapsed' => static function (): void {

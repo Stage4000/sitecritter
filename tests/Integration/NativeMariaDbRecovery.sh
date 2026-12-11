@@ -52,5 +52,6 @@ export RECOVERY_TEST_USER=recovery_admin
 export RECOVERY_TEST_PASSWORD=recovery-fixture-only
 export PYTHONDONTWRITEBYTECODE=1
 python3 -I /source/tests/Integration/NativeMariaDbRecoveryTest.py
+SC_RESTORE_SCHEMA_FIXTURE=isolated-disposable SC_RESTORE_SCHEMA_SOCKET="$dbsocket" python3 -I /source/tests/Integration/RawRestoreSchemaTest.py -v
 test "$(ss -ltnH | awk '{print $4}')" = 127.0.0.1:3307
 echo 'PASS: six MariaDB recovery cases with real Apache/FPM HTTP, separate fixture UIDs, grant denials and no automatic replay; no platform activation'

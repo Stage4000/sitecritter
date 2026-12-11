@@ -25,6 +25,7 @@ spec = importlib.util.spec_from_file_location("preparation_broker", SOURCE)
 b = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = b
 spec.loader.exec_module(b)
+from RawRestoreAttemptFenceTest import FenceTest
 UNPRIVILEGED = unittest.skipIf(os.geteuid() == 0, "owned-fixture acceptance must run unprivileged")
 
 
@@ -461,4 +462,6 @@ class OwnedFixtureTest(unittest.TestCase):
         self.assertEqual(b"",result.stderr)
 
 
-if __name__ == "__main__": unittest.main(verbosity=2)
+if __name__ == "__main__":
+    from RawRestoreDestinationTest import DestinationTest
+    unittest.main(verbosity=2)

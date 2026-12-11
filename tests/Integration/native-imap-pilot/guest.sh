@@ -77,7 +77,7 @@ GRANT INSERT, UPDATE ON sc_imap_fixture.dns_records TO 'sc_mail_app_fixture'@'lo
 GRANT INSERT ON sc_imap_fixture.service_events TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT ON sc_imap_fixture.audit_logs TO 'sc_mail_app_fixture'@'localhost';
 CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
-GRANT SELECT (email_address, password_hash, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
+GRANT SELECT (email_address, password_hash, mailbox_home, quota_mb, session_label) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
 CREATE USER 'sc_lmtp_fixture'@'localhost' IDENTIFIED BY '$SC_LMTP_DB';
 GRANT SELECT (recipient, canonical_inbox, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_mailbox_delivery TO 'sc_lmtp_fixture'@'localhost';
 CREATE USER 'sc_smtp_recipient_fixture'@'localhost' IDENTIFIED BY '$SC_SMTP_RECIPIENT_DB';

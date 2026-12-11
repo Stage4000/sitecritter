@@ -320,7 +320,7 @@ $nextAction += [
                     $historyPage = $inCustomerSupport ? null : \App\Services\DashboardInvoiceFilter::historyPage(
                         $invoiceGroups['history'],
                         $invoiceHistoryPageInput ?? null,
-                        in_array($checkoutReturn['payment'] ?? null, ['success', 'cancelled'], true)
+                        in_array($checkoutReturn['payment'] ?? null, ['success', 'cancelled', 'pending'], true)
                             ? ($checkoutReturn['checkout_invoice'] ?? null) : null
                     );
                     $historyUrl = static function (int $page) use ($invoiceParams, $serviceParams): string {
@@ -428,12 +428,14 @@ $nextAction += [
                                             $returnState = $checkoutReturn['payment'] ?? null;
                                             $checkoutNotice = null;
                                             if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
-                                                && in_array($returnState, ['success', 'cancelled'], true)) {
+                                                && in_array($returnState, ['success', 'cancelled', 'pending'], true)) {
                                                 $checkoutNotice = match ($invoice['status']) {
                                                     'paid' => 'Payment confirmed. This invoice is paid.',
-                                                    'unpaid', 'overdue' => $returnState === 'success'
-                                                        ? 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.'
-                                                        : 'You left Stripe checkout. This invoice is still awaiting payment.',
+                                                    'unpaid', 'overdue' => match ($returnState) {
+                                                        'success' => 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.',
+                                                        'pending' => 'This invoice is still awaiting payment confirmation. Check its status or contact support before starting another checkout.',
+                                                        default => 'You left Stripe checkout. This invoice is still awaiting payment.',
+                                                    },
                                                     default => null,
                                                 };
                                             }

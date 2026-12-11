@@ -36,11 +36,23 @@ class RecoveryBundle
             'from_version' => $fromVersion, 'target_version' => $targetVersion, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'),
             'restoration' => 'not_demonstrated', 'files' => $files];
         $bytes = json_encode($manifest, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
-        $handle = @fopen($destination . '/manifest.json', 'x+b');
+        $pending = $destination . '/manifest.pending';
+        $handle = @fopen($pending, 'x+b');
         if ($handle === false) { throw new RuntimeException('Cannot finalize recovery manifest. Retain the incomplete bundle for inspection.'); }
-        try { $this->write($handle, $bytes); if (!fflush($handle)) { throw new RuntimeException('Cannot flush recovery manifest.'); } }
-        finally { fclose($handle); }
-        $this->privateFile($destination . '/manifest.json');
+        try {
+            $this->privateFile($pending);
+            $this->write($handle, $bytes);
+            if (!fflush($handle) || !$this->sync($handle)) {
+                throw new RuntimeException('Cannot sync recovery manifest. Retain the incomplete bundle for inspection.');
+            }
+        } finally { fclose($handle); }
+        if (!rename($pending, $destination . '/manifest.json')) {
+            throw new RuntimeException('Cannot publish recovery manifest. Retain the incomplete bundle for inspection.');
+        }
+        // The manifest, artifact names, and bundle directory entry all have to
+        // reach storage before releasing a digest to the operator.
+        $this->syncDirectory($destination);
+        $this->syncDirectory($parent);
         return $this->verify($destination, hash('sha256', $bytes), $fromVersion, $targetVersion);
     }
 
@@ -157,8 +169,24 @@ class RecoveryBundle
                 || $before['mtime'] !== $after['mtime'] || $before['ctime'] !== $after['ctime'] || !fflush($output)) {
                 throw new RuntimeException('Staged recovery artifact changed or copying failed.');
             }
+            if (!$this->sync($output)) { throw new RuntimeException('Cannot sync recovery artifact.'); }
             return ['sha256' => hash_final($context), 'size_bytes' => $size];
         } finally { fclose($input); fclose($output); }
+    }
+
+    private function syncDirectory(string $path): void
+    {
+        $handle = @fopen($path, 'rb');
+        if ($handle === false) { throw new RuntimeException('Cannot open recovery directory for sync.'); }
+        try {
+            if (!$this->sync($handle)) { throw new RuntimeException('Cannot sync recovery directory.'); }
+        } finally { fclose($handle); }
+    }
+
+    /** @param resource $handle */
+    protected function sync($handle): bool
+    {
+        return fsync($handle);
     }
 
     /** @param resource $handle */

@@ -21,7 +21,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
@@ -56,6 +56,15 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         assert.match(await page.locator('#backup-request-coverage').innerText(),/Builder content and settings only/);
         assert.equal(await summary.isVisible(),true);
         assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
+        if(scenario==='unstarted'){
+            for (const region of [summary, page.locator('#restore-request-7')]) {
+                assert.match(await region.innerText(), /This restore did not start/);
+                assert.match(await region.innerText(), /before requesting another restore/);
+            }
+            assert.doesNotMatch(await page.locator('#backups').innerText(), /private operator notes|job failed/);
+            assert.deepEqual(unexpected,[]);
+            return;
+        }
         if(scenario==='failure'){
             assert.match(await summary.innerText(),/Latest entry\s+Failed/);
             assert.match(await summary.innerText(),/Completed 2026-12-01 05:16:00/);
@@ -85,6 +94,7 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.equal(await restoreEntry.evaluate(el=>document.activeElement===el),true);
             assert.match(await restoreEntry.innerText(),/Failed \(request #7\)/);
             assert.doesNotMatch(await restoreEntry.innerText(),/Recorded execution time/);
+            assert.match(await restoreEntry.innerText(),/does not confirm what changed on your website/);
             assert.equal(await button.isEnabled(),true);
             for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
                 const link=summary.getByRole('link',{name:label,exact:true});

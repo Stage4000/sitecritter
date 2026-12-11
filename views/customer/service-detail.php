@@ -27,8 +27,11 @@
         $isEmailService = $service['service_type'] === 'email_service';
         $emailDirectory = $emailDirectoryFilters ?? \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
-        $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($isWebsiteService ? array_filter($service['domains'], 'is_array') : []);
+        $savedWebsiteDomains = $isWebsiteService ? array_filter($service['domains'], 'is_array') : [];
+        $hasSavedWebsiteDomains = $savedWebsiteDomains !== [];
+        $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($savedWebsiteDomains);
         $primaryTlsDomain = $tlsTarget['domain'];
+        $primaryDelegationFailed = \App\Services\DomainDelegationPolicy::savedCheckFailed($primaryTlsDomain['delegation_error'] ?? null);
         $certificateRequests = [];
         $activeCertificateIssuers = [];
         if ($isWebsiteService) {
@@ -42,7 +45,8 @@
                 }
             }
         }
-        $emailActive = $isEmailService && $service['status'] === 'active';
+        $emailHeld = $isEmailService && !empty($service['parent_hold_service_id']);
+        $emailActive = $isEmailService && !$emailHeld && $service['status'] === 'active';
         $parent = $service['parent_service'] ?? null;
         $parentId = $isEmailService && is_array($parent)
             && (int) ($parent['customer_id'] ?? 0) > 0
@@ -326,7 +330,7 @@
                         <?php if (!empty($service['dns_nameservers'])): ?>
                             <div class="border rounded p-3 bg-white mt-3">
                                 <h3 class="h6 mb-2" id="site-dns-nameservers" tabindex="-1">Delegation instructions</h3>
-                                <p class="small text-muted mb-2">Update your registrar to use the platform's authoritative nameservers:</p>
+                                <p class="small text-muted mb-2">At your registrar, replace the existing nameservers with this complete list:</p>
                                 <ul class="small mb-3">
                                     <?php foreach ($service['dns_nameservers'] as $nameserver): ?>
                                         <li><code><?= e((string) $nameserver) ?></code></li>
@@ -344,6 +348,13 @@
             <div class="card table-card" id="domains" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Domains</h2>
+                    <?php if ($hasSavedWebsiteDomains && $primaryTlsDomain === null): ?>
+                        <section class="alert alert-warning mb-3" aria-labelledby="primary-domain-review-heading">
+                            <h3 class="h6" id="primary-domain-review-heading">Review the primary domain</h3>
+                            <p class="mb-1"><?= $tlsTarget['ambiguous'] ? 'More than one connected domain is marked primary.' : 'Domains are connected, but none is marked primary.' ?></p>
+                            <p class="mb-0">Ask support to confirm the primary domain for service #<?= (int) $service['id'] ?>. Include the domain you want visitors to use. Don’t attach it again or change your registrar settings just to fix this label.</p>
+                        </section>
+                    <?php endif; ?>
                     <?php
                         $domainSearch ??= '';
                         $connectedDomains ??= $service['domains'];
@@ -454,7 +465,8 @@
                                             <button class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" style="min-height:44px" type="submit">Run delegation check</button>
                                         </form>
                                     <?php endif; ?>
-                                    <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])): ?>
+                                    <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])
+                                        && !\App\Services\DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null)): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                             <?= csrf_input() ?>
                                             <input type="hidden" name="domain_id" value="<?= e((string) $domain['id']) ?>">
@@ -545,7 +557,7 @@
                         <?php endif; ?>
                         <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
-                            <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
+                            <p class="text-muted mb-3"><?= $emailHeld ? 'Mailbox creation is paused while linked hosting is on hold.' : 'This email service must be active before you can create mailboxes.' ?> <a href="#email-setup">Review setup and billing steps</a>.</p>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
                             <p class="text-muted mb-3">All mailbox slots are in use. You can still manage your existing mailboxes below.</p>
                         <?php elseif (!$service['domains']): ?>
@@ -637,6 +649,8 @@
                                 <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
                             <?php elseif (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
+                            <?php elseif (!$emailDirectory['mailboxes'] && !empty($emailDirectory['storageReview'])): ?>
+                                <p class="text-muted mb-0">No matching mailbox has a recent saved storage warning. Missing or older measurements are not counted.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes match these filters. Try another address or status, or show all.</p>
                             <?php endif; ?>
@@ -644,7 +658,8 @@
                                 <?php
                                 $mailboxFilters = array_filter(['mailbox_search'=>$emailDirectory['mailboxQuery'],
                                     'mailbox_state'=>$emailDirectory['mailboxState'], 'mailbox_domain'=>$emailDirectory['mailboxDomain'],
-                                    'forwarder_search'=>$emailDirectory['forwarderQuery']], static fn (string $value): bool => $value !== '');
+                                    'forwarder_search'=>$emailDirectory['forwarderQuery'],
+                                    'mailbox_storage'=>!empty($emailDirectory['storageReview']) ? 'review' : ''], static fn (string $value): bool => $value !== '');
                                 $mailboxPageLink = static fn (int $page): string => '/services/' . (int)$service['id'] . '?'
                                     . http_build_query($mailboxFilters + ['mailbox_page'=>$page], '', '&', PHP_QUERY_RFC3986) . '#saved-mailboxes';
                                 ?>
@@ -780,7 +795,7 @@
                     <?php $linkedForwarding = (int) ($service['parent_service_id'] ?? $parentId) > 0;
                     $localForwarderOptions = $linkedForwarding ? \App\Services\WebsiteForwarderDestination::savedOptions($service) : []; ?>
                     <?php if (!$emailActive): ?>
-                        <p class="text-muted mb-3">This email service must be active before you can create a forwarder. <a href="#email-setup">Review setup and billing steps</a>.</p>
+                        <p class="text-muted mb-3"><?= $emailHeld ? 'Forwarder creation is paused while linked hosting is on hold.' : 'This email service must be active before you can create a forwarder.' ?> <a href="#email-setup">Review setup and billing steps</a>.</p>
                     <?php elseif (!$service['domains']): ?>
                         <p class="text-muted mb-0">Attach a domain before creating forwarders.
                             <?php if ($parentId > 0): ?>
@@ -884,6 +899,7 @@
                 : match (true) {
                     $tlsTarget['ambiguous'] => 'Primary domains need review',
                     $primaryTlsDomain === null => 'Primary domain needed',
+                    $primaryDelegationFailed => 'DNS verification needed',
                     $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'simulated' => 'Simulation only',
                     $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'unknown' => 'Issuer unverified',
                     $primaryCertificateState === 'active' => 'Certificate on record',
@@ -901,15 +917,18 @@
                     <h2 class="h5 mb-3">SSL certificates</h2>
                     <?php if ($isWebsiteService): ?>
                         <div class="mb-3">
-                            <?php if ($tlsTarget['ambiguous']): ?>
-                                <p class="small text-muted mb-2">More than one domain is marked primary. Review your connected domains before requesting a certificate for the primary domain.</p>
-                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#domains">Review connected domains</a>
+                            <?php if ($hasSavedWebsiteDomains && $primaryTlsDomain === null): ?>
+                                <p class="small text-muted mb-2"><?= $tlsTarget['ambiguous'] ? 'More than one domain is marked primary.' : 'Domains are connected, but none is marked primary.' ?> Review this before requesting a certificate for the primary domain.</p>
+                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#domains">Review connected domains</a>
                             <?php elseif ($primaryTlsDomain === null): ?>
                                 <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
                             <?php else: ?>
                                 <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
-                                <?php if ($primaryCertificateState === 'active' && $primaryCertificateIssuer !== 'issued'): ?>
+                                <?php if ($primaryDelegationFailed): ?>
+                                    <p class="small text-muted mb-2">The latest check did not confirm the expected nameservers. Check DNS before requesting a certificate.</p>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                <?php elseif ($primaryCertificateState === 'active' && $primaryCertificateIssuer !== 'issued'): ?>
                                     <p class="small text-muted mb-2"><?= $primaryCertificateIssuer === 'simulated'
                                         ? 'Only a simulated certificate is on record. It does not secure this site.'
                                         : 'The saved record does not identify a supported certificate issuer.' ?></p>

@@ -187,6 +187,11 @@ test('Staff domain expiry links to the exact saved record and retains paging on 
     const gaps = views.getByRole('link', {name:'No saved expiry date',exact:true});
     assert.equal(await gaps.getAttribute('href'), '/admin/domains/expiring?view=missing');
     assert.ok((await gaps.boundingBox()).height >= 44);
+    const failed = views.getByRole('link', {name:'Registrar update failed',exact:true});
+    assert.equal(await failed.getAttribute('href'), '/admin/domains/expiring?view=update-failed');
+    assert.ok((await failed.boundingBox()).height >= 44);
+    await failed.focus();
+    assert.equal(await failed.evaluate(el => el === document.activeElement), true);
     await gaps.focus();
     assert.equal(await gaps.evaluate(el => el === document.activeElement), true);
     await record.focus();
@@ -370,11 +375,16 @@ test('Certificate review filters are named same-site GET links reachable by keyb
     const current = navigation.getByRole('link', {name: 'All to review', exact: true});
     assert.equal(await current.getAttribute('aria-current'),'page');
     const expired = navigation.getByRole('link', {name:'Expired on record',exact:true});
+    const incomplete = navigation.getByRole('link', {name:'Incomplete dates',exact:true});
+    assert.equal(await incomplete.getAttribute('href'),'/admin/certificates/expiring?view=incomplete-dates');
     const failed = navigation.getByRole('link', {name:'Latest renewal failed',exact:true});
     assert.equal(await expired.getAttribute('href'),'/admin/certificates/expiring?view=expired');
     assert.equal(await failed.getAttribute('href'),'/admin/certificates/expiring?view=renewal-failed');
     for (let i=0;i<70 && !(await failed.evaluate(el=>el===document.activeElement));i++) await page.keyboard.press('Tab');
     assert.equal(await failed.evaluate(el=>el===document.activeElement),true);
     assert.ok((await failed.boundingBox()).height>=44);
+    for (let i=0;i<5 && !(await incomplete.evaluate(el=>el===document.activeElement));i++) await page.keyboard.press('Tab');
+    assert.equal(await incomplete.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await incomplete.boundingBox()).height>=44);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

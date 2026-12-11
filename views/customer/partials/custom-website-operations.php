@@ -6,8 +6,10 @@ $canOpenConnectionCheck = $primaryTlsDomain !== null && ($service['connection_wo
     <h3 class="h6" id="custom-website-operations-heading">Your hosting service is active</h3>
     <p class="text-muted mb-3">Builder isn’t required for a custom website. An active hosting service doesn’t confirm that your site is reachable.</p>
     <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Custom website next steps">
-        <?php if ($primaryTlsDomain === null): ?>
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" href="#primary-domain">Connect your domain</a>
+        <?php if ($primaryTlsDomain === null && $hasSavedWebsiteDomains): ?>
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#domains">Review connected domains</a>
+        <?php elseif ($primaryTlsDomain === null): ?>
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect your domain</a>
         <?php elseif ($canOpenConnectionCheck): ?>
             <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px"
                href="/services/<?= (int) $service['id'] ?>/connection">Check public website access</a>

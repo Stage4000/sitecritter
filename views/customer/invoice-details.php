@@ -35,6 +35,16 @@ $statusLabel = match ($invoiceStatus) {
         <p class="mb-0">These are the dates recorded for this payment. They don’t confirm that your website is online or predict your next charge.</p>
     </section>
     <?php endif; ?>
+    <?php if (isset($openRenewalService)): ?>
+    <section class="card card-body mb-3" aria-labelledby="invoice-open-renewal-heading">
+        <h2 class="h5" id="invoice-open-renewal-heading">Service on this invoice</h2>
+        <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
+        <?php if (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>
+            <p>Service access is recorded as suspended or closed. Review the service’s current status before paying.</p>
+        <?php endif; ?>
+        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $openRenewalService['id'] ?>">Open service #<?= (int) $openRenewalService['id'] ?></a>
+    </section>
+    <?php endif; ?>
     <?php if (isset($renewalService)): ?>
     <?php
     $renewalMessage = match ($renewalService['status']) {

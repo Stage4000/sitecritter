@@ -57,7 +57,7 @@ try {
     $config = ['url' => RawHostingPaidOrderFixture::BASE_URL, 'db' => [
         'dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'stripe' => ['webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET], 'notifications' => ['email_transport' => 'log'],
+        'stripe' => ['secret_key' => 'sk_live_123', 'webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET], 'notifications' => ['email_transport' => 'log'],
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
     $app = new Application($config, $adapter);
     $pdo = $app->db()->pdo();
@@ -106,6 +106,20 @@ try {
     test_assert_same('unknown', $staffState($config, $adapter));
     unset($_SESSION['admin_customer_preview']);
     test_assert_same('configured', $staffState($config, $adapter));
+    foreach ([
+        ['webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET],
+        ['secret_key' => 'sk_live_123'],
+    ] as $incompleteStripe) {
+        $withoutSettlement = array_replace($config, ['stripe' => $incompleteStripe]);
+        $candidate = new Application($withoutSettlement, $adapter);
+        test_assert_same('settlement_unavailable', $staffState($withoutSettlement, $adapter));
+        test_assert_same([1], $ids($candidate, 1));
+        test_assert_throws(fn () => $candidate->billing()->createOrderFromPlan(1, 2, null),
+            RuntimeException::class, 'The selected hosting plan is not available.');
+        foreach (['invoices', 'orders', 'services', 'jobs'] as $table) {
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+        }
+    }
     foreach (['plans' => 2, 'products' => 1] as $table => $record) {
         $pdo->exec("UPDATE $table SET is_active=0 WHERE id=$record");
         test_assert_same('configuration_incomplete', $staffState($config, $adapter));
@@ -373,6 +387,41 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
     test_assert_same(false, in_array('publish', $observer->events, true));
     $activation = new SiteCritter\Native\FrontendActivation($app, $observer, rawBilling: $clock);
+    // Restore the synthetic marker after testing how an explicitly raw plan
+    // behaves when the historical prepayment evidence is unavailable.
+    $planId = (int) $pdo->query('SELECT plan_id FROM services WHERE id=' . $serviceId)->fetchColumn();
+    $priorFlag = (int) $pdo->query('SELECT raw_hosting_pilot FROM plans WHERE id=' . $planId)->fetchColumn();
+    $pdo->exec('UPDATE plans SET raw_hosting_pilot=1 WHERE id=' . $planId);
+    $hideMarker = $pdo->prepare("UPDATE service_events SET event_type='fixture_raw_prepaid_hidden'
+        WHERE service_id=? AND event_type='raw_hosting_prepaid'");
+    $hideMarker->execute([$serviceId]);
+    test_assert_same(1,$hideMarker->rowCount());
+    try {
+        test_assert_throws(fn () => $activation->run($frontendJob),RuntimeException::class,'one exact paid admission');
+        test_assert_same('runtime_ready', $pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+        test_assert_true(!in_array('publish',$observer->events,true));
+    } finally {
+        $restoreMarker = $pdo->prepare("UPDATE service_events SET event_type='raw_hosting_prepaid'
+            WHERE service_id=? AND event_type='fixture_raw_prepaid_hidden'");
+        $restoreMarker->execute([$serviceId]);
+        $restoreFlag = $pdo->prepare('UPDATE plans SET raw_hosting_pilot=? WHERE id=?');
+        $restoreFlag->execute([$priorFlag,$planId]);
+    }
+    // The prepayment marker alone is not enough: refuse before the observer
+    // reserves any frontend state if the original invoice no longer matches.
+    $alterPayment = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
+    $alterPayment->execute(['12.51',$invoice]);
+    try {
+        test_assert_throws(fn () => $activation->run($frontendJob),RuntimeException::class,'original settled invoice');
+        test_assert_same([],array_values(array_intersect($observer->events,['inputs','hold','publish'])));
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+        test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+    } finally {
+        $alterPayment->execute(['12.50',$invoice]);
+    }
     $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
         if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
             throw new RuntimeException('simulate worker loss before notice');
@@ -574,6 +623,41 @@ try {
     test_assert_true(str_contains($detailsBody, '2027-01-01 00:00:00 UTC'));
     test_assert_same($monthlyInvoice, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other)['invoiceId'] ?? null);
     echo "PASS the latest website and invoice period is withheld without the exact saved receipt.\n";
+
+    // Two independent connections review the same untouched synthetic account.
+    $_SESSION = [];
+    $pdo->exec("INSERT INTO customers(name,billing_email,status,created_at,updated_at)
+        VALUES('Approval review fixture','raw-review@example.invalid','active',NOW(),NOW())");
+    $reviewCustomer = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO users(name,email,password_hash,created_at,updated_at)
+        VALUES('Fixture admin','raw-admin@example.invalid','unused',NOW(),NOW())");
+    $fixtureAdmin = (int) $pdo->lastInsertId();
+    $approvalApp = static fn () => new class($config, $fixtureAdmin) extends Application {
+        public function __construct(array $config, private readonly int $fixtureAdmin) { parent::__construct($config); }
+        public function auth(): AuthService
+        {
+            return new class($this, $this->fixtureAdmin) extends AuthService {
+                public function __construct(Application $app, private readonly int $fixtureAdmin) { parent::__construct($app); }
+                public function refreshUser(): ?array { return ['id' => $this->fixtureAdmin, 'roles' => ['admin']]; }
+            };
+        }
+    };
+    $firstReview = new App\Services\RawHostingAccess($approvalApp());
+    $secondReview = new App\Services\RawHostingAccess($approvalApp());
+    $initial = $firstReview->review($reviewCustomer);
+    test_assert_true(is_array($initial));
+    test_assert_same(false, $initial['approved']);
+    test_assert_same(true, $secondReview->setApproval($reviewCustomer, true, $initial['receipt']));
+    $newReview = $secondReview->review($reviewCustomer);
+    test_assert_true(is_array($newReview));
+    test_assert_same(true, $secondReview->setApproval($reviewCustomer, false, $newReview['receipt']));
+    test_assert_throws(fn () => $firstReview->setApproval($reviewCustomer, true, $initial['receipt']),
+        RuntimeException::class, 'changed since you opened');
+    test_assert_same(false, $firstReview->review($reviewCustomer)['approved'] ?? null);
+    test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE entity_type='customer'
+        AND entity_id=" . $reviewCustomer . " AND action LIKE 'hosting.raw_access_%'")->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM services WHERE customer_id=' . $reviewCustomer)->fetchColumn());
+    echo "PASS an old raw-hosting approval cannot undo another connection's later revoke.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }
