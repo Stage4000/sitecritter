@@ -160,6 +160,7 @@ class EmailService
         return $input;
     }
 
+    /** @psalm-api Customer mailbox password POST entry point. */
     public function updateMailboxPassword(int $customerId, int $serviceId, int $mailboxId, string $password, ?int $actorUserId): void
     {
         // Password hashing is deliberately outside the lock. The native
