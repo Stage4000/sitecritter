@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture=''}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -681,6 +681,31 @@ test('saved DNS copy copies the exact filtered value and offers a keyboard fallb
     await page.locator('[data-dns-copy-status]').filter({hasText:'Host selected.'}).waitFor();
     assert.equal(await page.evaluate(()=>window.getSelection().toString()),host);
     await fits(page);
+});
+
+test('saved DNS zone selection keeps same-host records and both downloads scoped without JavaScript',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false,dnsZones:true});
+    await page.goto(origin+'/services/10#dns-records');
+    const dns=page.locator('#dns-records');
+    const zone=dns.getByLabel('DNS zone',{exact:true});
+    await zone.selectOption('second.example.invalid');
+    await dns.getByLabel('DNS record type',{exact:true}).selectOption('TXT');
+    await dns.getByRole('searchbox',{name:'Host contains'}).fill('selector');
+    await dns.getByRole('button',{name:'Filter records'}).press('Enter');
+    await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid#dns-records');
+    assert.equal(await zone.inputValue(),'second.example.invalid');
+    const records=dns.getByRole('list',{name:'Saved DNS records'});
+    assert.equal(await records.getByRole('listitem').count(),1);
+    assert.match(await records.textContent(),/SECOND-ZONE-TXT/);
+    assert.equal(await dns.getByRole('link',{name:'Download shown DNS records (.csv)'}).getAttribute('href'),
+        '/services/10?download_dns=1&dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid');
+    assert.equal(await dns.getByRole('link',{name:'Download shown DNS records (.json)'}).getAttribute('href'),
+        '/services/10?download_dns=1&dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid&dns_format=json');
+    await fits(page);
+    await page.goto(origin+'/services/10?dns_zone=removed.example.invalid#dns-records');
+    assert.equal(await records.getByRole('listitem').count(),0);
+    assert.match(await dns.getByRole('alert').textContent(),/zone is not available/);
+    assert.equal(await dns.getByRole('link',{name:/Download shown DNS/}).count(),0);
 });
 
 test('saved DNS host search combines with type and keeps raw record values private to the owned service',async t=>{

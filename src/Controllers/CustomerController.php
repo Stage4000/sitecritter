@@ -602,7 +602,7 @@ class CustomerController
             'savedConnectionObservation' => $savedConnectionObservation,
             'savedMailboxStorage' => $savedMailboxStorage,
             'managedRenewalWindow' => $managedRenewalWindow,
-            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
+            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host'), $request->input('dns_zone')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
             'domainSearch' => $domainSearch,

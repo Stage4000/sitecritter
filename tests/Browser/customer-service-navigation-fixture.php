@@ -306,7 +306,12 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'.','ttl'=>600,'priority'=>0];
             $data['service']=$service;
         }
-        $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
+        if ($path === '/services/10' && ($input['dnsZones'] ?? false) === true) {
+            $service['dns_records'][] = ['zone_name'=>'second.example.invalid','type'=>'TXT','host'=>'selector._domainkey',
+                'value'=>'SECOND-ZONE-TXT','ttl'=>3600];
+            $data['service']=$service;
+        }
+        $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null, $query['dns_zone'] ?? null);
         if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
             $service['domains'] = [
                 array_replace($domain, ['id' => 22, 'domain_name' => 'second.example.invalid',
