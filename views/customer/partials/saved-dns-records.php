@@ -13,13 +13,20 @@
             </select>
             <label class="form-label mb-0" for="saved-dns-host">Host contains</label>
             <input class="form-control w-auto flex-grow-1" id="saved-dns-host" type="search" name="dns_host" maxlength="120" value="<?= e($savedDnsFilter['host']) ?>" placeholder="e.g. selector._domainkey">
+            <?php if (count($savedDnsFilter['zones']) > 1 || $savedDnsFilter['zone'] !== ''): ?>
+                <label class="form-label mb-0" for="saved-dns-zone">DNS zone</label>
+                <select class="form-select w-auto mw-100" id="saved-dns-zone" name="dns_zone">
+                    <option value="">All saved zones</option>
+                    <?php foreach ($savedDnsFilter['zones'] as $zone): ?><option value="<?= e($zone) ?>"<?= $savedDnsFilter['zone'] === $zone ? ' selected' : '' ?>><?= e($zone) ?></option><?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <button class="btn btn-outline-secondary" type="submit">Filter records</button>
-            <?php if ($savedDnsFilter['type'] !== '' || $savedDnsFilter['host'] !== ''): ?><a class="site-link" href="/services/<?= (int) $service['id'] ?>#dns-records">Show all saved records</a><?php endif; ?>
+            <?php if ($savedDnsFilter['type'] !== '' || $savedDnsFilter['host'] !== '' || $savedDnsFilter['zone'] !== '' || $savedDnsFilter['notice'] !== ''): ?><a class="site-link" href="/services/<?= (int) $service['id'] ?>#dns-records">Show all saved records</a><?php endif; ?>
         </div>
     </form>
     <?php if (($service['service_type'] ?? '') === 'website_hosting' && $savedDnsFilter['records'] !== [] && $savedDnsFilter['notice'] === ''
         && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
-        <?php $dnsExportQuery = http_build_query(['download_dns'=>'1','dns_type'=>$savedDnsFilter['type'] !== '' ? $savedDnsFilter['type'] : null,'dns_host'=>$savedDnsFilter['host'] !== '' ? $savedDnsFilter['host'] : null], '', '&', PHP_QUERY_RFC3986); ?>
+        <?php $dnsExportQuery = http_build_query(['download_dns'=>'1','dns_type'=>$savedDnsFilter['type'] !== '' ? $savedDnsFilter['type'] : null,'dns_host'=>$savedDnsFilter['host'] !== '' ? $savedDnsFilter['host'] : null,'dns_zone'=>$savedDnsFilter['zone'] !== '' ? $savedDnsFilter['zone'] : null], '', '&', PHP_QUERY_RFC3986); ?>
         <p class="mb-2">
             <a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                href="<?= e('/services/' . (int)$service['id'] . '?' . $dnsExportQuery) ?>">Download shown DNS records (.csv)</a>
