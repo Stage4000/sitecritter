@@ -245,7 +245,7 @@ class EmailService
                 if ($parentId === null) {
                     throw new RuntimeException('Mailbox not found for this service.');
                 }
-                $query = $pdo->prepare("SELECT status,parent_hold_service_id FROM services
+                $query = $pdo->prepare("SELECT status,parent_hold_service_id,suspension_reason FROM services
                     WHERE id=? AND customer_id=? AND service_type='website_hosting' LIMIT 1" . $lock);
                 $query->execute([$parentId,$customerId]);
                 $parent = $query->fetch(PDO::FETCH_ASSOC);
@@ -253,7 +253,7 @@ class EmailService
                     throw new RuntimeException('Mailbox not found for this service.');
                 }
             }
-            $query = $pdo->prepare('SELECT status,parent_hold_service_id,parent_service_id ' . $ownerSql . $lock);
+            $query = $pdo->prepare('SELECT status,parent_hold_service_id,parent_service_id,suspension_reason ' . $ownerSql . $lock);
             $query->execute([$serviceId,$customerId]);
             $service = $query->fetch(PDO::FETCH_ASSOC);
             if (!is_array($service) || ($service['parent_service_id'] ?? null) !== ($discovery['parent_service_id'] ?? null)) {
@@ -272,9 +272,7 @@ class EmailService
                 || $mailbox['email_address'] !== $mailbox['local_part'] . '@' . $mailbox['domain_name']) {
                 throw new RuntimeException('Mailbox not found for this service.');
             }
-            if (($service['parent_hold_service_id'] ?? null) !== null
-                || ($parent !== null && (($parent['status'] ?? null) !== 'active'
-                    || ($parent['parent_hold_service_id'] ?? null) !== null))) {
+            if ($parent !== null && MailboxStatusPolicy::serviceBlocksActivation($parent)) {
                 $service['status'] = 'suspended';
             }
             $mailboxPath = $mailbox['mailbox_path'] ?? '';

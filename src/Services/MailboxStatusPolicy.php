@@ -31,6 +31,14 @@ final class MailboxStatusPolicy
         return $this->transitionBlockReason($service, $mailbox, $target, null);
     }
 
+    /** @param array<mixed> $service */
+    public static function serviceBlocksActivation(array $service): bool
+    {
+        $reason = $service['suspension_reason'] ?? null;
+        return ($service['status'] ?? null) !== 'active' || ($service['parent_hold_service_id'] ?? null) !== null
+            || (is_string($reason) && trim($reason) !== '');
+    }
+
     /**
      * @param array<mixed> $service
      * @param array<mixed> $mailbox
@@ -48,7 +56,7 @@ final class MailboxStatusPolicy
             return 'Wait until the mailbox is provisioned and its storage is available before changing its status.';
         }
 
-        if ($target === 'active' && ((string) ($service['status'] ?? '') !== 'active' || (int) ($mailbox['service_hold'] ?? 0) === 1)) {
+        if ($target === 'active' && (self::serviceBlocksActivation($service) || (int) ($mailbox['service_hold'] ?? 0) === 1)) {
             return 'This mailbox cannot be activated while its email service is on hold.';
         }
 
