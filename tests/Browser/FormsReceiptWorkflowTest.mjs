@@ -926,7 +926,9 @@ test('complete phone search ignores punctuation and keeps archive and ownership 
         seedInboxPhones:{27:'(503) 555-0183',28:'503.555.0183',26:'503-555-0184'}});
     await page.goto(inbox);
     const search=page.getByRole('searchbox',{name:'Search sender or message',exact:true});
-    await page.getByText('Search names, email addresses, complete phone numbers, or message text.',{exact:true}).waitFor();
+    assert.equal(await search.getAttribute('placeholder'),'Name, email, phone, or message');
+    assert.equal(await search.getAttribute('aria-describedby'),'message-search-help');
+    assert.match(await page.locator('#message-search-help').textContent(),/complete phone numbers/);
     await search.fill('503 555 0183');
     await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('q')==='503 555 0183');
