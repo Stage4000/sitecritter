@@ -799,6 +799,14 @@ class DomainService
     private function markDelegationReady(int $serviceId, int $domainId, int $customerId, string $hostname, array $expectedNameservers): void
     {
         $pdo = $this->app->db()->pdo();
+        if (!$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$hostname)) {
+            // An NS match is useful evidence, but it does not speak for the
+            // platform's managed zone or unlock DNS-ready actions by itself.
+            $pending = $pdo->prepare('UPDATE domains SET delegation_checked_at=NOW(), delegation_error=NULL, updated_at=NOW()
+                WHERE id=? AND service_id=? AND customer_id=? AND domain_name=?');
+            $pending->execute([$domainId,$serviceId,$customerId,$hostname]);
+            return;
+        }
 
         $zoneUpdate = $pdo->prepare(
             'UPDATE dns_zones SET status = :status, updated_at = NOW()
