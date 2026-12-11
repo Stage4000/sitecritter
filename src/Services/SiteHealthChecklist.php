@@ -323,6 +323,7 @@ final class SiteHealthChecklist
     {
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
+            || !empty($service['parent_hold_service_id'])
             || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }

@@ -127,6 +127,12 @@ $service['connection_workspace_available'] = $id !== 40;
 if ($id === 40 || $id === 41) {
     $service['status'] = 'active';
     $service['parent_hold_service_id'] = $id === 41 ? 42 : null;
+    $service['domains'] = [['id'=>9,'is_primary'=>1,'domain_name'=>'hold-guide.example.test','status'=>'ssl_active',
+        'dns_target'=>'203.0.113.8','delegation_checked_at'=>gmdate('Y-m-d H:i:s',time()-3600),
+        'delegation_error'=>null,'registrar_provider'=>null,'registrar_status'=>null,'expires_at'=>null]];
+    $service['certificates'] = [['id'=>10,'domain_id'=>9,'domain_name'=>'hold-guide.example.test','common_name'=>'hold-guide.example.test',
+        'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>gmdate('Y-m-d H:i:s',time()-3600),
+        'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400*60),'last_error'=>null]];
     $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>false,
         'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
 }

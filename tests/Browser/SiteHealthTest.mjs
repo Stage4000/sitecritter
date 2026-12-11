@@ -268,8 +268,17 @@ for (const width of [390, 1280]) {
             if (id === 40) {
                 assert.equal(await history.count(),0);
                 assert.equal(await panel.locator('a[href^="/services/40/connection"]').count(),0);
+                assert.equal(await panel.locator('a[href="https://hold-guide.example.test/"]').count(),1);
             } else {
                 assert.equal(await history.getAttribute('href'),'/services/41/connection?history=1');
+                const summary = panel.getByText('Check your site before sharing it', {exact:true});
+                const manual = summary.locator('..');
+                await summary.focus();
+                await page.keyboard.press('Enter');
+                assert.equal(await manual.getAttribute('open'), '');
+                assert.match(await manual.innerText(), /Website delivery is on hold/);
+                assert.equal(await manual.getByRole('link', { name: 'Review this site’s setup' }).getAttribute('href'), '/services/41#website');
+                assert.equal(await manual.locator('a[href="https://hold-guide.example.test/"]').count(),0);
                 await history.focus();
                 assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
             }

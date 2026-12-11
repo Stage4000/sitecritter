@@ -555,6 +555,16 @@ return [
         ob_start(); require dirname(__DIR__,2).'/views/customer/partials/site-health.php'; $html=(string)ob_get_clean();
         test_assert_true(str_contains($html,'href="https://website.example.invalid/" target="_blank" rel="noopener noreferrer"'));
         test_assert_true(str_contains($html,'Opening this address does not run a SiteCritter check.'));
+        $service['parent_hold_service_id'] = 55;
+        $service['connection_workspace_available'] = true;
+        test_assert_same(null, $policy->savedPublicAddress($service, $now));
+        ob_start(); require dirname(__DIR__,2).'/views/customer/partials/site-health.php'; $held = (string) ob_get_clean();
+        test_assert_true(!str_contains($held, 'href="https://website.example.invalid/"'));
+        test_assert_true(str_contains($held, 'Website delivery is on hold.'));
+        test_assert_true(str_contains($held, 'href="/services/10/connection?history=1"'));
+        test_assert_true(str_contains($held, 'href="/services/10#website">Review this site’s setup'));
+        unset($service['parent_hold_service_id']);
+        test_assert_same('https://website.example.invalid/', $policy->savedPublicAddress($service, $now));
     },
     'Site health is UTC deterministic escapes content and provides only same-site read links' => static function (): void {
         $old=date_default_timezone_get();date_default_timezone_set('America/Los_Angeles');

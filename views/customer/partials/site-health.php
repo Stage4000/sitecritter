@@ -129,6 +129,10 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
         </nav>
         <details class="border rounded p-3 mb-4">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
+            <?php if ($connectionHeld): ?>
+                <p class="mt-2 mb-1">Website delivery is on hold. Review your hosting setup before opening or sharing this site.</p>
+                <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s setup</a>
+            <?php else: ?>
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
             <ol class="mb-0">
                 <li class="mb-2">
@@ -164,6 +168,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#backups">Review this site’s backups</a>
                 </li>
             </ol>
+            <?php endif; ?>
         </details>
         <ul class="list-unstyled mb-0" aria-label="Recorded check details">
             <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>

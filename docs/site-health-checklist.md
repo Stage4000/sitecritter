@@ -69,6 +69,12 @@ All displayed record times are UTC. The freshness windows are conservative UI
 review prompts, not provider SLAs or proof that an older publication stopped
 working. There is no overall launch-ready score.
 
+## Hosting delivery holds
+
+A recorded delivery hold hides the saved address and routes the manual guide
+to this website’s setup instead. Saved records and authorized read-only
+connection history remain available; the guide does not release the hold.
+
 ## Validation and boundaries
 
 Focused PHP checks cover missing, invalid and future timestamps, primary-domain
