@@ -16,6 +16,7 @@ final class SiteConnectionService
      */
     public static function mayOfferCheck(array $service): bool
     {
+        /** @var mixed $reason */
         $reason = $service['suspension_reason'] ?? null;
         return ($service['service_type'] ?? null) === 'website_hosting'
             && ($service['status'] ?? null) === 'active'
