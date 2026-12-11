@@ -48,4 +48,30 @@ return [
             $fixture->cleanup();
         }
     },
+    'Formatted phone search shares exact saved filters with inbox navigation and CSV' => static function (): void {
+        [$fixture,$app,$pdo] = forms_delivery_fixture(false);
+        try {
+            $insert = $pdo->prepare("INSERT INTO website_form_submissions
+                (id,website_id,page_id,submitted_name,submitted_email,submitted_phone,submitted_message,created_at,inbox_archived_at)
+                VALUES (?,20,?,'Fixture sender','visitor@example.test',?,'Fixture text','2026-12-05 00:00:00',?)");
+            foreach ([1=>['(503) 555-0183',null],2=>['503.555.0183',null],
+                3=>['503-555-0183','2026-12-06 08:00:00'],4=>['503-555-0184',null],5=>['+1 503 555 0183',null]] as $id=>[$phone,$archive]) {
+                $insert->execute([$id,$fixture->contactPageId,$phone,$archive]);
+            }
+            $pdo->exec('PRAGMA query_only=ON');
+            $dates=FormInboxDateRange::fromInput('2026-12-05','2026-12-05');
+            test_assert_true($dates instanceof FormInboxDateRange);
+            $forms=$app->forms();
+            $ids=static fn(array $rows): array => array_map('intval',array_column($rows,'id'));
+            test_assert_same([2,1],$ids($forms->workspace(1,10,null,null,false,false,'503 555 0183',null,$dates)['messages']));
+            test_assert_same([1],$ids($forms->workspace(1,10,2,null,false,false,'5035550183',null,$dates)['messages']));
+            test_assert_same([3],$ids($forms->workspace(1,10,null,null,true,false,'5035550183',null,$dates)['messages']));
+            test_assert_same([5],$ids($forms->workspace(1,10,null,null,false,false,'+1-503-555-0183',null,$dates)['messages']));
+            test_assert_same([],$ids($forms->workspace(1,10,null,null,false,false,'0183',null,$dates)['messages']));
+            test_assert_same([2,1],$ids($forms->exportMessages(1,10,false,false,'5035550183',null,$dates,'')));
+            test_assert_throws(fn()=>$forms->workspace(2,10,null,null,false,false,'5035550183'),RuntimeException::class);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
 ];

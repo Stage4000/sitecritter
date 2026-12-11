@@ -101,7 +101,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <input class="form-control" id="message-search" type="search" name="q" maxlength="120" value="<?= e($messageSearch) ?>" aria-describedby="message-search-help">
             <button class="btn btn-outline-primary" type="submit">Search messages</button>
         </div>
-        <span class="visually-hidden" id="message-search-help">Names, email addresses or message text.</span>
+        <p class="form-text mb-1" id="message-search-help">Search names, email addresses, complete phone numbers, or message text.</p>
         <?php if ($messageSearch !== ''): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true)) ?>">Clear search</a><?php endif; ?>
         <details class="site-inbox-date-filter"<?= $filterDatesActive ? ' open' : '' ?>>
             <summary>Filter by received date</summary>

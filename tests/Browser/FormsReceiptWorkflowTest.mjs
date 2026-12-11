@@ -920,6 +920,32 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('Inbox search p
     assert.deepEqual(unexpected,[]);
 });
 
+test('complete phone search ignores punctuation and keeps archive and ownership scope', {timeout:30000}, async t=>{
+    const {page,fixture,controls,unexpected}=await environment(t,{width:320,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,
+        seedInboxPhones:{27:'(503) 555-0183',28:'503.555.0183',26:'503-555-0184'}});
+    await page.goto(inbox);
+    const search=page.getByRole('searchbox',{name:'Search sender or message',exact:true});
+    await page.getByText('Search names, email addresses, complete phone numbers, or message text.',{exact:true}).waitFor();
+    await search.fill('503 555 0183');
+    await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('q')==='503 555 0183');
+    assert.equal(await page.locator('.message-card').count(),1);
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    const back=page.getByRole('link',{name:'Back to messages',exact:true});
+    assert.equal(new URL(await back.getAttribute('href'),platformOrigin).searchParams.get('q'),'503 555 0183');
+    await back.press('Enter');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:/^Archive \(\d+\)$/}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('view')==='archived');
+    assert.equal(await search.inputValue(),'503 555 0183');
+    assert.equal(await page.getByRole('link',{name:/Archived sample visitor/}).count(),1);
+    await checkWidth(page);
+    controls.customer=2;
+    const denied=await page.goto(inbox+'?q=5035550183');
+    assert.equal(denied.status(),404);
+    assert.deepEqual(unexpected,[]);
+});
+
 for(const [width,javascript] of [[390,false],[1280,true]])test('message source-page browsing retains saved inbox context at '+width+'px',{timeout:30000},async t=>{
     const {page,fixture,controls,unexpected}=await environment(t,{width,javascript});
     const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
