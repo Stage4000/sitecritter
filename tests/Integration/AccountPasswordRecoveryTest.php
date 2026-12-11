@@ -229,6 +229,33 @@ try {
     }
     echo "[PASS] Unconfirmed post-send persistence holds the token usable without resending on worker retry\n";
 
+    $interleavedMail = [];
+    $deliverNewerInsideOlder = false;
+    $newerJob = null;
+    $interleaved = null;
+    $interleavedSender = new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log',
+        static function (string $to, string $subject, string $body) use (&$interleavedMail, &$deliverNewerInsideOlder, &$newerJob, &$interleaved): bool {
+            $interleavedMail[] = $body;
+            if ($deliverNewerInsideOlder) {
+                $deliverNewerInsideOlder = false;
+                $interleaved->deliver($newerJob);
+            }
+            return true;
+        });
+    $interleaved = new AccountPasswordRecovery($pdo, $interleavedSender, 'https://recovery.example.invalid', true, null, $dispatch, $key);
+    $interleaved->request('owner@example.invalid');
+    $olderJob = claim_recovery($app);
+    $interleaved->request('owner@example.invalid');
+    $newerJob = claim_recovery($app);
+    $deliverNewerInsideOlder = true;
+    $interleaved->deliver($olderJob);
+    test_assert_same(2, count($interleavedMail));
+    test_assert_true(preg_match('/token=([a-f0-9]{64})/', $interleavedMail[0], $olderMatch) === 1);
+    test_assert_true(preg_match('/token=([a-f0-9]{64})/', $interleavedMail[1], $newerMatch) === 1);
+    test_assert_same(false, $interleaved->valid($olderMatch[1]));
+    test_assert_same(true, $interleaved->valid($newerMatch[1]));
+    echo "[PASS] A newer accepted link supersedes an older in-flight mail without revalidating it later\n";
+
     $pruneNow = time();
     $prune = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $pruneNow, $dispatch, $key);
     $insertExpired = $pdo->prepare("INSERT INTO account_password_resets

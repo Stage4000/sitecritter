@@ -143,8 +143,15 @@ final class AccountPasswordRecovery
         try {
             $update = $this->db->prepare("UPDATE account_password_resets SET delivery_state='sent',request_nonce=NULL,delivered_at=? WHERE id=? AND delivery_state='submitting'");
             $update->execute([($this->clock)(), $id]);
-            if ($update->rowCount() !== 1) throw new RuntimeException('Account recovery delivery state changed.');
-            $this->db->prepare("DELETE FROM account_password_resets WHERE user_id=? AND id<? AND delivery_state='sent'")
+            if ($update->rowCount() !== 1) {
+                // A newer accepted link may have retired this in-flight send.
+                // Its older email can arrive, but the link must not become valid again.
+                $newer = $this->db->prepare("SELECT 1 FROM account_password_resets WHERE user_id=? AND id>? AND delivery_state='sent' LIMIT 1");
+                $newer->execute([(int) $row['user_id'], $id]);
+                if ($newer->fetchColumn()) { $this->db->commit(); return; }
+                throw new RuntimeException('Account recovery delivery state changed.');
+            }
+            $this->db->prepare("DELETE FROM account_password_resets WHERE user_id=? AND id<? AND delivery_state IN ('sent','submitting')")
                 ->execute([(int) $row['user_id'], $id]);
             $this->db->commit();
         } catch (\Throwable $error) {
