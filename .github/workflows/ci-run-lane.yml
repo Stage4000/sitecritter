@@ -712,6 +712,7 @@ jobs:
           php tests/Integration/LifecycleConcurrencyTest.php
           php tests/Integration/NativeMailboxRotationIntentTest.php
           php tests/Integration/MailboxSeatConcurrencyTest.php
+          php tests/Integration/MailboxStorageAuthorityTest.php
           php tests/Integration/OffsiteEnqueueConcurrencyTest.php
 
       - name: Run disposable MariaDB frontend activation contention regressions
