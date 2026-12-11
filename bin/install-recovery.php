@@ -23,7 +23,11 @@ try {
     }
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
     exit(0);
-} catch (Throwable) {
+} catch (Throwable $error) {
+    if ($error instanceof RuntimeException && $error->getCode() === App\Installer\RecoveryBundle::DESTINATION_SPACE_ERROR) {
+        fwrite(STDERR, "Recovery bundle not started: choose a destination with free space for all five artifacts and at least 1 MiB extra.\n");
+        exit(1);
+    }
     // File names and exception output may expose private staging/configuration.
     fwrite(STDERR, "Recovery operation rejected. Check canonical paths, private prepared artifacts, pinned versions where applicable, trusted manifest digest and complete inventory. Existing destinations were not replaced. Retain partial output for inspection. Updates remain disabled.\n");
     exit(1);
