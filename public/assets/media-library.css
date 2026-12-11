@@ -21,3 +21,111 @@
 .media-card h2 { font-size: 1rem; line-height: 1.5; margin-block: .8rem .4rem; }
 .media-preview-missing { min-height: 180px; display: grid; place-items: center; background: var(--bs-tertiary-bg, #eef1f5); padding: 1rem; border-radius: .5rem; }
 .media-pages { display: flex; flex-wrap: wrap; gap: .75rem; }
+
+/* A clearer reading hierarchy for the private image workspace. These colors
+   follow the panel's light and dark tokens; customer sites are unaffected. */
+.media-workspace {
+    --media-edge: var(--dash-edge, #d8d3da);
+    --media-surface: var(--dash-surface, #fff);
+    --media-ink: var(--dash-ink, #242126);
+    --media-muted: var(--dash-muted, #635d66);
+    --media-accent: var(--dash-action, #b42332);
+    --media-tint: var(--dash-next, #fff0f1);
+    max-width: 1120px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--media-ink);
+    overflow-wrap: anywhere;
+}
+.media-workspace :is(a, button, input, summary):focus-visible { outline-color: var(--media-accent); }
+.media-header {
+    position: relative;
+    isolation: isolate;
+    min-height: 13rem;
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+    overflow: hidden;
+    border: 1px solid var(--media-edge);
+    border-radius: 1.15rem;
+    background: linear-gradient(120deg, var(--media-surface) 8%, var(--media-tint) 100%);
+}
+.media-header::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block-start: -11rem;
+    inset-inline-end: -4rem;
+    width: 18rem;
+    height: 18rem;
+    border: 2rem solid color-mix(in srgb, var(--media-accent) 11%, transparent);
+    transform: rotate(30deg);
+    pointer-events: none;
+}
+.media-introduction { max-width: 53ch; color: var(--media-muted); line-height: 1.6; }
+.media-welcome-scene { width: clamp(8rem, 23vw, 13rem); max-width: 36%; filter: drop-shadow(0 12px 14px rgb(30 20 25 / .11)); }
+.media-draft-note { margin-block: 1rem; color: var(--media-muted); }
+.media-public-note {
+    max-width: 72ch;
+    padding: .9rem 1.1rem;
+    border-inline-start: 3px solid var(--media-accent);
+    border-radius: 0 .65rem .65rem 0;
+    background: var(--media-tint);
+    font-size: .92rem;
+}
+.media-workspace :is(.media-upload, .media-search, .media-empty, .media-card) {
+    border-color: var(--media-edge);
+    background: var(--media-surface);
+    box-shadow: 0 8px 28px rgb(20 16 22 / .045);
+}
+.media-upload { padding: 0 clamp(1rem, 2vw, 1.5rem); }
+.media-upload summary { position: relative; padding-block: 1.05rem; font-size: 1.03rem; }
+.media-upload[open] summary { border-bottom: 1px solid var(--media-edge); }
+.media-upload form { padding-block: .35rem 1.4rem; }
+.media-upload .btn { margin-top: 1rem; }
+.media-workspace small { color: var(--media-muted); }
+.media-search { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: .7rem; padding: clamp(1rem, 2vw, 1.4rem); }
+.media-search label { grid-column: 1 / -1; margin: 0; }
+.media-search .form-control { min-width: 0; }
+.media-search .site-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .35rem; }
+.media-empty { padding: clamp(1.4rem, 3vw, 2.3rem); background: linear-gradient(135deg, var(--media-surface), var(--media-tint)); }
+.media-empty h2 { font-size: clamp(1.3rem, 2.5vw, 1.7rem); }
+.media-empty p { max-width: 52ch; margin-bottom: 0; color: var(--media-muted); }
+.media-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr)); gap: clamp(.85rem, 2vw, 1.25rem); }
+.media-card { padding: .85rem; border-radius: .9rem; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.media-card:hover, .media-card:focus-within { border-color: var(--media-accent); box-shadow: 0 12px 28px rgb(20 16 22 / .1); }
+.media-card:hover { transform: translateY(-2px); }
+.media-card img, .media-preview-missing { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; padding: .35rem; border-radius: .6rem; background: var(--bs-tertiary-bg, #f0edf1); }
+.media-preview-missing { display: grid; place-items: center; text-align: center; color: var(--media-muted); }
+.media-card h2 { font-size: 1.03rem; line-height: 1.4; margin-block: .85rem .4rem; font-weight: 700; }
+.media-card > p { margin-block: .35rem; font-size: .9rem; line-height: 1.5; }
+.media-card > .site-link { display: inline-flex; align-items: center; min-height: 44px; margin-inline-end: .55rem; font-weight: 650; font-size: .88rem; }
+.media-card > .btn, .media-card > form .btn { width: 100%; margin-top: .6rem; }
+.media-address { margin-top: .55rem; padding-top: .45rem; border-top: 1px solid var(--media-edge); }
+.media-address summary { padding-block: .45rem; color: var(--media-accent); }
+.media-address p { margin-block: .65rem; font-size: .88rem; color: var(--media-muted); }
+.media-address input { font-size: .85rem; }
+.media-pages { align-items: center; padding-top: 1rem; border-top: 1px solid var(--media-edge); }
+.media-pages a { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .8rem; border: 1px solid var(--media-edge); border-radius: .55rem; background: var(--media-surface); font-weight: 650; text-decoration: none; }
+.media-pages a:hover { border-color: var(--media-accent); text-decoration: underline; }
+@media (max-width: 40rem) {
+    .media-header { min-height: 0; display: flex; align-items: flex-start; padding: 1.2rem; }
+    .media-header::after { width: 10rem; height: 10rem; inset-block-start: -6rem; inset-inline-end: -5rem; border-width: 1.2rem; }
+    .media-welcome-scene { width: 5.7rem; max-width: 26%; align-self: flex-end; margin: 0; }
+    .media-search { grid-template-columns: minmax(0, 1fr) auto; }
+    .media-search .site-link { grid-column: 1 / -1; }
+}
+@media (max-width: 25rem) {
+    .media-header { display: block; }
+    .media-welcome-scene { width: 6rem; max-width: 38%; margin-top: .5rem; }
+    .media-search { grid-template-columns: 1fr; }
+    .media-search .site-link { grid-column: 1; }
+    .media-search .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .media-card { transition: none; }
+    .media-card:hover { transform: none; }
+}
+:root[data-bs-theme="dark"] .media-workspace { background: var(--media-surface); }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) .media-workspace { background: var(--media-surface); }
+}

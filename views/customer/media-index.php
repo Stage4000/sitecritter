@@ -20,9 +20,7 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
             <h1 id="media-heading">Media</h1>
             <p class="media-introduction">Your website’s image library. Upload once, then choose an image in Builder, Articles or a product draft.</p>
         </div>
-        <?php if ($assets === [] && $search === '' && $notice === ''): ?>
-            <img class="media-welcome-scene" src="/assets/scenes/sitecritter-media-scene-v1-640.webp" alt="" width="640" height="427" decoding="async">
-        <?php endif; ?>
+        <img class="media-welcome-scene" src="/assets/scenes/sitecritter-media-scene-v1-640.webp" alt="" width="640" height="427" decoding="async">
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p><a class="site-link" href="<?= e($mediaBase . '/descriptions') ?>" target="_blank" rel="noopener noreferrer">Review descriptions for existing images (new tab)</a></p>
@@ -84,7 +82,7 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
         <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= e((string) $nativeProduct['id']) ?>"><?php endif; ?>
         <label for="media-search">Search image names and descriptions</label>
         <input class="form-control" type="search" id="media-search" name="q" maxlength="120" value="<?= e($search) ?>">
-        <button class="btn btn-secondary" type="submit">Search images</button>
+        <button class="btn btn-primary" type="submit">Search images</button>
         <?php if ($search !== ''): ?><a class="site-link" data-media-page-link href="<?= e($freshMedia) ?>">Clear search</a><?php endif; ?>
     </form>
     <?php if ($assets === []): ?>
@@ -133,5 +131,5 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
         <a class="site-link" data-media-page-link href="<?= e($newestMedia) ?>">Newest images</a>
     </nav>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=builder-flow-1">
+<link rel="stylesheet" href="/assets/media-library.css?v=media-reading-1">
 <script src="/assets/media-picker.js?v=3" defer></script>
