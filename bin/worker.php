@@ -10,9 +10,43 @@ $args = $_SERVER['argv'] ?? $argv ?? [];
 $once = in_array('--once', $args, true);
 $workerName = php_uname('n') . '-worker';
 
+// The same registry admits and dispatches, so an old worker cannot spend
+// an attempt on a job it does not understand or let later work pass it.
+$handlers = [
+    'service.provision' => static function (array $job) use ($app): void { $app->provisioning()->handle($job); },
+    'billing.renewal_sweep' => static function (array $job) use ($app): void { $app->billing()->handleRenewalSweep($job); },
+    'billing.collections_sweep' => static function () use ($app): void { $app->billing()->handleCollectionsSweep(); },
+    'domain.delegation_sweep' => static function (array $job) use ($app): void { $app->domains()->handleDelegationSweep($job); },
+    'domain.verify_delegation' => static function (array $job) use ($app): void { $app->domains()->handleDelegationCheck($job); },
+    'domain.register' => static function (array $job) use ($app): void { $app->domains()->handleDomainRegistration($job); },
+    'domain.renew' => static function (array $job) use ($app): void { $app->domains()->handleDomainRenewal($job); },
+    'domain.sync' => static function (array $job) use ($app): void { $app->domains()->handleDomainSync($job); },
+    'domain.registrar_sync_sweep' => static function (array $job) use ($app): void { $app->domains()->handleRegistrarSyncSweep($job); },
+    'dns.sync_zone' => static function (array $job) use ($app): void { $app->dns()->handleZonePublication($job); },
+    'dns.reconcile_sweep' => static function (array $job) use ($app): void { $app->dns()->handleReconciliationSweep($job); },
+    'ssl.request' => static function (array $job) use ($app): void { $app->ssl()->handle($job); },
+    'ssl.renewal_sweep' => static function (array $job) use ($app): void { $app->ssl()->handleRenewalSweep($job); },
+    'ssl.renew_certificate' => static function (array $job) use ($app): void { $app->ssl()->handleRenewCertificate($job); },
+    'email.mailbox_reconcile_sweep' => static function (array $job) use ($app): void { $app->email()->handleMailboxReconciliationSweep($job); },
+    'forms.deliver' => static function (array $job) use ($app): void { $app->formDelivery()->handle($job); },
+    'notification.deliver' => static function (array $job) use ($app): void { $app->notifications()->handleDelivery($job); },
+    'backup.create' => static function (array $job) use ($app): void { $app->backups()->handle($job); },
+    'backup.daily_sweep' => static function (array $job) use ($app): void { $app->backups()->handleDailySweep($job); },
+    'backup.offsite_replicate' => static function (array $job) use ($app): void { $app->backups()->handleOffsiteReplication($job); },
+    'backup.restore' => static function (array $job) use ($app): void { $app->backups()->handleRestore($job); },
+    'email.mailbox_provision' => static function (array $job) use ($app): void { $app->email()->handleMailboxProvision($job); },
+    'site_import.process' => static function (array $job) use ($app): void { $app->imports()->handle($job); },
+    'service.suspend' => static function (array $job) use ($app): void { $app->operations()->handleSuspend($job); },
+    'service.reactivate' => static function (array $job) use ($app): void { $app->operations()->handleReactivate($job); },
+];
+$jobTypes = array_keys($handlers);
+
 do {
     try {
-        $job = $app->queue()->claimNext($workerName);
+        $job = $app->queue()->claimNext($workerName, $jobTypes);
+    } catch (App\Services\UnsupportedWorkerJob $blocked) {
+        fwrite(STDERR, 'Job #' . $blocked->jobId() . ' requires a compatible worker. No attempt was claimed.' . PHP_EOL);
+        exit(78);
     } catch (Throwable) {
         fwrite(STDERR, 'Could not confirm a job claim. Review the queue before restarting the worker.' . PHP_EOL);
         exit(1);
@@ -34,86 +68,7 @@ do {
     echo 'Processing ' . $reference . PHP_EOL;
 
     try {
-        switch ($job['type']) {
-            case 'service.provision':
-                $app->provisioning()->handle($job);
-                break;
-            case 'billing.renewal_sweep':
-                $app->billing()->handleRenewalSweep($job);
-                break;
-            case 'billing.collections_sweep':
-                $app->billing()->handleCollectionsSweep();
-                break;
-            case 'domain.delegation_sweep':
-                $app->domains()->handleDelegationSweep($job);
-                break;
-            case 'domain.verify_delegation':
-                $app->domains()->handleDelegationCheck($job);
-                break;
-            case 'domain.register':
-                $app->domains()->handleDomainRegistration($job);
-                break;
-            case 'domain.renew':
-                $app->domains()->handleDomainRenewal($job);
-                break;
-            case 'domain.sync':
-                $app->domains()->handleDomainSync($job);
-                break;
-            case 'domain.registrar_sync_sweep':
-                $app->domains()->handleRegistrarSyncSweep($job);
-                break;
-            case 'dns.sync_zone':
-                $app->dns()->handleZonePublication($job);
-                break;
-            case 'dns.reconcile_sweep':
-                $app->dns()->handleReconciliationSweep($job);
-                break;
-            case 'ssl.request':
-                $app->ssl()->handle($job);
-                break;
-            case 'ssl.renewal_sweep':
-                $app->ssl()->handleRenewalSweep($job);
-                break;
-            case 'ssl.renew_certificate':
-                $app->ssl()->handleRenewCertificate($job);
-                break;
-            case 'email.mailbox_reconcile_sweep':
-                $app->email()->handleMailboxReconciliationSweep($job);
-                break;
-            case 'forms.deliver':
-                $app->formDelivery()->handle($job);
-                break;
-            case 'notification.deliver':
-                $app->notifications()->handleDelivery($job);
-                break;
-            case 'backup.create':
-                $app->backups()->handle($job);
-                break;
-            case 'backup.daily_sweep':
-                $app->backups()->handleDailySweep($job);
-                break;
-            case 'backup.offsite_replicate':
-                $app->backups()->handleOffsiteReplication($job);
-                break;
-            case 'backup.restore':
-                $app->backups()->handleRestore($job);
-                break;
-            case 'email.mailbox_provision':
-                $app->email()->handleMailboxProvision($job);
-                break;
-            case 'site_import.process':
-                $app->imports()->handle($job);
-                break;
-            case 'service.suspend':
-                $app->operations()->handleSuspend($job);
-                break;
-            case 'service.reactivate':
-                $app->operations()->handleReactivate($job);
-                break;
-
-            default:
-                throw new RuntimeException('Unsupported job type.');
-        }
+        $handlers[(string) $job['type']]($job);
 
         $accepted = $app->queue()->complete($jobId, $attemptId);
         echo ($accepted ? 'Completed ' : 'Stale completion ignored for ') . $reference . PHP_EOL;

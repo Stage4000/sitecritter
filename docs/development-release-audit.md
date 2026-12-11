@@ -61,3 +61,18 @@ metadata, missing-file and old-worker regressions, private-content exclusion,
 symlink/FIFO/size/ownership failures, malformed metadata, redaction, changing
 observations and bounded output. Real development-host execution must be reported
 separately from these fixtures.
+
+
+## Worker compatibility during rollback
+
+Do not use a code-only rollback while a newer producer can still insert work.
+Stop producers and workers, verify their actual release identities, and reconcile
+running attempts and pending types before authorizing either side to resume.
+A worker with the claim fence exits with code 78 if its oldest eligible job
+requires a handler absent from its own registry. It does not reserve, skip,
+retry, or decrement the job. The current installer configures systemd not to
+restart the worker repeatedly on this exit. Older workers without the claim
+fence and existing installations with an older unit are not retroactively
+protected. This gate checks handler names, not compatibility of a changed
+payload or database schema. It is not a rollback authorization or a substitute
+for deployment and queue reconciliation.
