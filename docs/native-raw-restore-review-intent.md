@@ -13,3 +13,17 @@ restore, or publish a site. A future commissioned broker must reconcile the
 exact stored receipt, check the independent held-target evidence, and take
 an exclusive effect fence. This change registers no queue handler, request
 route, or permission to dispatch work.
+
+## Read the exact current attempt
+
+The operator-only `php bin/raw-site-current-restore-intent.php JOB_ID ATTEMPT_ID`
+command is disabled unless `SITECRITTER_PRIVATE_RAW_RESTORE_INTENT_READ=1`.
+Provide a dedicated SELECT-only account through the private
+`SITECRITTER_RAW_RESTORE_READ_DSN`, `SITECRITTER_RAW_RESTORE_READ_USER` and
+`SITECRITTER_RAW_RESTORE_READ_PASSWORD` environment. The DSN must use a local
+Unix socket or loopback and name the exact database with `charset=utf8mb4`.
+Grant read access only to the intent and authority tables used by the reader.
+
+Success reports the exact request/job/attempt and `restore_authorized:false`.
+A stale or unconfirmed attempt yields no receipt. The command does not claim,
+move, retry or run a job; it does not authorize restoring data.
