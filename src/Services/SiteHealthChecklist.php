@@ -399,7 +399,7 @@ final class SiteHealthChecklist
     }
 
     /**
-     * A recent failed connection check overrides the manual visit shortcut only for the same primary domain.
+     * Fresh adverse connection or certificate evidence replaces the visit shortcut only for the same primary domain.
      * @psalm-api Launch checklist view entry point.
      * @param array<mixed> $service
      * @param array<string,mixed>|null $observation
@@ -407,8 +407,12 @@ final class SiteHealthChecklist
     public function savedAddressHasRecentFailure(array $service, ?array $observation): bool
     {
         if ($observation === null || ($observation['stale'] ?? null) !== false
-            || ($observation['verificationExpired'] ?? false) === true
-            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed')) {
+            || ($observation['verificationExpired'] ?? false) === true) {
+            return false;
+        }
+        $tls = is_string($observation['tls'] ?? null) ? $observation['tls'] : null;
+        $observedLeafExpired = $tls === 'passed' && ($observation['observedCertificateExpired'] ?? false) === true;
+        if (($observation['dns'] ?? null) !== 'failed' && $tls !== 'failed' && !$observedLeafExpired) {
             return false;
         }
         $domains = $this->primaryDomains((array) ($service['domains'] ?? []));

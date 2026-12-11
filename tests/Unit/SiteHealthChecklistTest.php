@@ -530,6 +530,12 @@ return [
             'dns'=>'failed','tls'=>'not_checked','content'=>'not_checked'];
         test_assert_true($policy->savedAddressHasRecentFailure($service, $base));
         test_assert_true($policy->savedAddressHasRecentFailure($service, array_replace($base, ['dns'=>'passed','tls'=>'failed'])));
+        $expiredLeaf = array_replace($base, ['dns'=>'passed','tls'=>'passed','observedCertificateExpired'=>true]);
+        test_assert_true($policy->savedAddressHasRecentFailure($service, $expiredLeaf));
+        foreach ([['stale'=>true], ['verificationExpired'=>true], ['hostname'=>'former.example.test'], ['domainId'=>13],
+            ['observedCertificateExpired'=>false,'tlsExpiryAttention'=>true], ['tls'=>'not_checked']] as $change) {
+            test_assert_same(false, $policy->savedAddressHasRecentFailure($service, array_replace($expiredLeaf, $change)));
+        }
         foreach ([
             ['stale'=>true], ['stale'=>0], ['verificationExpired'=>true], ['domainId'=>13], ['hostname'=>'former.example.test'],
             ['dns'=>'passed','tls'=>'passed','content'=>'failed'], ['dns'=>'unavailable','tls'=>'not_checked'],

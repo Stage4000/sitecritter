@@ -60,7 +60,10 @@ exposing its reason. DNS, certificate and backup histories remain visible.
   with a current matching certificate record. The address is not a live test.
   When a fresh saved check for that exact primary domain reports a DNS or HTTPS
   failure, the guide links to the saved check instead of offering the address.
-  Old checks and verification-file-only failures do not suppress the manual URL.
+  It also does this when a certificate served at the time of a fresh HTTPS
+  check has since expired. This advises a recheck, not a claim that the site is
+  still serving the old certificate. Old checks, near-expiry warnings and
+  verification-file-only failures do not suppress the manual URL.
 - A healthy **backup record** requires a completion within 48 hours, a stored
   path, declared website content with Builder metadata coverage, and the checksum
   and byte count metadata required by restore. Missing or invalid evidence stays

@@ -137,7 +137,12 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <ol class="mb-0">
                 <li class="mb-2">
                     <?php if ($savedAddressBlocked): ?>
-                        <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <?php if ($observedCertificateExpired && ($savedConnectionObservation['tls'] ?? null) === 'passed'
+                            && ($savedConnectionObservation['dns'] ?? null) !== 'failed'): ?>
+                            <p class="mb-0">The certificate seen in a recent check has since expired. Recheck before opening or sharing this site. The site may now be serving a replacement.</p>
+                        <?php else: ?>
+                            <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <?php endif; ?>
                         <a class="health-manual-next" href="<?= e($connectionRecordUrl ?? $connectionUrl) ?>">Review the connection check</a>
                     <?php else: ?>
                         Open your public website address in a private browser window. Make sure the address is the one you expect

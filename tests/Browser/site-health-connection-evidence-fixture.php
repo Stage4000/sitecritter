@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $id = filter_var($argv[1] ?? null, FILTER_VALIDATE_INT);
-if (!in_array($id,[30,31,40,41,42,43,44],true)) { exit(1); }
+if (!in_array($id,[30,31,40,41,42,43,44,45,46],true)) { exit(1); }
 $host = 'custom.example.test';
 $service = [
     'id'=>$id,'service_type'=>'website_hosting','product_name'=>'Hosting','name'=>'Synthetic connection website',
@@ -25,10 +25,15 @@ $savedConnectionObservation = [
     'id'=>900+$id,'domainId'=>$id === 43 ? 3 : 2,'hostname'=>$id === 41 ? 'former.example.test' : $host,
     'completedAt'=>gmdate('Y-m-d\TH:i:s\Z',time()-($id === 31 ? 1200 : 60)), 'stale'=>$id === 31,
     'dns'=>in_array($id,[30,31],true) ? 'failed' : 'passed',
-    'tls'=>match($id) { 30,31 => 'not_checked', 42 => 'passed', default => 'failed' },
+    'tls'=>match($id) { 30,31 => 'not_checked', 42,45,46 => 'passed', default => 'failed' },
     'content'=>$id === 42 ? 'failed' : 'not_checked',
     'verificationExpired'=>$id === 44,
 ];
+if (in_array($id,[45,46],true)) {
+    $savedConnectionObservation['tlsExpiresAt'] = gmdate('Y-m-d\TH:i:s\Z',time()+($id === 45 ? -30 : 3600));
+    $savedConnectionObservation['observedCertificateExpired'] = $id === 45;
+    $savedConnectionObservation['tlsExpiryAttention'] = true;
+}
 $_SESSION = ['_csrf_token'=>'synthetic-health-evidence'];
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
