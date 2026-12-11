@@ -41,7 +41,8 @@ final class SavedDnsRecordExport
             $records[] = $fields;
         }
         $selection = ['type'=>$filter['type'],'host'=>$filter['host']];
-        if (($filter['zone'] ?? '') !== '') { $selection['zone'] = $filter['zone']; }
+        $zone = $filter['zone'] ?? '';
+        if ($zone !== '') { $selection['zone'] = $zone; }
         try {
             $body = json_encode(['source'=>'SiteCritter saved DNS records', 'verified_live'=>false,
                 'service_id'=>$service, 'filter'=>$selection, 'records'=>$records],

@@ -58,7 +58,7 @@ final class SavedDnsRecordFilter
                     : ($type === '' ? 'Showing all saved hosts.' : 'The type filter still applies.')));
         }
         return ['records'=>$shown, 'types'=>$types, 'zones'=>$zones, 'type'=>$type, 'host'=>$host,
-            'zone'=>$zoneInvalid ? '' : (string) $zone, 'notice'=>implode(' ', $notices)];
+            'zone'=>$zoneInvalid ? '' : $zone, 'notice'=>implode(' ', $notices)];
     }
 
     private static function zone(mixed $value): ?string
