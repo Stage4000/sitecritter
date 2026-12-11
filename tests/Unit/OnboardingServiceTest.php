@@ -43,7 +43,8 @@ return [
         $unpaid = $onboarding->serviceChecklist(array_replace($base, ['status'=>'awaiting_payment', 'billing_status'=>'unpaid']));
         test_assert_same('/dashboard?invoice_status=needs_payment&invoice_service=77#invoices', $unpaid['next_step']['action_url']);
         $held = $onboarding->serviceChecklist(array_replace($base, ['status'=>'suspended']));
-        test_assert_same('/services/77', $held['next_step']['action_url']);
+        test_assert_same('/services/77#service-hold', $held['next_step']['action_url']);
+        test_assert_true(!str_contains(json_encode($held, JSON_THROW_ON_ERROR), 'synthetic private value'));
     },
     'hosting-only onboarding does not require builder enrollment' => static function (): void {
         $service = ['id'=>1,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>0,
