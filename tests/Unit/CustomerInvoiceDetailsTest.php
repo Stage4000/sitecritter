@@ -35,12 +35,13 @@ return [
                 CREATE TABLE invoices (id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
                 CREATE TABLE invoice_items (id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
                 CREATE TABLE order_items (id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER);
-                CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT);
+                CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT,
+                    parent_hold_service_id INTEGER,suspension_reason TEXT);
                 CREATE TABLE subscriptions (id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,last_invoice_id INTEGER);
                 INSERT INTO orders VALUES (101,1,'initial'),(102,2,'renewal'),(103,1,'initial'),(104,1,'initial'),
                     (105,1,'renewal'),(106,1,'renewal'),(107,1,'renewal'),(108,1,'renewal'),(109,1,'renewal');
                 INSERT INTO order_items VALUES(1,105,17),(2,106,18),(3,107,19),(4,108,17),(5,108,20),(6,109,20);
-                INSERT INTO services VALUES(17,1,'reactivating','current'),(18,2,'active','current'),
+                INSERT INTO services(id,customer_id,status,billing_status) VALUES(17,1,'reactivating','current'),(18,2,'active','current'),
                     (19,1,'suspended','current'),(20,1,'active','current');
                 INSERT INTO subscriptions VALUES(1,1,17,206),(2,2,18,207),(3,1,19,123),(4,1,20,210);
                 INSERT INTO invoices VALUES
@@ -123,6 +124,13 @@ return [
                 test_assert_true(str_contains($openRenewal,$expected));
             }
             test_assert_true(!str_contains($openRenewal,'<form'));
+            $pdo->exec("UPDATE services SET parent_hold_service_id=900,suspension_reason='PRIVATE_HOLD_NOTE' WHERE id=20");
+            [,,$openHeld] = $send('/billing/invoices/210');
+            test_assert_true(str_contains($openHeld, 'A service hold is recorded. Review the service’s current status before paying.'));
+            test_assert_true(str_contains($openHeld, 'Payment has not been recorded'));
+            test_assert_true(!str_contains($openHeld, 'PRIVATE_HOLD_NOTE') && !str_contains($openHeld, 'services/900'));
+            test_assert_true(!str_contains($openHeld, '<form'));
+            $pdo->exec('UPDATE services SET parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=20');
             $pdo->exec("UPDATE invoices SET status='unpaid' WHERE id IN (207,210);
                 UPDATE services SET status='suspended' WHERE id=20");
             [,,$unpaidRenewal] = $send('/billing/invoices/210');
@@ -143,7 +151,17 @@ return [
             $pdo->exec("UPDATE services SET status='active' WHERE id=17");
             [,,$active] = $send('/billing/invoices/206');
             test_assert_true(str_contains($active, 'This is not a live availability check.'));
-            $pdo->exec("UPDATE services SET status='suspended' WHERE id=17");
+            foreach (["parent_hold_service_id=900", "suspension_reason='PRIVATE_HOLD_NOTE'", "status='on_hold'"] as $hold) {
+                $pdo->exec("UPDATE services SET status='active',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=17");
+                $pdo->exec("UPDATE services SET $hold WHERE id=17");
+                [,,$paidHeld] = $send('/billing/invoices/206');
+                test_assert_true(str_contains($paidHeld, 'The invoice is paid, but a service hold is still recorded.'));
+                test_assert_true(str_contains($paidHeld, 'href="/services/17"'));
+                test_assert_true(!str_contains($paidHeld, 'active and up to date'));
+                test_assert_true(!str_contains($paidHeld, 'PRIVATE_HOLD_NOTE') && !str_contains($paidHeld, 'services/900'));
+                test_assert_true(!str_contains($paidHeld, '<form'));
+            }
+            $pdo->exec("UPDATE services SET status='suspended',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=17");
             [,,$held] = $send('/billing/invoices/206');
             test_assert_true(str_contains($held, 'still has a suspension recorded'));
             $pdo->exec('UPDATE subscriptions SET last_invoice_id=123 WHERE service_id=17');

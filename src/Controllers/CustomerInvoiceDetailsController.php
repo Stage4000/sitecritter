@@ -175,7 +175,9 @@ final class CustomerInvoiceDetailsController
                         JOIN orders other_order ON other_order.id=other.order_id AND other_order.customer_id=other.customer_id
                         JOIN order_items other_item ON other_item.order_id=other_order.id AND other_item.service_id=s.id
                         WHERE other.customer_id=i.customer_id AND other.id<>i.id AND other.status IN ('unpaid','overdue'))";
-            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status,s.billing_status
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status,s.billing_status,
+                    CASE WHEN s.parent_hold_service_id IS NOT NULL OR s.status='on_hold'
+                        OR NULLIF(TRIM(s.suspension_reason),'') IS NOT NULL THEN 1 ELSE 0 END AS delivery_held
                 FROM invoices i
                 JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id AND o.order_type='renewal'
                 JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
@@ -188,7 +190,12 @@ final class CustomerInvoiceDetailsController
             $row = $rows[0];
             $id = CustomerSupportGrants::id($row['id'] ?? null);
             if ($id === null || !is_string($row['status'] ?? null) || !is_string($row['billing_status'] ?? null)) { return null; }
-            return ['id'=>$id,'status'=>$row['status'],'billing'=>$row['billing_status']];
+            // A hold takes priority over any saved active/setup label. Do not
+            // project the private reason or the ID of the service that applied it.
+            $held = in_array($row['delivery_held'] ?? null, [1, '1'], true);
+            $displayStatus = $held && !in_array($row['status'], ['terminated','suspended','suspending'], true)
+                ? 'on_hold' : $row['status'];
+            return ['id'=>$id,'status'=>$displayStatus,'billing'=>$row['billing_status']];
         } catch (Throwable) {
             // A service lookup failure must not hide the recorded invoice.
             return null;

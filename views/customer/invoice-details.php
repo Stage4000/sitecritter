@@ -52,7 +52,9 @@ $statusLabel = match ($invoiceStatus) {
     <section class="card card-body mb-3" aria-labelledby="invoice-open-renewal-heading">
         <h2 class="h5" id="invoice-open-renewal-heading">Service on this invoice</h2>
         <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
-        <?php if (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>
+        <?php if ($openRenewalService['status'] === 'on_hold'): ?>
+            <p>A service hold is recorded. Review the service’s current status before paying.</p>
+        <?php elseif (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>
             <p>Service access is recorded as suspended or closed. Review the service’s current status before paying.</p>
         <?php endif; ?>
         <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $openRenewalService['id'] ?>">Open service #<?= (int) $openRenewalService['id'] ?></a>
@@ -61,6 +63,7 @@ $statusLabel = match ($invoiceStatus) {
     <?php if (isset($renewalService)): ?>
     <?php
     $renewalMessage = match ($renewalService['status']) {
+        'on_hold' => 'The invoice is paid, but a service hold is still recorded. Open the service to review access before paying anything else.',
         'reactivating' => 'Restoration is in progress. Service access may still be unavailable.',
         'suspended', 'suspending' => 'The invoice is paid, but the service still has a suspension recorded. If you need access now, contact support with this invoice number.',
         'terminated' => 'The invoice is paid, but the service is recorded as closed. Contact support with this invoice number if that seems wrong.',

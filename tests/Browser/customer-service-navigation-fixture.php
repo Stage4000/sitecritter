@@ -54,6 +54,10 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
         (132,1,132,'overdue','12.50','USD','2026-12-10',NULL);
     INSERT INTO invoice_items VALUES(1,130,'Website hosting <North>','10.00'),(2,130,'Business email (2 inboxes)','9.00');");
 
+// Keep the routed invoice fixture's services schema aligned with the saved hold projection.
+$app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
+    ALTER TABLE services ADD COLUMN suspension_reason TEXT;");
+
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
@@ -96,8 +100,13 @@ while (($line = fgets(STDIN)) !== false) {
     $path = parse_url($uri, PHP_URL_PATH);
     if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
+        parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
+        if (in_array($path, ['/billing/invoices/131', '/billing/invoices/132'], true)) {
+            $hold = ($invoiceQuery['invoice_fixture'] ?? '') === 'held';
+            $app->db()->pdo()->prepare('UPDATE services SET parent_hold_service_id=?, suspension_reason=? WHERE id IN (10,11)')
+                ->execute([$hold ? 900 : null, $hold ? 'PRIVATE_INVOICE_HOLD_NOTE' : null]);
+        }
         if ($path === '/billing/invoices/130') {
-            parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
             $amount = ($invoiceQuery['invoice_fixture'] ?? '') === 'difference' ? '8.99' : '9.00';
             $app->db()->pdo()->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);
         }
