@@ -119,3 +119,8 @@ current customer binding. A changed or unavailable page does not imply there
 are no saved events. The prepaid custom-hosting indicator still checks the
 exact saved marker independently of the currently displayed activity page.
 Staff history, launch actions, and event writes are unchanged.
+
+The exact saved connection report and its text download distinguish a
+certificate that passed during the chosen check but has since expired.
+They keep the original expiry, link to HTTPS details on the same site,
+and never substitute a newer check, claim that HTTPS is down, or run a probe.

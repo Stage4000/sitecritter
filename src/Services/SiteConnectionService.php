@@ -428,6 +428,11 @@ final class SiteConnectionService
             $observation=SiteConnectionObservation::unavailable();
             $state=$row['state']==='checking' && $row['requested_at']<$this->offset(-20)?'uncertain':$row['state'];
         }
+        $observedExpiry = $observation['tlsExpiresAt'] ?? null;
+        if ($observation['tls']['state'] === 'passed' && is_string($observedExpiry)
+            && $completed !== null && $observedExpiry > $completed && $observedExpiry <= $this->utc($this->now())) {
+            $observation['observedCertificateExpired'] = true;
+        }
         foreach(['dns','tls','content'] as $part) {$observation[$part]['observedAt']=$row['observation_json']!==null && $observation[$part]['state']!=='not_checked'?$completed:null;}
         return ['id'=>(int)$row['id'],'hostname'=>$row['hostname'],'state'=>$state,
             'requestedAt'=>$this->utc($row['requested_at']),'completedAt'=>$completed,

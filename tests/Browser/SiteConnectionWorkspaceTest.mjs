@@ -287,3 +287,29 @@ test('connection history can show only the current verification file without run
     assert.equal((await call({op:'state'})).calls,2);
     assert.equal((await page.request.get(origin+path+'?history_scope=invalid')).status(),422);
 });
+
+test('an exact saved HTTPS report distinguishes expired evidence from live availability', {timeout:30000}, async t=>{
+    const {page,call,origin,capture,requests}=await environment(t,390,'light');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    await waitNotice(page,'Connection check recorded.');
+    const link=page.getByRole('link',{name:'Download connection summary',exact:true}).first();
+    const downloadUrl=origin+await link.getAttribute('href');
+    const id=new URL(downloadUrl).searchParams.get('summary_check');
+    assert.match(id,/^[1-9][0-9]*$/);
+    await call({op:'advance',seconds:365*86400});
+    const requestsBefore=requests.filter(r=>r.method==='POST').length;
+    await page.goto(origin+path+'?review_check='+id);
+    const results=page.getByRole('region',{name:'Recorded results'});
+    assert.match(await results.locator('dd').nth(1).innerText(),/Passed at check time; observed certificate has expired/);
+    assert.equal(await results.getByRole('link',{name:'Review HTTPS details for this website.'}).getAttribute('href'),'/services/10#ssl');
+    assert.match(await page.locator('article').innerText(),/does not tell you which certificate visitors get now/);
+    const attachment=await page.request.get(downloadUrl);
+    assert.equal(attachment.status(),200);
+    assert.match(await attachment.text(),/observed certificate has since expired/);
+    assert.equal((await call({op:'state'})).calls,1);
+    assert.equal(requests.filter(r=>r.method==='POST').length,requestsBefore);
+    await capture('expired-saved-observed-certificate');
+});
