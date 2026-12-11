@@ -100,6 +100,10 @@ body:is(.support-inbox, .support-inbox-page) {
 }
 
 .support-inbox .support-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+    align-items: center;
+    column-gap: clamp(1rem, 3vw, 2rem);
     margin-block-end: 1.5rem;
     padding: clamp(1rem, 3vw, 2rem);
     border: 1px solid var(--line);
@@ -107,6 +111,17 @@ body:is(.support-inbox, .support-inbox-page) {
     border-radius: var(--radius);
     background: linear-gradient(135deg, var(--panel) 0 68%, var(--tint) 68% 100%);
     box-shadow: 0 8px 24px var(--shadow);
+}
+
+.support-inbox .support-intro > :not(.support-mascot) { grid-column: 1; }
+.support-inbox .support-intro .support-mascot {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    inline-size: 100%;
+    max-inline-size: 17rem;
+    block-size: auto;
+    justify-self: end;
+    pointer-events: none;
 }
 
 .support-inbox .support-intro h1 {
@@ -303,6 +318,13 @@ body:is(.support-inbox, .support-inbox-page) {
 
 @media (max-width: 48rem) {
     .support-inbox .support-grid { grid-template-columns: minmax(0, 1fr); }
+    .support-inbox .support-intro { grid-template-columns: minmax(0, 1fr); }
+    .support-inbox .support-intro .support-mascot {
+        grid-column: 1;
+        grid-row: auto;
+        max-inline-size: 8rem;
+        margin-block-start: .5rem;
+    }
 }
 
 @media (max-width: 29rem) {
