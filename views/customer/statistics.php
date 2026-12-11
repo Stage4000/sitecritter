@@ -272,6 +272,17 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             <?php endif; ?>
         <?php endif; ?></section>
     </div>
+    <?php if (isset($report['pageViewCoverage'])): ?>
+        <details class="stats-note">
+            <summary>Where the selected period’s page views went</summary>
+            <dl>
+                <dt>Views of pages listed above</dt><dd><?= $number($report['pageViewCoverage']['listedViews']) ?></dd>
+                <dt>Views of other eligible public pages</dt><dd><?= $number($report['pageViewCoverage']['otherPublicViews']) ?></dd>
+                <dt>Views not assigned to an approved public page</dt><dd><?= $number($report['pageViewCoverage']['unassignedViews']) ?></dd>
+            </dl>
+            <p>These counts add up to the selected period’s saved page views. Unassigned views do not reveal the page or the visitor.</p>
+        </details>
+    <?php endif; ?>
     <?php if ($daysWithVisitorEstimates !== []): ?>
         <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">
             <h2 id="statistics-estimated-visitors-title">Estimated visitors by day</h2>

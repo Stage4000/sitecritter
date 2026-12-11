@@ -35,7 +35,7 @@ return [
         $pdo=statistics_page_fixture();
         $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-02','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
         $daily=[['date'=>'2026-12-01','views'=>8],['date'=>'2026-12-02','views'=>7]];
-        $read=static fn(int $customer=1):?array=>StatisticsSavedPages::ranking($pdo,10,$customer,20,$period,$daily);
+        $read=static fn(int $customer=1):?array=>StatisticsSavedPages::breakdown($pdo,10,$customer,20,$period,$daily);
         $first=['2026-12-01',2,[[32,42,2],[31,41,4]]];
         $second=['2026-12-02',1,[[31,41,2],[32,42,4]]];
         $raw=statistics_page_json([$first,$second]);
@@ -47,7 +47,8 @@ return [
         test_assert_same(null,$read());
         test_assert_same(['new'=>1,'unchanged'=>1,'batch_sha256'=>hash('sha256',$raw)],
             StatisticsSavedPages::import($pdo,$raw,10,'UTC',hash('sha256',$raw)));
-        test_assert_same([['page'=>31,'views'=>6],['page'=>32,'views'=>6]],$read());
+        test_assert_same(['pages'=>[['page'=>31,'views'=>6],['page'=>32,'views'=>6]],'listedViews'=>12,
+        'otherPublicViews'=>0,'unassignedViews'=>3],$read());
         test_assert_same(null,$read(2));
         $pdo->exec('UPDATE website_pages SET published_revision_id=42 WHERE id=31');
         test_assert_same(null,$read());
@@ -71,5 +72,27 @@ return [
         test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$keyed,10,'UTC'),DomainException::class);
         $valid=statistics_page_json([$first]);
         test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$valid,10,'UTC',str_repeat('0',64)),DomainException::class);
+    },
+    'Page view breakdown counts validated public pages beyond the ten shown and keeps unassigned views separate' => static function():void {
+        $pdo=statistics_page_fixture();
+        $pdo->exec("UPDATE website_statistics_pilot_days SET views=15 WHERE local_date='2026-12-01'");
+        $page=$pdo->prepare('INSERT INTO website_pages VALUES(?,20,1,?)');
+        $revision=$pdo->prepare('INSERT INTO website_page_revisions VALUES(?,?,?)');
+        $counts=[];
+        for ($id=100;$id<111;$id++) {
+            $page->execute([$id,$id+100]);
+            $revision->execute([$id+100,$id,'{"sections":[]}']);
+            $counts[]=[$id,$id+100,1];
+        }
+        $raw=statistics_page_json([['2026-12-01',4,$counts]]);
+        StatisticsSavedPages::import($pdo,$raw,10,'UTC',hash('sha256',$raw));
+        $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-01','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
+        $daily=[['date'=>'2026-12-01','views'=>15]];
+        $read=static fn()=>StatisticsSavedPages::breakdown($pdo,10,1,20,$period,$daily);
+        $shown=$read();
+        test_assert_same(range(100,109),array_column($shown['pages'],'page'));
+        test_assert_same([10,1,4],[$shown['listedViews'],$shown['otherPublicViews'],$shown['unassignedViews']]);
+        $pdo->exec('UPDATE website_pages SET is_published=0 WHERE id=110');
+        test_assert_same(null,$read());
     },
 ];
