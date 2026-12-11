@@ -16,10 +16,12 @@ try {
         $result = $bundle->verify($argv[2], $argv[3], $argv[4], $argv[5]);
     } elseif (($argv[1] ?? '') === 'capture-tree' && count($argv) === 4) {
         $result = (new App\Installer\RecoveryFileTree())->capture($argv[2], $argv[3]);
+    } elseif (($argv[1] ?? '') === 'verify-tree' && count($argv) === 4) {
+        $result = (new App\Installer\RecoveryFileTree())->inspect($argv[2], $argv[3]);
     } elseif (($argv[1] ?? '') === 'restore-tree' && count($argv) === 5) {
         $result = (new App\Installer\RecoveryFileTree())->restore($argv[2], $argv[3], $argv[4]);
     } else {
-        throw new RuntimeException('Usage: create STAGING NEW_BUNDLE FROM_COMMIT TARGET_COMMIT | verify BUNDLE SHA256 FROM_COMMIT TARGET_COMMIT | capture-tree SOURCE NEW_ARCHIVE | restore-tree ARCHIVE SHA256 NEW_DESTINATION');
+        throw new RuntimeException('Usage: create STAGING NEW_BUNDLE FROM_COMMIT TARGET_COMMIT | verify BUNDLE SHA256 FROM_COMMIT TARGET_COMMIT | capture-tree SOURCE NEW_ARCHIVE | verify-tree ARCHIVE SHA256 | restore-tree ARCHIVE SHA256 NEW_DESTINATION');
     }
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
     exit(0);
