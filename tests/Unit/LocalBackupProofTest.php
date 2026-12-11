@@ -87,4 +87,41 @@ return [
             rmdir($root);
         }
     },
+    'Local verification does not confirm a file rotated during the final receipt read' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $root = sys_get_temp_dir() . '/sc-local-proof-rotation-' . bin2hex(random_bytes(8));
+        $dir = $root . '/service-4';
+        mkdir($dir, 0700, true);
+        $path = $dir . '/backup-6.json';
+        $next = $dir . '/replacement';
+        $bytes = '{"snapshot":"old"}';
+        $replacement = '{"snapshot":"new"}';
+        try {
+            file_put_contents($path, $bytes);
+            file_put_contents($next, $replacement);
+            $calls = 0;
+            $pdo->sqliteCreateFunction('observe_path', static function (string $saved) use (&$calls, $next, $path): string {
+                if (++$calls === 2) { test_assert_true(rename($next, $path)); }
+                return $saved;
+            }, 1);
+            $pdo->exec("CREATE TABLE receipts(id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT,
+                storage_path TEXT, size_bytes INTEGER, content_summary_json TEXT);
+                CREATE VIEW backups AS SELECT id, service_id, status,
+                observe_path(storage_path) AS storage_path, size_bytes, content_summary_json FROM receipts;");
+            $receipt = $pdo->prepare('INSERT INTO receipts VALUES(6,4,?,?,?,?)');
+            $receipt->execute(['completed', $path, strlen($bytes), json_encode(
+                ['integrity'=>['size_bytes'=>strlen($bytes),'sha256'=>hash('sha256',$bytes)]], JSON_THROW_ON_ERROR)]);
+            $pdo->exec('PRAGMA query_only=ON');
+            $result = LocalBackupProof::inspect($pdo,4,6,$root);
+            test_assert_same(2, $calls);
+            test_assert_same($replacement, file_get_contents($path));
+            test_assert_same('integrity_unconfirmed', $result);
+        } finally {
+            foreach ([$next,$path] as $file) {
+                if (is_file($file)) { unlink($file); }
+            }
+            rmdir($dir);
+            rmdir($root);
+        }
+    },
 ];

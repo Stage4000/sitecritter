@@ -269,9 +269,20 @@ class FormService
         if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; $bindings['date_from'] = $dates->from . ' 00:00:00'; }
         if (($end = $dates?->endExclusive()) !== null) { $sql .= ' AND m.created_at<:date_end'; $bindings['date_end'] = $end; }
         if ($search !== '') {
-            $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
+            $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!'";
             $pattern = '%' . strtr($search, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
             foreach (['search_name','search_email','search_body'] as $key) { $bindings[$key] = $pattern; }
+            // Ignore ordinary phone formatting only for a complete number.
+            // The common folder, date and ownership clauses still apply.
+            if (preg_match('/\A\+?[0-9 ().-]+\z/D', $search) === 1) {
+                $phone = str_replace(['+', ' ', '(', ')', '.', '-'], '', $search);
+                if (strlen($phone) >= 7 && strlen($phone) <= 15) {
+                    $sql .= " OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+                        m.submitted_phone, '+',''), ' ',''), '(',''), ')',''), '.',''), '-','') = :search_phone";
+                    $bindings['search_phone'] = $phone;
+                }
+            }
+            $sql .= ')';
         }
         return [$sql, $bindings];
     }

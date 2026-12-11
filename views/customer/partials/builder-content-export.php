@@ -10,5 +10,13 @@
         <?php else: ?>
             <a class="btn btn-outline-primary" style="min-height:44px;display:inline-flex;align-items:center;white-space:normal" href="/services/<?= (int) $service['id'] ?>/builder/content-export">Download saved content (JSON)</a>
         <?php endif; ?>
+        <?php if (!empty($builder_project_export_allowed)): ?>
+            <form class="border-top mt-3 pt-3" method="post" action="/services/<?= (int) $service['id'] ?>/builder/project-download">
+                <?= csrf_input() ?>
+                <h3 class="h6">Copy drafts to a fresh SiteCritter Builder</h3>
+                <p>The editable .sitecritter package includes supported drafts and their images. It omits protected pages and is not published HTML or a full backup.</p>
+                <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Download SiteCritter project</button>
+            </form>
+        <?php endif; ?>
     </div>
 </section>

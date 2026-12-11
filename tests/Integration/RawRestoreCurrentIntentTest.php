@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 
+use App\Services\RawCaptureReceiptLedger;
 use App\Services\RawRestoreCurrentIntent;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
@@ -19,6 +20,9 @@ $db = 'sitecritter_raw_restore_intent_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $db . '`');
 try {
     $pdo = new PDO($dsn . ';dbname=' . $db, $user, $password, $options);
+    // All assertions use the same database clock, including decisions only one
+    // second in the future even when a busy CI runner crosses a real second.
+    $pdo->exec('SET timestamp=1797043200');
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $contents = file_get_contents($migration);
         if (!is_string($contents)) { throw new RuntimeException('Fixture migration unavailable.'); }
@@ -42,11 +46,11 @@ try {
     $restore = json_encode(['raw_restore_intent_id'=>81],JSON_THROW_ON_ERROR);
     $job = $pdo->prepare("INSERT INTO jobs(id,type,status,payload_json,attempts,reserved_by,reserved_at,completed_at,available_at,created_at,updated_at)
         VALUES (?,?,?, ?,1,?,NOW(),IF(?=1,NOW(),NULL),NOW(),NOW(),NOW())");
-    $job->execute([20,'backup.capture_native_raw','completed',$capture,null,1]);
+    $job->execute([20,RawCaptureReceiptLedger::JOB_TYPE,'running',$capture,'capture-fixture-worker',0]);
     $job->execute([21,RawRestoreCurrentIntent::JOB_TYPE,'running',$restore,'raw-fixture-worker',0]);
     $attempt = $pdo->prepare("INSERT INTO job_attempts(id,job_id,attempt_number,status,worker_name,payload_json,started_at,finished_at)
         VALUES (?,?,?, ?,?,?,NOW(),IF(?=1,NOW(),NULL))");
-    $attempt->execute([30,20,1,'completed','capture-fixture-worker',$capture,1]);
+    $attempt->execute([30,20,1,'running','capture-fixture-worker',$capture,0]);
     $attempt->execute([31,21,1,'running','raw-fixture-worker',$restore,0]);
     $record = $pdo->prepare("INSERT INTO native_raw_restore_intents(id,customer_id,source_service_id,source_capture_job_id,
         source_capture_attempt_id,source_receipt_sha256,destination_service_id,destination_intent_epoch,destination_authority_sha256,
@@ -54,6 +58,10 @@ try {
         SELECT 81,1,11,20,30,?,12,intent_epoch,?,?,1,UTC_TIMESTAMP(),
                DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),21,31,'held' FROM hosting_admission_fences WHERE service_id=12");
     $a = str_repeat('a',64); $b = str_repeat('b',64); $c = str_repeat('c',64);
+    $receipt = ['receipt_sha256'=>$a,'payload_sha256'=>str_repeat('d',64),'size_bytes'=>8192];
+    (new RawCaptureReceiptLedger($pdo))->record(1,11,20,30,'capture-fixture-worker',$receipt);
+    $pdo->exec("UPDATE jobs SET status='completed',completed_at=NOW(),reserved_by=NULL WHERE id=20;
+        UPDATE job_attempts SET status='completed',finished_at=NOW() WHERE id=30");
     $record->execute([$a,$b,$c]);
     $authority = new RawRestoreCurrentIntent($pdo);
     $expected = ['restore_request_id'=>81,'job_id'=>21,'attempt_id'=>31,'customer_id'=>1,
@@ -90,6 +98,7 @@ try {
         // A second connection must commit the change first. The reader uses
         // fresh primary state rather than an old surrounding transaction.
         $second = new PDO($dsn.';dbname='.$db,$user,$password,$options);
+        $second->exec('SET timestamp=1797043200');
         $second->exec($change);
         test_assert_throws(fn()=>$authority->read(21,31),RuntimeException::class,'could not be confirmed');
         // Exercise each denial without approximating the exact preflight state.
@@ -103,6 +112,29 @@ try {
         $record->execute([$a,$b,$c]);
         test_assert_same($expected,$authority->read(21,31));
     }
+    // A committed capture's job, owner, site and backup receipt must all
+    // agree. Inspect only synthetic records through independent connections.
+    $receiptWriter = new PDO($dsn.';dbname='.$db,$user,$password,$options);
+    foreach ([
+        "UPDATE raw_capture_receipts SET receipt_sha256=REPEAT('e',64) WHERE job_id=20",
+        "UPDATE raw_capture_receipts SET payload_sha256=REPEAT('0',64) WHERE job_id=20",
+        "UPDATE raw_capture_receipts SET size_bytes=0 WHERE job_id=20",
+        "UPDATE raw_capture_receipts SET size_bytes=29360129 WHERE job_id=20",
+        "UPDATE raw_capture_receipts SET customer_id=2 WHERE job_id=20",
+        "UPDATE raw_capture_receipts SET service_id=12 WHERE job_id=20",
+        "UPDATE raw_capture_receipts SET attempt_id=31 WHERE job_id=20",
+        "DELETE FROM raw_capture_receipts WHERE job_id=20",
+    ] as $change) {
+        $receiptWriter->exec($change);
+        test_assert_throws(fn()=>$authority->read(21,31),RuntimeException::class,'could not be confirmed');
+        $receiptWriter->exec("DELETE FROM raw_capture_receipts WHERE job_id=20");
+        $reset = $receiptWriter->prepare("INSERT INTO raw_capture_receipts
+            (job_id,attempt_id,customer_id,service_id,receipt_sha256,payload_sha256,size_bytes,recorded_at)
+            VALUES(20,30,1,11,?,?,?,UTC_TIMESTAMP())");
+        $reset->execute([$receipt['receipt_sha256'],$receipt['payload_sha256'],$receipt['size_bytes']]);
+        test_assert_same($expected,$authority->read(21,31));
+    }
+
     // Byte-equivalent JSON is not the same approved queue payload.
     $mutated = str_replace(':', ': ', $restore);
     $setPayload = $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=21');

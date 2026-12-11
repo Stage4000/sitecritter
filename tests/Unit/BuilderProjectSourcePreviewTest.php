@@ -114,4 +114,23 @@ return [
             test_assert_same($pending,$fixture->state());
         } finally { $fixture->cleanup(); }
     },
+    'Editable project FAQ rejects truncation and unknown fields before preparation' => static function (): void {
+        $one = ['question'=>'What is included?','answer'=>'First line.\nSecond line.'];
+        $two = ['question'=>'Where do I start?','answer'=>'Start with the first section.'];
+        $page = static fn (array $entries): string => json_encode(['version'=>1,'blocks'=>[
+            ['type'=>'faq','heading'=>'Helpful questions','entries'=>$entries],
+        ]], JSON_THROW_ON_ERROR);
+        $read = static fn (array $entries): array => App\Services\BuilderProjectDraftPage::inspect($page($entries),[],[]);
+        test_assert_same([$one,$two],$read([$one,$two])[0]['entries']);
+        foreach ([
+            [array_replace($one,['answer'=>' trailing space '])],
+            [array_replace($one,['question'=>str_repeat('a',241)])],
+            [array_replace($one,['answer'=>str_repeat('a',6001)])],
+            [array_replace($one,['extra'=>'unsupported'])],
+            [['question'=>'Only a question']],
+            array_fill(0,9,$one),
+        ] as $invalid) {
+            test_assert_throws(static fn () => $read($invalid),DomainException::class);
+        }
+    },
 ];

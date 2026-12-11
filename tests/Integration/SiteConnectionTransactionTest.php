@@ -143,7 +143,7 @@ try {
         $observer->calls=0;$observer->during=null;$observer->result=null;
         $pdo->exec("DELETE FROM site_connection_operations;DELETE FROM site_connection_heads;DELETE FROM audit_logs;DELETE FROM fixture_connection_observations;DELETE FROM websites;
             UPDATE users SET is_active=1,customer_id=1 WHERE id=1;DELETE FROM user_roles WHERE user_id=1;INSERT INTO user_roles VALUES(1,1,NOW());
-            UPDATE services SET customer_id=1,status='active',parent_hold_service_id=NULL WHERE id IN(10,11);
+            UPDATE services SET customer_id=1,status='active',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id IN(10,11);
             UPDATE domains SET domain_name='example.com',customer_id=1,is_primary=1 WHERE id=30");
     };
     $prepare=static function(int $site=10)use($service):array{$s=$service();$w=$s->workspace(1,$site,1);$r=$s->prepare(1,$site,1,$w['revision'],$w['targetBinding'],connection_native_key());return[$r,$w['targetBinding']];};
@@ -198,9 +198,9 @@ try {
     test_assert_same(0,$observer->calls);test_assert_same('checking',$rows('site_connection_operations')[1]['state']);test_assert_same(null,$rows('site_connection_operations')[1]['observation_json']);
     $reset();$pass('revocation after durable start but before transport admission prevents every observer call');
 
-    foreach(['role','active','domain','owner','website','hold']as$drift){
+    foreach(['role','active','domain','owner','website','hold','explicit-hold']as$drift){
         $reset();[$prepared,$binding]=$prepare();$observer->during=static function()use($peer,$drift):void {
-            $peer->exec(match($drift){'role'=>'DELETE FROM user_roles WHERE user_id=1','active'=>'UPDATE users SET is_active=0 WHERE id=1','domain'=>"UPDATE domains SET domain_name='changed.example.com' WHERE id=30",'owner'=>'UPDATE services SET customer_id=2 WHERE id=10','website'=>"INSERT INTO websites(id,service_id,name,site_path,publish_status,created_at,updated_at) VALUES(20,10,'New private site','/private/unchanged','draft',NOW(),NOW())",default=>'UPDATE services SET parent_hold_service_id=11 WHERE id=10'});
+            $peer->exec(match($drift){'role'=>'DELETE FROM user_roles WHERE user_id=1','active'=>'UPDATE users SET is_active=0 WHERE id=1','domain'=>"UPDATE domains SET domain_name='changed.example.com' WHERE id=30",'owner'=>'UPDATE services SET customer_id=2 WHERE id=10','website'=>"INSERT INTO websites(id,service_id,name,site_path,publish_status,created_at,updated_at) VALUES(20,10,'New private site','/private/unchanged','draft',NOW(),NOW())",'explicit-hold'=>"UPDATE services SET suspension_reason='INTERNAL_HOLD_FIXTURE' WHERE id=10",default=>'UPDATE services SET parent_hold_service_id=11 WHERE id=10'});
         };
         test_assert_throws(fn()=>$service()->check(1,10,1,$prepared['revision'],$binding,$prepared['challengeId'],connection_native_key()),SiteConnectionException::class);
         $checks=array_values(array_filter($rows('site_connection_operations'),static fn(array$r):bool=>$r['operation']==='check'));test_assert_count(1,$checks);test_assert_same('checking',$checks[0]['state']);test_assert_same(null,$checks[0]['observation_json']);test_assert_same(1,$observer->calls);

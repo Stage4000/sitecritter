@@ -32,7 +32,7 @@ final class FormsDeliveryService
         $row=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>(int)$website['id']]);
         $bound=$row && (int)$row['service_id']===$serviceId && (int)$row['customer_id']===$customerId;
         return ['website_id'=>(int)$website['id'],'service_id'=>$serviceId,'customer_id'=>$customerId,'recipient'=>$bound?(string)$row['recipient']:'','enabled'=>$bound&&(int)$row['enabled']===1,
-            'revision'=>(int)($row['revision']??0),'platform_enabled'=>$this->platformEnabled(),
+            'revision'=>(int)($row['revision']??0),'platform_enabled'=>$this->platformEnabled(),'hosting_hold'=>self::deliveryHeld($service),
             'service'=>['id'=>$serviceId,'name'=>(string)$service['name']], 'website'=>['id'=>(int)$website['id'],'name'=>(string)$website['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service)];
     }
@@ -91,12 +91,12 @@ final class FormsDeliveryService
     public function recordIntent(int $submissionId,int $websiteId,int $serviceId): void
     {
         if(!$this->app->db()->pdo()->inTransaction()){throw new RuntimeException('Receipt transaction required.');}
-        $site=$this->row('SELECT w.id,s.id AS service_id,s.customer_id FROM websites w INNER JOIN services s ON s.id=w.service_id WHERE w.id=:website AND s.id=:service',['website'=>$websiteId,'service'=>$serviceId],true);
+        $site=$this->row('SELECT w.id,s.id AS service_id,s.customer_id,s.status,s.parent_hold_service_id,s.suspension_reason FROM websites w INNER JOIN services s ON s.id=w.service_id WHERE w.id=:website AND s.id=:service',['website'=>$websiteId,'service'=>$serviceId],true);
         if(!$site){throw new RuntimeException('Website ownership changed.');}
         $settings=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>$websiteId],true);
         $bound=$settings && (int)$settings['service_id']===$serviceId && (int)$settings['customer_id']===(int)$site['customer_id'];
         $enabled=$bound && (int)$settings['enabled']===1;$recipient=$bound?(string)$settings['recipient']:'';
-        $state=!$enabled?'disabled':(!FormsDeliveryTransport::validAddress($recipient)?'failed_preflight':($this->platformEnabled()?'queued':'held'));
+        $state=!$enabled?'disabled':(!FormsDeliveryTransport::validAddress($recipient)?'failed_preflight':($this->platformEnabled()&&!self::deliveryHeld($site)?'queued':'held'));
         $this->execute('INSERT INTO form_delivery_intents(submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at) VALUES(:submission,:website,:service,:customer,:recipient,:revision,:state,0,NOW(),NOW())',
             ['submission'=>$submissionId,'website'=>$websiteId,'service'=>$serviceId,'customer'=>(int)$site['customer_id'],'recipient'=>$recipient,'revision'=>(int)($settings['revision']??0),'state'=>$state]);
         $id=(int)$this->app->db()->pdo()->lastInsertId();
@@ -111,7 +111,11 @@ final class FormsDeliveryService
             if((int)($settings['revision']??0)!==$expectedRevision){throw new FormDeliveryConflict('Email settings changed. Reload this page.');}
             $intent=$this->row('SELECT * FROM form_delivery_intents WHERE submission_id=:submission AND website_id=:website AND service_id=:service AND customer_id=:customer',
                 ['submission'=>$submissionId,'website'=>(int)$site['id'],'service'=>$serviceId,'customer'=>$customerId],true);
-            if(!$intent || !$this->retryAllowed($intent,$settings?:[]) || !$this->receiptForIntent($intent)){throw new DomainException('This email cannot safely be retried.');}
+            if ($intent === false || self::deliveryHeld($site)
+                || !$this->retryAllowed($intent, $settings === false ? [] : $settings)
+                || $this->receiptForIntent($intent) === false) {
+                throw new DomainException('This email cannot safely be retried.');
+            }
             $this->execute("UPDATE form_delivery_intents SET state='queued',claim_token=NULL,updated_at=NOW() WHERE id=:id",['id'=>(int)$intent['id']]);$this->enqueue((int)$intent['id']);
             $this->app->audit()->log($actor,'form.email_retry_requested','website_form_submission',$submissionId,[]);
         });
@@ -140,7 +144,7 @@ final class FormsDeliveryService
             if($intent['state']!=='queued'){return null;}
             $message=$this->receiptForIntent($intent);
             if(!$site || !$message || !$this->settingsMatch($intent,$settings?:[])){$this->state((int)$intent['id'],'cancelled');return null;}
-            if(!$this->platformEnabled()){$this->state((int)$intent['id'],'held');return null;}
+            if(!$this->platformEnabled() || self::deliveryHeld($site)){$this->state((int)$intent['id'],'held');return null;}
             if((int)$intent['attempts']>=3){$this->state((int)$intent['id'],'cancelled');return null;}
             try{$transport->preflight((string)$intent['recipient']);}catch(Throwable $error){$this->execute("UPDATE form_delivery_intents SET state='failed_preflight',attempts=attempts+1,updated_at=NOW() WHERE id=:id",['id'=>(int)$intent['id']]);return null;}
             $token=bin2hex(random_bytes(24));
@@ -180,7 +184,7 @@ final class FormsDeliveryService
      */
     public function retryAllowed(array $intent,array $settings):bool
     {
-        return $this->platformEnabled() && in_array($intent['state']??null,['held','failed_preflight'],true)
+        return $this->platformEnabled() && ($settings['hosting_hold']??false)!==true && in_array($intent['state']??null,['held','failed_preflight'],true)
             && (int)($intent['attempts']??3)<3 && $this->settingsMatch($intent,$settings);
     }
     /** @param array<mixed> $intent
@@ -201,8 +205,18 @@ final class FormsDeliveryService
     /** @return array<mixed>|false */
     private function boundSite(int $customer,int $service):array|false
     {
-        return $this->row("SELECT w.id FROM websites w INNER JOIN services s ON s.id=w.service_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'",['service'=>$service,'customer'=>$customer],true);
+        return $this->row("SELECT w.id,s.status,s.parent_hold_service_id,s.suspension_reason FROM websites w INNER JOIN services s ON s.id=w.service_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'",['service'=>$service,'customer'=>$customer],true);
     }
+    /** @param array<mixed> $site */
+    private static function deliveryHeld(array $site): bool
+    {
+        /** @var mixed $reason */
+        $reason = $site['suspension_reason'] ?? null;
+        return !empty($site['parent_hold_service_id'])
+            || ($reason !== null && (!is_string($reason) || trim($reason) !== ''))
+            || in_array($site['status'] ?? null, ['suspending','suspended','on_hold','reactivating'], true);
+    }
+
     private function enqueue(int $intent):void
     {
         $id=$this->app->queue()->dispatch('forms.deliver',['intent_id'=>$intent]);

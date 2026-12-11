@@ -10,6 +10,9 @@ An approved response has `authenticated: true` and a `session` object with
 relative path, not the saved filesystem path), and `quotaMb` (the currently
 saved positive limit). It returns no path or quota on a rejected attempt.
 The session fields and password decision read the same current primary row.
+Inactive accounts and recorded email or parent website holds block new direct
+routes, alias routes, and authentication even if the service is still labeled
+active. Readers require customer ID/status and the service suspension field.
 This is a point-in-time decision, not a grant for future requests or a way to
 invalidate already connected sessions.
 

@@ -6,9 +6,9 @@ use App\Services\DomainRenewalNotice;
 
 return [
     'saved renewal notices include past and 30-day boundary dates without treating bad or external data as current' => static function (): void {
-        $domain = static fn (int $id, ?string $date, ?string $registrar = 'namesilo', ?string $error = null): array => [
+        $domain = static fn (int $id, ?string $date, ?string $registrar = 'namesilo', ?string $error = null, ?string $status = 'active'): array => [
             'id' => $id, 'domain_name' => "test-{$id}.example.invalid", 'expires_at' => $date,
-            'registrar_provider' => $registrar, 'registrar_last_error' => $error,
+            'registrar_provider' => $registrar, 'registrar_last_error' => $error, 'registrar_status'=>$status,
         ];
         $notices = DomainRenewalNotice::fromSavedDomains([
             $domain(1, '2027-01-01 00:00:00'),
@@ -20,10 +20,16 @@ return [
             $domain(7, '2026-11-31 00:00:00'),
             $domain(8, null),
             $domain(9, '2026-12-02 pending'),
+            $domain(10, '2026-12-03', 'namesilo', null, 'pending'),
+            $domain(11, '2026-12-03', 'namesilo', null, 'failed'),
+            $domain(12, '2026-12-03', 'namesilo', null, 'external'),
+            $domain(13, '2026-12-03', 'namesilo', null, null),
+            $domain(14, '2026-12-03', 'namesilo', null, 'registered'),
+            $domain(15, '2026-12-04', 'namesilo', null, 'expired'),
         ], new DateTimeImmutable('2026-12-01T17:30:00-08:00'));
-        test_assert_same([3, 4, 1], array_column($notices, 'id'));
-        test_assert_same(['2026-11-30', '2026-12-02', '2027-01-01'], array_column($notices, 'date'));
-        test_assert_same([true, false, false], array_column($notices, 'past'));
+        test_assert_same([3, 4, 15, 1], array_column($notices, 'id'));
+        test_assert_same(['2026-11-30', '2026-12-02', '2026-12-04','2027-01-01'], array_column($notices, 'date'));
+        test_assert_same([true, false, false, false], array_column($notices, 'past'));
     },
     'Only known managed domains need review for unusable dates or failed refresh' => static function (): void {
         $row = static fn(int $id,string $name,?string $date,?string $provider='namesilo',string $status='active',?string $error=null): array =>

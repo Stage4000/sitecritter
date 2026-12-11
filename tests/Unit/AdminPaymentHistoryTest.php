@@ -44,16 +44,25 @@ return [
             unset($_SESSION['customer_support_session']);
             test_assert_same(['available' => false, 'rows' => []], $history->recent());
 
-            $db->exec("CREATE TABLE invoices (id INTEGER PRIMARY KEY, currency TEXT);
+            $db->exec("CREATE TABLE invoices (id INTEGER PRIMARY KEY, currency TEXT, status TEXT, total_amount NUMERIC, paid_at TEXT);
                 CREATE TABLE payments (invoice_id INTEGER, amount NUMERIC, gateway TEXT, reference TEXT, paid_at TEXT);
                 CREATE TABLE audit_logs (entity_id INTEGER, entity_type TEXT, action TEXT);
-                INSERT INTO invoices VALUES (1,'USD'),(2,'USD'),(3,'CAD'),(4,'USD'),(5,'USD'), (6,'USD'), (7,'USD'), (8,'USD'), (9,'USD'), (10,'USD');
+                INSERT INTO invoices VALUES
+                    (1,'USD','paid',10.05,'2026-01-01'),(2,'USD','paid',24.13,'2026-01-01'),
+                    (3,'CAD','paid',45.20,'2026-01-01'),(4,'USD','paid',51,'2026-01-01'),
+                    (5,'USD','paid',57,'2026-01-01'),(6,'USD','paid',44,'2026-01-01'),
+                    (7,'USD','paid',-1,'2026-01-01'),(8,'USD','paid',7.99,'2026-01-01'),
+                    (9,'USD','paid',31,'2026-01-01'),(10,'USD','paid',25,'2026-01-01'),
+                    (11,'USD','overdue',61,'2026-01-01'),(12,'USD','paid',71,'2026-01-01'),
+                    (13,'USD','paid',80,'2026-01-01'),(14,'USD','paid',91,NULL);
                 INSERT INTO audit_logs VALUES
                     (1,'invoice','billing.invoice_paid'),(1,'invoice','billing.invoice_paid'),
                     (2,'invoice','billing.invoice_paid'),(3,'invoice','billing.invoice_paid'),
                     (4,'invoice','billing.invoice_paid'),(5,'order','billing.invoice_paid'),(6,'invoice','billing.invoice_paid'),
                     (7,'invoice','billing.invoice_paid'),(8,'invoice','billing.invoice_paid'),
-                    (9,'invoice','billing.invoice_paid'),(10,'invoice','billing.invoice_paid');");
+                    (9,'invoice','billing.invoice_paid'),(10,'invoice','billing.invoice_paid'),
+                    (11,'invoice','billing.invoice_paid'),(12,'invoice','billing.invoice_paid'),
+                    (13,'invoice','billing.invoice_paid'),(14,'invoice','billing.invoice_paid');");
             $empty = $history->recent();
             test_assert_count(6, $empty['rows']);
             test_assert_same(0, array_sum(array_column($empty['rows'], 'amount_cents')));
@@ -74,6 +83,11 @@ return [
                 [8,'7.99','stripe','cs_live_oldest',$begin],
                 [9,'31.00','stripe','cs_live_outside_range',$month->modify('-6 months')->format('Y-m-d H:i:s')],
                 [10,'25.00','stripe','cs_live_future',$now->modify('+1 day')->format('Y-m-d H:i:s')],
+                [11,'61.00','stripe','cs_live_overdue',$recent],
+                [12,'70.99','stripe','cs_live_wrong_amount',$recent],
+                [13,'80.00','stripe','cs_live_first_unclear',$recent],
+                [13,'80.00','stripe','cs_live_second_unclear',$recent],
+                [14,'91.00','stripe','cs_live_unsaved_invoice_date',$recent],
             ] as $payment) { $insert->execute($payment); }
 
             $result = $history->recent();

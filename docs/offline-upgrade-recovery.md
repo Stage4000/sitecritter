@@ -1,5 +1,7 @@
 # Offline upgrade recovery material
 
+Bundle creation checks destination free space before creating output: allow room for all five artifacts plus at least 1 MiB for its manifest and filesystem metadata. This check is not a reservation; an interrupted copy remains subject to the same integrity checks.
+
 An executable [private file-tree capture/restore path](private-file-tree-recovery.md) is available through the same CLI for quiesced files. It does not extract the opaque bundle tar artifacts, restore databases or enable updates.
 
 This tool prepares and checks **operator-staged offline material** for a future control-plane upgrade recovery rehearsal. It does not run `mariadb-dump`, stop services, create a live snapshot, extract archives, restore a database, change a release symlink, or enable installer updates. The existing fresh-install-only guard remains in force.

@@ -21,9 +21,21 @@
         <h2 id="retention-counts" class="h5">Saved messages before <?= e($cutoff) ?></h2>
         <dl class="mb-2">
             <dt>Older messages</dt><dd><?= (int) $counts['older'] ?></dd>
+            <dt>In the inbox</dt><dd><?= (int) $counts['inbox'] ?></dd>
+            <dt>In the archive</dt><dd><?= (int) $counts['archive'] ?></dd>
             <dt>With a settled or stopped alert</dt><dd><?= (int) $counts['clear'] ?></dd>
             <dt>With an alert to review</dt><dd><?= (int) $counts['needsReview'] ?></dd>
         </dl>
+        <?php if ($historyThrough !== null && $counts['older'] > 0): ?>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <?php foreach (['inbox'=>'View older inbox messages','archive'=>'View older archived messages'] as $folder=>$label): ?>
+                    <?php if ($counts[$folder] > 0): ?>
+                        <?php $query = http_build_query(['view'=>$folder === 'archive' ? 'archived' : null,'received_through'=>$historyThrough]); ?>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $serviceId ?>/forms?<?= e($query) ?>"><?= e($label) ?></a>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
         <p class="small text-muted mb-0">The review count includes queued, uncertain or missing alert records. Counts don’t include copies in email, exports or backups.</p>
     </section>
     <?php endif; ?>

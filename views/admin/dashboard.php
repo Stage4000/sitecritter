@@ -163,7 +163,7 @@ $secondaryMetrics = [
         <section class="card table-card mb-4" aria-labelledby="admin-payment-history-title">
             <div class="card-body">
                 <h2 id="admin-payment-history-title" class="h5 mb-2">Recorded Stripe payments (USD)</h2>
-                <p class="text-muted small">Gross USD invoice payments recorded by SiteCritter in the last six billing-calendar months. The current month is partial. Excludes test and unclassified sessions; does not account for refunds, disputes, fees, or payouts.</p>
+                <p class="text-muted small">Gross USD invoice payments recorded by SiteCritter in the last six billing-calendar months. The current month is partial. Excludes test, unclassified, and inconsistent payment records; does not account for refunds, disputes, fees, or payouts.</p>
                 <?php if (!$paymentHistory['available']): ?>
                     <p class="mb-0">Payment history is temporarily unavailable.</p>
                 <?php elseif (max(array_column($paymentHistory['rows'], 'payment_count')) === 0): ?>

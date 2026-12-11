@@ -20,9 +20,7 @@ final class DomainExpiryQueue
         WHERE d.registrar_provider IS NOT NULL AND d.registrar_provider <> ''
           AND d.registrar_status IN ('active', 'expired')
           AND d.domain_name <> ''";
-    private const DATE_WINDOW = " AND d.expires_at >= '1000-01-01 00:00:00' AND d.expires_at < ?";
     private const FAILED_UPDATE = " AND TRIM(COALESCE(d.registrar_last_error, '')) <> ''";
-    private const DATE_MISSING = " AND (d.expires_at IS NULL OR d.expires_at < '1000-01-01 00:00:00')";
 
     /** @return 'due'|'missing'|'update-failed' */
     public static function filter(mixed $input): string
@@ -33,7 +31,7 @@ final class DomainExpiryQueue
     /** @param 'due'|'missing'|'update-failed' $filter */
     public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'due'): int
     {
-        $statement = $pdo->prepare('SELECT COUNT(*) ' . self::SCOPE . self::where($filter));
+        $statement = $pdo->prepare('SELECT COUNT(*) ' . self::SCOPE . self::where($pdo, $filter));
         if ($statement === false || !$statement->execute($filter === 'due' ? [self::cutoff($now)] : [])) {
             throw new RuntimeException('The saved domain expiry count is unavailable.');
         }
@@ -50,7 +48,7 @@ final class DomainExpiryQueue
         $page = max(1, min($lastPage, $page));
         $statement = $pdo->prepare("SELECT d.id, d.service_id, d.domain_name, d.expires_at,
             CASE WHEN TRIM(COALESCE(d.registrar_last_error, '')) <> '' THEN 1 ELSE 0 END AS refresh_failed "
-            . self::SCOPE . self::where($filter) . ($filter === 'missing' ? ' ORDER BY d.id' : ' ORDER BY d.expires_at, d.id')
+            . self::SCOPE . self::where($pdo, $filter) . ($filter === 'missing' ? ' ORDER BY d.id' : ' ORDER BY d.expires_at, d.id')
             . ' LIMIT ? OFFSET ?');
         if ($statement === false) { throw new RuntimeException('Saved domain expiry records are unavailable.'); }
 
@@ -85,13 +83,29 @@ final class DomainExpiryQueue
     }
 
     /** @param 'due'|'missing'|'update-failed' $filter */
-    private static function where(string $filter): string
+    private static function where(PDO $pdo, string $filter): string
     {
-        return match ($filter) {
-            'missing' => self::DATE_MISSING,
-            'update-failed' => self::FAILED_UPDATE,
-            'due' => self::DATE_WINDOW,
+        if ($filter === 'update-failed') {
+            return self::FAILED_UPDATE;
+        }
+
+        // Shared by the dashboard count and paginated queue. Do not count a
+        // date that savedDate() will discard only after LIMIT has been applied.
+        $valid = match ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'mysql' => "YEAR(d.expires_at) BETWEEN 1000 AND 9999
+                AND MONTH(d.expires_at) BETWEEN 1 AND 12
+                AND DAYOFMONTH(d.expires_at) BETWEEN 1 AND DAYOFMONTH(LAST_DAY(d.expires_at))",
+            'sqlite' => "SUBSTR(d.expires_at,1,4) BETWEEN '1000' AND '9999'
+                AND CASE LENGTH(d.expires_at)
+                    WHEN 10 THEN strftime('%Y-%m-%d',d.expires_at,'+0 days') = d.expires_at
+                    WHEN 19 THEN strftime('%Y-%m-%d %H:%M:%S',d.expires_at,'+0 seconds') = d.expires_at
+                    ELSE 0 END",
+            default => throw new RuntimeException('Saved domain expiry dates cannot be verified on this database.'),
         };
+
+        return $filter === 'missing'
+            ? " AND NOT COALESCE(($valid), 0)"
+            : " AND d.expires_at < ? AND ($valid)";
     }
 
     private static function cutoff(DateTimeImmutable $now): string

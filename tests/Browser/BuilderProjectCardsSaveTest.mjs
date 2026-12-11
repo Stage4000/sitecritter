@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {environment,png} from './media-workspace-environment.mjs';
 
-test('Cards round-trip through project Save, the visual editor and explicit checked publication',{timeout:65000},async t=>{
+test('Cards and FAQ round-trip through project Save, the visual editor and explicit checked publication',{timeout:65000},async t=>{
     const {page,context,control,origin,upload}=await environment(t,{viewport:{width:800,height:950}});
     await control({op:'project-setup'});
     const nativeUpload=await upload({name:'Synthetic trail original.png'});
@@ -34,6 +34,10 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
         assert.deepEqual(await (await context.request.get(origin+privatePath)).body(),png);
         assert.equal(await cards.first().getByRole('link',{name:'Open overlook'}).getAttribute('href'),'/reach');
         assert.equal(await cards.last().getByRole('link').count(),0);
+        const summary=page.locator('.builder-faq summary');
+        assert.deepEqual(await summary.allTextContents(),['When does the trail open?','Can I bring a dog?']);
+        await summary.first().press('Enter');
+        await page.getByText('The gate opens at dawn.',{exact:true}).waitFor({state:'visible'});
         return privatePath;
     };
     const privatePath=await checkDraft(['West bridge','East gate']);
@@ -100,6 +104,11 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
         ['West bridge','image-1',''],['East gate, edited','image-1','Cedar gate close-up'],
     ]);
     assert.deepEqual(exportedCards.items[0].button,{label:'Open overlook',route:'/reach'});
+    const exportedFaq=reexport.pages[0].blocks.find(b=>b.type==='faq');
+    assert.deepEqual(exportedFaq.entries,[
+        {question:'When does the trail open?',answer:'The gate opens at dawn.'},
+        {question:'Can I bring a dog?',answer:'Yes, please use a leash.'},
+    ]);
     assert.deepEqual(await control({op:'project-target-state'}),stable);
 
     assert.deepEqual(await control({op:'project-legacy-publish-attempt'}),{
@@ -116,6 +125,8 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
     const html=Buffer.from(selected.body,'base64').toString('utf8');
     assert.equal(selected.status,200);
     assert.match(html,/href="\/reach\/?">Open overlook<\/a>/);
+    assert.match(html,/When does the trail open\?/);
+    assert.ok(html.indexOf('When does the trail open?')<html.indexOf('Can I bring a dog?'));
     assert.ok(html.indexOf('West bridge')<html.indexOf('East gate, edited'));
     const renderedCards=html.match(/<section\b[^>]*\bclass="[^"]*\bbuilder-cards\b[^"]*"[^>]*>[\s\S]*?<\/section>/)?.[0]??'';
     assert.ok(renderedCards.includes('src="'+publicPath+'" alt=""'));
@@ -126,6 +137,44 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
     assert.ok(!html.includes(privatePath));
     assert.equal((await control({op:'project-public',path:privatePath})).status,404);
     assert.deepEqual(Buffer.from((await control({op:'project-public',path:publicPath})).body,'base64'),png);
+});
+
+test('Quick Facts and FAQ survive together in native project Save as ordered editable text',{timeout:65000},async t=>{
+    const {page,context,control,origin}=await environment(t,{viewport:{width:390,height:900}});
+    await control({op:'project-setup'});
+    const bytes=Buffer.from(await control({op:'project-native-facts-package'}),'base64');
+    await control({op:'project-checked'});
+    const file={name:'trail.sitecritter',mimeType:'application/zip',buffer:bytes};
+    const root=origin+'/services/13/builder';
+    await page.goto(root+'/project-preview');
+    await page.getByLabel('SiteCritter project file',{exact:true}).setInputFiles(file);
+    await page.getByRole('button',{name:'Check project',exact:true}).press('Enter');
+    const form=page.locator('form[action$="/project-draft"]');
+    const payload={_csrf:await form.locator('[name=_csrf]').inputValue(),receipt:await form.locator('[name=receipt]').inputValue(),project:file};
+    const saved=await context.request.post(root+'/project-draft',{multipart:payload,maxRedirects:0});
+    assert.equal(saved.status(),303);
+    const editor=saved.headers().location;
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:0,receipts:1});
+    const assertPreview=async distance=>{
+        assert.equal((await page.goto(origin+editor+'/preview')).status(),200);
+        assert.equal(await page.locator('.builder-faq-entries summary').innerText(),'Where is the gate?');
+        assert.deepEqual(await page.locator('.builder-fact-list, .builder-faq-entries').evaluateAll(nodes =>
+            nodes.map(el => el.classList.contains('builder-fact-list') ? 'facts' : 'faq')),['facts','faq']);
+        const list=page.locator('.builder-fact-list');
+        assert.match(await list.innerText(),new RegExp(distance+'\\s+Loop distance\\s+Dawn\\s+Gate opens'));
+    };
+    await assertPreview('2 km');
+    await page.goto(origin+editor);
+    const heading=page.locator('#block-studio .studio-block-summary').filter({hasText:'Before you go'});
+    await heading.waitFor();
+    if(await heading.locator('..').getAttribute('open')===null) await heading.press('Enter');
+    const input=heading.locator('..').getByLabel('Value 1',{exact:true});
+    await input.fill('3 km');
+    const edited=await Promise.all([page.waitForResponse(r=>r.url()===origin+editor&&r.request().method()==='POST'),
+        page.locator('#builder-save-button').press('Enter')]);
+    assert.ok([200,302,303].includes(edited[0].status()));
+    await assertPreview('3 km');
+    assert.equal((await control({op:'project-public',path:'/'})).status,404);
 });
 
 test('Native Highlights keep their order, duplicate text and style in editable private project drafts',{timeout:60000},async t=>{
