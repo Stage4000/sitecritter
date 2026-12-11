@@ -226,6 +226,15 @@ test('Anonymous Forum paging retains category search without JavaScript at 320px
     await page.getByText('Page 2 of 3', { exact: true }).waitFor();
     assert.deepEqual(await page.locator('.thread-link').allTextContents(), second);
     await fits(page); await publicPrivacy(page);
+    await page.goto(origin + '/community/' + key);
+    for (const width of [320, 768, 1200]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await fits(page);
+        assert.equal(await page.getByRole('heading', { name: 'Explore topics', exact: true }).count(), 1);
+        assert.equal(await page.locator('.category-row').count() > 0, true);
+        const columns = await page.locator('.grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        assert.equal(columns, width >= 832 ? 2 : 1, 'The directory and discussions reflow at ' + width + 'px.');
+    }
     assert.deepEqual(responses.at(-1).publications, setup.publications);
     assert.deepEqual(responses.at(-1).audit, setup.audit);
 });
