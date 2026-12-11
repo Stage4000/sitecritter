@@ -71,12 +71,38 @@ $fixture=new Tests\Support\BuilderSocialLinksFixture();
 try {
     $real=$fixture->application();
     $mode=$argv[2] ?? 'unavailable';
+    $withPages = in_array($mode, ['saved-pages','withdrawn-page'], true);
+    if ($withPages) {
+        require dirname(__DIR__) . '/Support/StatisticsSavedDaysFixture.php';
+        $pdo = $real->db()->pdo();
+        statistics_saved_days_schema($pdo);
+        $pdo->exec("CREATE TABLE website_statistics_pilot_page_days(
+            service_id INTEGER,customer_id INTEGER,website_binding INTEGER,reporting_zone TEXT,
+            local_date TEXT,page_counts_json TEXT,PRIMARY KEY(service_id,customer_id,website_binding,reporting_zone,local_date));
+            UPDATE websites SET publish_status='published' WHERE id=20;
+            UPDATE website_pages SET is_published=1,published_revision_id=current_revision_id,
+                title='UnshownFixturePageTitle',slug='/unshown-fixture-path' WHERE is_homepage=0;");
+        $page = $fixture->contactPageId;
+        $revision = (int)$pdo->query("SELECT published_revision_id FROM website_pages WHERE id=" . (int)$page)->fetchColumn();
+        statistics_saved_day($pdo,'2026-10-01',8,3,'2026-10-02 00:00:00',website:20);
+        statistics_saved_day($pdo,'2026-10-02',7,4,'2026-10-03 00:00:00',website:20);
+        $batch = json_encode([1,10,1,20,'UTC',[
+            ['2026-10-01',2,[[$page,$revision,6]]],['2026-10-02',3,[[$page,$revision,4]]],
+        ]], JSON_THROW_ON_ERROR);
+        $preview=App\Services\StatisticsSavedPages::import($pdo,$batch,10,'UTC');
+        App\Services\StatisticsSavedPages::import($pdo,$batch,10,'UTC',$preview['batch_sha256']);
+        if ($mode === 'withdrawn-page') { $pdo->exec('UPDATE website_pages SET is_published=0 WHERE is_homepage=0'); }
+        $pdo->exec('PRAGMA query_only=ON');
+    }
     $auth=new class extends App\Services\AuthService {
         public function __construct() {}
         public function refreshUser():?array {return ['id'=>1,'customer_id'=>1,'roles'=>['customer']];}
     };
     $app=new class($auth,$real->db(),$mode) extends App\Application {
-        public function __construct(private App\Services\AuthService $fake,private App\Database\Database $database,private string $mode) {parent::__construct([]);}
+        public function __construct(private App\Services\AuthService $fake,private App\Database\Database $database,private string $mode) {
+            parent::__construct(in_array($mode, ['saved-pages','withdrawn-page'], true)
+                ? ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>'UTC'] : []);
+        }
         public function auth():App\Services\AuthService{return $this->fake;}
         public function db():App\Database\Database{return $this->database;}
         public function render(string $template,array $data=[],int $status=200):App\Http\Response {

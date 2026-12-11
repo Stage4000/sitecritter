@@ -70,7 +70,7 @@ final class BuilderProjectDraftPackageWriter
                 throw new RuntimeException('The staged Builder project could not be verified.');
             }
             $open = true;
-            BuilderProjectArchive::inspect($zip);
+            BuilderProjectArchive::inspect($zip, true);
             $zip->close();
             $open = false;
             $output = file_get_contents($path, false, null, 0, BuilderProjectManifest::MAX_DECLARED_BYTES + 65536);

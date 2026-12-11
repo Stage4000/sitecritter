@@ -62,6 +62,9 @@ do {
             case 'domain.registrar_sync_sweep':
                 $app->domains()->handleRegistrarSyncSweep($job);
                 break;
+            case 'dns.sync_zone':
+                $app->dns()->handleZonePublication($job);
+                break;
             case 'dns.reconcile_sweep':
                 $app->dns()->handleReconciliationSweep($job);
                 break;

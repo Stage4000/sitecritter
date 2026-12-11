@@ -19,6 +19,46 @@ return [
             test_assert_true(str_contains($res['body'],'Collection not connected') && !str_contains($res['body'],'77,777'));
         });
     },
+    'Timezone recovery keeps valid custom dates and 30-day presets without exporting until the source is selected' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            statistics_saved_day($db, '2026-10-01', 42, 11, '2026-10-02 07:00:00', zone:'America/Los_Angeles');
+            $db->exec('PRAGMA query_only=ON');
+            $custom = ['period'=>'custom','start'=>'2026-10-01','end'=>'2026-10-01'];
+            $wrong = $send(query:$custom + ['timezone'=>'UTC']);
+            test_assert_same(422,$wrong['status']);
+            [$page,$xpath] = statistics_custom_hosting_dom($wrong['body']);
+            $recovery = $xpath->query('//a[text()="Show the selected dates in America/Los_Angeles"]');
+            test_assert_same(1,$recovery->length);
+            parse_str((string) parse_url($recovery->item(0)->getAttribute('href'), PHP_URL_QUERY), $query);
+            test_assert_same($custom + ['timezone'=>'America/Los_Angeles'], array_replace($custom, $query));
+            test_assert_same(4,count($query));
+            test_assert_true(!str_contains($wrong['body'],'Download daily totals (CSV)'));
+            $csv = $send(query:$query + ['download_daily'=>'1']);
+            test_assert_same(200,$csv['status']);
+            test_assert_true(str_contains($csv['body'],'2026-10-01,America/Los_Angeles,11,42'));
+            $invalidCsv = $send(query:$custom + ['timezone'=>'UTC','download_daily'=>'1']);
+            test_assert_same(422,$invalidCsv['status']);
+            test_assert_true(!isset($invalidCsv['headers']['Content-Disposition']));
+            $preset = $send(query:['period'=>'30','timezone'=>'UTC']);
+            test_assert_same(422,$preset['status']);
+            test_assert_true(str_contains($preset['body'],'period=30&amp;timezone=America%2FLos_Angeles'));
+            test_assert_true(str_contains($preset['body'],'Show the last 30 days in America/Los_Angeles'));
+            test_assert_same(0,$fixture->observer->calls);
+        }, ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>'America/Los_Angeles']);
+    },
+    'Timezone recovery offers a labeled preset when a selected date never existed in the source timezone' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $wrong = $send(query:['period'=>'custom','start'=>'2011-12-30','end'=>'2011-12-30','timezone'=>'UTC']);
+            test_assert_same(422,$wrong['status']);
+            test_assert_true(str_contains($wrong['body'],'period=7&amp;timezone=Pacific%2FApia'));
+            test_assert_true(str_contains($wrong['body'],'Show the last 7 days in Pacific/Apia'));
+            test_assert_true(!str_contains($wrong['body'],'Show the selected dates in Pacific/Apia'));
+            test_assert_same(0,$fixture->observer->calls);
+        }, ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>'Pacific/Apia']);
+    },
     'The real custom hosting route displays finalized zero and exact previous totals without writes, disclosure or rank claims' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $db = $fixture->pdo;
@@ -33,7 +73,7 @@ return [
             $res = $send(query:$q+['service'=>999,'customer'=>2,'website'=>20]);
             test_assert_same(200,$res['status']);
             test_assert_same('private, no-store',$res['headers']['Cache-Control']);
-            foreach (['12 fewer vs previous period','7 fewer vs previous period','This pilot saves only daily totals','Sampling: Not supplied'] as $text) {
+            foreach (['12 fewer vs previous period','7 fewer vs previous period','Page rankings need a complete, currently verified public-page breakdown','Sampling: Not supplied'] as $text) {
                 test_assert_true(str_contains($res['body'],$text),$text);
             }
             test_assert_true(str_contains($res['body'], '<time datetime="2026-10-02T00:00:00Z">02 Oct 2026 00:00:00 UTC</time>'));
@@ -111,6 +151,32 @@ return [
             test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
             test_assert_same(0,$fixture->observer->calls);
         }, ['statistics_pilot_service'=>10]);
+    },
+    'The owner report and comparison CSV agree on actual dates when the reporting zone skipped a whole day' => static function (): void {
+        $zone = 'Pacific/Apia';
+        statistics_custom_hosting_fixture(static function ($fixture,$send) use ($zone): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            foreach ([
+                ['2011-12-28',5,'2011-12-29 12:00:00'],
+                ['2011-12-29',7,'2011-12-30 10:00:00'],
+                ['2011-12-31',11,'2011-12-31 12:00:00'],
+                ['2012-01-01',13,'2012-01-01 12:00:00'],
+            ] as [$date,$total,$stamp]) {
+                statistics_saved_day($db,$date,$total,2,$stamp,zone:$zone);
+            }
+            $db->exec('PRAGMA query_only=ON');
+            $range = ['period'=>'custom','start'=>'2011-12-31','end'=>'2012-01-01'];
+            $report = $send(query:$range);
+            test_assert_same(200,$report['status']);
+            test_assert_true(str_contains($report['body'],'28 Dec 2011 – 29 Dec 2011'));
+            test_assert_true(str_contains($report['body'],'12 more vs previous period'));
+            $csv = $send(query:['download_daily'=>'comparison'] + $range);
+            test_assert_same(200,$csv['status']);
+            test_assert_same("Period,Local date,Reporting timezone,Estimated visitors (daily),Page views\r\n"
+                . "Selected,2011-12-31,Pacific/Apia,2,11\r\nSelected,2012-01-01,Pacific/Apia,2,13\r\n"
+                . "Previous,2011-12-28,Pacific/Apia,2,5\r\nPrevious,2011-12-29,Pacific/Apia,2,7\r\n",$csv['body']);
+        }, ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>$zone]);
     },
     'Missing and invalid saved days never become zero or fall back to a fabricated result' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {

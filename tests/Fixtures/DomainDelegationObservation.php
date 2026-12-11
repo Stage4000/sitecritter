@@ -10,7 +10,11 @@ namespace App\Services {
         if (!$resolver instanceof \Closure) {
             throw new \LogicException('No synthetic nameserver response configured.');
         }
-        return $resolver($hostname, $type);
+        $records = $resolver($hostname, $type);
+        return $records === false ? false : array_map(
+            static fn (array $record): array => $record + ['host'=>$hostname,'type'=>'NS','class'=>'IN'],
+            $records,
+        );
     }
 }
 
@@ -70,7 +74,16 @@ $cases = [
             {
                 return new class extends NotificationService {
                     public function __construct() {}
-                    public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int { return 1; }
+                    public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int
+                    {
+                        test_assert_same(10, $serviceId);
+                        test_assert_same('domain.delegation_verified', $type);
+                        test_assert_same('Expected nameservers found', $title);
+                        test_assert_same(['domain_id' => 21], $payload);
+                        test_assert_true(str_contains($message, 'returned the expected nameservers'));
+                        test_assert_true(str_contains($message, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
+                        return 1;
+                    }
                 };
             }
         };
@@ -102,18 +115,50 @@ $cases = [
         test_assert_same($initial, $read());
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        // Alias and unrelated records are not evidence for this domain.
+        $answer = [
+            ['host'=>'another.example.invalid','target'=>'ns1.example.invalid'],
+            ['type'=>'CNAME','target'=>'ns2.example.invalid'],
+        ];
+        $domains->handleDelegationCheck($job);
+        test_assert_same('ssl_active', $read()['status']);
+        test_assert_true(str_contains($read()['delegation_error'],'none detected'));
+        test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
+        $pdo->exec('DELETE FROM service_events; DELETE FROM audit_logs;');
         $answer = [];
         $domains->handleDelegationCheck($job);
         test_assert_same('ssl_active', $read()['status']);
         test_assert_true(str_contains($read()['delegation_error'],'none detected'));
         test_assert_same('delegation_pending',$pdo->query('SELECT event_type FROM service_events')->fetchColumn());
+        // An old nameserver can still answer even if all requested servers were also added.
+        $answer = [['target'=>'NS1.example.invalid.'],['target'=>'ns2.example.invalid'],['target'=>'old.example.invalid']];
+        $pdo->exec("UPDATE domains SET status='pending_dns'; UPDATE dns_zones SET status='pending' WHERE customer_id=1;");
+        $domains->handleDelegationCheck($job);
+        test_assert_same('pending_dns', $read()['status']);
+        test_assert_true(str_contains($read()['delegation_error'], 'old.example.invalid'));
+        test_assert_same('pending', $pdo->query("SELECT status FROM dns_zones WHERE customer_id=1 AND zone_name='customer.example.invalid'")->fetchColumn());
+        test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
+        $pdo->exec("UPDATE domains SET status='ssl_active'");
+        $domains->handleDelegationCheck($job);
+        test_assert_same('ssl_active', $read()['status'], 'A saved failed check does not dismantle an existing certificate.');
+        test_assert_true(str_contains($read()['delegation_error'], 'old.example.invalid'));
+
         $answer = [['target'=>'NS1.example.invalid.'],['target'=>'ns2.example.invalid']];
         $domains->handleDelegationCheck($job);
         test_assert_same('ssl_active', $read()['status']);
         test_assert_same(null, $read()['delegation_error']);
+        $answer = [
+            ['host'=>'CUSTOMER.EXAMPLE.INVALID.','target'=>'ns1.example.invalid'],
+            ['target'=>'ns2.example.invalid'],
+            ['host'=>'other.example.invalid','target'=>'uninvolved.example.invalid'],
+            ['type'=>'CNAME','target'=>'secondary-name.example.invalid'],
+        ];
         $pdo->exec("UPDATE domains SET status='pending_dns'");
         $domains->handleDelegationCheck($job);
         test_assert_same('dns_ready', $read()['status']);
+        $event = $pdo->query("SELECT message FROM service_events WHERE event_type='dns_ready'")->fetchColumn();
+        test_assert_true(is_string($event) && str_contains($event, 'DNS lookup returned the expected nameservers'));
+        test_assert_true(str_contains((string) $event, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
         test_assert_same('pending', $pdo->query('SELECT status FROM dns_zones WHERE customer_id=2')->fetchColumn());
         test_assert_same('pending', $pdo->query("SELECT status FROM dns_zones WHERE zone_name='stale.example.invalid'")->fetchColumn());
 

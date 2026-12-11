@@ -105,7 +105,7 @@ final class HtmlImportArchive
                 throw new RuntimeException('A ZIP page route exceeds 190 characters.');
             }
             if (isset($seen[$slug])) {
-                throw new RuntimeException('More than one ZIP page maps to the same Builder route: ' . $slug);
+                throw new RuntimeException('More than one ZIP page maps to the same Builder route.');
             }
             $routes[$index] = $slug;
             $seen[$slug] = true;

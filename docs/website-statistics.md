@@ -36,8 +36,10 @@ are CLI-only and populated previews are explicitly labelled synthetic.
 
 `StatisticsPeriod` accepts 7/30 completed-day presets or 1–31 custom completed
 calendar days from year 2000 onward. It validates an IANA reporting timezone,
-defaults to UTC and uses calendar arithmetic through DST. The same number of
-immediately preceding local dates forms the comparison. The timezone is a
+defaults to UTC and counts date labels through DST, even when a local day
+starts after midnight. If a zone skipped an entire local date, that date is not
+counted as missing or zero. The same number of immediately preceding dates that
+existed in the reporting timezone forms the non-overlapping comparison. The timezone is a
 report filter, not an invented persisted site timezone. Bad filters return 422,
 explain recovery and display the default period; no writes occur.
 
@@ -139,6 +141,9 @@ hosting service. It is disabled when STATISTICS_PILOT_SERVICE is absent, zero or
 invalid. STATISTICS_PILOT_TIMEZONE declares the source's exact IANA timezone
 (default UTC). Its authorized, unfiltered route uses that zone; an explicit
 mismatch provides a recovery link without reading or relabeling any totals.
+It preserves the 7- or 30-day preset or the requested custom dates when they
+are valid completed source dates. Otherwise it explicitly offers the last
+7 completed days in the source timezone instead.
 An invalid declared source timezone fails closed. Do not enable it in a shared or production environment without approval
 for the source, data handling and retention. Migration 097 adds an empty table. The application and website delivery do
 not populate it. The optional, manual batch tool below has no scheduler,
@@ -155,7 +160,9 @@ site is repurposed without changing its service or website ID; this is not a
 replacement for source identity, deletion or privacy approval.
 
 The pilot accepts only finalized completed-day counts, with a strict local
-midnight boundary, capped values and a UTC finalization time. A known zero is
+midnight boundary, capped values and a UTC finalization time. A day that
+started after midnight because clocks advanced does not move the following
+day’s cutoff later. A known zero is
 displayed as zero. Missing current or previous rows withhold the corresponding
 totals; missing ranges, broken storage and stale historical totals are distinct
 states. It deliberately carries no page ranking, paths, URLs, visitor identifiers,
@@ -170,7 +177,10 @@ days, but never bridges a missing day or fills it with zero. The normal report
 checks still govern totals, previous-period comparisons and CSV downloads for
 the shorter selection. If no selected day has data but a shorter verified run exists in the previous
 period, a separate link opens those earlier dates in the same timezone. It never
-adds them to the selected totals. Nothing is written or collected.
+adds them to the selected totals. Nothing is written or collected. If neither range
+has saved days, a direct owner can jump to the nearest verified saved date before
+or after both ranges when available. These links open one-day reports in the same
+source timezone and do not imply coverage across the gap.
 
 ### Local aggregate batch boundary
 
@@ -207,7 +217,8 @@ with that value and the same file. Even formatting changes require a fresh
 preview. The checksum is not a permission grant; apply rechecks the active
 owner, website binding and existing days under its transaction. A batch contains 1–31 unique,
 completed local days; extra fields (including URLs or visitor identifiers),
-unfinished dates, wrong site/timezone, and conflicting replays abort the whole
+unfinished dates, repeated JSON fields (including escaped aliases), non-list
+day collections, wrong site/timezone, and conflicting replays abort the whole
 batch. An exact repeat reports unchanged and never replaces saved totals. A true
 zero remains zero; an absent date is still unknown. Stop and reconcile any
 uncertain run before retrying or repurposing the site. Tool output contains only the byte checksum and
@@ -234,8 +245,10 @@ data, not collection or attribution evidence.
 Before proposing a retention period or repurposing a pilot site, an operator
 can preview how many **aggregate day rows** precede a proposed local cutoff
 (exclusive). The report also counts current rows at or after the cutoff and
-other binding/timezone rows **for the same current owner** separately. It never
-reports visitor/view counts, identifiers, or per-day data. Wrong ownership,
+other binding/timezone rows **for the same current owner** separately. The
+oldest and newest eligible local dates are included (both null if nothing is
+eligible). These are bounds on saved rows, not a continuous date span. The
+preview never reports visitor/view counts, identifiers, or per-day data. Wrong ownership,
 ambiguous Builder binding and future/invalid cutoffs fail closed; an empty
 valid scope reports zeros. The output is a point-in-time estimate of stored
 row inventory, not a purge plan, proof of purge or a count of dates with traffic.
@@ -253,3 +266,5 @@ No delete or apply mode exists. Historical rows for previous customers and
 data held by backups or the upstream source are outside this inventory.
 Retention duration, deletion, backup expiry, notices/consent and production
 operation still require separate acceptance.
+
+The private aggregate import verifies that the service, website and aggregate tables use transactional InnoDB on MySQL/MariaDB. It refuses preview and apply if their engines cannot be confirmed. A late immutable-day conflict must roll back every new day in the batch. This check does not enable any traffic collector.

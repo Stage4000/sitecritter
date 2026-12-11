@@ -25,7 +25,7 @@ try {
     if (!is_string($host)) { throw new RuntimeException('Control-plane hostname is required.'); }
     $state = $service['status'] === 'active' && empty($service['parent_hold_service_id']) ? 'active' : 'suspended';
     $domains = $app->db()->pdo()->query('SELECT service_id, customer_id, domain_name, is_primary, status FROM domains ORDER BY id LIMIT 10001')->fetchAll(PDO::FETCH_ASSOC);
-    fwrite(STDOUT, (new ApacheSiteConfig())->render($target, $domains, $host, $state));
+    fwrite(STDOUT, (new ApacheSiteConfig())->renderPreview($target, $domains, $host, $state));
 } catch (Throwable) {
     fwrite(STDERR, "Unable to render site configuration; verify trusted service domain and path bindings.\n"); exit(1);
 }

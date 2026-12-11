@@ -17,27 +17,41 @@ class DomainService
     {
         $domainName = $this->domainPolicy()->assertValidDomain($domainName);
 
-        $service = $this->app->services()->forCustomer($customerId, $serviceId);
-
-        if (!$service) {
-            throw new RuntimeException('Service not found.');
-        }
-
-        if (($service['service_type'] ?? null) !== 'website_hosting') {
-            throw new RuntimeException('Primary domains can only be attached to website hosting services.');
-        }
-
         $pdo = $this->app->db()->pdo();
-        $domainId = 0;
         $pdo->beginTransaction();
 
         try {
-            $updateExisting = $pdo->prepare(
-                'UPDATE domains
-                 SET is_primary = 0, updated_at = NOW()
-                 WHERE service_id = :service_id'
-            );
-            $updateExisting->execute(['service_id' => $serviceId]);
+            $mysql = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql';
+            if ($mysql) {
+                // Serialize attachments for this customer. The admission
+                // triggers read all services, so don't take an exclusive
+                // service row lock before one of those triggers runs.
+                $customer = $pdo->prepare('SELECT id FROM customers WHERE id=:id FOR UPDATE');
+                $customer->execute(['id'=>$customerId]);
+                if ($customer->fetchColumn() === false) {
+                    throw new RuntimeException('Service not found.');
+                }
+            }
+            // Keep the owned service binding stable throughout this change.
+            $owner = $pdo->prepare('SELECT service_type, plan_id FROM services
+                WHERE id = :service_id AND customer_id = :customer_id' . ($mysql ? ' LOCK IN SHARE MODE' : ''));
+            $owner->execute(['service_id'=>$serviceId, 'customer_id'=>$customerId]);
+            $service = $owner->fetch(\PDO::FETCH_ASSOC);
+            if ($service === false) {
+                throw new RuntimeException('Service not found.');
+            }
+            if ($service['service_type'] !== 'website_hosting') {
+                throw new RuntimeException('Primary domains can only be attached to website hosting services.');
+            }
+            $plan = $pdo->prepare("SELECT pl.email_accounts, EXISTS (
+                SELECT 1 FROM services mail WHERE mail.parent_service_id=:service_id
+                  AND mail.customer_id=:customer_id AND mail.service_type='email_service'
+                ) AS linked_mail FROM plans pl WHERE pl.id=:plan_id");
+            $plan->execute(['plan_id'=>(int) $service['plan_id'], 'service_id'=>$serviceId, 'customer_id'=>$customerId]);
+            $planRow = $plan->fetch(\PDO::FETCH_ASSOC);
+            if ($planRow === false) {
+                throw new RuntimeException('Website hosting plan not found.');
+            }
 
             $existing = $pdo->prepare(
                 'SELECT id FROM domains WHERE domain_name = :domain_name LIMIT 1'
@@ -46,6 +60,19 @@ class DomainService
 
             if ($existing->fetchColumn()) {
                 throw new RuntimeException('That domain is already attached in this system.');
+            }
+
+            $scope = ['service_id'=>$serviceId, 'customer_id'=>$customerId];
+            $primaries = $pdo->prepare('SELECT id FROM domains
+                WHERE service_id = :service_id AND customer_id = :customer_id AND is_primary = 1 ORDER BY id');
+            $primaries->execute($scope);
+            $updateExisting = $pdo->prepare(
+                'UPDATE domains SET is_primary = 0, updated_at = NOW()
+                 WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id AND is_primary = 1'
+            );
+            // Touch only the exact prior primary rows for this customer.
+            foreach ($primaries->fetchAll(\PDO::FETCH_COLUMN) as $prior) {
+                $updateExisting->execute($scope + ['id'=>(int) $prior]);
             }
 
             $insert = $pdo->prepare(
@@ -63,6 +90,22 @@ class DomainService
             ]);
 
             $domainId = (int) $pdo->lastInsertId();
+            if ($domainId < 1) {
+                throw new RuntimeException('The new domain reference could not be confirmed.');
+            }
+
+            // This is a newly inserted domain under the customer lock. No
+            // other transaction can enqueue a check for this uncommitted ID.
+            // Save the first check before any authoritative DNS adapter is called.
+            try {
+                $job = $this->app->queue()->dispatch('domain.verify_delegation',
+                    ['domain_id'=>$domainId, 'service_id'=>$serviceId], $actorUserId);
+                if ($job < 1) {
+                    throw new RuntimeException('Unable to confirm the new DNS job.');
+                }
+            } catch (RuntimeException $error) {
+                throw new RuntimeException('The initial DNS check could not be queued. No domain was attached.', 0, $error);
+            }
 
             $this->app->dns()->provisionZoneForDomain(
                 $customerId,
@@ -72,7 +115,7 @@ class DomainService
                 $this->defaultDnsTarget()
             );
 
-            if ($this->hasLinkedEmailAddOn($serviceId) || (int) $service['email_accounts'] > 0) {
+            if ((int) $planRow['linked_mail'] === 1 || (int) $planRow['email_accounts'] > 0) {
                 $this->app->dns()->provisionMailRecordsForDomain(
                     $customerId,
                     $serviceId,
@@ -95,13 +138,15 @@ class DomainService
                 'domain_name' => $domainName,
             ]);
 
-            $pdo->commit();
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The domain change could not be confirmed. Review the saved domains before trying again.');
+            }
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $throwable;
         }
-
-        $this->queueDelegationCheck($serviceId, $domainId, $actorUserId);
 
         return $domainId;
     }
@@ -629,6 +674,7 @@ class DomainService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Registrar synchronization entry point called by the queue worker.
      */
     public function handleDomainSync(array $job): void
     {
@@ -640,69 +686,79 @@ class DomainService
             throw new RuntimeException('Domain sync job is missing a valid service or domain reference.');
         }
 
-        $domain = $this->findDomainForService($serviceId, $domainId);
-        if (!$domain) {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction() || $pdo->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Registrar sync requires a fresh database connection.');
+        }
+        $domain = $this->registrarSyncSnapshot($serviceId,$domainId,false);
+        if ($domain === null) {
             throw new RuntimeException('Domain not found for registrar synchronization.');
         }
 
-        if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
+        $provider = $domain['registrar_provider'];
+        if (!is_string($provider) || trim($provider) === '') {
             return;
         }
-
-        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+        $registrar = $this->registrar();
+        if ($provider !== $registrar->provider()) {
             throw new RuntimeException('Registrar provider mismatch; synchronization was not attempted.');
         }
 
         try {
-            $result = $this->registrar()->sync(
-                (string) $domain['domain_name'],
-                (string) ($domain['expires_at'] ?? '')
-            );
-
-            $status = $this->domainPolicy()->normalizeRegistrarStatus((string) ($result['status'] ?? 'active'));
-            $this->updateDomainRegistrarState($domainId, [
-                'registrar_status' => $status,
-                'expires_at' => (string) ($result['expires_at'] ?? ''),
-                'registrar_auto_renew' => (bool) ($result['auto_renew'] ?? true),
-                'registrar_last_error' => null,
-            ]);
-
-            $this->recordRegistrarEvent(
-                $domainId,
-                'sync',
-                'succeeded',
-                (string) ($result['provider'] ?? $this->registrar()->provider()),
-                (string) ($result['provider_reference'] ?? ''),
-                $result,
-                null
-            );
-
-            if ($status === 'expired') {
-                $this->app->notifications()->notifyService(
-                    $serviceId,
-                    'domain.expired',
-                    'Domain expired',
-                    'Your registered domain appears expired at the registrar and may require immediate renewal.',
-                    ['domain_id' => $domainId]
-                );
-            }
-        } catch (\Throwable $throwable) {
-            $this->updateDomainRegistrarState($domainId, [
-                'registrar_last_error' => $throwable->getMessage(),
-            ]);
-
-            $this->recordRegistrarEvent(
-                $domainId,
-                'sync',
-                'failed',
-                $this->registrar()->provider(),
-                null,
-                [],
-                $throwable->getMessage()
-            );
-
-            throw $throwable;
+            $result = $registrar->sync((string)$domain['domain_name'], (string)($domain['expires_at'] ?? ''));
+        } catch (\Throwable) {
+            // Never store a response body, credential, or SQL error as a provider failure.
+            $result = null;
         }
+
+        $applied = ServiceLifecycleTransaction::run(
+            $pdo, $serviceId, function (array $service) use ($domain,$domainId,$serviceId,$provider,$result): bool {
+                if ((int)($service['customer_id'] ?? 0) !== (int)$domain['customer_id']
+                    || $this->registrarSyncSnapshot($serviceId,$domainId,true) !== $domain) {
+                    return false;
+                }
+                if ($result === null) {
+                    $message = 'Registrar status could not be verified.';
+                    $this->updateDomainRegistrarState($domainId,['registrar_last_error'=>$message]);
+                    $this->recordRegistrarEvent($domainId,'sync','failed',$provider,null,[],$message);
+                    return true;
+                }
+
+                $status = $this->domainPolicy()->normalizeRegistrarStatus((string)($result['status'] ?? 'active'));
+                $this->updateDomainRegistrarState($domainId,[
+                    'registrar_status'=>$status,
+                    'expires_at'=>(string)($result['expires_at'] ?? ''),
+                    'registrar_auto_renew'=>(bool)($result['auto_renew'] ?? true),
+                    'registrar_last_error'=>null,
+                ]);
+                $this->recordRegistrarEvent($domainId,'sync','succeeded',$provider,
+                    (string)($result['provider_reference'] ?? ''),$result,null);
+                if ($status === 'expired' && $domain['registrar_status'] !== 'expired') {
+                    $this->app->notifications()->notifyService($serviceId,'domain.expired','Domain expired',
+                        'Your registered domain appears expired at the registrar and may require immediate renewal.',
+                        ['domain_id'=>$domainId]);
+                }
+                return true;
+            }
+        );
+        if ($applied && $result === null) {
+            throw new RuntimeException('Registrar status could not be verified.');
+        }
+    }
+
+    /** @return array<mixed>|null Exact owned sync inputs and last observation, not DNS state. */
+    private function registrarSyncSnapshot(int $serviceId, int $domainId, bool $lock): ?array
+    {
+        $pdo = $this->app->db()->pdo();
+        $sql = 'SELECT d.domain_name,d.customer_id,d.registrar_provider,d.registrar_domain_id,
+                    d.registrar_status,d.registrar_auto_renew,d.registered_at,d.expires_at,
+                    d.registrar_last_synced_at,d.registrar_last_error
+                FROM domains d JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+                WHERE d.id=:id AND d.service_id=:service_id';
+        $stmt = $pdo->prepare($sql . ($lock && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+        $stmt->execute(['id'=>$domainId,'service_id'=>$serviceId]);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
     }
 
     private function domainPolicy(): RegistrarDomainPolicy
@@ -732,23 +788,7 @@ class DomainService
 
     private function defaultDnsTarget(): string
     {
-        $host = (string) parse_url((string) $this->app->config('url'), PHP_URL_HOST);
-
-        return filter_var($host, FILTER_VALIDATE_IP) ? $host : '203.0.113.10';
-    }
-
-    private function hasLinkedEmailAddOn(int $serviceId): bool
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            "SELECT id
-             FROM services
-             WHERE parent_service_id = :parent_service_id
-               AND service_type = 'email_service'
-             LIMIT 1"
-        );
-        $statement->execute(['parent_service_id' => $serviceId]);
-
-        return (bool) $statement->fetchColumn();
+        return $this->app->dns()->defaultWebTarget();
     }
 
     /**
@@ -780,8 +820,14 @@ class DomainService
         }
 
         $nameservers = [];
+        $expectedOwner = strtolower(rtrim($domainName, '.'));
 
         foreach ($records as $record) {
+            $owner = $record['host'] ?? null;
+            if (!is_string($owner) || strtolower(rtrim($owner, '.')) !== $expectedOwner
+                || ($record['type'] ?? null) !== 'NS' || ($record['class'] ?? null) !== 'IN') {
+                continue;
+            }
             $target = $record['target'] ?? null;
 
             if (is_string($target) && $target !== '') {
@@ -832,14 +878,14 @@ class DomainService
         $event->execute([
             'service_id' => $serviceId,
             'event_type' => 'dns_ready',
-            'message' => 'Nameserver delegation verified. Domain is DNS-ready for SSL issuance via ' . implode(', ', $expectedNameservers) . '.',
+            'message' => 'The DNS lookup returned the expected nameservers: ' . implode(', ', $expectedNameservers) . '. This does not confirm your registrar settings, every nameserver, or public HTTPS.',
         ]);
 
         $this->app->notifications()->notifyService(
             $serviceId,
             'domain.delegation_verified',
-            'Domain delegation verified',
-            'Your domain delegation has been verified and the domain is ready for SSL issuance.',
+            'Expected nameservers found',
+            'A DNS lookup returned the expected nameservers. You can review SSL setup in SiteCritter. The lookup does not confirm your registrar settings, every nameserver, or public HTTPS.',
             ['domain_id' => $domainId]
         );
 

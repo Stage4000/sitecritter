@@ -17,12 +17,21 @@ DNS, certificates, publication, mail, backup or recovery settings. Provider time
 work is therefore not introduced by this slice. Existing explicit checks remain
 outside this read-only screen and their live-provider acceptance is not claimed.
 
+Only an authorized, direct customer session gets a connection-workspace link
+from the launch checklist. Held or inactive hosting offers saved connection
+history, not a new-check prompt or an actionable previous observation. A
+restricted view can still use the saved launch checklist but does not expose
+a connection link or an owner-only observation. The actual connection-route
+permissions and fresh-check requirements are unchanged.
+
 ## Evidence rules
 
 - DNS reports the primary domain's `delegation_checked_at` as the last delegation
   check. Live verification is unavailable. A check over 24 hours old is stale,
   with its saved outcome still visible. A recent mismatch is pending, and a
-  recent ready flag leaves live health unknown. Missing, invalid or future times
+  recent match means a DNS lookup returned the expected nameservers, not that
+  the registrar's parent delegation or every intended authority was checked.
+  The successful lookup notice uses the same distinction. Missing, invalid or future times
   are unknown.
 - HTTPS binds the certificate to the primary domain. Failed, errored or expired
   records need attention; issuance requests are pending. Issuance time is shown
@@ -44,6 +53,9 @@ outside this read-only screen and their live-provider acceptance is not claimed.
   shows Website delivery as unknown rather than implying that publishing is required.
   The manual guide can show a saved address only for a canonical primary domain
   with a current matching certificate record. The address is not a live test.
+  When a fresh saved check for that exact primary domain reports a DNS or HTTPS
+  failure, the guide links to the saved check instead of offering the address.
+  Old checks and verification-file-only failures do not suppress the manual URL.
 - A healthy **backup record** requires a completion within 48 hours, a stored
   path, declared website content with Builder metadata coverage, and the checksum
   and byte count metadata required by restore. Missing or invalid evidence stays
@@ -99,3 +111,11 @@ identifier and integrity metadata. A contradictory or unrecognized record does
 not claim to contain Builder content or a selected release. The checklist still
 requires a usable path and checksum metadata to call a recent website backup
 record healthy; even then it does not check the file or verify a restore.
+
+Customer service activity no longer loads the complete event history into the
+overview. The filtered, exact-count navigation selects at most 15 messages
+from the authorized service, newest first. Each database read rechecks the
+current customer binding. A changed or unavailable page does not imply there
+are no saved events. The prepaid custom-hosting indicator still checks the
+exact saved marker independently of the currently displayed activity page.
+Staff history, launch actions, and event writes are unchanged.

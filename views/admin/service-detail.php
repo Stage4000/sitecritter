@@ -175,7 +175,7 @@
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div>
                                         <div class="fw-semibold"><?= e($event['event_type']) ?></div>
-                                        <div class="small text-muted"><?= e($event['message']) ?></div>
+                                        <div class="small text-muted"><?= e(\App\Services\BackupActivityCopy::display((string) $event['event_type'], (string) $event['message'])) ?></div>
                                     </div>
                                     <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
                                 </div>
@@ -491,8 +491,9 @@
                                 <?php if ((int) $mailbox['responder_enabled'] === 1): ?>
                                     <div class="small text-muted mt-2">Autoresponder: <?= e((string) $mailbox['responder_subject']) ?></div>
                                 <?php endif; ?>
-                                <?php if ($mailbox['last_error']): ?>
-                                    <div class="small text-danger mt-2"><?= e($mailbox['last_error']) ?></div>
+                                <?php if (($mailbox['status'] ?? null) === 'failed' || !empty($mailbox['last_error'])): ?>
+                                    <p class="small text-danger mt-2 mb-1">Mailbox needs review.</p>
+                                    <a class="small d-inline-flex align-items-center" style="min-height:44px" href="/admin/jobs?job_status=failed">Review failed jobs</a>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>

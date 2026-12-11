@@ -1,0 +1,7 @@
+# Native raw restore target reservation
+
+The paid disposable native recovery rehearsal now reserves a distinct destination before its first database write. The reservation binds the archive digest, source and destination identity, job, attempt and writer-hold generation. Its target-wide record is exclusive, private and synced to disk. A stale, interrupted, occupied, or even partially recorded reservation is not retried automatically, including by a different job. This never uses the same-service Builder restore claim.
+
+The protected coordinator must supply the independently authorized binding and own the target's write hold across the entire restore. The native helper requires a fresh private-target readback both before and after reservation. The disposable proof admits only a fixture schema with its empty marker table and no other objects, plus an absent public directory. It rejects a real stray SQL view without writing a reservation, serves the original asset at a different private hostname after recovery, and kills a separate job after SQL import to demonstrate that another attempt cannot take over.
+
+This is not production admission: there is no managed coordinator, protection of the pending target by the serving plane, end-to-end runtime writer fence, general data import, or safe operator reset of uncertain targets in this change. The helper does not by itself establish that a target is private or empty. A successful reservation is not a successful restore and does not enable public serving or activate billing.

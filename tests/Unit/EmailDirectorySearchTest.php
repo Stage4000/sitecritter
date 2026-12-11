@@ -98,7 +98,7 @@ return [
         test_assert_same([31], array_column($result['mailboxes'], 'id'));
         test_assert_same([71], array_column($result['forwarders'], 'id'));
         $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales', 'active');
-        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'exactMailbox' => false, 'mailboxes' => [], 'forwarders' => []], $result);
+        test_assert_same(['storageReview'=>false,'storageWarnings'=>null,'mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'exactMailbox' => false, 'mailboxes' => [], 'forwarders' => []], $result);
     },
     'exact mailbox lookup refuses hidden foreign missing duplicate or malformed records without fallback' => static function (): void {
         $service = ['id'=>38,'service_type'=>'email_service','mailboxes'=>[

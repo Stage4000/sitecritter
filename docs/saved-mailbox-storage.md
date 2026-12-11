@@ -47,7 +47,11 @@ can update the latest row. An `unchanged` result does not confirm that a
 sample was accepted. The reader verifies the same relationships again;
 changing a mailbox binding or quota hides old evidence. An absent sample
 is unknown, not zero. The portal labels samples older than 24 hours as stale
-and never links the reading to an enforcement decision.
+and never links the reading to an enforcement decision. For the same
+authorized pilot, **Mailbox storage to review** opens the mailbox list filtered
+to fresh saved warnings. It can be combined with an address, domain or status
+filter, and does not list unknown or stale measurements as failures. Neither
+the filter nor a link enables the pilot or performs a new measurement.
 
 There is no hosted mailbox access, production migration, billing change, or
 native rollout approval in this source change.

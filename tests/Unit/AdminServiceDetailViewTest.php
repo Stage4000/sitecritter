@@ -28,7 +28,10 @@ return [
             'website' => null,
             'domains' => [],
             'dns_records' => [],
-            'events' => [],
+            'events' => [
+                ['event_type'=>'backup_completed','message'=>'Backup created at /srv/private/SYNTHETIC_STAFF_BACKUP_PATH','created_at'=>'2026-12-09'],
+                ['event_type'=>'backup_completed','message'=>'Backup #19 completed.','created_at'=>'2026-12-09'],
+            ],
             'provisioning_steps' => [
                 [
                     'step_key' => 'website.ensure_baseline_content', 'service_id' => '21', 'job_id' => '39',
@@ -75,6 +78,8 @@ return [
         test_assert_true(!str_contains($output, '/admin/jobs/41'));
         test_assert_true(!str_contains($output, '/admin/jobs/42'));
         test_assert_true(str_contains($output, 'Provisioning steps'));
+        test_assert_true(!str_contains($output,'SYNTHETIC_STAFF_BACKUP_PATH'));
+        test_assert_true(str_contains($output,'Backup #19 completed.'));
         $fixtureExpiry = gmdate('Y-m-d H:i:s', time()+86400*89);
         $service['certificates'] = [
             ['id'=>27,'common_name'=>'fixture.example.test','provider'=>'acme-dns01-certbot',
@@ -157,5 +162,16 @@ return [
 
         test_assert_true(str_contains($output, 'Provisioning job reference: #40'));
         test_assert_true(!str_contains($output, '/admin/jobs/40'));
+        $service['mailboxes'] = [['id'=>81,'email_address'=>'synthetic@example.invalid','display_name'=>'Fixture',
+            'status'=>'failed','quota_mb'=>1024,'provisioned_at'=>null,'responder_enabled'=>0,
+            'last_error'=>'PRIVATE_MAILBOX_PATH and SQL text']];
+        ob_start();
+        try { require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $output = (string)ob_get_contents(); }
+        finally { ob_end_clean(); }
+        test_assert_true(str_contains($output,'id="staff-mailbox-81"'));
+        test_assert_true(str_contains($output,'Mailbox needs review.'));
+        test_assert_true(str_contains($output,'href="/admin/jobs?job_status=failed"'));
+        test_assert_true(!str_contains($output,'PRIVATE_MAILBOX_PATH'));
+
     },
 ];

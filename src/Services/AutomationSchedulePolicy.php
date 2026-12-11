@@ -7,7 +7,7 @@ namespace App\Services;
 class AutomationSchedulePolicy
 {
     /**
-     * @return array<mixed>
+     * @return list<array{type:string,payload:array{trigger:string}}>
      */
     public function definitions(): array
     {
@@ -24,19 +24,19 @@ class AutomationSchedulePolicy
     }
 
     /**
-     * @return array<mixed>
+     * @return list<string>
      */
     public function jobTypes(): array
     {
-        return array_values(array_map(
-            static fn (array $definition): string => (string) $definition['type'],
+        return array_map(
+            static fn (array $definition): string => $definition['type'],
             $this->definitions()
-        ));
+        );
     }
 
     /**
      * @param list<string> $pendingTypes
-     * @return array<mixed>
+     * @return list<array{type:string,payload:array{trigger:string}}>
      */
     public function definitionsToQueue(array $pendingTypes): array
     {

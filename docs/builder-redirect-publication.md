@@ -8,6 +8,13 @@ Before this change, Builder saved mutable page addresses and revisions; `/builde
 
 The new `/services/{id}/builder/releases` GET/POST workspace saves revisioned redirect rules and optional page omissions, reports changed addresses against the selected release, reviews internal links, and requires explicit confirmation of an exact content hash before selecting an immutable release. Save, restore, publish, rollback and withdrawal are distinct audited actions. Current actor/customer authority, Builder enrollment and stale revision are rechecked inside the transaction. Publisher and form receipt paths serialize on website/page rows. Publication/rollback bind the existing form authority to the exact selected page revisions; withdrawal and omission disable those receipts.
 
+Review also keeps paths from a verified selected release visible when the
+original saved pages are no longer in the draft. It distinguishes a different
+page at the same address, a checked redirect, a missing next route, and a
+candidate not yet ready. This comparison makes no live request and does not
+retire the old selected path. Explicitly selecting the next checked release
+is still required.
+
 Migration048 is **code only** here. It adds isolated InnoDB draft/release tables; migration043 remains paused. No production migration, publication, URL change, provider/payment or owner-computer action is authorized by this source change.
 
 ## Binding and release scope

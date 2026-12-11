@@ -48,6 +48,32 @@ return [
         test_assert_same('all',CertificateExpiryQueue::filter('unknown'));
         test_assert_true(!str_contains(json_encode($listing, JSON_THROW_ON_ERROR),'never disclose'));
     },
+    'Incomplete certificate dates are visible separately and never counted as verified expiries' => static function () use ($fixture): void {
+        $pdo = $fixture();
+        $pdo->exec("INSERT INTO certificates VALUES
+            (1,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-09 00:00:00',NULL),
+            (2,1,11,'right.example','active','acme-dns01-certbot',NULL,'2026-12-08 00:00:00','private error'),
+            (3,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00',NULL,NULL),
+            (4,1,11,'right.example','active','acme-dns01-certbot','2026-12-10 00:00:00','2026-12-09 00:00:00',NULL),
+            (5,1,11,'right.example','active','acme-dns01-certbot','2026-12-09 00:00:00','2026-12-11 00:00:00',NULL),
+            (6,1,12,'foreign.example','active','acme-dns01-certbot',NULL,NULL,NULL),
+            (7,1,11,'right.example','active','internal-simulated',NULL,NULL,NULL),
+            (8,5,16,'suspended.example','active','acme-dns01-certbot',NULL,NULL,NULL)");
+        $pdo->prepare("INSERT INTO jobs VALUES(41,'ssl.renew_certificate',?,'failed')")->execute([json_encode(["certificate_id"=>2,"service_id"=>1,"domain_id"=>11], JSON_THROW_ON_ERROR)]);
+        $pdo->exec("INSERT INTO job_attempts VALUES(1,41,'failed','2026-12-07 21:45:00','private attempt')");
+        $pdo->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-12-07T22:00:00Z');
+        $filter = CertificateExpiryQueue::filter('incomplete-dates');
+        test_assert_same('incomplete-dates',$filter);
+        $evidence = CertificateExpiryQueue::listing($pdo,$now,1,$filter);
+        test_assert_same([3,2,4,5],array_column($evidence['records'],'id'));
+        test_assert_same([null,null,null,null],array_column($evidence['records'],'expiresAt'));
+        test_assert_same([false,false,false,false],array_column($evidence['records'],'expired'));
+        test_assert_same([null,41,null,null],array_column($evidence['records'],'renewalJobId'));
+        test_assert_same(4,CertificateExpiryQueue::count($pdo,$now,$filter));
+        test_assert_same([1],array_column(CertificateExpiryQueue::listing($pdo,$now,1)['records'],'id'));
+        test_assert_true(!str_contains(json_encode($evidence,JSON_THROW_ON_ERROR),'private'));
+    },
     'Near-term expiry review separates expired records and caps the exact UTC ten-day window' => static function () use ($fixture): void {
         $pdo = $fixture();
         $insert = $pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00',?,NULL)");
@@ -190,6 +216,7 @@ return [
         $pdo->exec("INSERT INTO job_attempts VALUES (1,33,'failed','2002-02-01 00:00:00','PRIVATE DIAGNOSTIC')");
         $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([34,'ssl.renew_certificate','{"certificate_id":9}','running']);
         $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([35,'ssl.renew_certificate','{"certificate_id":9,"service_id":2,"domain_id":13}','running']);
+        $pdo->exec("INSERT INTO certificates VALUES(10,1,11,'right.example','active','acme-dns01-certbot',NULL,NULL,'PRIVATE DETAILS')");
         $pdo->exec('PRAGMA query_only=ON');
         $auth=new class extends App\Services\AuthService {
             public bool $admin=false;
@@ -245,6 +272,13 @@ return [
             test_assert_true(str_contains($urgentHtml,'view=next-10-days" aria-current="page">Expiring within 10 days'));
             test_assert_true(str_contains($urgentHtml,'not a renewal schedule'));
             test_assert_true(!str_contains($urgentHtml,'/admin/services/1#certificate-9'));
+            $missing = $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['view'=>'incomplete-dates'],[],'',[],[],[]));
+            $missingHtml = (new ReflectionProperty($missing,'body'))->getValue($missing);
+            test_assert_true(str_contains($missingHtml,'view=incomplete-dates" aria-current="page">Incomplete dates'));
+            test_assert_true(str_contains($missingHtml,'Expiry unverified.'));
+            test_assert_true(str_contains($missingHtml,'/admin/services/1#certificate-10'));
+            test_assert_true(!str_contains($missingHtml,'/admin/services/1#certificate-9'));
+            test_assert_true(!str_contains($missingHtml,'<time') && !str_contains($missingHtml,'PRIVATE DETAILS'));
             test_assert_same('private, no-store',(new ReflectionProperty($response,'headers'))->getValue($response)['Cache-Control']);
         } finally {
             if ($original===null) {unset($_SESSION);}

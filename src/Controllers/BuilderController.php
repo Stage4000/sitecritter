@@ -139,7 +139,7 @@ class BuilderController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            \App\Support\FlashMessages::add('danger', \App\Services\BuilderImportFailureMessage::fromFailure($exception));
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }

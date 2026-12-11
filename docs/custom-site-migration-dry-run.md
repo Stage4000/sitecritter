@@ -141,3 +141,24 @@ rehearsal with a verified backup. Running this command does not start a cutover.
   before disabling a working sign-in.
 - Record the test results and unresolved dependencies. These steps and the
   loopback fixture do not constitute native-hosting or client acceptance.
+
+### Inspect saved upload storage after an uncertain queue result
+
+A separately approved operator can take a read-only, counts-only inventory of
+one customer's Builder import source directory. Set
+`SITECRITTER_PRIVATE_IMPORT_SOURCE_INVENTORY=1` and use
+`SITECRITTER_IMPORT_INVENTORY_DSN`, `SITECRITTER_IMPORT_INVENTORY_DB_USER`,
+`SITECRITTER_IMPORT_INVENTORY_DB_PASSWORD`, and `SITECRITTER_IMPORT_INVENTORY_ROOT`.
+Use the configured private import root and a dedicated local MariaDB socket
+account granted SELECT only on services and import jobs.
+
+`php bin/builder-import-source-inventory.php CUSTOMER_ID SERVICE_ID`
+
+Output separates exact linked sources, unmatched files, missing sources,
+unusable receipt paths or duplicate references, and unrecognized directory
+entries. It reads neither file contents nor archive members and caps each side
+at 1,000 entries. An unmatched file is **not safe to delete**: it can reflect
+an in-progress upload, an uncertain transaction, or a bad reference elsewhere.
+Stop and independently reconcile the exact job/commit before taking any
+action. This command never cancels an import, changes a record, removes a file,
+or verifies an imported draft or backup.

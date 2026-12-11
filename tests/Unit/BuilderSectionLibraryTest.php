@@ -99,6 +99,26 @@ return [
             test_assert_true(!str_contains($response['body'],'name="_csrf"'));test_assert_same($saved,builder_sections_rows($f->pdo));test_assert_same($source,builder_sections_source($f));
         });
     },
+    'Section picker keeps valid pages available beside an oversized stored draft' => static function (): void {
+        builder_sections_unit(static function ($f,$model):void {
+            $page = $f->source->source->contactPageId;
+            $home = $f->source->source->homePageId;
+            $revision = (int)$f->pdo->query('SELECT current_revision_id FROM website_pages WHERE id='.$page)->fetchColumn();
+            $body = '{"version":2,"sections":[{"type":"content","heading":"Legacy fixture"}],"padding":"'
+                . str_repeat('😀',1572864) . '"}';
+            $write = $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
+            $write->execute([$body,$revision]);
+            unset($body);
+            $before = $f->snapshot();
+            $choices = array_column($model->captureContext(1,10,1)['sourcePages'],null,'id');
+            test_assert_same(false,$choices[$page]['eligible']);
+            test_assert_same('This saved page is too large to inspect.',$choices[$page]['issue']);
+            test_assert_same(true,$choices[$home]['eligible']);
+            test_assert_true(!array_key_exists('content_json',$choices[$home]));
+            test_assert_throws(static fn ()=>$model->captureContext(1,10,1,$page,0),RuntimeException::class,'could not be verified');
+            test_assert_same($before,$f->snapshot());
+        });
+    },
     'Section library preserves canonical all eleven saved block types and Unicode names and content'=>static function():void {
         builder_sections_unit(static function($f,$model):void {
             $image=$f->photoUrl;$blocks=[
@@ -352,6 +372,14 @@ return [
             $before=builder_sections_rows($f->pdo);$response=$f->dispatch('GET','/services/10/builder/sections/download');
             test_assert_same(409,$response['status']);test_assert_true(!str_contains($response['body'],str_repeat('x',100)),'No partial JSON was returned.');
             test_assert_same($before,builder_sections_rows($f->pdo));
+            $f->pdo->exec("UPDATE website_builder_sections SET block_sha256='invalid' WHERE id=(SELECT MAX(id) FROM website_builder_sections)");
+            $before=$f->snapshot();
+            test_assert_throws(static fn ()=>$model->download(1,10,1),BuilderSectionConflict::class,'exceeds 6 MiB');
+            $overflow=$f->dispatch('GET','/services/10/builder/sections/download');
+            test_assert_same(409,$overflow['status']);
+            test_assert_true(!isset($overflow['headers']['Content-Disposition']));
+            test_assert_true(!str_contains($overflow['body'],str_repeat('x',100)));
+            test_assert_same($before,$f->snapshot());
         });
     },
     'Long Unicode headings suggest a valid name without changing authored source content'=>static function():void {

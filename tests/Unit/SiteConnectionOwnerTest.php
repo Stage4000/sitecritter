@@ -98,6 +98,37 @@ return [
             test_assert_same(2,$fixture->observer->calls);
         } finally { $fixture->close(); }
     },
+    'saved connection guidance follows exact failure codes and never echoes private diagnostic data' => static function (): void {
+        $summary = App\Services\SiteConnectionSummary::class;
+        $source = [
+            'hostname'=>'example.com',
+            'dns'=>['state'=>'failed','reason'=>'no_addresses'],
+            'tls'=>['state'=>'not_checked','reason'=>'dns_not_passed'],
+            'content'=>['state'=>'not_checked','reason'=>'dns_not_passed'],
+        ];
+        $result = $summary::details($source)['steps'];
+        test_assert_true(str_contains($result[0]['next'], 'Add a public address record'));
+        test_assert_same(['#domains','#domains','#domains'], array_column($result, 'anchor'));
+        test_assert_same(['Needs attention','Not checked','Not checked'], array_column($result, 'status'));
+        $source['dns'] = ['state'=>'passed','reason'=>'public_addresses'];
+        $source['tls'] = ['state'=>'failed','reason'=>'tls_verification_failed'];
+        $source['content'] = ['state'=>'not_checked','reason'=>'tls_not_verified'];
+        $result = $summary::details($source)['steps'];
+        test_assert_same(null, $result[0]['next']);
+        test_assert_same('#ssl', $result[2]['anchor']);
+        test_assert_true(str_contains($result[1]['next'], 'certificate for this exact hostname'));
+        $source['tls'] = ['state'=>'passed','reason'=>'verified'];
+        foreach (['http_status'=>'without a redirect', 'challenge_mismatch'=>'without changing its contents',
+            'response_limit'=>'not a full web page'] as $reason=>$message) {
+            $source['content'] = ['state'=>'failed','reason'=>$reason];
+            test_assert_true(str_contains($summary::text($source), $message));
+        }
+        $source['content'] = ['state'=>'failed','reason'=>'https://hidden.example.invalid/PRIVATE-SAVED-DIAGNOSTICS'];
+        test_assert_true(!str_contains($summary::text($source), 'hidden.example.invalid'));
+        test_assert_true(str_contains($summary::text($source), 'Review the current file instructions'));
+        $source['content'] = ['state'=>'unavailable','reason'=>'challenge_mismatch'];
+        test_assert_true(!str_contains($summary::text($source), 'replace the uploaded copy'));
+    },
     'connection report omits inconsistent, missing or noncanonical certificate expiry' => static function (): void {
         $source = ['completedAt'=>'2026-12-08T02:00:00Z','tls'=>['state'=>'passed']];
         foreach ([null,'2026-12-08T02:00:00Z','2027-02-30T00:00:00Z','2027-01-10T12:34:56+00:00'] as $expiry) {

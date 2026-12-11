@@ -173,7 +173,7 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         assert.equal(await page.locator('.stats-chart-prior').count(),0,'Missing prior history is not a chart of zeros');
         assert.equal(await page.locator('#statistics-visitor-comparison').count(),0,'No visitor comparison with missing previous dates');
         assert.match(await page.locator('.stats-dates').innerText(),/Sampling: Not supplied/);
-        assert.match(await page.locator('#statistics').innerText(),/This pilot saves only daily totals/);
+        assert.match(await page.locator('#statistics').innerText(),/Page rankings need a complete, currently verified public-page breakdown/);
         await assertTextContrast(page,'#statistics','saved-pilot',contrastEvidence);
         const csv=page.getByRole('link',{name:'Download daily totals (CSV)',exact:true});
         assert.ok((await csv.boundingBox()).height>=44);
@@ -269,6 +269,16 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         assert.equal(await page.locator('#statistics-status').textContent(),'Choose the source reporting timezone');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         await activate(page.getByRole('link',{name:'Show the last 7 days in America/Los_Angeles'}),url=>url.searchParams.get('timezone')==='America/Los_Angeles');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
+        const savedDate=await page.getByLabel('End (custom only)',{exact:true}).inputValue();
+        const wrongZone=await page.goto('https://statistics.example.test/services/10/statistics?'+new URLSearchParams({
+            period:'custom',start:savedDate,end:savedDate,timezone:'Pacific/Kiritimati',
+        }));
+        assert.equal(wrongZone.status(),422);
+        const recoverCustom=page.getByRole('link',{name:'Show the selected dates in America/Los_Angeles',exact:true});
+        await activate(recoverCustom,url=>url.searchParams.get('timezone')==='America/Los_Angeles');
+        const recovered=new URL(page.url()).searchParams;
+        assert.deepEqual([recovered.get('period'),recovered.get('start'),recovered.get('end')],['custom',savedDate,savedDate]);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         if(process.env.STATISTICS_CONTRAST_DIR)writeFileSync(resolve(process.env.STATISTICS_CONTRAST_DIR,`custom-${width}-${colorScheme}.json`),JSON.stringify({requests,contrastEvidence},null,2)+'\n');
@@ -467,7 +477,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
     });
 }
 
-test('empty Statistics periods link to the nearest older owned saved day at 390px',async t=>{
+test('empty Statistics periods link to the nearest older or newer owned saved day at 390px',async t=>{
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
     t.after(()=>browser.close());
     const page=await browser.newPage({viewport:{width:390,height:900},javaScriptEnabled:false});
@@ -504,5 +514,41 @@ test('empty Statistics periods link to the nearest older owned saved day at 390p
     await Promise.all([page.waitForURL(base+'?period=custom&start=2026-10-02&end=2026-10-02&timezone=UTC'),page.keyboard.press('Enter')]);
     assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
     assert.equal(await oldDay.count(),0);
+    await page.goto(base+'?period=custom&start=2026-09-10&end=2026-09-12');
+    assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for these dates');
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+    const newerDay=page.getByRole('link',{name:'Open a newer saved day: 2026-10-01',exact:true});
+    assert.equal(await oldDay.count(),0);
+    assert.ok((await newerDay.boundingBox()).height>=44);
+    await newerDay.focus();
+    await Promise.all([page.waitForURL(base+'?period=custom&start=2026-10-01&end=2026-10-01&timezone=UTC'),page.keyboard.press('Enter')]);
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);
+    assert.equal(await newerDay.count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const width of [390,1280]) {
+    test(`Saved page ranking keeps site totals after withdrawal at ${width}px without JavaScript`, async t=>{
+        const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+        t.after(()=>browser.close());
+        const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
+        t.after(()=>context.close());
+        const page=await context.newPage();
+        for (const [mode,ranked] of [['saved-pages',true],['withdrawn-page',false]]) {
+            const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
+                '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
+            assert.equal(result.status,0,result.stderr); assert.equal(result.stderr,'');
+            const fixture=JSON.parse(result.stdout);
+            assert.equal(fixture.status,200);
+            await page.setContent(fixture.html);
+            const section=page.locator('section[aria-labelledby="statistics-pages"]');
+            assert.equal(await section.getByRole('heading',{name:'Popular pages'}).count(),1);
+            const pageViews=page.locator('article.stats-card').filter({has:page.getByRole('heading',{name:'Page views',exact:true})});
+            assert.equal((await pageViews.locator('.stats-value').innerText()).trim(),'15');
+            assert.doesNotMatch(await section.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
+            assert.equal(await section.getByRole('listitem').count(),ranked?1:0);
+            assert.match(await section.innerText(),ranked ? /Public page [0-9]+[\s\S]*10 views/ : /currently verified public-page breakdown/);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+    });
+}

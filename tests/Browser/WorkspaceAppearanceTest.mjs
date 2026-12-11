@@ -132,9 +132,17 @@ for(const entry of entries)for(const options of variants)test(`${entry.id} ${ent
     if(process.env.WORKSPACE_APPEARANCE_SCREENSHOTS){mkdirSync(process.env.WORKSPACE_APPEARANCE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.WORKSPACE_APPEARANCE_SCREENSHOTS,entry.id+'-'+options.width+'-'+options.theme+'.png'),fullPage:true});}
     reports.push({id:entry.id,view:entry.view,...options,issues});assert.deepEqual([...new Set(issues)],[]);
 });
-const nativeViews=new Set(['customer/builder-index','customer/article-editor','customer/forum-category','customer/forum-thread','customer/store-product-editor','customer/store-variant-editor','customer/paid-access-editor','customer/messages-index','customer/media-index']);
+const nativeViews=new Set(['customer/builder-index','customer/builder-project-preview','customer/article-editor','customer/forum-category','customer/forum-thread','customer/store-product-editor','customer/store-variant-editor','customer/paid-access-editor','customer/messages-index','customer/media-index']);
 for(const entry of entries.filter(e=>nativeViews.has(e.view)))test(`${entry.id} native 320px dark with 200% text`,{timeout:30000},async t=>{
-    const options={width:320,theme:'dark',javascript:false,textScale:2};const page=await open(t,entry,options);const issues=await audit(page,options.theme);reports.push({id:entry.id,view:entry.view,...options,issues});assert.deepEqual([...new Set(issues)],[]);
+    const options={width:320,theme:'dark',javascript:false,textScale:2};const page=await open(t,entry,options);
+    const issues=await audit(page,options.theme);
+    if(entry.view==='customer/builder-project-preview') {
+        const check=page.getByRole('button',{name:'Check project',exact:true});
+        const control=await check.count()?check:page.getByRole('link',{name:'Back to Builder',exact:true});
+        await control.focus();
+        issues.push(...await audit(page,options.theme));
+    }
+    reports.push({id:entry.id,view:entry.view,...options,issues});assert.deepEqual([...new Set(issues)],[]);
 });
 test('Forced colors retain named navigation and a visible keyboard outline',async t=>{
     const entry=entries.find(e=>e.view==='customer/forum-category');const page=await open(t,entry,{width:390,theme:'dark',forcedColors:true});

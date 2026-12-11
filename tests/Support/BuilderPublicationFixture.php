@@ -13,11 +13,12 @@ final class BuilderPublicationFixture
     public readonly BuilderSocialLinksFixture $source;
     public readonly Application $app;
     public readonly BuilderRedirectPublication $publication;
-    public function __construct()
+    public function __construct(int $draftSaveService = 0)
     {
         $this->source = new BuilderSocialLinksFixture();
         $config = $this->source->application()->config();
         $config['builder']['release_bindings'][10] = ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://site.customer-1.invalid'];
+        $config['builder_project_draft_save_service'] = $draftSaveService;
         $config['paths']['views'] = dirname(__DIR__, 2) . '/views';
         $this->app = new Application($config);
         $pdo = $this->app->db()->pdo();

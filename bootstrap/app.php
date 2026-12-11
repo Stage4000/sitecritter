@@ -111,6 +111,10 @@ $app->router()->post('/services/{id}/builder/settings', [App\Controllers\Builder
 $app->router()->get('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);
 $app->router()->post('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);
 $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
+$app->router()->get('/services/{id}/builder/project-preview', [App\Controllers\BuilderProjectPreviewController::class, 'show']);
+$app->router()->post('/services/{id}/builder/project-preview', [App\Controllers\BuilderProjectPreviewController::class, 'preview']);
+$app->router()->post('/services/{id}/builder/project-draft', [App\Controllers\BuilderProjectPreviewController::class, 'save']);
+$app->router()->get('/services/{id}/builder/project-media/{assetId}', [App\Controllers\BuilderProjectPreviewController::class, 'image']);
 $app->router()->get('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'show']);
 $app->router()->post('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'update']);
 $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);
@@ -319,6 +323,7 @@ $app->router()->get('/my-access/{portalKey}/pages/{pageId}/attachments/{generati
 $app->router()->add('HEAD', '/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', [App\Controllers\MemberDownloadController::class, 'pageAttachment']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->post('/services/{id}/forms/export', [App\Controllers\SiteWorkspaceController::class, 'exportInbox']);
+$app->router()->get('/services/{id}/forms/retention-preview', [App\Controllers\FormsRetentionPreviewController::class, 'show']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);
 $app->router()->post('/services/{id}/forms/{submissionId}/retry-email', [App\Controllers\SiteWorkspaceController::class, 'retryEmail']);
