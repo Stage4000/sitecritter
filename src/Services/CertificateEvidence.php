@@ -68,6 +68,10 @@ final class CertificateEvidence
                 'reason'=>'The last DNS check did not confirm delegation before initial issuance.',
                 'next'=>'Verify DNS delegation on the website before requesting another certificate.',
             ],
+            SslInitialHostingHeld::BEFORE_ISSUER => [
+                'reason'=>'Website delivery was held before issuance.',
+                'next'=>'Review the website delivery hold before requesting another certificate.',
+            ],
             'The certificate name is not a valid DNS hostname.', 'The SSL request domain changed during issuance.' => [
                 'reason'=>'The saved domain needs review.',
                 'next'=>'Confirm the intended domain and its DNS settings before retrying.',
