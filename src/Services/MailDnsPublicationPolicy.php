@@ -87,9 +87,9 @@ final class MailDnsPublicationPolicy
     {
         $size = strlen($value);
         if ($size < 128) {
-            return chr($tag) . chr($size) . $value;
+            return pack('CC', $tag, $size) . $value;
         }
         $sizeBytes = ltrim(pack('N', $size), "\x00");
-        return chr($tag) . chr(0x80 | strlen($sizeBytes)) . $sizeBytes . $value;
+        return pack('CC', $tag, 0x80 | strlen($sizeBytes)) . $sizeBytes . $value;
     }
 }
