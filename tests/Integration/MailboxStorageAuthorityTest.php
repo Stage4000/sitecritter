@@ -16,7 +16,14 @@ $opts=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>fal
 $server=new PDO($dsn,$user,$password,$opts);
 $database='sc_mail_storage_'.bin2hex(random_bytes(7));
 $sampleUser='sc_mail_usage_'.bin2hex(random_bytes(6));
-$logins=["'$sampleUser'@'localhost'","'$sampleUser'@'127.0.0.1'"];
+// The client DSN stays local, but a container's MariaDB observes its
+// bridge peer, not necessarily loopback. Use the server's exact peer;
+// do not give the temporary account a wildcard host.
+$peer=$server->query('SELECT USER()')->fetchColumn();
+if (!is_string($peer) || preg_match('/@([a-zA-Z0-9_.:-]{1,255})\z/D',$peer,$match)!==1) {
+    throw new RuntimeException('The disposable fixture connection peer is unavailable.');
+}
+$login=$server->quote($sampleUser).'@'.$server->quote($match[1]);
 $fixturePassword=bin2hex(random_bytes(16));
 $server->exec("CREATE DATABASE `$database`");
 try {
@@ -43,16 +50,14 @@ try {
         mailbox_path,provisioned_at,quota_mb,created_at,updated_at)
         VALUES(301,12,101,'sales','sales@one.example','unused-fixture-hash','active',0,'/synthetic-unmounted-path',?,1,NOW(),NOW())")
         ->execute([$clock]);
-    foreach ($logins as $login) {
-        $server->exec("CREATE USER $login IDENTIFIED BY ".$server->quote($fixturePassword));
-        $server->exec("GRANT SELECT(id,status) ON `$database`.customers TO $login");
-        $server->exec("GRANT SELECT(id,customer_id,parent_service_id,service_type,status,parent_hold_service_id,suspension_reason)
-            ON `$database`.services TO $login");
-        $server->exec("GRANT SELECT(id,service_id,customer_id,domain_name,status) ON `$database`.domains TO $login");
-        $server->exec("GRANT SELECT(id,service_id,domain_id,email_address,mailbox_path,status,service_hold,provisioned_at,quota_mb)
-            ON `$database`.mailboxes TO $login");
-        $server->exec("GRANT SELECT, INSERT, UPDATE ON `$database`.mailbox_storage_observations TO $login");
-    }
+    $server->exec("CREATE USER $login IDENTIFIED BY ".$server->quote($fixturePassword));
+    $server->exec("GRANT SELECT(id,status) ON `$database`.customers TO $login");
+    $server->exec("GRANT SELECT(id,customer_id,parent_service_id,service_type,status,parent_hold_service_id,suspension_reason)
+        ON `$database`.services TO $login");
+    $server->exec("GRANT SELECT(id,service_id,customer_id,domain_name,status) ON `$database`.domains TO $login");
+    $server->exec("GRANT SELECT(id,service_id,domain_id,email_address,mailbox_path,status,service_hold,provisioned_at,quota_mb)
+        ON `$database`.mailboxes TO $login");
+    $server->exec("GRANT SELECT, INSERT, UPDATE ON `$database`.mailbox_storage_observations TO $login");
     $connection=new PDO($scoped,$sampleUser,$fixturePassword,$opts);
     test_assert_throws(fn()=>$connection->query('SELECT password_hash FROM mailboxes'),PDOException::class);
     test_assert_throws(fn()=>$connection->exec("UPDATE mailboxes SET service_hold=0 WHERE id=301"),PDOException::class);
@@ -117,6 +122,6 @@ try {
     }
     echo "PASS: saved storage uses the exact active owner and both active delivery scopes; denied samples leave history unchanged.\n";
 } finally {
-    foreach ($logins as $login) { $server->exec("DROP USER IF EXISTS $login"); }
+    $server->exec("DROP USER IF EXISTS $login");
     $server->exec("DROP DATABASE `$database`");
 }
