@@ -77,6 +77,10 @@ final class BuilderProjectDraftProjection
                 return $result;
             };
             foreach ($saved['sections'] as $section) {
+                if (is_array($section) && ($section['type'] ?? null) === 'facts') {
+                    $sections[] = self::projectFacts($section);
+                    continue;
+                }
                 if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','faq'], true)) {
                     throw new DomainException('A saved page contains a block that this editable project format does not support yet.');
                 }
@@ -187,6 +191,22 @@ final class BuilderProjectDraftProjection
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         self::countBytes($total, strlen($manifest));
         return ['manifest'=>$manifest,'members'=>$members];
+    }
+
+    /** @param array<array-key,mixed> $section
+     * @return array<string,mixed>
+     */
+    private static function projectFacts(array $section): array
+    {
+        if (array_diff_key($section,['type'=>true,'heading'=>true,'style'=>true,'facts'=>true]) !== []) {
+            throw new DomainException('A saved Quick Facts block contains fields that cannot be preserved.');
+        }
+        $section['facts'] = BuilderProjectDraftPage::facts($section['facts'] ?? null);
+        if (($section['style'] ?? null) === []) { unset($section['style']); }
+        // The same verified style, heading and ordered fact shape is used by export and import.
+        $blocks = BuilderProjectDraftPage::inspect(json_encode(['version'=>1,'blocks'=>[$section]],
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),[],[]);
+        return $blocks[0] ?? throw new DomainException('The saved Quick Facts block could not be prepared.');
     }
 
     /** @param array<string,true> $routes */

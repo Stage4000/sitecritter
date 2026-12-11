@@ -81,3 +81,7 @@ verified package and current preview receipt still apply independently. Pinning 
 different service or taking the pin off refuses old Save forms and does not
 remove or hide previously stored private draft assets. This is a source-only
 disposable test pathway, not permission to set a shared or production pin.
+
+### Quick Facts in a private draft
+
+Quick Facts preserve the heading, supported style and up to six ordered label/value pairs. The v1 archive contains plain text only, with no executable markup, URL, image or publication permission for this block. Export and preview reject unsupported fields and values the native schema would trim or truncate. Opening and saving the imported draft does not make it public.

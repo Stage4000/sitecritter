@@ -231,6 +231,9 @@ final class BuilderProjectDraftSave
     private static function section(array $block,array $media): array
     {
         $type = $block['type'] ?? null;
+        if ($type === 'facts') {
+            return self::factsSection($block);
+        }
         if (!in_array($type,['hero','content','cards','faq'],true)) {
             throw new DomainException('This preview-valid package contains a block not yet supported by draft Save. Nothing was saved.');
         }
@@ -286,5 +289,18 @@ final class BuilderProjectDraftSave
     private static function rollbackOpen(PDO $pdo): void
     {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
+    }
+
+    /** @param array<string,mixed> $block
+     * @return array<string,mixed>
+     */
+    private static function factsSection(array $block): array
+    {
+        $section = array_intersect_key($block,['type'=>true,'heading'=>true,'style'=>true,'facts'=>true]);
+        if (count($section) !== count($block)) {
+            throw new DomainException('A preview-valid Quick Facts block has settings that draft Save cannot preserve.');
+        }
+        $section['facts'] = BuilderProjectDraftPage::facts($block['facts'] ?? null);
+        return $section;
     }
 }

@@ -173,6 +173,23 @@ try {
                 ],JSON_THROW_ON_ERROR)],7);
                 $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
                 break;
+            case 'project-native-facts-package':
+                $fixture->source->builder()->saveDraft(1,10,$fixture->builder->homePageId,
+                    ['title'=>'Field guide','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks',
+                        'block_stack_json'=>json_encode([['type'=>'facts','heading'=>'Before you go',
+                            'style'=>['tone'=>'light','spacing'=>'normal'],'facts'=>[
+                                ['value'=>'2 km','label'=>'Loop distance'],['value'=>'Dawn','label'=>'Gate opens'],
+                            ],
+                        ], [
+                            'type'=>'faq','heading'=>'Trail questions','entries'=>[
+                                ['question'=>'Where is the gate?','answer'=>'Beside the cedar tree.'],
+                            ],
+                        ]],JSON_THROW_ON_ERROR)],7);
+                $fixture->source->builder()->saveDraft(1,10,$fixture->builder->contactPageId,
+                    ['title'=>'Trail hours','slug'=>'/reach','content_mode'=>'blocks',
+                        'block_stack_json'=>json_encode([['type'=>'hero','heading'=>'Trail hours','body'=>'Hours follow.']],JSON_THROW_ON_ERROR)],7);
+                $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
+                break;
             case 'project-remove-current-placement':
                 $page = $pdo->query("SELECT id,title,slug,current_revision_id FROM website_pages WHERE website_id=23 AND slug='/'")->fetch(PDO::FETCH_ASSOC);
                 if (!is_array($page)) { throw new RuntimeException('Synthetic imported draft is missing.'); }

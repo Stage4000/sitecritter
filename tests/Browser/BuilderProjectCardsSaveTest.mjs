@@ -138,3 +138,41 @@ test('Cards and FAQ round-trip through project Save, the visual editor and expli
     assert.equal((await control({op:'project-public',path:privatePath})).status,404);
     assert.deepEqual(Buffer.from((await control({op:'project-public',path:publicPath})).body,'base64'),png);
 });
+
+test('Quick Facts and FAQ survive together in native project Save as ordered editable text',{timeout:65000},async t=>{
+    const {page,context,control,origin}=await environment(t,{viewport:{width:390,height:900}});
+    await control({op:'project-setup'});
+    const bytes=Buffer.from(await control({op:'project-native-facts-package'}),'base64');
+    await control({op:'project-checked'});
+    const file={name:'trail.sitecritter',mimeType:'application/zip',buffer:bytes};
+    const root=origin+'/services/13/builder';
+    await page.goto(root+'/project-preview');
+    await page.getByLabel('SiteCritter project file',{exact:true}).setInputFiles(file);
+    await page.getByRole('button',{name:'Check project',exact:true}).press('Enter');
+    const form=page.locator('form[action$="/project-draft"]');
+    const payload={_csrf:await form.locator('[name=_csrf]').inputValue(),receipt:await form.locator('[name=receipt]').inputValue(),project:file};
+    const saved=await context.request.post(root+'/project-draft',{multipart:payload,maxRedirects:0});
+    assert.equal(saved.status(),303);
+    const editor=saved.headers().location;
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:0,receipts:1});
+    const assertPreview=async distance=>{
+        assert.equal((await page.goto(origin+editor+'/preview')).status(),200);
+        assert.equal(await page.locator('.builder-faq-entries summary').innerText(),'Where is the gate?');
+        assert.deepEqual(await page.locator('.builder-fact-list, .builder-faq-entries').evaluateAll(nodes =>
+            nodes.map(el => el.classList.contains('builder-fact-list') ? 'facts' : 'faq')),['facts','faq']);
+        const list=page.locator('.builder-fact-list');
+        assert.match(await list.innerText(),new RegExp(distance+'\\s+Loop distance\\s+Dawn\\s+Gate opens'));
+    };
+    await assertPreview('2 km');
+    await page.goto(origin+editor);
+    const heading=page.locator('#block-studio .studio-block-summary').filter({hasText:'Before you go'});
+    await heading.waitFor();
+    if(await heading.locator('..').getAttribute('open')===null) await heading.press('Enter');
+    const input=heading.locator('..').getByLabel('Value 1',{exact:true});
+    await input.fill('3 km');
+    const edited=await Promise.all([page.waitForResponse(r=>r.url()===origin+editor&&r.request().method()==='POST'),
+        page.locator('#builder-save-button').press('Enter')]);
+    assert.ok([200,302,303].includes(edited[0].status()));
+    await assertPreview('3 km');
+    assert.equal((await control({op:'project-public',path:'/'})).status,404);
+});
