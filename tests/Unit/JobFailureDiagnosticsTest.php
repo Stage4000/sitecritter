@@ -55,7 +55,8 @@ return [
         test_assert_same(['Service'=>17,'Backup'=>41], $job['saved_references']);
         test_assert_same('A database operation failed while processing this job.', $job['attempts_log'][0]['diagnostic']);
         test_assert_same('This attempt recorded an error. Private details are withheld.', $job['attempts_log'][1]['diagnostic']);
-        test_assert_same('prepare_files', $job['provisioning_steps'][0]['step_key']);
+        test_assert_same('Other provisioning step', $job['provisioning_steps'][0]['label']);
+        test_assert_true(!array_key_exists('step_key', $job['provisioning_steps'][0]));
         test_assert_true(!str_contains(json_encode($job, JSON_THROW_ON_ERROR), 'PRIVATE_'));
         ob_start();
         try { require dirname(__DIR__, 2) . '/views/admin/job-detail.php'; $view = (string) ob_get_contents(); }

@@ -294,7 +294,13 @@ class ServiceQueryService
             $statement->bindValue('limit', $limit, PDO::PARAM_INT);
             $statement->execute();
 
-            return $statement->fetchAll(PDO::FETCH_ASSOC);
+            return array_map(static function (array $step): array {
+                [$label, $nextCheck, $status] = ProvisioningStepPresentation::describe(
+                    $step['step_key'] ?? null, $step['status'] ?? null
+                );
+                return ['label' => $label, 'next_check' => $nextCheck, 'status' => $status,
+                    'started_at' => $step['started_at'], 'completed_at' => $step['completed_at']];
+            }, $statement->fetchAll(PDO::FETCH_ASSOC));
         } catch (\Throwable) {
             return [];
         }

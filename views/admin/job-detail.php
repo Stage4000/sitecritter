@@ -139,15 +139,13 @@
                             <p class="text-muted mb-0">No saved provisioning steps match this job and its service.</p>
                         <?php endif; ?>
                         <?php foreach (($job['provisioning_steps'] ?? []) as $step): ?>
-                            <?php [$stepLabel, $nextCheck, $stepStatus] = \App\Services\ProvisioningStepPresentation::describe(
-                                $step['step_key'] ?? null, $step['status'] ?? null
-                            ); ?>
+                            <?php $stepStatus = $step['status']; ?>
                             <div class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e($stepLabel) ?></div>
+                                        <div class="fw-semibold"><?= e($step['label']) ?></div>
                                         <?php if ($stepStatus === 'Failed'): ?>
-                                            <p class="small text-muted mb-1"><?= e($nextCheck) ?></p>
+                                            <p class="small text-muted mb-1"><?= e($step['next_check']) ?></p>
                                         <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class(strtolower($stepStatus))) ?>"><?= e($stepStatus) ?></span>

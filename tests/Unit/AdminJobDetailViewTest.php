@@ -62,8 +62,9 @@ return [
             ],
             'provisioning_steps' => [
                 [
-                    'step_key' => 'filesystem.ensure_site_structure',
-                    'status' => 'completed',
+                    'label' => 'Prepare website storage',
+                    'status' => 'Completed',
+                    'next_check' => 'Ask an operator to check website storage availability and permissions.',
                     'message' => 'Website root directories are ready.',
                     'started_at' => '2026-04-24 07:59:05',
                     'completed_at' => '2026-04-24 07:59:06',
