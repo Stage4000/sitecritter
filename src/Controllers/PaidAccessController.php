@@ -44,7 +44,8 @@ final class PaidAccessController
             $copyFrom = $action === 'create' && $request->method() === 'GET' && $request->input('copy') !== null
                 ? $this->number($request->input('copy')) : null;
             $offers = $this->app->paidAccessOffers();
-            $page = $offers->workspace($customerId, $serviceId, $offerId ?? $copyFrom, $before, $isList);
+            $comparisonAllowed = $action === 'review' && !$this->app->auth()->inCustomerSupport();
+            $page = $offers->workspace($customerId, $serviceId, $offerId ?? $copyFrom, $before, $isList, $comparisonAllowed);
             $copiedOffer = $copyFrom !== null ? $this->copySource($page['offer']) : null;
             if ($copiedOffer !== null) {
                 // Use the existing same-site lookup only to start a new editor.
@@ -58,9 +59,12 @@ final class PaidAccessController
         }
 
         $path = '/services/' . $serviceId . '/paid-access';
-        $page += ['workspaceSection' => 'paid-access', 'workspaceOfferIndex' => $isList, 'offersPath' => $path];
+        $page += ['workspaceSection' => 'paid-access', 'workspaceOfferIndex' => $isList, 'offersPath' => $path, 'comparisonAllowed'=>$comparisonAllowed];
         if ($isList || $action === 'review') {
-            return $this->app->render('customer/paid-access-' . $action, $page);
+            $response = $this->app->render('customer/paid-access-' . $action, $page);
+            return $action !== 'review' ? $response : $response->withHeaders([
+                'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
+            ]);
         }
 
         $offer = $page['offer'];
