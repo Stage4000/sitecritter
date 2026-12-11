@@ -72,6 +72,17 @@ try {
     test_assert_same(15,$totals['views']); test_assert_same(7,$totals['visitors']);
     $ranking=static fn():?array=>StatisticsSavedPages::breakdown($outside,10,1,20,$period,$totals['daily']);
     $raw=json_encode([1,10,1,20,'UTC',[['2026-12-01',2,[[31,41,4],[32,42,2]]],['2026-12-02',1,[[31,41,2],[32,42,4]]]]],JSON_THROW_ON_ERROR);
+    $importClock=new DateTimeImmutable('2026-12-10T14:00:00Z');
+    // A page breakdown cannot make an unfinalized aggregate into evidence.
+    foreach (['2026-12-02 23:59:59','2099-01-01 00:00:00'] as $invalid) {
+        $outside->prepare("UPDATE website_statistics_pilot_days SET finalized_at_utc=? WHERE local_date='2026-12-02'")->execute([$invalid]);
+        test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$raw,10,'UTC',null,$importClock),DomainException::class);
+        test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$raw,10,'UTC',hash('sha256',$raw),$importClock),DomainException::class);
+        test_assert_same(0,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
+        test_assert_same(false,$pdo->inTransaction());
+    }
+    $outside->exec("UPDATE website_statistics_pilot_days SET finalized_at_utc='2026-12-03 00:01:00' WHERE local_date='2026-12-02'");
+    echo "PASS: preview and apply refuse future or premature finalization and leave every page breakdown unchanged.\n";
     $preview=StatisticsSavedPages::import($pdo,$raw,10,'UTC');
     test_assert_same(2,$preview['new']);test_assert_same(null,$ranking());
     $bad=json_encode([1,10,1,20,'UTC',[['2026-12-01',2,[[31,41,6]]],['2026-12-02',0,[[33,43,7]]]]],JSON_THROW_ON_ERROR);

@@ -121,7 +121,7 @@ final class StatisticsSavedDays
      * @param array<mixed> $row
      * @return array{date:string,views:int,visitors:int,finalized:DateTimeImmutable}
      */
-    private static function verifiedDay(array $row, DateTimeZone $zone, DateTimeZone $utc, DateTimeImmutable $now): array
+    public static function verifiedDay(array $row, DateTimeZone $zone, DateTimeZone $utc, DateTimeImmutable $now): array
     {
         $date = $row['local_date'] ?? null;
         $views = filter_var($row['views'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
