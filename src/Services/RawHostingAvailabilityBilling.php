@@ -161,11 +161,18 @@ final class RawHostingAvailabilityBilling
         $invoice = (int) $sub['last_invoice_id'];
         $amount = (string) $sub['current_amount'];
         $currency = (string) $sub['currency'];
-        if (!preg_match('/\A([0-9]{1,8})\.([0-9]{2})\z/D', $amount, $money) || !preg_match('/\A[A-Z]{3}\z/D', $currency)) {
-            throw new RuntimeException('Raw hosting prepayment has invalid money fields.');
+        // Enforce the same dollar and card limits as the protected offer.
+        // Matching ledger rows cannot make unsupported terms eligible.
+        if ($currency !== 'USD' || preg_match('/\A(?:0|[1-9][0-9]{0,7})\.[0-9]{2}\z/D',$amount)!==1) {
+            throw new RuntimeException('Raw hosting prepayment must use a supported USD card amount.');
         }
-        $cents = (int) $money[1] * 100 + (int) $money[2];
-        if ($cents <= 0) throw new RuntimeException('Raw hosting prepayment must be positive.');
+        try { $cents = UsdAmount::minorUnits($amount,$currency); }
+        catch (RuntimeException $error) {
+            throw new RuntimeException('Raw hosting prepayment must use a supported USD card amount.',0,$error);
+        }
+        if ($cents < RawHostingPurchasePolicy::MIN_CARD_CENTS) {
+            throw new RuntimeException('Raw hosting prepayment must use a supported USD card amount.');
+        }
         $payment = $pdo->prepare("SELECT i.id FROM invoices i JOIN orders o ON o.id=i.order_id
             JOIN order_items oi ON oi.order_id=o.id JOIN payments p ON p.invoice_id=i.id
             WHERE i.id=? AND i.customer_id=? AND o.customer_id=? AND oi.service_id=?

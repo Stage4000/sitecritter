@@ -17,6 +17,24 @@ function snapshot_integrity_fixture(callable $test): void
     }
 }
 $tests = [
+    'Streaming local proof keeps size and exact digest checks without returning bytes' => static function (): void {
+        snapshot_integrity_fixture(static function (string $root): void {
+            $path = $root . '/backup.json';
+            $payload = str_repeat('a', 65536) . "b\0c";
+            $metadata = BackupSnapshotIntegrity::write($path, $payload);
+            BackupSnapshotIntegrity::verify($path, $metadata, strlen($payload));
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::verify($path, $metadata, 1),
+                RuntimeException::class, 'exceeds the supported size');
+            foreach ([$payload . 'x', substr($payload, 0, -1), substr($payload, 0, -1) . 'd'] as $bad) {
+                file_put_contents($path, $bad);
+                test_assert_throws(static fn () => BackupSnapshotIntegrity::verify($path, $metadata, strlen($payload)),
+                    RuntimeException::class, 'integrity check failed');
+            }
+            unlink($path);
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::verify($path, $metadata, strlen($payload)),
+                RuntimeException::class, 'read backup snapshot');
+        });
+    },
     'Snapshot publication records a verifiable digest of complete UTF-8 bytes' => static function():void {
         snapshot_integrity_fixture(static function($root):void {
             $payload=json_encode(['website'=>['name'=>'Café']],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);

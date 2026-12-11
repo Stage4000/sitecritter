@@ -16,6 +16,8 @@ return [
     'url' => env('APP_URL', 'http://localhost:8000'),
     'builder_project_draft_save_service' => filter_var(env('BUILDER_PROJECT_DRAFT_SAVE_SERVICE', '0'),
         FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 0,
+    'builder_project_export_service' => filter_var(env('BUILDER_PROJECT_EXPORT_SERVICE', '0'),
+        FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 0,
     'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),
     'builder_google_fonts_website' => (int) env('BUILDER_GOOGLE_FONTS_WEBSITE', '0'),
     'mail_storage_pilot_service' => filter_var(getenv('MAIL_STORAGE_SHOW_PILOT_SERVICE'), FILTER_VALIDATE_INT,
@@ -82,6 +84,7 @@ return [
     ],
     'mail' => [
         'host' => env('MAIL_HOST', 'mail.example.test'),
+        'native_session_rotation_service' => (int) env('MAIL_NATIVE_SESSION_ROTATION_SERVICE_ID', '0'),
         'ip' => env('MAIL_IP', '203.0.113.25'),
         'imap_port' => (int) env('MAIL_IMAP_PORT', '993'),
         'pop_port' => (int) env('MAIL_POP_PORT', '995'),

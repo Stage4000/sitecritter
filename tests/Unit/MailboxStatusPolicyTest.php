@@ -80,4 +80,14 @@ return [
             test_assert_true(str_contains($e->getMessage(), 'Unsupported mailbox status'));
         }
     },
+    'mailbox reactivation respects a saved delivery hold even while the service remains active' => static function (): void {
+        $policy = new MailboxStatusPolicy();
+        $mailbox = ['status'=>'suspended','provisioned_at'=>'2026-12-02 00:00:00','mailbox_path'=>'/fixture/mailbox','service_hold'=>0];
+        foreach ([['status'=>'active','parent_hold_service_id'=>12],['status'=>'active','suspension_reason'=>'PRIVATE_NOTE']] as $service) {
+            test_assert_same('This mailbox cannot be activated while its email service is on hold.', $policy->recordedBlockReason($service,$mailbox,'active'));
+            test_assert_throws(static fn () => $policy->assertCustomerTransition($service,$mailbox,'active',true),RuntimeException::class,'on hold');
+            $policy->assertCustomerTransition($service,$mailbox,'suspended',true);
+        }
+        $policy->assertCustomerTransition(['status'=>'active','suspension_reason'=>'  '],$mailbox,'active',true);
+    },
 ];

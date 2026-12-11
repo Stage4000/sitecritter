@@ -141,4 +141,46 @@ class BackupSnapshotIntegrity
         }
         return $payload;
     }
+
+    /**
+     * Check a resolved local snapshot without retaining its contents.
+     * The caller still owns the receipt, path and authority checks.
+     */
+    public static function verify(string $path, mixed $metadata, int $maxBytes): void
+    {
+        if (!self::isVerifiable($metadata)) {
+            throw new RuntimeException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
+        }
+        $expected = $metadata['size_bytes'];
+        if ($maxBytes < 1 || $maxBytes >= PHP_INT_MAX || $expected > $maxBytes) {
+            throw new RuntimeException('Backup snapshot exceeds the supported size.');
+        }
+
+        $stream = @fopen($path, 'rb');
+        if ($stream === false) {
+            throw new RuntimeException('Failed to read backup snapshot.');
+        }
+
+        try {
+            $stat = fstat($stream);
+            if ($stat === false || ($stat['mode'] & 0170000) !== 0100000 || $stat['size'] !== $expected) {
+                throw new RuntimeException('Backup snapshot integrity check failed. Restore stopped.');
+            }
+            $digest = hash_init('sha256');
+            $remaining = $expected;
+            while ($remaining > 0) {
+                $chunk = @fread($stream, min(65536, $remaining));
+                if ($chunk === false || $chunk === '') {
+                    throw new RuntimeException('Backup snapshot integrity check failed. Restore stopped.');
+                }
+                hash_update($digest, $chunk);
+                $remaining -= strlen($chunk);
+            }
+            if (@fread($stream, 1) !== '' || !feof($stream) || !hash_equals($metadata['sha256'], hash_final($digest))) {
+                throw new RuntimeException('Backup snapshot integrity check failed. Restore stopped.');
+            }
+        } finally {
+            fclose($stream);
+        }
+    }
 }

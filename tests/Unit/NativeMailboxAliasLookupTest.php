@@ -26,6 +26,8 @@ $aliasFixture = static function (): array {
             (3,31,110,'sales','sales@one.example',128,'active',0,'2026-01-01','/private');
         INSERT INTO mail_forwarders VALUES (50,11,110,'accounts@one.example','billing@other.example','active'),
             (51,21,220,'accounts@two.example','billing@two.example','active')");
+    $pdo->exec("ALTER TABLE services ADD COLUMN suspension_reason TEXT NULL;
+        CREATE TABLE customers(id INTEGER PRIMARY KEY,status TEXT); INSERT INTO customers VALUES(1,'active'),(2,'active')");
     return [$pdo, new NativeMailboxAliasLookup($pdo)];
 };
 
@@ -45,7 +47,11 @@ return [
     },
     'changes on either side of a local alias fail closed without caching a previous allow' => static function () use ($aliasFixture): void {
         foreach ([
-            "UPDATE services SET parent_hold_service_id=10 WHERE id=11", "UPDATE services SET status='suspended' WHERE id=10",
+            "UPDATE services SET parent_hold_service_id=10 WHERE id=11",
+            "UPDATE services SET suspension_reason='synthetic website hold' WHERE id=10",
+            "UPDATE services SET suspension_reason='synthetic mail hold' WHERE id=11",
+            "UPDATE customers SET status='inactive' WHERE id=1",
+            "UPDATE services SET status='suspended' WHERE id=10",
             "UPDATE services SET status='suspended' WHERE id=11", "UPDATE services SET parent_service_id=20 WHERE id=11",
             "UPDATE domains SET status='pending_dns' WHERE id=110", "UPDATE domains SET status='pending_dns' WHERE id=111",
             "UPDATE domains SET customer_id=2 WHERE id=111", "UPDATE domains SET domain_name='former.example' WHERE id=110",

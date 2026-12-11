@@ -51,7 +51,11 @@
                     'paused' => 'Pilot sales are paused. Recording approval will not show a plan in the customer catalog.',
                     'plan_unavailable' => 'No pilot plan is selected. Approval alone will not show a plan.',
                     'settlement_unavailable' => 'Checkout or payment confirmation is not configured. The offer remains hidden.',
-                    'configuration_incomplete' => 'The selected pilot plan or runtime configuration is incomplete. The offer remains hidden.',
+                    'plan_inactive_or_missing' => 'The selected plan or its product is missing or inactive. Review the pilot plan before offering it.',
+                    'plan_not_eligible' => 'The selected plan is not a paid custom hosting pilot plan without Builder. Review the plan type and eligibility.',
+                    'unsupported_price' => 'The plan price or billing terms cannot be used for paid pilot checkout. Review them before offering it.',
+                    'runtime_recovery_unavailable' => 'File or database recovery is not available for this hosting runtime. Keep the offer hidden.',
+                    'runtime_operations_unavailable' => 'The hosting runtime cannot yet provision, suspend and reactivate sites. Keep the offer hidden.',
                     'configured' => 'The pilot offer is configured. Only active, approved customers can see it. This does not verify that hosting is ready.',
                     default => 'Offer availability could not be verified. Do not promise a plan is available.',
                 }) ?></p>
@@ -126,7 +130,12 @@
                                                 <span class="text-muted">No single service on record</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span></td>
+                                        <td>
+                                            <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span>
+                                            <?php if (!empty($checkoutReview[(int)$invoice['id']])): ?>
+                                                <p class="small mb-0"><strong>Checkout needs review.</strong> Check the earlier provider attempt before offering another payment link.</p>
+                                            <?php endif; ?>
+                                        </td>
                                         <td><?= e(\App\Services\DashboardInvoiceFilter::invoiceAmount($invoice['total_amount'] ?? null, $invoice['currency'] ?? null) ?? 'Saved amount unavailable') ?></td>
                                         <td><?= e((string) $invoice['due_at']) ?></td>
                                     </tr>

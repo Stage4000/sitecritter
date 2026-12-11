@@ -10,7 +10,8 @@ if (PHP_SAPI !== 'cli') {
     return;
 }
 $arguments = array_slice($_SERVER['argv'] ?? [], 1);
-$verify = ($arguments[0] ?? null) === '--verify-candidate';
+$reviewedProfiles = ($arguments[0] ?? null) === '--verify-checkpoint';
+$verify = $reviewedProfiles || ($arguments[0] ?? null) === '--verify-candidate';
 if ($verify) {
     array_shift($arguments);
 }
@@ -20,7 +21,8 @@ $reference = $arguments[2] ?? null;
 if (!is_string($source) || !is_string($target) || ($reference !== null && !is_string($reference))
     || ($verify && $reference === null) || count($arguments) > 3) {
     fwrite(STDERR, "Usage: php bin/plan-site-migration.php SOURCE_FIXTURE TARGET_FIXTURE [PREVIOUS_REPORT]\n"
-        . "       php bin/plan-site-migration.php --verify-candidate SOURCE_FIXTURE TARGET_FIXTURE EXPECTED_SOURCE_SHA256\n");
+        . "       php bin/plan-site-migration.php --verify-candidate SOURCE_FIXTURE TARGET_FIXTURE EXPECTED_SOURCE_SHA256\n"
+        . "       php bin/plan-site-migration.php --verify-checkpoint SOURCE_FIXTURE TARGET_FIXTURE REVIEW_CHECKPOINT_SHA256\n");
     exit(64);
 }
 
@@ -30,7 +32,7 @@ set_error_handler(static function (): never {
 
 try {
     $migration = new App\Installer\CustomSiteMigrationReport();
-    $report = $verify ? $migration->verifyCandidate($source, $target, $reference) : $migration->inspect($source, $target, $reference);
+    $report = $verify ? $migration->verifyCandidate($source, $target, $reference, $reviewedProfiles) : $migration->inspect($source, $target, $reference);
     echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
     exit($report['decision'] === 'blocked' ? 2 : 0);
 } catch (Throwable) {

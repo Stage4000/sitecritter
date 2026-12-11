@@ -45,4 +45,20 @@ return [
         test_assert_same([$records[0],$records[1]],$invalidHost['records']);
         test_assert_true(str_contains($invalidHost['notice'],'The type filter still applies.'));
     },
+    'Saved DNS zone filter resolves only exact case-insensitive zones and does not broaden stale selections' => static function (): void {
+        $records = [
+            ['type'=>'TXT','zone_name'=>'First.example.test','host'=>'@','value'=>'first'],
+            ['type'=>'TXT','zone_name'=>'second.example.test','host'=>'@','value'=>'second'],
+            ['type'=>'A','zone_name'=>'First.example.test','host'=>'@','value'=>'192.0.2.1'],
+        ];
+        $shown = SavedDnsRecordFilter::apply($records,'TXT','@','FIRST.EXAMPLE.TEST');
+        test_assert_same(['first.example.test','second.example.test'],$shown['zones']);
+        test_assert_same('first.example.test',$shown['zone']);
+        test_assert_same([$records[0]],$shown['records']);
+        foreach (['example.test','third.example.test',['first.example.test']] as $invalid) {
+            $result=SavedDnsRecordFilter::apply($records,'TXT','@',$invalid);
+            test_assert_same([],$result['records']);
+            test_assert_true(str_contains($result['notice'],'not available'));
+        }
+    },
 ];

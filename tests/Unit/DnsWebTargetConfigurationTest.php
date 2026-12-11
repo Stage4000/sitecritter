@@ -37,7 +37,15 @@ return [
         mkdir($zoneDir, 0700);
         try {
             foreach (['' => false, '10.19.1.9' => true] as $address => $shouldPublish) {
-                file_put_contents($basename, "previous zone\n");
+                $priorZone = <<<'ZONE'
+$TTL 3600
+@ IN SOA ns.fixture.invalid. hostmaster.fixture.invalid. (
+    1 ; serial
+    3600 600 86400 3600 )
+@ IN NS ns.fixture.invalid.
+ZONE;
+                $priorZone .= "\n";
+                file_put_contents($basename, $priorZone);
                 $app = new Application([
                     'url' => 'https://panel.fixture.invalid',
                     'dns' => ['runtime_mode' => 'bind', 'web_ipv4' => $address, 'bind_zone_dir' => $zoneDir,
@@ -52,20 +60,20 @@ return [
                     $pdo->sqliteCreateFunction('NOW', $now);
                 }
                 $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER, service_type TEXT, parent_service_id INTEGER);
-                    CREATE TABLE domains(id INTEGER PRIMARY KEY, customer_id INTEGER, service_id INTEGER, domain_name TEXT, status TEXT, dns_target TEXT);
+                    CREATE TABLE domains(id INTEGER PRIMARY KEY, customer_id INTEGER, service_id INTEGER, domain_name TEXT, status TEXT, dns_target TEXT, delegation_checked_at TEXT, delegation_error TEXT);
                     CREATE TABLE dns_zones(id INTEGER PRIMARY KEY, domain_id INTEGER, zone_name TEXT, customer_id INTEGER, service_id INTEGER);
                     CREATE TABLE dns_records(id INTEGER PRIMARY KEY, zone_id INTEGER, type TEXT, host TEXT, value TEXT, ttl INTEGER, priority INTEGER,
                       is_system_managed INTEGER, created_at TEXT, updated_at TEXT);
                     CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
                     CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
                     INSERT INTO services VALUES(12,1,'website_hosting',NULL);
-                    INSERT INTO domains VALUES(7,1,12,'owned.fixture.invalid','pending_dns',NULL);
+                    INSERT INTO domains(id,customer_id,service_id,domain_name,status,dns_target) VALUES(7,1,12,'owned.fixture.invalid','pending_dns',NULL);
                     INSERT INTO dns_zones VALUES(3,7,'owned.fixture.invalid',1,12)");
                 // The fixture records no real reload; the command is a local no-op.
                 $dns = new DnsService($app);
                 if (!$shouldPublish) {
                     test_assert_throws(static fn () => $dns->handleReconciliationSweep([]), RuntimeException::class, 'DNS_WEB_IPV4');
-                    test_assert_same("previous zone\n", file_get_contents($basename));
+                    test_assert_same($priorZone, file_get_contents($basename));
                     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM dns_records')->fetchColumn());
                     continue;
                 }

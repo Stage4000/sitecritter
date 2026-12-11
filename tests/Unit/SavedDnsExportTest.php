@@ -137,4 +137,27 @@ return [
             test_assert_true(str_contains($body,'No partial file'));
         });
     },
+    'DNS downloads pin both formats to one saved zone and refuse a foreign or removed zone' => static function (): void {
+        saved_dns_export_fixture(static function ($f,$send):void {
+            $f->pdo->exec("INSERT INTO domains VALUES(39,1,10,'additional.example.test',0,'active',NULL);
+                INSERT INTO dns_zones VALUES(39,1,10,39,'additional.example.test');
+                INSERT INTO dns_records VALUES(40,39,'TXT','selector0._domainkey','OTHER-ZONE-SAME-HOST',300,NULL)");
+            $zone=(string)$f->pdo->query('SELECT zone_name FROM dns_zones WHERE id=30')->fetchColumn();
+            $other=(string)$f->pdo->query('SELECT zone_name FROM dns_zones WHERE id=33')->fetchColumn();
+            foreach (['csv','json'] as $format) {
+                [$status,,$body]=$send(['dns_format'=>$format,'dns_zone'=>strtoupper($zone),'dns_type'=>'TXT','dns_host'=>'selector']);
+                test_assert_same(200,$status);
+                test_assert_true(str_contains($body,'NORMAL TXT')&&!str_contains($body,'=1+2')&&!str_contains($body,'PRIVATE-OTHER')&&!str_contains($body,'OTHER-ZONE-SAME-HOST'));
+                if ($format === 'json') {
+                    test_assert_same(strtolower($zone),json_decode($body,true,512,JSON_THROW_ON_ERROR)['filter']['zone']);
+                }
+                foreach ([$other,'stale.other.invalid',[$zone]] as $invalid) {
+                    [$status,$headers,$body]=$send(['dns_format'=>$format,'dns_zone'=>$invalid]);
+                    test_assert_same(422,$status);
+                    test_assert_true(!isset($headers['Content-Disposition'])&&!str_contains($body,'NORMAL TXT'));
+                }
+            }
+            test_assert_same(0,$f->observer->calls);
+        });
+    },
 ];

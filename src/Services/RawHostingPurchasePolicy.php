@@ -60,8 +60,12 @@ final class RawHostingPurchasePolicy
                 WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1');
             $query->execute([$planId]);
             $plan = $query->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($plan) || !$this->offerReady($plan)) {
-                return 'configuration_incomplete';
+            if (!is_array($plan)) {
+                return 'plan_inactive_or_missing';
+            }
+            $blocker = $this->offerBlocker($plan);
+            if ($blocker !== null) {
+                return $blocker;
             }
             return $this->app->billing()->stripeSettlementConfigured() ? 'configured' : 'settlement_unavailable';
         } catch (\PDOException) {
@@ -107,31 +111,41 @@ final class RawHostingPurchasePolicy
     /** @param array<mixed> $plan */
     private function offerReady(array $plan): bool
     {
+        return $this->offerBlocker($plan) === null;
+    }
+
+    /**
+     * Fixed, non-sensitive categories shared by catalog admission and staff review.
+     * @param array<mixed> $plan
+     * @return 'plan_not_eligible'|'unsupported_price'|'runtime_recovery_unavailable'|'runtime_operations_unavailable'|null
+     */
+    private function offerBlocker(array $plan): ?string
+    {
         if (!self::marked($plan) || (int) ($plan['id'] ?? 0) !== $this->configuredPlanId()
             || $this->app->config('billing.raw_hosting_pilot_sales_enabled', false) !== true
             || !PlatformSuperAdmin::isDirectSession()
             || ($plan['service_type'] ?? null) !== 'website_hosting'
             || !in_array($plan['builder_enabled'] ?? null, [0, '0', false], true)
             || !in_array($plan['free_website_signup'] ?? null, [0, '0', false], true)) {
-            return false;
+            return 'plan_not_eligible';
         }
         // Do not advertise an offer the existing invoice rules cannot price.
         try {
             $quote = RecurringPrice::forOrder($plan, null);
-            if (UsdAmount::minorUnits($quote['total'], $plan['currency']) < self::MIN_CARD_CENTS) return false;
+            if (UsdAmount::minorUnits($quote['total'], $plan['currency']) < self::MIN_CARD_CENTS) return 'unsupported_price';
         } catch (RuntimeException) {
-            return false;
+            return 'unsupported_price';
         }
         $runtime = $this->app->hostingRuntime()->capabilities();
         if (!$runtime->filesRecovery || !$runtime->databaseRecovery) {
-            return false;
+            return 'runtime_recovery_unavailable';
         }
         foreach (['provision', 'suspend', 'reactivate'] as $operation) {
             if (!$runtime->supports($operation)) {
-                return false;
+                return 'runtime_operations_unavailable';
             }
         }
-        return true;
+        return null;
     }
 
     private function approvedActiveCustomer(PDO $pdo, int $customerId, string $lock): bool
