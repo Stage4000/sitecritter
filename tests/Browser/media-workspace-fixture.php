@@ -277,6 +277,11 @@ try {
                     file_put_contents($fixture->root.'/project-draft-save-pin','13');
                 }
                 break;
+            case 'project-export-pin':
+                $pin = $command['service'] ?? 0;
+                if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project download fixture pin.');
+                file_put_contents($fixture->root.'/project-export-pin',(string)$pin); break;
+
             case 'project-save-pin':
                 $pin = $command['service'] ?? 0;
                 if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project Save fixture pin.');

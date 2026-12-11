@@ -16,6 +16,8 @@ return [
     'url' => env('APP_URL', 'http://localhost:8000'),
     'builder_project_draft_save_service' => filter_var(env('BUILDER_PROJECT_DRAFT_SAVE_SERVICE', '0'),
         FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 0,
+    'builder_project_export_service' => filter_var(env('BUILDER_PROJECT_EXPORT_SERVICE', '0'),
+        FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 0,
     'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),
     'builder_google_fonts_website' => (int) env('BUILDER_GOOGLE_FONTS_WEBSITE', '0'),
     'mail_storage_pilot_service' => filter_var(getenv('MAIL_STORAGE_SHOW_PILOT_SERVICE'), FILTER_VALIDATE_INT,

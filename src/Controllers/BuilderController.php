@@ -90,6 +90,9 @@ class BuilderController
             && !$this->app->auth()->inCustomerSupport()
             && in_array('customer', (array) ($user['roles'] ?? []), true)
             && !in_array('admin', (array) ($user['roles'] ?? []), true);
+        $context['builder_project_export_allowed'] = $context['builder_content_export_allowed']
+            && \App\Services\PlatformSuperAdmin::isDirectSession()
+            && (new \App\Services\BuilderProjectSourcePreview($this->app))->downloadEnabledFor((int) $request->route('id'));
 
         if ($reviewLinks) {
             $csrf = $request->bodyInput('_csrf');

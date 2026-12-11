@@ -27,6 +27,12 @@ final class BuilderProjectSourcePreview
 
     public function __construct(private readonly Application $app) {}
 
+    /** Only an explicitly selected pilot website may use the customer download. */
+    public function downloadEnabledFor(int $service): bool
+    {
+        return $service > 0 && $this->app->config('builder_project_export_service', 0) === $service;
+    }
+
     /** @return array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool} */
     public function inspect(int $customer, int $service, int $actor): array
     {
