@@ -11,14 +11,16 @@ function statistics_page_fixture():PDO
         CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,publish_status TEXT,builder_enrolled INTEGER);
         CREATE TABLE website_pages(id INTEGER PRIMARY KEY,website_id INTEGER,is_published INTEGER,published_revision_id INTEGER);
         CREATE TABLE website_page_revisions(id INTEGER PRIMARY KEY,page_id INTEGER,content_json TEXT);
-        CREATE TABLE website_statistics_pilot_days(service_id INTEGER,customer_id INTEGER,website_binding INTEGER,reporting_zone TEXT,local_date TEXT,views INTEGER);
+        CREATE TABLE website_statistics_pilot_days(service_id INTEGER,customer_id INTEGER,website_binding INTEGER,reporting_zone TEXT,local_date TEXT,views INTEGER,visitor_days INTEGER,finalized_at_utc TEXT);
         CREATE TABLE website_statistics_pilot_page_days(service_id INTEGER,customer_id INTEGER,website_binding INTEGER,reporting_zone TEXT,
             local_date TEXT,page_counts_json TEXT,PRIMARY KEY(service_id,customer_id,website_binding,reporting_zone,local_date));
         INSERT INTO services VALUES(10,1,'website_hosting','active'),(11,2,'website_hosting','active');
         INSERT INTO websites VALUES(20,10,'published',1),(21,11,'published',1);
         INSERT INTO website_pages VALUES(31,20,1,41),(32,20,1,42),(33,20,1,43),(34,21,1,44);
         INSERT INTO website_page_revisions VALUES(41,31,'{}'),(42,32,'{}'),(43,33,'{}'),(44,34,'{}');
-        INSERT INTO website_statistics_pilot_days VALUES (10,1,20,'UTC','2026-12-01',8),(10,1,20,'UTC','2026-12-02',7);");
+        INSERT INTO website_statistics_pilot_days VALUES
+            (10,1,20,'UTC','2026-12-01',8,0,'2026-12-02 00:00:00'),
+            (10,1,20,'UTC','2026-12-02',7,3,'2026-12-03 00:00:00');");
     $p=$pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
     foreach ([41,42,44] as $id) {$p->execute(['{"sections":[{"type":"content"}]}',$id]);}
     $p->execute(['{"sections":[],"page_access":{"mode":"members","offer_id":1,"offer_revision":1,"visitor_copy":"Private"}}',43]);
