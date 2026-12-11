@@ -53,8 +53,12 @@ To explicitly allow one operator check in that environment:
     SITECRITTER_PRIVATE_OFFSITE_REMOTE_VERIFY=1 php bin/offsite-backup-remote-verify.php SERVICE_ID BACKUP_ID REPLICATION_ID
 
 A match proves only that the encrypted bytes read back match the saved receipt.
-It does not establish a restore, ongoing remote availability, or a recovery
-time. An unverified result leaves the saved receipt and provider untouched.
+Before reporting a match, the operator tool reads the exact receipt again. If
+it was replaced, withdrawn, or is no longer eligible, the result is
+`receipt_changed`; review the current receipt before checking again. No
+database lock is held during the remote transfer and the tool does not retry.
+A match does not establish a restore, ongoing remote availability, or a
+recovery time. An unverified result leaves the saved receipt and provider untouched.
 
 ## Require read-back before a new upload is marked complete
 
