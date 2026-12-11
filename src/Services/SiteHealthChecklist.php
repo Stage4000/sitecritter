@@ -181,7 +181,10 @@ final class SiteHealthChecklist
         $recordedCoverage = null;
         $lastUsableId = null;
         $lastUsableAt = null;
-        foreach ($backups as $backup) {
+        $latestIsUsable = false;
+        $latestCompletedAt = ($latest['status'] ?? null) === 'completed'
+            ? $this->time($latest['completed_at'] ?? null, $now) : null;
+        foreach ($backups as $index => $backup) {
             if (!is_array($backup) || ($backup['status'] ?? '') !== 'completed') { continue; }
             $at = $this->time($backup['completed_at'] ?? null, $now);
             if ($at === null) { continue; }
@@ -195,14 +198,17 @@ final class SiteHealthChecklist
                 && ($coverageOnRecord === 'checked' || ($coverageOnRecord === 'builder'
                     && ($summary['has_website'] ?? false) === true
                     && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
-            if ($completed === null || $at > $completed) {
+            // A completed newest request owns its own status, scope and link,
+            // even when an older request finished later after a retry.
+            if ($index === 0 || ($latestCompletedAt === null && ($completed === null || $at > $completed))) {
                 $completed = $at;
                 $completedBackupId = $id;
                 $recordedCoverage = $coverageOnRecord;
                 $metadataRecorded = $hasMetadata;
             }
             if ($id !== null && $hasMetadata && empty($backup['last_error'])
-                && ($lastUsableAt === null || $at > $lastUsableAt)) {
+                && ($index === 0 || (!$latestIsUsable && ($lastUsableAt === null || $at > $lastUsableAt)))) {
+                $latestIsUsable = $index === 0;
                 $lastUsableId = $id;
                 $lastUsableAt = $at;
             }
@@ -229,12 +235,12 @@ final class SiteHealthChecklist
             $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
             $backupText = 'The latest backup outcome is unavailable. Review backups and any earlier completed copy.';
-        } elseif ($this->time($latest['completed_at'] ?? null, $now) === null) {
+        } elseif ($latestCompletedAt === null) {
             $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
             $backupText = 'The latest backup is marked completed, but its completion time is unavailable. Review it before relying on it.';
         } elseif ($backupState === 'stale') {
-            $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
+            $backupText = 'The newest backup request completed over 48 hours ago. Review backup coverage and age.';
         }
         $coverage = match ($recordedCoverage) {
             'checked' => BackupRecoveryScope::CHECKED_DESCRIPTION,
@@ -256,7 +262,7 @@ final class SiteHealthChecklist
             'Review backup #' . $backupReference,
             $base . '?backup_reference=' . $backupReference . '#backup-record-' . $backupReference,
         ] : ['Review backups', $base . '#backups'];
-        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, 'Latest completion');
+        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, $latestCompletedAt !== null ? 'Backup completion' : 'Latest completion');
         if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null && $lastUsableId !== $backupReference
             && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
             $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $lastUsableId;

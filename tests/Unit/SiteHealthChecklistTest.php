@@ -417,6 +417,28 @@ return [
         $service['website']['builder_enrolled'] = 0;
         test_assert_true(!isset($policy->checks($service,$now)[3]['earlier_copy_url']));
     },
+    'Site health keeps each completed request tied to its own evidence when an older request finishes later' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 11:00:00', 'storage_path'=>'/private/earlier',
+            'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
+                'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]]];
+        $newer = array_replace($older, ['id'=>2, 'completed_at'=>'2026-11-16 10:00:00', 'content_summary'=>[]]);
+        $service = ['id'=>10, 'service_type'=>'website_hosting', 'status'=>'active', 'website'=>['builder_enrolled'=>1],
+            'backups'=>[$newer,$older]];
+        $check = $policy->checks($service, $now)[3];
+        test_assert_same('unknown', $check['state']);
+        test_assert_same('2026-11-16 10:00:00 UTC', $check['recorded_at']);
+        test_assert_same('/services/10?backup_reference=2#backup-record-2', $check['action_url']);
+        test_assert_same('/services/10?backup_reference=1#backup-record-1', $check['earlier_copy_url']);
+        test_assert_same('', $check['verified_at']);
+        $service['backups'][0]['content_summary'] = $older['content_summary'];
+        $valid = $policy->checks($service, $now)[3];
+        test_assert_same('healthy', $valid['state']);
+        test_assert_same('/services/10?backup_reference=2#backup-record-2', $valid['action_url']);
+        test_assert_true(!isset($valid['earlier_copy_url']));
+        test_assert_same('No restore request is recorded for backup #2.', $valid['restore_detail']);
+    },
     'Site health requires usable restore metadata on the same completed backup record' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');

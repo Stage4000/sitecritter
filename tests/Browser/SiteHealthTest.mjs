@@ -90,8 +90,8 @@ for (const width of [390, 1280]) {
         assert.equal(await essential.isVisible(), true);
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
         assert.equal(requests, 1);
-        assert.match(await panel.innerText(), /Latest completion:/);
-        assert.match(await panel.innerText(), /Latest completion: 1 hour ago \([^\n]+ UTC\)/);
+        assert.match(await panel.innerText(), /Backup completion:/);
+        assert.match(await panel.innerText(), /Backup completion: 1 hour ago \([^\n]+ UTC\)/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
         const manual = panel.getByText('Check your site before sharing it', { exact: true });
         await manual.focus();
@@ -181,6 +181,7 @@ for (const width of [390, 1280]) {
         await page.goto('https://health.example.test/services/39');
         await openLaunchChecklist();
         assert.match(await failedBackup.innerText(), /incomplete storage, website coverage or checksum details/);
+        assert.match(await failedBackup.innerText(), /Backup completion: 2 hours ago/);
         assert.equal(await failedBackup.getByRole('link',{name:'Review backup #2',exact:true}).count(),1);
         const earlierVerifiedRecord=failedBackup.getByRole('link',{name:'Review earlier completed backup #1',exact:true});
         await earlierVerifiedRecord.focus();
