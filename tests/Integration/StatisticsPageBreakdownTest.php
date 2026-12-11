@@ -4,6 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
 use App\Services\StatisticsPeriod;
+use App\Services\StatisticsRetentionPreview;
 use App\Services\StatisticsSavedDays;
 use App\Services\StatisticsSavedPages;
 
@@ -58,6 +59,15 @@ try {
     $outside->exec('UPDATE website_pages SET is_published=0 WHERE id=32');
     test_assert_same(null,$ranking());
     test_assert_same(15,StatisticsSavedDays::report($outside,10,1,20,$period,new DateTimeImmutable('2026-12-10T14:00:00Z'))['views']);
+    $outside->exec('SET SESSION TRANSACTION READ ONLY');
+    $retentionDate=new DateTimeImmutable('2026-12-10T14:00:00Z');
+    $dailyOnly=StatisticsRetentionPreview::inspect($outside,10,1,20,'UTC','2026-12-02',$retentionDate);
+    test_assert_true(!array_key_exists('page_breakdown',$dailyOnly));
+    $detail=StatisticsRetentionPreview::inspect($outside,10,1,20,'UTC','2026-12-02',$retentionDate,true);
+    test_assert_same(['eligible_days'=>1,'days_at_or_after_cutoff'=>1],$detail['page_breakdown']);
+    test_assert_same($dailyOnly,array_diff_key($detail,['page_breakdown'=>true]));
+    test_assert_same(2,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
+    test_assert_throws(fn()=>StatisticsRetentionPreview::inspect($outside,10,2,20,'UTC','2026-12-02',$retentionDate,true),DomainException::class);
     echo "PASS: reviewed page ranking matches finalized totals, refuses private or stale pages, and leaves totals intact.\n";
 } finally {
     $server->exec('DROP DATABASE `'.$db.'`');
