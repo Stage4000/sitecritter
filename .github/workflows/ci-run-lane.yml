@@ -710,6 +710,7 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           php tests/Integration/LifecycleConcurrencyTest.php
+          php tests/Integration/NativeMailboxRotationIntentTest.php
           php tests/Integration/MailboxSeatConcurrencyTest.php
           php tests/Integration/OffsiteEnqueueConcurrencyTest.php
 
