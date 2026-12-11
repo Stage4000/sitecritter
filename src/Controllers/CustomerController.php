@@ -12,6 +12,7 @@ use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\RawHostingCoverageSummary;
+use App\Services\StripeCheckoutReview;
 use PDO;
 use RuntimeException;
 
@@ -62,6 +63,7 @@ class CustomerController
                 'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
                 'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
+                'checkoutReview' => $supportOrdering ? StripeCheckoutReview::display($pdo, (int)$user['customer_id']) : [],
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
                 'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
@@ -119,6 +121,7 @@ class CustomerController
             'websiteStatus' => DashboardWebsiteFilter::query($request->input('website_status')),
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),
+            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id']),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
