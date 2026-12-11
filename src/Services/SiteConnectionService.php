@@ -199,7 +199,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string}} */
+    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int}} */
     public function selectedComparison(int $customer,int $service,int $actor,int $latest,int $earlier):array
     {
         if ($earlier < 1 || $latest <= $earlier) { throw new SiteConnectionNotFound(); }
@@ -459,7 +459,7 @@ final class SiteConnectionService
      * @param array<mixed> $latest
      * @param array<mixed> $previous
      * @param array<mixed>|null $head
-     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string}}|null
+     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int}}|null
      */
     private function compareFinishedChecks(array $latest, array $previous, string $binding, ?array $head, string $now): ?array
     {
@@ -484,8 +484,12 @@ final class SiteConnectionService
         $latestExpiry = is_string($after['tlsExpiresAt'] ?? null) ? $after['tlsExpiresAt'] : null;
         $expiryChange = $earlierExpiry !== null && $latestExpiry !== null && $earlierExpiry !== $latestExpiry
             ? ['from'=>$earlierExpiry,'to'=>$latestExpiry] : null;
+        $oldCount = $before['addressCount'] ?? null;
+        $newCount = $after['addressCount'] ?? null;
+        $addressCountChange = is_int($oldCount) && is_int($newCount) && $oldCount > 0 && $newCount > 0
+            && $oldCount !== $newCount ? ['from'=>$oldCount,'to'=>$newCount] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
-            'certificateExpiryChange'=>$expiryChange];
+            'certificateExpiryChange'=>$expiryChange,'addressCountChange'=>$addressCountChange];
     }
 
     /** @param array<mixed> $value */
