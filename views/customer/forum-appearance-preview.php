@@ -40,7 +40,7 @@ $sampleScreens = [
     </nav>
     <details class="forum-opening-message">
         <summary>About this preview</summary>
-        <p>The frames show the same reading layout used by published discussions. The text is synthetic and no changes are saved or published here. Sample links stay within these frames.</p>
+        <p>The frames show the same reading layout used by published discussions. The text is synthetic and no changes are saved or published here. Sample links move between the three examples below.</p>
         <p>Builder controls the saved accent and typography. Manage community handles categories, discussions and moderation.</p>
     </details>
     <nav aria-label="Sample screens">
@@ -49,9 +49,10 @@ $sampleScreens = [
         <a class="site-link" href="#sample-thread">Sample thread</a>
     </nav>
     <?php foreach ($sampleScreens as $sample): ?>
+        <?php $sampleHtml = str_replace('<head>', '<head><base target="_parent">', $sampleRenderer->render($sampleCopy, $sampleLink, $sample['kind'], $sample['id'], ['backUrl' => '#sample-index'])); ?>
         <section id="<?= e($sample['frame']) ?>" tabindex="-1" aria-labelledby="<?= e($sample['frame']) ?>-heading" class="my-4">
             <h2 class="h4" id="<?= e($sample['frame']) ?>-heading"><?= e($sample['heading']) ?></h2>
-            <iframe title="<?= e($sample['heading']) ?> public reading sample" sandbox="" loading="lazy" style="display:block;width:100%;height:34rem;border:1px solid var(--bs-border-color,#cbd6de);border-radius:1rem;background:#fff" srcdoc="<?= e($sampleRenderer->render($sampleCopy, $sampleLink, $sample['kind'], $sample['id'], ['backUrl' => '#sample-index'])) ?>"></iframe>
+            <iframe title="<?= e($sample['heading']) ?> public reading sample" sandbox="allow-top-navigation-by-user-activation" loading="lazy" style="display:block;width:100%;height:34rem;border:1px solid var(--bs-border-color,#cbd6de);border-radius:1rem;background:#fff" srcdoc="<?= e($sampleHtml) ?>"></iframe>
         </section>
     <?php endforeach; ?>
 </div>
