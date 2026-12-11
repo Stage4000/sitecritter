@@ -5,6 +5,32 @@ use App\Services\SiteHealthChecklist;
 use App\Services\BackupRecoveryScope;
 
 return [
+    'Held website delivery supersedes publication guidance and the exact saved HTTPS visit shortcut' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-12-11T07:00:00Z');
+        $website = ['id'=>21, 'service_type'=>'website_hosting', 'status'=>'active',
+            'website'=>['id'=>7, 'builder_enrolled'=>1, 'publish_status'=>'published'],
+            'domains'=>[['id'=>4, 'is_primary'=>true, 'domain_name'=>'current.example.test', 'status'=>'active']],
+            'certificates'=>[['id'=>51, 'domain_id'=>4, 'provider'=>'acme-dns01-certbot',
+                'common_name'=>'current.example.test', 'status'=>'active',
+                'issued_at'=>'2026-12-01 01:00:00', 'expires_at'=>'2027-02-01 01:00:00']]];
+        test_assert_same('https://current.example.test/', $policy->savedPublicAddress($website, $now));
+        test_assert_same('Publish state', $policy->checks($website, $now)[2]['title']);
+        foreach ([['parent_hold_service_id'=>23], ['status'=>'suspending'], ['status'=>'suspended'],
+            ['status'=>'on_hold'], ['status'=>'reactivating']] as $change) {
+            $held = $change + ['suspension_reason'=>'PRIVATE_HOLD_REASON'] + $website;
+            $checks = $policy->checks($held, $now);
+            test_assert_same('Website delivery',$checks[2]['title']);
+            test_assert_same('on hold',$checks[2]['state']);
+            test_assert_same('/services/21#website',$checks[2]['action_url']);
+            test_assert_same('', $checks[2]['verified_at']);
+            test_assert_same(null,$policy->savedPublicAddress($held,$now));
+            test_assert_true(!str_contains($checks[2]['description'],'PRIVATE_HOLD_REASON'));
+        }
+        $custom = ['website'=>null,'parent_hold_service_id'=>23] + $website;
+        test_assert_same('on hold', $policy->checks($custom, $now)[2]['state']);
+    },
+
     'Launch checklist warns from the exact saved primary certificate within thirty days' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');

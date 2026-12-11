@@ -4,7 +4,7 @@ $healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRe
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
 $reviewFirst = null;
-$reviewPriority = ['failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
+$reviewPriority = ['on hold' => 6, 'failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
 $highest = 0;
 foreach ($healthChecks as $check) {
     $rank = $reviewPriority[$check['state']] ?? 0;
@@ -15,8 +15,7 @@ foreach ($healthChecks as $check) {
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
 $canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
-$connectionHeld = !empty($service['parent_hold_service_id'])
-    || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true);
+$connectionHeld = $healthPolicy->websiteDeliveryOnHold($service);
 $canCheckConnection = $canOpenConnection && !$connectionHeld && ($service['status'] ?? null) === 'active';
 if (!$canCheckConnection) {
     // Do not carry an actionable result into a read-only or restricted view.
@@ -65,7 +64,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
+        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. On hold means the hosting record does not permit relying on public delivery. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <?php if ($canCheckConnection): ?>
                 <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
@@ -116,7 +115,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
                 <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
                 <?php if (isset($reviewFirst['detail'])): ?><p class="mb-1"><?= e($reviewFirst['detail']) ?></p><?php endif; ?>
-                <?php if ($reviewFirst['state'] === 'expiring soon'): ?><p class="mb-1"><?= e($reviewFirst['description']) ?></p><?php endif; ?>
+                <?php if (in_array($reviewFirst['state'], ['expiring soon', 'on hold'], true)): ?><p class="mb-1"><?= e($reviewFirst['description']) ?></p><?php endif; ?>
                 <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
             </section>
         <?php endif; ?>
@@ -132,7 +131,10 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
             <ol class="mb-0">
                 <li class="mb-2">
-                    <?php if ($savedAddressBlocked): ?>
+                    <?php if ($connectionHeld): ?>
+                        Wait until hosting is active before opening or sharing this website.
+                        <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review hosting status</a>
+                    <?php elseif ($savedAddressBlocked): ?>
                         <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
                         <a class="health-manual-next" href="<?= e($connectionRecordUrl ?? $connectionUrl) ?>">Review the connection check</a>
                     <?php else: ?>
@@ -150,7 +152,9 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#ssl">Review this site’s HTTPS details</a>
                 </li>
                 <li class="mb-2">
-                    <?php if ($savedAddressBlocked): ?>
+                    <?php if ($connectionHeld): ?>
+                        After the hold clears, check the website on your phone.
+                    <?php elseif ($savedAddressBlocked): ?>
                         After resolving the connection problem, check the website on your phone.
                     <?php else: ?>
                         On your phone, open the home page and a few important pages, such as Contact.

@@ -270,6 +270,14 @@ for (const width of [390, 1280]) {
                 assert.equal(await panel.locator('a[href^="/services/40/connection"]').count(),0);
             } else {
                 assert.equal(await history.getAttribute('href'),'/services/41/connection?history=1');
+                const held = panel.getByRole('region', {name:'Review first: Website delivery'});
+                assert.match(await held.innerText(), /Recorded status: On hold/);
+                const next = held.getByRole('link', {name:'Review hosting status'});
+                assert.equal(await next.getAttribute('href'), '/services/41#website');
+                await next.focus();
+                assert.ok(await next.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+                await Promise.all([page.waitForURL('https://health.example.test/services/41#website'), page.keyboard.press('Enter')]);
+                assert.equal(await panel.getByRole('link', {name:'open in a new tab'}).count(),0);
                 await history.focus();
                 assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
             }
