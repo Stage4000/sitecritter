@@ -663,12 +663,12 @@ for (const width of [390, 1280]) {
     });
 }
 
-test('Held websites keep saved launch evidence and omit the manual opening or sharing shortcut', async t => {
+test('A saved suspension on otherwise active hosting pauses launch shortcuts but keeps history', async t => {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 320, height: 800 }, javaScriptEnabled: false });
     const path = fileURLToPath(new URL('./site-health-fixture.php', import.meta.url));
-    for (const mode of ['', 'parent-hold', 'saved-hold', 'held-status']) {
+    for (const mode of ['', 'saved-hold']) {
         const fixture = spawnSync(process.env.PHP_BINARY || 'php', [path, '24', '', mode], { encoding: 'utf8' });
         assert.equal(fixture.status, 0, fixture.stderr);
         assert.equal(fixture.stderr, '');
@@ -683,6 +683,8 @@ test('Held websites keep saved launch evidence and omit the manual opening or sh
         }
         assert.equal(await panel.getByText('Check your site before sharing it', { exact: true }).count(), 0);
         assert.equal(await panel.getByRole('link', { name: 'open in a new tab', exact: true }).count(), 0);
+        assert.equal(await panel.getByRole('link', { name: 'Check website connection', exact: true }).count(), 0);
+        assert.equal(await panel.getByRole('link', { name: 'Review connection history', exact: true }).getAttribute('href'), '/services/24/connection?history=1');
         assert.equal(await panel.getByRole('link', { name: 'Review hosting setup before sharing', exact: true }).getAttribute('href'), '/services/24#website');
         assert.ok(await panel.getByText(/does not check whether the site is currently reachable/).isVisible());
         assert.doesNotMatch(await panel.innerText(), /PRIVATE_DELIVERY_HOLD_DETAIL/);

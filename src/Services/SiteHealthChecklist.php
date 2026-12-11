@@ -94,7 +94,7 @@ final class SiteHealthChecklist
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
             $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active'
-                && empty($service['parent_hold_service_id']);
+                && empty($service['parent_hold_service_id']) && !$this->hasSavedSuspension($service);
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
             if ($managed && !$lastDay) {
                 $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
@@ -319,20 +319,22 @@ final class SiteHealthChecklist
     }
 
     /** @param array<mixed> $service */
-    public function hasSavedDeliveryHold(array $service): bool
+    public function hasSavedSuspension(array $service): bool
     {
+        /** @var mixed $reason */
+        $reason = $service['suspension_reason'] ?? null;
         return ($service['service_type'] ?? null) === 'website_hosting'
-            && (in_array($service['status'] ?? null, ['suspended', 'on_hold'], true)
-                || !empty($service['parent_hold_service_id'])
-                || !in_array($service['suspension_reason'] ?? null, [null, ''], true));
+            && is_string($reason) && trim($reason, ' ') !== '';
     }
 
     /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
+        if ($this->hasSavedSuspension($service)) {
+            return null;
+        }
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
-            || $this->hasSavedDeliveryHold($service)
             || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }

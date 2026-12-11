@@ -15,7 +15,8 @@ foreach ($healthChecks as $check) {
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
 $canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
-$connectionHeld = !empty($service['parent_hold_service_id'])
+$hasSavedSuspension = $healthPolicy->hasSavedSuspension($service);
+$connectionHeld = $hasSavedSuspension || !empty($service['parent_hold_service_id'])
     || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true);
 $canCheckConnection = $canOpenConnection && !$connectionHeld && ($service['status'] ?? null) === 'active';
 if (!$canCheckConnection) {
@@ -127,7 +128,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <?php endforeach; ?>
             </ul>
         </nav>
-        <?php if ($healthPolicy->hasSavedDeliveryHold($service)): ?>
+        <?php if ($hasSavedSuspension): ?>
             <p>The saved hosting record is on hold. Review your hosting setup before opening or sharing your site. This does not check whether the site is currently reachable.</p>
             <p><a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review hosting setup before sharing</a></p>
         <?php else: ?>
