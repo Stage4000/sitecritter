@@ -11,13 +11,15 @@ if (getenv('SITECRITTER_PRIVATE_STATISTICS_RETENTION_PREVIEW') !== '1') {
     fwrite(STDERR, "Private statistics retention preview is disabled.\n");
     exit(78);
 }
-$includePages = count($argv ?? []) === 5 && ($argv[4] ?? null) === '--include-page-breakdown';
-if (count($argv ?? []) !== 4 && !$includePages) {
+$args = $_SERVER['argv'] ?? [];
+$argumentCount = count($args);
+if ($argumentCount < 4 || $argumentCount > 5 || ($argumentCount === 5 && $args[4] !== '--include-page-breakdown')) {
     fwrite(STDERR, "Usage: statistics-retention-preview.php YYYY-MM-DD CUSTOMER_ID WEBSITE_ID_OR_ZERO [--include-page-breakdown]\n");
     exit(64);
 }
-$customer = filter_var($argv[2], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-$website = filter_var($argv[3], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+$includePages = $argumentCount === 5;
+$customer = filter_var($args[2], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$website = filter_var($args[3], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
 if ($customer === false || $website === false) {
     fwrite(STDERR, "Supply a positive customer ID and a website ID (zero for a custom site without a Builder row).\n");
     exit(64);
@@ -39,7 +41,7 @@ try {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
-    $result = StatisticsRetentionPreview::inspect($pdo, $service, $customer, $website, $zone, $argv[1], new DateTimeImmutable('now'), $includePages);
+    $result = StatisticsRetentionPreview::inspect($pdo, $service, $customer, $website, $zone, $args[1], new DateTimeImmutable('now'), $includePages);
     fwrite(STDOUT, json_encode(['mode' => 'preview_only'] + $result, JSON_THROW_ON_ERROR) . "\n");
 } catch (DomainException $error) {
     fwrite(STDERR, $error->getMessage() . "\n");
