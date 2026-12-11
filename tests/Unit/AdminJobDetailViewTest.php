@@ -76,11 +76,49 @@ return [
         $output = (string) ob_get_clean();
 
         test_assert_true(str_contains($output, 'Provisioning step timeline'));
-        test_assert_true(str_contains($output, 'filesystem.ensure_site_structure'));
+        test_assert_true(str_contains($output, 'Prepare website storage'));
         test_assert_true(str_contains($output, '<dt>Service</dt><dd>#33</dd>'));
         test_assert_true(str_contains($output, '2026-04-24 07:59:05'));
         test_assert_true(!str_contains($output, 'Website root directories are ready.'));
         test_assert_true(!str_contains($output, 'PRIVATE_LEGACY_'));
+    },
+    'Admin job route shows only exact service steps and explains their limits' => static function (): void {
+        $fixture = adminJobsReviewFixture();
+        try {
+            $pdo = $fixture->pdo;
+            $pdo->exec("CREATE TABLE job_attempts(id INTEGER, job_id INTEGER, attempt_number INTEGER,
+                status TEXT, worker_name TEXT, error_message TEXT, started_at TEXT, finished_at TEXT);
+                CREATE TABLE provisioning_steps(id INTEGER, job_id INTEGER, service_id INTEGER,
+                step_key TEXT, status TEXT, started_at TEXT, completed_at TEXT);
+                UPDATE jobs SET type='service.provision' WHERE id=1;
+                INSERT INTO provisioning_steps VALUES
+                (1,1,17,'runtime.ensure_active','failed','2026-12-07 09:24:00',NULL),
+                (2,1,18,'filesystem.ensure_mail_storage','completed','2026-12-07 09:25:00',NULL),
+                (3,2,17,'native.runtime_ready_held','completed','2026-12-07 09:26:00',NULL),
+                (4,1,17,'PRIVATE_PROVIDER_STEP','PRIVATE_BAD_STATUS','2026-12-07 09:27:00',NULL);");
+            $payload = $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=1');
+            $payload->execute(['{"service_id":17}']);
+            $before = $pdo->query('SELECT * FROM provisioning_steps ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            [$status, $headers, $html] = $fixture->dispatch('GET','/admin/jobs/1');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($headers['Cache-Control'],'private, no-store'));
+            test_assert_true(str_contains($html,'Prepare website runtime'));
+            test_assert_true(str_contains($html,'Ask an operator to check whether the website runtime is available.'));
+            test_assert_true(str_contains($html,'not confirmation that the service is live'));
+            test_assert_true(str_contains($html,'Other provisioning step'));
+            foreach (['Prepare mail storage','Prepare isolated runtime','2026-12-07 09:25:00',
+                '2026-12-07 09:26:00','PRIVATE_PROVIDER_STEP','PRIVATE_BAD_STATUS'] as $hidden) {
+                test_assert_true(!str_contains($html,$hidden));
+            }
+            foreach (['{"service_id":"017"}','{}','not json'] as $unbound) {
+                $payload->execute([$unbound]);
+                [$status, , $html] = $fixture->dispatch('GET','/admin/jobs/1');
+                test_assert_same(200,$status);
+                test_assert_true(str_contains($html,'No saved provisioning steps match this job and its service.'));
+                test_assert_true(!str_contains($html,'Prepare website runtime'));
+            }
+            test_assert_same($before,$pdo->query('SELECT * FROM provisioning_steps ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        } finally { $fixture->close(); }
     },
     'Maintenance jobs report exact bounded scheduled evidence without manual or private details' => static function (): void {
         $fixture = adminJobsReviewFixture();

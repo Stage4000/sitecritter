@@ -39,9 +39,9 @@ return [
     'Admin job details only project numeric references and fixed diagnostics without changing saved records' => static function (): void {
         $app = jobDiagnosticsFixture();
         $pdo = $app->db()->pdo();
-        $pdo->exec("CREATE TABLE provisioning_steps(id INTEGER PRIMARY KEY, job_id INTEGER, step_key TEXT, status TEXT, message TEXT,
+        $pdo->exec("CREATE TABLE provisioning_steps(id INTEGER PRIMARY KEY, job_id INTEGER, service_id INTEGER, step_key TEXT, status TEXT, message TEXT,
             context_json TEXT, started_at TEXT, completed_at TEXT)");
-        $pdo->exec("INSERT INTO provisioning_steps VALUES(1,1,'prepare_files','failed','PRIVATE_STEP_TEXT','PRIVATE_STEP_CONTEXT','2026-12-08',NULL)");
+        $pdo->exec("INSERT INTO provisioning_steps VALUES(1,1,17,'prepare_files','failed','PRIVATE_STEP_TEXT','PRIVATE_STEP_CONTEXT','2026-12-08',NULL)");
         $pdo->exec("INSERT INTO job_attempts VALUES(1,1,1,'failed','worker-fixture','PRIVATE_ATTEMPT_PAYLOAD',
               'PRIVATE_PROVIDER_ERROR','2026-12-08','2026-12-08'),(2,1,2,'failed','worker-fixture','PRIVATE_ATTEMPT_PAYLOAD',
               'A database operation failed while processing this job.','2026-12-08','2026-12-08')");

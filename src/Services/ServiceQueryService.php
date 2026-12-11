@@ -255,10 +255,11 @@ class ServiceQueryService
                 default => 'This attempt recorded an error. Private details are withheld.',
             }] + array_diff_key($attempt, ['error_message'=>true]);
         }, $attempts);
-        $job['provisioning_steps'] = $this->provisioningStepsByJob($jobId);
         /** @var mixed $payload */
         $payload = json_decode((string) $job['payload_json'], true, 16);
         unset($job['payload_json']);
+        $serviceId = is_array($payload) ? OperatorAlertProjection::positive($payload['service_id'] ?? null) : null;
+        $job['provisioning_steps'] = $serviceId === null ? [] : $this->provisioningStepsByJob($jobId, $serviceId);
         $references = [];
         foreach (['service_id'=>'Service','website_id'=>'Website','mailbox_id'=>'Mailbox','domain_id'=>'Domain',
             'backup_id'=>'Backup','restore_id'=>'Restore','invoice_id'=>'Invoice','subscription_id'=>'Subscription'] as $key => $label) {
@@ -274,7 +275,7 @@ class ServiceQueryService
     /**
      * @return array<mixed>
      */
-    private function provisioningStepsByJob(int $jobId, int $limit = 50): array
+    private function provisioningStepsByJob(int $jobId, int $serviceId, int $limit = 50): array
     {
         if ($jobId < 1) {
             return [];
@@ -284,11 +285,12 @@ class ServiceQueryService
             $statement = $this->app->db()->pdo()->prepare(
                 'SELECT step_key, status, started_at, completed_at
                  FROM provisioning_steps
-                 WHERE job_id = :job_id
+                 WHERE job_id = :job_id AND service_id = :service_id
                  ORDER BY id DESC
                  LIMIT :limit'
             );
             $statement->bindValue('job_id', $jobId, PDO::PARAM_INT);
+            $statement->bindValue('service_id', $serviceId, PDO::PARAM_INT);
             $statement->bindValue('limit', $limit, PDO::PARAM_INT);
             $statement->execute();
 

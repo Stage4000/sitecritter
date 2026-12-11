@@ -132,18 +132,25 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3" id="provisioning-step-timeline">Provisioning step timeline</h2>
+                    <h2 class="h5 mb-2" id="provisioning-step-timeline">Provisioning step timeline</h2>
+                    <p class="small text-muted">Saved setup steps are not confirmation that the service is live.</p>
                     <div class="vstack gap-3">
                         <?php if (empty($job['provisioning_steps'])): ?>
-                            <p class="text-muted mb-0">No provisioning step telemetry recorded for this job.</p>
+                            <p class="text-muted mb-0">No saved provisioning steps match this job and its service.</p>
                         <?php endif; ?>
                         <?php foreach (($job['provisioning_steps'] ?? []) as $step): ?>
+                            <?php [$stepLabel, $nextCheck, $stepStatus] = \App\Services\ProvisioningStepPresentation::describe(
+                                $step['step_key'] ?? null, $step['status'] ?? null
+                            ); ?>
                             <div class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e((string) $step['step_key']) ?></div>
+                                        <div class="fw-semibold"><?= e($stepLabel) ?></div>
+                                        <?php if ($stepStatus === 'Failed'): ?>
+                                            <p class="small text-muted mb-1"><?= e($nextCheck) ?></p>
+                                        <?php endif; ?>
                                     </div>
-                                    <span class="<?= e(status_class((string) $step['status'])) ?>"><?= e((string) $step['status']) ?></span>
+                                    <span class="<?= e(status_class(strtolower($stepStatus))) ?>"><?= e($stepStatus) ?></span>
                                 </div>
                                 <div class="small text-muted">
                                     Started <?= e((string) $step['started_at']) ?>
