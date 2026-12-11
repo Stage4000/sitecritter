@@ -273,24 +273,33 @@ try {
     test_assert_same($beforeMetadata, file_get_contents($statusMetadata));
     test_assert_same([1,1], $statusReceipt());
 
-    $gate->beginTransaction();
-    $gate->exec("UPDATE services SET status='suspended' WHERE id=11");
-    $children['status']=startMailboxSeatChild($database,['mailbox'=>$mailboxId], statusChange:true);
-    $blocked=0;
-    for ($i=0; $i<27; $i++) {
-        $pending->execute([$children['status'][3],$children['status'][3]]);
-        $blocked=(int)$pending->fetchColumn();
-        $pending->closeCursor();
-        if ($blocked===1) { break; }
-        usleep(150000);
+    foreach (["status='suspended'", "suspension_reason='PRIVATE_SYNTHETIC_HOLD'"] as $hold) {
+        $gate->beginTransaction();
+        $gate->exec("UPDATE services SET $hold WHERE id=11");
+        $children['status']=startMailboxSeatChild($database,['mailbox'=>$mailboxId], statusChange:true);
+        $blocked=0;
+        for ($i=0; $i<27; $i++) {
+            $pending->execute([$children['status'][3],$children['status'][3]]);
+            $blocked=(int)$pending->fetchColumn();
+            $pending->closeCursor();
+            if ($blocked===1) { break; }
+            usleep(150000);
+        }
+        test_assert_same(1,$blocked,'An activation must wait for the exact parent authority change.');
+        $gate->commit();
+        $statusChild=$children['status']; unset($children['status']);
+        test_assert_same('HELD',finishMailboxSeatChild($statusChild));
+        test_assert_same($statusRow,$getMailbox($mailboxId));
+        test_assert_same($beforeMetadata,file_get_contents($statusMetadata));
+        test_assert_same([1,1],$statusReceipt());
+        $pdo->exec("UPDATE services SET status='active',suspension_reason=NULL WHERE id=11");
     }
-    test_assert_same(1,$blocked,'An activation must wait for the exact parent authority change.');
-    $gate->commit();
-    $statusChild=$children['status']; unset($children['status']);
-    test_assert_same('HELD',finishMailboxSeatChild($statusChild));
+    $pdo->exec("UPDATE services SET suspension_reason='PRIVATE_CHILD_HOLD' WHERE id=12");
+    test_assert_throws(fn () => $fixture->email()->updateMailboxStatus(1,12,$mailboxId,'active',101), RuntimeException::class, 'on hold');
     test_assert_same($statusRow,$getMailbox($mailboxId));
     test_assert_same($beforeMetadata,file_get_contents($statusMetadata));
     test_assert_same([1,1],$statusReceipt());
+    $pdo->exec("UPDATE services SET suspension_reason=NULL WHERE id=12");
     $pdo->exec("UPDATE services SET status='active' WHERE id=11; UPDATE domains SET service_id=21 WHERE id=1001");
     test_assert_throws(fn () => $fixture->email()->updateMailboxStatus(1,12,$mailboxId,'active',101), RuntimeException::class, 'Mailbox not found for this service.');
     $pdo->exec("UPDATE domains SET service_id=11 WHERE id=1001");
