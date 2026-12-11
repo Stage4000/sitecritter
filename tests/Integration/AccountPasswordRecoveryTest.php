@@ -27,11 +27,11 @@ $mail = [];
 $now = time();
 
 /** @return array{status:int,headers:array<mixed>,body:string} */
-function recovery_response(Application $app, string $method, string $path, array $form = []): array
+function recovery_response(Application $app, string $method, string $path, array $form = [], array $server = []): array
 {
     $url = parse_url($path); parse_str($url['query'] ?? '', $query);
     $_SERVER['REQUEST_URI'] = $path;
-    $r = $app->router()->dispatch(new Request($method, $url['path'], $query, $form, '', ['REMOTE_ADDR' => '192.0.2.55']), $app);
+    $r = $app->router()->dispatch(new Request($method, $url['path'], $query, $form, '', $server + ['REMOTE_ADDR' => '192.0.2.55']), $app);
     $value = static fn(string $key): mixed => (new ReflectionProperty(Response::class, $key))->getValue($r);
     return ['status' => $value('status'), 'headers' => $value('headers'), 'body' => $value('body')];
 }
@@ -48,6 +48,10 @@ try {
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
     }
+    // MariaDB DDL is not atomic; a retry after an interrupted migration must be safe.
+    $recoveryMigration = file_get_contents(dirname(__DIR__, 2) . '/migrations/110_account_password_recovery.sql');
+    test_assert_true(is_string($recoveryMigration));
+    $pdo->exec($recoveryMigration);
     $pdo->exec("INSERT INTO roles(name) VALUES('customer')");
     $pdo->exec("INSERT INTO customers (name,billing_email,status,created_at,updated_at) VALUES ('Synthetic org','owner@example.invalid','active',NOW(),NOW())");
     $customer = (int) $pdo->lastInsertId();
@@ -150,6 +154,12 @@ try {
     test_assert_same(false, str_contains($pageBody, 'Send reset link'));
     test_assert_same(false, is_file($root . '/mail.log'));
     echo "[PASS] Failed delivery and log-only configuration leave no usable reset link or token-bearing log\n";
+
+    for ($i = 0; $i < 3; $i++) recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'unlisted' . $i . '@example.invalid']);
+    recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'owner@example.invalid'],
+        ['REMOTE_ADDR' => '192.0.2.55', 'HTTP_X_FORWARDED_FOR' => '198.51.100.200']);
+    test_assert_same(2, count($mail));
+    echo "[PASS] Spoofed forwarding headers cannot bypass the connection-peer recovery limit\n";
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     $server->exec('DROP DATABASE `' . $database . '`');

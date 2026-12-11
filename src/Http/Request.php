@@ -173,4 +173,11 @@ class Request
 
         return $remoteAddress !== '' ? $remoteAddress : 'unknown';
     }
+
+    /** Connection peer for security limits; forwarded headers need a separate trusted-proxy policy. */
+    public function peerIp(): string
+    {
+        $peer = trim((string) ($this->server['REMOTE_ADDR'] ?? ''));
+        return filter_var($peer, FILTER_VALIDATE_IP) !== false ? $peer : 'unknown';
+    }
 }
