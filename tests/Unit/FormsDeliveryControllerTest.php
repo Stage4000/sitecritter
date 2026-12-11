@@ -41,6 +41,57 @@ return [
             $auth->fresh=null;$before=$pdo->query('SELECT total_changes()')->fetchColumn();$controller->saveEmailSettings($post(['_csrf'=>'synthetic-csrf']));test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());test_assert_same(11,$auth->refreshes);
         }finally{$fixture->cleanup();}
     },
+    'Email settings responses keep private recipients out of cacheable representations' => static function():void {
+        [$fixture,$real,$pdo,$request]=forms_delivery_fixture();
+        try {
+            forms_settings_actors($pdo);
+            $auth=new class extends App\Services\AuthService {
+                public ?array $fresh=['id'=>1,'customer_id'=>1,'roles'=>['customer']];
+                public function __construct() {}
+                public function refreshUser(): ?array { return $this->fresh; }
+            };
+            $app=new class($auth,$real->formDelivery()) extends App\Application {
+                public function __construct(private readonly App\Services\AuthService $fake,private readonly App\Services\FormsDeliveryService $delivery) { parent::__construct([]); }
+                public function auth(): App\Services\AuthService { return $this->fake; }
+                public function formDelivery(): App\Services\FormsDeliveryService { return $this->delivery; }
+                public function render(string $template,array $data=[],int $status=200): App\Http\Response {
+                    return new App\Http\Response((string)($data['values']['recipient'] ?? ''),$status);
+                }
+            };
+            $controller=new App\Controllers\SiteWorkspaceController($app);
+            $path='/services/10/forms/email-settings';
+            $_SESSION['_csrf_token']='synthetic-csrf';
+            $get=new App\Http\Request('GET',$path,[],[],'',[],[],['id'=>'10']);
+            $post=static fn(string $recipient,string $revision,string $accept='text/html')=>new App\Http\Request('POST',$path,[],
+                ['settings_identity'=>'1:1:10:20','_csrf'=>'synthetic-csrf','recipient'=>$recipient,'enabled'=>'1','revision'=>$revision],
+                '',['HTTP_ACCEPT'=>$accept],[],['id'=>'10']);
+            $property=static fn(string $name,App\Http\Response $response):mixed=>(new ReflectionProperty(App\Http\Response::class,$name))->getValue($response);
+            $private=static function(App\Http\Response $response,int $status) use($property):array {
+                $headers=$property('headers',$response);
+                test_assert_same($status,$property('status',$response));
+                test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+                test_assert_same('no-referrer',$headers['Referrer-Policy']);
+                test_assert_same('Accept',$headers['Vary']);
+                return $headers;
+            };
+            $saved=$controller->saveEmailSettings($post('saved@example.test','0'));
+            test_assert_same($path,$private($saved,302)['Location']);
+            $page=$controller->emailSettings($get);
+            $private($page,200);
+            test_assert_same('saved@example.test',$property('body',$page));
+            $conflict=$controller->saveEmailSettings($post('keep@example.test','0'));
+            $private($conflict,409);
+            test_assert_same('keep@example.test',$property('body',$conflict));
+            $json=$controller->saveEmailSettings($post('keep@example.test','0','application/json'));
+            test_assert_same('application/json; charset=utf-8',$private($json,409)['Content-Type']);
+            test_assert_true(str_contains($property('body',$json),'saved@example.test'));
+            $auth->fresh=['id'=>2,'customer_id'=>2,'roles'=>['customer']];
+            $foreign=$controller->emailSettings($get);
+            $private($foreign,404);
+            test_assert_same('',$property('body',$foreign));
+            test_assert_same('saved@example.test',$pdo->query('SELECT recipient FROM form_delivery_settings')->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Actual retry controller requires CSRF current customer and safe intent state' => static function():void {
         [$fixture,$real,$pdo,$request]=forms_delivery_fixture();try {
             $job=forms_delivery_queued($real,$fixture,$request);$worker=new App\Services\FormsDeliveryService($real,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'invalid'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$worker->handle($job);

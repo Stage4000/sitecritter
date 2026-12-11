@@ -98,6 +98,14 @@ verified backup/recovery, source044/045 and release safeguards remain unchanged;
 no live sender/provider activation or production migration is authorized here.
 
 
+## Private settings responses
+
+Email-alert settings responses, including validation and edit-conflict recovery,
+request no browser or shared-cache storage and no referrer transmission. This
+also applies to JSON save responses, denied requests and redirects. The policy
+is independent of whether mail sending is enabled. It does not change what is
+saved, send mail, or invalidate older browser history.
+
 ## Sample email preview
 
 The email-alert settings screen has a native, keyboard-accessible preview of a

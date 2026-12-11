@@ -177,8 +177,19 @@ final class SiteWorkspaceController
         return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,'notice'=>$notice], $status)->withHeaders($private);
     }
 
-    public function emailSettings(Request $request): Response { return $this->settings($request, false); }
-    public function saveEmailSettings(Request $request): Response { return $this->settings($request, true); }
+    public function emailSettings(Request $request): Response { return $this->privateEmailSettings($request, false); }
+    public function saveEmailSettings(Request $request): Response { return $this->privateEmailSettings($request, true); }
+
+    private function privateEmailSettings(Request $request, bool $saving): Response
+    {
+        // Settings pages and recovery responses can contain a saved or unsaved
+        // private recipient. Apply the policy to all status codes and formats.
+        return $this->settings($request, $saving)->withHeaders([
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
+            'Vary' => 'Accept',
+        ]);
+    }
 
     private function settings(Request $request, bool $saving): Response
     {
