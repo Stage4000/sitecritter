@@ -77,14 +77,14 @@ final class BuilderProjectDraftProjection
                 return $result;
             };
             foreach ($saved['sections'] as $section) {
-                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards'], true)) {
+                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','gallery'], true)) {
                     throw new DomainException('A saved page contains a block that this editable project format does not support yet.');
                 }
                 $block = ['type'=>$section['type']];
                 $textFields = ['eyebrow','heading','subheading','body','caption'];
                 $linkLabels = ['cta_url'=>['cta_label'],'button_url'=>['button_label','button_text'],'link_url'=>[]];
                 $recognized = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_url','image_alt'],...array_values($linkLabels)),true);
-                if ($section['type'] === 'cards') {
+                if (in_array($section['type'], ['cards','gallery'], true)) {
                     $recognized = ['type'=>true,'heading'=>true,'style'=>true,'items'=>true];
                 }
                 /** @var mixed $value */
@@ -131,6 +131,23 @@ final class BuilderProjectDraftProjection
                     }
                 }
                 $block = $projectImage($section,$block);
+                if ($section['type'] === 'gallery') {
+                    $items = $section['items'] ?? null;
+                    if (!is_array($items) || !array_is_list($items) || count($items) > BuilderBlockStack::MAX_ITEMS) {
+                        throw new DomainException('A saved Gallery needs an ordered list of up to twelve pictures.');
+                    }
+                    $block['items'] = [];
+                    foreach ($items as $path) {
+                        if (!is_string($path) || $path === '') {
+                            throw new DomainException('A saved Gallery contains an invalid picture; no partial archive was built.');
+                        }
+                        $image = $projectImage(['image_url'=>$path],[]);
+                        if (!is_string($image['image_asset'] ?? null)) {
+                            throw new DomainException('A saved Gallery picture could not be verified.');
+                        }
+                        $block['items'][] = $image['image_asset'];
+                    }
+                }
                 if ($section['type'] === 'cards') {
                     $items = $section['items'] ?? null;
                     if (!is_array($items) || !array_is_list($items) || count($items) > 6) {

@@ -198,6 +198,16 @@ return [
         test_assert_throws(static fn()=>inspect_actual_builder_project_zip(builder_project_zip_with_manifest($over,$actual)),
             DomainException::class,'exceeds its size limit');
     },
+    'Editable Gallery members preserve duplicate placements and reject undeclared entries' => static function (): void {
+        $page = ['version'=>1,'blocks'=>[['type'=>'gallery','heading'=>'Garden pictures','items'=>['second','first','second']]]];
+        $result = App\Services\BuilderProjectDraftPage::inspect(json_encode($page,JSON_THROW_ON_ERROR),['first','second'],[]);
+        test_assert_same($page['blocks'],$result);
+        foreach ([['second','unlisted'],array_fill(0,13,'first'),[['image_asset'=>'first']]] as $bad) {
+            $page['blocks'][0]['items'] = $bad;
+            test_assert_throws(static fn()=>App\Services\BuilderProjectDraftPage::inspect(json_encode($page,JSON_THROW_ON_ERROR),['first','second'],[]),
+                DomainException::class);
+        }
+    },
     'Native project ZIP rejects extra unsafe or missing physical members' => static function (): void {
         [$manifest,$files] = builder_project_zip_fixture();
         $valid = builder_project_zip_with_manifest($manifest,$files);

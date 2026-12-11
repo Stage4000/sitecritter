@@ -168,6 +168,26 @@ try {
                 ],JSON_THROW_ON_ERROR)],7);
                 $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
                 break;
+            case 'project-native-gallery-package':
+                $assets = $pdo->query("SELECT public_path FROM website_assets WHERE website_id=20 ORDER BY id DESC LIMIT 2")
+                    ->fetchAll(PDO::FETCH_COLUMN);
+                if (count($assets)!==2 || !is_string($assets[0]) || !is_string($assets[1])) {
+                    throw new RuntimeException('Two native Gallery fixture pictures are required.');
+                }
+                $builder=$fixture->source->builder();
+                $builder->saveDraft(1,10,$fixture->builder->homePageId,[
+                    'title'=>'Trail images','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks',
+                    'block_stack_json'=>json_encode([[
+                        'type'=>'gallery','heading'=>'From the trail','style'=>['tone'=>'light','spacing'=>'normal'],
+                        'items'=>[$assets[0],$assets[1],$assets[0]],
+                    ]],JSON_THROW_ON_ERROR),
+                ],7);
+                $builder->saveDraft(1,10,$fixture->builder->contactPageId,[
+                    'title'=>'Native reach page','slug'=>'/reach','content_mode'=>'blocks',
+                    'block_stack_json'=>json_encode([['type'=>'content','heading'=>'Find our trail.','body'=>'Map and public trail directions.']],JSON_THROW_ON_ERROR),
+                ],7);
+                $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
+                break;
             case 'project-remove-current-placement':
                 $page = $pdo->query("SELECT id,title,slug,current_revision_id FROM website_pages WHERE website_id=23 AND slug='/'")->fetch(PDO::FETCH_ASSOC);
                 if (!is_array($page)) { throw new RuntimeException('Synthetic imported draft is missing.'); }

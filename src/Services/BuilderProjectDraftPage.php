@@ -41,8 +41,9 @@ final class BuilderProjectDraftPage
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
             $isCards = ($source['type'] ?? null) === 'cards';
-            $fields = $isCards ? ['type'=>true,'heading'=>true,'style'=>true,'items'=>true] : $known;
-            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards'],true)) {
+            $isGallery = ($source['type'] ?? null) === 'gallery';
+            $fields = $isCards || $isGallery ? ['type'=>true,'heading'=>true,'style'=>true,'items'=>true] : $known;
+            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards','gallery'],true)) {
                 throw new DomainException('This editable Builder project contains unsupported fields or blocks.');
             }
             $block = ['type'=>$source['type']];
@@ -95,6 +96,19 @@ final class BuilderProjectDraftPage
                 $route = self::reference($button['route'] ?? null,$declaredRoutes);
                 $routes[$route] = true;
                 $block['button'] = ['label'=>self::text($button['label'] ?? null),'route'=>$route];
+            }
+            if ($isGallery) {
+                $items = $source['items'] ?? null;
+                if (!is_array($items) || !array_is_list($items) || count($items) > BuilderBlockStack::MAX_ITEMS) {
+                    throw new DomainException('An editable Gallery needs an ordered list of up to twelve pictures.');
+                }
+                $block['items'] = [];
+                /** @var mixed $entry */
+                foreach ($items as $entry) {
+                    $picture = self::reference($entry,$declaredAssets);
+                    $assets[$picture] = true;
+                    $block['items'][] = $picture;
+                }
             }
             if ($isCards) {
                 $items = $source['items'] ?? null;

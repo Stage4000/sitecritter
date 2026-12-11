@@ -59,6 +59,18 @@ Native Cards preserve their heading and supported style, the ordered item headin
 
 A project can pass physical and checked-release limits yet fail its current website plan's image allowance. Preview checks the current owned target and Save rechecks its locked plan and image usage before inserting any draft rows. Count stored native public images and private draft images together, once per stored binary rather than per placement; ordinary Media applies the same accounting. Legacy sites that never had private project storage keep their existing uploads. Existing private project evidence with unavailable accounting fails closed. Artifact size limits and private draft image recovery/re-export remain separate concerns.
 
+### Gallery within the checked pilot
+
+Native Gallery blocks preserve their heading, supported style and ordered
+list of picture placements. The same image can appear multiple times:
+the package stores its bytes once and reconstructs all placements in the
+same order. The gallery does not invent per-picture captions or text
+alternatives that are absent from the native Gallery fields. Only verified
+owned native or private project images are admitted. The existing two
+distinct-image Draft Save allowance and other preparation limits are
+unchanged; a larger valid archive can still be previewed but not saved by
+this pilot.
+
 ### Retained private images and first-party re-export (held)
 
 Removing a placement from the current draft does not delete the private image used by older saved history. That history may be restored as a new draft, including the original bytes when the same-site BLOB still verifies. The editable archive captures only admitted current saved pages and their resolved image bytes under owner/site authorization; historical-only images do not enter a package. A retained image may be packaged after restoration, with a new package-local ID, per-use alt text, and no internal route or storage identifier. Corrupt, missing and foreign-scoped references must refuse rather than produce a partial package. There is no media garbage collection in this slice. Legacy metadata backups do not contain those draft bytes. Checked-release backups cover their selected immutable artifact and exact published revisions, not private draft media or all revision history. Native backup/restore and tenant deletion recovery remain unverified.
