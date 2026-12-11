@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {browser,environment,png} from './media-workspace-environment.mjs';
 
 test('one checked draft Save is private and the exact image is public only after explicit publication',{timeout:45000},async t=>{
@@ -47,6 +48,24 @@ test('one checked draft Save is private and the exact image is public only after
     assert.deepEqual(drafted.site_state.published,before.site_state.published);
     assert.deepEqual(await control({op:'project-assets'}),{pictures:1,receipts:1});
     assert.equal((await control({op:'project-public',path:publicImage})).status,404);
+    assert.equal((await control({op:'project-public',path:'/'})).status,404);
+
+    // The synthetic author gets the native package only when this exact source is pinned.
+    await page.goto(root);
+    await page.locator('#builder-tools').press('Enter');
+    assert.equal(await page.getByRole('button',{name:'Download SiteCritter project',exact:true}).count(),0);
+    await control({op:'project-export-pin',service:13});
+    await page.goto(root);
+    await page.locator('#builder-tools').press('Enter');
+    const exportButton=page.getByRole('button',{name:'Download SiteCritter project',exact:true});
+    const [attachment]=await Promise.all([page.waitForEvent('download',{timeout:12_000}),exportButton.press('Enter')]);
+    assert.equal(attachment.suggestedFilename(),'sitecritter-project.sitecritter');
+    const exported=readFileSync(await attachment.path());
+    assert.equal(exported.subarray(0,4).toString('hex'),'504b0304');
+    assert.ok(exported.includes(Buffer.from('project.json')));
+    assert.ok(exported.includes(Buffer.from('media/image-1.png')));
+    assert.ok(!exported.includes(Buffer.from('.html')));
+    assert.deepEqual(await control({op:'project-target-state'}),drafted);
     assert.equal((await control({op:'project-public',path:'/'})).status,404);
 
     assert.equal((await page.goto(origin+editor+'/preview')).status(),200);

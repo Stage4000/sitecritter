@@ -1,6 +1,6 @@
 # Editable Builder project: round-trip acceptance preparation
 
-The internal source pipeline builds an editable project from one authenticated owner's current saved Builder drafts. No new HTTP route, customer download, edit import or publication is enabled by this checkpoint. The manifest and physical ZIP inspector verify inventory and exact bytes, not authority to edit a destination. No rendered HTML, CSS, JavaScript or deployable output belongs in the package.
+The internal source pipeline builds an editable project from one authenticated owner's current saved Builder drafts. That source pipeline alone does not grant customer download, edit import or publication authority. The manifest and physical ZIP inspector verify inventory and exact bytes, not authority to edit a destination. No rendered HTML, CSS, JavaScript or deployable output belongs in the package.
 
 ## Source snapshot
 
@@ -25,7 +25,7 @@ The internal source pipeline builds an editable project from one authenticated o
 
 ### Implemented local round-trip proof
 
-Current saved pages, eligible route metadata and the bytes plus text defaults of referenced native pictures are captured under one owner's site transaction. Package image IDs are independent of upload URLs and apply per binary; each placement captures the effective plain alternative, including an explicit empty decorative alternative. Timestamps are fixed for reproducible bytes. The private scratch ZIP is re-opened and verified before returning its bytes; no working file survives output, and there is no download route.
+Current saved pages, eligible route metadata and the bytes plus text defaults of referenced native pictures are captured under one owner's site transaction. Package image IDs are independent of upload URLs and apply per binary; each placement captures the effective plain alternative, including an explicit empty decorative alternative. Timestamps are fixed for reproducible bytes. The private scratch ZIP is re-opened and verified before returning its bytes; no working file survives output. The writer itself does not authorize an HTTP response.
 
 The first supported page shape is inert hero, content and image blocks with plain text, validated style tokens and links only to other included routes. Unsupported structured content and unavailable image bytes refuse the whole archive. Protected drafts are reported only by count; unresolved links and their linked label are omitted, counted and not fetched. The 64-distinct-image limit is explicit and the 65th refuses without any partial bytes.
 
@@ -38,6 +38,20 @@ The eventual authenticated workflow still has to authorize the target project, p
 The empty Builder page links to a no-JavaScript multipart preview. The app checks the real signed-in customer, active service and genuinely empty site before and after inspecting the upload; the submitted target fingerprint must still match. The HTTP response is private/no-store/no-referrer and includes counts only. No page, media, import job, settings, release or filesystem destination is changed. A page-less site with saved Forms receipts, quotes, forum categories or a member portal is not a fresh target. Only the presence of records for the exact destination is checked; their content and categories are not shown in the preview.
 
 Existing managed uploads are public under the web root, so explicit draft Save cannot safely reuse that write path. Preserve any later package images separately until checked publication; the first vertical proof should fit one page and one original image inside the existing six-megabyte checked artifact limit. The package inspection limit is not itself a promise that all bytes can be published.
+
+### Owner download pilot
+
+`BUILDER_PROJECT_EXPORT_SERVICE` is off by default. An approved,
+isolated pilot may pin one exact source service; the edit and publish
+gates are independent. A directly signed-in current customer can then use
+**Download SiteCritter project** in Builder. The form requires a current
+session token and returns a private, non-cacheable `.sitecritter` ZIP only
+if the owned current source can be packaged without silently dropping
+unsupported data. Protected pages are omitted by policy. No rendered
+site, active scripts, private policy values or original upload paths are
+included. Copying a project does not remove the source, save a
+destination draft or publish anything. This does not enable broad
+production availability.
 
 ### Checked destination pilot
 
