@@ -7,6 +7,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-builder-section-contexts.php';
+require_once __DIR__ . '/screenshot-builder-project-preview-contexts.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
@@ -59,7 +60,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         'reserved_by' => '', 'last_error' => '', 'updated_at' => '2026-10-27 00:00:00', 'payload' => ['fixture' => true], 'attempts_log' => [], 'provisioning_steps' => []];
     $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting',
         'price_monthly' => '12.00', 'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 1];
-    $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','open_operator_alerts'], 0);
+    $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','incomplete_certificate_dates','open_operator_alerts'], 0);
     $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
         'jobs' => [$job], 'job' => $job, 'alerts' => [], 'entries' => [], 'customers' => [],
         'jobStatuses' => ['queued'=>'Queued','running'=>'Running','completed'=>'Completed','failed'=>'Failed'],
@@ -172,6 +173,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/paid-access/new', 'customer/paid-access-editor', 'customer'],
         ['/services/{id}/paid-access/{offerId}/review', 'customer/paid-access-review', 'customer'],
         ['/services/{id}/paid-access/{offerId}', 'customer/paid-access-editor', 'customer'],
+        ['/services/{id}/forms/retention-preview', 'customer/forms-retention-preview', 'customer'],
         ['/services/{id}/forms', 'customer/messages-index', 'customer'],
         ['/services/{id}/statistics', 'customer/statistics', 'customer'],
         ['/services/{id}/media', 'customer/media-index', 'customer'],
@@ -181,6 +183,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
     $builderSectionScreens = screenshot_builder_section_screens();
+    $builderProjectScreens = screenshot_builder_project_preview_screens();
+    $ownedFixtureSources[] = 'tests/Browser/screenshot-builder-project-preview-contexts.php';
+    $controllerExtensions += $builderProjectScreens['routes'];
     $forumPublicationScreens = screenshot_forum_publication_screens();
     $mediaDescriptionScreens = screenshot_media_description_screens();
     array_push($ownedFixtureSources, 'tests/Browser/screenshot-media-description-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/media-descriptions.css');
@@ -239,6 +244,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/forms-retention-preview') {
+            $data += ['serviceId'=>10, 'cutoff'=>'2026-12-05',
+                'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3], 'notice'=>null];
+        }
         if ($view === 'customer/store-product-sheet') {
             $data += ['site'=>['name'=>'Synthetic Store'], 'productsPath'=>'/services/10/store/products',
                 'sheetText'=>'', 'previewing'=>false, 'hasIssues'=>false, 'rows'=>[], 'notice'=>''];
@@ -442,6 +451,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     }
     $save('state-forum-publication-review', $forumPublicationScreens['review'],
         ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    foreach ($builderProjectScreens['states'] as $state => $screen) {
+        $save('state-' . $state, $screen['html'], ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+            'renderer'=>'actual owner Builder project preview on disposable SQL']);
+    }
     foreach ($builderSectionScreens['states'] as $state => $screen) {
         $save('state-' . $state, $screen['html'],
             ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],

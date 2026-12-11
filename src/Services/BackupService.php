@@ -140,61 +140,57 @@ class BackupService
         if ($recoveryScope === CheckedBuilderReleaseBackup::SCOPE) {
             return $this->queueCheckedRestore($serviceId, $backupId, $actorUserId);
         }
-        $service = $this->app->services()->forAdmin($serviceId);
-
-        if (!$service) {
-            throw new RuntimeException('Service not found.');
+        $pdo = $this->app->db()->pdo();
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        try {
+            return ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $backupId, $actorUserId): int {
+                $this->lockRestoreService($pdo, $lock, $serviceId);
+                $backup = $this->findBackup($backupId, $lock);
+                if ($backup === null || (int) $backup['service_id'] !== $serviceId) {
+                    throw new \DomainException('Backup not found for this service.');
+                }
+                if (BuilderService::usesCheckedReleases($this->app, $serviceId)) {
+                    throw new \DomainException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
+                }
+                if ($this->hasCheckedReleaseHistory($serviceId)) {
+                    throw new \DomainException('This website has checked release history. Repair requires its original binding and a checked release backup.');
+                }
+                if ((string) $backup['status'] !== 'completed') {
+                    throw new \DomainException('Only completed backups can be restored.');
+                }
+                $summary = $backup['content_summary_json']
+                    ? json_decode((string) $backup['content_summary_json'], true) ?: []
+                    : [];
+                if (empty($summary['has_website'])) {
+                    throw new \DomainException('This backup does not include restorable website data.');
+                }
+                if (!BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
+                    throw new \DomainException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
+                }
+                if (($summary['version'] ?? 1) !== 1) {
+                    throw new \DomainException('This snapshot requires its own recovery option.');
+                }
+                return $this->enqueueRestore($serviceId, $backupId, $actorUserId, BackupRecoveryScope::BUILDER_METADATA);
+            }, ['backup_restores', 'websites', 'website_redirect_drafts', 'website_builder_releases']);
+        } catch (\DomainException $error) {
+            // Preserve the legacy restore entry point's policy error contract.
+            throw new RuntimeException($error->getMessage(), 0, $error);
         }
-
-        $backup = $this->findBackup($backupId);
-
-        if (!$backup || (int) $backup['service_id'] !== $serviceId) {
-            throw new RuntimeException('Backup not found for this service.');
-        }
-
-        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
-        if ($this->hasCheckedReleaseHistory($serviceId)) {
-            throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
-        }
-
-        if ((string) $backup['status'] !== 'completed') {
-            throw new RuntimeException('Only completed backups can be restored.');
-        }
-
-        $summary = $backup['content_summary_json']
-            ? json_decode((string) $backup['content_summary_json'], true) ?: []
-            : [];
-
-        if (empty($summary['has_website'])) {
-            throw new RuntimeException('This backup does not include restorable website data.');
-        }
-
-        if (!BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
-            throw new RuntimeException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
-        }
-
-        if (($summary['version'] ?? 1) !== 1) {
-            throw new RuntimeException('This snapshot requires its own recovery option.');
-        }
-
-        return $this->enqueueRestore($serviceId, $backupId, $actorUserId, $recoveryScope);
     }
 
     private function enqueueRestore(int $serviceId, int $backupId, ?int $actorUserId, string $recoveryScope): int
     {
         $checked = $recoveryScope === CheckedBuilderReleaseBackup::SCOPE;
+        // Both callers already hold the exact service lock. Do not lock empty
+        // restore ranges, which can overlap a different service in MariaDB.
         $runningStatement = $this->app->db()->pdo()->prepare(
-            'SELECT COUNT(*)
-             FROM backup_restores
-             WHERE service_id = :service_id AND status IN (\'queued\', \'running\')'
+            "SELECT id FROM backup_restores
+             WHERE service_id = :service_id AND status IN ('queued', 'running')
+             ORDER BY id LIMIT 1"
         );
         $runningStatement->execute(['service_id' => $serviceId]);
-
-        if ((int) $runningStatement->fetchColumn() > 0) {
-            if ($checked) {
-                throw new \DomainException('A backup restore is already queued or running for this service.');
-            }
-            throw new RuntimeException('A backup restore is already queued or running for this service.');
+        if ($runningStatement->fetchColumn() !== false) {
+            throw new \DomainException('A backup restore is already queued or running for this service.');
         }
 
         $insert = $this->app->db()->pdo()->prepare(
@@ -463,7 +459,7 @@ class BackupService
             }
             ManualBackupTransaction::runDaily($pdo, function () use ($pdo, $serviceId): void {
                 ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use ($pdo, $serviceId): void {
-                    if (($service['status'] ?? null) !== 'active' || $this->hasDailyBackupForToday($pdo, $serviceId)) {
+                    if (($service['status'] ?? null) !== 'active' || $this->hasDailyBackupOrPendingJob($pdo, $serviceId)) {
                         return;
                     }
                     $insert = $pdo->prepare("INSERT INTO backups (service_id, backup_type, status, created_at)
@@ -482,6 +478,7 @@ class BackupService
     }
 
     /**
+     * @psalm-api Called by the queued backup capture worker.
      * @param array<mixed> $job
      */
     public function handle(array $job): void
@@ -507,18 +504,16 @@ class BackupService
             return;
         }
 
-        $dir = $this->app->config('paths.backups') . '/service-' . $backup['service_id'];
-
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('Failed to create backup directory.');
-        }
-
         $serviceId = (int) $backup['service_id'];
         $checkedService = BuilderService::usesCheckedReleases($this->app, $serviceId);
-        $file = $dir . '/backup-' . $backupId . '.json';
         $pdo = $this->app->db()->pdo();
 
         try {
+            $dir = self::captureDirectory((string) $this->app->config('paths.backups'), $serviceId);
+            $file = $dir . '/backup-' . $backupId . '.json';
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new RuntimeException('Failed to create backup directory.');
+            }
             $snapshot = $this->buildSnapshot($backup);
             $summary = $this->buildSummary($snapshot);
             $format = JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR;
@@ -566,7 +561,7 @@ class BackupService
             $event->execute([
                 'service_id' => $backup['service_id'],
                 'event_type' => 'backup_completed',
-                'message' => 'Backup created at ' . $file,
+                'message' => BackupActivityCopy::completed($backupId),
             ]);
 
             $this->app->notifications()->notifyService(
@@ -581,7 +576,6 @@ class BackupService
             );
             $this->app->audit()->log(null, 'backup.completed', 'backup', $backupId, [
                 'service_id' => $backup['service_id'],
-                'storage_path' => $file,
                 'summary' => $summary,
             ]);
 
@@ -594,7 +588,7 @@ class BackupService
                 $pdo->rollBack();
             }
 
-            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : $throwable->getMessage();
+            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : BackupActivityCopy::FAILED;
             $error = $pdo->prepare(
                 "UPDATE backups SET status = :status, last_error = :last_error
                  WHERE id = :id AND service_id = :service_id AND status <> 'completed'"
@@ -618,6 +612,41 @@ class BackupService
 
             throw $throwable;
         }
+    }
+
+    /**
+     * Use the configured canonical local root and a generated service leaf only.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
+    private static function captureDirectory(string $configured, int $serviceId): string
+    {
+        $basePath = rtrim($configured, '/');
+        if ($serviceId < 1 || !str_starts_with($basePath, '/') || preg_match('/[\x00-\x1F\x7F]/', $basePath) !== 0
+            || preg_match('~(?:^|/)\.\.?(?:/|$)~D', $basePath) !== 0) {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+        $root = realpath($basePath);
+        if ($root === false && !file_exists($basePath) && !is_link($basePath)) {
+            $parent = realpath(dirname($basePath));
+            if ($parent !== false && is_dir($parent)
+                && preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/D', basename($basePath)) === 1) {
+                $root = rtrim($parent, '/') . '/' . basename($basePath);
+            }
+        } elseif ($root !== false && !is_dir($root)) {
+            $root = false;
+        }
+        if ($root === false || $root === '/') {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+        $directory = $root . '/service-' . $serviceId;
+        if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+
+        return $directory;
     }
 
     /**
@@ -687,43 +716,94 @@ class BackupService
             return 0;
         }
 
-        $backup = $this->findBackup($backupId);
-
-        if (!$backup || (string) ($backup['status'] ?? '') !== 'completed') {
-            return 0;
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['sqlite', 'mysql'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Offsite replication enqueue requires a supported transactional database.');
         }
 
-        $existing = $this->app->db()->pdo()->prepare(
-            "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
-               AND (status IN ('queued', 'running', 'needs_review', 'completed')
-                    OR destination_path IS NOT NULL OR size_bytes IS NOT NULL OR checksum_sha256 IS NOT NULL) LIMIT 1"
-        );
-        $existing->execute(['backup_id' => $backupId]);
-        if ($existing->fetchColumn() !== false) {
-            return 0;
+        // The capture worker already owns the backup row and its transaction.
+        // Standalone enqueues own their own transaction. Both serialize on the
+        // same backup row before they check for an existing remote copy.
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction && !$pdo->beginTransaction()) {
+            throw new RuntimeException('Offsite replication enqueue transaction could not start.');
         }
+        try {
+            $enqueue = function () use ($pdo, $backupId, $actorUserId, $driver): int {
+                $mysql = $driver === 'mysql';
+                $lock = $mysql ? ' FOR UPDATE' : '';
+                if (!$mysql) {
+                    // SQLite needs the writer reservation before reading an empty copy list.
+                    $reserve = $pdo->prepare('UPDATE backups SET id=id WHERE id=?');
+                    $reserve->execute([$backupId]);
+                }
+                $backup = $this->findBackup($backupId, $lock);
+                if ($backup === null || $backup['status'] !== 'completed') { return 0; }
+                $serviceId = CustomerSupportGrants::id($backup['service_id'] ?? null);
+                if ($serviceId === null) {
+                    throw new RuntimeException('The completed backup has no valid service.');
+                }
 
-        $insert = $this->app->db()->pdo()->prepare(
-            'INSERT INTO backup_offsite_replications
-                (service_id, backup_id, provider, status, encrypted, created_at)
-             VALUES
-                (:service_id, :backup_id, :provider, :status, :encrypted, NOW())'
-        );
-        $insert->execute([
-            'service_id' => (int) $backup['service_id'],
-            'backup_id' => $backupId,
-            'provider' => 'sftp',
-            'status' => 'queued',
-            'encrypted' => 1,
-        ]);
+                $existing = $pdo->prepare(
+                    "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
+                       AND (status IN ('queued', 'running', 'needs_review', 'completed')
+                            OR destination_path IS NOT NULL OR size_bytes IS NOT NULL OR checksum_sha256 IS NOT NULL) LIMIT 1" . $lock
+                );
+                $existing->execute(['backup_id' => $backupId]);
+                if ($existing->fetchColumn() !== false) { return 0; }
 
-        $replicationId = (int) $this->app->db()->pdo()->lastInsertId();
+                if ($mysql) {
+                    // Hold metadata locks until the commit. Job dispatch also writes
+                    // audit_logs, and no part of this enqueue may commit independently.
+                    foreach (['jobs', 'audit_logs'] as $table) {
+                        $query = $pdo->query('SELECT * FROM ' . $table . ' LIMIT 0');
+                        if (!$query instanceof \PDOStatement) { throw new RuntimeException('Offsite enqueue could not verify its tables.'); }
+                        $query->closeCursor();
+                    }
+                    $tables = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
+                        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('backups','backup_offsite_replications','jobs','audit_logs')");
+                    $engines = $tables instanceof \PDOStatement ? $tables->fetchAll(PDO::FETCH_KEY_PAIR) : [];
+                    foreach (['backups', 'backup_offsite_replications', 'jobs', 'audit_logs'] as $table) {
+                        if (strtolower((string) ($engines[$table] ?? '')) !== 'innodb') {
+                            throw new RuntimeException('Offsite replication enqueue requires transactional tables.');
+                        }
+                    }
+                }
 
-        return $this->app->queue()->dispatch('backup.offsite_replicate', [
-            'backup_id' => $backupId,
-            'replication_id' => $replicationId,
-        ], $actorUserId);
+                $insert = $pdo->prepare(
+                    "INSERT INTO backup_offsite_replications
+                        (service_id, backup_id, provider, status, encrypted, created_at)
+                     VALUES (:service_id, :backup_id, 'sftp', 'queued', 1, NOW())"
+                );
+                $insert->execute(['service_id' => $serviceId, 'backup_id' => $backupId]);
+
+                $replicationId = (int) $pdo->lastInsertId();
+                if ($replicationId < 1) {
+                    throw new RuntimeException('Offsite replication enqueue could not confirm its copy reference.');
+                }
+                $jobId = $this->app->queue()->dispatch('backup.offsite_replicate', [
+                    'backup_id' => $backupId,
+                    'replication_id' => $replicationId,
+                ], $actorUserId);
+                if ($jobId < 1) {
+                    throw new RuntimeException('Offsite replication enqueue could not confirm its job reference.');
+                }
+                return $jobId;
+            };
+            $jobId = $enqueue();
+            if ($ownsTransaction && !$pdo->commit()) {
+                throw new RuntimeException('Offsite replication enqueue could not be confirmed.');
+            }
+            return $jobId;
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $pdo->inTransaction() && !$pdo->rollBack()) {
+                throw new RuntimeException('Offsite replication enqueue rollback could not be confirmed.', 0, $error);
+            }
+            throw $error;
+        }
     }
+
 
     /**
      * @psalm-api Receives the offsite replication job in bin/worker.php.
@@ -795,6 +875,13 @@ class BackupService
 
             $checksum = hash('sha256', $payloadJson);
             $remotePath = $this->remoteSftpPath($backup, $replicationId);
+            $verifyAfterUpload = $this->app->config('backup.offsite_require_readback', false) === true;
+            $readbackRoot = (string) $this->app->config('backup.sftp_remote_path', '/unified-hosting-backups');
+            $receipt = ['name'=>'backup-' . $backupId . '-replication-' . $replicationId . '.enc.json',
+                'destination'=>$remotePath,'size'=>$bytes,'checksum'=>$checksum];
+            if ($verifyAfterUpload && !OffsiteSftpReadback::canVerifyReceipt($receipt, $readbackRoot, $serviceId)) {
+                throw new RuntimeException('The offsite destination or byte range cannot be verified.');
+            }
             // A fresh encryption of this backup would have a different checksum.
             // Commit the identity of these exact bytes before touching remote storage.
             if (!$pdo->beginTransaction()) {
@@ -810,6 +897,12 @@ class BackupService
             }
             $transferStarted = true;
             $this->uploadSftp($encryptedPath, $remotePath);
+            if ($verifyAfterUpload && OffsiteSftpReadback::verifyReceipt(
+                $receipt, $readbackRoot, $serviceId, $this->fetchOffsiteCopy(...),
+            ) !== 'verified') {
+                throw new RuntimeException('The stored offsite bytes could not be verified.');
+            }
+
 
             if (!$pdo->beginTransaction()) {
                 throw new RuntimeException('The offsite completion transaction could not start.');
@@ -1237,21 +1330,30 @@ class BackupService
         return $restore !== false ? $restore : null;
     }
 
-    private function hasDailyBackupForToday(PDO $pdo, int $serviceId): bool
+    private function hasDailyBackupOrPendingJob(PDO $pdo, int $serviceId): bool
     {
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
         $today = $mysql ? 'CURDATE()' : "DATE('now')";
         $statement = $pdo->prepare(
-            "SELECT id
-             FROM backups
-             WHERE service_id = :service_id
-               AND backup_type = 'daily'
-               AND status IN ('queued', 'running', 'completed')
-               AND DATE(created_at) = " . $today . ' LIMIT 1' . ($mysql ? ' FOR UPDATE' : '')
+            "SELECT b.id FROM backups b
+             WHERE b.service_id = :service_id AND b.backup_type = 'daily'
+               AND (
+                   (b.status = 'completed' AND DATE(COALESCE(b.completed_at, b.created_at)) = " . $today . ")
+                   OR EXISTS (
+                       SELECT 1 FROM jobs j
+                       WHERE j.type = 'backup.create'
+                         AND (j.status = 'running' OR (j.status = 'queued' AND j.attempts < j.max_attempts))
+                         AND CASE WHEN JSON_VALID(j.payload_json)
+                                  THEN JSON_EXTRACT(j.payload_json, '$.backup_id') ELSE NULL END = b.id
+                         AND CASE WHEN JSON_VALID(j.payload_json)
+                                  THEN JSON_EXTRACT(j.payload_json, '$.service_id') ELSE NULL END = b.service_id
+                   )
+               )
+             LIMIT 1" . ($mysql ? ' FOR UPDATE' : '')
         );
         $statement->execute(['service_id' => $serviceId]);
 
-        return (bool) $statement->fetchColumn();
+        return $statement->fetchColumn() !== false;
     }
 
     /**
@@ -1366,6 +1468,12 @@ class BackupService
         $password = (string) $this->app->config('backup.sftp_password', '');
         return OffsiteSftpTrust::validate($host, $port, $user, $password,
             (string) $this->app->config('backup.sftp_known_hosts', ''));
+    }
+
+    /** @param callable(string):int $consume */
+    protected function fetchOffsiteCopy(string $remotePath, callable $consume): bool
+    {
+        return (OffsiteSftpReadback::transport($this->offsiteSftpConfig()))($remotePath, $consume);
     }
 
     protected function uploadSftp(string $localPath, string $remotePath): void

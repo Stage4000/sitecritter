@@ -17,13 +17,46 @@ try {
 }
 $checks = [];
 $failed = false;
+$database = null;
 
 try {
-    $app->db()->pdo()->query('SELECT 1');
+    $connection = $app->db()->pdo();
+    if ($connection->query('SELECT 1') === false) {
+        throw new RuntimeException('Database query could not be read.');
+    }
+    $database = $connection;
     $checks['database'] = 'ok';
 } catch (Throwable $throwable) {
     $checks['database'] = 'failed: verify PDO MySQL support and the private database configuration';
     $failed = true;
+}
+
+$checks['schema_migrations'] = 'not_checked';
+if ($database !== null) {
+    $migrationPath = $app->config('paths.migrations');
+    $files = is_string($migrationPath) && is_dir($migrationPath) && is_readable($migrationPath)
+        ? glob($migrationPath . '/*.sql', GLOB_ERR)
+        : false;
+    if ($files === false || $files === []
+        || array_filter($files, static fn (string $file): bool => !is_file($file) || !is_readable($file)) !== []) {
+        $checks['schema_migrations'] = 'failed: candidate migration files are unavailable';
+    } else {
+        try {
+            $ledger = $database->query('SELECT migration FROM migrations');
+            if ($ledger === false) {
+                throw new RuntimeException('Migration ledger could not be read.');
+            }
+            $recorded = $ledger->fetchAll(PDO::FETCH_COLUMN);
+            $expected = array_map('basename', $files);
+            $pending = count(array_diff($expected, $recorded));
+            $checks['schema_migrations'] = $pending === 0
+                ? 'ok'
+                : 'failed: missing candidate migration receipts (' . $pending . ')';
+        } catch (Throwable) {
+            $checks['schema_migrations'] = 'failed: migration ledger is unavailable';
+        }
+    }
+    $failed = $failed || $checks['schema_migrations'] !== 'ok';
 }
 
 $paths = [

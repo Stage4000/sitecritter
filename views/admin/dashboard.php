@@ -15,6 +15,7 @@ $secondaryMetrics = [
         'pending_domains' => 'Pending domains',
         'expiring_registered_domains' => 'Domain expiry records to review',
         'expiring_certificates' => 'Expiring certificates (30d)',
+        'incomplete_certificate_dates' => 'Certificate dates to verify',
     ],
     'Email and delivery' => [
         'mailboxes' => 'Mailboxes',
@@ -142,6 +143,8 @@ $secondaryMetrics = [
                                             <a href="/admin/domains/expiring"><?= e($label) ?></a>
                                         <?php elseif ($key === 'expiring_certificates'): ?>
                                             <a href="/admin/certificates/expiring"><?= e($label) ?></a>
+                                        <?php elseif ($key === 'incomplete_certificate_dates'): ?>
+                                            <a href="/admin/certificates/expiring?view=incomplete-dates"><?= e($label) ?></a>
                                         <?php else: ?>
                                             <?= e($label) ?>
                                         <?php endif; ?>

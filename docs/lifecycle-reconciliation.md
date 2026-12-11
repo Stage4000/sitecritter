@@ -17,3 +17,12 @@ There is still a check-to-write window, and child mailbox cascades can partially
 The production runtime remains unavailable by default. Linux/MariaDB lifecycle concurrency acceptance has not run in this task; the separate Linux validation task was unable to download the handoff or clone source. Do not route around those restrictions or treat portable interleavings as multi-process Linux acceptance.
 
 The prior offline recovery-material milestone remains unpublished and unchanged. Installer updates remain fail-closed until real backup, restore and interruption acceptance. A code symlink reversal is not database or shared-state rollback. See [the launch gap map](hosting-runtime-foundation.md) and [offline recovery tooling](offline-upgrade-recovery.md).
+
+Initial certificate requests stop before invoking the issuer when a later saved
+DNS delegation check failed. Attempts still retry normally. If the job ends and
+every recorded attempt for that exact request stopped before the issuer, the
+pending certificate is marked failed with the terminal queue result. After DNS
+recovers, the customer can request a new certificate. A prior uncertain attempt,
+a second job for the receipt, a changed target, or missing attempt history
+leaves the receipt pending for staff review. This does not replay any provider
+operation or change existing certificates or renewal scheduling.

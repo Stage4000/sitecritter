@@ -20,8 +20,18 @@ WHERE m.status = 'active' AND m.service_hold = 0
   AND BINARY m.email_address = BINARY CONCAT(m.local_part, '@', d.domain_name)
   AND CHAR_LENGTH(m.email_address) <= 254;
 
+-- This test-owned counter changes with the application mutation, in its SQL
+-- transaction. It does not contain auth secrets and is not a production migration.
+ALTER TABLE mailboxes ADD COLUMN fixture_imap_generation BIGINT UNSIGNED NOT NULL DEFAULT 1;
+CREATE TRIGGER sc_fixture_imap_generation BEFORE UPDATE ON mailboxes FOR EACH ROW
+SET NEW.fixture_imap_generation = OLD.fixture_imap_generation +
+    CASE WHEN NOT (BINARY NEW.password_hash <=> BINARY OLD.password_hash)
+        OR (OLD.status = 'active' AND OLD.service_hold = 0 AND (NEW.status <> 'active' OR NEW.service_hold <> 0))
+        THEN 1 ELSE 0 END;
+
 CREATE SQL SECURITY DEFINER VIEW sc_native_imap_eligible AS
-SELECT route.email_address, m.password_hash, route.mailbox_home, route.quota_mb
+SELECT route.email_address, m.password_hash, route.mailbox_home, route.quota_mb,
+       CONCAT('scmail-',m.id,'-',m.fixture_imap_generation) AS session_label
 FROM sc_native_mailbox_route route
 JOIN mailboxes m ON m.id = route.mailbox_id
 WHERE CHAR_LENGTH(m.password_hash) = 60 AND BINARY LEFT(m.password_hash, 4) = BINARY '$2y$';

@@ -24,8 +24,11 @@ final class SiteConnectionService
      * exact current target and file. An in-flight attempt must not be hidden
      * by showing an older success.
      *
+     * @phpstan-return array{id:int,domainId:int,hostname:string,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
+     * @psalm-return array{id:int,domainId:int,hostname:string,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
+     *
      * @psalm-api Called by the routed customer website detail screen.
-     * @return array{id:int,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool}|null
+     * @return array{id:int,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
      */
     public function launchObservation(int $customer, int $service, int $actor): ?array
     {
@@ -37,7 +40,7 @@ final class SiteConnectionService
 
             $row = $this->row(
                 "SELECT o.id, o.state, o.hostname, o.target_binding, o.challenge_id, o.requested_at,
-                        o.completed_at, o.observation_json
+                        o.completed_at, o.observation_json, h.expires_at AS verification_expires_at
                  FROM site_connection_heads h
                  JOIN site_connection_operations o ON o.service_id=h.service_id AND o.customer_id=h.customer_id
                     AND o.target_binding=h.target_binding AND o.challenge_id=h.challenge_id
@@ -49,7 +52,8 @@ final class SiteConnectionService
             );
             $recordId = CustomerSupportGrants::id($row['id'] ?? null);
             if ($row === null || $recordId === null || $row['state'] !== 'completed' || $row['hostname'] !== $scope['target']['hostname']
-                || !$this->storedTime($row['completed_at']) || $row['completed_at'] > $this->now()) {
+                || !$this->storedTime($row['completed_at']) || $row['completed_at'] > $this->now()
+                || !$this->storedTime($row['verification_expires_at'])) {
                 return null;
             }
             $result = $this->observation($row, $scope['binding'], ['challenge_id'=>$row['challenge_id']]);
@@ -63,12 +67,19 @@ final class SiteConnectionService
 
             $summary = ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
                 'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
+            if ($row['verification_expires_at'] <= $this->now()) {
+                $summary['verificationExpired'] = true;
+            }
             if ($summary['tls'] === 'passed' && is_string($result['tlsExpiresAt'] ?? null)) {
                 $expiry = $result['tlsExpiresAt'];
                 $summary['tlsExpiresAt'] = $expiry;
-                $summary['tlsExpiryAttention'] = !$summary['stale'] && $expiry <= $this->utc($this->offset(86400));
+                $summary['tlsExpiryAttention'] = !$summary['stale'] && !isset($summary['verificationExpired'])
+                    && $expiry <= $this->utc($this->offset(86400));
+                if ($expiry <= $this->utc($this->now())) {
+                    $summary['observedCertificateExpired'] = true;
+                }
             }
-            return $summary;
+            return ['id'=>$recordId, 'domainId'=>$scope['target']['domainId'], 'hostname'=>$scope['target']['hostname']] + $summary;
         });
     }
 

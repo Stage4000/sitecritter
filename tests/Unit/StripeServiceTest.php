@@ -18,7 +18,9 @@ return [
                 return [
                     'status' => 200,
                     'body' => json_encode([
-                        'id' => 'cs_test_123',
+                        'id' => 'cs_test_123', 'object'=>'checkout.session', 'mode'=>'payment', 'status'=>'open',
+                        'payment_status'=>'unpaid', 'metadata'=>['invoice_id'=>'55','customer_id'=>'22'],
+                        'amount_total'=>1999, 'currency'=>'usd',
                         'url' => 'https://checkout.stripe.com/c/pay/cs_test_123',
                     ], JSON_THROW_ON_ERROR),
                 ];
@@ -38,6 +40,28 @@ return [
         test_assert_true(str_contains($captured['url'], '/checkout/sessions'));
         test_assert_true(str_contains($captured['body'], 'metadata%5Binvoice_id%5D=55'));
         test_assert_true(str_contains($captured['body'], 'line_items%5B0%5D%5Bprice_data%5D%5Bunit_amount%5D=1999'));
+    },
+    'Checkout refuses a creation response not bound to the exact unpaid invoice' => static function (): void {
+        $valid = [
+            'id'=>'cs_test_readback','object'=>'checkout.session','mode'=>'payment','status'=>'open','payment_status'=>'unpaid',
+            'metadata'=>['invoice_id'=>'91','customer_id'=>'7'],'currency'=>'usd','amount_total'=>4925,
+            'url'=>'https://checkout.stripe.com/c/pay/cs_test_readback',
+        ];
+        $mutations = [
+            ['amount_total'=>4926], ['amount_total'=>'4925'], ['currency'=>'eur'],
+            ['metadata'=>['invoice_id'=>'92','customer_id'=>'7']], ['metadata'=>['invoice_id'=>'91','customer_id'=>'8']],
+            ['metadata'=>['customer_id'=>'7']], ['id'=>'not-a-session-id'], ['object'=>'payment_intent'],
+            ['mode'=>'subscription'], ['status'=>'complete'], ['payment_status'=>'paid'],
+        ];
+        $create = static function (array $response): array {
+            $stripe = new StripeService('sk_test_Fixture', '', static fn (): array =>
+                ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)]);
+            return $stripe->createCheckoutSession(91,7,'USD',4925,'https://fixture.invalid/ok','https://fixture.invalid/cancel');
+        };
+        foreach ($mutations as $replace) {
+            test_assert_throws(static fn ()=>$create(array_replace($valid,$replace)),RuntimeException::class,'does not match');
+        }
+        test_assert_same(['id'=>$valid['id'],'url'=>$valid['url']],$create($valid));
     },
     'stripe webhook signature verification accepts valid signatures' => static function (): void {
         test_assert_true(class_exists(StripeService::class), 'StripeService class is missing.');
@@ -101,9 +125,14 @@ return [
     },
     'Unsupported currency and out of range integer amounts fail before synthetic HTTP dispatch' => static function(): void {
         $requests = 0;
-        $service = new StripeService('synthetic-key', '', static function() use (&$requests): array {
+        $service = new StripeService('synthetic-key', '', static function(string $method,string $url,array $headers,string $body) use (&$requests): array {
             $requests++;
-            return ['status' => 200, 'body' => '{"id":"cs_synthetic","url":"https://fixture.invalid/checkout"}'];
+            parse_str($body, $sent);
+            return ['status'=>200,'body'=>json_encode([
+                'id'=>'cs_synthetic','object'=>'checkout.session','mode'=>'payment','status'=>'open','payment_status'=>'unpaid',
+                'metadata'=>$sent['metadata'],'amount_total'=>(int)$sent['line_items'][0]['price_data']['unit_amount'],'currency'=>'usd',
+                'url'=>'https://fixture.invalid/checkout',
+            ],JSON_THROW_ON_ERROR)];
         });
         foreach (['JPY', 'EUR', 'KWD', 'ISK', 'UGX', 'XXX', '', ' USD', 'USD ', "USD\0"] as $currency) {
             test_assert_throws(static fn() => $service->toMinorUnits('19.99', $currency), RuntimeException::class, 'USD');

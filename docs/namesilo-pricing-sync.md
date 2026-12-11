@@ -15,6 +15,11 @@ operations, change a subscription, or quote an exact name.
   current price. A missed refresh can use the previous valid snapshot for at
   most one additional day. No interpolation or fallback to the registration
   price for renewal is performed.
+- If a regular private snapshot has become corrupt, the next enabled refresh
+  may replace it only after validating a complete new provider response under
+  the same exclusive lock. Failed fetches keep the original bytes intact and
+  estimates remain unavailable. A newer cache version, a future timestamp, an
+  unreadable file, or an unsafe file type still requires operator review.
 - An estimate adds the explicitly configured markup and rounds half up to USD
   cents using integer arithmetic. It remains a **standard TLD estimate**, not
   a premium, exact-name, promotional, restoration or multi-year quote. Future

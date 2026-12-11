@@ -135,6 +135,52 @@ class FpmRuntimePreflightTest(unittest.TestCase):
         )
         self.assertEqual(report["bare_profile"], report["explicit_module_probe"])
 
+    def test_resolute_uses_only_fixed_php85_binary_and_matching_modules(self):
+        calls, observed = [], []
+
+        def read(path, mode, limit):
+            observed.append((path,mode,limit))
+            if path == preflight.OS_RELEASE:
+                return b'ID=ubuntu\nVERSION_ID="26.04"\n'
+            return path.encode()
+
+        def probe(paths, *, binary):
+            calls.append((binary,paths))
+            return {b"mysqlnd",b"pdo",b"pdo_mysql"} if paths else set()
+
+        report = preflight.collect_inventory(read,probe)
+        self.assertEqual('ubuntu-26.04-php8.5',report['runtime_profile'])
+        self.assertEqual('observed',report['explicit_module_probe']['status'])
+        paths=tuple(f'/usr/lib/php/20250925/{name}.so' for name in preflight.MODULES)
+        self.assertEqual([(preflight.RESOLUTE_FPM_BINARY,()),(preflight.RESOLUTE_FPM_BINARY,paths)],calls)
+        self.assertNotIn((preflight.FPM_BINARY,0o755,preflight.MAX_ARTIFACT_BYTES),observed)
+        self.assertEqual('unverified',report['managed_http'])
+
+    def test_noble_selects_noble_and_unknown_release_executes_nothing(self):
+        report = preflight.collect_inventory(lambda path,*_,**__: b'ID=ubuntu\nVERSION_ID=24.04\n',
+                                             lambda _,binary: self.assertEqual(preflight.FPM_BINARY,binary)
+                                             or {b"mysqlnd",b"pdo",b"pdo_mysql"})
+        self.assertEqual('ubuntu-24.04-php8.3',report['runtime_profile'])
+        for release in (b'ID=debian\nVERSION_ID=26.04\n',b'ID=ubuntu\nVERSION_ID=24.04\nVERSION_ID=26.04\n',
+                        b'ID=ubuntu\nVERSION_ID=30.04\n', b'ID=ubuntu\nVERSION_ID=$(fake)\n'):
+            observed=[]
+            def read(path,mode,limit):
+                observed.append(path)
+                return release
+            bad=preflight.collect_inventory(read,lambda *_,**__: self.fail('wrong runtime was probed'))
+            self.assertEqual([preflight.OS_RELEASE],observed)
+            self.assertIsNone(bad['runtime_profile'])
+            self.assertEqual('unsupported_or_untrusted_ubuntu_release',bad['bare_profile']['reason'])
+
+    def test_release_drift_revokes_both_diagnostic_observations(self):
+        releases=iter([b'ID=ubuntu\nVERSION_ID=26.04\n',b'ID=ubuntu\nVERSION_ID=24.04\n'])
+        report=preflight.collect_inventory(
+            lambda path,*_,**__: next(releases) if path==preflight.OS_RELEASE else path.encode(),
+            lambda *_,**__: {b"mysqlnd",b"pdo",b"pdo_mysql"})
+        self.assertIsNone(report['runtime_profile'])
+        self.assertEqual({},report['artifacts'])
+        self.assertEqual('release_changed_during_diagnostic',report['bare_profile']['reason'])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

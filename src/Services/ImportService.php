@@ -16,6 +16,7 @@ class ImportService
 
     /**
      * @param array<mixed> $file
+     * @psalm-api Entry point for the authenticated Builder upload route.
      */
     public function queueSiteImport(int $customerId, int $serviceId, array $file, ?int $actorUserId): int
     {
@@ -44,6 +45,8 @@ class ImportService
             throw new RuntimeException('Uploaded import file is not available.');
         }
 
+        BuilderImportInputLimit::assertLocalSize($tmpName, $extension);
+
         $importDir = rtrim((string) $this->app->config('paths.imports'), '/\\') . '/service-' . $serviceId;
 
         if (!is_dir($importDir) && !mkdir($importDir, 0775, true) && !is_dir($importDir)) {
@@ -52,18 +55,33 @@ class ImportService
 
         $storedName = date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
         $destination = $importDir . '/' . $storedName;
-        $moved = is_uploaded_file($tmpName)
-            ? move_uploaded_file($tmpName, $destination)
-            : rename($tmpName, $destination);
-
-        if (!$moved) {
-            throw new RuntimeException('Failed to store import source file.');
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Import upload requires its own supported database transaction.');
+        }
+        if (!$pdo->beginTransaction()) {
+            throw new RuntimeException('The import queue could not begin.');
         }
 
-        $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
-
+        $sourceIdentity = null;
+        $commitAttempted = false;
         try {
+            if ($driver === 'mysql') {
+                self::requireTransactionalUploadStore($pdo);
+            }
+            $moved = is_uploaded_file($tmpName)
+                ? move_uploaded_file($tmpName, $destination)
+                : rename($tmpName, $destination);
+            if (!$moved) {
+                throw new RuntimeException('Failed to store import source file.');
+            }
+            $sourceIdentity = self::stagedUploadIdentity($destination);
+            if ($sourceIdentity === null) {
+                throw new RuntimeException('The staged import file could not be identified.');
+            }
+
             $insert = $pdo->prepare(
                 'INSERT INTO import_jobs
                     (service_id, website_id, source_type, original_filename, storage_path, mime_type, status, stage,
@@ -116,13 +134,57 @@ class ImportService
                 'filename' => $originalName,
             ]);
 
-            $pdo->commit();
+            $commitAttempted = true;
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The import queue result could not be confirmed.');
+            }
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            // If commit was tried, the receipt may exist even when its acknowledgement
+            // failed. Keep the only source copy in that case.
+            try {
+                $rolledBack = $pdo->inTransaction() && $pdo->rollBack();
+            } catch (\Throwable) {
+                $rolledBack = false;
+            }
+            if (!$commitAttempted && $rolledBack && $sourceIdentity !== null
+                && self::stagedUploadIdentity($destination) === $sourceIdentity) {
+                @unlink($destination);
+            }
             throw $throwable;
         }
 
         return $importJobId;
+    }
+
+    /** @return array{dev:int,ino:int}|null */
+    private static function stagedUploadIdentity(string $path): ?array
+    {
+        clearstatcache(true, $path);
+        $stat = @lstat($path);
+        if ($stat === false || ($stat['mode'] & 0170000) !== 0100000) {
+            return null;
+        }
+        return ['dev'=>$stat['dev'],'ino'=>$stat['ino']];
+    }
+
+    private static function requireTransactionalUploadStore(PDO $pdo): void
+    {
+        $tables = ['services','websites','import_jobs','jobs','service_events','notifications','audit_logs'];
+        foreach ($tables as $table) {
+            $probe = $pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
+            if ($probe === false) { throw new RuntimeException('The import queue tables are unavailable.'); }
+            $probe->closeCursor();
+        }
+        $statement = $pdo->query("SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('services','websites','import_jobs','jobs','service_events','notifications','audit_logs')");
+        if ($statement === false) { throw new RuntimeException('The import queue table engines could not be confirmed.'); }
+        $engines = $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+        foreach ($tables as $table) {
+            $engine = $engines[$table] ?? null;
+            if (!is_string($engine) || strtoupper($engine) !== 'INNODB') {
+                throw new RuntimeException('The import queue requires transactional InnoDB tables.');
+            }
+        }
     }
 
     /**
@@ -143,9 +205,9 @@ class ImportService
             throw new RuntimeException('Import job not found.');
         }
 
-        // The queue claim and cancellation compete on the same job row. This
-        // guard also prevents a stale/manual callback from reviving a cancellation.
-        if (($import['status'] ?? null) === 'cancelled') { return; }
+        // A queue acknowledgement can be lost after the draft and its receipt committed.
+        // Do not let a retry reapply a finished import or revive a cancellation.
+        if (self::isFinalImportStatus($import['status'] ?? null)) { return; }
 
         try {
             $service = $this->app->services()->forAdmin((int) $import['service_id']);
@@ -156,77 +218,32 @@ class ImportService
                 throw new RuntimeException('Import website does not belong to this service.');
             }
             BuilderService::assertLegacyOutputAllowed($this->app, (int) $import['service_id']);
-            if (!is_file((string) $import['storage_path'])) {
-                throw new RuntimeException('Stored import source file is missing.');
-            }
+            $storagePath = $this->storedSourcePath($import);
             $this->markRunning($importJobId, 'parsing');
             $htmlDescriptions = new HtmlImportSeoDescriptions();
-            $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename'], $htmlDescriptions);
-            $report = $this->applyImport((int) $import['website_id'], $parsed, $htmlDescriptions);
-
-            $update = $this->app->db()->pdo()->prepare(
-                'UPDATE import_jobs
-                 SET status = :status,
-                     stage = :stage,
-                     imported_pages = :imported_pages,
-                     imported_assets = :imported_assets,
-                     parsed_summary_json = :parsed_summary_json,
-                     report_json = :report_json,
-                     completed_at = NOW(),
-                     last_error = NULL,
-                     updated_at = NOW()
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'status' => $report['status'],
-                'stage' => 'completed',
-                'imported_pages' => $report['imported_pages'],
-                'imported_assets' => $report['imported_assets'],
-                'parsed_summary_json' => json_encode($parsed['summary'], JSON_THROW_ON_ERROR),
-                'report_json' => json_encode($report, JSON_THROW_ON_ERROR),
-                'id' => $importJobId,
-            ]);
-
-            $event = $this->app->db()->pdo()->prepare(
-                'INSERT INTO service_events (service_id, event_type, message, created_at)
-                 VALUES (:service_id, :event_type, :message, NOW())'
-            );
-            $event->execute([
-                'service_id' => $import['service_id'],
-                'event_type' => 'site_import_completed',
-                'message' => 'Site import finished with status ' . $report['status'] . '.',
-            ]);
-
-            $this->app->notifications()->notifyService(
-                (int) $import['service_id'],
-                'site_import.completed',
-                'Site import completed',
-                'Your site import finished with status ' . $report['status'] . '.',
-                [
-                    'import_job_id' => $importJobId,
-                    'status' => $report['status'],
-                    'imported_pages' => $report['imported_pages'],
-                ]
-            );
-            $this->app->audit()->log(null, 'site_import.completed', 'import_job', $importJobId, [
-                'service_id' => $import['service_id'],
-                'status' => $report['status'],
-            ]);
+            $parsed = $this->parseImport($storagePath, (string) $import['original_filename'], $htmlDescriptions);
+            $this->applyImport((int) $import['website_id'], $parsed, $htmlDescriptions, $import);
         } catch (\Throwable $throwable) {
+            $publicError = BuilderImportFailureMessage::fromFailure($throwable);
             $failed = $this->app->db()->pdo()->prepare(
                 'UPDATE import_jobs
                  SET status = :status,
                      stage = :stage,
                      last_error = :last_error,
                      updated_at = NOW()
-                 WHERE id = :id'
+                 WHERE id = :id AND status NOT IN (\'completed\', \'partial\', \'cancelled\')'
             );
             $failed->execute([
                 'status' => 'failed',
                 'stage' => 'failed',
-                'last_error' => $throwable->getMessage(),
+                'last_error' => $publicError,
                 'id' => $importJobId,
             ]);
+
+            if ($failed->rowCount() !== 1 && self::isFinalImportStatus($this->findJob($importJobId)['status'] ?? null)) {
+                // A different worker already finalized the import while this attempt failed.
+                return;
+            }
 
             $this->app->notifications()->notifyService(
                 (int) $import['service_id'],
@@ -235,12 +252,92 @@ class ImportService
                 'We could not complete the site import.',
                 [
                     'import_job_id' => $importJobId,
-                    'error' => $throwable->getMessage(),
+                    'error' => $publicError,
                 ]
             );
 
             throw $throwable;
         }
+    }
+
+    /**
+     * @param array<mixed> $import
+     * @param array<mixed> $parsed
+     * @param array{status:string,imported_pages:int,imported_assets:int,...} $report
+     */
+    private function recordCompletion(array $import, array $parsed, array $report): void
+    {
+        $update = $this->app->db()->pdo()->prepare(
+            'UPDATE import_jobs
+             SET status = :status,
+                 stage = :stage,
+                 imported_pages = :imported_pages,
+                 imported_assets = :imported_assets,
+                 parsed_summary_json = :parsed_summary_json,
+                 report_json = :report_json,
+                 completed_at = NOW(),
+                 last_error = NULL,
+                 updated_at = NOW()
+             WHERE id = :id'
+        );
+        $update->execute([
+            'status' => $report['status'],
+            'stage' => 'completed',
+            'imported_pages' => $report['imported_pages'],
+            'imported_assets' => $report['imported_assets'],
+            'parsed_summary_json' => json_encode($parsed['summary'], JSON_THROW_ON_ERROR),
+            'report_json' => json_encode($report, JSON_THROW_ON_ERROR),
+            'id' => (int) $import['id'],
+        ]);
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $import['service_id'],
+            'event_type' => 'site_import_completed',
+            'message' => 'Site import finished with status ' . $report['status'] . '.',
+        ]);
+
+        $this->app->notifications()->notifyService(
+            (int) $import['service_id'],
+            'site_import.completed',
+            'Site import completed',
+            'Your site import finished with status ' . $report['status'] . '.',
+            [
+                'import_job_id' => (int) $import['id'],
+                'status' => $report['status'],
+                'imported_pages' => $report['imported_pages'],
+            ]
+        );
+        $this->app->audit()->log(null, 'site_import.completed', 'import_job', (int) $import['id'], [
+            'service_id' => $import['service_id'],
+            'status' => $report['status'],
+        ]);
+    }
+
+    private static function isFinalImportStatus(mixed $status): bool
+    {
+        return in_array($status, ['completed', 'partial', 'cancelled'], true);
+    }
+
+    private function lockUnfinishedImport(PDO $pdo, int $importId, int $websiteId): bool
+    {
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if (!$mysql) {
+            $write = $pdo->prepare('UPDATE import_jobs SET id = id WHERE id = ?');
+            $write->execute([$importId]);
+        }
+        $select = $pdo->prepare('SELECT status FROM import_jobs WHERE id = ? AND website_id = ?'
+            . ($mysql ? ' FOR UPDATE' : ''));
+        $select->execute([$importId, $websiteId]);
+        $status = $select->fetchColumn();
+        if (!is_string($status)) {
+            throw new RuntimeException('The saved import target could not be confirmed.');
+        }
+
+        return !self::isFinalImportStatus($status);
     }
 
     /**
@@ -261,6 +358,9 @@ class ImportService
         $jobs = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($jobs as &$job) {
+            if (($job['last_error'] ?? null) !== null) {
+                $job['last_error'] = BuilderImportFailureMessage::fromRecorded($job['last_error']);
+            }
             $job['report'] = $job['report_json']
                 ? json_decode((string) $job['report_json'], true) ?: []
                 : [];
@@ -313,7 +413,7 @@ class ImportService
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE import_jobs
              SET status = :status, stage = :stage, started_at = NOW(), updated_at = NOW()
-             WHERE id = :id'
+             WHERE id = :id AND status NOT IN (\'completed\', \'partial\', \'cancelled\')'
         );
         $statement->execute([
             'status' => 'processing',
@@ -323,11 +423,46 @@ class ImportService
     }
 
     /**
+     * Resolve only the generated filename in this service's operator-configured private root.
+     * @param array<mixed> $import
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
+    private function storedSourcePath(array $import): string
+    {
+        /** @var mixed $saved */
+        $saved = $import['storage_path'] ?? null;
+        $serviceId = CustomerSupportGrants::id($import['service_id'] ?? null);
+        $base = rtrim((string) $this->app->config('paths.imports'), '/');
+        $root = $base !== '' && str_starts_with($base, '/') ? realpath($base) : false;
+        if (!is_string($saved) || $serviceId === null || $root === false || $root === '/' || !is_dir($root)) {
+            throw new RuntimeException('Stored import source file is missing.');
+        }
+        $leaf = basename($saved);
+        if (preg_match('/\A[0-9]{14}-[a-f0-9]{8}\.(?:html|htm|json|zip)\z/D', $leaf) !== 1
+            || pathinfo($leaf, PATHINFO_EXTENSION) !== strtolower(pathinfo((string) $import['original_filename'], PATHINFO_EXTENSION))) {
+            throw new RuntimeException('Stored import source file is missing.');
+        }
+        $suffix = '/service-' . $serviceId . '/' . $leaf;
+        $expected = $root . $suffix;
+        if (($saved !== $expected && $saved !== $base . $suffix)
+            || is_link(dirname($expected)) || is_link($expected) || !is_file($expected) || realpath($expected) !== $expected) {
+            throw new RuntimeException('Stored import source file is missing.');
+        }
+
+        return $expected;
+    }
+
+    /**
      * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseImport(string $storagePath, string $originalFilename, HtmlImportSeoDescriptions $htmlDescriptions): array
     {
         $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
+
+        BuilderImportInputLimit::assertLocalSize($storagePath, $extension);
 
         return match ($extension) {
             'json' => $this->parseJsonImport($storagePath),
@@ -342,14 +477,11 @@ class ImportService
      */
     private function parseJsonImport(string $storagePath): array
     {
-        $raw = file_get_contents($storagePath);
-
-        if ($raw === false) {
-            throw new RuntimeException('Unable to read import source JSON.');
-        }
+        $raw = BuilderImportInputLimit::readText($storagePath, 'json');
 
         try {
-            $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+            /** @var mixed $data */
+            $data = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw new RuntimeException('Import JSON is invalid.');
         }
@@ -375,11 +507,7 @@ class ImportService
      */
     private function parseHtmlImport(string $storagePath, string $originalFilename): array
     {
-        $raw = file_get_contents($storagePath);
-
-        if ($raw === false) {
-            throw new RuntimeException('Unable to read import source HTML.');
-        }
+        $raw = BuilderImportInputLimit::readText($storagePath, 'html');
 
         $title = $this->matchPattern('/<title>(.*?)<\/title>/is', $raw) ?: pathinfo($originalFilename, PATHINFO_FILENAME);
         $bodyHtml = $this->matchPattern('/<body[^>]*>(.*)<\/body>/is', $raw) ?: $raw;
@@ -439,7 +567,7 @@ class ImportService
 
                 if ($entry['extension'] === 'json') {
                     try {
-                        $pages = array_merge($pages, $this->extractPagesFromData(json_decode($content, true, 512, JSON_THROW_ON_ERROR)));
+                        $pages = array_merge($pages, $this->extractPagesFromData(json_decode($content, true, 64, JSON_THROW_ON_ERROR)));
                         if (count($pages) > 100) {
                             throw new RuntimeException('A ZIP can import up to 100 Builder pages.');
                         }
@@ -495,8 +623,9 @@ class ImportService
     /**
      * @return list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>
      */
-    private function extractPagesFromData(mixed $data): array
+    private function extractPagesFromData(mixed $data, ?int &$remaining = null): array
     {
+        $remaining ??= 100;
         $pages = [];
 
         if (is_array($data) && isset($data['pages']) && is_array($data['pages'])) {
@@ -504,6 +633,10 @@ class ImportService
                 $mapped = $this->mapPageNode($page);
 
                 if ($mapped) {
+                    if ($remaining < 1) {
+                        throw new RuntimeException(BuilderImportInputLimit::TOO_MANY_PAGES);
+                    }
+                    --$remaining;
                     $pages[] = $mapped;
                 }
             }
@@ -522,11 +655,15 @@ class ImportService
                 $mapped = $this->mapPageNode($value);
 
                 if ($mapped) {
+                    if ($remaining < 1) {
+                        throw new RuntimeException(BuilderImportInputLimit::TOO_MANY_PAGES);
+                    }
+                    --$remaining;
                     $pages[] = $mapped;
                     continue;
                 }
 
-                $pages = array_merge($pages, $this->extractPagesFromData($value));
+                $pages = array_merge($pages, $this->extractPagesFromData($value, $remaining));
             }
         }
 
@@ -588,9 +725,10 @@ class ImportService
 
     /**
      * @param array{pages?:list<array{title?:string,slug?:string,text?:string,button?:array{label:string,url:string}|null}>,summary?:array{detected_format:string,page_count:int},unsupported?:list<string>,requires_empty_draft?:bool} $parsed
+     * @param array<mixed>|null $import
      * @return array<mixed>
      */
-    private function applyImport(int $websiteId, array $parsed, ?HtmlImportSeoDescriptions $htmlDescriptions = null): array
+    private function applyImport(int $websiteId, array $parsed, ?HtmlImportSeoDescriptions $htmlDescriptions = null, ?array $import = null): array
     {
         $pages = $parsed['pages'] ?? [];
         $unsupported = $parsed['unsupported'] ?? [];
@@ -599,10 +737,31 @@ class ImportService
         if (!$pages) {
             throw new RuntimeException('Import parser did not produce any pages.');
         }
+        $report = [
+            'status' => $unsupported ? 'partial' : 'completed',
+            'imported_pages' => count($pages),
+            'imported_assets' => 0,
+            'imported_successfully' => array_map(
+                static fn (array $page): string => $page['title'] ?? 'Imported page',
+                $pages
+            ),
+            'partially_imported' => $unsupported ? ['Visual layout was simplified into text-first builder sections.'] : [],
+            'unsupported_or_missing' => $unsupported,
+            'next_steps' => [
+                'Open the builder and review each imported page.',
+                'Re-apply images and advanced layouts that could not be reconstructed automatically.',
+                'Publish the imported draft when cleanup is complete.',
+            ],
+        ];
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
         try {
+            if ($import !== null && !$this->lockUnfinishedImport($pdo, (int) $import['id'], $websiteId)) {
+                $pdo->commit();
+
+                return $report;
+            }
             if ($requiresEmptyDraft) {
                 // Serialize against another import or a draft editor creating the first page.
                 if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
@@ -674,28 +833,18 @@ class ImportService
                 ]);
             }
 
+            if ($import !== null) {
+                $this->recordCompletion($import, $parsed, $report);
+            }
             $pdo->commit();
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $throwable;
         }
 
-        return [
-            'status' => $unsupported ? 'partial' : 'completed',
-            'imported_pages' => count($pages),
-            'imported_assets' => 0,
-            'imported_successfully' => array_map(
-                static fn (array $page): string => $page['title'] ?? 'Imported page',
-                $pages
-            ),
-            'partially_imported' => $unsupported ? ['Visual layout was simplified into text-first builder sections.'] : [],
-            'unsupported_or_missing' => $unsupported,
-            'next_steps' => [
-                'Open the builder and review each imported page.',
-                'Re-apply images and advanced layouts that could not be reconstructed automatically.',
-                'Publish the imported draft when cleanup is complete.',
-            ],
-        ];
+        return $report;
     }
 
 

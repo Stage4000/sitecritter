@@ -28,3 +28,9 @@ Owner activation, verified public origin binding, and production rollback remain
 separate. The candidate contains generated page files, sitemap and redirects.
 It does not capture uploaded asset bytes or change the existing Builder publish
 path.
+
+Among the pages included in the release, exactly one must be marked as the
+homepage and it must have the root address `/`. If the saved address and homepage marker
+disagree, review stops before rendering a new release. The selected release
+and its public files are unchanged. Choose the intended homepage in Builder
+and start a fresh review.

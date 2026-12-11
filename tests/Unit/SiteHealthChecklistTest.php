@@ -190,6 +190,11 @@ return [
         test_assert_same('Last delegation check',$checks[0]['record_label']);
         test_assert_same('',$checks[0]['verified_at']);
         $service['domains'][1]['delegation_checked_at']='2026-11-16 11:00:00';
+        $matched = $policy->checks($service, $now)[0];
+        test_assert_same('unknown', $matched['state']);
+        test_assert_same('', $matched['verified_at']);
+        test_assert_true(str_contains($matched['description'], 'returned the expected nameservers'));
+        test_assert_true(str_contains($matched['description'], 'did not verify your registrar settings or check every nameserver directly'));
         $service['domains'][1]['delegation_error']='Provider error: secret diagnostic';
         $service['certificates'][1]=['domain_id'=>2,'status'=>'active','last_error'=>'secret'];
         $service['backups']=[['status'=>'failed','last_error'=>'secret']];
@@ -470,6 +475,24 @@ return [
             ['domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-09-01 10:00:00','expires_at'=>'2026-11-16 11:00:00']]];
         test_assert_same('failed',$policy->checks($service,$now)[1]['state']);
         $service['certificates']=[$service['certificates'][0]];test_assert_same('unknown',$policy->checks($service,$now)[1]['state']);
+    },
+    'Manual launch shortcut only yields to fresh DNS or TLS failure on the same primary identity' => static function (): void {
+        $service = ['domains'=>[['id'=>'12','is_primary'=>true,'domain_name'=>'live.example.test'],
+            ['id'=>13,'is_primary'=>false,'domain_name'=>'alias.example.test']]];
+        $policy = new SiteHealthChecklist();
+        $base = ['domainId'=>12,'hostname'=>'live.example.test','stale'=>false,
+            'dns'=>'failed','tls'=>'not_checked','content'=>'not_checked'];
+        test_assert_true($policy->savedAddressHasRecentFailure($service, $base));
+        test_assert_true($policy->savedAddressHasRecentFailure($service, array_replace($base, ['dns'=>'passed','tls'=>'failed'])));
+        foreach ([
+            ['stale'=>true], ['stale'=>0], ['verificationExpired'=>true], ['domainId'=>13], ['hostname'=>'former.example.test'],
+            ['dns'=>'passed','tls'=>'passed','content'=>'failed'], ['dns'=>'unavailable','tls'=>'not_checked'],
+        ] as $change) {
+            test_assert_same(false, $policy->savedAddressHasRecentFailure($service, array_replace($base, $change)));
+        }
+        test_assert_same(false, $policy->savedAddressHasRecentFailure($service, null));
+        $service['domains'][1]['is_primary'] = true;
+        test_assert_same(false, $policy->savedAddressHasRecentFailure($service, $base));
     },
     'launch guide offers only a saved primary HTTPS address and works without Builder' => static function (): void {
         $service = ['id'=>10, 'service_type'=>'website_hosting','status'=>'active','website'=>['publish_status'=>'draft'],

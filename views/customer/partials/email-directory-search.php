@@ -11,13 +11,17 @@ $directoryParam = $isMailboxDirectory ? 'mailbox_search' : 'forwarder_search';
 $mailboxState = $emailDirectory['mailboxState'] ?? '';
 $mailboxDomain = $emailDirectory['mailboxDomain'] ?? '';
 $mailboxDomains = $emailDirectory['mailboxDomains'] ?? [];
-$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && ($mailboxState !== '' || $mailboxDomain !== '' || !empty($emailDirectory['exactMailbox'])));
+$storageReview = !empty($emailDirectory['storageReview']);
+$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && ($mailboxState !== '' || $mailboxDomain !== '' || $storageReview || !empty($emailDirectory['exactMailbox'])));
 $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_search';
 ?>
 <?php if ($directoryTotal > 1 || $directoryFiltered): ?>
     <form method="get" action="<?= e($directoryPath . $directoryAnchor) ?>" role="search" aria-label="<?= e($directoryLabel) ?>" class="mb-3">
         <?php if ($otherDirectoryQuery !== ''): ?>
             <input type="hidden" name="<?= e($otherDirectoryParam) ?>" value="<?= e($otherDirectoryQuery) ?>">
+        <?php endif; ?>
+        <?php if ($storageReview): ?>
+            <input type="hidden" name="mailbox_storage" value="review">
         <?php endif; ?>
         <?php if (!$isMailboxDirectory && $mailboxState !== ''): ?>
             <input type="hidden" name="mailbox_state" value="<?= e($mailboxState) ?>">
@@ -57,6 +61,7 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
                 <?php
                 $retained = $otherDirectoryQuery === '' ? [] : [$otherDirectoryParam => $otherDirectoryQuery];
                 if (!$isMailboxDirectory && $mailboxState !== '') $retained['mailbox_state'] = $mailboxState;
+                if (!$isMailboxDirectory && $storageReview) $retained['mailbox_storage'] = 'review';
                 if (!$isMailboxDirectory && $mailboxDomain !== '') $retained['mailbox_domain'] = $mailboxDomain;
                 if (!$isMailboxDirectory && $emailDirectory['mailboxPage'] > 1) $retained['mailbox_page'] = $emailDirectory['mailboxPage'];
                 $otherDirectoryFilter = $retained === [] ? '' : '?' . http_build_query($retained, '', '&', PHP_QUERY_RFC3986);

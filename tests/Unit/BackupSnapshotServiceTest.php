@@ -103,6 +103,47 @@ return [
             test_assert_same(1,json_decode($payload,true)['service']['id']);
         });
     },
+    'Backup worker events and failed notices disclose no server paths or database messages' => static function (): void {
+        backup_service_integrity_fixture(static function (BackupSnapshotApplication $unused, string $root): void {
+            $app = new class($root) extends BackupSnapshotApplication {
+                public Tests\Support\FakeNotificationService $notices;
+                public Tests\Support\FakeAuditService $records;
+                public function __construct(string $root)
+                {
+                    parent::__construct($root);
+                    $this->notices = new Tests\Support\FakeNotificationService();
+                    $this->records = new Tests\Support\FakeAuditService();
+                }
+                public function notifications(): App\Services\NotificationService { return $this->notices; }
+                public function audit(): App\Services\AuditService { return $this->records; }
+            };
+            $pdo = $app->db()->pdo();
+            $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued'),(2,1,'queued'),(3,1,'queued')");
+            $worker = new BackupService($app);
+            $worker->handle(['payload'=>['backup_id'=>1,'service_id'=>1]]);
+            $backup = $pdo->query('SELECT * FROM backups WHERE id=1')->fetch();
+            test_assert_same($root . '/backups/service-1/backup-1.json',$backup['storage_path']);
+            test_assert_same('Backup #1 completed.',$pdo->query("SELECT message FROM service_events WHERE event_type='backup_completed'")->fetchColumn());
+            test_assert_same('backup.completed',$app->records->logs[0]['action']);
+            test_assert_true(!array_key_exists('storage_path',$app->records->logs[0]['context']));
+            $pdo->exec("CREATE TRIGGER reject_backup_event BEFORE INSERT ON service_events
+                WHEN NEW.event_type='backup_completed' BEGIN SELECT RAISE(ABORT, 'SYNTHETIC_PRIVATE_BACKUP_SQL'); END");
+            test_assert_throws(static fn () => $worker->handle(['payload'=>['backup_id'=>2,'service_id'=>1]]),PDOException::class,
+                'SYNTHETIC_PRIVATE_BACKUP_SQL');
+            $failed = $pdo->query('SELECT status,storage_path,last_error FROM backups WHERE id=2')->fetch();
+            $public = App\Services\BackupActivityCopy::FAILED;
+            test_assert_same(['status'=>'failed','storage_path'=>null,'last_error'=>$public],$failed);
+            test_assert_same('backup.failed',$app->notices->notifications[1]['type']);
+            test_assert_same($public,$app->notices->notifications[1]['message']);
+            test_assert_same(1,(int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='backup_completed'")->fetchColumn());
+            // Making the configured parent unavailable still yields a visible, safe failed receipt.
+            rename($root.'/backups',$root.'/backups-held');
+            file_put_contents($root.'/backups','synthetic unavailable parent');
+            test_assert_throws(static fn () => $worker->handle(['payload'=>['backup_id'=>3,'service_id'=>1]]),RuntimeException::class,
+                'Failed to create backup directory');
+            test_assert_same($public,$pdo->query('SELECT last_error FROM backups WHERE id=3')->fetchColumn());
+        });
+    },
     'Restore queue rejects legacy snapshots before dispatch or restore-record creation'=>static function():void {
         backup_service_integrity_fixture(static function($app,$root):void {
             $app->db()->pdo()->exec("INSERT INTO backups (id,service_id,status,content_summary_json) VALUES (1,1,'completed','{\"has_website\":true}')");

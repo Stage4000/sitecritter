@@ -14,6 +14,8 @@ return [
         'ends_at' => env('PANEL_MAINTENANCE_END_UTC', ''),
     ],
     'url' => env('APP_URL', 'http://localhost:8000'),
+    'builder_project_draft_save_service' => filter_var(env('BUILDER_PROJECT_DRAFT_SAVE_SERVICE', '0'),
+        FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 0,
     'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),
     'builder_google_fonts_website' => (int) env('BUILDER_GOOGLE_FONTS_WEBSITE', '0'),
     'mail_storage_pilot_service' => filter_var(getenv('MAIL_STORAGE_SHOW_PILOT_SERVICE'), FILTER_VALIDATE_INT,
@@ -40,6 +42,7 @@ return [
     ],
     'dns' => [
         'runtime_mode' => env('DNS_RUNTIME_MODE', 'simulated'),
+        'web_ipv4' => env('DNS_WEB_IPV4', ''),
         'nameservers' => array_values(array_filter(array_map(
             static fn (string $value): string => trim($value),
             explode(',', env('DNS_NAMESERVERS', 'ns1.example.test,ns2.example.test'))
@@ -64,6 +67,7 @@ return [
     'stripe' => [
         'secret_key' => env('STRIPE_SECRET_KEY', ''),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET', ''),
+        'sandbox_payment_method_configuration' => env('STRIPE_SANDBOX_PAYMENT_METHOD_CONFIGURATION', ''),
     ],
     'pixabay' => [
         'api_key' => env('PIXABAY_API_KEY', ''),
@@ -105,6 +109,7 @@ return [
     'backup' => [
         'daily_enabled' => env('BACKUP_DAILY_ENABLED', '1') === '1',
         'offsite_enabled' => env('BACKUP_OFFSITE_ENABLED', '0') === '1',
+        'offsite_require_readback' => env('BACKUP_OFFSITE_REQUIRE_READBACK', '0') === '1',
         'offsite_encryption_key' => env('BACKUP_OFFSITE_ENCRYPTION_KEY', ''),
         'sftp_host' => env('BACKUP_OFFSITE_SFTP_HOST', ''),
         'sftp_port' => (int) env('BACKUP_OFFSITE_SFTP_PORT', '22'),

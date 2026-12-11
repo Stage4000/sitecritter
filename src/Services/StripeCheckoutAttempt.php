@@ -69,9 +69,11 @@ final class StripeCheckoutAttempt
 
     public static function attach(PDO $pdo, int $invoice, int $customer, string $fingerprint, string $key, string $session): bool
     {
-        $update = $pdo->prepare('UPDATE invoice_stripe_checkout_attempts
-            SET session_id=? WHERE invoice_id=? AND customer_id=? AND attempt_key=? AND session_id IS NULL');
-        $update->execute([$session,$invoice,$customer,$key]);
+        // Compare the complete saved attempt before writing, not just on
+        // the reconciliation read after the provider response is attached.
+        $update = $pdo->prepare('UPDATE invoice_stripe_checkout_attempts SET session_id=?
+            WHERE invoice_id=? AND customer_id=? AND attempt_key=? AND fingerprint=? AND session_id IS NULL');
+        $update->execute([$session,$invoice,$customer,$key,$fingerprint]);
         $current = self::find($pdo,$invoice,$customer,$fingerprint);
         if ($current === null || $current['key'] !== $key || $current['session'] !== $session) {
             throw new RuntimeException('Checkout could not be reconciled with its saved attempt.');

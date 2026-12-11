@@ -64,6 +64,26 @@ return [
             test_assert_same(null, BackupRecoveryScope::savedExecutionTime($bad+$row));
         }
     },
+    'failed restore evidence distinguishes never started from unknown website outcome' => static function (): void {
+        $row = ['id'=>7,'backup_id'=>41,'status'=>'failed','started_at'=>null,'execution_claim'=>null,
+            'last_error'=>\App\Services\RestoreExecutionClaims::NOT_STARTED];
+        $service = ['backups'=>[['id'=>41]], 'backup_restores'=>[$row]];
+        $note = (string) BackupRecoveryScope::savedRestoreNote($service, 7);
+        test_assert_true(str_contains($note, 'This restore did not start.'));
+        test_assert_true(!str_contains($note, \App\Services\RestoreExecutionClaims::NOT_STARTED));
+        foreach ([
+            ['last_error'=>'SQL error /private/restore'] + $row,
+            ['execution_claim'=>str_repeat('b',64)] + $row,
+            ['started_at'=>'2026-12-07 12:20:00'] + $row,
+            array_diff_key($row, ['execution_claim'=>true]),
+            array_diff_key($row, ['started_at'=>true]),
+        ] as $uncertain) {
+            $note = (string) BackupRecoveryScope::savedRestoreNote(['backup_restores'=>[$uncertain]] + $service, 7);
+            test_assert_true(str_contains($note, 'does not confirm what changed on your website'));
+            test_assert_true(!str_contains($note, 'did not start') && !str_contains($note, '/private/restore'));
+        }
+        test_assert_same(null, BackupRecoveryScope::savedRestoreNote(['backups'=>[['id'=>99]]] + $service, 7));
+    },
     'customer backup summary route enforces account, service and direct session scope' => static function (): void {
         $session = $_SESSION ?? [];
         try {

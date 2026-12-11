@@ -17,6 +17,18 @@ return [
         test_assert_same('2026-11-03', $query['start']);
         test_assert_same('2026-11-04', $query['end']);
     },
+    'Statistics counts both calendar labels when the first midnight was skipped' => static function (): void {
+        $zone = 'America/Sao_Paulo';
+        $now = new DateTimeImmutable('2018-11-08T12:00:00Z');
+        $period = new StatisticsPeriod(['period'=>'custom', 'start'=>'2018-11-04', 'end'=>'2018-11-05', 'timezone'=>$zone], $now);
+        test_assert_same(['2018-11-04','2018-11-05'], $period->dates());
+        test_assert_same(['2018-11-02','2018-11-03'], $period->dates(true));
+        parse_str((string) $period->adjacentQuery(true), $next);
+        test_assert_same(['2018-11-06','2018-11-07'], (new StatisticsPeriod($next, $now))->dates());
+        $preset = new StatisticsPeriod(['timezone'=>$zone], new DateTimeImmutable('2018-11-04T04:00:00Z'));
+        test_assert_same(['2018-10-28','2018-10-29','2018-10-30','2018-10-31','2018-11-01','2018-11-02','2018-11-03'], $preset->dates());
+        test_assert_same(null, $preset->adjacentQuery(true));
+    },
     'Statistics forward navigation never offers today including local midnight and partial adjacent ranges' => static function (): void {
         $now = new DateTimeImmutable('2026-11-02T16:00:00Z');
         foreach (['7', '30'] as $preset) {
