@@ -35,15 +35,18 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0);
+    const recoveryGets = existsSync(resolve(root, 'src/Controllers/PasswordRecoveryController.php')) ? 2 : 0;
     const projectImage = actual.routes.find(r => r.method === 'GET' && r.route === '/services/{id}/builder/project-media/{assetId}');
     assert.ok(projectImage && !isHtmlRoute(projectImage), 'Private project media is binary, never a screenshot route.');
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 125 + addedHtmlGets);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 125 + addedHtmlGets + recoveryGets);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/catalog.csv' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}/summary' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}' && isHtmlRoute(r)));
     assert.ok(actual.views.includes('customer/invoice-details'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forms/{submissionId}/download' && !isHtmlRoute(r)));
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 109 + addedHtmlGets);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 109 + addedHtmlGets + recoveryGets);
+    for (const route of ['/forgot-password', '/reset-password']) assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    for (const view of ['auth/forgot-password', 'auth/reset-password']) assert.ok(actual.views.includes(view));
     if (retentionScreen) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forms/retention-preview' && isHtmlRoute(r)));
         assert.ok(actual.views.includes('customer/forms-retention-preview'));

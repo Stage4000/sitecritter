@@ -69,7 +69,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         'onboarding' => ['completed' => 0, 'total' => 1, 'progress' => 0, 'status_label' => 'Fixture: public delivery held', 'steps' => []],
         'templates' => $app->templates()->adminTemplates(),
         'profile' => ['user_id' => 1, 'customer_id' => 1, 'email' => 'demo@example.invalid', 'billing_email' => 'billing@example.invalid', 'full_name' => 'Synthetic Customer', 'company_name' => 'Synthetic Business'],
-        'values' => ['full_name' => 'Synthetic Customer', 'company_name' => 'Synthetic Business'], 'errors' => [], 'message' => '', 'unsaved' => false, 'form_version' => 'fixture-version'];
+        'values' => ['full_name' => 'Synthetic Customer', 'company_name' => 'Synthetic Business'], 'errors' => [], 'message' => '', 'unsaved' => false, 'form_version' => 'fixture-version',
+        'recovery_available' => true, 'reset_valid' => true, 'reset_token' => 'synthetic-screenshot-only'];
     $render = static function (string $view, array $data, string $role) use ($root, $app): string {
         extract($data, EXTR_SKIP);
         $_SESSION = ['_csrf_token' => 'synthetic-screenshot-token'];
@@ -94,6 +95,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         'registrarHoldBefore'=>null, 'registrarHoldNotice'=>''];
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
+        ['/forgot-password', 'auth/forgot-password', 'public'], ['/reset-password', 'auth/reset-password', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
         ['/billing/invoices/{id}', 'customer/invoice-details', 'customer'],
         ['/trials/{id}', 'customer/signup-trial', 'customer'],
