@@ -97,8 +97,10 @@ final class SiteHealthChecklist
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
-            $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active'
-                && empty($service['parent_hold_service_id']);
+            $held = !empty($service['parent_hold_service_id'])
+                || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true)
+                || (is_string($service['suspension_reason'] ?? null) && trim($service['suspension_reason']) !== '');
+            $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active' && !$held;
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
             if ($managed && !$lastDay) {
                 $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
@@ -112,7 +114,9 @@ final class SiteHealthChecklist
                 $sslAction = 'Review certificate renewal';
                 $sslText .= $managed
                     ? 'One day or less remains on the saved certificate. Check its renewal or ask support for help.'
-                    : 'Review its renewal before sharing the site.';
+                    : ($held
+                        ? 'Website delivery is on hold. Review this certificate before relying on automatic renewal.'
+                        : 'Review its renewal before sharing the site.');
             }
             $sslText .= ' This does not verify the certificate currently served to visitors.';
         } elseif ($issued !== null) {
