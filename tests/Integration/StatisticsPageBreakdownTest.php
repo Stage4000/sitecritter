@@ -59,6 +59,17 @@ try {
     test_assert_same(null,$ranking());
     test_assert_same(15,StatisticsSavedDays::report($outside,10,1,20,$period,new DateTimeImmutable('2026-12-10T14:00:00Z'))['views']);
     echo "PASS: reviewed page ranking matches finalized totals, refuses private or stale pages, and leaves totals intact.\n";
+    // The normal schema prevents duplicates. Shadow it only in this disposable
+    // connection to test a restored database missing its uniqueness constraint.
+    $outside->exec("CREATE TEMPORARY TABLE websites (id BIGINT PRIMARY KEY,service_id BIGINT);
+        INSERT INTO websites VALUES (20,10),(22,10)");
+    test_assert_same('noSavedDays',StatisticsSavedDays::report($outside,10,1,20,$period,
+        new DateTimeImmutable('2026-12-10T14:00:00Z'))['state']);
+    $outside->exec('DROP TEMPORARY TABLE websites');
+    test_assert_same(15,StatisticsSavedDays::report($outside,10,1,20,$period,
+        new DateTimeImmutable('2026-12-10T14:00:00Z'))['views']);
+    echo "PASS: ambiguous restored website binding suppresses saved totals until an exact binding returns.\n";
+
 } finally {
     $server->exec('DROP DATABASE `'.$db.'`');
 }

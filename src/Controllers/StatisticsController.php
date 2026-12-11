@@ -39,10 +39,14 @@ final class StatisticsController
             $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
             $customer = (int) ($user['customer_id'] ?? 0);
             if ($service === false || $customer < 1) { throw new DomainException(); }
-            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.name,s.service_type,p.builder_enabled,w.builder_enrolled,w.id AS website_id,w.name AS website_name FROM services s LEFT JOIN websites w ON w.service_id=s.id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting' LIMIT 1");
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.name,s.service_type,p.builder_enabled,w.builder_enrolled,w.id AS website_id,w.name AS website_name FROM services s LEFT JOIN websites w ON w.service_id=s.id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting' LIMIT 2");
             $query->execute(['service'=>$service,'customer'=>$customer]);
             $site = $query->fetch(PDO::FETCH_ASSOC);
             if (!$site) { throw new DomainException(); }
+            // Do not choose an arbitrary record for the same owned service.
+            if ($query->fetch(PDO::FETCH_ASSOC) !== false) {
+                return $this->app->render('customer/statistics-error', ['status'=>503], 503)->withHeaders(self::PRIVATE_REPORT);
+            }
         } catch (DomainException) {
             return $this->app->render('customer/statistics-error', ['status'=>404], 404)->withHeaders(self::PRIVATE_REPORT);
         } catch (\Throwable) {
