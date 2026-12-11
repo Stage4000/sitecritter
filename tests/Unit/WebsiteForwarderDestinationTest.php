@@ -25,6 +25,9 @@ function linked_forwarder_destination_db(): PDO
           (53,21,32,'other@other.example.test','other','active',0,'2026-12-01','/synthetic',512),
           (54,11,30,'held@one.example.test','held','active',1,'2026-12-01','/synthetic',512),
           (55,11,30,'pending@one.example.test','pending','active',0,NULL,NULL,512);");
+    $cols=array_column($db->query('PRAGMA table_info(services)')->fetchAll(PDO::FETCH_ASSOC),'name');
+    if (!in_array('suspension_reason',$cols,true)) { $db->exec('ALTER TABLE services ADD COLUMN suspension_reason TEXT NULL'); }
+    $db->exec("CREATE TABLE customers(id INTEGER PRIMARY KEY,status TEXT); INSERT INTO customers VALUES(1,'active'),(2,'active')");
     return $db;
 }
 

@@ -19,6 +19,8 @@ $fixture = static function (): array {
         INSERT INTO mailboxes VALUES
         (1,11,110,'billing','billing@one.example',256,'fixture-not-a-secret','active',0,'2026-01-01','/untrusted/path'),
         (2,21,220,'billing','billing@two.example',512,'fixture-not-a-secret','active',0,'2026-01-01','/other/path')");
+    $pdo->exec("ALTER TABLE services ADD COLUMN suspension_reason TEXT NULL;
+        CREATE TABLE customers(id INTEGER PRIMARY KEY,status TEXT); INSERT INTO customers VALUES(1,'active'),(2,'active')");
     return [$pdo, new NativeMailboxDeliveryLookup($pdo)];
 };
 
@@ -61,6 +63,9 @@ return [
                   "UPDATE services SET status='suspended' WHERE id=11",
                   "UPDATE services SET status='runtime_ready' WHERE id=10",
                   "UPDATE services SET parent_hold_service_id=10 WHERE id=11",
+                  "UPDATE services SET suspension_reason='synthetic website hold' WHERE id=10",
+                  "UPDATE services SET suspension_reason='synthetic mail hold' WHERE id=11",
+                  "UPDATE customers SET status='inactive' WHERE id=1",
                   "UPDATE domains SET status='pending_dns' WHERE id=110"] as $change) {
             [$pdo, $lookup] = $fixture();
             test_assert_same(1, $lookup->recipient('billing@one.example')['mailboxId'] ?? null);
@@ -91,6 +96,16 @@ return [
         test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
         $pdo->exec("UPDATE mailboxes SET status='active' WHERE id=1");
         test_assert_same(true, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
+        foreach ([
+            ["UPDATE services SET suspension_reason='synthetic website hold' WHERE id=10","UPDATE services SET suspension_reason=NULL WHERE id=10"],
+            ["UPDATE services SET suspension_reason='synthetic mail hold' WHERE id=11","UPDATE services SET suspension_reason=NULL WHERE id=11"],
+            ["UPDATE customers SET status='inactive' WHERE id=1","UPDATE customers SET status='active' WHERE id=1"],
+        ] as [$hold,$release]) {
+            $pdo->exec($hold);
+            test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
+            $pdo->exec($release);
+            test_assert_same(true, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
+        }
         $pdo->exec("UPDATE services SET status='suspended' WHERE id=11");
         test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
     },
