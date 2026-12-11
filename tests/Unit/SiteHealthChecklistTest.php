@@ -93,6 +93,30 @@ return [
         test_assert_same('failed',$failed['state']);
         test_assert_true(!str_contains($failed['description'],'PRIVATE_ACME_OUTPUT'));
     },
+    'A saved delivery hold takes priority over the configured automatic renewal window' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id'=>11, 'service_type'=>'website_hosting', 'status'=>'active',
+            'domains'=>[['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test']],
+            'certificates'=>[['id'=>51,'domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot',
+                'common_name'=>'first.example.test','issued_at'=>'2026-10-27 12:00:00','expires_at'=>'2026-12-11 12:00:00']]];
+        foreach (['auto', 26] as $window) {
+            foreach ([
+                ['suspension_reason'=>' PRIVATE_RENEWAL_HOLD '],
+                ['parent_hold_service_id'=>10],
+                ['status'=>'suspended'],
+            ] as $change) {
+                $https = $policy->checks(array_replace($service, $change), $now, $window)[1];
+                test_assert_same('expiring soon', $https['state']);
+                test_assert_same('/services/11#saved-certificate-51', $https['action_url']);
+                test_assert_same('', $https['verified_at']);
+                test_assert_true(str_contains($https['description'], 'Website delivery is on hold'));
+                test_assert_true(!str_contains($https['description'], 'renewal window'));
+                test_assert_true(!str_contains($https['description'], 'PRIVATE_RENEWAL_HOLD'));
+            }
+            test_assert_same('recorded', $policy->checks($service + ['suspension_reason'=>"   "], $now, $window)[1]['state']);
+        }
+    },
     'Site health never promotes missing malformed future or unverified data to healthy' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
