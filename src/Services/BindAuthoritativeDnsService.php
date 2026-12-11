@@ -50,8 +50,14 @@ class BindAuthoritativeDnsService
             ];
         }
 
-        $zoneDirectory = trim((string) ($this->config['bind_zone_dir'] ?? ''));
-        if ($zoneDirectory === '') {
+        $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
+        if ($reloadCommand === '') {
+            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        }
+
+        $zoneDirectory = rtrim(trim((string) ($this->config['bind_zone_dir'] ?? '')), '/');
+        if (!str_starts_with($zoneDirectory, '/')
+            || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F\\\\]~', $zoneDirectory) !== 0) {
             throw new RuntimeException('DNS bind zone directory is not configured.');
         }
 
@@ -59,6 +65,7 @@ class BindAuthoritativeDnsService
             throw new RuntimeException('Failed to create DNS bind zone directory: ' . $zoneDirectory);
         }
 
+        $zoneFile = $this->localZonePath($zoneDirectory, $zoneName);
         $renderer = $this->renderer ?? new BindZoneRenderer();
         $zoneContent = $renderer->render(
             $zoneName,
@@ -73,30 +80,14 @@ class BindAuthoritativeDnsService
             trim((string) ($this->config['soa_rname'] ?? ''))
         );
 
-        $zoneFile = rtrim($zoneDirectory, '/\\') . DIRECTORY_SEPARATOR . $zoneName . '.zone';
-        $written = @file_put_contents($zoneFile, $zoneContent);
-
-        if ($written === false) {
-            throw new RuntimeException('Failed to write authoritative DNS zone file: ' . $zoneFile);
-        }
-
-        $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
-        $commandResult = null;
-
-        if ($reloadCommand !== '') {
-            $commandResult = $this->executeCommand($reloadCommand);
-
-            if ($commandResult['exit_code'] !== 0) {
-                $message = trim($commandResult['stderr']);
-                if ($message === '') {
-                    $message = trim($commandResult['stdout']);
-                }
-
-                throw new RuntimeException('Failed to reload authoritative DNS zone: ' . ($message !== '' ? $message : 'unknown error'));
+        $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadCommand): string {
+            $result = $this->executeCommand($reloadCommand);
+            if ($result['exit_code'] !== 0) {
+                // Do not reissue a reload after an ambiguous failure.
+                throw new RuntimeException('The configured authoritative reload command failed.');
             }
-        }
-
-        $commandStdout = $commandResult !== null ? $commandResult['stdout'] : '';
+            return $result['stdout'];
+        });
 
         return [
             'enabled' => true,
@@ -159,6 +150,21 @@ class BindAuthoritativeDnsService
             'stdout' => $stdout,
             'stderr' => $stderr,
         ];
+    }
+
+    /**
+     * Constrain the installation path to a canonical local directory and the file to its immediate child.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     */
+    private function localZonePath(string $directory, string $zone): string
+    {
+        if (realpath($directory) !== $directory
+            || preg_match('/\A[a-z0-9][a-z0-9.-]*\z/D', $zone) !== 1) {
+            throw new RuntimeException('The authoritative DNS destination is not an approved local path.');
+        }
+
+        return $directory . '/' . $zone . '.zone';
     }
 
     private function normalizeZoneName(string $zoneName): string
