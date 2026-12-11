@@ -1061,10 +1061,7 @@ class EmailService
             'provisioned_at' => $mailbox['provisioned_at'],
         ];
 
-        file_put_contents(
-            $mailboxPath . '/mailbox.json',
-            json_encode($metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)
-        );
+        SavedMailboxMetadata::publish((string) $this->app->config('paths.mail'), $mailboxPath, $metadata);
     }
 
     private function markMailboxDrifted(int $mailboxId, int $serviceId, string $emailAddress, string $message): void
