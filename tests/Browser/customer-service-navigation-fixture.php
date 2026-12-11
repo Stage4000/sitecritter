@@ -183,6 +183,10 @@ while (($line = fgets(STDIN)) !== false) {
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? $website : $email;
+        if ($path === '/services/10' && in_array($query['hold_notice_fixture'] ?? null, ['with-note', 'without-note'], true)) {
+            $service['status'] = 'suspended';
+            $service['suspension_reason'] = $query['hold_notice_fixture'] === 'with-note' ? 'Internal hold fixture: /private/hold/customer-record' : null;
+        }
         $mailboxFixture = $path === '/services/11' ? ($query['mailbox_fixture'] ?? null) : null;
         if (in_array($mailboxFixture, ['queued', 'failed', 'held', 'missing'], true)) {
             $service['mailboxes'][0]['status'] = match ($mailboxFixture) {

@@ -125,11 +125,11 @@
         </section>
     <?php endif; ?>
 
-    <?php if ($service['suspension_reason']): ?>
+    <?php if (!empty($service['suspension_reason']) || in_array($service['status'] ?? null, ['suspended', 'suspending'], true)): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
                 <div class="fw-semibold">Service hold</div>
-                <div><?= e($service['suspension_reason']) ?></div>
+                <div>This service has a hold on record. Contact SiteCritter support if you need help with next steps.</div>
                 <?php if ($service['suspended_at']): ?>
                     <div class="small mt-1">Started <?= e((string) $service['suspended_at']) ?></div>
                 <?php endif; ?>

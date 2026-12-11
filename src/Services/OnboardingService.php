@@ -441,7 +441,8 @@ class OnboardingService
             'awaiting_payment' => $this->step('Finish service setup', 'action', 'Review unpaid invoices for this service before setup can continue.', 'Review unpaid invoices',
                 '/dashboard?invoice_status=needs_payment' . ($serviceId > 0 ? '&invoice_service=' . $serviceId : '') . '#invoices'),
             'queued', 'provisioning', 'reactivating' => $this->step('Finish service setup', 'waiting', 'The platform is still preparing this service. Check back in a moment.'),
-            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked', (string) (($service['suspension_reason'] ?? null) ?: 'This service is currently on hold. Resolve the hold before continuing.'), 'Review service', '/services/' . $serviceId),
+            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked',
+                'This service is on hold. Review its status before continuing setup.', 'Review service hold', '/services/' . $serviceId . '#service-hold'),
             default => $this->step('Finish service setup', 'waiting', 'The service is still moving through setup.'),
         };
     }

@@ -1529,3 +1529,17 @@ test('a completed but unpaid checkout points to the saved invoice without assert
     assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
     await fits(page);
 });
+
+
+test('Customer hold notice links to the service and never exposes the staff note',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false});
+    for (const mode of ['with-note','without-note']) {
+        await page.goto(origin+'/services/10?hold_notice_fixture='+mode);
+        const hold=page.locator('#service-hold');
+        assert.match(await hold.innerText(),/This service has a hold on record/);
+        assert.doesNotMatch(await page.locator('main').innerText(),/Internal hold fixture|customer-record/);
+        const link=page.getByRole('link',{name:'Review the service hold',exact:true});
+        await Promise.all([page.waitForURL('**#service-hold'),link.press('Enter')]);
+        assert.equal(await hold.isVisible(),true);
+    }
+});
