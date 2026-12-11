@@ -100,7 +100,7 @@ try {
     };
     test_assert_same('paused', $staffState(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 2]]), $adapter));
     test_assert_same('plan_unavailable', $staffState(array_replace($config, ['billing' => ['raw_hosting_pilot_sales_enabled' => true]]), $adapter));
-    test_assert_same('configuration_incomplete', $staffState($config));
+    test_assert_same('runtime_recovery_unavailable', $staffState($config));
     test_assert_same('unknown', $staffState($config, $adapter, 'customer'));
     $_SESSION['admin_customer_preview'] = ['id' => 1];
     test_assert_same('unknown', $staffState($config, $adapter));
@@ -120,14 +120,27 @@ try {
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
         }
     }
+    $noLifecycle = new class implements HostingRuntimeAdapter {
+        public function capabilities(): RuntimeCapabilities
+        {
+            return new RuntimeCapabilities(isolated:true,provision:true,suspend:true,reactivate:false,
+                filesRecovery:true,databaseRecovery:true);
+        }
+        public function reconcile(RuntimeTarget $target,string $state,string $operationId,?ClaimedJobAttempt $attempt=null): RuntimeReceipt
+        {
+            throw new RuntimeException('No live operation may run from a staff read.');
+        }
+    };
+    test_assert_same('runtime_operations_unavailable',$staffState($config,$noLifecycle));
+    test_assert_same([1],$ids(new Application($config,$noLifecycle),1));
     foreach (['plans' => 2, 'products' => 1] as $table => $record) {
         $pdo->exec("UPDATE $table SET is_active=0 WHERE id=$record");
-        test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+        test_assert_same('plan_inactive_or_missing', $staffState($config, $adapter));
         test_assert_true(!in_array(2, $ids($app, 1), true));
         $pdo->exec("UPDATE $table SET is_active=1 WHERE id=$record");
     }
     $pdo->exec('UPDATE plans SET raw_hosting_pilot=0 WHERE id=2');
-    test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+    test_assert_same('plan_not_eligible', $staffState($config, $adapter));
     test_assert_true(!in_array(2, $ids($app, 1), true));
     $pdo->exec('UPDATE plans SET raw_hosting_pilot=1 WHERE id=2');
     foreach ([
@@ -138,7 +151,7 @@ try {
         "billing_model='domain_annual', billing_unit_amount=12.50",
     ] as $unsupported) {
         $pdo->exec("UPDATE plans SET $unsupported WHERE id=2");
-        test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+        test_assert_same('unsupported_price', $staffState($config, $adapter));
         test_assert_same([1], $ids($app, 1));
         try {
             $app->billing()->createOrderFromPlan(1, 2, null);
