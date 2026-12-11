@@ -435,8 +435,13 @@ class AdminController
             'failed' => "s.status IN ('failed', 'provisioning_failed', 'activation_failed')",
             default => '',
         };
+        /** @var mixed $rawBefore */
+        $rawBefore = $request->input('before', '');
+        $before = \App\Services\CustomerSupportGrants::id($rawBefore);
+        $invalidCursor = $rawBefore !== '' && $before === null;
         $services = [];
-        if (!$invalidSearch && !$invalidLaunch) {
+        $nextBefore = null;
+        if (!$invalidSearch && !$invalidLaunch && !$invalidCursor) {
             $conditions = [];
             $params = [];
             if ($search !== '') {
@@ -455,18 +460,27 @@ class AdminController
                 $conditions[] = "s.service_type = 'website_hosting'";
                 $conditions[] = $launchPredicate;
             }
+            if ($before !== null) {
+                $conditions[] = 's.id < :service_before';
+                $params['service_before'] = $before;
+            }
             $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
             $statement = $this->app->db()->pdo()->prepare(
-                "SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
+                "SELECT s.id, s.name, s.status, s.suspension_reason, s.billing_status, s.updated_at,
+                        c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                  FROM services s
                  INNER JOIN customers c ON c.id = s.customer_id
                  INNER JOIN plans pl ON pl.id = s.plan_id
                  INNER JOIN products p ON p.id = pl.product_id
                  $where
-                 ORDER BY s.id DESC"
+                 ORDER BY s.id DESC LIMIT 51"
             );
             $statement->execute($params);
             $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+            if (count($services) > 50) {
+                array_pop($services);
+                $nextBefore = \App\Services\CustomerSupportGrants::id($services[49]['id'] ?? null);
+            }
         }
 
         return $this->app->render('admin/services', [
@@ -476,7 +490,10 @@ class AdminController
             'websiteLaunchStage' => $launch,
             'websiteLaunchStageInvalid' => $invalidLaunch,
             'websiteLaunchStages' => $launchLabels,
-        ], ($invalidSearch || $invalidLaunch) ? 422 : 200)->withHeaders([
+            'serviceBefore' => $before,
+            'serviceNextBefore' => $nextBefore,
+            'serviceCursorInvalid' => $invalidCursor,
+        ], ($invalidSearch || $invalidLaunch || $invalidCursor) ? 422 : 200)->withHeaders([
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
         ]);
