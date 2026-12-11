@@ -225,9 +225,17 @@ try {
     $pdo->exec("CREATE TRIGGER reject_late_renewal_notice BEFORE INSERT ON notifications FOR EACH ROW
         BEGIN IF NEW.event_type='billing.renewal_invoice_created' THEN SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT='Synthetic renewal rollback'; END IF; END");
+    $renewalFailure = null;
     try {
-        test_assert_throws(fn () => $app->billing()->handleRenewalSweep([]), PDOException::class, 'Synthetic renewal rollback');
+        $app->billing()->handleRenewalSweep([]);
+    } catch (RuntimeException $error) {
+        $renewalFailure = $error;
     } finally { $pdo->exec('DROP TRIGGER reject_late_renewal_notice'); }
+    test_assert_true($renewalFailure instanceof RuntimeException, 'The sweep must report the failed renewal.');
+    test_assert_true(str_contains($renewalFailure->getMessage(),'standard renewals require review: 1 (first service #' . $service . ')'));
+    test_assert_true(!str_contains($renewalFailure->getMessage(),'Synthetic renewal rollback'));
+    $triggerFailure = $renewalFailure->getPrevious();
+    test_assert_true($triggerFailure instanceof PDOException && str_contains($triggerFailure->getMessage(),'Synthetic renewal rollback'));
     test_assert_same($beforeStale, catalog_counts($pdo));
     test_assert_same('current', $pdo->query("SELECT billing_status FROM services WHERE id=$service")->fetchColumn());
     echo "[PASS] A stale due selection and a late renewal notification error leave customer billing unchanged\n";
