@@ -60,8 +60,10 @@ if ($id === 34) {
 }
 if ($id === 39) {
     $service['website']['publish_status'] = 'published';
+    // The older request completed later, after a retry.
+    $service['backups'][0]['created_at'] = gmdate('Y-m-d H:i:s', time()-10800);
     array_unshift($service['backups'], ['id'=>2,'status'=>'completed','backup_type'=>'manual',
-        'completed_at'=>gmdate('Y-m-d H:i:s',time()-240),'created_at'=>gmdate('Y-m-d H:i:s',time()-240),
+        'completed_at'=>gmdate('Y-m-d H:i:s',time()-7300),'created_at'=>gmdate('Y-m-d H:i:s',time()-9000),
         'storage_path'=>null,'size_bytes'=>null,'last_error'=>null,'content_summary'=>[]]);
     $service['backup_restores'] = [
         ['id'=>73,'service_id'=>39,'backup_id'=>1,'status'=>'failed','created_at'=>'2026-12-09 21:00:00',
