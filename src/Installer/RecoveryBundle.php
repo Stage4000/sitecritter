@@ -10,8 +10,8 @@ class RecoveryBundle
 {
     public const FILES = ['database.sql', 'shared-state.tar', 'host-configuration.tar', 'installer-configuration.env', 'release.tar'];
 
-    public const DESTINATION_SPACE_ERROR = 71;
-    private const MANIFEST_AND_METADATA_BYTES = 1048576;
+    public const int DESTINATION_SPACE_ERROR = 71;
+    private const int MANIFEST_AND_METADATA_BYTES = 1048576;
 
     /** @return array<string, mixed> */
     public function create(string $staging, string $destination, string $fromVersion, string $targetVersion): array
