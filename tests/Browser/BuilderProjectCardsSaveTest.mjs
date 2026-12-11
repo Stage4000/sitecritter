@@ -127,3 +127,46 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
     assert.equal((await control({op:'project-public',path:privatePath})).status,404);
     assert.deepEqual(Buffer.from((await control({op:'project-public',path:publicPath})).body,'base64'),png);
 });
+
+test('Native Highlights keep their order, duplicate text and style in editable private project drafts',{timeout:60000},async t=>{
+    const {page,context,control,origin}=await environment(t,{viewport:{width:800,height:950}});
+    await control({op:'project-setup'});
+    const file={name:'highlights.sitecritter',mimeType:'application/zip',
+        buffer:Buffer.from(await control({op:'project-native-features-package'}),'base64')};
+    await control({op:'project-checked'});
+    const root=origin+'/services/13/builder';
+    await page.goto(root+'/project-preview');
+    await page.getByLabel('SiteCritter project file',{exact:true}).setInputFiles(file);
+    await page.getByRole('button',{name:'Check project',exact:true}).press('Enter');
+    const form=page.locator('form[action$="/project-draft"]');
+    const payload={_csrf:await form.locator('[name=_csrf]').inputValue(),receipt:await form.locator('[name=receipt]').inputValue(),project:file};
+    const saved=await context.request.post(root+'/project-draft',{multipart:payload,maxRedirects:0});
+    assert.equal(saved.status(),303);
+    const editor=saved.headers().location;
+    const testPreview=async (items)=>{
+        assert.equal((await page.goto(origin+editor+'/preview')).status(),200);
+        assert.deepEqual(await page.locator('h2').filter({hasText:/A day outside|Trail highlights|Find the trail/}).allTextContents(),
+            ['A day outside','Trail highlights','Find the trail']);
+        assert.deepEqual(await page.locator('li').filter({hasText:/River crossing|Marked trail|Well-marked trail/}).allTextContents(),items);
+    };
+    const original=['River crossing','Marked trail','River crossing'];
+    await testPreview(original);
+    await page.goto(origin+editor);
+    const summary=page.locator('#block-studio .studio-block-summary').filter({hasText:'Trail highlights'});
+    await summary.waitFor();
+    if(await summary.locator('..').getAttribute('open')===null) await summary.press('Enter');
+    const field=summary.locator('..').getByLabel('Bullet points, one per line (up to 12)',{exact:true});
+    assert.equal(await field.inputValue(),original.join('\n'));
+    const edited=['River crossing','Well-marked trail','River crossing'];
+    await field.fill(edited.join('\n'));
+    const stack=JSON.parse(await page.locator('[name=block_stack_json]').inputValue());
+    assert.deepEqual(stack.map(block=>block.type),['content','features','content']);
+    assert.deepEqual(stack[1].items,edited);
+    assert.deepEqual(stack[1].style,{layout:'split',tone:'tint',spacing:'roomy',animation:'rise'});
+    const [response]=await Promise.all([page.waitForResponse(r=>r.url()===origin+editor&&r.request().method()==='POST'),
+        page.locator('#builder-save-button').press('Enter')]);
+    assert.ok([200,302,303].includes(response.status()));
+    await testPreview(edited);
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:0,receipts:1});
+    assert.equal((await control({op:'project-public',path:'/'})).status,404);
+});

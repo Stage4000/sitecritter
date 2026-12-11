@@ -230,6 +230,9 @@ final class BuilderProjectDraftSave
      */
     private static function section(array $block,array $media): array
     {
+        if (($block['type'] ?? null) === 'features') {
+            return BuilderProjectFeaturesBlock::normalize($block,false);
+        }
         $type = $block['type'] ?? null;
         if (!in_array($type,['hero','content','cards'],true)) {
             throw new DomainException('This preview-valid package contains a block not yet supported by draft Save. Nothing was saved.');

@@ -40,6 +40,10 @@ final class BuilderProjectDraftPage
         foreach ($page['blocks'] as $rawBlock) {
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
+            if (($source['type'] ?? null) === 'features') {
+                $blocks[] = BuilderProjectFeaturesBlock::normalize($source,true);
+                continue;
+            }
             $isCards = ($source['type'] ?? null) === 'cards';
             $fields = $isCards ? ['type'=>true,'heading'=>true,'style'=>true,'items'=>true] : $known;
             if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards'],true)) {
