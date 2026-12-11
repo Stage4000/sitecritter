@@ -221,7 +221,8 @@ class SslService
             ): void {
                 if (($service['service_type'] ?? null) !== 'website_hosting'
                     || !in_array($service['status'] ?? null, ['active','runtime_ready'], true)
-                    || ($service['parent_hold_service_id'] ?? null) !== null) {
+                    || ($service['parent_hold_service_id'] ?? null) !== null
+                    || self::hasRecordedRenewalHold($service['suspension_reason'] ?? null)) {
                     return;
                 }
                 // The service mutex fences another sweep and rechecks the current
@@ -310,7 +311,7 @@ class SslService
     private function renewalTarget(PDO $pdo, int $certificateId, bool $lock = false): ?array
     {
         $statement = $pdo->prepare(
-            "SELECT cert.*, d.domain_name, d.customer_id AS target_customer_id
+            "SELECT cert.*, d.domain_name, d.customer_id AS target_customer_id, s.suspension_reason AS service_suspension_reason
              FROM certificates cert
              JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
              JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
@@ -321,7 +322,13 @@ class SslService
         );
         $statement->execute([$certificateId]);
         $certificate = $statement->fetch(PDO::FETCH_ASSOC);
-        return is_array($certificate) ? $certificate : null;
+        return is_array($certificate) && !self::hasRecordedRenewalHold($certificate['service_suspension_reason'] ?? null)
+            ? $certificate : null;
+    }
+
+    private static function hasRecordedRenewalHold(mixed $reason): bool
+    {
+        return is_string($reason) && trim($reason) !== '';
     }
 
     /** @param array<mixed> $previous

@@ -253,6 +253,15 @@ try {
     test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
     $pdo->exec("UPDATE services SET parent_hold_service_id=NULL WHERE id=1");
+    $locker->exec("UPDATE services SET suspension_reason='independent fixture hold' WHERE id=1");
+    test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
+    $queuedState = $pdo->prepare("UPDATE jobs SET status=? WHERE type='ssl.renew_certificate'
+        AND JSON_EXTRACT(payload_json,'$.domain_id')=1");
+    $queuedState->execute(['completed']);
+    $app->ssl()->handleRenewalSweep([]);
+    test_assert_same([1,1,1],$counts());
+    $locker->exec("UPDATE services SET suspension_reason=NULL WHERE id=1");
+    $queuedState->execute(['queued']);
     $app->ssl()->handleRenewalSweep([]);
     test_assert_same([1,1,1],$counts());
     $savedStale = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleJob)->fetch();
@@ -337,6 +346,8 @@ try {
             test_assert_same(false, $renewalApp->db()->pdo()->inTransaction());
             if ($action === 'move') {
                 $locker->exec("UPDATE domains SET domain_name='relocated.example.invalid' WHERE id=1");
+            } elseif ($action === 'hold') {
+                $locker->exec("UPDATE services SET suspension_reason='independent in-flight hold' WHERE id=1");
             } else {
                 $locker->exec("UPDATE certificates SET issued_at='2035-01-01 12:00:00',expires_at='2035-02-01 12:00:00',
                     last_error=NULL WHERE domain_id=1");
@@ -351,6 +362,10 @@ try {
     test_assert_same($snapshot, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
     test_assert_same('relocated.example.invalid', $pdo->query('SELECT domain_name FROM domains WHERE id=1')->fetchColumn());
     $pdo->exec("UPDATE domains SET domain_name='first.example.invalid' WHERE id=1");
+    $action = 'hold';
+    test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
+    test_assert_same($snapshot, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    $locker->exec("UPDATE services SET suspension_reason=NULL WHERE id=1");
     $action = 'replace';
     test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
     test_assert_same('2035-02-01 12:00:00', $pdo->query("SELECT expires_at FROM certificates WHERE domain_id=1")->fetchColumn());

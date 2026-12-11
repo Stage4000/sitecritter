@@ -123,6 +123,7 @@ return [
         foreach ([
             "UPDATE domains SET service_id=2, customer_id=22, domain_name='moved.example.invalid' WHERE id=3",
             "UPDATE services SET parent_hold_service_id=2 WHERE id=1",
+            "UPDATE services SET suspension_reason='fixture hold' WHERE id=1",
             "UPDATE domains SET status='pending_dns' WHERE id=3",
         ] as $change) {
             [$pdo, $ssl] = initial_ssl_worker_fixture(static function (PDO $pdo) use ($change): void { $pdo->exec($change); });
@@ -183,6 +184,7 @@ return [
         foreach ([
             ["UPDATE services SET parent_hold_service_id=2 WHERE id=1", "UPDATE services SET parent_hold_service_id=NULL WHERE id=1"],
             ["UPDATE services SET status='suspended' WHERE id=1", "UPDATE services SET status='active' WHERE id=1"],
+            ["UPDATE services SET suspension_reason='fixture hold' WHERE id=1", "UPDATE services SET suspension_reason=NULL WHERE id=1"],
             ["UPDATE domains SET status='pending_dns' WHERE id=3", "UPDATE domains SET status='dns_ready' WHERE id=3"],
             ["UPDATE domains SET customer_id=22 WHERE id=3", "UPDATE domains SET customer_id=11 WHERE id=3"],
             ["UPDATE certificates SET provider='internal-simulated' WHERE id=5", "UPDATE certificates SET provider='acme-dns01-certbot' WHERE id=5"],
