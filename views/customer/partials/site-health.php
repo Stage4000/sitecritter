@@ -127,6 +127,10 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <?php endforeach; ?>
             </ul>
         </nav>
+        <?php if ($healthPolicy->hasSavedDeliveryHold($service)): ?>
+            <p>The saved hosting record is on hold. Review your hosting setup before opening or sharing your site. This does not check whether the site is currently reachable.</p>
+            <p><a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review hosting setup before sharing</a></p>
+        <?php else: ?>
         <details class="border rounded p-3 mb-4">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
@@ -165,6 +169,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 </li>
             </ol>
         </details>
+        <?php endif; ?>
         <ul class="list-unstyled mb-0" aria-label="Recorded check details">
             <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
                 <li class="border rounded p-3 mb-3">

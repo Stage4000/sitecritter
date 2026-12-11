@@ -319,10 +319,20 @@ final class SiteHealthChecklist
     }
 
     /** @param array<mixed> $service */
+    public function hasSavedDeliveryHold(array $service): bool
+    {
+        return ($service['service_type'] ?? null) === 'website_hosting'
+            && (in_array($service['status'] ?? null, ['suspended', 'on_hold'], true)
+                || !empty($service['parent_hold_service_id'])
+                || !in_array($service['suspension_reason'] ?? null, [null, ''], true));
+    }
+
+    /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
+            || $this->hasSavedDeliveryHold($service)
             || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }

@@ -131,6 +131,15 @@ if ($id === 40 || $id === 41) {
         'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
 }
 $publicationView = $argv[3] ?? '';
+if ($id === 24 && in_array($publicationView, ['parent-hold', 'saved-hold', 'held-status'], true)) {
+    if ($publicationView === 'parent-hold') {
+        $service['parent_hold_service_id'] = 42;
+    } elseif ($publicationView === 'saved-hold') {
+        $service['suspension_reason'] = 'PRIVATE_DELIVERY_HOLD_DETAIL';
+    } else {
+        $service['status'] = 'on_hold';
+    }
+}
 // The general health fixture exercises saved records whose plan no longer includes Builder.
 if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);

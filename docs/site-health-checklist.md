@@ -5,6 +5,11 @@ score with evidence cards for the primary domain, HTTPS, saved publication and
 backup coverage. Email-service onboarding is unchanged. The overview refreshes
 the user's activation and roles and requires the customer role before the existing
 `ServiceQueryService::forCustomer` ownership query. There is no new endpoint.
+When a website has a saved hosting hold, the launch checklist keeps its
+recorded domain, HTTPS, and backup evidence available but replaces the
+manual opening/sharing shortcuts with a link to review hosting setup. It
+does not display private hold details or claim that the public website is
+unreachable.
 
 `SiteHealthChecklist` reads the same hydrated service detail as the existing
 overview. `OnboardingService` supplies the existing service-setup explanation;

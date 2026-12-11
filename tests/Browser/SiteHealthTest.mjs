@@ -662,3 +662,31 @@ for (const width of [390, 1280]) {
         assert.match(await page.getByRole('status').filter({hasText:'Showing restore request #73 on backup #1'}).innerText(), /#73 on backup #1/);
     });
 }
+
+test('Held websites keep saved launch evidence and omit the manual opening or sharing shortcut', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 }, javaScriptEnabled: false });
+    const path = fileURLToPath(new URL('./site-health-fixture.php', import.meta.url));
+    for (const mode of ['', 'parent-hold', 'saved-hold', 'held-status']) {
+        const fixture = spawnSync(process.env.PHP_BINARY || 'php', [path, '24', '', mode], { encoding: 'utf8' });
+        assert.equal(fixture.status, 0, fixture.stderr);
+        assert.equal(fixture.stderr, '');
+        await page.setContent(fixture.stdout + '<style>' + css + '\n' + appCss + '\n' + panelCss + '</style>');
+        const panel = page.locator('#site-health');
+        await page.locator('.site-service-guidance summary').filter({ hasText: 'Review the launch checklist' }).press('Enter');
+        assert.equal(await panel.isVisible(), true);
+        if (mode === '') {
+            await panel.getByText('Check your site before sharing it', { exact: true }).press('Enter');
+            assert.equal(await panel.getByRole('link', { name: 'open in a new tab', exact: true }).getAttribute('href'), 'https://custom.example.test/');
+            continue;
+        }
+        assert.equal(await panel.getByText('Check your site before sharing it', { exact: true }).count(), 0);
+        assert.equal(await panel.getByRole('link', { name: 'open in a new tab', exact: true }).count(), 0);
+        assert.equal(await panel.getByRole('link', { name: 'Review hosting setup before sharing', exact: true }).getAttribute('href'), '/services/24#website');
+        assert.ok(await panel.getByText(/does not check whether the site is currently reachable/).isVisible());
+        assert.doesNotMatch(await panel.innerText(), /PRIVATE_DELIVERY_HOLD_DETAIL/);
+        assert.equal(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').count(), 4);
+        assert.equal(await panel.getByRole('heading', { name: /^HTTPS/ }).count(), 1);
+    }
+});
