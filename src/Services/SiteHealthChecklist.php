@@ -368,7 +368,7 @@ final class SiteHealthChecklist
     }
 
     /**
-     * A recent failed connection check overrides the manual visit shortcut only for the same primary domain.
+     * A recent failure or observed certificate expiry overrides the manual visit shortcut only for the same primary domain.
      * @psalm-api Launch checklist view entry point.
      * @param array<mixed> $service
      * @param array<string,mixed>|null $observation
@@ -377,7 +377,8 @@ final class SiteHealthChecklist
     {
         if ($observation === null || ($observation['stale'] ?? null) !== false
             || ($observation['verificationExpired'] ?? false) === true
-            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed')) {
+            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed'
+                && !(($observation['tls'] ?? null) === 'passed' && ($observation['observedCertificateExpired'] ?? false) === true))) {
             return false;
         }
         $domains = $this->primaryDomains((array) ($service['domains'] ?? []));

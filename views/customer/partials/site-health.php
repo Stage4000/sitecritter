@@ -133,7 +133,11 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <ol class="mb-0">
                 <li class="mb-2">
                     <?php if ($savedAddressBlocked): ?>
-                        <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <?php if ($observedCertificateExpired && ($savedConnectionObservation['tls'] ?? null) === 'passed' && ($savedConnectionObservation['dns'] ?? null) !== 'failed'): ?>
+                            <p class="mb-0">The certificate seen during the recent check has since expired. Review the saved check and verify what the site serves now before sharing it.</p>
+                        <?php else: ?>
+                            <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <?php endif; ?>
                         <a class="health-manual-next" href="<?= e($connectionRecordUrl ?? $connectionUrl) ?>">Review the connection check</a>
                     <?php else: ?>
                         Open your public website address in a private browser window. Make sure the address is the one you expect
@@ -151,7 +155,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 </li>
                 <li class="mb-2">
                     <?php if ($savedAddressBlocked): ?>
-                        After resolving the connection problem, check the website on your phone.
+                        After reviewing the connection and confirming it works, check the website on your phone.
                     <?php else: ?>
                         On your phone, open the home page and a few important pages, such as Contact.
                     <?php endif; ?>

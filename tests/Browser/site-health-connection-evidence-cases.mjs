@@ -12,7 +12,7 @@ const css = [readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),
     ...['app.css','panel-product.css'].map(name=>readFileSync(new URL('../../public/assets/'+name,import.meta.url),'utf8'))].join('\n');
 const fixture = fileURLToPath(new URL('./site-health-connection-evidence-fixture.php', import.meta.url));
 const origin = 'https://health.example.test';
-const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false]]);
+const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false]]);
 
 for (const width of [390,1280]) {
     test(`Only recent DNS or HTTPS problems for this exact domain replace the public visit at ${width}px`, async t=>{
@@ -48,7 +48,7 @@ for (const width of [390,1280]) {
             const review=guide.getByRole('link',{name:'Review the connection check',exact:true});
             if(blocked) {
                 assert.equal(await visit.count(),0);
-                assert.match(await guide.innerText(),/recent check of this address found a DNS or HTTPS problem/);
+                assert.match(await guide.innerText(),id === 45 ? /certificate seen during the recent check has since expired/ : /recent check of this address found a DNS or HTTPS problem/);
                 assert.equal(await review.getAttribute('href'),'/services/'+id+'/connection?review_check='+(900+id));
                 await review.focus();
                 assert.ok((await review.boundingBox()).height>=44);
