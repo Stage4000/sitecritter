@@ -25,6 +25,7 @@ final class StatisticsSavedDays
             LEFT JOIN websites w ON w.service_id=s.id
             WHERE a.service_id=:service AND a.customer_id=:customer AND a.website_binding=:website
               AND a.website_binding=COALESCE(w.id,0) AND a.reporting_zone=:zone
+              AND (SELECT COUNT(*) FROM websites exact_website WHERE exact_website.service_id=s.id)<=1
               AND a.local_date BETWEEN :first AND :last
             ORDER BY a.local_date LIMIT 63");
         $query->execute(['service'=>$service,'customer'=>$customer,'website'=>$website,'zone'=>$period->timezone,
