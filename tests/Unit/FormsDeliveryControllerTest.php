@@ -66,10 +66,10 @@ return [
                 ['settings_identity'=>'1:1:10:20','_csrf'=>'synthetic-csrf','recipient'=>$recipient,'enabled'=>'1','revision'=>$revision],
                 '',['HTTP_ACCEPT'=>$accept],[],['id'=>'10']);
             $property=static fn(string $name,App\Http\Response $response):mixed=>(new ReflectionProperty(App\Http\Response::class,$name))->getValue($response);
-            $private=static function(App\Http\Response $response,int $status) use($property):array {
+            $private=static function(App\Http\Response $response,int $status,string $cache='private, no-store, max-age=0') use($property):array {
                 $headers=$property('headers',$response);
                 test_assert_same($status,$property('status',$response));
-                test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+                test_assert_same($cache,$headers['Cache-Control']);
                 test_assert_same('no-referrer',$headers['Referrer-Policy']);
                 test_assert_same('Accept',$headers['Vary']);
                 return $headers;
@@ -83,7 +83,7 @@ return [
             $private($conflict,409);
             test_assert_same('keep@example.test',$property('body',$conflict));
             $json=$controller->saveEmailSettings($post('keep@example.test','0','application/json'));
-            test_assert_same('application/json; charset=utf-8',$private($json,409)['Content-Type']);
+            test_assert_same('application/json; charset=utf-8',$private($json,409,'no-store')['Content-Type']);
             test_assert_true(str_contains($property('body',$json),'saved@example.test'));
             $auth->fresh=['id'=>2,'customer_id'=>2,'roles'=>['customer']];
             $foreign=$controller->emailSettings($get);

@@ -177,24 +177,26 @@ final class SiteWorkspaceController
         return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,'notice'=>$notice], $status)->withHeaders($private);
     }
 
+    /** @psalm-api Registered Forms settings GET route. */
     public function emailSettings(Request $request): Response { return $this->privateEmailSettings($request, false); }
+    /** @psalm-api Registered Forms settings POST route. */
     public function saveEmailSettings(Request $request): Response { return $this->privateEmailSettings($request, true); }
 
     private function privateEmailSettings(Request $request, bool $saving): Response
     {
         // Settings pages and recovery responses can contain a saved or unsaved
         // private recipient. Apply the policy to all status codes and formats.
-        return $this->settings($request, $saving)->withHeaders([
-            'Cache-Control' => 'private, no-store, max-age=0',
+        $accept = $request->header('Accept');
+        $json = $saving && is_string($accept) && str_contains(strtolower($accept), 'application/json');
+        return $this->settings($request, $saving, $json)->withHeaders([
+            'Cache-Control' => $json ? 'no-store' : 'private, no-store, max-age=0',
             'Referrer-Policy' => 'no-referrer',
             'Vary' => 'Accept',
         ]);
     }
 
-    private function settings(Request $request, bool $saving): Response
+    private function settings(Request $request, bool $saving, bool $json): Response
     {
-        $accept = $request->header('Accept');
-        $json = $saving && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
             $user = $this->app->auth()->refreshUser();
             if (!$user) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'Sign in with this website’s customer account before saving.'],401) : $this->app->redirect('/login'); }
