@@ -9,13 +9,13 @@ return [
         $app = new Application(['db'=>['dsn'=>'sqlite::memory:','user'=>null,'pass'=>null,'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);
         $pdo = $app->db()->pdo();
         $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-07 12:00:00');
-        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_service_id INTEGER,parent_hold_service_id INTEGER);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_service_id INTEGER,parent_hold_service_id INTEGER,suspension_reason TEXT);
             CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT);
             CREATE TABLE mail_forwarders(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,source_address TEXT,destination_address TEXT,status TEXT,updated_at TEXT);
             CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
             CREATE TABLE mailboxes(id INTEGER PRIMARY KEY,service_id INTEGER);
-            INSERT INTO services VALUES (10,1,'website_hosting','active',NULL,NULL),(11,1,'email_service','active',10,NULL),
-                (20,2,'website_hosting','active',NULL,NULL),(21,2,'email_service','active',20,NULL);
+            INSERT INTO services VALUES (10,1,'website_hosting','active',NULL,NULL,NULL),(11,1,'email_service','active',10,NULL,NULL),
+                (20,2,'website_hosting','active',NULL,NULL,NULL),(21,2,'email_service','active',20,NULL,NULL);
             INSERT INTO domains VALUES (30,10,1,'owned.example.test','dns_ready'),(31,20,2,'foreign.example.test','dns_ready');
             INSERT INTO mail_forwarders VALUES
                 (40,11,30,'hello@owned.example.test','inbox@owned.example.test','active','2026-12-01'),
@@ -28,12 +28,22 @@ return [
         test_assert_throws(fn () => $email->setForwarderPaused(2, 11, 40, true, 8), DomainException::class);
         test_assert_same(['active','active'], $states());
         // Pausing is always safe even if the routing prerequisites went away.
-        $pdo->exec("UPDATE services SET parent_hold_service_id=10 WHERE id=11; UPDATE domains SET status='pending_dns' WHERE id=30");
+        $pdo->exec("UPDATE services SET parent_hold_service_id=10,suspension_reason='synthetic hold' WHERE id=11; UPDATE domains SET status='pending_dns' WHERE id=30");
         $email->setForwarderPaused(1, 11, 40, true, 7);
-        $pdo->exec("UPDATE services SET parent_hold_service_id=NULL WHERE id=11; UPDATE domains SET status='dns_ready' WHERE id=30");
+        $pdo->exec("UPDATE services SET parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=11; UPDATE domains SET status='dns_ready' WHERE id=30");
         test_assert_same(['paused','active'], $states());
         test_assert_same(['email.forwarder_paused'], $audits());
         test_assert_throws(fn () => $email->setForwarderPaused(1, 11, 40, true, 7), DomainException::class);
+
+        foreach ([10, 11] as $heldService) {
+            $hold = $pdo->prepare('UPDATE services SET suspension_reason=? WHERE id=?');
+            $hold->execute(['private fixture note', $heldService]);
+            test_assert_throws(fn () => $email->setForwarderPaused(1, 11, 40, false, 7), DomainException::class,
+                'Clear any service hold and confirm the domain is ready before resuming this forwarder.');
+            test_assert_same(['paused','active'], $states());
+            test_assert_same(['email.forwarder_paused'], $audits());
+            $hold->execute([" \t ", $heldService]);
+        }
 
         foreach (["UPDATE services SET status='suspended' WHERE id=10", "UPDATE services SET status='suspended' WHERE id=11",
             "UPDATE services SET parent_hold_service_id=10 WHERE id=11", "UPDATE services SET parent_hold_service_id=20 WHERE id=10",
