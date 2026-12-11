@@ -54,14 +54,20 @@ final class MailDnsPublicationPolicy
                 continue;
             }
             $info = openssl_pkey_get_details($key);
-            if ($info === false || $info['type'] !== OPENSSL_KEYTYPE_RSA || $info['bits'] < 1024
-                || !is_string($info['rsa']['n'] ?? null) || !is_string($info['rsa']['e'] ?? null)) {
+            if ($info === false || $info['type'] !== OPENSSL_KEYTYPE_RSA || $info['bits'] < 1024) {
+                return false;
+            }
+            $publicPem = $info['key'] ?? null;
+            $parts = $info['rsa'] ?? null;
+            $modulus = is_array($parts) ? ($parts['n'] ?? null) : null;
+            $exponent = is_array($parts) ? ($parts['e'] ?? null) : null;
+            if (!is_string($publicPem) || !is_string($modulus) || !is_string($exponent)) {
                 return false;
             }
             // Compare a complete public encoding, not merely the bytes OpenSSL
             // could parse. Never accept trailing data or private-key material.
-            $spki = preg_replace('/-----[A-Z ]+-----|\s+/', '', $info['key']);
-            $pkcs1 = self::der(0x30, self::derInteger($info['rsa']['n']) . self::derInteger($info['rsa']['e']));
+            $spki = preg_replace('/-----[A-Z ]+-----|\s+/', '', $publicPem);
+            $pkcs1 = self::der(0x30, self::derInteger($modulus) . self::derInteger($exponent));
             return $spki === base64_encode($bytes) || $pkcs1 === $bytes;
         }
         return false;
