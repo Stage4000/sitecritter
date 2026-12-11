@@ -1,20 +1,20 @@
 /* Staff inbox only. Mirror the shared SiteCritter shell and dashboard tokens
    without loading its Bootstrap runtime or changing any visitor widget styles. */
 :is(.support-inbox, .support-inbox-page) {
-    --bg: #eef4f8;
+    --bg: #f7f7f8;
     --panel: #fff;
-    --text: #172c3a;
-    --muted: #40596b;
-    --line: #c9d7df;
-    --control-line: #738a9b;
-    --accent: #086760;
-    --accent-hover: #064e49;
+    --text: #242126;
+    --muted: #635d66;
+    --line: #d8d3da;
+    --control-line: #817884;
+    --accent: #b42332;
+    --accent-hover: #941c29;
     --accent-ink: #fff;
-    --tint: #dff3ed;
-    --brand-mark: #d8f1ea;
-    --focus: #087168;
+    --tint: #fff0f1;
+    --brand-mark: #fff0f1;
+    --focus: #b42332;
     --error: #962727;
-    --shadow: rgb(24 56 72 / .08);
+    --shadow: rgb(36 33 38 / .12);
     --radius: 1rem;
     overflow-wrap: anywhere;
 }
@@ -101,6 +101,12 @@ body:is(.support-inbox, .support-inbox-page) {
 
 .support-inbox .support-intro {
     margin-block-end: 1.5rem;
+    padding: clamp(1rem, 3vw, 2rem);
+    border: 1px solid var(--line);
+    border-inline-start: .375rem solid var(--accent);
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, var(--panel) 0 68%, var(--tint) 68% 100%);
+    box-shadow: 0 8px 24px var(--shadow);
 }
 
 .support-inbox .support-intro h1 {
@@ -308,20 +314,20 @@ body:is(.support-inbox, .support-inbox-page) {
     :root:not([data-bs-theme]) body:is(.support-inbox, .support-inbox-page) { color-scheme: dark; }
 
     :root:not([data-bs-theme]) :is(.support-inbox, .support-inbox-page) {
-        --bg: #11232e;
-        --panel: #192f3a;
-        --text: #f0f7fb;
-        --muted: #bdd0dc;
-        --line: #4d6776;
-        --control-line: #829eae;
-        --accent: #8ce5d3;
-        --accent-hover: #b0f1e3;
-        --accent-ink: #102d2b;
-        --tint: #213f42;
-        --brand-mark: #213f42;
-        --focus: #83ead8;
-        --error: #ffb1b1;
-        --shadow: rgb(15 23 42 / .14);
+        --bg: #18171a;
+        --panel: #242227;
+        --text: #f6f3f5;
+        --muted: #c6bec8;
+        --line: #655c68;
+        --control-line: #a79ca9;
+        --accent: #ff9ba8;
+        --accent-hover: #ffbdc6;
+        --accent-ink: #32151d;
+        --tint: #35242a;
+        --brand-mark: #35242a;
+        --focus: #ff9ba8;
+        --error: #ffadb6;
+        --shadow: rgb(0 0 0 / .3);
     }
 }
 
@@ -329,20 +335,20 @@ body:is(.support-inbox, .support-inbox-page) {
     :root[data-bs-theme="dark"] body:is(.support-inbox, .support-inbox-page) { color-scheme: dark; }
 
     :root[data-bs-theme="dark"] :is(.support-inbox, .support-inbox-page) {
-        --bg: #11232e;
-        --panel: #192f3a;
-        --text: #f0f7fb;
-        --muted: #bdd0dc;
-        --line: #4d6776;
-        --control-line: #829eae;
-        --accent: #8ce5d3;
-        --accent-hover: #b0f1e3;
-        --accent-ink: #102d2b;
-        --tint: #213f42;
-        --brand-mark: #213f42;
-        --focus: #83ead8;
-        --error: #ffb1b1;
-        --shadow: rgb(15 23 42 / .14);
+        --bg: #18171a;
+        --panel: #242227;
+        --text: #f6f3f5;
+        --muted: #c6bec8;
+        --line: #655c68;
+        --control-line: #a79ca9;
+        --accent: #ff9ba8;
+        --accent-hover: #ffbdc6;
+        --accent-ink: #32151d;
+        --tint: #35242a;
+        --brand-mark: #35242a;
+        --focus: #ff9ba8;
+        --error: #ffadb6;
+        --shadow: rgb(0 0 0 / .3);
     }
 
 
@@ -350,21 +356,21 @@ body:is(.support-inbox, .support-inbox-page) {
 
 /* Native scrolling keeps the platform width, hit targets and OS behavior. */
 :root[data-site-panel] {
-    --site-scroll-thumb: #637d8b;
-    --site-scroll-track: #eef4f8;
+    --site-scroll-thumb: #817884;
+    --site-scroll-track: #f7f7f8;
     scrollbar-color: var(--site-scroll-thumb) var(--site-scroll-track);
 }
 
 @media (prefers-color-scheme: dark) {
     :root[data-site-panel]:not([data-bs-theme]) {
-        --site-scroll-thumb: #8ca8b8;
-        --site-scroll-track: #11232e;
+        --site-scroll-thumb: #a79ca9;
+        --site-scroll-track: #18171a;
     }
 }
 
 :root[data-site-panel][data-bs-theme="dark"] {
-    --site-scroll-thumb: #8ca8b8;
-    --site-scroll-track: #11232e;
+    --site-scroll-thumb: #a79ca9;
+    --site-scroll-track: #18171a;
 }
 
 @media (forced-colors: active) {
