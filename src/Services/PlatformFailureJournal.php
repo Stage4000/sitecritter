@@ -78,7 +78,9 @@ final class PlatformFailureJournal
                 @ftruncate($handle, $size);
                 return null;
             }
-            return $ref;
+            // A deliberate rotation may replace the named journal without waiting
+            // for this descriptor. Do not advertise a reference to the retired file.
+            return $this->currentJournal($handle, $directory, $open, $size + strlen($line)) ? $ref : null;
         } catch (Throwable) {
             return null;
         } finally {
@@ -218,6 +220,9 @@ final class PlatformFailureJournal
                 }
                 $records[$id] = ['reference' => $id, 'time' => $time, 'category' => $category];
             }
+            if (!$this->currentJournal($handle, $directory, $open, $open['size'])) {
+                return null;
+            }
             return ['bytes' => $open['size'], 'records' => $records];
         } catch (Throwable) {
             return null;
@@ -226,6 +231,24 @@ final class PlatformFailureJournal
                 @fclose($handle);
             }
         }
+    }
+
+    /**
+     * @param resource $handle
+     * @param array<mixed> $opened
+     */
+    private function currentJournal($handle, string $directory, array $opened, int $size): bool
+    {
+        $file = $directory . '/requests.jsonl';
+        clearstatcache(true);
+        $entry = $this->privateDirectory() === $directory ? @lstat($file) : false;
+        $held = @fstat($handle);
+        return $entry !== false && $held !== false
+            && ($entry['mode'] & 0170000) === self::REGULAR_FILE
+            && ($entry['mode'] & 0077) === 0 && $entry['nlink'] === 1
+            && $entry['dev'] === $opened['dev'] && $entry['ino'] === $opened['ino']
+            && $held['dev'] === $entry['dev'] && $held['ino'] === $entry['ino']
+            && $entry['size'] === $size && $held['size'] === $size;
     }
 
     private function privateDirectory(): ?string
