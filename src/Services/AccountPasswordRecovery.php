@@ -160,6 +160,15 @@ final class AccountPasswordRecovery
         return hash_hmac('sha256', $nonce . ':' . $user, $key);
     }
 
+    /** Remove a bounded batch after the link's seven-day diagnostic retention window. */
+    public function pruneExpired(): int
+    {
+        $cutoff = max(0, ($this->clock)() - 7 * 86400);
+        $delete = $this->db->prepare('DELETE FROM account_password_resets WHERE expires_at < ? ORDER BY expires_at,id LIMIT 500');
+        $delete->execute([$cutoff]);
+        return $delete->rowCount();
+    }
+
     public function valid(string $token): bool
     {
         if (!preg_match('/\A[a-f0-9]{64}\z/D', $token)) return false;

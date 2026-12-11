@@ -229,6 +229,20 @@ try {
     }
     echo "[PASS] Unconfirmed post-send persistence holds the token usable without resending on worker retry\n";
 
+    $pruneNow = time();
+    $prune = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $pruneNow, $dispatch, $key);
+    $insertExpired = $pdo->prepare("INSERT INTO account_password_resets
+        (token_hash,request_nonce,requested_email_hash,delivery_state,user_id,expires_at,created_at)
+        VALUES (?,NULL,?,'failed',?,?,?)");
+    $oldHash = hash('sha256', 'synthetic-eight-day-old-reset');
+    $recentHash = hash('sha256', 'synthetic-six-day-old-reset');
+    $insertExpired->execute([$oldHash, hash('sha256', 'owner@example.invalid'), $owner, $pruneNow - 8 * 86400, $pruneNow - 8 * 86400 - 1800]);
+    $insertExpired->execute([$recentHash, hash('sha256', 'owner@example.invalid'), $owner, $pruneNow - 6 * 86400, $pruneNow - 6 * 86400 - 1800]);
+    test_assert_same(1, $prune->pruneExpired());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM account_password_resets WHERE token_hash='$oldHash'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM account_password_resets WHERE token_hash='$recentHash'")->fetchColumn());
+    echo "[PASS] Bounded cleanup removes old reset metadata but retains the recent diagnostic window\n";
+
     $mailBeforeLimit = count($mail);
     for ($i = 0; $i < 3; $i++) recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'unlisted' . $i . '@example.invalid']);
     recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'owner@example.invalid'],

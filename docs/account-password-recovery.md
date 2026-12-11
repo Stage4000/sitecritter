@@ -10,6 +10,8 @@ The web request reserves its IP and address rate limits, then inserts a hash-onl
 
 Rotating the key makes any still-queued links under the old key undeliverable. Keep the key stable during normal operation and treat rotation as a reviewed recovery change. A stopped worker or backlog can cause a queued link to expire before delivery; the worker then does not mail it. Monitor the job queue and test actual delivery with a synthetic account before enabling this feature in an environment. PHP `mail()` acceptance alone does not prove inbox delivery.
 
+The existing scheduler removes at most 500 reset records per run once their expiry is more than seven days old. It emits only a count and exits with a generic error if cleanup cannot be confirmed. The expiry index bounds each batch. Confirm the scheduler is running after activation; a stopped scheduler does not provide retention enforcement.
+
 ## Verification and limits
 
 `tests/Integration/AccountPasswordRecoveryTest.php` uses a disposable MariaDB database and fake mail sender to prove generic request output, queue payloads, hash-only storage, changed-address rejection, expiry, one-use consumption, prior-session invalidation, refused transport, and the no-resend rule after an uncertain post-send database failure. `tests/Browser/SignupFunnelTest.mjs` exercises the routed recovery forms with a local Bootstrap file at phone, tablet and desktop widths, including no JavaScript and keyboard use. These fixtures do not prove real mail delivery, running-worker health, deployed session-cookie behavior or a human accessibility walkthrough. Keep those gates separate from source and CI checks.
