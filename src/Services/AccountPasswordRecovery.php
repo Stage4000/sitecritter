@@ -179,9 +179,10 @@ final class AccountPasswordRecovery
     public function valid(string $token): bool
     {
         if (!preg_match('/\A[a-f0-9]{64}\z/D', $token)) return false;
-        $s = $this->db->prepare("SELECT 1 FROM account_password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.expires_at>? AND r.delivery_state IN ('submitting','sent') AND u.is_active=1");
+        $s = $this->db->prepare("SELECT r.requested_email_hash,u.email FROM account_password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.expires_at>? AND r.delivery_state IN ('submitting','sent') AND u.is_active=1");
         $s->execute([hash('sha256', $token), ($this->clock)()]);
-        return (bool) $s->fetchColumn();
+        $row = $s->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) && hash_equals((string) $row['requested_email_hash'], hash('sha256', strtolower(trim((string) $row['email']))));
     }
 
     public function reset(string $token, string $password): bool
@@ -191,10 +192,14 @@ final class AccountPasswordRecovery
         $newHash = password_hash($password, PASSWORD_DEFAULT);
         $this->db->beginTransaction();
         try {
-            $s = $this->db->prepare("SELECT r.user_id FROM account_password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.expires_at>? AND r.delivery_state IN ('submitting','sent') AND u.is_active=1");
+            $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $s = $this->db->prepare("SELECT r.user_id,r.requested_email_hash,u.email FROM account_password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.expires_at>? AND r.delivery_state IN ('submitting','sent') AND u.is_active=1" . $lock);
             $s->execute([$hash, ($this->clock)()]);
-            $user = (int) $s->fetchColumn();
-            if ($user < 1) { $this->db->rollBack(); return false; }
+            $row = $s->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row) || !hash_equals((string) $row['requested_email_hash'], hash('sha256', strtolower(trim((string) $row['email']))))) {
+                $this->db->rollBack(); return false;
+            }
+            $user = (int) $row['user_id'];
 
             $consume = $this->db->prepare('DELETE FROM account_password_resets WHERE token_hash=? AND expires_at>?');
             $consume->execute([$hash, ($this->clock)()]);

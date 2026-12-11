@@ -256,6 +256,17 @@ try {
     test_assert_same(true, $interleaved->valid($newerMatch[1]));
     echo "[PASS] A newer accepted link supersedes an older in-flight mail without revalidating it later\n";
 
+    $passwordBeforeAddressChange = $pdo->query('SELECT password_hash FROM users WHERE id=' . $owner)->fetchColumn();
+    $pdo->exec("UPDATE users SET email='changed@example.invalid' WHERE id=" . $owner);
+    try {
+        test_assert_same(false, $interleaved->valid($newerMatch[1]));
+        test_assert_same(false, $interleaved->reset($newerMatch[1], 'SYNTHETIC-CHANGED-ADDRESS-PASSWORD'));
+        test_assert_same($passwordBeforeAddressChange, $pdo->query('SELECT password_hash FROM users WHERE id=' . $owner)->fetchColumn());
+    } finally {
+        $pdo->exec("UPDATE users SET email='owner@example.invalid' WHERE id=" . $owner);
+    }
+    echo "[PASS] A link delivered before an account email change cannot reset that account while the address differs\n";
+
     $pruneNow = time();
     $prune = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $pruneNow, $dispatch, $key);
     $insertExpired = $pdo->prepare("INSERT INTO account_password_resets
