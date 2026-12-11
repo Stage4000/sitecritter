@@ -26,6 +26,11 @@ permissions and fresh-check requirements are unchanged.
 
 ## Evidence rules
 
+An active delivery hold takes precedence over launch reminders and past
+publication. During suspension, reactivation, or an inherited hold, the guide
+withholds the saved address and places the service status first without
+exposing its reason. DNS, certificate and backup histories remain visible.
+
 - DNS reports the primary domain's `delegation_checked_at` as the last delegation
   check. Live verification is unavailable. A check over 24 hours old is stale,
   with its saved outcome still visible. A recent mismatch is pending, and a
