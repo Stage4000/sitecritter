@@ -107,6 +107,7 @@ try {
     echo "PASS: reviewed page ranking matches finalized totals, refuses private or stale pages, and leaves totals intact.\n";
     // The normal schema prevents duplicates. Shadow it only in this disposable
     // connection to test a restored database missing its uniqueness constraint.
+    $outside->exec('SET SESSION TRANSACTION READ WRITE');
     $outside->exec("CREATE TEMPORARY TABLE websites (id BIGINT PRIMARY KEY,service_id BIGINT);
         INSERT INTO websites VALUES (20,10),(22,10)");
     test_assert_same('noSavedDays',StatisticsSavedDays::report($outside,10,1,20,$period,
