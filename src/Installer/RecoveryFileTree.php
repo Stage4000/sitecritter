@@ -15,6 +15,23 @@ class RecoveryFileTree
         }
     }
 
+    /**
+     * Check an already captured archive against a separately trusted receipt.
+     * This uses the restore preflight without reserving any destination.
+     * @return array<string, mixed>
+     */
+    public function inspect(string $archiveDirectory, string $expectedManifestSha): array
+    {
+        $entries = $this->verify($this->directory($archiveDirectory), $expectedManifestSha);
+        return [
+            'status' => 'archive_integrity_verified',
+            'manifest_sha256' => $expectedManifestSha,
+            'entry_count' => count($entries),
+            'restoration' => 'not_performed',
+            'updates_enabled' => false,
+        ];
+    }
+
     /** Read one declared file from an offline fixture using the recovery path rules. */
     public function readDeclaredFile(string $root, string $relativePath, int $limit): ?string
     {
@@ -105,23 +122,6 @@ class RecoveryFileTree
         $digest = hash('sha256', $bytes);
         $this->verify($archive, $digest);
         return $this->report('captured_private_tree', $digest, count($entries));
-    }
-
-    /**
-     * Check an already captured archive against a separately trusted receipt.
-     * This uses the restore preflight without reserving any destination.
-     * @return array<string, mixed>
-     */
-    public function inspect(string $archiveDirectory, string $expectedManifestSha): array
-    {
-        $entries = $this->verify($this->directory($archiveDirectory), $expectedManifestSha);
-        return [
-            'status' => 'archive_integrity_verified',
-            'manifest_sha256' => $expectedManifestSha,
-            'entry_count' => count($entries),
-            'restoration' => 'not_performed',
-            'updates_enabled' => false,
-        ];
     }
 
     /** @return array<string, mixed> */
