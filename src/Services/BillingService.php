@@ -685,31 +685,69 @@ class BillingService
                 }
             } catch (\Throwable $error) { $trialFailure = $error; $trialFailureCount++; }
         }
-        $statement = $this->app->db()->query(self::STANDARD_RENEWALS);
-        $subscriptions = $statement->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($subscriptions as $subscription) {
-            $this->createRenewalInvoice($subscription);
-        }
-        if ($this->app->config('billing.raw_hosting_recurring_enabled', false) === true) {
-            $this->sweepRawHostingRenewals();
-        }
+        $problems = [];
+        $firstFailure = $trialFailure;
         if ($trialFailure !== null) {
-            throw new RuntimeException($trialFailureCount.' signup trial conversions failed; completed billing work remains committed.',0,$trialFailure);
+            $problems[] = $trialFailureCount . ' signup trial conversions failed';
+        }
+        // Each customer transaction is independent. A bad standard row must
+        // not starve other customers or the separately enabled raw lane.
+        foreach (['standard', 'raw hosting'] as $lane) {
+            if ($lane === 'raw hosting' && $this->app->config('billing.raw_hosting_recurring_enabled', false) !== true) {
+                continue;
+            }
+            try {
+                [$failed, $first, $service] = $lane === 'standard'
+                    ? $this->sweepStandardRenewals() : $this->sweepRawHostingRenewals();
+                if ($failed > 0) {
+                    $firstFailure ??= $first;
+                    $problems[] = $lane . ' renewals require review: ' . $failed
+                        . ($service !== null && $service > 0 ? ' (first service #' . $service . ')' : '');
+                }
+            } catch (\Throwable $error) {
+                $firstFailure ??= $error;
+                $problems[] = $lane . ' renewal selection failed';
+            }
+        }
+        if ($problems !== []) {
+            throw new RuntimeException(implode('; ', $problems) . '; completed billing work remains committed.', 0, $firstFailure);
         }
     }
 
-    /** Protected opt-in sweep. Every raw subscription is rechecked under its service lock. */
-    private function sweepRawHostingRenewals(): void
+    /** @return array{int, ?\Throwable, ?int} Failed count, first error and first service. */
+    private function sweepStandardRenewals(): array
+    {
+        $statement = $this->app->db()->query(self::STANDARD_RENEWALS . ' ORDER BY sub.next_invoice_at, sub.service_id');
+        $failure = null;
+        $firstService = null;
+        $count = 0;
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $subscription) {
+            try {
+                $this->createRenewalInvoice($subscription);
+            } catch (\Throwable $error) {
+                $failure ??= $error;
+                $firstService ??= (int) $subscription['service_id'];
+                ++$count;
+            }
+        }
+        return [$count, $failure, $firstService];
+    }
+
+    /** Protected opt-in sweep. Every raw subscription is rechecked under its service lock.
+     * @return array{int, ?\Throwable, ?int} Failed count, first error and first service.
+     */
+    private function sweepRawHostingRenewals(): array
     {
         $pdo = $this->app->db()->pdo();
         $ids = $pdo->query("SELECT sub.service_id FROM subscriptions sub JOIN services s ON s.id=sub.service_id
             WHERE sub.status='active' AND sub.next_invoice_at<=UTC_TIMESTAMP() AND s.status='active'
             AND EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage c WHERE c.subscription_id=sub.id AND c.period_kind='first')
             ORDER BY sub.next_invoice_at,sub.service_id");
+        if ($ids === false) { throw new RuntimeException('Raw hosting renewals could not be listed.'); }
         $failure = null;
+        $firstService = null;
         $count = 0;
-        foreach ($ids === false ? [] : $ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        foreach ($ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
             try {
                 ServiceLifecycleTransaction::run($pdo, (int) $id, function (array $service) use ($pdo): void {
                     if ($service['status'] !== 'active' || $service['service_type'] !== 'website_hosting'
@@ -729,10 +767,11 @@ class BillingService
                 });
             } catch (\Throwable $error) {
                 $failure ??= $error;
+                $firstService ??= (int) $id;
                 ++$count;
             }
         }
-        if ($failure !== null) throw new RuntimeException($count.' raw hosting renewals require review; other renewal work remains committed.', 0, $failure);
+        return [$count, $failure, $firstService];
     }
 
     /** Convert an admitted, expired trial once. Pending/held/canceled trials never generate a bill. */
