@@ -57,7 +57,7 @@ final class RawHostingCoverageSummary
         return $period !== null && self::position($period, $now) === 'current' ? $period : null;
     }
 
-    /** @param array{startsAt:string,endsAt:string} $period */
+    /** @param array{invoiceId:int,label:string,startsAt:string,endsAt:string} $period */
     public static function position(array $period, DateTimeImmutable $now): ?string
     {
         if (!str_ends_with($period['startsAt'], ' UTC') || !str_ends_with($period['endsAt'], ' UTC')) {
