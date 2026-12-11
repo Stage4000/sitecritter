@@ -7,7 +7,11 @@ and attempt. A newer queue attempt cannot reuse that review. The input to the
 reader is just the job and attempt IDs; captured job payloads and review state
 are re-read together from the primary application database. The same read
 requires the exact capture receipt committed for the original job, attempt,
-customer and site. An absent, mismatched or unusable receipt is not evidence
+customer and site. The reader also recomputes the private review tool's
+canonical digest from those saved source and destination bindings. A
+valid-looking digest for different recovery material does not count as this
+review. The current destination epoch and claimed attempt still have their own
+database checks. An absent, mismatched or unusable receipt is not evidence
 that a backup is available.
 
 This preflight cannot authenticate the ciphertext, prove that a destination

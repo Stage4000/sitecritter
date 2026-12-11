@@ -5,6 +5,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Services\RawCaptureReceiptLedger;
 use App\Services\RawRestoreCurrentIntent;
+use App\Services\RawSiteRestoreReview;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
@@ -57,7 +58,13 @@ try {
         reviewed_sha256,approved_by_user_id,approved_at_utc,expires_at_utc,restore_job_id,restore_attempt_id,status)
         SELECT 81,1,11,20,30,?,12,intent_epoch,?,?,1,UTC_TIMESTAMP(),
                DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),21,31,'held' FROM hosting_admission_fences WHERE service_id=12");
-    $a = str_repeat('a',64); $b = str_repeat('b',64); $c = str_repeat('c',64);
+    $a = str_repeat('a',64); $b = str_repeat('b',64);
+    $c = RawSiteRestoreReview::fingerprint([
+        'backup'=>['customer_id'=>1,'service_id'=>11,'job_id'=>20,'attempt_id'=>30],
+        'backup_receipt_sha256'=>$a,
+        'destination'=>['customer_id'=>1,'service_id'=>12,'authority_sha256'=>$b],
+        'restore_request_id'=>81,
+    ]);
     $receipt = ['receipt_sha256'=>$a,'payload_sha256'=>str_repeat('d',64),'size_bytes'=>8192];
     (new RawCaptureReceiptLedger($pdo))->record(1,11,20,30,'capture-fixture-worker',$receipt);
     $pdo->exec("UPDATE jobs SET status='completed',completed_at=NOW(),reserved_by=NULL WHERE id=20;
@@ -79,6 +86,8 @@ try {
         "UPDATE native_raw_restore_intents SET approved_at_utc=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 SECOND)",
         "UPDATE native_raw_restore_intents SET approved_by_user_id=2",
         "UPDATE native_raw_restore_intents SET status='revoked'",
+        "UPDATE native_raw_restore_intents SET reviewed_sha256=REPEAT('f',64)",
+        "UPDATE native_raw_restore_intents SET destination_authority_sha256=REPEAT('e',64)",
         "UPDATE native_raw_restore_intents SET source_receipt_sha256=REPEAT('0',64)",
         "UPDATE native_raw_restore_intents SET destination_service_id=13",
         "UPDATE native_raw_restore_intents SET source_capture_attempt_id=31",
