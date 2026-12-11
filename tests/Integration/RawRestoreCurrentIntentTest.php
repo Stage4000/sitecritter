@@ -19,6 +19,9 @@ $db = 'sitecritter_raw_restore_intent_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $db . '`');
 try {
     $pdo = new PDO($dsn . ';dbname=' . $db, $user, $password, $options);
+    // All assertions use the same database clock, including decisions only one
+    // second in the future even when a busy CI runner crosses a real second.
+    $pdo->exec('SET timestamp=1797043200');
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $contents = file_get_contents($migration);
         if (!is_string($contents)) { throw new RuntimeException('Fixture migration unavailable.'); }
@@ -90,6 +93,7 @@ try {
         // A second connection must commit the change first. The reader uses
         // fresh primary state rather than an old surrounding transaction.
         $second = new PDO($dsn.';dbname='.$db,$user,$password,$options);
+        $second->exec('SET timestamp=1797043200');
         $second->exec($change);
         test_assert_throws(fn()=>$authority->read(21,31),RuntimeException::class,'could not be confirmed');
         // Exercise each denial without approximating the exact preflight state.
