@@ -1500,6 +1500,23 @@ test('paid renewal keeps invoice and service restoration separate at 320px witho
 });
 
 
+test('held renewals show paid and due invoices without exposing private hold details or opening checkout',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    for(const [invoice,serviceId,heading] of [[132,10,'Service on this invoice'],[131,11,'Service after renewal']]){
+        await page.goto(origin+'/billing/invoices/'+invoice+'?invoice_fixture=held');
+        const service=page.getByRole('region',{name:heading,exact:true});
+        assert.match(await service.innerText(),/service hold is (still )?recorded/i);
+        if(invoice===131) assert.match(await service.innerText(),/The invoice is paid/);
+        else assert.match(await service.innerText(),/Payment has not been recorded/);
+        assert.doesNotMatch(await page.locator('main').innerText(),/PRIVATE_INVOICE_HOLD_NOTE|active and up to date/);
+        assert.equal(await page.locator('main form, a[href="/services/900"]').count(),0);
+        const link=service.getByRole('link',{name:'Open service #'+serviceId,exact:true});
+        assert.equal(await link.getAttribute('href'),'/services/'+serviceId);
+        await fits(page);
+        await follow(page,link,origin+'/services/'+serviceId);
+    }
+});
+
 test('unverified registrar records lead to the exact owned domain without submitting a renewal',async t=>{
     const {page}=await environment(t,{width:320,javascript:false});
     await page.goto(origin+'/services/17?registrar_record_fixture=1&domain_search=first#domains');
