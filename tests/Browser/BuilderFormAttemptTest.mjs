@@ -40,7 +40,15 @@ test('Public Builder form posts the same attempt on retry, rotates after edits, 
     await page.locator('textarea[name="message"]').fill('Same original text');
     const post=async()=>{
      const button=page.getByRole('button',{name:'Send message',exact:true});
-     const [response]=await Promise.all([page.waitForResponse(r=>r.url()===rendered.action&&r.request().method()==='POST'),button.press('Enter')]);
+     // Receiving headers is not the end of the iframe navigation. A retry can
+     // otherwise race Chromium still committing the prior reply to the same frame.
+     const sink=page.frame({name:'sink'});
+     assert.ok(sink);
+     const [response]=await Promise.all([
+      page.waitForResponse(r=>r.url()===rendered.action&&r.request().method()==='POST'),
+      sink.waitForNavigation({url:rendered.action,waitUntil:'load'}),
+      button.press('Enter'),
+     ]);
      assert.equal(response.status(),503);
      return new URLSearchParams(response.request().postData());
     };
