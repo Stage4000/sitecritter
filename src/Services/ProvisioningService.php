@@ -16,6 +16,7 @@ class ProvisioningService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Worker dispatch entry point.
      */
     public function handle(array $job): void
     {
@@ -241,78 +242,82 @@ class ProvisioningService
 
     public function provisionEmailService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null): void
     {
-        if ($expectedCustomerId !== null) { LifecycleJobBinding::assertMatches(['payload' => ['expected_customer_id' => $expectedCustomerId]], $this->fetchService($serviceId)); }
+        $service = $this->fetchService($serviceId);
+        if ($expectedCustomerId !== null) {
+            LifecycleJobBinding::assertMatches(['payload' => ['expected_customer_id' => $expectedCustomerId]], $service);
+        }
+        $customerId = (int) $service['customer_id'];
         $mailRoot = rtrim((string) $this->app->config('paths.mail'), '/\\') . '/service-' . $serviceId;
         $domainRoot = $mailRoot . '/domains';
 
-        try {
-            $this->runProvisioningStep(
-                $serviceId,
-                $jobId,
-                'lifecycle.mark_provisioning',
-                'Marking service as provisioning.',
-                'Service status set to provisioning.',
-                function () use ($serviceId): void {
-                    $this->app->serviceLifecycle()->markProvisioning($serviceId);
-                }
-            );
+        $started = $this->publishEmailProvisioning($serviceId, $customerId, ['queued', 'provisioning', 'failed'],
+            function (array $current) use ($serviceId, $jobId): void {
+                if (($current['status'] ?? null) === 'provisioning') { return; }
+                $this->runProvisioningStep($serviceId, $jobId, 'lifecycle.mark_provisioning',
+                    'Marking service as provisioning.', 'Service status set to provisioning.',
+                    function () use ($serviceId): void { $this->app->serviceLifecycle()->markProvisioning($serviceId); });
+            });
+        if (!$started) { return; }
 
-            $this->runProvisioningStep(
-                $serviceId,
-                $jobId,
-                'filesystem.ensure_mail_storage',
-                'Creating email service directories.',
-                'Email service directories are ready.',
-                function () use ($domainRoot): void {
+        try {
+            // Storage work is intentionally not done under a database lock.
+            $this->runProvisioningStep($serviceId, $jobId, 'filesystem.ensure_mail_storage',
+                'Creating email service directories.', 'Email service directories are ready.',
+                static function () use ($domainRoot): void {
                     if (!is_dir($domainRoot) && !mkdir($domainRoot, 0775, true) && !is_dir($domainRoot)) {
                         throw new RuntimeException('Failed to create mail service directory.');
                     }
-                }
-            );
+                });
 
-            $this->runProvisioningStep(
-                $serviceId,
-                $jobId,
-                'events.record_email_service_provisioned',
-                'Recording email provisioning event.',
-                'Email provisioning event recorded.',
-                function () use ($serviceId): void {
-                    $event = $this->app->db()->pdo()->prepare(
-                        'INSERT INTO service_events (service_id, event_type, message, created_at)
-                         VALUES (:service_id, :event_type, :message, NOW())'
-                    );
-                    $event->execute([
-                        'service_id' => $serviceId,
-                        'event_type' => 'email_service_provisioned',
-                        'message' => 'Email service storage is ready for mailbox provisioning.',
+            $this->publishEmailProvisioning($serviceId, $customerId, ['provisioning'],
+                function () use ($serviceId, $jobId, $domainRoot): void {
+                    $this->runProvisioningStep($serviceId, $jobId, 'events.record_email_service_provisioned',
+                        'Recording email provisioning event.', 'Email provisioning event recorded.',
+                        function () use ($serviceId): void {
+                            $event = $this->app->db()->pdo()->prepare(
+                                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                                 VALUES (:service_id, :event_type, :message, NOW())'
+                            );
+                            $event->execute(['service_id' => $serviceId, 'event_type' => 'email_service_provisioned',
+                                'message' => 'Email service storage is ready for mailbox provisioning.']);
+                        });
+                    $this->runProvisioningStep($serviceId, $jobId, 'lifecycle.mark_active',
+                        'Marking service as active.', 'Service status set to active.',
+                        function () use ($serviceId): void { $this->app->serviceLifecycle()->markActive($serviceId); });
+                    $this->app->audit()->log(null, 'provisioning.email_service_completed', 'service', $serviceId, [
+                        'path' => $domainRoot, 'job_id' => $jobId,
                     ]);
-                }
-            );
-
-            $this->runProvisioningStep(
-                $serviceId,
-                $jobId,
-                'lifecycle.mark_active',
-                'Marking service as active.',
-                'Service status set to active.',
-                function () use ($serviceId): void {
-                    $this->app->serviceLifecycle()->markActive($serviceId);
-                }
-            );
-
-            $this->app->audit()->log(null, 'provisioning.email_service_completed', 'service', $serviceId, [
-                'path' => $domainRoot,
-                'job_id' => $jobId,
-            ]);
+                });
         } catch (\Throwable $throwable) {
-            $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
-            $this->app->audit()->log(null, 'provisioning.email_service_failed', 'service', $serviceId, [
-                'error' => $throwable->getMessage(),
-                'job_id' => $jobId,
-            ]);
-
+            $this->publishEmailProvisioning($serviceId, $customerId, ['provisioning'],
+                function () use ($serviceId, $jobId, $throwable): void {
+                    $this->app->serviceLifecycle()->markFailed($serviceId, 'Email service setup could not be completed.');
+                    $this->app->audit()->log(null, 'provisioning.email_service_failed', 'service', $serviceId, [
+                        'error' => $throwable->getMessage(), 'job_id' => $jobId,
+                    ]);
+                });
             throw $throwable;
         }
+    }
+
+    /**
+     * @param list<string> $states
+     * @param callable(array<mixed>):void $write
+     */
+    private function publishEmailProvisioning(int $serviceId, int $customerId, array $states, callable $write): bool
+    {
+        return ServiceLifecycleTransaction::run($this->app->db()->pdo(), $serviceId,
+            static function (array $locked) use ($customerId, $states, $write): bool {
+                if ((int) $locked['customer_id'] !== $customerId || ($locked['service_type'] ?? null) !== 'email_service'
+                    || !in_array($locked['status'] ?? null, $states, true)
+                    || !in_array($locked['billing_status'] ?? null, ['paid', 'current'], true)
+                    || !empty($locked['parent_hold_service_id'])
+                    || !in_array($locked['suspension_reason'] ?? null, [null, ''], true)) {
+                    return false;
+                }
+                $write($locked);
+                return true;
+            });
     }
 
     public function provisionGenericService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null): void
