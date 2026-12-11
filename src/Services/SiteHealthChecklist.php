@@ -93,10 +93,9 @@ final class SiteHealthChecklist
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
-            $holdReason = $service['suspension_reason'] ?? null;
             $held = !empty($service['parent_hold_service_id'])
                 || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true)
-                || (is_string($holdReason) && trim($holdReason) !== '');
+                || (is_string($service['suspension_reason'] ?? null) && trim($service['suspension_reason']) !== '');
             $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active' && !$held;
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
             if ($managed && !$lastDay) {
