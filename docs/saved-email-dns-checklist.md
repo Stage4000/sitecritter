@@ -7,8 +7,13 @@ already saved in SiteCritter and never calls a DNS resolver or mail server.
 usable for actual mail. A provider can have records not listed here.
 
 The guide points out multiple saved SPF/DMARC entries, saved no-mail MX values
-and missing or sample DKIM keys. Selector CNAME delegations are labelled without
-following them. No DNS settings, authentication, delivery or sender policy
+and missing or sample DKIM keys. It groups DKIM records by each selector within
+its saved zone and points out a selector with both a key and a delegation,
+several records of one type, or a malformed delegation destination. Separate
+selectors are allowed. The checklist does not follow a CNAME, inspect live
+DNS, or validate a public key.
+See [RFC 6376 §3.6.2.2](https://www.rfc-editor.org/rfc/rfc6376.html#section-3.6.2.2)
+and [RFC 2181 §10.1](https://www.rfc-editor.org/rfc/rfc2181.html#section-10.1). No DNS settings, authentication, delivery or sender policy
 are changed by opening the checklist.
 
 A paused forwarder is not counted as enabled in the email setup checklist.

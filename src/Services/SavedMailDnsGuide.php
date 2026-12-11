@@ -21,7 +21,7 @@ final class SavedMailDnsGuide
         foreach (array_keys($domains) as $index) {
             if (!is_array($domains[$index])) { continue; }
             $domain = self::domain($domains[$index]['domain_name'] ?? null);
-            if ($domain !== null) { $owned[$domain] = ['mx'=>0,'nullMx'=>0,'invalidMx'=>false,'spf'=>0,'dkim'=>0,'dkimDelegated'=>false,'dkimReview'=>false,'dmarc'=>0]; }
+            if ($domain !== null) { $owned[$domain] = ['mx'=>0,'nullMx'=>0,'invalidMx'=>false,'spf'=>0,'selectors'=>[],'dmarc'=>0]; }
         }
         foreach (array_keys($records) as $index) {
             if (!is_array($records[$index])) { continue; }
@@ -31,8 +31,9 @@ final class SavedMailDnsGuide
             $name = self::relative($row['host']??null,$zone);
             if ($name === null) { continue; }
             $value = trim($row['value']);
-            if ($value === '') { continue; }
             $type = strtoupper($row['type']);
+            $selector = preg_match('/\A[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\._domainkey\z/D',$name) === 1;
+            if ($value === '' && !($selector && ($type === 'CNAME' || $type === 'TXT'))) { continue; }
             if ($name === '@' && $type === 'MX') {
                 $priority = self::mxPreference($row['priority'] ?? null);
                 if ($value === '.') {
@@ -40,23 +41,28 @@ final class SavedMailDnsGuide
                     if ($priority !== 0) { $owned[$zone]['invalidMx'] = true; }
                 } else {
                     ++$owned[$zone]['mx'];
-                    if ($priority === null || !self::mxHostname($value)) { $owned[$zone]['invalidMx'] = true; }
+                    if ($priority === null || !self::targetHostname($value)) { $owned[$zone]['invalidMx'] = true; }
                 }
                 continue;
             }
 
-            $selector = preg_match('/\A[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\._domainkey\z/D',$name) === 1;
-            if ($selector && $type === 'CNAME') { $owned[$zone]['dkimDelegated'] = true; continue; }
+            if ($selector && ($type === 'CNAME' || $type === 'TXT')) {
+                $counts = $owned[$zone]['selectors'][$name] ?? ['txt'=>0,'cname'=>0,'txtReview'=>false,'targetReview'=>false];
+                if ($type === 'CNAME') {
+                    ++$counts['cname'];
+                    $counts['targetReview'] = $counts['targetReview'] || !self::targetHostname($value);
+                } else {
+                    ++$counts['txt'];
+                    $key = self::dkimKey($value);
+                    $counts['txtReview'] = $counts['txtReview'] || $key === '' || $key === 'replace-with-public-key';
+                }
+                $owned[$zone]['selectors'][$name] = $counts;
+                continue;
+            }
             if ($type !== 'TXT') { continue; }
-            if (str_starts_with($value,'"') && str_ends_with($value,'"')) { $value = trim(substr($value,1,-1)); }
+            $value = self::unquote($value);
             if ($name === '@' && preg_match('/\Av=spf1(?:[ \t]|$)/iD',$value) === 1) { ++$owned[$zone]['spf']; }
             if ($name === '_dmarc' && preg_match('/\Av=dmarc1(?:[\s;]|$)/iD',$value) === 1) { ++$owned[$zone]['dmarc']; }
-            if ($selector) {
-                $hasKey = preg_match('/(?:\A|;)[ \t]*p[ \t]*=[ \t]*([^;]*)/i',$value,$parts) === 1;
-                $key = $hasKey ? strtolower(trim($parts[1])) : '';
-                if ($key === '' || $key === 'replace-with-public-key') { $owned[$zone]['dkimReview'] = true; }
-                else { ++$owned[$zone]['dkim']; }
-            }
         }
 
         $result = [];
@@ -71,11 +77,45 @@ final class SavedMailDnsGuide
                     default => 'Not listed here',
                 },
                 'SPF' => $counts['spf']>1 ? 'Review multiple saved SPF entries' : ($counts['spf']===1 ? 'Saved' : 'Not listed here'),
-                'DKIM' => $counts['dkimReview'] ? 'Review an empty or sample key' : ($counts['dkim']>0 ? 'Saved' : ($counts['dkimDelegated'] ? 'Saved delegation, not checked' : 'Not listed here')),
+                'DKIM' => self::dkimState($counts['selectors']),
                 'DMARC' => $counts['dmarc']>1 ? 'Review multiple saved DMARC entries' : ($counts['dmarc']===1 ? 'Saved' : 'Not listed here'),
             ]];
         }
         return $result;
+    }
+
+    /** @param array<string,array{txt:int,cname:int,txtReview:bool,targetReview:bool}> $selectors */
+    private static function dkimState(array $selectors): string
+    {
+        $conflicting = $duplicate = $keyReview = $targetReview = $hasKey = $hasDelegation = false;
+        foreach ($selectors as $counts) {
+            $conflicting = $conflicting || ($counts['txt'] > 0 && $counts['cname'] > 0);
+            $duplicate = $duplicate || $counts['txt'] > 1 || $counts['cname'] > 1;
+            $keyReview = $keyReview || $counts['txtReview'];
+            $targetReview = $targetReview || $counts['targetReview'];
+            $hasKey = $hasKey || $counts['txt'] > 0;
+            $hasDelegation = $hasDelegation || $counts['cname'] > 0;
+        }
+        return match (true) {
+            $conflicting => 'Review conflicting saved DKIM entries: a selector has both a key and a delegation',
+            $duplicate => 'Review multiple saved DKIM records for one selector',
+            $keyReview => 'Review an empty or sample key',
+            $targetReview => 'Review the saved DKIM delegation destination',
+            $hasKey => 'Saved',
+            $hasDelegation => 'Saved delegation, not checked',
+            default => 'Not listed here',
+        };
+    }
+
+    private static function unquote(string $value): string
+    {
+        return str_starts_with($value,'"') && str_ends_with($value,'"') ? trim(substr($value,1,-1)) : $value;
+    }
+
+    private static function dkimKey(string $value): string
+    {
+        return preg_match('/(?:\A|;)[ \t]*p[ \t]*=[ \t]*([^;]*)/i',self::unquote($value),$parts) === 1
+            ? strtolower(trim($parts[1])) : '';
     }
 
     private static function mxPreference(mixed $input): ?int
@@ -87,7 +127,7 @@ final class SavedMailDnsGuide
         return $value <= 65535 ? $value : null;
     }
 
-    private static function mxHostname(string $input): bool
+    private static function targetHostname(string $input): bool
     {
         $hostname = str_ends_with($input, '.') ? substr($input, 0, -1) : $input;
         return strlen($hostname) <= 253 && $hostname !== '' && !str_ends_with($hostname, '.')
