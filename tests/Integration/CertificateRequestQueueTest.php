@@ -321,6 +321,19 @@ try {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review exposes incomplete dates without inventing expiry or dropping job attribution.\n";
+    $pdo->exec("UPDATE services SET suspension_reason=' PRIVATE MARIADB HOLD ' WHERE id=1");
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $held = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'incomplete-dates');
+        $exact = array_values(array_filter($held['records'], static fn(array $record): bool => $record['id'] === $certificate));
+        test_assert_count(1, $exact);
+        test_assert_same([true,$failedJob,$correctJob],[$exact[0]['deliveryHeld'],$exact[0]['renewalJobId'],$exact[0]['pendingRenewalJobId']]);
+        test_assert_true(!str_contains(json_encode($held,JSON_THROW_ON_ERROR),'PRIVATE MARIADB HOLD'));
+    } finally {
+        $pdo->rollBack();
+        $pdo->exec('UPDATE services SET suspension_reason=NULL WHERE id=1');
+    }
+    echo "[PASS] MariaDB expiry review keeps exact job evidence while disclosing only that delivery is held.\n";
 
 
     $renewalApp = new Application([

@@ -43,6 +43,9 @@ $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admi
                                 <?php endif; ?>
                                 <span class="text-muted"> · Certificate #<?= (int) $record['id'] ?></span>
                             </p>
+                            <?php if (!empty($record['deliveryHeld'])): ?>
+                                <p class="mb-2"><strong>Website delivery is on hold.</strong> Review the service hold and saved expiry before relying on renewal.</p>
+                            <?php endif; ?>
                             <?php if (($record['renewalFailedAt'] ?? null) !== null && ($record['renewalJobId'] ?? null) !== null): ?>
                                 <p class="mb-2"><strong>Latest renewal attempt failed.</strong>
                                     <time datetime="<?= e(str_replace(' ', 'T', $record['renewalFailedAt']) . 'Z') ?>"><?= e($record['renewalFailedAt']) ?> UTC</time>.
@@ -50,7 +53,8 @@ $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admi
                                 </p>
                             <?php endif; ?>
                             <?php if (($record['pendingRenewalStatus'] ?? null) !== null && ($record['pendingRenewalJobId'] ?? null) !== null): ?>
-                                <p class="mb-2"><strong><?= $record['pendingRenewalStatus'] === 'running' ? 'Renewal marked running.' : 'Renewal waiting in queue.' ?></strong>
+                                <p class="mb-2"><strong><?= !empty($record['deliveryHeld']) ? 'Renewal job recorded; outcome not confirmed.'
+                                    : ($record['pendingRenewalStatus'] === 'running' ? 'Renewal marked running.' : 'Renewal waiting in queue.') ?></strong>
                                     <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/admin/jobs/<?= (int) $record['pendingRenewalJobId'] ?>">Review pending renewal job #<?= (int) $record['pendingRenewalJobId'] ?></a>
                                 </p>
                             <?php endif; ?>
