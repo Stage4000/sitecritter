@@ -436,11 +436,17 @@
                                 <?php if (!empty($domain['registrar_provider'])): ?>
                                     <div class="small text-muted mt-1">Registrar: <?= e((string) $domain['registrar_provider']) ?> / status <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
                                 <?php endif; ?>
-                                <?php $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null); ?>
+                                <?php
+                                $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null);
+                                $resolvedRegistrarStatus = \App\Services\DomainRenewalNotice::hasResolvedStatus($domain['registrar_status'] ?? null);
+                                ?>
                                 <?php if (!empty($domain['registrar_provider']) && $savedRegistrarExpiry !== null): ?>
-                                    <div class="small text-muted mt-1"><?= empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
+                                    <div class="small text-muted mt-1"><?= $resolvedRegistrarStatus && empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
                                         <time datetime="<?= e($savedRegistrarExpiry) ?>"><?= e($savedRegistrarExpiry) ?></time>
                                     </div>
+                                    <?php if (!$resolvedRegistrarStatus && empty($domain['registrar_last_error'])): ?>
+                                        <p class="small mb-1">The saved registrar status doesn’t confirm this expiry date. Ask support to check before trying to renew.</p>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if (!empty($domain['delegation_error'])): ?>
                                     <div class="small text-muted mt-2"><?= e((string) $domain['delegation_error']) ?></div>
