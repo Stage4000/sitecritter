@@ -220,7 +220,11 @@ try {
         VALUES('ssl.renew_certificate','queued',?,0,5,NOW(),NOW(),NOW())");
     $stale->execute([$wrongTarget]);
     $staleJob = (int) $pdo->lastInsertId();
-    $currentRenewals = " FROM jobs WHERE type='ssl.renew_certificate' AND id<>" . $staleJob;
+    $staleVersion = json_encode(['certificate_id'=>$certificateId,'service_id'=>1,'domain_id'=>1,
+        'saved_validity'=>hash('sha256',json_encode(['2024-10-01 00:00:00','2024-11-01 00:00:00'],JSON_THROW_ON_ERROR))],JSON_THROW_ON_ERROR);
+    $stale->execute([$staleVersion]);
+    $staleVersionJob = (int) $pdo->lastInsertId();
+    $currentRenewals = " FROM jobs WHERE type='ssl.renew_certificate' AND id NOT IN (" . $staleJob . ',' . $staleVersionJob . ')';
     $locker->beginTransaction();
     $locker->query('SELECT id FROM services WHERE id=1 FOR UPDATE')->fetchColumn();
     for ($i = 0; $i < 4; ++$i) {
@@ -258,7 +262,7 @@ try {
     $locker->exec("UPDATE services SET suspension_reason='independent fixture hold' WHERE id=1");
     test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
     $queuedState = $pdo->prepare("UPDATE jobs SET status=? WHERE type='ssl.renew_certificate'
-        AND JSON_EXTRACT(payload_json,'$.domain_id')=1");
+        AND JSON_EXTRACT(payload_json,'$.domain_id')=1 AND id<>" . $staleVersionJob);
     $queuedState->execute(['completed']);
     $app->ssl()->handleRenewalSweep([]);
     test_assert_same([1,1,1],$counts());
@@ -268,7 +272,9 @@ try {
     test_assert_same([1,1,1],$counts());
     $savedStale = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleJob)->fetch();
     test_assert_same(['status' => 'queued', 'payload_json' => $wrongTarget], $savedStale);
-    echo "[PASS] Four concurrent sweeps enqueue one exact renewal despite a stale job bound to another service; the stale receipt is unchanged.\n";
+    $savedVersion = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleVersionJob)->fetch();
+    test_assert_same(['status'=>'queued','payload_json'=>$staleVersion],$savedVersion);
+    echo "[PASS] Four concurrent sweeps enqueue one current-validity renewal; stale target and validity receipts are unchanged.\n";
 
     $pdo->exec("UPDATE services SET status='active' WHERE id=2;
         CREATE TRIGGER reject_renewal_audit BEFORE INSERT ON audit_logs FOR EACH ROW
