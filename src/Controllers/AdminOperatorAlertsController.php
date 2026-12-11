@@ -33,6 +33,10 @@ final class AdminOperatorAlertsController
         try {
             $actor=$this->actor();
             $reference=$request->input('request_ref');
+            $download = $request->input('download_error_summary');
+            if ($download !== null) {
+                return $download === '1' && $reference === '' ? $this->downloadErrorSummary() : $this->unavailable(422);
+            }
             if ($reference !== null) { return $this->requestReference($reference); }
             $filters=$this->filters($request);
             $before=$this->cursor($request->input('before'));
@@ -47,6 +51,39 @@ final class AdminOperatorAlertsController
         } catch (InvalidArgumentException) { return $this->unavailable(422); }
         catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
         catch (Throwable) { return $this->unavailable(503); }
+    }
+
+    private function downloadErrorSummary(): Response
+    {
+        if ($this->app->config('platform_failure_capture', false) !== true) {
+            return $this->unavailable(404);
+        }
+        $journal = new PlatformFailureJournal($this->app->config('paths.root', ''));
+        $asOf = time();
+        $summary = $journal->summary($asOf);
+        if ($summary['status'] !== 'available') {
+            return $this->unavailable(503);
+        }
+        // Project aggregates only. A reference lookup or raw journal must never
+        // be an attachment, even when the operator has access to that record.
+        $report = [
+            'format_version' => 1,
+            'scope' => 'retained_platform_request_errors',
+            'checked_at_utc' => gmdate('Y-m-d\TH:i:s\Z', $asOf),
+            'recent_window_starts_utc' => gmdate('Y-m-d\TH:i:s\Z', $asOf - 86400),
+            'recent_window_ends_utc' => gmdate('Y-m-d\TH:i:s\Z', $asOf),
+            'counts_last_24_hours' => $summary['recentCounts'],
+            'counts_all_retained' => $summary['counts'],
+            'counts_by_utc_date' => $summary['dailyCounts'],
+            'latest_nonfuture_error_utc' => $summary['latest'],
+            'future_dated_count' => $summary['futureCount'],
+            'journal_near_capacity' => $summary['nearCapacity'],
+            'complete_telemetry' => false,
+        ];
+        return new Response(json_encode($report, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n", 200, self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="sitecritter-platform-error-counts.json"',
+        ]);
     }
 
     private function requestReference(mixed $raw): Response
