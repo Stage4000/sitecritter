@@ -1076,7 +1076,7 @@ class CustomerController
         }
 
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 

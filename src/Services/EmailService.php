@@ -377,9 +377,10 @@ class EmailService
                 WHERE m.id=? AND e.id=? AND e.customer_id=?" . $lock);
             $query->execute([$mailboxId,$serviceId,$customerId]);
             $mailbox = $query->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($mailbox) || !is_string($mailbox['local_part'] ?? null)
+            $address = $mailbox['email_address'] ?? null;
+            if (!is_array($mailbox) || !is_string($address) || !is_string($mailbox['local_part'] ?? null)
                 || !is_string($mailbox['domain_name'] ?? null)
-                || ($mailbox['email_address'] ?? null) !== $mailbox['local_part'] . '@' . $mailbox['domain_name']) {
+                || $address !== $mailbox['local_part'] . '@' . $mailbox['domain_name']) {
                 throw new RuntimeException('Mailbox not found for this service.');
             }
             if ((int)$mailbox['responder_enabled'] !== $enabled || $mailbox['responder_subject'] !== $subject
@@ -389,7 +390,7 @@ class EmailService
                 $statement->execute([$enabled,$subject,$message,$mailboxId,$serviceId]);
                 if ($statement->rowCount() !== 1) { throw new RuntimeException('Autoresponder settings were not confirmed.'); }
                 $pdo->prepare('INSERT INTO service_events (service_id,event_type,message,created_at) VALUES (?,?,?,NOW())')
-                    ->execute([$serviceId,'mailbox_responder_updated','Autoresponder updated for ' . $mailbox['email_address']]);
+                    ->execute([$serviceId,'mailbox_responder_updated','Autoresponder updated for ' . $address]);
                 $this->app->audit()->log($actorUserId, 'email.mailbox_responder_updated', 'mailbox', $mailboxId, [
                     'service_id' => $serviceId,
                     'enabled' => $enabled === 1,
