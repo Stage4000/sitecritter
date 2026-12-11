@@ -107,11 +107,12 @@ final class BuilderProjectDraftProjection
                     if (array_key_exists($field,$section)) { $block[$field] = BuilderProjectDraftPage::text($section[$field]); }
                 }
                 $style = $section['style'] ?? [];
-                if (!is_array($style) || array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true]) !== []) {
+                if (!is_array($style) || array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
                     throw new DomainException('A saved project block uses unsupported style settings.');
                 }
                 foreach ($style as $key=>$value) {
-                    if (!is_string($value) || preg_match('/\\A[a-z][a-z0-9-]{0,40}\\z/D',$value) !== 1) {
+                    if (!is_string($value) || preg_match('/\\A[a-z][a-z0-9-]{0,40}\\z/D',$value) !== 1
+                        || ($key === 'animation' && !in_array($value, ['soft-fade','rise'], true))) {
                         throw new DomainException('A saved project block uses unsupported style settings.');
                     }
                     $block['style'][$key] = $value;

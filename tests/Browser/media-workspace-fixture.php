@@ -157,13 +157,13 @@ try {
                 $builder=$fixture->source->builder();
                 $homepage = ['title'=>'Native source home','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks'];
                 $contact = ['title'=>'Native reach page','slug'=>'/reach','content_mode'=>'blocks'];
-                $cards = ['type'=>'cards','heading'=>'Walk highlights','style'=>['tone'=>'light','spacing'=>'normal'],'items'=>[
+                $cards = ['type'=>'cards','heading'=>'Walk highlights','style'=>['tone'=>'light','spacing'=>'normal','animation'=>'rise'],'items'=>[
                     ['heading'=>'West bridge','body'=>'Cross beside the water.','image_url'=>$asset,'image_alt'=>'',
                         'button'=>['label'=>'Open overlook','url'=>'/reach']],
                     ['heading'=>'East gate','body'=>'Continue past the cedar.','image_url'=>$asset,'image_alt'=>'Cedar gate close-up'],
                 ]];
                 $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards,[
-                    'type'=>'faq','heading'=>'Trail questions','style'=>['tone'=>'light','spacing'=>'normal'],'entries'=>[
+                    'type'=>'faq','heading'=>'Trail questions','style'=>['tone'=>'light','spacing'=>'normal','animation'=>'soft-fade'],'entries'=>[
                         ['question'=>'When does the trail open?','answer'=>'The gate opens at dawn.'],
                         ['question'=>'Can I bring a dog?','answer'=>'Yes, please use a leash.'],
                     ],
