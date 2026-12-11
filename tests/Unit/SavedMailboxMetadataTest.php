@@ -59,6 +59,20 @@ return [
             rmdir($root);
         }
     },
+    'Metadata publication rejects colon-bearing local path components before staging' => static function (): void {
+        $root = sys_get_temp_dir().'/sc-mail-root-'.bin2hex(random_bytes(10));
+        $directory = $root.'/mailbox:state';
+        mkdir($root, 0700);
+        mkdir($directory, 0700);
+        try {
+            test_assert_throws(static fn () => SavedMailboxMetadata::publish($root, $directory, ['status'=>'active']),
+                RuntimeException::class, 'unavailable');
+            test_assert_same(['.', '..'], scandir($directory));
+        } finally {
+            rmdir($directory);
+            rmdir($root);
+        }
+    },
     'Metadata publication does not create a missing mailbox directory' => static function (): void {
         $directory = sys_get_temp_dir().'/sc-mailbox-meta-'.bin2hex(random_bytes(10));
         test_assert_throws(static fn () => SavedMailboxMetadata::publish(sys_get_temp_dir(), $directory,['status'=>'active']), RuntimeException::class, 'unavailable');

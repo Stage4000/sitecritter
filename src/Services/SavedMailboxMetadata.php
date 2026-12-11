@@ -44,12 +44,15 @@ final class SavedMailboxMetadata
      * @return array{path:string,device:int,inode:int}
      * @psalm-taint-escape file
      * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
      */
     private static function confirmedDirectory(string $root, string $directory): array
     {
         $root = rtrim($root, '/');
         if ($root === '' || !str_starts_with($root, '/') || realpath($root) !== $root
             || !str_starts_with($directory, $root . '/')
+            || str_contains($directory, ':')
             || preg_match('~[\x00-\x1F\x7F\\\\]~', $directory) !== 0) {
             throw new RuntimeException('The saved mailbox directory is unavailable.');
         }
