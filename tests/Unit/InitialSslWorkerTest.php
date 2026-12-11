@@ -174,7 +174,38 @@ return [
         test_assert_same($saved, $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC));
         test_assert_same('ssl_active', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
-        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        $audit = $pdo->query('SELECT action,context_json FROM audit_logs')->fetch(PDO::FETCH_ASSOC);
+        test_assert_same('ssl.renewal_material_failed', $audit['action']);
+        test_assert_same(['service_id'=>1,'domain_id'=>3,'reason'=>'renewal_material_unavailable'], json_decode($audit['context_json'], true));
+    },
+    'Renewal issuer failure records a safe audit entry without changing validity or notifying the customer' => static function (): void {
+        [$pdo, $ssl] = initial_ssl_worker_fixture(static function (): never {
+            throw new RuntimeException('PRIVATE_ISSUER_DIAGNOSTIC');
+        });
+        $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+            issued_at='2025-12-01 00:00:00',expires_at='2025-12-14 00:00:00' WHERE id=5");
+        $saved = $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC);
+        test_assert_throws(static fn () => $ssl->handleRenewCertificate(initial_ssl_worker_job()), RuntimeException::class, 'PRIVATE_ISSUER_DIAGNOSTIC');
+        test_assert_same($saved, $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC));
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+        $audit = $pdo->query('SELECT action,entity_id,context_json FROM audit_logs')->fetch(PDO::FETCH_ASSOC);
+        test_assert_same('ssl.renewal_material_failed', $audit['action']);
+        test_assert_same(5, (int) $audit['entity_id']);
+        test_assert_same(['service_id'=>1,'domain_id'=>3,'reason'=>'renewal_material_unavailable'],json_decode($audit['context_json'],true));
+    },
+    'A late issuer failure is not logged against a replacement or held website certificate' => static function (): void {
+        foreach (["UPDATE certificates SET issued_at='2026-12-09 00:00:00',expires_at='2027-02-01 00:00:00' WHERE id=5",
+                  "UPDATE services SET parent_hold_service_id=2 WHERE id=1"] as $change) {
+            [$pdo, $ssl] = initial_ssl_worker_fixture(static function (PDO $pdo) use ($change): never {
+                $pdo->exec($change);
+                throw new RuntimeException('late issuer error');
+            });
+            $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+                issued_at='2025-12-01 00:00:00',expires_at='2025-12-14 00:00:00' WHERE id=5");
+            test_assert_throws(static fn () => $ssl->handleRenewCertificate(initial_ssl_worker_job()), RuntimeException::class, 'late issuer error');
+            test_assert_same(null,$pdo->query('SELECT last_error FROM certificates WHERE id=5')->fetchColumn());
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        }
     },
     'Queued renewals recheck ownership, DNS, provider and holds before contacting the issuer' => static function (): void {
         $calls = 0;
