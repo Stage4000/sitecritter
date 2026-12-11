@@ -52,10 +52,12 @@ final class BuilderPublishedPageFile
      * @psalm-taint-escape file
      * @psalm-taint-escape ssrf
      * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
      */
     private static function destination(string $siteRoot, string $directory): string
     {
         if (!str_starts_with($siteRoot, '/') || !str_starts_with($directory, '/')
+            || str_contains($siteRoot . $directory, ':')
             || preg_match('/[\x00-\x1F\x7F]/', $siteRoot . $directory) !== 0) {
             throw new RuntimeException('Website output requires a local Builder directory.');
         }
@@ -63,6 +65,7 @@ final class BuilderPublishedPageFile
         $root = realpath($siteRoot);
         $dir = realpath($directory);
         if ($root === false || $root === '/' || $dir === false || !is_dir($dir)
+            || str_contains($root . $dir, ':') || preg_match('/[\x00-\x1F\x7F]/', $root . $dir) !== 0
             || ($dir !== $root && !str_starts_with($dir, $root . '/'))) {
             throw new RuntimeException('Website output is outside its Builder site directory.');
         }

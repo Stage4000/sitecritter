@@ -68,4 +68,17 @@ return [
             rmdir($site);
         }
     },
+    'Builder output uses local directories without wrapper delimiters before staging' => static function (): void {
+        $site = sys_get_temp_dir() . '/sc-builder-file-' . bin2hex(random_bytes(10));
+        $dir = $site . '/about:history';
+        mkdir($dir, 0700, true);
+        try {
+            test_assert_throws(static fn () => BuilderPublishedPageFile::write($site, $dir, 'page'), RuntimeException::class, 'local Builder directory');
+            test_assert_same([], glob($dir . '/.sitecritter-page-*'));
+            test_assert_true(!file_exists($dir . '/index.html'));
+        } finally {
+            rmdir($dir);
+            rmdir($site);
+        }
+    },
 ];
