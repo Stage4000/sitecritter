@@ -31,19 +31,21 @@ final class CustomSiteMigrationReport
 
         $report = $this->inspect($sourceRoot, $targetRoot);
         $current = $reviewedProfiles ? $report['review_checkpoint_sha256'] : $report['source']['snapshot_sha256'];
+        $blockers = $report['blockers'];
         $matches = hash_equals($expectedSha256, $current);
         if (!$matches) {
             if ($reviewedProfiles) {
-                $report['blockers']['review_checkpoint_changed'] = 'The source artifacts or declared source or target runtime profile changed. Review the current plan again.';
+                $blockers['review_checkpoint_changed'] = 'The source artifacts or declared source or target runtime profile changed. Review the current plan again.';
             } else {
-                $report['blockers']['source_checkpoint_changed'] = 'The source artifacts differ from the recorded source checkpoint.';
+                $blockers['source_checkpoint_changed'] = 'The source artifacts differ from the recorded source checkpoint.';
             }
         }
         if (array_filter($report['mapping'], static fn (array $item): bool => $item['comparison'] !== 'matched') !== []) {
-            $report['blockers']['candidate_target_mismatch'] = 'Review the mappings for missing or changed fixture artifacts.';
+            $blockers['candidate_target_mismatch'] = 'Review the mappings for missing or changed fixture artifacts.';
         }
 
-        $verified = $report['blockers'] === [];
+        $verified = $blockers === [];
+        $report['blockers'] = $blockers;
         $report['scope'] = $reviewedProfiles ? 'synthetic_reviewed_profile_verification' : 'synthetic_candidate_verification';
         $report[$reviewedProfiles ? 'review_checkpoint_matches' : 'source_checkpoint_matches'] = $matches;
         $report['decision'] = $verified ? 'verified' : 'blocked';
@@ -56,7 +58,10 @@ final class CustomSiteMigrationReport
         return $report;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array{review_checkpoint_sha256:string,decision:string,source:array{snapshot_sha256:string,...},
+     *     blockers:array<string,string>,mapping:list<array{comparison:string,...}>,...}
+     */
     public function inspect(string $sourceRoot, string $targetRoot, ?string $previousReport = null): array
     {
         $sourceRoot = $this->localPath($sourceRoot);
