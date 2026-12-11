@@ -28,7 +28,10 @@ file with the saved basename, for example `backup-5-replication-8.enc.json`.
 `php bin/offsite-backup-copy-verify.php 1 5 8`
 
 The checker rejects an absent or incomplete receipt, missing file, nonregular
-file, length mismatch and same-length checksum mismatch. It reads at most
+file, length mismatch and same-length checksum mismatch. It checks the exact
+saved receipt again after a byte match; a replaced or revoked receipt reports
+`receipt_changed`, not verified. A database transaction that could retain an
+old snapshot is not accepted. The checker reads at most
 64 MiB plus one byte, reports only the result and replication number, and
 does not upload, download, decrypt, restore, retry or record changes.
 
