@@ -6,10 +6,17 @@ With a quiesced source tree under trusted operator ownership:
 
 ```text
 php bin/install-recovery.php capture-tree SOURCE NEW_ARCHIVE
+php bin/install-recovery.php verify-tree ARCHIVE TRUSTED_MANIFEST_SHA256
 php bin/install-recovery.php restore-tree ARCHIVE TRUSTED_MANIFEST_SHA256 NEW_DESTINATION
 ```
 
 Save the manifest SHA256 from capture in a separately trusted operator record. Do not take the expected digest from an untrusted artifact at restore time. The digest identifies the exact inventory; it is not publisher authentication, encryption, or proof of a consistent live backup. The older five-artifact upgrade bundle and its pinned commit checks remain separate and unchanged. Opaque legacy tar files cannot be passed to this structured tree restore path.
+
+Use verify-tree to check a stored copy without allocating a restore destination.
+It applies the same inventory, private permissions and per-file SHA256 checks as
+restore preflight. Success reports archive integrity, not restored files or a
+validated application; failure exits nonzero without exposing paths or contents.
+Keep the archive offline and unchanged while verifying it.
 
 The artifact stores a bounded inventory and numbered file blobs. Restore validates paths, hierarchy, inventory and every blob digest before creating the destination. Paths must use the supported portable ASCII subset. Case aliases, reserved device names, trailing dots/spaces, links, hard links, special files, traversal and overlaps are refused. Literal Maildir names containing colons are rejected; this does not establish full Maildir recovery. Limits are 10,000 entries, 512 MiB of file bytes and 32 path levels; the library permits lower bounds. Resource limits fail closed rather than silently skipping data. Capture assumes writers are stopped; per-file consistency checks cannot prove a coordinated snapshot across applications, database and mail.
 
