@@ -27,19 +27,21 @@ $app = new class(['name' => 'SiteCritter', 'panel_maintenance'=>$notice,'paths' 
 };
 $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $invoiceRouter = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
-$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT,status TEXT,paid_at TEXT);
+$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT,status TEXT,paid_at TEXT,currency TEXT,total_amount TEXT);
     CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
     CREATE TABLE invoice_items(id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
-    CREATE TABLE order_items(id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER);
+    CREATE TABLE order_items(id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER,quantity INTEGER,unit_amount TEXT,total_amount TEXT);
     CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT,service_type TEXT);
     CREATE TABLE subscriptions(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,last_invoice_id INTEGER);
     CREATE TABLE raw_hosting_invoice_coverage(id INTEGER PRIMARY KEY,subscription_id INTEGER,invoice_id INTEGER,
         period_kind TEXT,starts_at_utc TEXT,ends_at_utc TEXT,amount_cents INTEGER,currency TEXT);
     CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
     CREATE TABLE payments(invoice_id INTEGER,gateway TEXT,paid_at TEXT,amount NUMERIC);
-    INSERT INTO orders VALUES(99,1,'initial','unpaid',NULL),(100,1,'renewal','paid','2026-12-08'),
-        (101,1,'renewal','paid','2026-11-30'),(125,1,'renewal','paid','2026-12-01'),(132,1,'renewal','pending',NULL);
-    INSERT INTO order_items VALUES(1,100,11),(2,101,10),(3,125,10),(4,132,10);
+    INSERT INTO orders VALUES(99,1,'initial','unpaid',NULL,'USD','19.00'),(100,1,'renewal','paid','2026-12-08','USD','9.00'),
+        (101,1,'renewal','paid','2026-11-30','USD','6.46'),(125,1,'renewal','paid','2026-12-01','USD','12.50'),
+        (132,1,'renewal','pending',NULL,'USD','12.50');
+    INSERT INTO order_items VALUES(1,100,11,1,'9.00','9.00'),(2,101,10,1,'6.46','6.46'),
+        (3,125,10,1,'12.50','12.50'),(4,132,10,1,'12.50','12.50');
     INSERT INTO services VALUES(11,1,'reactivating','current','email_service'),(10,1,'active','paid','website_hosting');
     INSERT INTO subscriptions VALUES(1,1,11,131),(2,1,10,125);
     INSERT INTO service_events VALUES(10,'raw_hosting_prepaid');
