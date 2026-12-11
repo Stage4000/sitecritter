@@ -290,7 +290,7 @@ class DnsService
     private function existingRecords(int $zoneId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT type, host, value, ttl, priority
+            'SELECT type, host, value, priority, ttl
              FROM dns_records
              WHERE zone_id = :zone_id'
         );
