@@ -534,7 +534,7 @@ for (const width of [390,1280]) {
         const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
         t.after(()=>context.close());
         const page=await context.newPage();
-        for (const [mode,ranked] of [['saved-pages',true],['withdrawn-page',false]]) {
+        for (const [mode,ranked] of [['saved-pages',true],['saved-no-ranked-pages',false],['withdrawn-page',false]]) {
             const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
                 '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
             assert.equal(result.status,0,result.stderr); assert.equal(result.stderr,'');
@@ -547,7 +547,17 @@ for (const width of [390,1280]) {
             assert.equal((await pageViews.locator('.stats-value').innerText()).trim(),'15');
             assert.doesNotMatch(await section.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
             assert.equal(await section.getByRole('listitem').count(),ranked?1:0);
-            assert.match(await section.innerText(),ranked ? /Public page [0-9]+[\s\S]*10 views/ : /currently verified public-page breakdown/);
+            const coverage=section.locator('#statistics-rank-coverage');
+            if (ranked) {
+                assert.match(await section.innerText(), /Public page [0-9]+[\s\S]*10 views/);
+                assert.match(await coverage.innerText(), /10 of 15 page views.*The other 5 are included in the site total/s);
+            } else if (mode === 'saved-no-ranked-pages') {
+                assert.match(await section.innerText(), /No eligible public page views/);
+                assert.match(await coverage.innerText(), /0 of 15 page views.*The other 15 are included in the site total/s);
+            } else {
+                assert.match(await section.innerText(), /currently verified public-page breakdown/);
+                assert.equal(await coverage.count(),0);
+            }
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
     });
