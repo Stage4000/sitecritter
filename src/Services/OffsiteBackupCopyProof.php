@@ -97,7 +97,9 @@ final class OffsiteBackupCopyProof
         $checksum = is_array($record) ? $record['checksum_sha256'] : null;
         if (!is_string($destination) || !str_starts_with($destination, '/') || $size === false
             || !is_string($checksum) || preg_match('/\A[a-f0-9]{64}\z/D', $checksum) !== 1
-            || preg_match('~/service-' . $service . '/[0-9]{4}/[0-9]{2}/[0-9]{2}/' . preg_quote($name, '~') . '\z~D', $destination) !== 1) {
+            || preg_match('~/service-' . $service
+                . '/([0-9]{4})/([0-9]{2})/([0-9]{2})/' . preg_quote($name, '~') . '\z~D', $destination, $date) !== 1
+            || !checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
             return null;
         }
 
