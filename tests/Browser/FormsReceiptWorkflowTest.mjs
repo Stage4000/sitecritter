@@ -157,7 +157,12 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(response.status(),200);
     assert.equal(response.headers()['cache-control'],'private, no-store');
     const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
-    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','1','26']);
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26']);
+    const inboxLink=counts.getByRole('link',{name:'View older inbox messages',exact:true});
+    const archiveLink=counts.getByRole('link',{name:'View older archived messages',exact:true});
+    assert.equal(await inboxLink.getAttribute('href'),'/services/10/forms?received_through=2026-12-05');
+    assert.equal(await archiveLink.getAttribute('href'),'/services/10/forms?view=archived&received_through=2026-12-05');
+    assert.ok((await archiveLink.boundingBox()).height>=44);
     assert.doesNotMatch(await counts.innerText(),/Sample visitor|sample-visitor|555-0100|LongMessageWord/);
     assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
     const later=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-12-06'});
@@ -172,8 +177,12 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(invalid.status,422);
     assert.match(invalid.body,/Choose a valid cutoff date/);
     assert.doesNotMatch(invalid.body,/Saved messages before/);
-    assert.deepEqual(unexpected,[]);
     await checkWidth(page);
+    await Promise.all([page.waitForURL(inbox+'?view=archived&received_through=2026-12-05'),archiveLink.press('Enter')]);
+    assert.equal(await page.locator('input[name=received_through]').first().inputValue(),'2026-12-05');
+    assert.match(await page.locator('main').innerText(),/Archived sample visitor/);
+    assert.doesNotMatch(await page.locator('main').innerText(),/Sample visitor 26/);
+    assert.deepEqual(unexpected,[]);
 });
 
 async function submit(page, name, message) {

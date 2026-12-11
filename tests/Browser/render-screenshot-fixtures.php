@@ -246,7 +246,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $data = screenshot_workspace_context($view, $route, $base);
         if ($view === 'customer/forms-retention-preview') {
             $data += ['serviceId'=>10, 'cutoff'=>'2026-12-05',
-                'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3], 'notice'=>null];
+                'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3,'inbox'=>7,'archive'=>5],
+                'historyThrough'=>'2026-12-04', 'notice'=>null];
         }
         if ($view === 'customer/store-product-sheet') {
             $data += ['site'=>['name'=>'Synthetic Store'], 'productsPath'=>'/services/10/store/products',
