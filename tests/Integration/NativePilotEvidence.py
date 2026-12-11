@@ -347,7 +347,7 @@ def collect(path):
         "network": "Reviewed fixtures only: socketpairs/owned local files and loopback HTTP. No off-network VM enclosure is attested.",
         "mariadb": "Not contacted: no proven dedicated disposable3307 endpoint; no fallback to the live server.",
         "temporary_fixture_workspace_removed": not Path(private).exists(), "credential_environment_inherited": False,
-        "billing_and_enrollment": "Outside this evidence; owned separately in PR484", "suites": suites}
+        "billing_and_enrollment": "Not tested by this collector; billing or enrollment state cannot establish native pilot acceptance or activation.", "suites": suites}
     (out / "manifest.json").write_bytes(encoded(manifest))
     (out / "decision.json").write_bytes(encoded(result))
     files = {p.relative_to(out).as_posix(): file_sha(p) for p in sorted(out.rglob("*")) if p.is_file()}
