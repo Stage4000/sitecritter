@@ -67,7 +67,12 @@ final class LocalBackupProof
         } catch (RuntimeException) {
             return 'integrity_unconfirmed';
         }
-        // A concurrent rotation or replacement is not proof of the current name.
+        // A database read can block. Check the receipt before the final file
+        // identity check so a rotation during that read does not look verified.
+        $query->execute();
+        if ($query->fetch(PDO::FETCH_ASSOC) !== $record) {
+            return 'integrity_unconfirmed';
+        }
         if (BackupSnapshotIntegrity::resolveSavedPath($root, $service, $backup, $saved) !== $path) {
             return 'integrity_unconfirmed';
         }
@@ -77,8 +82,6 @@ final class LocalBackupProof
                 return 'integrity_unconfirmed';
             }
         }
-        // Confirm the receipt itself did not change during the read.
-        $query->execute();
-        return $query->fetch(PDO::FETCH_ASSOC) === $record ? 'verified' : 'integrity_unconfirmed';
+        return 'verified';
     }
 }
