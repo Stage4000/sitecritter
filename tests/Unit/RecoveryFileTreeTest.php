@@ -28,6 +28,37 @@ function recovery_tree_manifest(string $root, array $entries): string
 }
 
 $tests = [
+    'Capture and restore issue no receipt when a file or directory cannot sync' => static function(): void {
+        if (PHP_OS_FAMILY === 'Windows') { return; }
+        recovery_tree_fixture(static function($root,$tree): void {
+            mkdir($root.'/source/nested',0700);
+            file_put_contents($root.'/source/nested/data','unchanged fixture');
+            $archive = $tree->capture($root.'/source',$root.'/good');
+            $originalManifest = file_get_contents($root.'/good/manifest.json');
+            foreach ([1, 2, 3, 4, 5] as $point) {
+                $failing = new class($point) extends RecoveryFileTree {
+                    private int $calls = 0;
+                    public function __construct(private readonly int $point) { parent::__construct(); }
+                    protected function sync($handle): bool { return ++$this->calls !== $this->point && parent::sync($handle); }
+                };
+                $candidate = $root.'/capture-'.$point;
+                test_assert_throws(static fn() => $failing->capture($root.'/source',$candidate),RuntimeException::class,'Cannot sync');
+                test_assert_same($point >= 4,file_exists($candidate.'/manifest.json'));
+                test_assert_same('unchanged fixture',file_get_contents($root.'/source/nested/data'));
+            }
+            foreach ([1, 2, 3, 4] as $point) {
+                $failing = new class($point) extends RecoveryFileTree {
+                    private int $calls = 0;
+                    public function __construct(private readonly int $point) { parent::__construct(); }
+                    protected function sync($handle): bool { return ++$this->calls !== $this->point && parent::sync($handle); }
+                };
+                $candidate = $root.'/restore-'.$point;
+                test_assert_throws(static fn() => $failing->restore($root.'/good',$archive['manifest_sha256'],$candidate),RuntimeException::class,'Cannot sync');
+                test_assert_same($originalManifest,file_get_contents($root.'/good/manifest.json'));
+                test_assert_same('unchanged fixture',file_get_contents($root.'/source/nested/data'));
+            }
+        });
+    },
     'File recovery restores PHP assets mail configuration and release bytes including empty paths' => static function(): void {
         recovery_tree_fixture(static function($root,$tree): void {
             foreach (['website/assets','mail/inbox','configuration','release/bin','empty'] as $directory) { mkdir($root.'/source/'.$directory,0700,true); }
@@ -127,11 +158,13 @@ $tests = [
             test_assert_throws(static fn()=>$tree->capture($root.'/source',$root.'/partial'),RuntimeException::class);
             $manifestPartial=new class extends RecoveryFileTree {
                 protected function write($handle,string $bytes): void {
-                    if (str_ends_with(stream_get_meta_data($handle)['uri'],'manifest.json')) { parent::write($handle,'{'); throw new RuntimeException('Synthetic manifest interruption'); }
+                    if (str_ends_with(stream_get_meta_data($handle)['uri'],'manifest.pending')) { parent::write($handle,'{'); throw new RuntimeException('Synthetic manifest interruption'); }
                     parent::write($handle,$bytes);
                 }
             };
             test_assert_throws(static fn()=>$manifestPartial->capture($root.'/source',$root.'/broken-manifest'),RuntimeException::class);
+            test_assert_same('{',file_get_contents($root.'/broken-manifest/manifest.pending'));
+            test_assert_true(!file_exists($root.'/broken-manifest/manifest.json'));
             test_assert_throws(static fn()=>$tree->restore($root.'/broken-manifest',hash('sha256','{'),$root.'/unaccepted'),RuntimeException::class);
             test_assert_true(!file_exists($root.'/unaccepted'));
             test_assert_same('original bytes',file_get_contents($root.'/source/data'));
