@@ -28,6 +28,19 @@ try {
                 test_assert_same(302,$created['status']);test_assert_same('/services/10/articles/'.$id,$created['headers']['Location']);
             }
         }
+        if(($input['chronicleSeed']??false)===true) {
+            foreach([
+                ['The workshop behind every repair','workshop-repair',true],
+                ['A field guide to choosing materials','materials-field-guide',false],
+                ['What clients ask before we start','before-we-start',true],
+            ] as [$title,$slug,$cover]) {
+                $form=array_replace($f->input(),['title'=>$title,'slug'=>$slug,
+                    'summary'=>'An original story about the decisions behind our work.',
+                    'asset_id'=>$cover?'1':'','alt_text'=>$cover?'A close view of the workshop':'']);
+                $created=$f->dispatch('POST','/services/10/articles/new',$form);
+                test_assert_same(302,$created['status']);
+            }
+        }
         $url=parse_url($input['path']??'/services/10/articles/new');parse_str($url['query']??'',$query);$body=$input['form']??[];
         if(isset($input['postData']))parse_str($input['postData'],$body);
         $upload='/uploads/service-10/'.basename($f->image);
