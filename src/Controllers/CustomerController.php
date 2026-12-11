@@ -56,14 +56,16 @@ class CustomerController
             }
             unset($service);
 
+            $invoices = $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [];
+
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
                 'invoiceFilterInput' => $request->input('invoice_status'),
                 'support_ordering_enabled' => $supportOrdering,
                 'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
-                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
-                'checkoutReview' => $supportOrdering ? StripeCheckoutReview::display($pdo, (int)$user['customer_id']) : [],
+                'invoices' => $invoices,
+                'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
                 'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
@@ -108,6 +110,8 @@ class CustomerController
         }
         unset($service);
 
+        $invoices = $this->customerInvoices((int) $user['customer_id']);
+
         return $this->app->render('customer/dashboard', [
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
@@ -120,8 +124,8 @@ class CustomerController
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'websiteStatus' => DashboardWebsiteFilter::query($request->input('website_status')),
             'services' => $services,
-            'invoices' => $this->customerInvoices((int) $user['customer_id']),
-            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id']),
+            'invoices' => $invoices,
+            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
