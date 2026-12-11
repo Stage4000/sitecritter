@@ -97,9 +97,10 @@ final class StatisticsSavedPages
     }
 
     /** @param array<mixed> $daily Exact current selected rows already verified by the totals path.
-     * @return list<array{page:int,views:int}>|null Null means unavailable/incomplete, not zero.
+     * @return array{pages:list<array{page:int,views:int}>,listedViews:int,otherPublicViews:int,unassignedViews:int}|null
+     * Null means unavailable or incomplete, not zero.
      */
-    public static function ranking(PDO $pdo,int $service,int $customer,int $website,StatisticsPeriod $period,array $daily):?array
+    public static function breakdown(PDO $pdo,int $service,int $customer,int $website,StatisticsPeriod $period,array $daily):?array
     {
         if ($website<1 || !array_is_list($daily) || count($daily)!==$period->days) { return null; }
         $query=$pdo->prepare('SELECT local_date,page_counts_json FROM website_statistics_pilot_page_days
@@ -108,13 +109,14 @@ final class StatisticsSavedPages
         $query->execute([$service,$customer,$website,$period->timezone,$period->start->format('Y-m-d'),$period->end->format('Y-m-d')]);
         $rows=$query->fetchAll(PDO::FETCH_ASSOC);
         if (count($rows)!==$period->days) { return null; }
-        $views=[];$pins=[];
+        $views=[];$pins=[];$unassigned=0;
         foreach ($rows as $i=>$row) {
             if (!is_array($daily[$i]) || ($row['local_date']??null)!==($daily[$i]['date']??null) || !is_int($daily[$i]['views']??null)
                 || !is_string($row['page_counts_json']??null) || strlen($row['page_counts_json'])>8192) { return null; }
             try { $counts=self::counts(json_decode($row['page_counts_json'],false,8,JSON_THROW_ON_ERROR)); }
             catch (\JsonException|DomainException) { return null; }
             if (self::total($counts)!==$daily[$i]['views']) { return null; }
+            $unassigned += $counts[0];
             foreach ($counts[1] as [$page,$revision,$total]) {
                 if (isset($pins[$page]) && $pins[$page]!==$revision) { return null; }
                 $pins[$page]=$revision;
@@ -127,7 +129,10 @@ final class StatisticsSavedPages
         $rank=[];
         foreach ($views as $page=>$count) { $rank[]=['page'=>$page,'views'=>$count]; }
         usort($rank,static fn(array $a,array $b):int=>($b['views']<=>$a['views'])?:($a['page']<=>$b['page']));
-        return array_slice($rank,0,10);
+        $pages=array_slice($rank,0,10);
+        $listedViews=array_sum(array_column($pages,'views'));
+        return ['pages'=>$pages,'listedViews'=>$listedViews,
+            'otherPublicViews'=>array_sum($views)-$listedViews,'unassignedViews'=>$unassigned];
     }
 
     /** @return array{int,list<array{int,int,int}>} */

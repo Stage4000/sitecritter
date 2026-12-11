@@ -552,3 +552,30 @@ for (const width of [390,1280]) {
         }
     });
 }
+
+test('saved page views reconcile to the site total without exposing paths or requiring JavaScript', async t=>{
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+    t.after(()=>browser.close());
+    const context=await browser.newContext({viewport:{width:390,height:950},javaScriptEnabled:false});
+    t.after(()=>context.close());
+    const page=await context.newPage();
+    for (const mode of ['saved-pages','withdrawn-page']) {
+        const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
+            '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stderr,'');
+        const fixture=JSON.parse(result.stdout);
+        assert.equal(fixture.status,200);
+        await page.setContent(fixture.html);
+        const summary=page.getByText('Where the selected period’s page views went',{exact:true});
+        if (mode==='withdrawn-page') {
+            assert.equal(await summary.count(),0);
+            continue;
+        }
+        await summary.press('Enter');
+        const detail=summary.locator('..');
+        assert.deepEqual((await detail.locator('dd').allTextContents()).map(v=>v.trim()),['10','0','5']);
+        assert.doesNotMatch(await detail.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+});

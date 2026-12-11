@@ -268,3 +268,12 @@ Retention duration, deletion, backup expiry, notices/consent and production
 operation still require separate acceptance.
 
 The private aggregate import verifies that the service, website and aggregate tables use transactional InnoDB on MySQL/MariaDB. It refuses preview and apply if their engines cannot be confirmed. A late immutable-day conflict must roll back every new day in the batch. This check does not enable any traffic collector.
+
+### Reconciling popular pages to saved views
+
+When every selected day has a complete, reconciled breakdown of still-approved
+public revisions, the report separates views of the listed top pages, other
+eligible public-page views, and views not assigned to an approved public page.
+The three counts reconcile to the saved daily view total. Missing or withdrawn
+breakdowns withhold all three counts, preserving the independent site totals.
+No new collection, URL, page path, or visitor data is exposed.

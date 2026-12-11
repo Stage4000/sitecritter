@@ -100,11 +100,12 @@ final class StatisticsController
         if ($download === null && $pilot && $canDownload && $status === 200
             && in_array($report['state'] ?? null,['ready','stale'],true) && is_array($report['daily'] ?? null)) {
             try {
-                $ranking=StatisticsSavedPages::ranking($this->app->db()->pdo(),$service,$customer,
+                $breakdown=StatisticsSavedPages::breakdown($this->app->db()->pdo(),$service,$customer,
                     (int)$site['website_id'],$period,$report['daily']);
-                if ($ranking!==null) {
+                if ($breakdown!==null) {
                     $report['pageBreakdownAvailable']=true;
-                    $report['pages']=$ranking;
+                    $report['pages']=$breakdown['pages'];
+                    $report['pageViewCoverage']=$breakdown;
                 }
             } catch (\Throwable) {
                 // No page ranking from incomplete, unavailable, or replaced records.

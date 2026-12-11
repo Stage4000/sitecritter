@@ -265,6 +265,17 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         </section>
         <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
+    <?php if (isset($report['pageViewCoverage'])): ?>
+        <details class="stats-note">
+            <summary>Where the selected period’s page views went</summary>
+            <dl>
+                <dt>Views of pages listed above</dt><dd><?= $number($report['pageViewCoverage']['listedViews']) ?></dd>
+                <dt>Views of other eligible public pages</dt><dd><?= $number($report['pageViewCoverage']['otherPublicViews']) ?></dd>
+                <dt>Views not assigned to an approved public page</dt><dd><?= $number($report['pageViewCoverage']['unassignedViews']) ?></dd>
+            </dl>
+            <p>These counts add up to the selected period’s saved page views. Unassigned views do not reveal the page or the visitor.</p>
+        </details>
+    <?php endif; ?>
     <?php if ($daysWithVisitorEstimates !== []): ?>
         <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">
             <h2 id="statistics-estimated-visitors-title">Estimated visitors by day</h2>

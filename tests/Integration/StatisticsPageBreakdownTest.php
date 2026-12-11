@@ -45,7 +45,7 @@ try {
     $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-02','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
     $totals=StatisticsSavedDays::report($pdo,10,1,20,$period,new DateTimeImmutable('2026-12-10T14:00:00Z'));
     test_assert_same(15,$totals['views']); test_assert_same(7,$totals['visitors']);
-    $ranking=static fn():?array=>StatisticsSavedPages::ranking($outside,10,1,20,$period,$totals['daily']);
+    $ranking=static fn():?array=>StatisticsSavedPages::breakdown($outside,10,1,20,$period,$totals['daily']);
     $raw=json_encode([1,10,1,20,'UTC',[['2026-12-01',2,[[31,41,4],[32,42,2]]],['2026-12-02',1,[[31,41,2],[32,42,4]]]]],JSON_THROW_ON_ERROR);
     $preview=StatisticsSavedPages::import($pdo,$raw,10,'UTC');
     test_assert_same(2,$preview['new']);test_assert_same(null,$ranking());
@@ -53,7 +53,8 @@ try {
     test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$bad,10,'UTC',hash('sha256',$bad)),DomainException::class);
     test_assert_same(0,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
     StatisticsSavedPages::import($pdo,$raw,10,'UTC',$preview['batch_sha256']);
-    test_assert_same([['page'=>31,'views'=>6],['page'=>32,'views'=>6]],$ranking());
+    test_assert_same(['pages'=>[['page'=>31,'views'=>6],['page'=>32,'views'=>6]],'listedViews'=>12,
+        'otherPublicViews'=>0,'unassignedViews'=>3],$ranking());
     test_assert_same(2,StatisticsSavedPages::import($pdo,$raw,10,'UTC',$preview['batch_sha256'])['unchanged']);
     $outside->exec('UPDATE website_pages SET is_published=0 WHERE id=32');
     test_assert_same(null,$ranking());
