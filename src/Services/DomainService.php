@@ -291,9 +291,10 @@ class DomainService
         return $this->app->queue()->dispatch('domain.delegation_sweep', [], $actorUserId);
     }
 
-    public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId): int
+    /** @psalm-api Customer DNS check entry point registered through the router. */
+    public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId, ?int $expectedCustomerId = null): int
     {
-        $id = DomainDelegationReservation::reserve($this->app, $serviceId, $domainId, $actorUserId);
+        $id = DomainDelegationReservation::reserve($this->app, $serviceId, $domainId, $actorUserId, $expectedCustomerId);
         if ($id === null) {
             throw new RuntimeException('Domain not found for delegation verification.');
         }
@@ -326,6 +327,9 @@ class DomainService
     public function handleDelegationCheck(array $job): void
     {
         $payload = $job['payload'] ?? [];
+        if (!is_array($payload)) {
+            throw new RuntimeException('Delegation check job is missing a valid service or domain reference.');
+        }
         $serviceId = (int) ($payload['service_id'] ?? 0);
         $domainId = (int) ($payload['domain_id'] ?? 0);
 
@@ -343,6 +347,13 @@ class DomainService
         ]);
         $domain = $statement->fetch(\PDO::FETCH_ASSOC);
 
+        if (array_key_exists('expected_customer_id', $payload)) {
+            $expectedCustomer = CustomerSupportGrants::id($payload['expected_customer_id']);
+            if ($expectedCustomer === null || !is_array($domain) || (int)$domain['customer_id'] !== $expectedCustomer) {
+                // A removed or reassigned domain is not this request's authority.
+                return;
+            }
+        }
         if (!$domain) {
             throw new RuntimeException('Domain not found for delegation verification.');
         }
