@@ -43,6 +43,30 @@ try {
             :'{"sections":[{"type":"content"}]}';
         $revision->execute([$page+10,$page,$schema]);$bind->execute([$page+10,$page+10,$page]);
     }
+    // Use enough ordinary published content to distinguish an unbuffered
+    // MariaDB result from merely calling fetch() on a buffered result.
+    $pageInsert=$pdo->prepare("INSERT INTO website_pages(id,website_id,title,slug,is_published,created_at,updated_at)
+        VALUES(?,20,'Synthetic page',?,1,NOW(),NOW())");
+    $pins=[];
+    $large=json_encode(['sections'=>[['type'=>'content','body'=>str_repeat('x',256*1024)]]],JSON_THROW_ON_ERROR);
+    for ($page=100; $page<100+\App\Services\StatisticsPublicPageInventory::MAX_PAGES; ++$page) {
+        $pageInsert->execute([$page,'/synthetic-'.$page]);
+        $revision->execute([$page+200,$page,$large]);
+        $bind->execute([$page+200,$page+200,$page]);
+        $pins[$page]=$page+200;
+    }
+    unset($large);
+    memory_reset_peak_usage();
+    $before=memory_get_usage();
+    test_assert_same($pins,\App\Services\StatisticsPublicPageInventory::eligible($outside,10,1,20,$pins));
+    test_assert_true(memory_get_peak_usage()-$before<12*1024*1024,'MariaDB must not buffer the 25 MiB page inventory.');
+    $modern='Pdo\Mysql::ATTR_USE_BUFFERED_QUERY';
+    $attribute=constant(defined($modern) ? $modern : 'PDO::MYSQL_ATTR_USE_BUFFERED_QUERY');
+    test_assert_true(is_int($attribute) && (bool)$outside->getAttribute($attribute));
+    $outside->setAttribute($attribute,false);
+    test_assert_same([100=>300],\App\Services\StatisticsPublicPageInventory::eligible($outside,10,1,20,[100=>300]));
+    test_assert_same(false,(bool)$outside->getAttribute($attribute));
+    $outside->setAttribute($attribute,true);
     $period=new StatisticsPeriod(['period'=>'custom','start'=>'2026-12-01','end'=>'2026-12-02','timezone'=>'UTC'],new DateTimeImmutable('2026-12-10T14:00:00Z'));
     $totals=StatisticsSavedDays::report($pdo,10,1,20,$period,new DateTimeImmutable('2026-12-10T14:00:00Z'));
     test_assert_same(15,$totals['views']); test_assert_same(7,$totals['visitors']);
