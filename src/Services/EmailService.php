@@ -314,47 +314,99 @@ class EmailService
      */
     public function updateAutoresponder(int $customerId, int $serviceId, int $mailboxId, array $input, ?int $actorUserId): void
     {
-        $this->serviceContext($customerId, $serviceId);
-        $mailbox = $this->mailboxForService($serviceId, $mailboxId);
-        $enabled = !empty($input['responder_enabled']) ? 1 : 0;
-        $subject = trim((string) ($input['responder_subject'] ?? ''));
-        $message = trim((string) ($input['responder_message'] ?? ''));
-
-        if ($enabled === 1 && ($subject === '' || $message === '')) {
+        $enabled = ($input['responder_enabled'] ?? null) === '1' ? 1 : 0;
+        $subject = $input['responder_subject'] ?? null;
+        $message = $input['responder_message'] ?? null;
+        if (!is_string($subject) || !is_string($message)
+            || !in_array($input['responder_enabled'] ?? null, [null, '1'], true)
+            || preg_match('/\A[^\r\n]{0,255}\z/uD', $subject) !== 1
+            || strlen($message) > 65535 || preg_match('//u', $message) !== 1) {
+            throw new RuntimeException('Enter a valid reply subject and message.');
+        }
+        $subject = trim($subject) === '' ? null : trim($subject);
+        $message = trim($message) === '' ? null : trim($message);
+        if ($enabled === 1 && ($subject === null || $message === null)) {
             throw new RuntimeException('Autoresponder subject and message are required when autoresponder is enabled.');
         }
 
-        $statement = $this->app->db()->pdo()->prepare(
-            'UPDATE mailboxes
-             SET responder_enabled = :responder_enabled,
-                 responder_subject = :responder_subject,
-                 responder_message = :responder_message,
-                 updated_at = NOW()
-             WHERE id = :id'
-        );
-        $statement->execute([
-            'responder_enabled' => $enabled,
-            'responder_subject' => $subject ?: null,
-            'responder_message' => $message ?: null,
-            'id' => $mailboxId,
-        ]);
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION
+            || $pdo->inTransaction()) {
+            throw new RuntimeException('Autoresponder settings require transactional storage.');
+        }
+        if ($driver === 'mysql') {
+            $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND ENGINE='InnoDB' AND TABLE_NAME IN ('services','mailboxes','domains','service_events','audit_logs')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 5) {
+                throw new RuntimeException('Autoresponder settings require transactional storage.');
+            }
+        }
 
-        $this->persistMailboxState($mailboxId);
+        // Match the hosting-before-email lock order used for mailbox status.
+        $scope = "SELECT parent_service_id FROM services WHERE id=? AND customer_id=? AND service_type='email_service'";
+        $query = $pdo->prepare($scope);
+        $query->execute([$serviceId,$customerId]);
+        $before = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($before)) { throw new RuntimeException('Service not found.'); }
+        if (!$pdo->beginTransaction()) { throw new RuntimeException('Autoresponder settings were not confirmed.'); }
 
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'mailbox_responder_updated',
-            'message' => 'Autoresponder updated for ' . $mailbox['email_address'],
-        ]);
+        try {
+            if ($driver === 'sqlite') {
+                $pdo->prepare('UPDATE services SET id=id WHERE id=? AND customer_id=?')->execute([$serviceId,$customerId]);
+            }
+            $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+            $parentId = $before['parent_service_id'] ?? null;
+            if ($parentId !== null) {
+                $parent = $pdo->prepare("SELECT id FROM services WHERE id=? AND customer_id=? AND service_type='website_hosting'" . $lock);
+                $parent->execute([$parentId,$customerId]);
+                if ($parent->fetchColumn() === false) { throw new RuntimeException('Mailbox not found for this service.'); }
+            }
+            $query = $pdo->prepare($scope . $lock);
+            $query->execute([$serviceId,$customerId]);
+            $service = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($service) || ($service['parent_service_id'] ?? null) !== $parentId) {
+                throw new RuntimeException('Mailbox not found for this service.');
+            }
+            $query = $pdo->prepare("SELECT m.email_address,m.local_part,d.domain_name,m.responder_enabled,m.responder_subject,m.responder_message
+                FROM mailboxes m JOIN services e ON e.id=m.service_id
+                JOIN domains d ON d.id=m.domain_id AND d.customer_id=e.customer_id
+                    AND d.service_id=COALESCE(e.parent_service_id,e.id)
+                WHERE m.id=? AND e.id=? AND e.customer_id=?" . $lock);
+            $query->execute([$mailboxId,$serviceId,$customerId]);
+            $mailbox = $query->fetch(PDO::FETCH_ASSOC);
+            $address = $mailbox['email_address'] ?? null;
+            if (!is_array($mailbox) || !is_string($address) || !is_string($mailbox['local_part'] ?? null)
+                || !is_string($mailbox['domain_name'] ?? null)
+                || $address !== $mailbox['local_part'] . '@' . $mailbox['domain_name']) {
+                throw new RuntimeException('Mailbox not found for this service.');
+            }
+            if ((int)$mailbox['responder_enabled'] !== $enabled || $mailbox['responder_subject'] !== $subject
+                || $mailbox['responder_message'] !== $message) {
+                $statement = $pdo->prepare('UPDATE mailboxes SET responder_enabled=?,responder_subject=?,responder_message=?,updated_at=NOW()
+                    WHERE id=? AND service_id=?');
+                $statement->execute([$enabled,$subject,$message,$mailboxId,$serviceId]);
+                if ($statement->rowCount() !== 1) { throw new RuntimeException('Autoresponder settings were not confirmed.'); }
+                $pdo->prepare('INSERT INTO service_events (service_id,event_type,message,created_at) VALUES (?,?,?,NOW())')
+                    ->execute([$serviceId,'mailbox_responder_updated','Autoresponder updated for ' . $address]);
+                $this->app->audit()->log($actorUserId, 'email.mailbox_responder_updated', 'mailbox', $mailboxId, [
+                    'service_id' => $serviceId,
+                    'enabled' => $enabled === 1,
+                ]);
+            }
+            if (!$pdo->commit()) { throw new RuntimeException('Autoresponder settings were not confirmed. Review the saved settings before saving again.'); }
+        } catch (\Throwable $error) {
+            self::rollbackEmailMutation($pdo);
+            throw $error;
+        }
 
-        $this->app->audit()->log($actorUserId, 'email.mailbox_responder_updated', 'mailbox', $mailboxId, [
-            'service_id' => $serviceId,
-            'enabled' => $enabled === 1,
-        ]);
+        // Publish the saved DB state only after commit. A repeated identical
+        // save can refresh metadata without recording a duplicate decision.
+        try {
+            $this->persistMailboxState($mailboxId);
+        } catch (\Throwable) {
+            throw new RuntimeException('Settings are saved, but mailbox syncing could not be confirmed. Review the saved settings before saving again.');
+        }
     }
 
     /**
@@ -979,32 +1031,6 @@ class EmailService
     {
         return BusinessEmailAddress::localAddress($localPart, $domain)
             ?? throw new RuntimeException('Choose a valid website domain for this email address.');
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    private function mailboxForService(int $serviceId, int $mailboxId): array
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            'SELECT m.*, d.domain_name
-             FROM mailboxes m
-             INNER JOIN domains d ON d.id = m.domain_id
-             WHERE m.service_id = :service_id AND m.id = :id
-             LIMIT 1'
-        );
-        $statement->execute([
-            'service_id' => $serviceId,
-            'id' => $mailboxId,
-        ]);
-
-        $mailbox = $statement->fetch(PDO::FETCH_ASSOC);
-
-        if (!$mailbox) {
-            throw new RuntimeException('Mailbox not found.');
-        }
-
-        return $mailbox;
     }
 
     /**

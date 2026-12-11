@@ -1083,7 +1083,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
@@ -1092,9 +1093,16 @@ class CustomerController
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->route('mailboxId'),
-                $request->all(),
+                [
+                    'responder_enabled'=>$request->bodyInput('responder_enabled'),
+                    'responder_subject'=>$request->bodyInput('responder_subject'),
+                    'responder_message'=>$request->bodyInput('responder_message'),
+                ],
                 (int) $user['id']
             );
+        } catch (\PDOException) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger',
+                'The autoresponder save could not be confirmed. Review the saved settings before saving again.');
         } catch (RuntimeException $exception) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
