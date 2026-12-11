@@ -35,6 +35,7 @@ A scene is a specific placement and task. The original guide and the new landsca
 | Scene | Where | Treatment and boundary |
 | --- | --- | --- |
 | Public welcome | [SiteCritter homepage](../views/home.php), in the hosting hero | Responsive red design-desk scene. This is SiteCritter's own marketing surface, not a customer site. Plan details and signup do not depend on the image. |
+| Account entry | [Sign in](../views/auth/login.php) and [Create account](../views/auth/register.php) | A decorative doorway scene sits beside the form at desktop width. The form, plan review terms and error recovery remain text-first and fully usable without the image. [Master and delivery provenance](brand/account-doorway.md). |
 | First workspace | [Customer dashboard](../views/customer/dashboard.php), new workspace next step | Map-and-compass guide beside the existing next step. The direct action and text remain available if the illustration fails. |
 | DNS and backup help | [Website Launch checklist](../views/customer/partials/site-health.php) and [backup help](../views/customer/partials/service-backups.php) | Toolbox scene in collapsed native help. Recorded status, scope and next actions remain outside help. Do not imply a live check or successful recovery. |
 | Mail-app help | [Email service connection guide](../views/customer/partials/mail-connection-guide.php) | Toolbox scene in collapsed native help. Saved server settings remain visible when closed. Explain the security-warning stop condition. |
