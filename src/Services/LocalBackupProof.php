@@ -63,7 +63,7 @@ final class LocalBackupProof
             return 'file_unavailable';
         }
         try {
-            BackupSnapshotIntegrity::read($path, $integrity, self::MAX_BYTES);
+            BackupSnapshotIntegrity::verify($path, $integrity, self::MAX_BYTES);
         } catch (RuntimeException) {
             return 'integrity_unconfirmed';
         }
