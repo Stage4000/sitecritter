@@ -262,6 +262,13 @@ example, with fixture customer 1 and no Builder row:
 
 `php bin/statistics-retention-preview.php 2026-11-01 1 0`
 
+After migration 109, operators can append `--include-page-breakdown` and
+grant the same dedicated account column-level `SELECT` on `service_id`,
+`customer_id`, `website_binding`, `reporting_zone` and `local_date` in the
+page-day table. No permission on `page_counts_json` is needed. The preview
+counts stored page breakdowns for the exact eligible and retained daily rows. Omit the flag for the
+daily-only preview and its original permissions.
+
 No delete or apply mode exists. Historical rows for previous customers and
 data held by backups or the upstream source are outside this inventory.
 Retention duration, deletion, backup expiry, notices/consent and production
