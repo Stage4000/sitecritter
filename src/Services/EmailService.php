@@ -52,6 +52,7 @@ class EmailService
         $pdo->beginTransaction();
 
         try {
+            $this->requireMailboxCreationAuthority($pdo, $customerId, $serviceId, $service['parent_service_id'] ?? null);
             $usesPurchasedTerms = MailboxSeatReservation::requireAvailable($pdo, $customerId, $serviceId);
             $exists = $pdo->prepare('SELECT id FROM mailboxes WHERE email_address = :email_address LIMIT 1');
             $exists->execute(['email_address'=>$emailAddress]);
@@ -125,6 +126,33 @@ class EmailService
         }
 
         return $mailboxId;
+    }
+
+    private function requireMailboxCreationAuthority(PDO $pdo, int $customerId, int $serviceId, mixed $savedParent): void
+    {
+        $parentId = CustomerSupportGrants::id($savedParent);
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'sqlite') {
+            // Reserve the write lock before reading authority, as in mailbox status transitions.
+            $pdo->prepare('UPDATE services SET id=id WHERE id=? AND customer_id=?')->execute([$serviceId,$customerId]);
+        }
+        $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+        $eligible = " AND status='active' AND parent_hold_service_id IS NULL
+            AND LENGTH(TRIM(COALESCE(suspension_reason,'')))=0";
+        $message = 'Mailbox setup is paused while its email or hosting service is unavailable.';
+        if ($savedParent !== null) {
+            if ($parentId === null) { throw new RuntimeException($message); }
+            // Hosting lifecycle transitions lock the parent first, then email.
+            $parent = $pdo->prepare("SELECT id FROM services
+                WHERE id=? AND customer_id=? AND service_type='website_hosting'" . $eligible . $lock);
+            $parent->execute([$parentId,$customerId]);
+            if ($parent->fetchColumn() === false) { throw new RuntimeException($message); }
+        }
+        $linked = $parentId === null ? ' AND parent_service_id IS NULL' : ' AND parent_service_id=?';
+        $current = $pdo->prepare("SELECT id FROM services
+            WHERE id=? AND customer_id=? AND service_type='email_service'" . $linked . $eligible . $lock);
+        $current->execute($parentId === null ? [$serviceId,$customerId] : [$serviceId,$customerId,$parentId]);
+        if ($current->fetchColumn() === false) { throw new RuntimeException($message); }
     }
 
     public function updateMailboxPassword(int $customerId, int $serviceId, int $mailboxId, string $password, ?int $actorUserId): void
