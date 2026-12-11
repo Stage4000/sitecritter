@@ -58,6 +58,7 @@ final class MailDnsPublicationPolicy
                 return false;
             }
             $publicPem = $info['key'] ?? null;
+            /** @var mixed $parts */
             $parts = $info['rsa'] ?? null;
             $modulus = is_array($parts) ? ($parts['n'] ?? null) : null;
             $exponent = is_array($parts) ? ($parts['e'] ?? null) : null;
