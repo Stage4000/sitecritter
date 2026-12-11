@@ -35,12 +35,9 @@ final class PasswordRecoveryController
         $email = strtolower(trim($this->input($request, 'email')));
         $limits = $this->app->rateLimiter();
         $scopes = ['ip=' . $request->peerIp(), 'email=' . hash('sha256', $email)];
-        $allowed = filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($email) <= 255;
-        foreach ($scopes as $scope) {
-            if ($limits->inspect('auth.recovery', $scope, 5, 3600, 3600)['limited']) $allowed = false;
-        }
+        $allowed = filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($email) <= 255
+            && $limits->admit('auth.recovery', $scopes, 5, 3600, 3600);
         if ($allowed) {
-            foreach ($scopes as $scope) $limits->recordFailure('auth.recovery', $scope, 5, 3600, 3600);
             try { $this->service()->request($email); }
             catch (\Throwable) { /* Same public outcome for unknown accounts and delivery failures. */ }
         }
