@@ -128,11 +128,7 @@ final class SiteHealthChecklist
         }
         $customHosting = $exactWebsiteRecord && !$builderOwnsWebsite
             && ($website !== [] || ($service['status'] ?? null) === 'active' || $preparedRawHosting);
-        if ($this->websiteDeliveryOnHold($service)) {
-            $checks[] = $this->check($now, 'Website delivery', 'on hold',
-                'Public delivery is on hold in this website’s hosting record. Existing publication records do not verify that visitors can reach it.',
-                null, 'Review hosting status', $base . '#website');
-        } elseif ($preparedRawHosting) {
+        if ($preparedRawHosting) {
             $checks[] = $this->check($now, 'Website delivery', 'pending',
                 'The saved hosting setup is prepared, but the website is not public yet. SiteCritter still needs to verify public access. You do not need to publish in Builder.',
                 null, 'Review hosting setup', $base . '#website');
@@ -323,19 +319,10 @@ final class SiteHealthChecklist
     }
 
     /** @param array<mixed> $service */
-    public function websiteDeliveryOnHold(array $service): bool
-    {
-        return ($service['service_type'] ?? null) === 'website_hosting'
-            && (!empty($service['parent_hold_service_id'])
-                || in_array($service['status'] ?? null, ['suspending', 'suspended', 'on_hold', 'reactivating'], true));
-    }
-
-    /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
-            || $this->websiteDeliveryOnHold($service)
             || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }

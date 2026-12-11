@@ -11,6 +11,18 @@ use Throwable;
 /** Explicit owner-only, bounded read observations. Never changes hosting or saved DNS/TLS state. */
 final class SiteConnectionService
 {
+    /** Whether a saved service is eligible to offer a new connection check.
+     * @param array<mixed> $service
+     */
+    public static function mayOfferCheck(array $service): bool
+    {
+        $reason = $service['suspension_reason'] ?? null;
+        return ($service['service_type'] ?? null) === 'website_hosting'
+            && ($service['status'] ?? null) === 'active'
+            && empty($service['parent_hold_service_id'])
+            && ($reason === null || (is_string($reason) && trim($reason) === ''));
+    }
+
     private readonly SiteConnectionObserver $observer;
 
     public function __construct(private readonly Application $app, ?SiteConnectionObserver $observer = null,

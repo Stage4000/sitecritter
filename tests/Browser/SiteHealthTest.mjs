@@ -270,18 +270,20 @@ for (const width of [390, 1280]) {
                 assert.equal(await panel.locator('a[href^="/services/40/connection"]').count(),0);
             } else {
                 assert.equal(await history.getAttribute('href'),'/services/41/connection?history=1');
-                const held = panel.getByRole('region', {name:'Review first: Website delivery'});
-                assert.match(await held.innerText(), /Recorded status: On hold/);
-                const next = held.getByRole('link', {name:'Review hosting status'});
-                assert.equal(await next.getAttribute('href'), '/services/41#website');
-                await next.focus();
-                assert.ok(await next.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
-                await Promise.all([page.waitForURL('https://health.example.test/services/41#website'), page.keyboard.press('Enter')]);
-                assert.equal(await panel.getByRole('link', {name:'open in a new tab'}).count(),0);
                 await history.focus();
                 assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
             }
         }
+        await page.goto('https://health.example.test/services/41?evidence_fixture=recorded-hold');
+        await openLaunchChecklist();
+        assert.match(await panel.innerText(), /New connection checks are paused/);
+        assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(), 0);
+        assert.equal(await panel.getByRole('region', {name:'Last saved connection check'}).count(), 0);
+        const heldHistory = panel.getByRole('link', {name:'Review connection history', exact:true});
+        assert.equal(await heldHistory.getAttribute('href'), '/services/41/connection?history=1');
+        await heldHistory.focus();
+        assert.ok(await heldHistory.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+
         await page.goto('https://health.example.test/services/21');
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
