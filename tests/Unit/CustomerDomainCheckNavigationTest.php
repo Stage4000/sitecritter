@@ -106,7 +106,7 @@ return [
             {
                 return new class($this) extends DomainService {
                     public function __construct(private readonly Application $fixtureApp) {}
-                    public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId): int
+                    public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId, ?int $expectedCustomerId = null): int
                     {
                         if ($this->fixtureApp->failQueue) {
                             throw new RuntimeException('Fixture queue unavailable.');

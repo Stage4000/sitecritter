@@ -889,7 +889,7 @@ class CustomerController
             }
 
             $verifiedDomainId = $domainId;
-            $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id']);
+            $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id'], (int) $user['customer_id']);
         } catch (RuntimeException $exception) {
             if ($verifiedDomainId !== null) {
                 return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $verifiedDomainId, 'danger', 'The DNS check could not be queued. Please try again.');
