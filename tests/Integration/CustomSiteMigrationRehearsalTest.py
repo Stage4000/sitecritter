@@ -157,10 +157,10 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
 
             source_before = digests(source)
             plan = json.loads(self.run_php(planner, source, candidate).stdout)
-            source_checkpoint = plan["source"]["snapshot_sha256"]
+            source_checkpoint = plan["review_checkpoint_sha256"]
             self.assertEqual("review", plan["decision"])
             incomplete = digests(candidate)
-            blocked = self.run_php(planner, "--verify-candidate", source, candidate, source_checkpoint, expected=2)
+            blocked = self.run_php(planner, "--verify-checkpoint", source, candidate, source_checkpoint, expected=2)
             self.assertIn("candidate_target_mismatch", json.loads(blocked.stdout)["blockers"])
             self.assertEqual(incomplete, digests(candidate))
 
@@ -175,7 +175,7 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
 
             for old, new in MAPPINGS:
                 copy_fixture(source, old, candidate, new)
-            verified = self.run_php(planner, "--verify-candidate", source, candidate, source_checkpoint)
+            verified = self.run_php(planner, "--verify-checkpoint", source, candidate, source_checkpoint)
             self.assertEqual("verified", json.loads(verified.stdout)["decision"])
             self.assertEqual(digests(source)["public/status.php"], digests(candidate)["public/health.php"])
             self.assertFalse((candidate / "public/status.php").exists())

@@ -160,6 +160,57 @@ return [
             test_assert_same(404,$status);
         } finally {$disabled->close();}
     },
+    'Platform error aggregate download rechecks authority and never sends raw records or partial files' => static function (): void {
+        $journal=OperatorAlertQueueFixture::referenceFixture();
+        $f=new OperatorAlertQueueFixture(requestJournalRoot:$journal['root']);
+        try {
+            $route='/admin/alerts'; $query=['request_ref'=>'','download_error_summary'=>'1'];
+            $before=alert_controller_state($f); $fileBefore=file_get_contents($journal['file']);
+            [$status,$headers,$body]=$f->dispatch('GET',$route,[],$query);
+            test_assert_same(200,$status);
+            test_assert_same('application/json; charset=utf-8',$headers['Content-Type']);
+            test_assert_same('attachment; filename="sitecritter-platform-error-counts.json"',$headers['Content-Disposition']);
+            test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+            test_assert_same('no-referrer',$headers['Referrer-Policy']);
+            $report=json_decode($body,true,512,JSON_THROW_ON_ERROR);
+            test_assert_same('retained_platform_request_errors',$report['scope']);
+            test_assert_same(false,$report['complete_telemetry']);
+            test_assert_same(86400,strtotime($report['recent_window_ends_utc'])-strtotime($report['recent_window_starts_utc']));
+            test_assert_same($report['checked_at_utc'],$report['recent_window_ends_utc']);
+            test_assert_same(['application'=>0,'database'=>1,'type'=>0],$report['counts_all_retained']);
+            foreach ([$journal['reference'],$journal['root'],'requests.jsonl','PRIVATE_JOB_PAYLOAD'] as $private) {
+                test_assert_true(!str_contains($body,$private));
+            }
+            foreach ([['request_ref'=>$journal['reference'],'download_error_summary'=>'1'],
+                ['request_ref'=>'','download_error_summary'=>['1']], ['download_error_summary'=>'1']] as $invalid) {
+                [$status,$headers,]=$f->dispatch('GET',$route,[],$invalid);
+                test_assert_same(422,$status);
+                test_assert_true(!isset($headers['Content-Disposition']));
+            }
+            foreach ([3,4,5,6] as $actor) {
+                $f->actor=$actor;
+                [$status,$headers,]=$f->dispatch('GET',$route,[],$query);
+                test_assert_same(403,$status);
+                test_assert_true(!isset($headers['Content-Disposition']));
+            }
+            $f->actor=1;
+            test_assert_same($before,alert_controller_state($f));
+            test_assert_same($fileBefore,file_get_contents($journal['file']));
+            file_put_contents($journal['file'],'{"corrupt":"PRIVATE_RAW"}'."\n");
+            [$status,$headers,$body]=$f->dispatch('GET',$route,[],$query);
+            test_assert_same(503,$status);
+            test_assert_true(!isset($headers['Content-Disposition'])&&!str_contains($body,'PRIVATE_RAW'));
+        } finally {
+            $f->close();
+            OperatorAlertQueueFixture::closeReferenceFixture($journal['root'],$journal['file']);
+        }
+        $disabled=new OperatorAlertQueueFixture();
+        try {
+            [$status,$headers,]=$disabled->dispatch('GET','/admin/alerts',[],['request_ref'=>'','download_error_summary'=>'1']);
+            test_assert_same(404,$status);
+            test_assert_true(!isset($headers['Content-Disposition']));
+        } finally {$disabled->close();}
+    },
     'operator queue and details read safe bounded projections without writing triage or leaking source records' => static function():void {
         $f=new OperatorAlertQueueFixture();
         try {

@@ -199,3 +199,27 @@ test('future-only platform error records warn about clock skew without showing a
     assert.ok(!denied.body.includes('future timestamp'));
     await fits(page);
 });
+
+test('direct operator downloads the aggregate preview by keyboard without JavaScript', {timeout:30000}, async t=>{
+    const {page,fixture,responses,posts}=await environment(t,390,false,'light',true);
+    await page.goto(origin+queue+'?request_ref=');
+    const summary=page.getByRole('region',{name:'Saved platform errors'});
+    assert.match(await summary.innerText(),/The download contains aggregate counts only/);
+    await fits(page);
+    const link=summary.getByRole('link',{name:'Download saved error counts (.json)',exact:true});
+    await link.focus();
+    assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+    const [download]=await Promise.all([page.waitForEvent('download'),link.press('Enter')]);
+    assert.equal(download.suggestedFilename(),'sitecritter-platform-error-counts.json');
+    const text=readFileSync(await download.path(),'utf8');
+    const report=JSON.parse(text);
+    assert.equal(report.scope,'retained_platform_request_errors');
+    assert.equal(report.counts_all_retained.database,1);
+    assert.equal(report.complete_telemetry,false);
+    assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+    assert.doesNotMatch(text,/1a2b3c4d5e6f101112131415|requests\.jsonl|PRIVATE_/);
+    const denied=await fixture({path:queue+'?request_ref=&download_error_summary=1',actor:3});
+    assert.equal(denied.status,403);
+    assert.equal(denied.headers['Content-Disposition'],undefined);
+    assert.deepEqual(posts,[]);
+});

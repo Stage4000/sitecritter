@@ -64,12 +64,20 @@ try {
     test_assert_same(1,$queueCount($pdo));
     test_assert_same(0,$queueCount($witness));
     test_assert_same([], $provider->published);
+    $pdo->exec("UPDATE dns_records SET ttl=150 WHERE zone_id=$zone AND type='A'");
+    $pdo->exec("UPDATE dns_records SET ttl=450 WHERE zone_id=$zone AND type='MX'");
     $pdo->commit();
     test_assert_same(1,$queueCount($witness));
     $payload = json_decode((string)$witness->query("SELECT payload_json FROM jobs WHERE type='dns.sync_zone'")->fetchColumn(),true,8,JSON_THROW_ON_ERROR);
     $dns->handleZonePublication(['payload'=>$payload]);
     test_assert_count(1,$provider->published);
     test_assert_count(8,$provider->published[0]['records']);
+    $rendered = (new App\Services\BindZoneRenderer())->render('owned.fixture.invalid',$provider->published[0]['records'],
+        ['ns1.fixture.invalid','ns2.fixture.invalid'],3600,901);
+    test_assert_true(str_contains($rendered,'@ 150 IN A 203.0.113.12'));
+    test_assert_true(str_contains($rendered,'@ 450 IN MX 10 mail.fixture.invalid.'));
+    test_assert_true(!str_contains($rendered,'@ 3600 IN A '));
+    echo "[PASS] The real MariaDB record reader supplies distinct saved TTLs to the BIND renderer.\n";
     echo "[PASS] MariaDB exposes one authoritative job only after both DNS record sets commit. Rollback exposes nothing.\n";
 
     $witness->exec('UPDATE domains SET service_id=22,customer_id=2 WHERE id=7');

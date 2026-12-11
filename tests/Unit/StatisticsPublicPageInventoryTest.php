@@ -32,4 +32,32 @@ return [
         $pdo->exec('DELETE FROM websites WHERE id=22; UPDATE services SET status="suspended" WHERE id=10');
         test_assert_same([],StatisticsPublicPageInventory::eligible($pdo,10,1,20,$pins));
     },
+    'Large current page inventories read exact revisions within a small memory budget' => static function ():void {
+        $pdo=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT);
+            CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,publish_status TEXT,builder_enrolled INTEGER);
+            CREATE TABLE website_pages(id INTEGER PRIMARY KEY,website_id INTEGER,is_published INTEGER,published_revision_id INTEGER);
+            CREATE TABLE website_page_revisions(id INTEGER PRIMARY KEY,page_id INTEGER,content_json TEXT);
+            INSERT INTO services VALUES(10,1,'website_hosting','active');
+            INSERT INTO websites VALUES(20,10,'published',1)");
+        $page=$pdo->prepare('INSERT INTO website_pages VALUES(?,20,1,?)');
+        $revision=$pdo->prepare('INSERT INTO website_page_revisions VALUES(?,?,?)');
+        $schema=json_encode(['sections'=>[['type'=>'content','body'=>str_repeat('a',256*1024)]]],JSON_THROW_ON_ERROR);
+        $pins=[];
+        for ($id=1; $id<=StatisticsPublicPageInventory::MAX_PAGES; ++$id) {
+            $page->execute([$id,$id+100]);$revision->execute([$id+100,$id,$schema]);
+            $pins[$id]=$id+100;
+        }
+        unset($schema,$revision,$page);
+        memory_reset_peak_usage();
+        $before=memory_get_usage();
+        $eligible=StatisticsPublicPageInventory::eligible($pdo,10,1,20,$pins);
+        $overhead=memory_get_peak_usage()-$before;
+        test_assert_same($pins,$eligible);
+        test_assert_true($overhead<12*1024*1024,'Page checks should not buffer the 25 MiB revision inventory.');
+        $byteHeavy=json_encode(['sections'=>[['type'=>'content','body'=>str_repeat('☘',1500000)]]],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=101')->execute([$byteHeavy]);
+        unset($pins[1]);
+        test_assert_same($pins,StatisticsPublicPageInventory::eligible($pdo,10,1,20,[1=>101]+$pins));
+    },
 ];

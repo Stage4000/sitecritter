@@ -43,6 +43,8 @@ final class AdminPaymentHistory
                 INNER JOIN invoices i ON i.id = p.invoice_id
                 WHERE p.paid_at >= :first_paid_at AND p.paid_at <= :last_paid_at
                     AND p.gateway = 'stripe' AND p.amount > 0 AND UPPER(i.currency) = 'USD'
+                    AND i.status = 'paid' AND i.paid_at IS NOT NULL AND p.amount = i.total_amount
+                    AND (SELECT COUNT(*) FROM payments evidence WHERE evidence.invoice_id = i.id) = 1
                     AND SUBSTR(p.reference, 1, 8) = 'cs_live_' AND LENGTH(p.reference) > 8
                     AND EXISTS (SELECT 1 FROM audit_logs a
                         WHERE a.entity_id = i.id AND a.entity_type = 'invoice' AND a.action = 'billing.invoice_paid')

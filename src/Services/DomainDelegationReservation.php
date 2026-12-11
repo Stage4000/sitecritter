@@ -16,8 +16,9 @@ use Throwable;
  */
 final class DomainDelegationReservation
 {
-    public static function reserve(Application $app, int $serviceId, int $domainId, ?int $actorUserId): ?int
+    public static function reserve(Application $app, int $serviceId, int $domainId, ?int $actorUserId, ?int $expectedCustomerId=null): ?int
     {
+        if ($expectedCustomerId !== null && $expectedCustomerId < 1) { return null; }
         $pdo = $app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
@@ -32,9 +33,16 @@ final class DomainDelegationReservation
                 $reserve->execute($binding);
             }
             // All enqueue callers serialize on the current domain identity.
-            $domain = $pdo->prepare('SELECT id FROM domains WHERE id=:domain_id AND service_id=:service_id'
-                . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
-            $domain->execute($binding);
+            $checkedBinding = $binding;
+            $owner = '';
+            if ($expectedCustomerId !== null) {
+                $checkedBinding['expected_customer_id'] = $expectedCustomerId;
+                $owner = ' AND d.customer_id=:expected_customer_id
+                    AND EXISTS (SELECT 1 FROM services s WHERE s.id=d.service_id AND s.customer_id=d.customer_id)';
+            }
+            $domain = $pdo->prepare('SELECT d.id FROM domains d WHERE d.id=:domain_id AND d.service_id=:service_id'
+                . $owner . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
+            $domain->execute($checkedBinding);
             if ($domain->fetchColumn() === false) {
                 $pdo->rollBack();
                 return null;
@@ -42,12 +50,15 @@ final class DomainDelegationReservation
             $existing = $pdo->prepare("SELECT id FROM jobs WHERE type='domain.verify_delegation'
                 AND status IN ('queued','running')
                 AND JSON_EXTRACT(payload_json, '$.domain_id')=:domain_id
-                AND JSON_EXTRACT(payload_json, '$.service_id')=:service_id ORDER BY id LIMIT 1");
-            $existing->bindValue('domain_id', $domainId, PDO::PARAM_INT);
-            $existing->bindValue('service_id', $serviceId, PDO::PARAM_INT);
+                AND JSON_EXTRACT(payload_json, '$.service_id')=:service_id"
+                . ($expectedCustomerId === null ? '' : " AND JSON_EXTRACT(payload_json, '$.expected_customer_id')=:expected_customer_id")
+                . " ORDER BY id LIMIT 1");
+            foreach ($checkedBinding as $field=>$value) {
+                $existing->bindValue($field, $value, PDO::PARAM_INT);
+            }
             $existing->execute();
             $savedId = CustomerSupportGrants::id($existing->fetchColumn());
-            $jobId = $savedId === null ? $app->queue()->dispatch('domain.verify_delegation', $binding, $actorUserId)
+            $jobId = $savedId === null ? $app->queue()->dispatch('domain.verify_delegation', $checkedBinding, $actorUserId)
                 : $savedId;
             if ($jobId < 1 || !$pdo->commit()) {
                 throw new RuntimeException('DNS check queue outcome could not be confirmed.');

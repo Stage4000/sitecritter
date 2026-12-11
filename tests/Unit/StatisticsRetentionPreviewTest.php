@@ -41,6 +41,34 @@ return [
             StatisticsRetentionPreview::inspect($db, 12, 2, 51, $zone, '2026-11-04', $now));
         test_assert_same(8, (int) $db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
     },
+    'optional page retention counts share the exact day scope and never return payload' => static function (): void {
+        $db = statistics_retention_database();
+        $db->exec("INSERT INTO websites VALUES (50,10);
+            CREATE TABLE website_statistics_pilot_page_days(service_id INTEGER,customer_id INTEGER,website_binding INTEGER,
+                reporting_zone TEXT,local_date TEXT,page_counts_json TEXT,PRIMARY KEY(service_id,customer_id,website_binding,reporting_zone,local_date));
+            INSERT INTO website_statistics_pilot_days VALUES
+            (10,1,50,'UTC','2026-10-15',4,1,'2026-10-16 09:00:00'),
+            (10,1,50,'UTC','2026-10-25',2,1,'2026-10-26 09:00:00'),
+            (10,1,50,'UTC','2026-11-01',1,1,'2026-11-02 09:00:00'),
+            (10,1,99,'UTC','2026-10-15',2,1,'2026-10-16 09:00:00'),
+            (10,2,50,'UTC','2026-10-15',2,1,'2026-10-16 09:00:00');
+            INSERT INTO website_statistics_pilot_page_days VALUES
+            (10,1,50,'UTC','2026-10-15','PRIVATE_FIXTURE_PAYLOAD'),
+            (10,1,50,'UTC','2026-11-01','PRIVATE_FIXTURE_PAYLOAD'),
+            (10,1,50,'UTC','2026-10-17','ORPHAN_FIXTURE'),
+            (10,1,50,'America/Los_Angeles','2026-10-25','WRONG_ZONE'),
+            (10,1,99,'UTC','2026-10-15','WRONG_BINDING'),
+            (10,2,50,'UTC','2026-10-15','WRONG_OWNER')");
+        $db->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-11-05T00:30:00Z');
+        $report = StatisticsRetentionPreview::inspect($db, 10,1,50,'UTC','2026-11-01',$now,true);
+        test_assert_same(2,$report['eligible_days']);
+        test_assert_same(['eligible_days'=>1,'days_at_or_after_cutoff'=>1],$report['page_breakdown']);
+        test_assert_true(!str_contains(json_encode($report, JSON_THROW_ON_ERROR),'PRIVATE_FIXTURE_PAYLOAD'));
+        test_assert_same(6,(int)$db->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
+        test_assert_throws(static fn () => StatisticsRetentionPreview::inspect($db,10,2,50,'UTC','2026-11-01',$now,true),
+            DomainException::class,'could not be verified');
+    },
     'retention preview does not return an unverified saved date bound' => static function (): void {
         $db = statistics_retention_database();
         $db->exec("INSERT INTO website_statistics_pilot_days VALUES

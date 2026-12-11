@@ -40,6 +40,56 @@ return [
             rmdir($root);
         }
     },
+    'Recovery CLI verifies a relocated archive in place without claiming or writing a restore' => static function (): void {
+        $root = str_replace('\\', '/', sys_get_temp_dir()) . '/sitecritter receipt ' . bin2hex(random_bytes(6));
+        mkdir($root . '/source/nested', 0700, true);
+        file_put_contents($root . '/source/nested/private-name.txt', 'original-private-fixture');
+        try {
+            [$code, $output] = file_tree_cli(['capture-tree', $root . '/source', $root . '/first-copy']);
+            test_assert_same(0, $code, $output);
+            $capture = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+            rename($root . '/first-copy', $root . '/offline-copy');
+            $archive = $root . '/offline-copy';
+            $digest = $capture['manifest_sha256'];
+            $before = scandir($root);
+            [$code, $output] = file_tree_cli(['verify-tree', $archive, $digest]);
+            test_assert_same(0, $code, $output);
+            test_assert_same([
+                'status' => 'archive_integrity_verified',
+                'manifest_sha256' => $digest,
+                'entry_count' => 2,
+                'restoration' => 'not_performed',
+                'updates_enabled' => false,
+            ], json_decode($output, true, 512, JSON_THROW_ON_ERROR));
+            test_assert_same($before, scandir($root));
+            test_assert_same($digest, hash_file('sha256', $archive . '/manifest.json'));
+            $blob = $archive . '/blobs/00000000.bin';
+            test_assert_same('original-private-fixture', file_get_contents($blob));
+
+            foreach (['not-a-receipt', str_repeat($digest[0] === '0' ? '1' : '0', 64)] as $badDigest) {
+                [$code, $output] = file_tree_cli(['verify-tree', $archive, $badDigest]);
+                test_assert_same(1, $code);
+                test_assert_same(false, str_contains($output, $badDigest));
+            }
+            touch($archive . '/blobs/extra-private-file');
+            [$code, $output] = file_tree_cli(['verify-tree', $archive, $digest]);
+            test_assert_same(1, $code);
+            test_assert_same(false, str_contains($output, 'extra-private-file'));
+            unlink($archive . '/blobs/extra-private-file');
+
+            file_put_contents($blob, 'changed!-private-fixture');
+            [$code, $output] = file_tree_cli(['verify-tree', $archive, $digest]);
+            test_assert_same(1, $code);
+            foreach ([$root, $digest, 'private-name.txt', 'changed!-private-fixture'] as $secret) {
+                test_assert_same(false, str_contains($output, $secret));
+            }
+            test_assert_same($before, scandir($root));
+        } finally {
+            $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($entries as $entry) { if ($entry->isDir()) { rmdir($entry->getPathname()); } else { unlink($entry->getPathname()); } }
+            rmdir($root);
+        }
+    },
     'Recovery CLI rejects malformed tree operation without exposing caller data' => static function (): void {
         [$code, $output] = file_tree_cli(['restore-tree', 'synthetic-private-path', 'bad-digest']);
         test_assert_same(1, $code);

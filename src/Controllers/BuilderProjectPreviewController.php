@@ -12,6 +12,8 @@ use App\Services\BuilderProjectDraftSave;
 use App\Services\BuilderRedirectPublication;
 use App\Services\BuilderPrivateProjectMedia;
 use App\Services\BuilderProjectPreviewTarget;
+use App\Services\BuilderProjectSourcePreview;
+use App\Services\PlatformSuperAdmin;
 use App\Support\CsrfToken;
 use DomainException;
 use RuntimeException;
@@ -33,6 +35,34 @@ final class BuilderProjectPreviewController
     public function show(Request $request): Response { return $this->handle($request, false); }
     /** @psalm-api Registered private Builder project preflight upload. */
     public function preview(Request $request): Response { return $this->handle($request, true); }
+
+    /** @psalm-api Direct-owner native project download route. */
+    public function download(Request $request): Response
+    {
+        $identity = PlatformSuperAdmin::isDirectSession() ? $this->identity($request) : null;
+        if ($identity === null) { return new Response('Website unavailable.',404,self::HEADERS); }
+        [$customer,$service,$actor] = $identity;
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+            return new Response('Reopen Builder before downloading.',403,self::HEADERS);
+        }
+        $source = new BuilderProjectSourcePreview($this->app);
+        if (!$source->downloadEnabledFor($service)) {
+            return new Response('Project download is not available for this website.',404,self::HEADERS);
+        }
+        try {
+            $bytes = $source->captureArchive($customer,$service,$actor);
+        } catch (DomainException) {
+            return new Response('Project download is not available for this website.',404,self::HEADERS);
+        } catch (\Throwable) {
+            return new Response('The project download could not be prepared. Reopen Builder and try again.',503,self::HEADERS);
+        }
+        return new Response($bytes,200,[
+            'Content-Type'=>'application/zip',
+            'Content-Disposition'=>'attachment; filename="sitecritter-project.sitecritter"',
+            'Content-Length'=>(string) strlen($bytes),
+        ] + self::HEADERS);
+    }
 
     /** @psalm-api Direct-owner draft Save route registered in bootstrap. */
     public function save(Request $request): Response
@@ -136,7 +166,17 @@ final class BuilderProjectPreviewController
             $csrf = $request->bodyInput('_csrf');
             /** @var mixed $expected */
             $expected = $request->bodyInput('target');
-            if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+            $sessionVerified = is_string($csrf) && CsrfToken::verify($csrf);
+            if ($sessionVerified) {
+                // Checking a replacement supersedes the previous confirmation
+                // for this exact website, even if the new file cannot be checked.
+                /** @var mixed $prior */
+                $prior = $_SESSION[self::RECEIPT_SESSION_KEY] ?? null;
+                if (is_array($prior) && ($prior['identity'] ?? null) === [$customer,$service,$actor]) {
+                    unset($_SESSION[self::RECEIPT_SESSION_KEY]);
+                }
+            }
+            if (!$sessionVerified) {
                 $status = 403;
                 $error = 'Your session changed. Reopen Builder before uploading a project.';
             } elseif (!$target['available'] || !is_string($expected) || !hash_equals($target['fingerprint'],$expected)) {

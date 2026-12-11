@@ -87,6 +87,43 @@ try {
     test_assert_same($archiveBytes,$capture->captureArchive(1,10,7),'Stable eligible snapshots produce the same archive.');
     test_assert_throws(static fn()=>$capture->captureArchive(2,10,7),DomainException::class);
     test_assert_same($before,$fixture->state());
+    // Test the real customer route against the same fenced source fixture.
+    $oldSession = $_SESSION ?? [];
+    $download = static function (App\Application $destination, int $service, mixed $csrf = 'synthetic-project-csrf',
+        string $method = 'POST', array $query = []): array {
+        $router = (static fn () => (require dirname(__DIR__, 2).'/bootstrap/app.php')->router())();
+        $body = $csrf === null ? [] : ['_csrf'=>$csrf];
+        $response = $router->dispatch(new App\Http\Request($method, '/services/'.$service.'/builder/project-download',
+            $query, $body, '', []), $destination);
+        return array_map(static fn (string $field): mixed => (new ReflectionProperty(App\Http\Response::class, $field))->getValue($response),
+            ['status','headers','body']);
+    };
+    try {
+        $_SESSION = ['auth_user_id'=>7,'_csrf_token'=>'synthetic-project-csrf'];
+        test_assert_same(404,$download($fixture->application('https://panel.example.invalid'),10)[0]);
+        file_put_contents($fixture->root.'/project-export-pin','10');
+        $portal = $fixture->application('https://panel.example.invalid');
+        test_assert_same(404,$download($portal,11)[0]);
+        test_assert_same(403,$download($portal,10,'wrong')[0]);
+        test_assert_same(403,$download($portal,10,null,'POST',['_csrf'=>'synthetic-project-csrf'])[0]);
+        test_assert_true($download($portal,10,null,'GET')[0] !== 200);
+        foreach ([[],['auth_user_id'=>8],['auth_user_id'=>9],['auth_user_id'=>7,'admin_customer_preview'=>true],
+            ['auth_user_id'=>7,App\Services\CustomerSupportGrants::SESSION_KEY=>['customer_id'=>1]]] as $session) {
+            $_SESSION = $session + ['_csrf_token'=>'synthetic-project-csrf'];
+            [$denied,$deniedHeaders] = $download($portal,10);
+            test_assert_true(in_array($denied,[403,404],true), 'Unexpected denied status ' . $denied . ' for fixture case ' . json_encode($session));
+            test_assert_true(!isset($deniedHeaders['Content-Disposition']));
+        }
+        $_SESSION = ['auth_user_id'=>7,'_csrf_token'=>'synthetic-project-csrf'];
+        [$code,$headers,$delivered] = $download($portal,10);
+        test_assert_same(200,$code);
+        test_assert_same('application/zip',$headers['Content-Type']);
+        test_assert_same('attachment; filename="sitecritter-project.sitecritter"',$headers['Content-Disposition']);
+        test_assert_same('private, no-store',$headers['Cache-Control']);
+        test_assert_same('no-referrer',$headers['Referrer-Policy']);
+        test_assert_same((string)strlen($archiveBytes),$headers['Content-Length']);
+        test_assert_same($archiveBytes,$delivered);
+    } finally { $_SESSION = $oldSession; }
     $path=tempnam($fixture->root,'project-proof-');
     test_assert_true(is_string($path));
     file_put_contents($path,$archiveBytes);

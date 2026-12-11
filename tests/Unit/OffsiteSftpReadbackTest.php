@@ -64,4 +64,46 @@ return [
         }));
         test_assert_same($before, $pdo->query('SELECT * FROM backup_offsite_replications ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
     },
+    'Remote matching bytes do not verify a receipt replaced or withdrawn during read-back' => static function (): void {
+        $scratch = tempnam(sys_get_temp_dir(), 'sc-offsite-readback-race-');
+        if (!is_string($scratch)) { throw new RuntimeException('SQLite fixture unavailable.'); }
+        try {
+            $writer = new PDO('sqlite:' . $scratch, null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+            $reader = new PDO('sqlite:' . $scratch, null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+            $writer->exec("CREATE TABLE backups(id INTEGER PRIMARY KEY, service_id INTEGER);
+                CREATE TABLE backup_offsite_replications(id INTEGER PRIMARY KEY, service_id INTEGER, backup_id INTEGER,
+                    provider TEXT, status TEXT, encrypted INTEGER, destination_path TEXT, size_bytes INTEGER, checksum_sha256 TEXT);
+                INSERT INTO backups VALUES(5,1)");
+            $reader->exec('PRAGMA query_only=ON');
+            $bytes = 'synthetic read-back bytes';
+            $path = '/unit/backups/service-1/2026/12/08/backup-5-replication-8.enc.json';
+            $insert = $writer->prepare('INSERT INTO backup_offsite_replications VALUES(?,?,?,?,?,?,?,?,?)');
+            foreach ([
+                ['UPDATE backup_offsite_replications SET destination_path = :next WHERE id=8', ['/unit/backups/service-1/2026/12/09/backup-5-replication-8.enc.json'], 'receipt_changed'],
+                ['UPDATE backup_offsite_replications SET checksum_sha256 = :next WHERE id=8', [str_repeat('f',64)], 'receipt_changed'],
+                ['UPDATE backup_offsite_replications SET size_bytes = :next WHERE id=8', [strlen($bytes)+1], 'receipt_changed'],
+                ['UPDATE backup_offsite_replications SET status = :next WHERE id=8', ['failed'], 'receipt_changed'],
+                ['UPDATE backups SET service_id = :next WHERE id=5', [2], 'receipt_changed'],
+                ['DELETE FROM backup_offsite_replications WHERE id=8', [], 'receipt_changed'],
+                ['UPDATE backup_offsite_replications SET status = :next WHERE id=8', ['completed'], 'verified'],
+            ] as [$sql, $values, $expected]) {
+                $writer->exec('DELETE FROM backup_offsite_replications; UPDATE backups SET service_id=1 WHERE id=5');
+                $insert->execute([8,1,5,'sftp','needs_review',1,$path,strlen($bytes),hash('sha256',$bytes)]);
+                $calls = 0;
+                $result = OffsiteSftpReadback::verify($reader,1,5,8,'/unit/backups',
+                    static function (string $seen, callable $consume) use ($path,$bytes,$writer,$sql,$values,&$calls): bool {
+                        $calls++;
+                        test_assert_same($path, $seen);
+                        $winner = $writer->prepare($sql);
+                        $winner->execute($values);
+                        return $consume($bytes) === strlen($bytes);
+                    });
+                test_assert_same($expected, $result);
+                test_assert_same(1, $calls);
+            }
+        } finally {
+            unset($insert, $reader, $writer);
+            unlink($scratch);
+        }
+    },
 ];
