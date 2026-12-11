@@ -250,6 +250,7 @@ class SslService
                 }
                 $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', [
                     'certificate_id' => $id, 'service_id' => $serviceId, 'domain_id' => $domainId,
+                    'saved_validity' => self::renewalValidityVersion($current),
                 ], null);
                 if ($jobId < 1) {
                     throw new RuntimeException('Certificate renewal could not be queued.');
@@ -304,7 +305,24 @@ class SslService
                 || $domainId !== CustomerSupportGrants::id($certificate['domain_id'] ?? null)))) {
             throw new RuntimeException('The SSL renewal target is no longer eligible for issuance.');
         }
+        if (array_key_exists('saved_validity', $payload)) {
+            if (!$bound || !is_string($payload['saved_validity'])
+                || preg_match('/\A[a-f0-9]{64}\z/D', $payload['saved_validity']) !== 1) {
+                throw new RuntimeException('SSL renewal job has an invalid saved certificate version.');
+            }
+            if (!hash_equals(self::renewalValidityVersion($certificate), $payload['saved_validity'])) {
+                // A different validity record is already saved. A stale job must
+                // not use an issuer request or rewrite that certificate's evidence.
+                return;
+            }
+        }
         $this->activateCertificate($certificate, true);
+    }
+
+    /** @param array<mixed> $certificate */
+    private static function renewalValidityVersion(array $certificate): string
+    {
+        return hash('sha256', json_encode([$certificate['issued_at'] ?? null, $certificate['expires_at'] ?? null], JSON_THROW_ON_ERROR));
     }
 
     /** @return array<mixed>|null */

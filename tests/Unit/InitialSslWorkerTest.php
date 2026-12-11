@@ -225,13 +225,33 @@ return [
         $ssl->handleRenewalSweep([]);
         test_assert_same(6, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
         $new = $pdo->query('SELECT payload_json FROM jobs ORDER BY id DESC LIMIT 1')->fetchColumn();
-        test_assert_same(['certificate_id' => 5, 'service_id' => 1, 'domain_id' => 3], json_decode($new, true, 32, JSON_THROW_ON_ERROR));
+        test_assert_same(['certificate_id' => 5, 'service_id' => 1, 'domain_id' => 3,
+            'saved_validity'=>hash('sha256', json_encode(['2025-01-01 00:00:00','2025-02-01 00:00:00'], JSON_THROW_ON_ERROR))],
+            json_decode($new, true, 32, JSON_THROW_ON_ERROR));
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewal_queued'")->fetchColumn());
         $pdo->exec("UPDATE jobs SET status='completed' WHERE id=6");
         $seed->execute(['running', '{"certificate_id":"5"}']);
         $ssl->handleRenewalSweep([]);
         test_assert_same(7, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewal_queued'")->fetchColumn());
+    },
+    'A versioned renewal replays without using the issuer after a new validity record is saved' => static function (): void {
+        $calls = 0;
+        [$pdo,$ssl] = initial_ssl_worker_fixture(static function () use (&$calls): void { ++$calls; });
+        $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+            issued_at='2026-12-01 00:00:00',expires_at='2026-12-14 00:00:00' WHERE id=5");
+        $job = initial_ssl_worker_job();
+        $job['payload']['saved_validity'] = hash('sha256', json_encode(['2026-12-01 00:00:00','2026-12-14 00:00:00'], JSON_THROW_ON_ERROR));
+        test_assert_throws(static fn() => $ssl->handleRenewCertificate(['payload'=>array_replace($job['payload'], ['saved_validity'=>'broken'])]),
+            RuntimeException::class, 'invalid saved certificate version');
+        $ssl->handleRenewCertificate($job);
+        test_assert_same(1, $calls);
+        $current = $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC);
+        $ssl->handleRenewCertificate($job);
+        test_assert_same(1, $calls);
+        test_assert_same($current, $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC));
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
     },
     'Transient provider errors leave an unchanged pending target eligible for retry' => static function (): void {
         $calls = 0;
