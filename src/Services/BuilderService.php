@@ -1096,6 +1096,7 @@ class BuilderService
         }
     }
 
+    /** @psalm-api Service reactivation worker boundary in ServiceOperationsService. */
     public function restorePublishedSiteForService(int $serviceId): void
     {
         $context = $this->websiteContextForService($serviceId);
