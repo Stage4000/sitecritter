@@ -39,8 +39,7 @@ function with_store_products_fixture(callable $test): void
         }
         store_product_media_sqlite_schema($database);
         website_media_sqlite_columns($database);
-        $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT;
-            ALTER TABLE services ADD COLUMN suspension_reason TEXT DEFAULT NULL');
+        $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
         $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
             ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
             CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
