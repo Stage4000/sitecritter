@@ -15,7 +15,7 @@ spec.loader.exec_module(pilot)
 
 class NativePilotEvidenceTest(unittest.TestCase):
     def test_all_component_passes_still_block_protected_native_acceptance(self):
-        result = pilot.decision([{"status": "pass", "pass": 122}], True)
+        result = pilot.decision([{"status": "pass", "pass": 134}], True)
         self.assertTrue(result["safe_fixture_checks_passed"])
         self.assertFalse(result["pilot_accepted"])
         self.assertEqual(3, result["exit_code"])
@@ -31,7 +31,7 @@ class NativePilotEvidenceTest(unittest.TestCase):
 
     def test_failure_timeout_or_source_drift_cannot_be_hidden_by_passes(self):
         for suites, unchanged in (([{"status": "fail"}], True), ([{"status": "fail", "reason": "fixture_timeout"}], True),
-                                  ([{"status": "pass", "pass": 122}], False)):
+                                  ([{"status": "pass", "pass": 134}], False)):
             result = pilot.decision(suites, unchanged)
             self.assertEqual(1, result["exit_code"])
             self.assertFalse(result["pilot_accepted"])
@@ -143,8 +143,38 @@ class NativePilotEvidenceTest(unittest.TestCase):
                     return ("100644 blob " + oid + "\tfixture.py\0").encode()
                 return ("fixture.py\0" + "\0".join(pilot.OWN_FILES) + "\0unreviewed.py\0").encode()
             with mock.patch.object(pilot, "ROOT", root), mock.patch.object(pilot, "git", side_effect=git):
-                with self.assertRaisesRegex(pilot.Refused, "Only the three local"):
+                with self.assertRaisesRegex(pilot.Refused, "reviewed source inventory"):
                     pilot.reviewed_source()
+
+    def test_committed_collector_handoff_preserves_reviewed_fixture_bytes(self):
+        with tempfile.TemporaryDirectory() as parent:
+            root = Path(parent)
+            fixture = root / "fixture.py"
+            fixture.write_bytes(b"reviewed")
+            for relative in pilot.OWN_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"updated handoff")
+            baseline = {"fixture.py": b"reviewed"}
+            baseline.update({relative: b"original handoff" for relative in pilot.OWN_FILES})
+            def row(relative, data):
+                oid = pilot.hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+                return ("100644 blob " + oid + "\t" + relative + "\0").encode()
+            def git(*args):
+                if args[0] == "status" or "--ignored" in args:
+                    return b""
+                if args[0] == "ls-tree":
+                    return b"".join(row(name, data) for name, data in baseline.items())
+                if args[0] == "ls-files":
+                    return ("\0".join(baseline) + "\0").encode()
+                if args[0] == "rev-parse":
+                    return b"reviewed-revision\n"
+                raise AssertionError(args)
+            with mock.patch.object(pilot, "ROOT", root), mock.patch.object(pilot, "git", side_effect=git):
+                source = pilot.reviewed_source()
+            self.assertEqual(pilot.sha(b"reviewed"), source["files"]["fixture.py"])
+            for relative in pilot.OWN_FILES:
+                self.assertEqual(pilot.sha(b"updated handoff"), source["files"][relative])
 
     def test_registry_contains_only_reviewed_existing_fixture_paths(self):
         paths = [row[1] for row in pilot.PYTHON_SUITES]
@@ -153,7 +183,7 @@ class NativePilotEvidenceTest(unittest.TestCase):
         self.assertNotIn("TenantSqlSocketAcceptance.py", paths)
         self.assertNotIn("NativeMariaDbRecovery.sh", paths)
         self.assertNotIn("MariaDbRecoveryTest.py", paths)
-        self.assertEqual(122, sum(x[2] for x in pilot.PYTHON_SUITES) + 11 + 17)
+        self.assertEqual(134, sum(x[2] for x in pilot.PYTHON_SUITES) + 12 + 17)
 
     def test_php_commands_only_invoke_existing_approved_closure_arrays(self):
         command = pilot.php_command("/usr/bin/php")
