@@ -10,8 +10,8 @@ class RecoveryBundle
 {
     public const FILES = ['database.sql', 'shared-state.tar', 'host-configuration.tar', 'installer-configuration.env', 'release.tar'];
 
-    public const int DESTINATION_SPACE_ERROR = 71;
-    private const int MANIFEST_AND_METADATA_BYTES = 1048576;
+    /** Stable CLI error classification; no PHP 8.3-only syntax in recovery. */
+    public static function destinationSpaceErrorCode(): int { return 71; }
 
     /** @return array<string, mixed> */
     public function create(string $staging, string $destination, string $fromVersion, string $targetVersion): array
@@ -28,17 +28,17 @@ class RecoveryBundle
         if (file_exists($destination) || is_link($destination)) {
             throw new RuntimeException('Bundle destination must be a new private directory; existing material is never overwritten.');
         }
-        $required = self::MANIFEST_AND_METADATA_BYTES;
+        $required = 1048576; // Space for the manifest and filesystem metadata.
         foreach (self::FILES as $file) {
             $size = $this->regular($staging . '/' . $file);
             if ($size > PHP_INT_MAX - $required) {
-                throw new RuntimeException('Recovery bundle size cannot be represented.', self::DESTINATION_SPACE_ERROR);
+                throw new RuntimeException('Recovery bundle size cannot be represented.', self::destinationSpaceErrorCode());
             }
             $required += $size;
         }
         $available = $this->destinationFreeBytes($parent);
         if ($available === false || !is_finite($available) || $available < $required) {
-            throw new RuntimeException('Recovery destination does not have enough verified free space.', self::DESTINATION_SPACE_ERROR);
+            throw new RuntimeException('Recovery destination does not have enough verified free space.', self::destinationSpaceErrorCode());
         }
         if (!@mkdir($destination, 0700)) {
             throw new RuntimeException('Bundle destination must be a new private directory; existing material is never overwritten.');

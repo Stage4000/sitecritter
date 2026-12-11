@@ -24,7 +24,7 @@ try {
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
     exit(0);
 } catch (Throwable $error) {
-    if ($error instanceof RuntimeException && $error->getCode() === App\Installer\RecoveryBundle::DESTINATION_SPACE_ERROR) {
+    if ($error instanceof RuntimeException && $error->getCode() === App\Installer\RecoveryBundle::destinationSpaceErrorCode()) {
         fwrite(STDERR, "Recovery bundle not started: choose a destination with free space for all five artifacts and at least 1 MiB extra.\n");
         exit(1);
     }
