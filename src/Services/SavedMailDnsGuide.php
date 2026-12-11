@@ -18,7 +18,6 @@ final class SavedMailDnsGuide
     public static function summarize(array $domains, array $records): array
     {
         $owned = [];
-        $dmarcPolicy = [];
         foreach (array_keys($domains) as $index) {
             if (!is_array($domains[$index])) { continue; }
             $domain = self::domain($domains[$index]['domain_name'] ?? null);
@@ -51,10 +50,7 @@ final class SavedMailDnsGuide
             if ($type !== 'TXT') { continue; }
             if (str_starts_with($value,'"') && str_ends_with($value,'"')) { $value = trim(substr($value,1,-1)); }
             if ($name === '@' && preg_match('/\Av=spf1(?:[ \t]|$)/iD',$value) === 1) { ++$owned[$zone]['spf']; }
-            if ($name === '_dmarc' && preg_match('/\Av[ \t]*=[ \t]*dmarc1(?:[ \t;]|$)/iD',$value) === 1) {
-                ++$owned[$zone]['dmarc'];
-                $dmarcPolicy[$zone] = self::dmarcPolicyLabel($value);
-            }
+            if ($name === '_dmarc' && preg_match('/\Av=dmarc1(?:[\s;]|$)/iD',$value) === 1) { ++$owned[$zone]['dmarc']; }
             if ($selector) {
                 $hasKey = preg_match('/(?:\A|;)[ \t]*p[ \t]*=[ \t]*([^;]*)/i',$value,$parts) === 1;
                 $key = $hasKey ? strtolower(trim($parts[1])) : '';
@@ -76,49 +72,10 @@ final class SavedMailDnsGuide
                 },
                 'SPF' => $counts['spf']>1 ? 'Review multiple saved SPF entries' : ($counts['spf']===1 ? 'Saved' : 'Not listed here'),
                 'DKIM' => $counts['dkimReview'] ? 'Review an empty or sample key' : ($counts['dkim']>0 ? 'Saved' : ($counts['dkimDelegated'] ? 'Saved delegation, not checked' : 'Not listed here')),
-                'DMARC' => $counts['dmarc']>1 ? 'Review multiple saved DMARC entries' : ($dmarcPolicy[$zone] ?? 'Not listed here'),
+                'DMARC' => $counts['dmarc']>1 ? 'Review multiple saved DMARC entries' : ($counts['dmarc']===1 ? 'Saved' : 'Not listed here'),
             ]];
         }
-        return $result;
-    }
-
-    /** Read only the saved preference; never infer what a receiving server applies. */
-    private static function dmarcPolicyLabel(string $value): string
-    {
-        $review = 'Review the saved DMARC policy or testing setting';
-        if (strlen($value) > 4096) {
-            return $review;
-        }
-        $parts = explode(';', $value, 65);
-        if (count($parts) > 64 || preg_match('/\A[vV][ \t]*=[ \t]*DMARC1[ \t]*\z/D', $parts[0]) !== 1) {
-            return $review;
-        }
-        $policy = null;
-        $test = null;
-        foreach (array_slice($parts,1) as $index => $part) {
-            $part = trim($part, " \t");
-            if ($part === '' && $index === count($parts)-2) { continue; }
-            if (preg_match('/\A([a-z]+)[ \t]*=[ \t]*([\x20-\x7e]+)\z/iD', $part, $tags) !== 1) {
-                return $review;
-            }
-            $tag = strtolower($tags[1]);
-            $setting = strtolower(trim($tags[2], " \t"));
-            if ($tag === 'v') { return $review; }
-            if ($tag === 'p') {
-                if ($policy !== null || !in_array($setting, ['none','quarantine','reject'], true)) { return $review; }
-                $policy = $setting;
-            } elseif ($tag === 't') {
-                if ($test !== null || !in_array($setting, ['y','n'], true)) { return $review; }
-                $test = $setting;
-            }
-        }
-        $label = match ($policy) {
-            'reject' => 'Saved policy: reject requested',
-            'quarantine' => 'Saved policy: quarantine requested',
-            'none' => 'Saved policy: no action requested',
-            default => 'No explicit policy saved (defaults to none)',
-        };
-        return $test === 'y' ? $label . '; testing mode requested' : $label;
+        return SavedDmarcPolicy::attach($result, $records);
     }
 
     private static function mxPreference(mixed $input): ?int
