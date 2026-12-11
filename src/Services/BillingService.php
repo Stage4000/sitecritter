@@ -537,7 +537,8 @@ class BillingService
         }
         $eventType = (string) ($event['type'] ?? '');
 
-        if (!in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
+        $isFailure = $eventType === 'checkout.session.async_payment_failed';
+        if (!$isFailure && !in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
             return;
         }
         $session = $event['data']['object'] ?? null;
@@ -557,14 +558,57 @@ class BillingService
         $customerId = $this->stripeMetadataId($metadata['customer_id'] ?? null);
         $reference = $session['id'] ?? null;
         if (($session['object'] ?? null) !== 'checkout.session' || ($session['mode'] ?? null) !== 'payment'
-            || ($session['status'] ?? null) !== 'complete' || ($session['payment_status'] ?? null) !== 'paid'
+            || ($session['status'] ?? null) !== 'complete' || ($session['payment_status'] ?? null) !== ($isFailure ? 'unpaid' : 'paid')
             || !is_string($reference) || !preg_match('/\Acs_[A-Za-z0-9_]{1,240}\z/D', $reference)
             || !is_int($session['amount_total'] ?? null) || $session['amount_total'] < 1
             || !is_string($session['currency'] ?? null) || !preg_match('/\A[a-z]{3}\z/D', $session['currency'])
             || (isset($session['client_reference_id']) && $session['client_reference_id'] !== (string) $invoiceId)) {
             throw new RuntimeException('Stripe payment confirmation is invalid.');
         }
+        if ($isFailure) {
+            $this->recordStripeCheckoutFailure($invoiceId, $customerId, $reference, $session['amount_total'], $session['currency']);
+            return;
+        }
         $this->payInvoiceInternal($invoiceId, null, $customerId, 'stripe', $reference, $session);
+    }
+
+    private function recordStripeCheckoutFailure(int $invoiceId, int $customerId, string $reference, int $amount, string $currency): void
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Stripe failure evidence could not be recorded.');
+        }
+        try {
+            // Serialize against settlement and checkout rotation using the same invoice lock.
+            $query = $pdo->prepare('SELECT i.status, i.currency, i.total_amount, o.currency AS order_currency,
+                       o.total_amount AS order_total_amount
+                FROM invoices i INNER JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                WHERE i.id=? AND i.customer_id=? FOR UPDATE');
+            $query->execute([$invoiceId, $customerId]);
+            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+            if (is_array($invoice) && in_array($invoice['status'], ['unpaid','overdue'], true)
+                && $amount === $this->invoiceMinorUnits($invoice, $this->stripe())
+                && $currency === $this->stripe()->normalizeCurrency((string) $invoice['currency'])) {
+                $change = $pdo->prepare('INSERT INTO invoice_stripe_failure_receipts
+                    (invoice_id, customer_id, session_id, recorded_at)
+                    SELECT a.invoice_id, a.customer_id, a.session_id, UTC_TIMESTAMP()
+                    FROM invoice_stripe_checkout_attempts a
+                    LEFT JOIN invoice_stripe_failure_receipts r ON r.session_id=a.session_id
+                    WHERE a.invoice_id=? AND a.customer_id=? AND a.session_id=? AND r.session_id IS NULL');
+                $change->execute([$invoiceId, $customerId, $reference]);
+                if ($change->rowCount() === 1) {
+                    $this->app->audit()->log(null, 'billing.stripe_checkout_failed', 'invoice', $invoiceId, [
+                        'invoice_id'=>$invoiceId, 'customer_id'=>$customerId,
+                    ]);
+                }
+            }
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Stripe failure evidence could not be recorded.');
+            }
+        } catch (\Throwable $error) {
+            self::rollBackIfOpen($pdo);
+            throw $error;
+        }
     }
 
     private function stripeMetadataId(mixed $value): int
