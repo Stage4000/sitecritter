@@ -104,6 +104,20 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/11');
     assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
 });
+test('a pending registrar state does not promote a prior expiry as an actionable renewal',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/services/17?registrar_pending_fixture=1#domains');
+    const warning=page.getByRole('region',{name:'Domain dates to review',exact:true});
+    assert.equal(await warning.getByRole('link',{name:'first.example.invalid',exact:true}).count(),0);
+    const active=warning.getByRole('link',{name:'second.example.invalid',exact:true});
+    assert.equal(await active.getAttribute('href'),'/services/17#connected-domain-22');
+    const pending=page.locator('#connected-domain-21');
+    assert.match(await pending.innerText(),/Previous saved registrar expiry.*registrar status doesn’t confirm this expiry date/s);
+    await fits(page);
+    await follow(page,active,origin+'/services/17#connected-domain-22');
+    assert.equal(await page.locator('#connected-domain-22').evaluate(el=>el===document.activeElement),true);
+});
+
 test('saved domain expiry notices stay visible through domain search without taking a registrar action',async t=>{
     const {page}=await environment(t,{width:390,javascript:false});
     await page.goto(origin+'/services/17?domain_search=FIRST&renewal_fixture=1#domains');
