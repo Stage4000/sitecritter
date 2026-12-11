@@ -117,6 +117,10 @@ return [
         };
         $response = (new App\Controllers\AdminController($app))->jobDetail(new App\Http\Request('GET','/admin/jobs/1',[],[],'',[],[],['id' => '1']));
         test_assert_true($response instanceof App\Http\Response);
+        $headers = (new ReflectionProperty($response,'headers'))->getValue($response);
+        test_assert_same('/dashboard', $headers['Location']);
+        test_assert_same('private, no-store', $headers['Cache-Control'] ?? null);
+        test_assert_same('no-referrer', $headers['Referrer-Policy'] ?? null);
     },
     'Authorized admin job controller passes the real bound registrar projection into its render' => static function (): void {
         [$fixture, $pdo] = registrar_ledger_fixture();$job = registrar_ledger_claim($fixture);(new RegistrarOperationLedger($pdo))->hold($job);
@@ -138,7 +142,15 @@ return [
             public function render(string $template, array $data = [], int $status = 200): App\Http\Response { $this->captured = ['template'=>$template,'data'=>$data];return new App\Http\Response('fixture', $status); }
         };
         $before = $pdo->query('SELECT total_changes()')->fetchColumn();
-        (new App\Controllers\AdminController($app))->jobDetail(new App\Http\Request('GET','/admin/jobs/1',[],[],'',[],[],['id'=>(string)$job['id']]));
+        $controller = new App\Controllers\AdminController($app);
+        $response = $controller->jobDetail(new App\Http\Request('GET','/admin/jobs/1',[],[],'',[],[],['id'=>(string)$job['id']]));
+        $missing = $controller->jobDetail(new App\Http\Request('GET','/admin/jobs/999',[],[],'',[],[],['id'=>'999']));
+        foreach ([$response,$missing] as $result) {
+            $headers = (new ReflectionProperty($result,'headers'))->getValue($result);
+            test_assert_same('private, no-store', $headers['Cache-Control'] ?? null);
+            test_assert_same('no-referrer', $headers['Referrer-Policy'] ?? null);
+        }
+        test_assert_same('/admin/jobs', (new ReflectionProperty($missing,'headers'))->getValue($missing)['Location']);
         test_assert_same('admin/job-detail', $app->captured['template']);test_assert_same('held', $app->captured['data']['registrarIntent']['state']);
         test_assert_same((int)$job['id'], $app->captured['data']['registrarIntent']['job_id']);test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
     },
