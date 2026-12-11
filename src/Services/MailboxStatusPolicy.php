@@ -34,9 +34,9 @@ final class MailboxStatusPolicy
     /** @param array<mixed> $service */
     public static function serviceBlocksActivation(array $service): bool
     {
-        $reason = $service['suspension_reason'] ?? null;
         return ($service['status'] ?? null) !== 'active' || ($service['parent_hold_service_id'] ?? null) !== null
-            || (is_string($reason) && trim($reason) !== '');
+            || (isset($service['suspension_reason']) && is_string($service['suspension_reason'])
+                && trim($service['suspension_reason']) !== '');
     }
 
     /**
