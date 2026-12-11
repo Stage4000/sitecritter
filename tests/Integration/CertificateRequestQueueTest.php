@@ -393,7 +393,7 @@ try {
         $ssl->handle($before);
         throw new RuntimeException('An already queued held site contacted the issuer.');
     } catch (App\Services\SslInitialHostingHeld $error) {
-        test_assert_same(false, $error->providerInvoked);
+        test_assert_same(App\Services\SslInitialHostingHeld::BEFORE_ISSUER, $error->getMessage());
         test_assert_same(0, $providerCalls);
         test_assert_true($app->queue()->fail($held,$error,false,$before['attempt_id']));
     }
@@ -407,7 +407,7 @@ try {
         $ssl->handle($during);
         throw new RuntimeException('An in-flight candidate was published after a hold.');
     } catch (App\Services\SslInitialHostingHeld $error) {
-        test_assert_same(true, $error->providerInvoked);
+        test_assert_same(App\Services\SslInitialHostingHeld::AFTER_ISSUER, $error->getMessage());
         test_assert_true($app->queue()->fail($inflight,$error,true,$during['attempt_id']));
     }
     test_assert_same(1, $providerCalls);
