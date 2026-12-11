@@ -8,7 +8,6 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountPasswordRecovery;
-use App\Services\TransactionalEmailService;
 
 final class PasswordRecoveryController
 {
@@ -32,6 +31,7 @@ final class PasswordRecoveryController
             return $this->private($this->app->redirect('/forgot-password'));
         }
 
+        $started = hrtime(true);
         $email = strtolower(trim($this->input($request, 'email')));
         $limits = $this->app->rateLimiter();
         $scopes = ['ip=' . $request->peerIp(), 'email=' . hash('sha256', $email)];
@@ -41,6 +41,9 @@ final class PasswordRecoveryController
             try { $this->service()->request($email); }
             catch (\Throwable) { /* Same public outcome for unknown accounts and delivery failures. */ }
         }
+        // The response never waits for mail. Bound the remaining DB work difference too.
+        $remainingNs = 150_000_000 - (hrtime(true) - $started);
+        if ($remainingNs > 0) usleep((int) ceil($remainingNs / 1000));
         flash('success', 'If an account uses that address and email delivery is available, a reset link will arrive shortly.');
         return $this->private($this->app->redirect('/forgot-password'));
     }
@@ -79,12 +82,7 @@ final class PasswordRecoveryController
 
     private function service(): AccountPasswordRecovery
     {
-        return $this->recovery ?? new AccountPasswordRecovery(
-            $this->app->db()->pdo(),
-            TransactionalEmailService::fromConfig((array) $this->app->config('notifications', []), (array) $this->app->config('paths', [])),
-            (string) $this->app->config('url', ''),
-            $this->app->config('notifications.email_transport', 'log') === 'mail'
-        );
+        return $this->recovery ?? AccountPasswordRecovery::fromApplication($this->app);
     }
 
     private function input(Request $request, string $key): string

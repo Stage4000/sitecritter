@@ -36,10 +36,20 @@ function recovery_response(Application $app, string $method, string $path, array
     return ['status' => $value('status'), 'headers' => $value('headers'), 'body' => $value('body')];
 }
 
+/** @return array<mixed> */
+function claim_recovery(Application $app): array
+{
+    $job = $app->queue()->claimNext('synthetic-recovery-worker');
+    test_assert_true(is_array($job));
+    test_assert_same('account.recovery.deliver', $job['type']);
+    test_assert_same(['reset_id'], array_keys($job['payload']));
+    return $job;
+}
+
 try {
     $app = new Application([
         'name' => 'Synthetic SiteCritter', 'url' => 'https://recovery.example.invalid',
-        'notifications' => ['email_transport' => 'mail'],
+        'notifications' => ['email_transport' => 'mail', 'recovery_key' => str_repeat('ab', 32)],
         'paths' => ['views' => dirname(__DIR__, 2) . '/views', 'storage' => $root],
         'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $pass,
             'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
@@ -65,7 +75,10 @@ try {
             $mail[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
             return true;
         });
-    $service = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $now);
+    $dispatch = static fn (int $id): int => $app->queue()->dispatch('account.recovery.deliver', ['reset_id' => $id]);
+    $key = str_repeat('ab', 32);
+    $service = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $now, $dispatch, $key);
+    test_assert_same(true, AccountPasswordRecovery::fromApplication($app)->available());
     $controller = new PasswordRecoveryController($app, $service);
     foreach (['/forgot-password' => ['showRequest', 'request'], '/reset-password' => ['showReset', 'reset']] as $path => [$get, $post]) {
         $app->router()->get($path, static fn(Request $r): Response => $controller->{$get}($r));
@@ -86,6 +99,14 @@ try {
     consume_flashes();
     $known = recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'OWNER@example.invalid']);
     test_assert_same($unknown, $known);
+    test_assert_same(0, count($mail));
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn());
+    test_assert_same('queued', $pdo->query('SELECT delivery_state FROM account_password_resets')->fetchColumn());
+    $job = claim_recovery($app);
+    test_assert_same(false, str_contains(serialize($job), 'reset-password'));
+    $service->deliver($job);
+    test_assert_same(true, $app->queue()->complete((int) $job['id'], (int) $job['attempt_id']));
+    $service->deliver($job);
     test_assert_same(1, count($mail));
     test_assert_same('owner@example.invalid', $mail[0]['to']);
     test_assert_true(preg_match('/token=([a-f0-9]{64})/', $mail[0]['body'], $match) === 1);
@@ -94,9 +115,14 @@ try {
     $row = $pdo->query('SELECT token_hash FROM account_password_resets')->fetchColumn();
     test_assert_same(hash('sha256', $token), $row);
     test_assert_same(false, str_contains((string) $row, $token));
+    test_assert_same(null, $pdo->query('SELECT request_nonce FROM account_password_resets')->fetchColumn());
+    test_assert_same(false, str_contains(serialize($job), $token));
+    foreach ($pdo->query("SELECT context_json FROM audit_logs WHERE action='job.queued'")->fetchAll(PDO::FETCH_COLUMN) as $context) {
+        test_assert_same(false, str_contains((string) $context, $token));
+    }
     test_assert_same(false, is_file($root . '/mail.log'));
     test_assert_same(false, str_contains(serialize($_SESSION), $token));
-    echo "[PASS] Generic request result, hash-only storage, private no-referrer response and no log transport\n";
+    echo "[PASS] Generic request result, queued mail, hash-only token storage, private no-referrer response and no duplicate delivery\n";
 
     $read = recovery_response($app, 'GET', '/reset-password?token=' . $token);
     test_assert_same(200, $read['status']);
@@ -127,8 +153,11 @@ try {
     echo "[PASS] Real reset route consumes once, rejects replay, changes only the account password and expires prior platform sessions\n";
 
     $now += 1801;
-    $expiring = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $now);
+    $expiring = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $now, $dispatch, $key);
     $expiring->request('owner@example.invalid');
+    $job = claim_recovery($app);
+    $expiring->deliver($job);
+    $app->queue()->complete((int) $job['id'], (int) $job['attempt_id']);
     test_assert_true(preg_match('/token=([a-f0-9]{64})/', $mail[1]['body'], $match) === 1);
     $expired = $match[1];
     $clock = $now + 1800;
@@ -139,14 +168,20 @@ try {
 
     $failed = new AccountPasswordRecovery($pdo,
         new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log', static fn(): bool => false),
-        'https://recovery.example.invalid', true);
-    $priorHashes = $pdo->query('SELECT token_hash FROM account_password_resets ORDER BY token_hash')->fetchAll(PDO::FETCH_COLUMN);
-    test_assert_throws(static fn() => $failed->request('owner@example.invalid'), App\Services\NotificationTransportRefused::class);
-    test_assert_same($priorHashes, $pdo->query('SELECT token_hash FROM account_password_resets ORDER BY token_hash')->fetchAll(PDO::FETCH_COLUMN));
+        'https://recovery.example.invalid', true, null, $dispatch, $key);
+    $priorHashes = $pdo->query("SELECT token_hash FROM account_password_resets WHERE delivery_state='sent' ORDER BY token_hash")->fetchAll(PDO::FETCH_COLUMN);
+    $failed->request('owner@example.invalid');
+    $job = claim_recovery($app);
+    test_assert_throws(static fn() => $failed->deliver($job), App\Services\NotificationTransportRefused::class);
+    test_assert_same($priorHashes, $pdo->query("SELECT token_hash FROM account_password_resets WHERE delivery_state='sent' ORDER BY token_hash")->fetchAll(PDO::FETCH_COLUMN));
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM account_password_resets WHERE delivery_state='failed' AND request_nonce IS NULL")->fetchColumn());
+    test_assert_throws(static fn() => $failed->deliver($job), App\Services\NotificationTransportRefused::class);
     $disabled = new AccountPasswordRecovery($pdo,
         new TransactionalEmailService('log', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log'),
-        'https://recovery.example.invalid', false);
+        'https://recovery.example.invalid', false, null, $dispatch, $key);
     test_assert_same(false, $disabled->available());
+    $missingKey = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, null, $dispatch);
+    test_assert_same(false, $missingKey->available());
     $disabled->request('owner@example.invalid');
     $disabledPage = (new PasswordRecoveryController($app, $disabled))->showRequest(new Request('GET', '/forgot-password', [], [], '', []));
     $pageBody = (new ReflectionProperty(Response::class, 'body'))->getValue($disabledPage);
@@ -155,10 +190,50 @@ try {
     test_assert_same(false, is_file($root . '/mail.log'));
     echo "[PASS] Failed delivery and log-only configuration leave no usable reset link or token-bearing log\n";
 
+    $resetRowsBeforeDispatchFailure = (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn();
+    $rejectedDispatch = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, null,
+        static function (int $id): void { throw new RuntimeException('synthetic queue failure'); }, $key);
+    test_assert_throws(static fn() => $rejectedDispatch->request('owner@example.invalid'), RuntimeException::class, 'queue failure');
+    test_assert_same($resetRowsBeforeDispatchFailure, (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn());
+    echo "[PASS] Failed job insertion rolls the reset record back before any link can be delivered\n";
+
+    $service->request('owner@example.invalid');
+    $job = claim_recovery($app);
+    $mailBeforeEmailChange = count($mail);
+    $pdo->exec("UPDATE users SET email='changed@example.invalid' WHERE id=" . $owner);
+    try {
+        test_assert_throws(static fn() => $service->deliver($job), RuntimeException::class, 'recipient changed');
+        test_assert_same($mailBeforeEmailChange, count($mail));
+        test_assert_same('failed', $pdo->query('SELECT delivery_state FROM account_password_resets WHERE id=' . (int) $job['payload']['reset_id'])->fetchColumn());
+    } finally {
+        $pdo->exec("UPDATE users SET email='owner@example.invalid' WHERE id=" . $owner);
+    }
+    echo "[PASS] A changed account email cannot receive a link requested for the prior address\n";
+
+    $uncertain = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, null, $dispatch, $key);
+    $uncertain->request('owner@example.invalid');
+    $job = claim_recovery($app);
+    $mailBeforeUncertain = count($mail);
+    $pdo->exec("CREATE TRIGGER synthetic_recovery_reject_sent BEFORE UPDATE ON account_password_resets FOR EACH ROW
+        BEGIN IF NEW.delivery_state='sent' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic persistence fault'; END IF; END");
+    try {
+        test_assert_throws(static fn() => $uncertain->deliver($job), PDOException::class);
+        test_assert_same($mailBeforeUncertain + 1, count($mail));
+        test_assert_true(preg_match('/token=([a-f0-9]{64})/', $mail[count($mail) - 1]['body'], $match) === 1);
+        test_assert_same(true, $uncertain->valid($match[1]));
+        test_assert_same('submitting', $pdo->query('SELECT delivery_state FROM account_password_resets WHERE id=' . (int) $job['payload']['reset_id'])->fetchColumn());
+        test_assert_throws(static fn() => $uncertain->deliver($job), RuntimeException::class, 'outcome is unconfirmed');
+        test_assert_same($mailBeforeUncertain + 1, count($mail));
+    } finally {
+        $pdo->exec('DROP TRIGGER synthetic_recovery_reject_sent');
+    }
+    echo "[PASS] Unconfirmed post-send persistence holds the token usable without resending on worker retry\n";
+
+    $mailBeforeLimit = count($mail);
     for ($i = 0; $i < 3; $i++) recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'unlisted' . $i . '@example.invalid']);
     recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'owner@example.invalid'],
         ['REMOTE_ADDR' => '192.0.2.55', 'HTTP_X_FORWARDED_FOR' => '198.51.100.200']);
-    test_assert_same(2, count($mail));
+    test_assert_same($mailBeforeLimit, count($mail));
     echo "[PASS] Spoofed forwarding headers cannot bypass the connection-peer recovery limit\n";
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();

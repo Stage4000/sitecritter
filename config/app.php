@@ -101,6 +101,7 @@ return [
     ],
     'notifications' => [
         'email_transport' => env('NOTIFICATION_EMAIL_TRANSPORT', 'log'),
+        'recovery_key' => env('ACCOUNT_RECOVERY_KEY', ''),
         'mail_from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
         'mail_from_name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Unified Hosting Platform')),
         'operator_alert_email' => env('OPERATOR_ALERT_EMAIL', ''),

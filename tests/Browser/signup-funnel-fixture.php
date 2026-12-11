@@ -38,7 +38,7 @@ $pdo=$app->db()->pdo();$pdo->sqliteCreateFunction('NOW',static fn()=>gmdate('Y-m
 $pdo->exec("CREATE TABLE platform_integration_credentials(setting_name TEXT PRIMARY KEY,key_version TEXT,nonce_base64 TEXT,ciphertext_base64 TEXT);
 CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT,created_at TEXT,updated_at TEXT);
 CREATE TABLE users(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,email TEXT UNIQUE,password_hash TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT,auth_generation INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE account_password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER,expires_at INTEGER,created_at INTEGER);
+CREATE TABLE account_password_resets(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT UNIQUE,request_nonce TEXT,requested_email_hash TEXT,delivery_state TEXT,user_id INTEGER,expires_at INTEGER,created_at INTEGER,delivered_at INTEGER);
 CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER,created_at TEXT);
 CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
 CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,description TEXT,service_type TEXT,is_active INTEGER);
@@ -68,9 +68,11 @@ foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register'
 $app->router()->get('/catalog',[App\Controllers\CustomerController::class,'catalog']);
 $app->router()->get('/dashboard',static fn()=>new App\Http\Response('Synthetic dashboard'));
 $resetMail=[];
+$resetJobs=[];
 $resetSender=new App\Services\TransactionalEmailService('mail','no-reply@example.invalid','SiteCritter',$root.'/mail.log',
     static function(string $to,string $subject,string $body) use (&$resetMail): bool {$resetMail[]=$body;return true;});
-$resetService=new App\Services\AccountPasswordRecovery($pdo,$resetSender,'https://signup.example.test',true);
+$resetService=new App\Services\AccountPasswordRecovery($pdo,$resetSender,'https://signup.example.test',true,null,
+    static function(int $id) use (&$resetJobs): int {$resetJobs[]=$id;return $id;},str_repeat('ab',32));
 $resetController=new App\Controllers\PasswordRecoveryController($app,$resetService);
 foreach(['/forgot-password'=>['showRequest','request'],'/reset-password'=>['showReset','reset']] as $path=>[$get,$post]) {
     $app->router()->get($path,static fn($r)=>$resetController->{$get}($r));
@@ -83,6 +85,8 @@ try {
         $input=json_decode($line,true,16,JSON_THROW_ON_ERROR);
         if(isset($input['control'])) {
             if($input['control']==='last-reset-token') {
+                foreach($resetJobs as $id)$resetService->deliver(['payload'=>['reset_id'=>$id]]);
+                $resetJobs=[];
                 preg_match('/token=([a-f0-9]{64})/',(string)end($resetMail),$match);
                 echo json_encode(['token'=>$match[1]??null],JSON_THROW_ON_ERROR)."\n";continue;
             }
