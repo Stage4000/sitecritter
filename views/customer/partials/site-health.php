@@ -15,9 +15,10 @@ foreach ($healthChecks as $check) {
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
 $canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
-$connectionHeld = !empty($service['parent_hold_service_id'])
-    || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true);
-$canCheckConnection = $canOpenConnection && !$connectionHeld && ($service['status'] ?? null) === 'active';
+$checkEligible = \App\Services\SiteConnectionService::mayOfferCheck($service);
+$connectionHeld = !$checkEligible
+    && in_array($service['status'] ?? null, ['active', 'suspending', 'suspended', 'on_hold', 'reactivating'], true);
+$canCheckConnection = $canOpenConnection && $checkEligible;
 if (!$canCheckConnection) {
     // Do not carry an actionable result into a read-only or restricted view.
     $savedConnectionObservation = null;

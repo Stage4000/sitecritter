@@ -277,6 +277,16 @@ for (const width of [390, 1280]) {
                 assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
             }
         }
+        await page.goto('https://health.example.test/services/41?evidence_fixture=recorded-hold');
+        await openLaunchChecklist();
+        assert.match(await panel.innerText(), /New connection checks are paused/);
+        assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(), 0);
+        assert.equal(await panel.getByRole('region', {name:'Last saved connection check'}).count(), 0);
+        const heldHistory = panel.getByRole('link', {name:'Review connection history', exact:true});
+        assert.equal(await heldHistory.getAttribute('href'), '/services/41/connection?history=1');
+        await heldHistory.focus();
+        assert.ok(await heldHistory.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+
         await page.goto('https://health.example.test/services/21');
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);

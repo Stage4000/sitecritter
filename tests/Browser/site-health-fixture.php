@@ -170,6 +170,10 @@ if ($publicationView === 'builder' && $id === 10) {
         }
         $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
     }
+    if (($argv[4] ?? '') === 'recorded-hold' && $id === 41) {
+        $service['parent_hold_service_id'] = null;
+        $service['suspension_reason'] = 'Fixture delivery hold';
+    }
     require dirname(__DIR__,2).'/views/customer/service-detail.php';
 }
 echo '</body></html>';

@@ -534,8 +534,7 @@ class CustomerController
         $service['connection_workspace_available'] = !$this->app->auth()->inCustomerSupport()
             && SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
-        if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
-            && ($service['status'] ?? null) === 'active') {
+        if ($service['connection_workspace_available'] && \App\Services\SiteConnectionService::mayOfferCheck($service)) {
             try {
                 $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
                     ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
