@@ -722,9 +722,12 @@ class DomainService
     private function registrarSyncSnapshot(int $serviceId, int $domainId, bool $lock): ?array
     {
         $pdo = $this->app->db()->pdo();
+        // A successful refresh in the same second can leave every saved
+        // field unchanged. Its atomic event still invalidates in-flight replies.
         $sql = 'SELECT d.domain_name,d.customer_id,d.registrar_provider,d.registrar_domain_id,
                     d.registrar_status,d.registrar_auto_renew,d.registered_at,d.expires_at,
-                    d.registrar_last_synced_at,d.registrar_last_error
+                    d.registrar_last_synced_at,d.registrar_last_error,
+                    (SELECT MAX(e.id) FROM domain_registrar_events e WHERE e.domain_id=d.id) AS latest_registrar_event_id
                 FROM domains d JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
                 WHERE d.id=:id AND d.service_id=:service_id';
         $stmt = $pdo->prepare($sql . ($lock && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
