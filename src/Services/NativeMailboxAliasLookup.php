@@ -38,12 +38,15 @@ final class NativeMailboxAliasLookup
              FROM mail_forwarders f
              JOIN services e ON e.id = f.service_id AND e.customer_id = :customer
              JOIN services h ON h.id = e.parent_service_id AND h.customer_id = e.customer_id
+             JOIN customers account ON account.id=e.customer_id AND account.status='active'
              JOIN domains source ON source.id = f.domain_id AND source.service_id = h.id AND source.customer_id = h.customer_id
              JOIN mailboxes m ON m.email_address = f.destination_address AND m.service_id = e.id
              JOIN domains target ON target.id = m.domain_id AND target.service_id = h.id AND target.customer_id = h.customer_id
              WHERE f.source_address = :alias AND f.status = 'active' AND e.id = :service
                AND e.service_type = 'email_service' AND e.status = 'active' AND e.parent_hold_service_id IS NULL
+               AND (e.suspension_reason IS NULL OR e.suspension_reason = '')
                AND h.service_type = 'website_hosting' AND h.status = 'active' AND h.parent_hold_service_id IS NULL
+               AND (h.suspension_reason IS NULL OR h.suspension_reason = '')
                AND source.status IN ('dns_ready', 'ssl_active', 'active')
                AND target.status IN ('dns_ready', 'ssl_active', 'active')
                AND m.status = 'active' AND m.service_hold = 0 AND m.provisioned_at IS NOT NULL
