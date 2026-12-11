@@ -33,7 +33,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  assert.ok(['/','/register','/login','/catalog','/dashboard'].includes(url.pathname),url.pathname);
+  assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
   assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
@@ -310,4 +310,37 @@ test('password reveal is not shown when JavaScript is unavailable',async t=>{
   assert.equal(await page.getByLabel('Password',{exact:true}).getAttribute('type'),'password');
   await noOverflow(page);
  }
+});
+
+for(const [width,theme,javascript] of [[320,'light',false],[768,'dark',true],[1200,'light',true]])
+test(`password recovery stays usable at ${width}px with JavaScript ${javascript}`,async t=>{
+ const {page,fixture,requests}=await environment(t,{width,theme,javascript});
+ await page.goto(origin+'/login');
+ await page.getByRole('link',{name:'Forgot your password?'}).press('Enter');
+ await page.waitForURL(origin+'/forgot-password');
+ assert.equal(await page.getByRole('heading',{name:'Reset your password'}).count(),1);
+ await noOverflow(page);
+ await page.getByLabel('Email address').fill('unknown@example.invalid');
+ await page.getByRole('button',{name:'Send reset link'}).click();
+ await page.getByText('If an account uses that address and email delivery is available, a reset link will arrive shortly.').waitFor();
+ assert.equal((await fixture({control:'last-reset-token'})).token,null);
+ await page.getByLabel('Email address').fill('existing@example.invalid');
+ await page.getByRole('button',{name:'Send reset link'}).click();
+ await page.getByText('If an account uses that address and email delivery is available, a reset link will arrive shortly.').waitFor();
+ const {token}=await fixture({control:'last-reset-token'});assert.match(token,/^[a-f0-9]{64}$/);
+ await page.goto(origin+'/reset-password?token='+token);
+ assert.equal(await page.getByRole('heading',{name:'Choose a new password'}).count(),1);
+ if(javascript) await page.addStyleTag({content:'html { font-size: 200%; }'});
+ await noOverflow(page);
+ await page.getByLabel('New password',{exact:true}).fill('SYNTHETIC-RECOVERED-PASSWORD');
+ await page.getByLabel('Confirm new password',{exact:true}).fill('SYNTHETIC-RECOVERED-PASSWORD');
+ await page.getByRole('button',{name:'Save new password'}).press('Enter');
+ await page.waitForURL(origin+'/login');
+ await page.getByText('Your password has been changed. Sign in with the new password.').waitFor();
+ await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');
+ await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-RECOVERED-PASSWORD');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.waitForURL(origin+'/dashboard');
+ assert.equal(await page.getByText('Synthetic dashboard').count(),1);
+ assert.equal(requests.filter(r=>r.path==='/reset-password'&&r.method==='POST').length,1);
 });

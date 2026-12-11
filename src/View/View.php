@@ -32,6 +32,8 @@ class View
         $layoutData = ['content' => $content];
         if ($layout === 'layouts/app') {
             $pageLabel = match ($template) {
+                'auth/forgot-password' => 'Reset password',
+                'auth/reset-password' => 'Choose a new password',
                 'customer/dashboard' => 'Dashboard',
                 'customer/catalog' => 'Plans',
                 'customer/service-detail' => 'Service overview',

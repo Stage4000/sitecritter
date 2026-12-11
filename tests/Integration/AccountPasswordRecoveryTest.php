@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/bootstrap.php';
+
+use App\Application;
+use App\Controllers\PasswordRecoveryController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AccountPasswordRecovery;
+use App\Services\TransactionalEmailService;
+
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
+    fwrite(STDERR, "Explicit disposable MariaDB fixture configuration is required.\n"); exit(1);
+}
+$user = (string) getenv('MIGRATION_TEST_USER');
+$pass = (string) getenv('MIGRATION_TEST_PASSWORD');
+$server = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$database = 'sitecritter_recovery_test_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $database . '`');
+$root = sys_get_temp_dir() . '/sitecritter-recovery-' . bin2hex(random_bytes(8));
+mkdir($root, 0700);
+$_SESSION = ['_csrf_token' => 'synthetic-recovery-csrf'];
+$mail = [];
+$now = time();
+
+/** @return array{status:int,headers:array<mixed>,body:string} */
+function recovery_response(Application $app, string $method, string $path, array $form = []): array
+{
+    $url = parse_url($path); parse_str($url['query'] ?? '', $query);
+    $_SERVER['REQUEST_URI'] = $path;
+    $r = $app->router()->dispatch(new Request($method, $url['path'], $query, $form, '', ['REMOTE_ADDR' => '192.0.2.55']), $app);
+    $value = static fn(string $key): mixed => (new ReflectionProperty(Response::class, $key))->getValue($r);
+    return ['status' => $value('status'), 'headers' => $value('headers'), 'body' => $value('body')];
+}
+
+try {
+    $app = new Application([
+        'name' => 'Synthetic SiteCritter', 'url' => 'https://recovery.example.invalid',
+        'notifications' => ['email_transport' => 'mail'],
+        'paths' => ['views' => dirname(__DIR__, 2) . '/views', 'storage' => $root],
+        'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $pass,
+            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+    ]);
+    $pdo = $app->db()->pdo();
+    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+        $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
+    }
+    $pdo->exec("INSERT INTO roles(name) VALUES('customer')");
+    $pdo->exec("INSERT INTO customers (name,billing_email,status,created_at,updated_at) VALUES ('Synthetic org','owner@example.invalid','active',NOW(),NOW())");
+    $customer = (int) $pdo->lastInsertId();
+    $oldPassword = 'SYNTHETIC-OLD-ACCOUNT-PASSWORD';
+    $s = $pdo->prepare('INSERT INTO users (customer_id,name,email,password_hash,is_active,created_at,updated_at) VALUES (?,?,?,?,1,NOW(),NOW())');
+    $s->execute([$customer, 'Synthetic owner', 'owner@example.invalid', password_hash($oldPassword, PASSWORD_DEFAULT)]);
+    $owner = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO user_roles(user_id,role_id,created_at) VALUES (?,1,NOW())')->execute([$owner]);
+    $sender = new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log',
+        static function (string $to, string $subject, string $body) use (&$mail): bool {
+            $mail[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
+            return true;
+        });
+    $service = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $now);
+    $controller = new PasswordRecoveryController($app, $service);
+    foreach (['/forgot-password' => ['showRequest', 'request'], '/reset-password' => ['showReset', 'reset']] as $path => [$get, $post]) {
+        $app->router()->get($path, static fn(Request $r): Response => $controller->{$get}($r));
+        $app->router()->post($path, static fn(Request $r): Response => $controller->{$post}($r));
+    }
+    $app->router()->get('/login', static fn(): Response => new Response('Synthetic sign in'));
+    $csrf = ['_csrf' => 'synthetic-recovery-csrf'];
+
+    $page = recovery_response($app, 'GET', '/forgot-password');
+    test_assert_same(200, $page['status']);
+    test_assert_true(str_contains($page['body'], 'Send reset link'));
+    test_assert_same('no-store', $page['headers']['Cache-Control']);
+    test_assert_same('no-referrer', $page['headers']['Referrer-Policy']);
+    $unknown = recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'unknown@example.invalid']);
+    test_assert_same('/forgot-password', $unknown['headers']['Location']);
+    test_assert_same(0, count($mail));
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn());
+    consume_flashes();
+    $known = recovery_response($app, 'POST', '/forgot-password', $csrf + ['email' => 'OWNER@example.invalid']);
+    test_assert_same($unknown, $known);
+    test_assert_same(1, count($mail));
+    test_assert_same('owner@example.invalid', $mail[0]['to']);
+    test_assert_true(preg_match('/token=([a-f0-9]{64})/', $mail[0]['body'], $match) === 1);
+    $token = $match[1];
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn());
+    $row = $pdo->query('SELECT token_hash FROM account_password_resets')->fetchColumn();
+    test_assert_same(hash('sha256', $token), $row);
+    test_assert_same(false, str_contains((string) $row, $token));
+    test_assert_same(false, is_file($root . '/mail.log'));
+    test_assert_same(false, str_contains(serialize($_SESSION), $token));
+    echo "[PASS] Generic request result, hash-only storage, private no-referrer response and no log transport\n";
+
+    $read = recovery_response($app, 'GET', '/reset-password?token=' . $token);
+    test_assert_same(200, $read['status']);
+    test_assert_true(str_contains($read['body'], 'Choose a new password'));
+    test_assert_same('no-referrer', $read['headers']['Referrer-Policy']);
+    $short = recovery_response($app, 'POST', '/reset-password', $csrf + ['token' => $token, 'password' => 'short', 'password_confirmation' => 'short']);
+    test_assert_same(422, $short['status']);
+    test_assert_same(true, $service->valid($token));
+    test_assert_same(false, str_contains(serialize($_SESSION), 'short'));
+    test_assert_same(true, $app->auth()->attempt('owner@example.invalid', $oldPassword));
+    test_assert_same(0, (int) $_SESSION['auth_generation']);
+    $newPassword = 'SYNTHETIC-NEW-ACCOUNT-PASSWORD';
+    $saved = recovery_response($app, 'POST', '/reset-password', $csrf + ['token' => $token, 'password' => $newPassword, 'password_confirmation' => $newPassword]);
+    test_assert_same('/login', $saved['headers']['Location']);
+    test_assert_same(1, (int) $pdo->query('SELECT auth_generation FROM users')->fetchColumn());
+    test_assert_same(false, $app->auth()->refreshRealUser() !== null);
+    test_assert_same(false, isset($_SESSION['auth_user_id']));
+    test_assert_same(false, $app->auth()->attempt('owner@example.invalid', $oldPassword));
+    $_SESSION['auth_user_id'] = $owner;
+    $_SESSION['auth_generation'] = 0;
+    test_assert_throws(static fn() => App\Services\TrialCustomerActor::require($app, $customer, $owner, false), RuntimeException::class, 'active direct customer');
+    unset($_SESSION['auth_user_id'], $_SESSION['auth_generation']);
+    test_assert_same(true, $app->auth()->attempt('owner@example.invalid', $newPassword));
+    test_assert_same(1, (int) $_SESSION['auth_generation']);
+    $replay = recovery_response($app, 'POST', '/reset-password', $csrf + ['token' => $token, 'password' => 'ANOTHER-SYNTHETIC-PASSWORD', 'password_confirmation' => 'ANOTHER-SYNTHETIC-PASSWORD']);
+    test_assert_same(410, $replay['status']);
+    test_assert_same(false, $service->valid($token));
+    echo "[PASS] Real reset route consumes once, rejects replay, changes only the account password and expires prior platform sessions\n";
+
+    $now += 1801;
+    $expiring = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $now);
+    $expiring->request('owner@example.invalid');
+    test_assert_true(preg_match('/token=([a-f0-9]{64})/', $mail[1]['body'], $match) === 1);
+    $expired = $match[1];
+    $clock = $now + 1800;
+    $late = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $clock);
+    test_assert_same(false, $late->valid($expired));
+    test_assert_same(false, $late->reset($expired, 'SYNTHETIC-LATE-PASSWORD'));
+    echo "[PASS] A link fails at its 30-minute expiry without changing the password\n";
+
+    $failed = new AccountPasswordRecovery($pdo,
+        new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log', static fn(): bool => false),
+        'https://recovery.example.invalid', true);
+    $priorHashes = $pdo->query('SELECT token_hash FROM account_password_resets ORDER BY token_hash')->fetchAll(PDO::FETCH_COLUMN);
+    test_assert_throws(static fn() => $failed->request('owner@example.invalid'), App\Services\NotificationTransportRefused::class);
+    test_assert_same($priorHashes, $pdo->query('SELECT token_hash FROM account_password_resets ORDER BY token_hash')->fetchAll(PDO::FETCH_COLUMN));
+    $disabled = new AccountPasswordRecovery($pdo,
+        new TransactionalEmailService('log', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log'),
+        'https://recovery.example.invalid', false);
+    test_assert_same(false, $disabled->available());
+    $disabled->request('owner@example.invalid');
+    $disabledPage = (new PasswordRecoveryController($app, $disabled))->showRequest(new Request('GET', '/forgot-password', [], [], '', []));
+    $pageBody = (new ReflectionProperty(Response::class, 'body'))->getValue($disabledPage);
+    test_assert_true(str_contains($pageBody, 'Email recovery is unavailable right now.'));
+    test_assert_same(false, str_contains($pageBody, 'Send reset link'));
+    test_assert_same(false, is_file($root . '/mail.log'));
+    echo "[PASS] Failed delivery and log-only configuration leave no usable reset link or token-bearing log\n";
+} finally {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
+    $server->exec('DROP DATABASE `' . $database . '`');
+    $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($entries as $entry) { if ($entry->isDir()) rmdir($entry->getPathname()); else unlink($entry->getPathname()); }
+    rmdir($root);
+}
