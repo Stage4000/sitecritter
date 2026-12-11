@@ -94,19 +94,6 @@ class DomainService
                 throw new RuntimeException('The new domain reference could not be confirmed.');
             }
 
-            // This is a newly inserted domain under the customer lock. No
-            // other transaction can enqueue a check for this uncommitted ID.
-            // Save the first check before any authoritative DNS adapter is called.
-            try {
-                $job = $this->app->queue()->dispatch('domain.verify_delegation',
-                    ['domain_id'=>$domainId, 'service_id'=>$serviceId], $actorUserId);
-                if ($job < 1) {
-                    throw new RuntimeException('Unable to confirm the new DNS job.');
-                }
-            } catch (RuntimeException $error) {
-                throw new RuntimeException('The initial DNS check could not be queued. No domain was attached.', 0, $error);
-            }
-
             $this->app->dns()->provisionZoneForDomain(
                 $customerId,
                 $serviceId,
@@ -122,6 +109,20 @@ class DomainService
                     $domainId,
                     $domainName
                 );
+            }
+
+            // Managed DNS queues publication inside this same transaction. Give
+            // that job the earlier claim order, then save the first delegation
+            // check for the exact new domain. Claim order is not proof that
+            // publication succeeded or that the public zone serves these records.
+            try {
+                $job = $this->app->queue()->dispatch('domain.verify_delegation',
+                    ['domain_id'=>$domainId, 'service_id'=>$serviceId], $actorUserId);
+                if ($job < 1) {
+                    throw new RuntimeException('Unable to confirm the new DNS job.');
+                }
+            } catch (RuntimeException $error) {
+                throw new RuntimeException('The initial DNS check could not be queued. No domain was attached.', 0, $error);
             }
 
             $event = $pdo->prepare(
