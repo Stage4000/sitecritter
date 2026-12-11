@@ -484,8 +484,8 @@ final class SiteConnectionService
         $latestExpiry = is_string($after['tlsExpiresAt'] ?? null) ? $after['tlsExpiresAt'] : null;
         $expiryChange = $earlierExpiry !== null && $latestExpiry !== null && $earlierExpiry !== $latestExpiry
             ? ['from'=>$earlierExpiry,'to'=>$latestExpiry] : null;
-        $oldCount = $before['addressCount'] ?? null;
-        $newCount = $after['addressCount'] ?? null;
+        $oldCount = is_int($before['addressCount'] ?? null) ? $before['addressCount'] : null;
+        $newCount = is_int($after['addressCount'] ?? null) ? $after['addressCount'] : null;
         $addressCountChange = is_int($oldCount) && is_int($newCount) && $oldCount > 0 && $newCount > 0
             && $oldCount !== $newCount ? ['from'=>$oldCount,'to'=>$newCount] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
