@@ -322,6 +322,11 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'v=spf1 -all','ttl'=>3600];
             $data['service']=$service;
         }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'dmarc') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'_dmarc',
+                'value'=>'v=DMARC1; p=reject; t=y; rua=mailto:PRIVATE_REPORT@example.invalid','ttl'=>3600];
+            $data['service']=$service;
+        }
         if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'conflict') {
             $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'MX','host'=>'@',
                 'value'=>'.','ttl'=>600,'priority'=>0];

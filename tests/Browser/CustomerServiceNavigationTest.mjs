@@ -1224,6 +1224,18 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     await fits(page);
 });
 
+test('saved email DNS checklist labels DMARC policy and testing without exposing reports',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dmarc#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Saved policy: reject requested; testing mode requested',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/PRIVATE_REPORT/);
+    assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
+    assert.equal(await guide.locator('form').count(),0);
+    await fits(page);
+});
+
 test('saved email DNS conflict opens the owning website’s MX records without running a DNS check',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_dns_fixture=conflict#mail-connection');
