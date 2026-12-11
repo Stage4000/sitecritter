@@ -38,7 +38,7 @@ class ProvisioningService
         match ($service['service_type']) {
             'website_hosting' => $this->provisionWebsiteService($serviceId, $jobId, $expectedCustomerId, \App\Hosting\ClaimedJobAttempt::fromJob($job)),
             'email_service' => $this->provisionEmailService($serviceId, $jobId, $expectedCustomerId),
-            default => $this->provisionGenericService($serviceId, $jobId, $expectedCustomerId),
+            default => $this->provisionGenericService($serviceId, $jobId, $expectedCustomerId ?? (int) $service['customer_id']),
         };
     }
 
@@ -325,36 +325,7 @@ class ProvisioningService
         $service = $this->fetchService($serviceId);
         if ($expectedCustomerId !== null) { LifecycleJobBinding::assertMatches(['payload' => ['expected_customer_id' => $expectedCustomerId]], $service); }
 
-        try {
-            $this->runProvisioningStep(
-                $serviceId,
-                $jobId,
-                'lifecycle.mark_provisioning',
-                'Marking service as provisioning.',
-                'Service status set to provisioning.',
-                function () use ($serviceId): void {
-                    $this->app->serviceLifecycle()->markProvisioning($serviceId);
-                }
-            );
-
-            $this->runProvisioningStep(
-                $serviceId,
-                $jobId,
-                'lifecycle.mark_active',
-                'Marking service as active.',
-                'Service status set to active.',
-                function () use ($serviceId): void {
-                    $this->app->serviceLifecycle()->markActive($serviceId);
-                }
-            );
-
-            $this->app->audit()->log(null, 'provisioning.generic_completed', 'service', $serviceId, [
-                'job_id' => $jobId,
-            ]);
-        } catch (\Throwable $throwable) {
-            $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
-            throw $throwable;
-        }
+        $this->publishGenericProvisioning($serviceId, $jobId, $service);
     }
 
     /**
@@ -395,6 +366,44 @@ class ProvisioningService
             if ($publish !== null) { $publish($fail); } else { $fail(); }
             throw $throwable;
         }
+    }
+
+    /** @param array<mixed> $selected */
+    private function publishGenericProvisioning(int $serviceId, ?int $jobId, array $selected): void
+    {
+        $customerId = (int) ($selected['customer_id'] ?? 0);
+        $type = $selected['service_type'] ?? null;
+        if ($customerId < 1 || !is_string($type) || trim($type) === ''
+            || in_array($type, ['website_hosting', 'email_service'], true)) {
+            return;
+        }
+
+        // Generic provisioning is database-only: state, events, outbox and
+        // success audit can commit together under the exact service row lock.
+        // A failed write rolls back so the queue can retry without false readiness.
+        ServiceLifecycleTransaction::run($this->app->db()->pdo(), $serviceId,
+            function (array $locked) use ($serviceId, $jobId, $customerId, $type): void {
+                if ((int) ($locked['customer_id'] ?? 0) !== $customerId || ($locked['service_type'] ?? null) !== $type
+                    || !in_array($locked['status'] ?? null, ['queued', 'provisioning', 'failed'], true)
+                    || !in_array($locked['billing_status'] ?? null, ['paid', 'current'], true)
+                    || !empty($locked['parent_hold_service_id'])
+                    || !in_array($locked['suspension_reason'] ?? null, [null, ''], true)) {
+                    return;
+                }
+
+                if ($locked['status'] !== 'provisioning') {
+                    $this->runProvisioningStep($serviceId, $jobId, 'lifecycle.mark_provisioning',
+                        'Marking service as provisioning.', 'Service status set to provisioning.',
+                        function () use ($serviceId): void { $this->app->serviceLifecycle()->markProvisioning($serviceId); });
+                }
+
+                $this->runProvisioningStep($serviceId, $jobId, 'lifecycle.mark_active',
+                    'Marking service as active.', 'Service status set to active.',
+                    function () use ($serviceId): void { $this->app->serviceLifecycle()->markActive($serviceId); });
+                $this->app->audit()->log(null, 'provisioning.generic_completed', 'service', $serviceId, [
+                    'job_id' => $jobId,
+                ]);
+            });
     }
 
     private function assertSiteDirectories(string $siteRoot, string $publicPath, string $dataPath): void
