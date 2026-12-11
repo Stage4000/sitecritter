@@ -111,6 +111,15 @@
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
+    <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
+        <section class="card card-body mb-4" aria-labelledby="raw-paid-awaiting-coverage">
+            <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
+            <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="/billing/invoices/<?= (int) $pendingRawInvoice ?>">View paid invoice #<?= (int) $pendingRawInvoice ?></a></div>
+        </section>
+    <?php endif; ?>
+
     <?php if (isset($rawPaidCoverage) && !empty($showServiceInvoices)): ?>
         <section class="card card-body mb-4" aria-labelledby="raw-paid-coverage">
             <h2 id="raw-paid-coverage" class="h5 mb-2">Latest paid hosting period</h2>

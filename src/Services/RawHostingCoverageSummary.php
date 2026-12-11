@@ -43,6 +43,38 @@ final class RawHostingCoverageSummary
         return self::read($pdo, $customerId, $serviceId, false);
     }
 
+    /** The exact paid upfront invoice, without asserting a period has begun. */
+    public static function pendingInitialInvoiceForWebsite(PDO $pdo, int $customerId, int $serviceId): ?int
+    {
+        if ($customerId < 1 || $serviceId < 1) { return null; }
+        try {
+            $query = $pdo->prepare("SELECT i.id
+                FROM services s JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=s.customer_id
+                JOIN invoices i ON i.id=sub.last_invoice_id AND i.customer_id=s.customer_id
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                JOIN order_items oi ON oi.order_id=o.id AND oi.service_id=s.id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'
+                  AND s.billing_status IN ('paid','current') AND s.status NOT IN ('terminated','cancelled')
+                  AND sub.status='pending_activation' AND sub.billing_interval='month' AND sub.interval_count=1
+                  AND sub.activated_at IS NULL AND sub.current_period_starts_at IS NULL
+                  AND sub.current_period_ends_at IS NULL AND sub.next_invoice_at IS NULL
+                  AND sub.current_amount=i.total_amount AND sub.currency=i.currency
+                  AND i.status='paid' AND i.paid_at IS NOT NULL AND i.currency='USD' AND i.total_amount>0
+                  AND o.order_type='initial' AND o.status='paid' AND o.paid_at IS NOT NULL
+                  AND o.currency=i.currency AND o.total_amount=i.total_amount
+                  AND oi.quantity=1 AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
+                  AND (SELECT COUNT(*) FROM order_items line WHERE line.order_id=o.id)=1
+                  AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
+                  AND NOT EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage period WHERE period.subscription_id=sub.id)
+                  AND " . self::RECORDED_PAYMENT_MATCH_SQL);
+            if ($query === false || !$query->execute(['service'=>$serviceId,'customer'=>$customerId])) { return null; }
+            $matches = $query->fetchAll(PDO::FETCH_COLUMN);
+            return count($matches) === 1 ? CustomerSupportGrants::id($matches[0]) : null;
+        } catch (PDOException) {
+            return null;
+        }
+    }
+
     /**
      * Look up this invoice only, even when a newer paid period exists.
      * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null

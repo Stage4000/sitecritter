@@ -216,6 +216,10 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/24') {
             $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
         }
+        if ($path === '/services/10' && in_array($query['prepaid_fixture'] ?? null, ['owned','support'], true)) {
+            $data['showServiceInvoices'] = $query['prepaid_fixture'] === 'owned';
+            $data['pendingRawInvoice'] = 130;
+        }
         if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
             $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
             $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',

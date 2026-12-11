@@ -563,6 +563,7 @@ class CustomerController
 
         $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
         $rawPaidCoverage = null;
+        $pendingRawInvoice = null;
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
             && !$this->app->auth()->hasRole('admin')
             && $service['service_type'] === 'website_hosting') {
@@ -571,6 +572,10 @@ class CustomerController
             if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                if ($rawPaidCoverage === null) {
+                    $pendingRawInvoice = RawHostingCoverageSummary::pendingInitialInvoiceForWebsite(
+                        $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                }
             }
         }
 
@@ -587,6 +592,7 @@ class CustomerController
         $response = $this->app->render('customer/service-detail', [
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
+            'pendingRawInvoice' => $pendingRawInvoice,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
@@ -612,7 +618,7 @@ class CustomerController
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
-        return $rawPaidCoverage === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
+        return $rawPaidCoverage === null && $pendingRawInvoice === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
             'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }

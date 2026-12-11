@@ -332,6 +332,14 @@ try {
     $pdo->exec("UPDATE subscriptions SET status='pending_activation',next_invoice_at=NULL WHERE id=" . $subscription['id']);
     $clock = new App\Services\RawHostingAvailabilityBilling();
     $serviceId = (int) $rawService['id'];
+    $pending = static fn(int $customer=1): ?int => App\Services\RawHostingCoverageSummary::pendingInitialInvoiceForWebsite($pdo,$customer,$serviceId);
+    test_assert_same($invoice,$pending());
+    test_assert_same(null,$pending(2));
+    $paymentChange = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
+    $paymentChange->execute(['12.51',$invoice]);
+    test_assert_same(null,$pending());
+    $paymentChange->execute(['12.50',$invoice]);
+    test_assert_same($invoice,$pending());
     $apply = static fn (int $customer = 1) => App\Services\ServiceLifecycleTransaction::run($pdo, $serviceId,
         static fn (array $locked) => $clock->start($pdo, $locked, $customer, 77));
     test_assert_throws(fn () => $clock->start($pdo, $rawService, 1, 77), RuntimeException::class, 'locked');
@@ -449,6 +457,7 @@ try {
     test_assert_same('2026-10-31 12:00:00.000000', $covered['starts_at_utc']);
     test_assert_same('2026-11-30 12:00:00.000000', $covered['ends_at_utc']);
     test_assert_same(1250, (int) $covered['amount_cents']);
+    test_assert_same(null,$pending());
     [$summaryStatus, $summaryBody] = $invoiceSummary($invoice);
     test_assert_same(200, $summaryStatus);
     test_assert_true(str_contains($summaryBody, "Recorded hosting period: First prepaid period\nCoverage starts: 2026-10-31 12:00:00 UTC\nCoverage ends (exclusive): 2026-11-30 12:00:00 UTC"));
