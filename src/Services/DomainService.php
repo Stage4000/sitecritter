@@ -351,6 +351,10 @@ class DomainService
         if ($expectedNameservers === []) {
             throw new RuntimeException('Nameserver verification is unavailable until expected nameservers are configured.');
         }
+        $before = self::delegationEvidence($pdo, $domainId, $serviceId, (int)$domain['customer_id'], (string)$domain['domain_name']);
+        if ($before === null) {
+            return;
+        }
         $observedNameservers = $this->lookupNameservers((string) $domain['domain_name']);
         $policy = new DomainDelegationPolicy();
         $delegated = $policy->matchesExpectedNameservers($observedNameservers, $expectedNameservers);
@@ -362,8 +366,11 @@ class DomainService
             $guard = $pdo->prepare($binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
             $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
             $current = $guard->fetch(\PDO::FETCH_ASSOC);
+            // A separate check may have committed while the resolver ran.
+            // Preserve the newer saved observation instead of publishing an earlier DNS answer.
             if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
-                || (int) $current['customer_id'] !== (int) $domain['customer_id']) {
+                || (int) $current['customer_id'] !== (int) $domain['customer_id']
+                || self::delegationEvidence($pdo, $domainId, $serviceId, (int)$current['customer_id'], (string)$current['domain_name']) !== $before) {
                 $pdo->commit();
                 return;
             }
@@ -758,6 +765,19 @@ class DomainService
         return (new DomainDelegationPolicy())->normalizeNameservers(
             $configuredNameservers
         );
+    }
+
+    /** @return array<mixed>|null */
+    private static function delegationEvidence(\PDO $pdo, int $domain, int $service, int $owner, string $hostname): ?array
+    {
+        // The indexed newest audit ID distinguishes two committed checks in the
+        // same second, including repeats that left the domain fields identical.
+        $query = $pdo->prepare("SELECT d.domain_name, (SELECT MAX(a.id) FROM audit_logs a WHERE a.entity_type='domain' AND a.entity_id=d.id
+                 AND a.action IN ('domain.delegation_verified','domain.delegation_pending')) AS check_version
+            FROM domains d WHERE d.id=? AND d.service_id=? AND d.customer_id=?");
+        $query->execute([$domain, $service, $owner]);
+        $row = $query->fetch(\PDO::FETCH_ASSOC);
+        return is_array($row) && $row['domain_name'] === $hostname ? $row : null;
     }
 
     /**
