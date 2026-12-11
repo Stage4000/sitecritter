@@ -178,7 +178,7 @@ final class AccountPasswordRecovery
 
     public function valid(string $token): bool
     {
-        if (!preg_match('/\A[a-f0-9]{64}\z/D', $token)) return false;
+        if (!$this->available() || !preg_match('/\A[a-f0-9]{64}\z/D', $token)) return false;
         $s = $this->db->prepare("SELECT r.requested_email_hash,u.email FROM account_password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.expires_at>? AND r.delivery_state IN ('submitting','sent') AND u.is_active=1");
         $s->execute([hash('sha256', $token), ($this->clock)()]);
         $row = $s->fetch(PDO::FETCH_ASSOC);
@@ -187,7 +187,7 @@ final class AccountPasswordRecovery
 
     public function reset(string $token, string $password): bool
     {
-        if (!preg_match('/\A[a-f0-9]{64}\z/D', $token) || strlen($password) < 12 || strlen($password) > 1024) return false;
+        if (!$this->available() || !preg_match('/\A[a-f0-9]{64}\z/D', $token) || strlen($password) < 12 || strlen($password) > 1024) return false;
         $hash = hash('sha256', $token);
         $newHash = password_hash($password, PASSWORD_DEFAULT);
         $this->db->beginTransaction();

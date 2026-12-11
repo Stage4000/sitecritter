@@ -267,6 +267,13 @@ try {
     }
     echo "[PASS] A link delivered before an account email change cannot reset that account while the address differs\n";
 
+    $passwordBeforeDisabling = $pdo->query('SELECT password_hash FROM users WHERE id=' . $owner)->fetchColumn();
+    test_assert_same(false, $disabled->valid($newerMatch[1]));
+    test_assert_same(false, $disabled->reset($newerMatch[1], 'SYNTHETIC-DISABLED-RECOVERY-PASSWORD'));
+    test_assert_same($passwordBeforeDisabling, $pdo->query('SELECT password_hash FROM users WHERE id=' . $owner)->fetchColumn());
+    test_assert_same(true, $interleaved->valid($newerMatch[1]));
+    echo "[PASS] Disabling recovery blocks an already issued link without changing the account password\n";
+
     $pruneNow = time();
     $prune = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, static fn (): int => $pruneNow, $dispatch, $key);
     $insertExpired = $pdo->prepare("INSERT INTO account_password_resets
