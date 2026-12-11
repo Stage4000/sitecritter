@@ -62,9 +62,13 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
         ], (int)$input['actor']);
         echo "CREATED {$id}\n";
     } catch (RuntimeException $e) {
-        if ($e->getMessage() !== 'This service has reached its purchased mailbox limit.') { throw $e; }
+        $result = match ($e->getMessage()) {
+            'This service has reached its purchased mailbox limit.' => 'LIMIT',
+            'Mailbox setup is paused while its email or hosting service is unavailable.' => 'HELD',
+            default => throw $e,
+        };
         test_assert_same(false, $pdo->inTransaction());
-        echo "LIMIT\n";
+        echo $result . "\n";
     }
     exit(0);
 }
@@ -158,6 +162,52 @@ try {
     test_assert_same('explicit-forwarder@second-alpha.example',$readForwarder->fetchColumn());
     $pdo->exec("DELETE FROM mailboxes WHERE email_address='target@alpha.example'; UPDATE domains SET is_primary=0 WHERE id=1002");
     echo "[PASS] Ambiguous defaults fail without side effects; an explicitly selected domain still works\n";
+    $admissionCounts = static fn (): array => $pdo->query("SELECT
+        (SELECT COUNT(*) FROM mailboxes) AS mailboxes,
+        (SELECT COUNT(*) FROM dns_records) AS dns_records,
+        (SELECT COUNT(*) FROM jobs) AS jobs,
+        (SELECT COUNT(*) FROM service_events) AS service_events,
+        (SELECT COUNT(*) FROM audit_logs) AS audit_logs,
+        (SELECT COUNT(*) FROM notifications) AS notifications")->fetch(PDO::FETCH_NUM);
+    $beforeHolds = $admissionCounts();
+    foreach ([11, 12] as $heldService) {
+        foreach (["parent_hold_service_id=11", "suspension_reason='Confirmed test hold'"] as $hold) {
+            $pdo->exec("UPDATE services SET $hold WHERE id=$heldService");
+            try {
+                test_assert_throws(fn () => $fixture->email()->createMailbox(1, 12,
+                    array_replace($mailInput,['local_part'=>'blocked-on-hold','domain_id'=>1001]),101),
+                    RuntimeException::class,'Mailbox setup is paused');
+                test_assert_same(false, $pdo->inTransaction());
+                test_assert_same($beforeHolds, $admissionCounts());
+            } finally {
+                $pdo->exec("UPDATE services SET parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=$heldService");
+            }
+        }
+    }
+    echo "[PASS] Recorded holds on the exact inbox service or its parent block all creation side effects\n";
+    $gate=mailboxRaceApp($dsn.';dbname='.$database,$user,$password)->db()->pdo();
+    $gate->beginTransaction();
+    $gate->exec("UPDATE services SET suspension_reason='Concurrent test hold' WHERE id=11");
+    $children['held-create']=startMailboxSeatChild($database,
+        ['customer'=>1,'service'=>12,'domain'=>1001,'actor'=>101,'local'=>'concurrent-hold']);
+    $waiter = $pdo->prepare('SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w
+        JOIN information_schema.INNODB_TRX t ON t.trx_id=w.requesting_trx_id
+        WHERE t.trx_mysql_thread_id=?');
+    $waiting = false;
+    for ($i=0;$i<27;$i++) {
+        $waiter->execute([$children['held-create'][3]]);
+        $waiting = (int) $waiter->fetchColumn() > 0;
+        $waiter->closeCursor();
+        if ($waiting) { break; }
+        usleep(150000);
+    }
+    test_assert_true($waiting, 'Setup must wait for the current hosting authority.');
+    $gate->commit();
+    $child=$children['held-create']; unset($children['held-create']);
+    test_assert_same('HELD',finishMailboxSeatChild($child));
+    test_assert_same($beforeHolds,$admissionCounts());
+    $pdo->exec('UPDATE services SET suspension_reason=NULL WHERE id=11');
+    echo "[PASS] Concurrent hosting hold is rechecked after waiting and no setup work is saved\n";
     $gate=mailboxRaceApp($dsn.';dbname='.$database,$user,$password)->db()->pdo();
     $gate->beginTransaction();
     test_assert_same(12,(int)$gate->query('SELECT id FROM services WHERE id=12 FOR UPDATE')->fetchColumn());
