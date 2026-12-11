@@ -97,6 +97,13 @@ for(const [width,color] of [[320,'light'],[390,'dark'],[1280,'light']]){
     const numbers=value=>value.match(/[\d.]+/g).map(Number),style=getComputedStyle(button),bg=numbers(style.backgroundColor);
     return{foreground:numbers(style.color),background:bg.length===4&&bg[3]===0?numbers(getComputedStyle(button.closest('header')).backgroundColor):bg,height:button.getBoundingClientRect().height};
    });assert.ok(contrast(closeColors.foreground,closeColors.background)>=4.5);assert.ok(closeColors.height>=44);
+   const composerColors=await frame.getByRole('button',{name:'Send message',exact:true}).evaluate(button=>{
+    const numbers=value=>value.match(/[\d.]+/g).map(Number),style=getComputedStyle(button);
+    return {foreground:numbers(style.color),background:numbers(style.backgroundColor),
+     header:numbers(getComputedStyle(document.querySelector('header')).backgroundColor)};
+   });
+   assert.deepEqual(composerColors.background,composerColors.header,'the action uses this site’s saved brand color');
+   assert.ok(contrast(composerColors.foreground,composerColors.background)>=4.5,'the saved brand action remains readable');
    await frame.getByLabel('Topic',{exact:true}).fill('Site '+i+' unique ticket');await frame.getByLabel('Message',{exact:true}).fill('Visitor '+i+' <script>bad()</script>');
    await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.getByText('You: Visitor '+i+' <script>bad()</script>',{exact:true}).waitFor();
    saved.push(await frame.locator('body').evaluate((_,key)=>JSON.parse(localStorage.getItem('sc-support:'+key)),'embed-site-00000'+(i+1)));
