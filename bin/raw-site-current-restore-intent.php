@@ -15,9 +15,12 @@ if (getenv('SITECRITTER_PRIVATE_RAW_RESTORE_INTENT_READ') !== '1') {
 $positive = static fn (string $value): int|false => preg_match('/\A[1-9][0-9]*\z/D', $value) === 1
     ? filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]])
     : false;
-$job = $positive($argv[1] ?? '');
-$attempt = $positive($argv[2] ?? '');
-if (count($argv) !== 3 || $job === false || $attempt === false) {
+$args = $_SERVER['argv'] ?? $argv ?? [];
+$jobArg = $args[1] ?? null;
+$attemptArg = $args[2] ?? null;
+$job = is_string($jobArg) ? $positive($jobArg) : false;
+$attempt = is_string($attemptArg) ? $positive($attemptArg) : false;
+if (count($args) !== 3 || $job === false || $attempt === false) {
     fwrite(STDERR, "Usage: raw-site-current-restore-intent.php JOB_ID ATTEMPT_ID\n");
     exit(64);
 }
