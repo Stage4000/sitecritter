@@ -136,7 +136,17 @@ final class BuilderProjectPreviewController
             $csrf = $request->bodyInput('_csrf');
             /** @var mixed $expected */
             $expected = $request->bodyInput('target');
-            if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+            $sessionVerified = is_string($csrf) && CsrfToken::verify($csrf);
+            if ($sessionVerified) {
+                // Checking a replacement supersedes the previous confirmation
+                // for this exact website, even if the new file cannot be checked.
+                /** @var mixed $prior */
+                $prior = $_SESSION[self::RECEIPT_SESSION_KEY] ?? null;
+                if (is_array($prior) && ($prior['identity'] ?? null) === [$customer,$service,$actor]) {
+                    unset($_SESSION[self::RECEIPT_SESSION_KEY]);
+                }
+            }
+            if (!$sessionVerified) {
                 $status = 403;
                 $error = 'Your session changed. Reopen Builder before uploading a project.';
             } elseif (!$target['available'] || !is_string($expected) || !hash_equals($target['fingerprint'],$expected)) {
