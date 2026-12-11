@@ -414,6 +414,36 @@ try {
     } finally {
         $alterPayment->execute(['12.50',$invoice]);
     }
+    // Internally consistent ledger rows still cannot grant first coverage
+    // outside the original protected offer's supported payment terms.
+    $rewriteFixtureMoney = static function (string $amount, string $currency) use ($pdo, $invoice, $subscription): void {
+        $order = $pdo->prepare('SELECT order_id FROM invoices WHERE id=?');
+        $order->execute([$invoice]);
+        $id = (int) $order->fetchColumn(); $order->closeCursor();
+        $pdo->prepare('UPDATE subscriptions SET current_amount=?,currency=? WHERE id=?')->execute([$amount,$currency,$subscription['id']]);
+        $pdo->prepare('UPDATE orders SET total_amount=?,currency=? WHERE id=?')->execute([$amount,$currency,$id]);
+        $pdo->prepare('UPDATE invoices SET total_amount=?,currency=? WHERE id=?')->execute([$amount,$currency,$invoice]);
+        $pdo->prepare('UPDATE order_items SET total_amount=?,unit_amount=? WHERE order_id=?')->execute([$amount,$amount,$id]);
+        $pdo->prepare('UPDATE invoice_items SET amount=? WHERE invoice_id=?')->execute([$amount,$invoice]);
+        $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?')->execute([$amount,$invoice]);
+    };
+    foreach ([['12.50','EUR'],['0.49','USD'],['1000000.00','USD']] as [$amount,$currency]) {
+        $rewriteFixtureMoney($amount,$currency);
+        try {
+            test_assert_throws(fn () => $clock->assertPendingInvoice($pdo,$serviceId,1),RuntimeException::class,'supported USD card amount');
+            test_assert_throws(fn () => $activation->run($frontendJob),RuntimeException::class,'supported USD card amount');
+            test_assert_same([],array_values(array_intersect($observer->events,['inputs','hold','publish'])));
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+            test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id='.$serviceId)->fetchColumn());
+        } finally { $rewriteFixtureMoney('12.50','USD'); }
+    }
+    foreach (['0.50','999999.99'] as $amount) {
+        $rewriteFixtureMoney($amount,'USD');
+        try { $clock->assertPendingInvoice($pdo,$serviceId,1); }
+        finally { $rewriteFixtureMoney('12.50','USD'); }
+    }
+    $clock->assertPendingInvoice($pdo,$serviceId,1);
     $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
         if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
             throw new RuntimeException('simulate worker loss before notice');
