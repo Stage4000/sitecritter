@@ -133,6 +133,16 @@ if ($id === 40 || $id === 41) {
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.
 if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }
+if ($id === 24 && in_array($publicationView, ['cert-missing-issued','cert-future-issued','cert-inverted-dates'], true)) {
+    $service['certificates'][0]['issued_at'] = match ($publicationView) {
+        'cert-missing-issued' => null,
+        'cert-future-issued' => gmdate('Y-m-d H:i:s',time()+3600),
+        default => gmdate('Y-m-d H:i:s',time()-3600),
+    };
+    if ($publicationView === 'cert-inverted-dates') {
+        $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()-7200);
+    }
+}
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body class="site-product-panel">';
 if ($publicationView === 'builder' && $id === 10) {

@@ -131,6 +131,7 @@ class OnboardingService
         $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
         $certificate = $this->latestCertificateForDomain($certificates, $primaryDomainId);
         $certificateStatus = $certificate['status'] ?? null;
+        $issued = SavedTimestamp::parse($certificate['issued_at'] ?? null);
         $expiry = SavedTimestamp::parse($certificate['expires_at'] ?? null);
         $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $sslUrl = '/services/' . $serviceId . '#ssl';
@@ -183,6 +184,9 @@ class OnboardingService
                     'Review HTTPS details', $sslUrl),
                 $expiry === null => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has no usable expiration date. Review HTTPS details before relying on it.',
+                    'Review HTTPS details', $sslUrl),
+                !CertificateEvidence::hasUsableDateRange($issued, $expiry, $now) => $this->step('Secure your site with SSL', 'action',
+                    'The saved certificate dates need review. The record does not establish a usable validity period.',
                     'Review HTTPS details', $sslUrl),
                 $expiry <= $now => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has expired. This does not verify what your website serves now.',
