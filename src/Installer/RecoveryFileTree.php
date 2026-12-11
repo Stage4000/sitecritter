@@ -73,7 +73,10 @@ class RecoveryFileTree
         }
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     * @psalm-api Operator entry point in the standalone recovery CLI.
+     */
     public function capture(string $sourceDirectory, string $newPrivateArchiveDirectory): array
     {
         $source = $this->directory($sourceDirectory);
@@ -112,7 +115,10 @@ class RecoveryFileTree
         return $this->report('captured_private_tree', $digest, count($entries));
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     * @psalm-api Operator entry point in the standalone recovery CLI.
+     */
     public function restore(string $archiveDirectory, string $expectedManifestSha, string $newPrivateDestination): array
     {
         $archive = $this->directory($archiveDirectory);
@@ -134,7 +140,11 @@ class RecoveryFileTree
         }
         if ($expected !== $this->scan($destination)) { throw new RuntimeException('Restored file inventory does not match.'); }
         foreach (array_reverse($expected) as $entry) {
-            if ($entry['type'] === 'directory') { $this->syncDirectory($destination . '/' . $entry['path']); }
+            if ($entry['type'] === 'directory') {
+                $relative = $entry['path'];
+                if (!is_string($relative)) { throw new RuntimeException('Invalid restored directory path.'); }
+                $this->syncDirectory($destination . '/' . $relative);
+            }
         }
         $this->syncDirectory($destination);
         $this->syncDirectory(dirname($destination));
