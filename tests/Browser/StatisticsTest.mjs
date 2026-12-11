@@ -307,6 +307,10 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             await route.fulfill({status,contentType:'text/html',body:html});
         });
         await page.goto('https://statistics.example.test/services/10/statistics');
+        if(width>=768){
+            const menu=await page.locator('#statistics .site-navigation-wide').boundingBox();
+            assert.ok(menu&&menu.height<430,'desktop website navigation stays a compact grouped menu');
+        }
         assert.match(await page.locator('#statistics').innerText(),/Collection not connected/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         await assertTextContrast(page,'#statistics','unavailable',contrastEvidence);
@@ -326,11 +330,12 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
                 metric:value('.stats-value','color'),
                 filter:value('input','backgroundColor'),
                 help:value('.stats-empty-chart p','color'),
+                accent:value('.stats-filters button','backgroundColor'),
             };
         });
         assert.deepEqual(colors,colorScheme==='dark'
-            ? {panel:'rgb(226, 234, 244)',card:'rgb(24, 38, 55)',metric:'rgb(214, 239, 255)',filter:'rgb(16, 28, 44)',help:'rgb(200, 223, 237)'}
-            : {panel:'rgb(24, 43, 67)',card:'rgb(255, 255, 255)',metric:'rgb(21, 60, 89)',filter:'rgb(255, 255, 255)',help:'rgb(73, 96, 117)'});
+            ? {panel:'rgb(246, 241, 243)',card:'rgb(41, 37, 43)',metric:'rgb(246, 241, 243)',filter:'rgb(34, 30, 35)',help:'rgb(209, 197, 205)',accent:'rgb(255, 155, 170)'}
+            : {panel:'rgb(41, 35, 41)',card:'rgb(255, 255, 255)',metric:'rgb(41, 35, 41)',filter:'rgb(255, 255, 255)',help:'rgb(41, 35, 41)',accent:'rgb(165, 29, 46)'});
 
         const tableDetails = page.locator('details').filter({has:page.getByText('Traffic data table',{exact:true})});
         assert.equal(await tableDetails.getAttribute('open'),null);
