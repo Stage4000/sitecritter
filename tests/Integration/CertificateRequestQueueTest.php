@@ -247,8 +247,10 @@ try {
     test_assert_same([1,1,1],$counts());
     $renewal=$pdo->query('SELECT payload_json' . $currentRenewals)->fetchColumn();
     $renewalTarget = json_decode($renewal, true);
+    $renewalValidity = $pdo->query("SELECT issued_at, expires_at FROM certificates WHERE domain_id=1")->fetch(PDO::FETCH_NUM);
     test_assert_same(['certificate_id' => (int) $pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn(),
-        'service_id' => 1, 'domain_id' => 1], $renewalTarget);
+        'service_id' => 1, 'domain_id' => 1,
+        'saved_validity'=>hash('sha256', json_encode($renewalValidity, JSON_THROW_ON_ERROR))], $renewalTarget);
     $pdo->exec("UPDATE services SET parent_hold_service_id=2 WHERE id=1");
     test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
@@ -357,6 +359,15 @@ try {
     test_assert_same(null, $pdo->query("SELECT last_error FROM certificates WHERE domain_id=1")->fetchColumn());
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
+    $staleVersion = ['payload'=>$job['payload'] + ['saved_validity'=>hash('sha256', json_encode([
+        $snapshot['issued_at'], $snapshot['expires_at'],
+    ], JSON_THROW_ON_ERROR))]];
+    $before = $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC);
+    $action = 'move';
+    $renewal->handleRenewCertificate($staleVersion);
+    test_assert_same('first.example.invalid', $pdo->query("SELECT domain_name FROM domains WHERE id=1")->fetchColumn());
+    test_assert_same($before, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    echo "[PASS] A queued older validity version does not reach the issuer after the newer record is saved.\n";
     echo "[PASS] Actual MariaDB retains a newer certificate and rejects stale results for a domain moved by another connection.\n";
 
 } finally {
