@@ -162,7 +162,12 @@ try {
                         'button'=>['label'=>'Open overlook','url'=>'/reach']],
                     ['heading'=>'East gate','body'=>'Continue past the cedar.','image_url'=>$asset,'image_alt'=>'Cedar gate close-up'],
                 ]];
-                $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards],JSON_THROW_ON_ERROR)],7);
+                $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards,[
+                    'type'=>'faq','heading'=>'Trail questions','style'=>['tone'=>'light','spacing'=>'normal'],'entries'=>[
+                        ['question'=>'When does the trail open?','answer'=>'The gate opens at dawn.'],
+                        ['question'=>'Can I bring a dog?','answer'=>'Yes, please use a leash.'],
+                    ],
+                ]],JSON_THROW_ON_ERROR)],7);
                 $builder->saveDraft(1,10,$fixture->builder->contactPageId,$contact+['block_stack_json'=>json_encode([
                     ['type'=>'hero','heading'=>'Reach our team','body'=>'Native source contact draft.'],
                 ],JSON_THROW_ON_ERROR)],7);

@@ -55,6 +55,13 @@ A readable physical archive may contain up to 16 MiB of members, 32 pages and 64
 
 Native Cards preserve their heading and supported style, the ordered item headings and bodies, per-item image references with explicit alternative text, and labeled actions that target an included project route. Multiple cards may share one private image without sharing the alternative text. Unknown card fields, an action without both label and eligible target, or content the native editor would trim or normalize away is refused instead of producing a partial block. Cards do not add new forms, content modules, page or file budgets, or publication authority.
 
+### FAQ within the checked pilot
+
+Editable FAQ blocks preserve the heading, supported style, and up to eight
+question/answer entries in order. Import refuses fields or text the native
+editor would discard or truncate. Opening a question remains a native
+keyboard action. FAQ does not add executable markup or publication permission.
+
 ### Site image-storage allowance (held)
 
 A project can pass physical and checked-release limits yet fail its current website plan's image allowance. Preview checks the current owned target and Save rechecks its locked plan and image usage before inserting any draft rows. Count stored native public images and private draft images together, once per stored binary rather than per placement; ordinary Media applies the same accounting. Legacy sites that never had private project storage keep their existing uploads. Existing private project evidence with unavailable accounting fails closed. Artifact size limits and private draft image recovery/re-export remain separate concerns.

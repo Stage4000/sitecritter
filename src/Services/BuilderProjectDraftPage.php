@@ -41,8 +41,12 @@ final class BuilderProjectDraftPage
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
             $isCards = ($source['type'] ?? null) === 'cards';
-            $fields = $isCards ? ['type'=>true,'heading'=>true,'style'=>true,'items'=>true] : $known;
-            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards'],true)) {
+            $fields = match ($source['type'] ?? null) {
+                'cards' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true],
+                'faq' => ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true],
+                default => $known,
+            };
+            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards','faq'],true)) {
                 throw new DomainException('This editable Builder project contains unsupported fields or blocks.');
             }
             $block = ['type'=>$source['type']];
@@ -132,6 +136,14 @@ final class BuilderProjectDraftPage
                     $block['items'][]=$card;
                 }
             }
+            if ($source['type'] === 'faq') {
+                $entries = $source['entries'] ?? null;
+                if (!is_array($entries) || !array_is_list($entries)) {
+                    throw new DomainException('An editable FAQ needs an ordered list of entries.');
+                }
+                $block['entries'] = self::faqEntries(array_map(static fn (mixed $entry): mixed =>
+                    $entry instanceof stdClass ? get_object_vars($entry) : null, $entries));
+            }
             $blocks[] = $block;
         }
         if (array_diff($declaredAssets,array_keys($assets)) !== [] || array_diff($declaredRoutes,array_keys($routes)) !== []) {
@@ -147,6 +159,28 @@ final class BuilderProjectDraftPage
             throw new DomainException('An editable Builder page has an undeclared image or link reference.');
         }
         return $reference;
+    }
+
+    /** @return list<array{question:string,answer:string}> */
+    public static function faqEntries(mixed $entries): array
+    {
+        if (!is_array($entries) || !array_is_list($entries) || count($entries) > 8) {
+            throw new DomainException('An editable FAQ needs an ordered list of up to eight entries.');
+        }
+        $result = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry) || array_diff_key($entry,['question'=>true,'answer'=>true]) !== []) {
+                throw new DomainException('An editable FAQ entry has fields that cannot be preserved.');
+            }
+            $question = self::text($entry['question'] ?? null);
+            $answer = self::text($entry['answer'] ?? null);
+            if (mb_strlen($question,'UTF-8') > 240 || mb_strlen($answer,'UTF-8') > 6000
+                || trim($question) !== $question || trim($answer) !== $answer) {
+                throw new DomainException('An editable FAQ entry exceeds the native editor limits or would lose text.');
+            }
+            $result[] = ['question'=>$question,'answer'=>$answer];
+        }
+        return $result;
     }
 
     public static function text(mixed $value): string

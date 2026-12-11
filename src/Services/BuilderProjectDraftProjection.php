@@ -77,7 +77,7 @@ final class BuilderProjectDraftProjection
                 return $result;
             };
             foreach ($saved['sections'] as $section) {
-                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards'], true)) {
+                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','faq'], true)) {
                     throw new DomainException('A saved page contains a block that this editable project format does not support yet.');
                 }
                 $block = ['type'=>$section['type']];
@@ -86,6 +86,9 @@ final class BuilderProjectDraftProjection
                 $recognized = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_url','image_alt'],...array_values($linkLabels)),true);
                 if ($section['type'] === 'cards') {
                     $recognized = ['type'=>true,'heading'=>true,'style'=>true,'items'=>true];
+                } elseif ($section['type'] === 'faq') {
+                    $recognized = ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true];
+                    $block['entries'] = BuilderProjectDraftPage::faqEntries($section['entries'] ?? null);
                 }
                 /** @var mixed $value */
                 foreach ($section as $field=>$value) {

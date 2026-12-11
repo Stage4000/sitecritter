@@ -231,12 +231,13 @@ final class BuilderProjectDraftSave
     private static function section(array $block,array $media): array
     {
         $type = $block['type'] ?? null;
-        if (!in_array($type,['hero','content','cards'],true)) {
+        if (!in_array($type,['hero','content','cards','faq'],true)) {
             throw new DomainException('This preview-valid package contains a block not yet supported by draft Save. Nothing was saved.');
         }
         $fields = ['type','heading','body','style','image_asset','image_alt'];
         if ($type === 'hero') { $fields = array_merge($fields,['subheading','button']); }
         if ($type === 'cards') { $fields = ['type','heading','style','items']; }
+        if ($type === 'faq') { $fields = ['type','heading','style','entries']; }
         if (array_diff_key($block,array_fill_keys($fields,true)) !== []) {
             throw new DomainException('This preview-valid package has settings that draft Save cannot yet preserve. Nothing was saved.');
         }
@@ -254,6 +255,10 @@ final class BuilderProjectDraftSave
                 }
                 $section['items'][] = self::placement($item,['heading'=>$item['heading'],'body'=>$item['body']],$media);
             }
+            return $section;
+        }
+        if ($type === 'faq') {
+            $section['entries'] = BuilderProjectDraftPage::faqEntries($block['entries'] ?? null);
             return $section;
         }
         return self::placement($block,$section,$media);

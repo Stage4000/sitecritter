@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {environment,png} from './media-workspace-environment.mjs';
 
-test('Cards round-trip through project Save, the visual editor and explicit checked publication',{timeout:65000},async t=>{
+test('Cards and FAQ round-trip through project Save, the visual editor and explicit checked publication',{timeout:65000},async t=>{
     const {page,context,control,origin,upload}=await environment(t,{viewport:{width:800,height:950}});
     await control({op:'project-setup'});
     const nativeUpload=await upload({name:'Synthetic trail original.png'});
@@ -34,6 +34,10 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
         assert.deepEqual(await (await context.request.get(origin+privatePath)).body(),png);
         assert.equal(await cards.first().getByRole('link',{name:'Open overlook'}).getAttribute('href'),'/reach');
         assert.equal(await cards.last().getByRole('link').count(),0);
+        const summary=page.locator('.builder-faq summary');
+        assert.deepEqual(await summary.allTextContents(),['When does the trail open?','Can I bring a dog?']);
+        await summary.first().press('Enter');
+        await page.getByText('The gate opens at dawn.',{exact:true}).waitFor({state:'visible'});
         return privatePath;
     };
     const privatePath=await checkDraft(['West bridge','East gate']);
@@ -100,6 +104,11 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
         ['West bridge','image-1',''],['East gate, edited','image-1','Cedar gate close-up'],
     ]);
     assert.deepEqual(exportedCards.items[0].button,{label:'Open overlook',route:'/reach'});
+    const exportedFaq=reexport.pages[0].blocks.find(b=>b.type==='faq');
+    assert.deepEqual(exportedFaq.entries,[
+        {question:'When does the trail open?',answer:'The gate opens at dawn.'},
+        {question:'Can I bring a dog?',answer:'Yes, please use a leash.'},
+    ]);
     assert.deepEqual(await control({op:'project-target-state'}),stable);
 
     assert.deepEqual(await control({op:'project-legacy-publish-attempt'}),{
@@ -116,6 +125,8 @@ test('Cards round-trip through project Save, the visual editor and explicit chec
     const html=Buffer.from(selected.body,'base64').toString('utf8');
     assert.equal(selected.status,200);
     assert.match(html,/href="\/reach\/?">Open overlook<\/a>/);
+    assert.match(html,/When does the trail open\?/);
+    assert.ok(html.indexOf('When does the trail open?')<html.indexOf('Can I bring a dog?'));
     assert.ok(html.indexOf('West bridge')<html.indexOf('East gate, edited'));
     const renderedCards=html.match(/<section\b[^>]*\bclass="[^"]*\bbuilder-cards\b[^"]*"[^>]*>[\s\S]*?<\/section>/)?.[0]??'';
     assert.ok(renderedCards.includes('src="'+publicPath+'" alt=""'));
