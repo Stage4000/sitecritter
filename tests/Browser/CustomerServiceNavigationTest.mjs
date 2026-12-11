@@ -227,9 +227,9 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
         const mailbox=page.getByRole('region',{name:address,exact:true});assert.equal(await mailbox.count(),1);
         await mailbox.getByRole('heading',{level:3,name:address,exact:true}).waitFor();
         const input=mailbox.getByLabel('New password',{exact:true});await input.focus();
-        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id);
+        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id+' mailbox-password-hint-'+id);
         const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
-        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address);await cdp.detach();
+        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address+' Use 10 to 72 bytes. Some characters use more than one byte.');await cdp.detach();
         for(const name of ['Update password for '+address,access+' mailbox '+address,'Save autoresponder for '+address]) {
             const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
             assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
@@ -336,6 +336,8 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
         const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
         assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
     }
+    assert.equal(await page.locator('#new-mailbox-password').getAttribute('aria-describedby'),'new-mailbox-password-hint');
+    assert.match(await page.locator('#new-mailbox-password-hint').innerText(), /10 to 72 bytes/);
     const mailboxName = page.locator('#new-mailbox-name');
     assert.equal(await mailboxName.getAttribute('maxlength'), '64');
     assert.equal(await mailboxName.getAttribute('aria-describedby'), 'email-mailbox-name-format');
