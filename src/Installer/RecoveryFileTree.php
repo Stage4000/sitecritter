@@ -18,7 +18,8 @@ class RecoveryFileTree
     /**
      * Check an already captured archive against a separately trusted receipt.
      * This uses the restore preflight without reserving any destination.
-     * @return array<string, mixed>
+     * @psalm-api Invoked by the standalone installer recovery CLI.
+     * @return array{status: string, manifest_sha256: string, entry_count: int, restoration: string, updates_enabled: false}
      */
     public function inspect(string $archiveDirectory, string $expectedManifestSha): array
     {
