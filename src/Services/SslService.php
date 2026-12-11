@@ -336,17 +336,28 @@ class SslService
         }
         $pdo = $this->app->db()->pdo();
         $policy = new CertificateRenewalPolicy();
-        $material = $this->issueCertificateMaterial($certificate, $renewal);
-        /** @var mixed $issuedAt */
-        $issuedAt = $material['issued_at'] ?? null;
-        /** @var mixed $expiresAt */
-        $expiresAt = $material['expires_at'] ?? null;
-        $provider = $this->certificateProvider();
-        $issuedTime = SavedTimestamp::parse($issuedAt);
-        $expiryTime = SavedTimestamp::parse($expiresAt);
-        if (($material['provider'] ?? null) !== $provider || $issuedTime === null || $expiryTime === null
-            || $expiryTime <= $issuedTime || !is_string($issuedAt) || !is_string($expiresAt)) {
-            throw new RuntimeException('Certificate validity evidence is missing or invalid.');
+        try {
+            $material = $this->issueCertificateMaterial($certificate, $renewal);
+            /** @var mixed $issuedAt */
+            $issuedAt = $material['issued_at'] ?? null;
+            /** @var mixed $expiresAt */
+            $expiresAt = $material['expires_at'] ?? null;
+            $provider = $this->certificateProvider();
+            $issuedTime = SavedTimestamp::parse($issuedAt);
+            $expiryTime = SavedTimestamp::parse($expiresAt);
+            if (($material['provider'] ?? null) !== $provider || $issuedTime === null || $expiryTime === null
+                || $expiryTime <= $issuedTime || !is_string($issuedAt) || !is_string($expiresAt)) {
+                throw new RuntimeException('Certificate validity evidence is missing or invalid.');
+            }
+        } catch (\Throwable $failure) {
+            if ($renewal) {
+                try {
+                    $this->recordRenewalMaterialFailure($pdo, $certificate);
+                } catch (\Throwable) {
+                    throw new RuntimeException('SSL renewal failed and its audit entry could not be recorded.', 0, $failure);
+                }
+            }
+            throw $failure;
         }
 
         if (!$pdo->beginTransaction()) {
@@ -461,6 +472,25 @@ class SslService
 
             throw $throwable;
         }
+    }
+
+    /**
+     * Record an operator-visible attempt without changing the saved certificate.
+     * @param array<mixed> $certificate
+     */
+    private function recordRenewalMaterialFailure(PDO $pdo, array $certificate): void
+    {
+        $serviceId = (int) $certificate['service_id'];
+        $certificateId = (int) $certificate['id'];
+        ServiceLifecycleTransaction::run($pdo, $serviceId, function () use ($pdo, $certificate, $certificateId, $serviceId): void {
+            $current = $this->renewalTarget($pdo, $certificateId, true);
+            if ($current === null || !$this->sameRenewalTarget($certificate, $current)) { return; }
+            $this->app->audit()->log(null, 'ssl.renewal_material_failed', 'certificate', $certificateId, [
+                'service_id' => $serviceId,
+                'domain_id' => (int) $certificate['domain_id'],
+                'reason' => 'renewal_material_unavailable',
+            ]);
+        });
     }
 
     private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, bool $mysql): bool
