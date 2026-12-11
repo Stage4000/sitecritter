@@ -182,6 +182,21 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
 });
 
 
+test('Full platform error storage warns at 320px without hiding retained counts', {timeout: 30000}, async t => {
+    const {page,fixture,posts}=await environment(t,320,false,'light',true);
+    await fixture({filledJournal:true});
+    await page.goto(origin + queue + '?request_ref=');
+    const panel=page.getByRole('region',{name:'Saved platform errors'});
+    assert.ok(await panel.getByText('The private error log is full.',{exact:true}).isVisible());
+    assert.ok(await panel.getByText(/No new error records fit/).isVisible());
+    assert.equal(await panel.getByText('All retained:',{exact:false}).count(),3);
+    const details=panel.getByText('See saved errors by UTC day',{exact:true});
+    await details.press('Enter');
+    assert.ok(await panel.getByRole('table').isVisible());
+    await fits(page);
+    assert.deepEqual(posts,[]);
+});
+
 test('future-only platform error records warn about clock skew without showing a healthy empty log', {timeout:30000}, async t=>{
     const {page,fixture,posts,responses}=await environment(t,320,false,'dark',true);
     await fixture({futureOnly:true});
