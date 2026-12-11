@@ -149,6 +149,34 @@ return [
             $pdo->exec('UPDATE subscriptions SET last_invoice_id=123 WHERE service_id=17');
             [,,$superseded] = $send('/billing/invoices/206');
             test_assert_true(!str_contains($superseded, 'Service after renewal'));
+            $pdo->exec("ALTER TABLE orders ADD COLUMN paid_at TEXT;
+                ALTER TABLE services ADD COLUMN service_type TEXT DEFAULT 'website_hosting';
+                ALTER TABLE services ADD COLUMN parent_service_id INTEGER;
+                UPDATE services SET service_type='email_service',status='queued',parent_service_id=19 WHERE id=17;
+                UPDATE orders SET status='paid',paid_at='2026-12-02' WHERE id=104;
+                INSERT INTO order_items VALUES(8,104,17)");
+            [,,$initial]=$send('/billing/invoices/205');
+            test_assert_true(str_contains($initial,'Service after first payment'));
+            test_assert_true(str_contains($initial,'access is not confirmed yet'));
+            test_assert_true(str_contains($initial,'href="/services/17"')&&!str_contains($initial,'<form'));
+            $pdo->exec('UPDATE services SET parent_service_id=18 WHERE id=17');
+            [,,$foreignParent]=$send('/billing/invoices/205');
+            test_assert_true(!str_contains($foreignParent,'Service after first payment'));
+            $pdo->exec('UPDATE services SET parent_service_id=19 WHERE id=17');
+            foreach ([["INSERT INTO order_items VALUES(9,104,20)","DELETE FROM order_items WHERE id=9"],
+                ["UPDATE orders SET paid_at=NULL WHERE id=104","UPDATE orders SET paid_at='2026-12-02' WHERE id=104"],
+                ["UPDATE invoices SET paid_at=NULL WHERE id=205","UPDATE invoices SET paid_at='2026-12-02' WHERE id=205"],
+                ["INSERT INTO invoices VALUES(212,1,104,'paid','39.00','USD','2026-12-10','2026-12-02')",
+                 "DELETE FROM invoices WHERE id=212"]] as [$invalidate,$reverse]) {
+                $pdo->exec($invalidate);
+                [$stillVisible,,$unknownService]=$send('/billing/invoices/205');
+                test_assert_same(200,$stillVisible);
+                test_assert_true(!str_contains($unknownService,'Service after first payment'));
+                $pdo->exec($reverse);
+            }
+            $pdo->exec("UPDATE services SET status='active' WHERE id=17");
+            [,,$activeInitial]=$send('/billing/invoices/205');
+            test_assert_true(str_contains($activeInitial,'This is not a live availability check.'));
             $app->support = true;
             test_assert_same(403, $send('/billing/invoices/201')[0]);
             $app->support = false;

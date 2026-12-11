@@ -85,6 +85,8 @@ final class CustomerInvoiceDetailsController
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),
+                'initialService'=>$header['order_type'] === 'initial' && $header['status'] === 'paid'
+                    ? $this->initialPaidService($invoice, $customer) : null,
                 'renewalService'=>$header['status'] === 'paid' ? $linkedRenewal : null,
                 'openRenewalService'=>in_array($header['status'], ['unpaid','overdue'], true) ? $linkedRenewal : null,
             ])->withHeaders(self::HEADERS);
@@ -127,6 +129,36 @@ final class CustomerInvoiceDetailsController
     {
         $absolute = abs($minor);
         return ($minor < 0 ? '-' : '') . sprintf('%d.%02d', intdiv($absolute, 100), $absolute % 100);
+    }
+
+    /** @return array{id:int,status:string}|null */
+    private function initialPaidService(int $invoice, int $customer): ?array
+    {
+        try {
+            // Follow the invoice's only saved order item, not a current plan,
+            // another invoice/owner, a renewal, or a malformed linked email service.
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status
+                FROM invoices i
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
+                    FROM order_items item WHERE item.order_id=o.id) AND s.customer_id=i.customer_id
+                LEFT JOIN services parent ON parent.id=s.parent_service_id AND parent.customer_id=s.customer_id
+                    AND parent.service_type='website_hosting'
+                WHERE i.id=? AND i.customer_id=? AND i.status='paid' AND i.paid_at IS NOT NULL
+                  AND o.order_type='initial' AND o.status='paid' AND o.paid_at IS NOT NULL
+                  AND s.service_type IN ('website_hosting','email_service')
+                  AND (s.parent_service_id IS NULL OR (s.service_type='email_service' AND parent.id IS NOT NULL))
+                  AND (SELECT COUNT(*) FROM invoices linked_invoice
+                      WHERE linked_invoice.order_id=o.id AND linked_invoice.customer_id=i.customer_id)=1");
+            $query->execute([$invoice, $customer]);
+            $row = $query->fetch(PDO::FETCH_ASSOC);
+            $id = is_array($row) ? CustomerSupportGrants::id($row['id'] ?? null) : null;
+            return $id !== null && is_array($row) && is_string($row['status'] ?? null)
+                ? ['id'=>$id,'status'=>$row['status']] : null;
+        } catch (Throwable) {
+            // Optional navigation must not obscure the exact saved invoice.
+            return null;
+        }
     }
 
     /** @return array{id:int,status:string,billing:string}|null */

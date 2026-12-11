@@ -263,6 +263,13 @@ try {
     test_assert_true(str_contains($body,'Unpaid'));
     test_assert_true(!str_contains($body,'99.99'));
     echo "[PASS] Real customer invoice route shows the exact saved unpaid renewal and original inbox price\n";
+    $firstDetails=$router->dispatch(new Request('GET','/billing/invoices/'.$invoice,[],[],'',[]),$app);
+    $firstBody=(new ReflectionProperty(Response::class,'body'))->getValue($firstDetails);
+    test_assert_same(200,(new ReflectionProperty(Response::class,'status'))->getValue($firstDetails));
+    test_assert_true(str_contains($firstBody,'Service after first payment'));
+    test_assert_true(str_contains($firstBody,'href="/services/'.$service.'"') && str_contains($firstBody,'access is not confirmed yet'));
+    test_assert_true(!str_contains($firstBody,'<form'));
+    echo "[PASS] The settled initial inbox invoice opens its own queued service without another checkout or setup claim\n";
     $pdo->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at)
         VALUES(2,'Synthetic unrelated owner','unrelated@example.invalid',NOW(),NOW());
         INSERT INTO services(customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
