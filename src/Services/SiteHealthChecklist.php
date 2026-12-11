@@ -96,7 +96,11 @@ final class SiteHealthChecklist
             $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active'
                 && empty($service['parent_hold_service_id']);
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
-            if ($managed && !$lastDay) {
+            /** @var mixed $savedReason */
+            $savedReason = $service['suspension_reason'] ?? null;
+            $deliveryHold = !empty($service['parent_hold_service_id'])
+                || (is_string($savedReason) && trim($savedReason) !== '');
+            if ($managed && !$lastDay && !$deliveryHold) {
                 $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
                 $sslState = 'recorded';
                 $sslAction = 'View saved certificate';
@@ -106,9 +110,11 @@ final class SiteHealthChecklist
             } else {
                 $sslState = 'expiring soon';
                 $sslAction = 'Review certificate renewal';
-                $sslText .= $managed
-                    ? 'One day or less remains on the saved certificate. Check its renewal or ask support for help.'
-                    : 'Review its renewal before sharing the site.';
+                $sslText .= match (true) {
+                    $deliveryHold => 'A delivery hold is recorded. Review its renewal before sharing the site.',
+                    $managed => 'One day or less remains on the saved certificate. Check its renewal or ask support for help.',
+                    default => 'Review its renewal before sharing the site.',
+                };
             }
             $sslText .= ' This does not verify the certificate currently served to visitors.';
         } elseif ($issued !== null) {

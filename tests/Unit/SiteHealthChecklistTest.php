@@ -81,7 +81,15 @@ return [
         $fixed = $policy->checks($service,$now,'10')[1];
         test_assert_true(str_contains($fixed['description'],'has not opened yet'));
         test_assert_same('expiring soon',$policy->checks($service,$now)[1]['state']);
-        test_assert_same('expiring soon',$policy->checks($service+['parent_hold_service_id'=>100],$now,'auto')[1]['state']);
+        foreach ([['parent_hold_service_id'=>100], ['suspension_reason'=>'PRIVATE_SAVED_HOLD']] as $hold) {
+            $held = $policy->checks($service+$hold,$now,'auto')[1];
+            test_assert_same('expiring soon',$held['state']);
+            test_assert_same('/services/11#saved-certificate-51',$held['action_url']);
+            test_assert_true(str_contains($held['description'],'A delivery hold is recorded'));
+            test_assert_true(!str_contains($held['description'],'automatic renewal window'));
+            test_assert_true(!str_contains($held['description'],'PRIVATE_SAVED_HOLD'));
+        }
+        test_assert_same('recorded',$policy->checks($service+['suspension_reason'=>"  "],$now,'auto')[1]['state']);
         $short = array_replace($certificate,['issued_at'=>'2026-11-16 12:00:00','expires_at'=>'2026-12-16 12:00:00']);
         $service['certificates'] = [$short];
         test_assert_true(str_contains($policy->checks($service,$now,'auto')[1]['description'],'has not opened yet'));

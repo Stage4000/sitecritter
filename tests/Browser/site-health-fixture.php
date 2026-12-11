@@ -105,6 +105,9 @@ if ($id === 38) {
 }
 if ($id === 33) {
     $managedRenewalWindow = 'auto';
+    if (($argv[4] ?? '') === 'renewal-hold') {
+        $service['suspension_reason'] = 'PRIVATE_CERTIFICATE_HOLD_DETAIL';
+    }
     $service['domains'][0]['delegation_checked_at'] = gmdate('Y-m-d H:i:s',time()-2*86400);
     $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-20*86400);
     $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+25*86400);

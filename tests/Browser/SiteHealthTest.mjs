@@ -339,6 +339,13 @@ for (const width of [390, 1280]) {
         await certificate.focus();
         await Promise.all([page.waitForURL('**/33#saved-certificate-1'),page.keyboard.press('Enter')]);
         await page.locator('#saved-certificate-1:focus').waitFor();
+        await page.goto('https://health.example.test/services/33?evidence_fixture=renewal-hold#site-health');
+        assert.equal(await managed.locator('.badge').innerText(),'Expiring soon');
+        assert.match(await managed.innerText(),/A delivery hold is recorded/);
+        assert.doesNotMatch(await managed.innerText(),/automatic renewal window|PRIVATE_CERTIFICATE_HOLD_DETAIL/);
+        assert.equal(await managed.getByRole('link',{name:'Review certificate renewal'}).getAttribute('href'),
+            '/services/33#saved-certificate-1');
+
         {
             const addressCases = width === 390 ? [[24, true], [25, false], [26, false], [27, false], [37, false], [38, false]] : [[37, false], [38, false]];
             for (const [id, hasMatchingCertificate] of addressCases) {
