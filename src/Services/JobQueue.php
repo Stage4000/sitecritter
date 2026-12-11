@@ -47,6 +47,7 @@ class JobQueue
     }
 
     /**
+     * @psalm-api Invoked by the standalone worker CLI.
      * @param list<string>|null $supportedTypes Exact registry of the consuming worker.
      * @return array<mixed>
      */

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use RuntimeException;
 
+/** @psalm-api Caught by the standalone worker CLI. */
 final class UnsupportedWorkerJob extends RuntimeException
 {
     public function __construct(private readonly int $jobId)
