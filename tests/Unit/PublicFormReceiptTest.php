@@ -69,6 +69,7 @@ return [
         $cases = [
             ['Thanks.', 200, 'receipt--saved', 'Saved response'],
             [new RuntimeException('Enter a valid email address.'), 422, 'receipt--correction', 'Needs correction'],
+            [new RuntimeException(App\Services\FormService::ATTEMPT_COLLISION_ERROR), 409, 'receipt--collision', 'Changes not saved'],
             [new RuntimeException(App\Services\FormService::TARGET_CHANGED_ERROR), 409, 'receipt--changed', 'Not saved'],
             [new RuntimeException('SYNTHETIC_PRIVATE_PROVIDER_DETAIL'), 503, 'receipt--unconfirmed', 'Unconfirmed'],
         ];

@@ -39,7 +39,7 @@ class PublicFormController
         } catch (RuntimeException $exception) {
             if ($exception->getMessage() === FormService::ATTEMPT_COLLISION_ERROR) {
                 return new Response($this->renderMessage('This attempt already has a saved message',
-                    'Your changes were not saved. Reopen the website to start a separate message.', null, 'changed'),
+                    'Your changes were not saved. Reopen the website to start a separate message.', null, 'collision'),
                     409, self::RECEIPT_HEADERS);
             }
             if ($exception->getMessage() === FormService::TARGET_CHANGED_ERROR) {
@@ -70,6 +70,7 @@ class PublicFormController
             'saved' => 'Saved response',
             'waiting' => 'Please wait',
             'changed' => 'Not saved',
+            'collision' => 'Changes not saved',
             'correction' => 'Needs correction',
             default => 'Unconfirmed',
         };
@@ -94,7 +95,7 @@ class PublicFormController
         main::before { content:""; position:absolute; z-index:-1; width:12rem; height:12rem; inset:-6rem -5rem auto auto; border:1.75rem solid var(--status); border-radius:28%; opacity:.13; transform:rotate(25deg); }
         main::after { content:""; position:absolute; width:100%; height:.35rem; top:0; left:0; background:var(--status); }
         .receipt--waiting,.receipt--correction { --status:#a56324; }
-        .receipt--changed,.receipt--unconfirmed { --status:#aa454b; }
+        .receipt--changed,.receipt--collision,.receipt--unconfirmed { --status:#aa454b; }
         .receipt-head { display:flex; align-items:center; gap:1rem; margin:0 0 1.25rem; }
         .receipt-symbol { display:grid; place-items:center; flex:0 0 3.2rem; height:3.2rem; border:2px solid var(--status); border-radius:1rem; color:var(--status); font-size:1.6rem; font-weight:750; line-height:1; transform:rotate(-7deg); }
         .receipt-symbol span { transform:rotate(7deg); }
@@ -111,7 +112,7 @@ class PublicFormController
         button:disabled { background:var(--page); color:var(--muted); border-color:var(--line); cursor:default; }
         .return-panel p { margin:0; color:var(--muted); font-size:.92rem; }
         @media (max-width:24rem) { .receipt-head { align-items:flex-start; } .receipt-symbol { flex-basis:2.6rem; height:2.6rem; font-size:1.3rem; } }
-        @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --page:#0e2029; --paper:#18303a; --ink:#f1f7f8; --muted:#c1d5db; --line:#55727f; --action:#a1e4dc; --action-ink:#10242d; --status:#8bd9ba; } body { background:radial-gradient(circle at 90% 0%,#203e48 0,transparent 28rem),var(--page); } .receipt--waiting,.receipt--correction { --status:#f3b36f; } .receipt--changed,.receipt--unconfirmed { --status:#ffadb1; } }
+        @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --page:#0e2029; --paper:#18303a; --ink:#f1f7f8; --muted:#c1d5db; --line:#55727f; --action:#a1e4dc; --action-ink:#10242d; --status:#8bd9ba; } body { background:radial-gradient(circle at 90% 0%,#203e48 0,transparent 28rem),var(--page); } .receipt--waiting,.receipt--correction { --status:#f3b36f; } .receipt--changed,.receipt--collision,.receipt--unconfirmed { --status:#ffadb1; } }
         @media (forced-colors:active) { main::before,main::after { display:none; } .receipt-symbol,.site-note-wrap { border-color:CanvasText; color:CanvasText; } }
     </style>
 </head>
