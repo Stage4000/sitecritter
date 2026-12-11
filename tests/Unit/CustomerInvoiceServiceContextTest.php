@@ -68,9 +68,11 @@ return [
                 CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER, status TEXT,
                     total_amount TEXT DEFAULT '19.00', currency TEXT DEFAULT 'USD',
                     due_at TEXT DEFAULT '2026-12-02', paid_at TEXT);
-                CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+                CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT,
+                    status TEXT, paid_at TEXT, total_amount TEXT, currency TEXT);
                 CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, description TEXT, amount TEXT);
-                CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
+                CREATE TABLE order_items (order_id INTEGER, service_id INTEGER, quantity INTEGER DEFAULT 1,
+                    unit_amount TEXT, total_amount TEXT);
                 CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT,
                     service_type TEXT, status TEXT DEFAULT 'active', billing_status TEXT DEFAULT 'paid');
                 CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
@@ -85,9 +87,9 @@ return [
                 INSERT INTO services (id,customer_id,plan_id,name,service_type) VALUES
                     (10,1,1,'Studio <North>','website_hosting'), (11,1,1,'Workshop mail','email_service'),
                     (20,2,1,'Different account','website_hosting');
-                INSERT INTO orders VALUES (101,1,'initial'), (102,1,'renewal'), (103,1,'renewal'),
+                INSERT INTO orders (id,customer_id,order_type) VALUES (101,1,'initial'), (102,1,'renewal'), (103,1,'renewal'),
                     (104,1,'initial'), (105,1,'initial'), (106,2,'initial'), (107,1,'initial');
-                INSERT INTO order_items VALUES (101,10), (102,11), (102,11), (103,10), (103,11),
+                INSERT INTO order_items (order_id,service_id) VALUES (101,10), (102,11), (102,11), (103,10), (103,11),
                     (104,20), (105,10), (105,NULL), (106,20);
                 INSERT INTO invoices (id,customer_id,order_id,status) VALUES (201,1,101,'unpaid'), (202,1,102,'paid'),
                     (203,1,103,'unpaid'), (204,1,104,'unpaid'), (205,1,105,'waived'),
@@ -181,8 +183,14 @@ return [
             test_assert_true(str_contains($part($export(['invoice_service'=>'11']), 'body'), "202,'=2+2,"));
             $app->db()->pdo()->exec(<<<'SQL'
                 INSERT INTO subscriptions VALUES (70,10,1),(71,20,2);
-                INSERT INTO orders VALUES (109,1,'initial'),(110,1,'renewal'),(111,1,'renewal'),(112,1,'renewal'),(113,1,'renewal'),(114,1,'initial');
-                INSERT INTO order_items VALUES (109,10),(110,10),(111,10),(112,10),(113,10),(113,11),(114,10);
+                INSERT INTO orders (id,customer_id,order_type) VALUES (109,1,'initial'),(110,1,'renewal'),(111,1,'renewal'),(112,1,'renewal'),(113,1,'renewal'),(114,1,'initial');
+                INSERT INTO order_items (order_id,service_id,quantity,unit_amount,total_amount) VALUES
+                    (109,10,1,'19.00','19.00'),(110,10,1,'9.50','9.50'),(111,10,1,'19.00','19.00'),
+                    (112,10,1,'19.00','19.00'),(113,10,1,'10.00','10.00'),(113,11,1,'9.00','9.00'),
+                    (114,10,1,'19.00','19.00');
+                UPDATE orders SET status='paid',paid_at='2026-12-01 00:00:00',currency='USD',
+                    total_amount=CASE WHEN id=110 THEN '9.50' ELSE '19.00' END
+                    WHERE id BETWEEN 109 AND 114;
                 INSERT INTO invoices (id,customer_id,order_id,status,paid_at,total_amount,currency) VALUES
                     (209,1,109,'paid','2026-12-01 00:00:00','19.00','USD'),
                     (210,1,110,'paid','2026-12-01 00:00:00','9.50','USD'),
