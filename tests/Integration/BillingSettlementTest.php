@@ -632,7 +632,17 @@ try {
     test_assert_same($first,$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null));
     test_assert_count(2,$post);
     $states['cs_synthetic_rotation_1'] = 'complete';
-    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'may already be completed');
+    $savedAttemptQuery = "SELECT session_id, attempt_key FROM invoice_stripe_checkout_attempts WHERE invoice_id=$checkoutInvoice";
+    $savedAttempt = $pdo->query($savedAttemptQuery)->fetch();
+    try {
+        $checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null);
+        throw new LogicException('Complete/paid Checkout must remain pending until signed settlement.');
+    } catch (App\Services\StripeCheckoutPending $pending) {
+        test_assert_same($checkoutInvoice, $pending->invoiceId());
+    }
+    test_assert_same($savedAttempt,$pdo->query($savedAttemptQuery)->fetch());
+    test_assert_same('overdue',$pdo->query("SELECT status FROM invoices WHERE id=$checkoutInvoice")->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$checkoutInvoice")->fetchColumn());
     test_assert_count(2,$post);
     $states['cs_synthetic_rotation_1'] = 'expired';
     $wrongCustomer = true;
