@@ -61,3 +61,7 @@ metadata, missing-file and old-worker regressions, private-content exclusion,
 symlink/FIFO/size/ownership failures, malformed metadata, redaction, changing
 observations and bounded output. Real development-host execution must be reported
 separately from these fixtures.
+
+The running PHP worker must also target the exact worker script under its actual
+working directory. A managed current symlink is allowed only when it resolves to
+that script. Unexpected arguments block verification and are never reported.

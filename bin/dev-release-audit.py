@@ -123,8 +123,35 @@ class Snapshot:
         return True
 
 
+class WorkerEntrypointError(ObservationError):
+    CODES = {'worker_entrypoint_unverified'}
+
+
+def verified_worker_cwd(process):
+    cwd = (process / 'cwd').resolve(strict=True)
+    with (process / 'cmdline').open('rb') as arguments:
+        raw = arguments.read(4097)
+    # Installer emits one of these PHP paths and an absolute worker script.
+    # Never report raw argv, which may contain private options on a misconfigured host.
+    fields = raw.split(b'\0')
+    if (len(raw) > 4096 or len(fields) != 3 or fields[2] or
+            fields[0] not in (b'/usr/bin/php', b'/usr/bin/php8.5')):
+        raise WorkerEntrypointError('worker_entrypoint_unverified')
+    script = Path(os.fsdecode(fields[1]))
+    expected = cwd / 'bin' / 'worker.php'
+    managed = cwd.parent.parent / 'current' / 'bin' / 'worker.php'
+    if script not in (expected, managed):
+        raise WorkerEntrypointError('worker_entrypoint_unverified')
+    try:
+        if script.resolve(strict=True) != expected:
+            raise WorkerEntrypointError('worker_entrypoint_unverified')
+    except (OSError, ValueError, RuntimeError):
+        raise WorkerEntrypointError('worker_entrypoint_unverified') from None
+    return cwd
+
+
 def worker_snapshot():
-    """Read one fixed systemd unit and kernel identity; no command-line data."""
+    """Verify the fixed unit and script without returning process arguments."""
     run = subprocess.run(
         ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'],
         cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
@@ -137,9 +164,14 @@ def worker_snapshot():
     def started():
         # comm may contain spaces or parentheses; fields after it start at 3.
         text = (process / 'stat').read_text()
-        return int(text[text.rfind(')') + 1:].split()[19])
+        end = text.rfind(')')
+        fields = text[end + 1:].split()
+        if end < 0 or len(fields) <= 19 or not re.fullmatch(r'[0-9]+', fields[19]):
+            raise ObservationError('worker_unavailable')
+        return int(fields[19])
+
     before = started()
-    cwd = (process / 'cwd').resolve(strict=True)
+    cwd = verified_worker_cwd(process)
     if before != started():
         raise ObservationError('worker_changed')
     return {'pid': pid, 'started_ticks': before, 'cwd': str(cwd)}
@@ -312,6 +344,8 @@ class Audit:
                             self.issue('inconsistent', 'worker_backend_unavailable', name)
                 self.observations.update(worker_pid=before_worker['pid'], worker_release=str(cwd), backend_files_checked=checked)
                 self.checks['worker'] = self.checks['archive'] and cwd == release and sum(self.counts.values()) == before_backend
+            except WorkerEntrypointError as error:
+                self.issue('unverified', error.code)
             except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
                 self.issue('unverified', 'worker_unavailable')
             if self.checks['archive']:

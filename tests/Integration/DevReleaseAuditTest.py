@@ -2,6 +2,7 @@
 """Actual files, immutable Git proof and owned fixtures; no host/service mutation."""
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -326,11 +327,59 @@ class ReleaseAudit(unittest.TestCase):
         fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
         text = '1234 (worker ) with spaces) ' + ' '.join(fields)
         response = subprocess.CompletedProcess([], 0, stdout=b'1234\n', stderr=b'')
-        with patch.object(subprocess, 'run', return_value=response) as run, patch.object(Path, 'read_text', return_value=text), patch.object(Path, 'resolve', return_value=f.release):
+        script = f.root / 'current/bin/worker.php'
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.touch()
+        resolve = Path.resolve
+
+        def resolved(path, **kwargs):
+            return f.release if path == Path('/proc/1234/cwd') else resolve(path, **kwargs)
+
+        with (patch.object(subprocess, 'run', return_value=response) as run,
+              patch.object(Path, 'read_text', return_value=text),
+              patch.object(Path, 'resolve', resolved),
+              patch.object(Path, 'open', return_value=io.BytesIO(b'/usr/bin/php\0' + os.fsencode(script) + b'\0'))):
             result = MODULE.worker_snapshot()
         self.assertEqual(result, {'pid': 1234, 'started_ticks': 777, 'cwd': str(f.release)})
         self.assertEqual(run.call_args.args[0], ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'])
         self.assertEqual(run.call_args.kwargs['env'], {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})
+
+    def test_worker_wrong_script_cannot_pass_even_with_current_cwd(self):
+        f = self.fixture
+        fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
+        response = subprocess.CompletedProcess([], 0, stdout=b'1234\n', stderr=b'')
+        old = f.root / 'releases/old/bin/worker.php'
+        old.parent.mkdir(parents=True)
+        old.touch()
+        target = f.release / 'bin/worker.php'
+        target.touch(exist_ok=True)
+        resolve = Path.resolve
+
+        def resolved(path, **kwargs):
+            return f.release if path == Path('/proc/1234/cwd') else resolve(path, **kwargs)
+
+        for raw in (b'/usr/bin/php\0' + os.fsencode(old) + b'\0',
+                    b'/usr/bin/php\0' + os.fsencode(target) + b'\0' + SECRET.encode() + b'\0',
+                    b'/usr/bin/php\0' + b'x' * 4096,
+                    b'/usr/bin/php\0bin/worker.php\0'):
+            with self.subTest(length=len(raw)):
+                with (patch.object(subprocess, 'run', return_value=response),
+                      patch.object(Path, 'read_text', return_value='1234 (worker) ' + ' '.join(fields)),
+                      patch.object(Path, 'resolve', resolved),
+                      patch.object(Path, 'open', return_value=io.BytesIO(raw))):
+                    with self.assertRaisesRegex(MODULE.ObservationError, '^worker_entrypoint_unverified$'):
+                        MODULE.worker_snapshot()
+
+    def test_worker_entrypoint_failure_blocks_full_audit_without_private_arguments(self):
+        f = self.fixture
+
+        def worker():
+            raise MODULE.WorkerEntrypointError('worker_entrypoint_unverified')
+
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+        self.assert_finding(result, 'worker_entrypoint_unverified')
+        self.assertFalse(result['checks']['worker'])
+        self.assertNotIn(SECRET, json.dumps(result))
 
     def test_artifact_payload_is_not_executed_and_audit_needs_no_git_or_network(self):
         with patch.object(subprocess, 'run', side_effect=AssertionError('Unexpected command')):
