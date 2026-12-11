@@ -16,7 +16,8 @@ return [
         file_put_contents($metadata, 'old-fixture-metadata');
         try {
             $app = new class (['db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'',
-                'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]) extends Application {
+                'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]],
+                'paths'=>['mail'=>sys_get_temp_dir()]]) extends Application {
                 public function auth(): AuthService
                 {
                     return new class ($this) extends AuthService {
