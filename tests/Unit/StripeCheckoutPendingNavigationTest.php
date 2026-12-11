@@ -13,7 +13,7 @@ use Tests\Support\BillingRenewalApplication;
 require_once dirname(__DIR__) . '/Support/BillingRenewalFakes.php';
 
 return [
-    'Completed unpaid Stripe Checkout returns to the exact owned invoice without creating another provider session' => static function (): void {
+    'Completed Stripe Checkout returns to the exact owned invoice without creating another provider session' => static function (): void {
         $app = new class extends BillingRenewalApplication {
             public BillingService $injectedBilling;
             public function billing(): BillingService { return $this->injectedBilling; }
@@ -27,13 +27,14 @@ return [
             }
         };
         $requests = [];
-        $stripe = new StripeService('synthetic-mode-key','whsec_pending_fixture',static function (string $method) use (&$requests): array {
+        $providerPayment = 'unpaid';
+        $stripe = new StripeService('synthetic-mode-key','whsec_pending_fixture',static function (string $method) use (&$requests, &$providerPayment): array {
             $requests[] = $method;
             $response = $method === 'POST'
                 ? ['id'=>'cs_fixture_pending','object'=>'checkout.session','mode'=>'payment','status'=>'open',
                     'payment_status'=>'unpaid','amount_total'=>9000,'currency'=>'usd','metadata'=>['invoice_id'=>'1','customer_id'=>'1'],
                     'url'=>'https://checkout.stripe.com/synthetic']
-                : ['id'=>'cs_fixture_pending','status'=>'complete','payment_status'=>'unpaid','amount_total'=>9000,
+                : ['id'=>'cs_fixture_pending','status'=>'complete','payment_status'=>$providerPayment,'amount_total'=>9000,
                     'currency'=>'usd','metadata'=>['invoice_id'=>'1','customer_id'=>'1'],'url'=>null];
             return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
         });
@@ -56,6 +57,19 @@ return [
             test_assert_same('overdue',$pdo->query('SELECT status FROM invoices')->fetchColumn());
             test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
             test_assert_same($initial,$pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetch());
+            // A provider may report paid while the signed webhook is still
+            // outstanding. Keep the exact read-only return path in this case too.
+            $providerPayment = 'paid';
+            $paidAtProvider = (new CustomerController($app))->startStripeCheckout(new Request(
+                'POST','/billing/stripe/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1'],'',[]
+            ));
+            test_assert_same(303,(new ReflectionProperty(Response::class,'status'))->getValue($paidAtProvider));
+            test_assert_same('/dashboard?checkout_invoice=1&payment=pending#invoice-1',
+                (new ReflectionProperty(Response::class,'headers'))->getValue($paidAtProvider)['Location']);
+            test_assert_same(['POST','GET','GET'],$requests);
+            test_assert_same('overdue',$pdo->query('SELECT status FROM invoices')->fetchColumn());
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+            test_assert_same($initial,$pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetch());
             // A local database fault must not reveal SQL/schema details or start a second Checkout.
             $pdo->exec('DROP TABLE invoice_stripe_checkout_attempts');
             $failed = (new CustomerController($app))->startStripeCheckout(new Request(
@@ -64,7 +78,7 @@ return [
             test_assert_same(303,(new ReflectionProperty(Response::class,'status'))->getValue($failed));
             test_assert_same('/dashboard',(new ReflectionProperty(Response::class,'headers'))->getValue($failed)['Location']);
             test_assert_same([['type'=>'danger','message'=>'SiteCritter could not confirm this checkout. Check your invoice before trying again.']],consume_flashes());
-            test_assert_same(['POST','GET'],$requests);
+            test_assert_same(['POST','GET','GET'],$requests);
         } finally {
             if ($prior === null) { unset($_SESSION); } else { $_SESSION = $prior; }
         }

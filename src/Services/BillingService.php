@@ -401,7 +401,10 @@ class BillingService
             if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
                 return $observed['url'];
             }
-            if ($observed['status'] === 'complete' && $observed['payment'] === 'unpaid') {
+            // A Stripe-paid session can arrive before the signed webhook has
+            // settled SiteCritter's invoice. Neither complete state authorizes
+            // a replacement attempt or lets this customer request settle it.
+            if ($observed['status'] === 'complete' && in_array($observed['payment'], ['unpaid', 'paid'], true)) {
                 throw new StripeCheckoutPending($invoiceId);
             }
             if ($observed['status'] !== 'expired' || $observed['payment'] !== 'unpaid') {
