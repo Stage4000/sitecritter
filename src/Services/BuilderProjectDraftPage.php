@@ -199,8 +199,9 @@ final class BuilderProjectDraftPage
     }
 
     /** @param array<mixed> $style */
-    public static function requireStylePreserved(array $style, string $type): void
+    public static function requireStylePreserved(array $style, mixed $type): void
     {
+        if (!is_string($type)) { throw new DomainException('The editable Builder block type is invalid.'); }
         if ($style === []) { return; }
         $native = BuilderBlockStack::options($style, $type);
         foreach ($style as $key=>$value) {
