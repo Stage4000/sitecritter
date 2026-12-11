@@ -11,6 +11,9 @@
         <p><strong>Certificate expiry at this check:</strong>
             <time datetime="<?= e($recordSummary['certificateExpiry']['dateTime']) ?>"><?= e($recordSummary['certificateExpiry']['label']) ?></time>.
             This does not verify which certificate the site serves now.</p>
+        <?php if ($recordSummary['observedCertificateExpired']): ?>
+            <p><strong>The observed certificate has since expired.</strong> This does not tell you which certificate visitors get now.</p>
+        <?php endif; ?>
     <?php endif; ?>
     <section class="card p-3 mb-3" aria-labelledby="saved-connection-steps">
         <h2 class="h5" id="saved-connection-steps">Recorded results</h2>

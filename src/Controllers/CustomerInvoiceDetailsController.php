@@ -85,6 +85,8 @@ final class CustomerInvoiceDetailsController
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),
+                'initialService'=>$header['order_type'] === 'initial' && $header['status'] === 'paid'
+                    ? $this->initialPaidService($invoice, $customer) : null,
                 'renewalService'=>$header['status'] === 'paid' ? $linkedRenewal : null,
                 'openRenewalService'=>in_array($header['status'], ['unpaid','overdue'], true) ? $linkedRenewal : null,
             ])->withHeaders(self::HEADERS);
@@ -129,6 +131,36 @@ final class CustomerInvoiceDetailsController
         return ($minor < 0 ? '-' : '') . sprintf('%d.%02d', intdiv($absolute, 100), $absolute % 100);
     }
 
+    /** @return array{id:int,status:string}|null */
+    private function initialPaidService(int $invoice, int $customer): ?array
+    {
+        try {
+            // Follow the invoice's only saved order item, not a current plan,
+            // another invoice/owner, a renewal, or a malformed linked email service.
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status
+                FROM invoices i
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
+                    FROM order_items item WHERE item.order_id=o.id) AND s.customer_id=i.customer_id
+                LEFT JOIN services parent ON parent.id=s.parent_service_id AND parent.customer_id=s.customer_id
+                    AND parent.service_type='website_hosting'
+                WHERE i.id=? AND i.customer_id=? AND i.status='paid' AND i.paid_at IS NOT NULL
+                  AND o.order_type='initial' AND o.status='paid' AND o.paid_at IS NOT NULL
+                  AND s.service_type IN ('website_hosting','email_service')
+                  AND (s.parent_service_id IS NULL OR (s.service_type='email_service' AND parent.id IS NOT NULL))
+                  AND (SELECT COUNT(*) FROM invoices linked_invoice
+                      WHERE linked_invoice.order_id=o.id AND linked_invoice.customer_id=i.customer_id)=1");
+            $query->execute([$invoice, $customer]);
+            $row = $query->fetch(PDO::FETCH_ASSOC);
+            $id = is_array($row) ? CustomerSupportGrants::id($row['id'] ?? null) : null;
+            return $id !== null && is_array($row) && is_string($row['status'] ?? null)
+                ? ['id'=>$id,'status'=>$row['status']] : null;
+        } catch (Throwable) {
+            // Optional navigation must not obscure the exact saved invoice.
+            return null;
+        }
+    }
+
     /** @return array{id:int,status:string,billing:string}|null */
     private function latestRenewalService(int $invoice, int $customer, string $status): ?array
     {
@@ -143,7 +175,9 @@ final class CustomerInvoiceDetailsController
                         JOIN orders other_order ON other_order.id=other.order_id AND other_order.customer_id=other.customer_id
                         JOIN order_items other_item ON other_item.order_id=other_order.id AND other_item.service_id=s.id
                         WHERE other.customer_id=i.customer_id AND other.id<>i.id AND other.status IN ('unpaid','overdue'))";
-            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status,s.billing_status
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status,s.billing_status,
+                    CASE WHEN s.parent_hold_service_id IS NOT NULL OR s.status='on_hold'
+                        OR NULLIF(TRIM(s.suspension_reason),'') IS NOT NULL THEN 1 ELSE 0 END AS delivery_held
                 FROM invoices i
                 JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id AND o.order_type='renewal'
                 JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
@@ -156,7 +190,12 @@ final class CustomerInvoiceDetailsController
             $row = $rows[0];
             $id = CustomerSupportGrants::id($row['id'] ?? null);
             if ($id === null || !is_string($row['status'] ?? null) || !is_string($row['billing_status'] ?? null)) { return null; }
-            return ['id'=>$id,'status'=>$row['status'],'billing'=>$row['billing_status']];
+            // A hold takes priority over any saved active/setup label. Do not
+            // project the private reason or the ID of the service that applied it.
+            $held = in_array($row['delivery_held'] ?? null, [1, '1'], true);
+            $displayStatus = $held && !in_array($row['status'], ['terminated','suspended','suspending'], true)
+                ? 'on_hold' : $row['status'];
+            return ['id'=>$id,'status'=>$displayStatus,'billing'=>$row['billing_status']];
         } catch (Throwable) {
             // A service lookup failure must not hide the recorded invoice.
             return null;

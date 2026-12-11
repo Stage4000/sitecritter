@@ -46,6 +46,7 @@ final class FormsRetentionPreviewController
             $counts = FormsRetentionPreview::inspect($this->app->db()->pdo(),$service,$customer,$actor,$cutoff);
             return $this->app->render('customer/forms-retention-preview',[
                 'serviceId'=>$service,'cutoff'=>$cutoff,'counts'=>$counts,'notice'=>$notice,
+                'historyThrough'=>FormsRetentionPreview::historyThrough($cutoff),
             ],$notice === null ? 200 : 422)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException) {
             return $this->app->render('customer/messages-unavailable',[],404)->withHeaders(self::PRIVATE_HEADERS);

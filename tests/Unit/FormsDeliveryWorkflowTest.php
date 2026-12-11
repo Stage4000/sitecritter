@@ -5,6 +5,38 @@ use App\Services\FormsDeliveryService;
 use App\Services\FormsDeliveryTransport;
 
 return [
+    'An exact queued or newly saved Forms alert stays unsent during a hosting hold and only retries deliberately after resume' => static function (): void {
+        [$fixture,$app,$pdo,$request]=forms_delivery_fixture();
+        try {
+            $job=forms_delivery_queued($app,$fixture,$request);
+            $sent=0;
+            $worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],
+                static function () use (&$sent): bool { ++$sent; return true; }));
+            $pdo->exec("UPDATE services SET suspension_reason='fixture hold' WHERE id=10");
+            $worker->handle($job);
+            test_assert_same(0,$sent);
+            test_assert_same(['state'=>'held','attempts'=>0],$pdo->query('SELECT state,attempts FROM form_delivery_intents WHERE submission_id=1')->fetch());
+            test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+            test_assert_same(false,$app->forms()->workspace(1,10,submissionId:1)['message']['email_can_retry']);
+            test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,1,1),DomainException::class);
+            $app->forms()->submit(20,$fixture->contactPageId,$request);
+            test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            test_assert_same('held',$pdo->query('SELECT state FROM form_delivery_intents WHERE submission_id=2')->fetchColumn());
+            $pdo->exec('UPDATE services SET suspension_reason=NULL WHERE id=10');
+            test_assert_same(null,$app->queue()->claimNext('no-automatic-replay'));
+            test_assert_same(true,$app->forms()->workspace(1,10,submissionId:1)['message']['email_can_retry']);
+            $app->formDelivery()->retryForCustomer(1,10,1,1);
+            $resumed = $app->queue()->claimNext('deliberate-synthetic-retry');
+            test_assert_true(is_array($resumed));
+            $worker->handle($resumed);
+            $worker->handle($resumed);
+            test_assert_same(1,$sent);
+            test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents WHERE submission_id=1')->fetchColumn());
+            test_assert_same('held',$pdo->query('SELECT state FROM form_delivery_intents WHERE submission_id=2')->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
+
     'Forms disabled defaults and explicit boolean activation never queue real email accidentally' => static function():void {
         foreach([false,'true','1',1] as $enabled){[$fixture,$app,$pdo,$request]=forms_delivery_fixture($enabled);try {
             $app->forms()->submit(20,$fixture->contactPageId,$request);test_assert_same('disabled',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());

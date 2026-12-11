@@ -21,7 +21,15 @@ final class FormsRetentionPreview
         return $date;
     }
 
-    /** @return array{older:int,clear:int,needsReview:int} */
+    /** Return the equivalent inclusive filter without widening an unrepresentable range. */
+    public static function historyThrough(?string $cutoff): ?string
+    {
+        if ($cutoff === null || FormInboxDateRange::fromInput($cutoff,null) === null) { return null; }
+        $through = (new DateTimeImmutable($cutoff, new DateTimeZone('UTC')))->modify('-1 day')->format('Y-m-d');
+        return FormInboxDateRange::fromInput(null,$through)?->through;
+    }
+
+    /** @return array{older:int,clear:int,needsReview:int,inbox:int,archive:int} */
     public static function inspect(PDO $pdo, int $service, int $customer, int $actor, ?string $cutoff): array
     {
         $receipt = FormService::RECEIPT_SCOPE;
@@ -29,6 +37,7 @@ final class FormsRetentionPreview
         // unfamiliar evidence remains in review, just like queued or uncertain sends.
         $q = $pdo->prepare("SELECT w.id,
             COUNT(CASE WHEN $receipt THEN m.id END) AS older,
+            COUNT(CASE WHEN $receipt AND m.inbox_archived_at IS NOT NULL THEN m.id END) AS archive_count,
             COUNT(CASE WHEN $receipt AND d.state IN ('accepted','recorded','disabled','failed_preflight','held','cancelled')
                 THEN m.id END) AS settled_count
             FROM websites w JOIN services s ON s.id=w.service_id
@@ -46,6 +55,7 @@ final class FormsRetentionPreview
         if (count($sites) !== 1) { throw new DomainException('Website unavailable.'); }
         $older = (int) $sites[0]['older'];
         $clear = (int) $sites[0]['settled_count'];
-        return ['older'=>$older,'clear'=>$clear,'needsReview'=>$older-$clear];
+        $archive = (int) $sites[0]['archive_count'];
+        return ['older'=>$older,'clear'=>$clear,'needsReview'=>$older-$clear,'inbox'=>$older-$archive,'archive'=>$archive];
     }
 }

@@ -59,6 +59,34 @@ $tests = [
             }
         });
     },
+    'Installer status rejects completion that is inconsistent with the recorded acceptance stage' => static function(): void {
+        installer_progress_fixture(static function($path,$status,$progress): void {
+            foreach ([
+                ['state'=>'completed'],
+                ['state'=>'completed','stage'=>'complete'],
+                ['state'=>'running','stage'=>'complete','rollback'=>'not_available'],
+            ] as $contradiction) {
+                file_put_contents($path,json_encode(array_replace($status,$contradiction),JSON_THROW_ON_ERROR));
+                test_assert_throws(static fn()=>$progress->read($path),RuntimeException::class,'inconsistent completion');
+            }
+            foreach (['completed','failed'] as $outcome) {
+                $terminal = array_replace($status,['state'=>$outcome,'stage'=>'complete','rollback'=>'not_available']);
+                file_put_contents($path,json_encode($terminal,JSON_THROW_ON_ERROR));
+                test_assert_true(str_contains($progress->render($progress->read($path)),'Update: '.$outcome));
+            }
+        });
+    },
+    'Installer status rejects impossible UTC dates rather than displaying normalized evidence' => static function(): void {
+        installer_progress_fixture(static function($path,$status,$progress): void {
+            foreach (['2026-02-29T12:00:00Z','2026-10-20T24:00:00Z','2026-10-20T00:00:60Z'] as $updated) {
+                file_put_contents($path,json_encode(array_replace($status,['updated_at'=>$updated]),JSON_THROW_ON_ERROR));
+                test_assert_throws(static fn()=>$progress->read($path),RuntimeException::class,'invalid timestamp');
+            }
+            $status['updated_at'] = '2028-02-29T12:00:00Z';
+            file_put_contents($path,json_encode($status,JSON_THROW_ON_ERROR));
+            test_assert_same($status['updated_at'],$progress->read($path)['updated_at']);
+        });
+    },
     'Installer stages retain candidate until migration and health before activation' => static function(): void {
         $script=file_get_contents(dirname(__DIR__,2).'/install/ubuntu-24.04/bootstrap.sh');
         test_assert_true(is_string($script));

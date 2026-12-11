@@ -29,12 +29,20 @@ class SslService
             if (($service['service_type'] ?? null) !== 'website_hosting') {
                 throw new RuntimeException('SSL can only be requested by the parent website hosting service.');
             }
+            if (self::hasInitialDeliveryHold($service['parent_hold_service_id'] ?? null, $service['suspension_reason'] ?? null)
+                || in_array($service['status'] ?? null, ['suspending','suspended','terminated'], true)) {
+                throw new SslInitialHostingHeld(false);
+            }
             $domainStatement = $pdo->prepare(
                 'SELECT domain_name, status, delegation_error FROM domains WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id'
                 . ($mysql ? ' FOR UPDATE' : '')
             );
             $domainStatement->execute(['id' => $domainId, 'service_id' => $serviceId, 'customer_id' => $service['customer_id']]);
             $domain = $domainStatement->fetch(PDO::FETCH_ASSOC);
+            if (is_array($domain) && is_string($domain['domain_name'] ?? null)
+                && !$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$domain['domain_name'])) {
+                throw new RuntimeException('SiteCritter has not confirmed publication of this managed DNS zone. Check again after the managed records are published.');
+            }
             if (!is_array($domain) || !is_string($domain['domain_name'] ?? null)) {
                 throw new RuntimeException('Domain not found.');
             }
@@ -133,6 +141,9 @@ class SslService
         if ($certificate['status'] === 'active') {
             return; // Worker completion can be retried after publication committed.
         }
+        if (!$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$certificate['domain_name'])) {
+            throw new RuntimeException('The SSL request target is not ready for issuance: managed DNS publication has not been confirmed.');
+        }
         $this->activateCertificate($certificate, false);
     }
 
@@ -140,7 +151,8 @@ class SslService
     private function initialTarget(PDO $pdo, int $certificateId, int $domainId, int $serviceId, bool $lock = false): array
     {
         $statement = $pdo->prepare(
-            'SELECT cert.status, cert.common_name, d.domain_name, d.status AS domain_status, d.delegation_error, s.status AS service_status
+            'SELECT cert.status, cert.common_name, d.domain_name, d.status AS domain_status, d.delegation_error, s.status AS service_status,
+                    s.parent_hold_service_id, s.suspension_reason
              FROM certificates cert
              JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
              JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
@@ -155,8 +167,11 @@ class SslService
             || ($status !== 'pending' && $status !== 'active')) {
             throw new RuntimeException('The SSL request no longer matches its saved website and domain.');
         }
-        if ($status === 'pending' && (!in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)
+        if ($status === 'pending' && (self::hasInitialDeliveryHold($row['parent_hold_service_id'] ?? null, $row['suspension_reason'] ?? null)
                 || in_array($row['service_status'], ['suspending', 'suspended', 'terminated'], true))) {
+            throw new SslInitialHostingHeld($lock);
+        }
+        if ($status === 'pending' && !in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)) {
             throw new RuntimeException('The SSL request target is not ready for issuance.');
         }
         if (!$lock && $status === 'pending' && is_string($row['delegation_error'] ?? null)
@@ -168,6 +183,11 @@ class SslService
             'id' => $certificateId, 'domain_id' => $domainId, 'service_id' => $serviceId,
             'domain_name' => $row['domain_name'], 'common_name' => $row['domain_name'], 'status' => $status,
         ];
+    }
+
+    private static function hasInitialDeliveryHold(mixed $parent, mixed $reason): bool
+    {
+        return $parent !== null || (is_string($reason) && trim($reason) !== '');
     }
 
     /**
@@ -208,7 +228,8 @@ class SslService
             ): void {
                 if (($service['service_type'] ?? null) !== 'website_hosting'
                     || !in_array($service['status'] ?? null, ['active','runtime_ready'], true)
-                    || ($service['parent_hold_service_id'] ?? null) !== null) {
+                    || ($service['parent_hold_service_id'] ?? null) !== null
+                    || self::hasRecordedRenewalHold($service['suspension_reason'] ?? null)) {
                     return;
                 }
                 // The service mutex fences another sweep and rechecks the current
@@ -236,6 +257,7 @@ class SslService
                 }
                 $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', [
                     'certificate_id' => $id, 'service_id' => $serviceId, 'domain_id' => $domainId,
+                    'saved_validity' => self::renewalValidityVersion($current),
                 ], null);
                 if ($jobId < 1) {
                     throw new RuntimeException('Certificate renewal could not be queued.');
@@ -290,14 +312,31 @@ class SslService
                 || $domainId !== CustomerSupportGrants::id($certificate['domain_id'] ?? null)))) {
             throw new RuntimeException('The SSL renewal target is no longer eligible for issuance.');
         }
+        if (array_key_exists('saved_validity', $payload)) {
+            if (!$bound || !is_string($payload['saved_validity'])
+                || preg_match('/\A[a-f0-9]{64}\z/D', $payload['saved_validity']) !== 1) {
+                throw new RuntimeException('SSL renewal job has an invalid saved certificate version.');
+            }
+            if (!hash_equals(self::renewalValidityVersion($certificate), $payload['saved_validity'])) {
+                // A different validity record is already saved. A stale job must
+                // not use an issuer request or rewrite that certificate's evidence.
+                return;
+            }
+        }
         $this->activateCertificate($certificate, true);
+    }
+
+    /** @param array<mixed> $certificate */
+    private static function renewalValidityVersion(array $certificate): string
+    {
+        return hash('sha256', json_encode([$certificate['issued_at'] ?? null, $certificate['expires_at'] ?? null], JSON_THROW_ON_ERROR));
     }
 
     /** @return array<mixed>|null */
     private function renewalTarget(PDO $pdo, int $certificateId, bool $lock = false): ?array
     {
         $statement = $pdo->prepare(
-            "SELECT cert.*, d.domain_name, d.customer_id AS target_customer_id
+            "SELECT cert.*, d.domain_name, d.customer_id AS target_customer_id, s.suspension_reason AS service_suspension_reason
              FROM certificates cert
              JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
              JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
@@ -308,7 +347,13 @@ class SslService
         );
         $statement->execute([$certificateId]);
         $certificate = $statement->fetch(PDO::FETCH_ASSOC);
-        return is_array($certificate) ? $certificate : null;
+        return is_array($certificate) && !self::hasRecordedRenewalHold($certificate['service_suspension_reason'] ?? null)
+            ? $certificate : null;
+    }
+
+    private static function hasRecordedRenewalHold(mixed $reason): bool
+    {
+        return is_string($reason) && trim($reason) !== '';
     }
 
     /** @param array<mixed> $previous
@@ -336,17 +381,28 @@ class SslService
         }
         $pdo = $this->app->db()->pdo();
         $policy = new CertificateRenewalPolicy();
-        $material = $this->issueCertificateMaterial($certificate, $renewal);
-        /** @var mixed $issuedAt */
-        $issuedAt = $material['issued_at'] ?? null;
-        /** @var mixed $expiresAt */
-        $expiresAt = $material['expires_at'] ?? null;
-        $provider = $this->certificateProvider();
-        $issuedTime = SavedTimestamp::parse($issuedAt);
-        $expiryTime = SavedTimestamp::parse($expiresAt);
-        if (($material['provider'] ?? null) !== $provider || $issuedTime === null || $expiryTime === null
-            || $expiryTime <= $issuedTime || !is_string($issuedAt) || !is_string($expiresAt)) {
-            throw new RuntimeException('Certificate validity evidence is missing or invalid.');
+        try {
+            $material = $this->issueCertificateMaterial($certificate, $renewal);
+            /** @var mixed $issuedAt */
+            $issuedAt = $material['issued_at'] ?? null;
+            /** @var mixed $expiresAt */
+            $expiresAt = $material['expires_at'] ?? null;
+            $provider = $this->certificateProvider();
+            $issuedTime = SavedTimestamp::parse($issuedAt);
+            $expiryTime = SavedTimestamp::parse($expiresAt);
+            if (($material['provider'] ?? null) !== $provider || $issuedTime === null || $expiryTime === null
+                || $expiryTime <= $issuedTime || !is_string($issuedAt) || !is_string($expiresAt)) {
+                throw new RuntimeException('Certificate validity evidence is missing or invalid.');
+            }
+        } catch (\Throwable $failure) {
+            if ($renewal) {
+                try {
+                    $this->recordRenewalMaterialFailure($pdo, $certificate);
+                } catch (\Throwable) {
+                    throw new RuntimeException('SSL renewal failed and its audit entry could not be recorded.', 0, $failure);
+                }
+            }
+            throw $failure;
         }
 
         if (!$pdo->beginTransaction()) {
@@ -461,6 +517,25 @@ class SslService
 
             throw $throwable;
         }
+    }
+
+    /**
+     * Record an operator-visible attempt without changing the saved certificate.
+     * @param array<mixed> $certificate
+     */
+    private function recordRenewalMaterialFailure(PDO $pdo, array $certificate): void
+    {
+        $serviceId = (int) $certificate['service_id'];
+        $certificateId = (int) $certificate['id'];
+        ServiceLifecycleTransaction::run($pdo, $serviceId, function () use ($pdo, $certificate, $certificateId, $serviceId): void {
+            $current = $this->renewalTarget($pdo, $certificateId, true);
+            if ($current === null || !$this->sameRenewalTarget($certificate, $current)) { return; }
+            $this->app->audit()->log(null, 'ssl.renewal_material_failed', 'certificate', $certificateId, [
+                'service_id' => $serviceId,
+                'domain_id' => (int) $certificate['domain_id'],
+                'reason' => 'renewal_material_unavailable',
+            ]);
+        });
     }
 
     private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, bool $mysql): bool

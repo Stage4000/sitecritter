@@ -17,13 +17,16 @@ final class SavedMailboxStorage
     private const AUTHORITY = "
         FROM mailboxes m
         JOIN services e ON e.id=m.service_id AND e.service_type='email_service'
+        JOIN customers owner ON owner.id=e.customer_id AND owner.status='active'
         JOIN services h ON h.id=e.parent_service_id AND h.customer_id=e.customer_id AND h.service_type='website_hosting'
         JOIN domains d ON d.id=m.domain_id AND d.service_id=h.id AND d.customer_id=h.customer_id ";
     /** @var string */
     private const CURRENT = "
         WHERE e.id=:service AND e.customer_id=:customer
           AND e.status='active' AND e.parent_hold_service_id IS NULL
+          AND (e.suspension_reason IS NULL OR e.suspension_reason='')
           AND h.status='active' AND h.parent_hold_service_id IS NULL
+          AND (h.suspension_reason IS NULL OR h.suspension_reason='')
           AND d.status IN ('dns_ready','ssl_active','active')
           AND HEX(SUBSTRING_INDEX(m.email_address,'@',-1))=HEX(d.domain_name)
           AND m.status='active' AND m.service_hold=0 AND m.provisioned_at IS NOT NULL

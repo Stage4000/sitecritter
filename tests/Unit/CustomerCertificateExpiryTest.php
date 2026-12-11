@@ -12,6 +12,7 @@ $render = static function (array $record): string {
             'common_name' => 'owned.example.invalid',
             'provider' => 'acme-dns01-certbot',
             'status' => 'active',
+            'issued_at' => '1999-01-01 00:00:00',
         ], $record)],
     ];
     $isWebsiteService = true;
@@ -48,6 +49,15 @@ return [
         test_assert_true(str_contains($html, '>Recorded active</span>'));
         test_assert_true(str_contains($html, 'Expires: 2099-01-01T00:00:00Z'));
         test_assert_true(!str_contains($html, 'Expired on record'));
+    },
+    'an apparent expiry is not trusted without a usable issuance date' => static function () use ($render): void {
+        foreach ([null, 'yesterday', '2001-01-01 00:00:00', '2099-01-01 00:00:00'] as $issued) {
+            $html = $render(['issued_at' => $issued, 'expires_at' => '2000-01-01 00:00:00']);
+            test_assert_true(str_contains($html, '>Dates need review</span>'));
+            test_assert_true(str_contains($html, 'This record does not verify live HTTPS.'));
+            test_assert_true(!str_contains($html, 'Expired on record'));
+            test_assert_true(!str_contains($html, 'Recorded active'));
+        }
     },
     'missing malformed and normalized impossible dates are unknown' => static function () use ($render): void {
         foreach ([null, '2000-02-30 00:00:00', 'yesterday', '<untrusted>', ['2000-01-01']] as $expiry) {

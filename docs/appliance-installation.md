@@ -76,3 +76,25 @@ Before declaring the service production ready, use a disposable supported Ubuntu
 5. Run ShellCheck and `bash -n` against the bootstrap, the PHP tests/lint/static analysis, and the full platform staging/security/recovery gates. Windows synthetic status tests do not replace these checks.
 
 The artifact format follows the primary [Git object documentation](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects), [Git local-object/protocol controls](https://git-scm.com/docs/git), and Python [zlib stream bounds](https://docs.python.org/3/library/zlib.html), [gzip](https://docs.python.org/3/library/gzip.html) / [USTAR metadata](https://docs.python.org/3/library/tarfile.html) references. Packaging disables lazy fetch and all Git transport protocols for its child reads; missing local objects are an error, not a request to acquire source.
+
+### Migration receipts and code rollback
+
+Before restarting application services, the installer health check compares
+the release's migration filenames and the database's saved receipts in both
+directions. Missing receipts block an incomplete upgrade. Receipts outside
+the candidate release also block a code-only rollback or the wrong database
+connection. For rollback, do not run the old candidate's checker. From a trusted
+release with the new check, use its existing private configuration to target the
+quiesced database, and point it at the verified rollback artifact's migration
+directory explicitly:
+
+    php bin/install-healthcheck.php --candidate-migrations=/absolute/path/to/verified/rollback/migrations
+
+Only the migration inventory is taken from the candidate; no candidate PHP
+or SQL is executed. The storage and environment checks still refer to the
+trusted release. This is separate from queued-job and process readiness.
+The report shows counts, not filenames or database details.
+Never delete a receipt to clear the check. Select the matching release and
+database or follow a reviewed recovery plan. A matching ledger is not proof
+that the schema is intact or that a DDL statement succeeded after a partial
+migration; inspect partial failures before retrying.

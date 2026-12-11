@@ -25,7 +25,7 @@ return [
         foreach ([
             [['expires_at'=>'2026-12-16 12:00:01'], 'stale'],
             [['expires_at'=>'2026-11-16 12:00:00'], 'failed'],
-            [['expires_at'=>'not a date'], 'stale'],
+            [['expires_at'=>'not a date'], 'unknown'],
             [['issued_at'=>'2026-11-16 12:00:01'], 'unknown'],
             [['common_name'=>'other.example.test'], 'unknown'],
             [['domain_id'=>3], 'unknown'],
@@ -92,6 +92,30 @@ return [
         $failed = $policy->checks($service,$now,'auto')[1];
         test_assert_same('failed',$failed['state']);
         test_assert_true(!str_contains($failed['description'],'PRIVATE_ACME_OUTPUT'));
+    },
+    'A saved delivery hold takes priority over the configured automatic renewal window' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id'=>11, 'service_type'=>'website_hosting', 'status'=>'active',
+            'domains'=>[['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test']],
+            'certificates'=>[['id'=>51,'domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot',
+                'common_name'=>'first.example.test','issued_at'=>'2026-10-27 12:00:00','expires_at'=>'2026-12-11 12:00:00']]];
+        foreach (['auto', 26] as $window) {
+            foreach ([
+                ['suspension_reason'=>' PRIVATE_RENEWAL_HOLD '],
+                ['parent_hold_service_id'=>10],
+                ['status'=>'suspended'],
+            ] as $change) {
+                $https = $policy->checks(array_replace($service, $change), $now, $window)[1];
+                test_assert_same('expiring soon', $https['state']);
+                test_assert_same('/services/11#saved-certificate-51', $https['action_url']);
+                test_assert_same('', $https['verified_at']);
+                test_assert_true(str_contains($https['description'], 'Website delivery is on hold'));
+                test_assert_true(!str_contains($https['description'], 'renewal window'));
+                test_assert_true(!str_contains($https['description'], 'PRIVATE_RENEWAL_HOLD'));
+            }
+            test_assert_same('recorded', $policy->checks($service + ['suspension_reason'=>"   "], $now, $window)[1]['state']);
+        }
     },
     'Site health never promotes missing malformed future or unverified data to healthy' => static function (): void {
         $policy = new SiteHealthChecklist();
@@ -416,6 +440,28 @@ return [
         test_assert_same('Review earlier completed backup #1',$policy->checks($service,$now)[3]['earlier_copy_label']);
         $service['website']['builder_enrolled'] = 0;
         test_assert_true(!isset($policy->checks($service,$now)[3]['earlier_copy_url']));
+    },
+    'Site health keeps each completed request tied to its own evidence when an older request finishes later' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 11:00:00', 'storage_path'=>'/private/earlier',
+            'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
+                'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]]];
+        $newer = array_replace($older, ['id'=>2, 'completed_at'=>'2026-11-16 10:00:00', 'content_summary'=>[]]);
+        $service = ['id'=>10, 'service_type'=>'website_hosting', 'status'=>'active', 'website'=>['builder_enrolled'=>1],
+            'backups'=>[$newer,$older]];
+        $check = $policy->checks($service, $now)[3];
+        test_assert_same('unknown', $check['state']);
+        test_assert_same('2026-11-16 10:00:00 UTC', $check['recorded_at']);
+        test_assert_same('/services/10?backup_reference=2#backup-record-2', $check['action_url']);
+        test_assert_same('/services/10?backup_reference=1#backup-record-1', $check['earlier_copy_url']);
+        test_assert_same('', $check['verified_at']);
+        $service['backups'][0]['content_summary'] = $older['content_summary'];
+        $valid = $policy->checks($service, $now)[3];
+        test_assert_same('healthy', $valid['state']);
+        test_assert_same('/services/10?backup_reference=2#backup-record-2', $valid['action_url']);
+        test_assert_true(!isset($valid['earlier_copy_url']));
+        test_assert_same('No restore request is recorded for backup #2.', $valid['restore_detail']);
     },
     'Site health requires usable restore metadata on the same completed backup record' => static function (): void {
         $policy = new SiteHealthChecklist();

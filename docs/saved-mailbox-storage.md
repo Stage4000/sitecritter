@@ -23,7 +23,8 @@ Configure a dedicated non-root MariaDB account over a Unix socket using
 `SITECRITTER_PILOT_MAIL_STORAGE_DSN`,
 `SITECRITTER_PILOT_MAIL_STORAGE_DB_USER`, and
 `SITECRITTER_PILOT_MAIL_STORAGE_DB_PASSWORD`. Limit grants to SELECT on the
-authority tables, and SELECT/INSERT/UPDATE on the new observation table.
+authority tables (including customer ID and account status), and
+SELECT/INSERT/UPDATE on the new observation table.
 The panel needs only normal scoped SELECT access and enables display for the
 single separately pinned `MAIL_STORAGE_SHOW_PILOT_SERVICE`, with no write or runtime commands.
 
@@ -42,7 +43,10 @@ sending that small object on stdin to `--record`:
 
 The importer never accepts an arbitrary service in the payload. It rechecks
 customer, service, linked hosting, domain, readiness, provisioned mailbox
-and physical binding when it stores the sample. Only a newer accepted sample
+and physical binding when it stores the sample. An inactive customer or a
+recorded hold on the email service or its parent website blocks reservation,
+recording and display. Existing history is not erased; the saved quota is
+not changed. Only a newer accepted sample
 can update the latest row. An `unchanged` result does not confirm that a
 sample was accepted. The reader verifies the same relationships again;
 changing a mailbox binding or quota hides old evidence. An absent sample

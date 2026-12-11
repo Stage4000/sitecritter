@@ -20,7 +20,8 @@ final class DomainRenewalNotice
         $cutoff = (new DateTimeImmutable($today, $utc))->modify('+30 days')->format('Y-m-d');
         $notices = [];
         foreach ($domains as $domain) {
-            if (empty($domain['registrar_provider']) || !empty($domain['registrar_last_error'])) {
+            if (empty($domain['registrar_provider']) || !self::hasResolvedStatus($domain['registrar_status'] ?? null)
+                || !empty($domain['registrar_last_error'])) {
                 continue;
             }
             $id = (int) ($domain['id'] ?? 0);
@@ -44,7 +45,7 @@ final class DomainRenewalNotice
     {
         $review = [];
         foreach ($domains as $domain) {
-            if (empty($domain['registrar_provider']) || !in_array($domain['registrar_status'] ?? null, ['active', 'expired'], true)) {
+            if (empty($domain['registrar_provider']) || !self::hasResolvedStatus($domain['registrar_status'] ?? null)) {
                 continue;
             }
             $id = (int) ($domain['id'] ?? 0);
@@ -60,6 +61,12 @@ final class DomainRenewalNotice
         }
         usort($review, static fn(array $a, array $b): int => [$a['name'], $a['id']] <=> [$b['name'], $b['id']]);
         return $review;
+    }
+
+    /** Matches the saved status scope used in the staff domain expiry queue. */
+    public static function hasResolvedStatus(mixed $status): bool
+    {
+        return in_array($status, ['active', 'expired'], true);
     }
 
     public static function savedDate(mixed $value): ?string

@@ -31,4 +31,16 @@ return [
         test_assert_throws(static fn () => StoreProductDraftSheet::parse($header . "\rBowl,ONE,12.00,"),StoreProductValidation::class,'one line');
         test_assert_throws(static fn () => StoreProductDraftSheet::parse($header),StoreProductValidation::class,'at least one');
     },
+    'quoted descriptions preserve line breaks and the next product source line' => static function (): void {
+        $row = 'Mug,MUG,10.00,"Handmade' . "\r\n" . 'Use ""gentle"", cool water."';
+        $header = StoreProductDraftSheet::HEADER . "\r\n";
+        $result = StoreProductDraftSheet::parse($header . $row . "\r\nTray,TRAY,9.00,");
+        test_assert_same([2,4], array_column($result,'line'));
+        test_assert_same("Handmade\nUse \"gentle\", cool water.", $result[0]['description']);
+        test_assert_count(50, StoreProductDraftSheet::parse($header . implode("\r\n",array_fill(0,50,$row))));
+        test_assert_throws(static fn () => StoreProductDraftSheet::parse($header . implode("\r\n",array_fill(0,51,$row))),StoreProductValidation::class,'50 product rows');
+        foreach (['Mug,MUG,10.00,"never closes', '"Name' . "\n" . 'continues",SKU,10.00,', 'Mug,MUG,10.00,"first' . "\n" . 'second"extra'] as $bad) {
+            test_assert_throws(static fn () => StoreProductDraftSheet::parse($header . $row . "\r\n" . $bad),StoreProductValidation::class,'Line 4');
+        }
+    },
 ];

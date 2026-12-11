@@ -247,12 +247,23 @@ try {
     test_assert_same([1,1,1],$counts());
     $renewal=$pdo->query('SELECT payload_json' . $currentRenewals)->fetchColumn();
     $renewalTarget = json_decode($renewal, true);
+    $renewalValidity = $pdo->query("SELECT issued_at, expires_at FROM certificates WHERE domain_id=1")->fetch(PDO::FETCH_NUM);
     test_assert_same(['certificate_id' => (int) $pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn(),
-        'service_id' => 1, 'domain_id' => 1], $renewalTarget);
+        'service_id' => 1, 'domain_id' => 1,
+        'saved_validity'=>hash('sha256', json_encode($renewalValidity, JSON_THROW_ON_ERROR))], $renewalTarget);
     $pdo->exec("UPDATE services SET parent_hold_service_id=2 WHERE id=1");
     test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
     $pdo->exec("UPDATE services SET parent_hold_service_id=NULL WHERE id=1");
+    $locker->exec("UPDATE services SET suspension_reason='independent fixture hold' WHERE id=1");
+    test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
+    $queuedState = $pdo->prepare("UPDATE jobs SET status=? WHERE type='ssl.renew_certificate'
+        AND JSON_EXTRACT(payload_json,'$.domain_id')=1");
+    $queuedState->execute(['completed']);
+    $app->ssl()->handleRenewalSweep([]);
+    test_assert_same([1,1,1],$counts());
+    $locker->exec("UPDATE services SET suspension_reason=NULL WHERE id=1");
+    $queuedState->execute(['queued']);
     $app->ssl()->handleRenewalSweep([]);
     test_assert_same([1,1,1],$counts());
     $savedStale = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleJob)->fetch();
@@ -321,6 +332,19 @@ try {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review exposes incomplete dates without inventing expiry or dropping job attribution.\n";
+    $pdo->exec("UPDATE services SET suspension_reason=' PRIVATE MARIADB HOLD ' WHERE id=1");
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $held = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'incomplete-dates');
+        $exact = array_values(array_filter($held['records'], static fn(array $record): bool => $record['id'] === $certificate));
+        test_assert_count(1, $exact);
+        test_assert_same([true,$failedJob,$correctJob],[$exact[0]['deliveryHeld'],$exact[0]['renewalJobId'],$exact[0]['pendingRenewalJobId']]);
+        test_assert_true(!str_contains(json_encode($held,JSON_THROW_ON_ERROR),'PRIVATE MARIADB HOLD'));
+    } finally {
+        $pdo->rollBack();
+        $pdo->exec('UPDATE services SET suspension_reason=NULL WHERE id=1');
+    }
+    echo "[PASS] MariaDB expiry review keeps exact job evidence while disclosing only that delivery is held.\n";
 
 
     $renewalApp = new Application([
@@ -337,6 +361,8 @@ try {
             test_assert_same(false, $renewalApp->db()->pdo()->inTransaction());
             if ($action === 'move') {
                 $locker->exec("UPDATE domains SET domain_name='relocated.example.invalid' WHERE id=1");
+            } elseif ($action === 'hold') {
+                $locker->exec("UPDATE services SET suspension_reason='independent in-flight hold' WHERE id=1");
             } else {
                 $locker->exec("UPDATE certificates SET issued_at='2035-01-01 12:00:00',expires_at='2035-02-01 12:00:00',
                     last_error=NULL WHERE domain_id=1");
@@ -351,14 +377,88 @@ try {
     test_assert_same($snapshot, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
     test_assert_same('relocated.example.invalid', $pdo->query('SELECT domain_name FROM domains WHERE id=1')->fetchColumn());
     $pdo->exec("UPDATE domains SET domain_name='first.example.invalid' WHERE id=1");
+    $action = 'hold';
+    test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
+    test_assert_same($snapshot, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    $locker->exec("UPDATE services SET suspension_reason=NULL WHERE id=1");
     $action = 'replace';
     test_assert_throws(static fn () => $renewal->handleRenewCertificate($job), RuntimeException::class, 'changed during renewal');
     test_assert_same('2035-02-01 12:00:00', $pdo->query("SELECT expires_at FROM certificates WHERE domain_id=1")->fetchColumn());
     test_assert_same(null, $pdo->query("SELECT last_error FROM certificates WHERE domain_id=1")->fetchColumn());
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
+    $staleVersion = ['payload'=>$job['payload'] + ['saved_validity'=>hash('sha256', json_encode([
+        $snapshot['issued_at'], $snapshot['expires_at'],
+    ], JSON_THROW_ON_ERROR))]];
+    $before = $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC);
+    $action = 'move';
+    $renewal->handleRenewCertificate($staleVersion);
+    test_assert_same('first.example.invalid', $pdo->query("SELECT domain_name FROM domains WHERE id=1")->fetchColumn());
+    test_assert_same($before, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    echo "[PASS] A queued older validity version does not reach the issuer after the newer record is saved.\n";
     echo "[PASS] Actual MariaDB retains a newer certificate and rejects stale results for a domain moved by another connection.\n";
 
+    // Stop initial issuance on either saved hold without touching renewal.
+    $pdo->exec("UPDATE services SET status='active' WHERE id=1");
+    $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at)
+        VALUES(21,1,1,'hosting-hold.example.invalid','dns_ready',NOW(),NOW()),
+              (22,1,1,'inflight.example.invalid','dns_ready',NOW(),NOW())");
+    $holdFixture = new AcmeCertificateFixture('inflight.example.invalid');
+    $holdFixture->write(AcmeCertificateFixture::pem(6, 'inflight.example.invalid'));
+    $providerCalls = 0;
+    $ssl = new App\Services\SslService($renewalApp, new App\Services\AcmeDnsCertificateService(
+        ['acme_email'=>'fixture@example.invalid','dns_credentials_file'=>'/fixture-only.ini'],
+        static function (string $command) use ($locker, $renewalApp, $holdFixture, &$providerCalls): array {
+            ++$providerCalls;
+            test_assert_same(false, $renewalApp->db()->pdo()->inTransaction());
+            test_assert_true(str_contains($command, 'inflight.example.invalid'));
+            $locker->exec("UPDATE services SET suspension_reason='synthetic private hold reason' WHERE id=1");
+            return $holdFixture->certbotResult();
+        }, $holdFixture->directory
+    ));
+    foreach (['parent_hold_service_id=2', "suspension_reason='synthetic private hold'"] as $set) {
+        $pdo->exec("UPDATE services SET $set WHERE id=1");
+        test_assert_throws(static fn () => $ssl->queueCertificateRequest(1,21,null), App\Services\SslInitialHostingHeld::class);
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM certificates WHERE domain_id=21')->fetchColumn());
+        $pdo->exec('UPDATE services SET parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=1');
+    }
+    $held = $ssl->queueCertificateRequest(1,21,null);
+    $inflight = $ssl->queueCertificateRequest(1,22,null);
+    $pdo->exec("UPDATE jobs SET status='cancelled' WHERE status='queued' AND id NOT IN ($held,$inflight)");
+    $pdo->exec('UPDATE services SET parent_hold_service_id=2 WHERE id=1');
+    $before = $app->queue()->claimNext('disposable-hosting-held-worker');
+    test_assert_same($held, (int)$before['id']);
+    try {
+        $ssl->handle($before);
+        throw new RuntimeException('An already queued held site contacted the issuer.');
+    } catch (App\Services\SslInitialHostingHeld $error) {
+        test_assert_same(App\Services\SslInitialHostingHeld::BEFORE_ISSUER, $error->getMessage());
+        test_assert_same(0, $providerCalls);
+        test_assert_true($app->queue()->fail($held,$error,false,$before['attempt_id']));
+    }
+    test_assert_same('failed', $pdo->query('SELECT status FROM certificates WHERE domain_id=21')->fetchColumn());
+    test_assert_same(App\Services\SslInitialHostingHeld::BEFORE_ISSUER,
+        $pdo->query('SELECT last_error FROM certificates WHERE domain_id=21')->fetchColumn());
+    $pdo->exec('UPDATE services SET parent_hold_service_id=NULL WHERE id=1');
+    $during = $app->queue()->claimNext('disposable-hosting-held-worker');
+    test_assert_same($inflight, (int)$during['id']);
+    try {
+        $ssl->handle($during);
+        throw new RuntimeException('An in-flight candidate was published after a hold.');
+    } catch (App\Services\SslInitialHostingHeld $error) {
+        test_assert_same(App\Services\SslInitialHostingHeld::AFTER_ISSUER, $error->getMessage());
+        test_assert_true($app->queue()->fail($inflight,$error,true,$during['attempt_id']));
+    }
+    test_assert_same(1, $providerCalls);
+    test_assert_same('active', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
+    test_assert_same('pending', $pdo->query('SELECT status FROM certificates WHERE domain_id=22')->fetchColumn());
+    test_assert_same('dns_ready', $pdo->query('SELECT status FROM domains WHERE id=22')->fetchColumn());
+    test_assert_same('failed', $pdo->query("SELECT status FROM jobs WHERE id=$inflight")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_issued'")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.issued'")->fetchColumn());
+    $ssl->handle(['payload'=>['service_id'=>1,'domain_id'=>1,'certificate_id'=>$certificate]]);
+    test_assert_same(1, $providerCalls);
+    echo "[PASS] Saved delivery holds stop initial SSL before provider and at publication, without replay or modifying active receipts.\n";
 } finally {
     if ($locker !== null && $locker->inTransaction()) {
         $locker->rollBack();

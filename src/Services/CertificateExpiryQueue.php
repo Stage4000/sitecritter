@@ -93,7 +93,7 @@ final class CertificateExpiryQueue
     }
 
     /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter
-     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:?string,expired:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
+     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:?string,expired:bool,deliveryHeld:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
     public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all'): array
     {
         $total = self::count($pdo, $now, $filter);
@@ -101,7 +101,7 @@ final class CertificateExpiryQueue
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
         $matches = self::matchingTarget($pdo);
-        $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at,
+        $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at, s.suspension_reason,
                 latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status,
                 pending.id AS pending_renewal_job_id, pending.status AS pending_renewal_status '
             . self::FROM . self::renewal($matches) . self::pendingRenewal($matches) . self::FILTER
@@ -134,6 +134,7 @@ final class CertificateExpiryQueue
             };
             $records[] = ['id'=>(int) ($row['id'] ?? 0), 'serviceId'=>(int) ($row['service_id'] ?? 0),
                 'domain'=>$row['domain_name'], 'expiresAt'=>$expiry, 'expired'=>$expiry !== null && $expiry <= $utc,
+                'deliveryHeld'=>is_string($row['suspension_reason'] ?? null) && trim($row['suspension_reason']) !== '',
                 'renewalJobId'=>$failed ? (int) $row['renewal_job_id'] : null,
                 'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null,
                 'pendingRenewalJobId'=>$pending === null ? null : (int) $row['pending_renewal_job_id'],
