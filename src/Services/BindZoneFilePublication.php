@@ -21,7 +21,13 @@ final class BindZoneFilePublication
         if ($candidate === '' || strlen($candidate) > self::MAX_BYTES) {
             throw new RuntimeException('The authoritative DNS candidate has an unsupported size.');
         }
+        $destination = self::localZoneFile($destination);
         $lockPath = $destination . '.lock';
+        clearstatcache(true, $lockPath);
+        $existingLock = @lstat($lockPath);
+        if ($existingLock !== false && (($existingLock['mode'] & 0170000) !== 0100000 || $existingLock['nlink'] !== 1)) {
+            throw new RuntimeException('The authoritative DNS file is busy or unavailable.');
+        }
         $lock = @fopen($lockPath, 'c+b');
         if ($lock === false) {
             throw new RuntimeException('The authoritative DNS file could not be locked.');
@@ -60,6 +66,29 @@ final class BindZoneFilePublication
         } finally {
             fclose($lock);
         }
+    }
+
+    /**
+     * Accept only a named zone in an existing local directory. The filesystem
+     * operations below all derive their paths from this canonical destination.
+     *
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
+    private static function localZoneFile(string $destination): string
+    {
+        $leaf = basename($destination);
+        if (!str_starts_with($destination, '/') || preg_match('~[\\\\:\x00-\x1F\x7F]|(?:^|/)\.\.?(/|$)~', $destination) !== 0
+            || preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}\.zone\z/D', $leaf) !== 1) {
+            throw new RuntimeException('The authoritative DNS file is not a valid local zone path.');
+        }
+        $parent = realpath(dirname($destination));
+        if ($parent === false || $parent === '/' || !is_dir($parent) || preg_match('~[\\\\:\x00-\x1F\x7F]~', $parent) !== 0) {
+            throw new RuntimeException('The authoritative DNS directory is not a valid local directory.');
+        }
+        return $parent . '/' . $leaf;
     }
 
     /** @return array{bytes:string,mode:int,uid:int,gid:int}|null */

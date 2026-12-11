@@ -134,6 +134,31 @@ return [
             rmdir($dir);
         }
     },
+    'DNS publication validates the canonical local directory before creating a lock or calling reload' => static function (): void {
+        $root = sys_get_temp_dir() . '/sc-dns-local-' . bin2hex(random_bytes(8));
+        $actual = $root . '/colon:directory';
+        $alias = $root . '/alias';
+        mkdir($root, 0700);
+        mkdir($actual, 0700);
+        symlink($actual, $alias);
+        $prior = $actual . '/fixture.invalid.zone';
+        file_put_contents($prior, 'prior');
+        try {
+            foreach ([$prior, $alias . '/fixture.invalid.zone', $root . '/another.txt'] as $destination) {
+                test_assert_throws(static fn () => BindZoneFilePublication::publish($destination,'new',static function (): never {
+                    throw new LogicException('Unexpected reload.');
+                }), RuntimeException::class, 'not a valid local');
+            }
+            test_assert_same('prior', file_get_contents($prior));
+            test_assert_same(false, file_exists($prior . '.lock'));
+            test_assert_same([], glob($actual . '/.zone-stage-*'));
+        } finally {
+            unlink($prior);
+            unlink($alias);
+            rmdir($actual);
+            rmdir($root);
+        }
+    },
     'a second publisher cannot replace a candidate while its reload is being confirmed' => static function (): void {
         $dir = sys_get_temp_dir() . '/sc-dns-keep-' . bin2hex(random_bytes(8));
         mkdir($dir,0700);
