@@ -19,13 +19,13 @@ function initial_ssl_worker_fixture(callable $provider, bool $material = true): 
     $now = static fn (): string => '2026-12-07 02:00:00';
     if ($pdo instanceof \Pdo\Sqlite) { $pdo->createFunction('NOW', $now); }
     else { $pdo->sqliteCreateFunction('NOW', $now); }
-    $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER);
+    $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER,suspension_reason TEXT);
         CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,updated_at TEXT,delegation_error TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,common_name TEXT,status TEXT,
             provider TEXT,issued_at TEXT,expires_at TEXT,last_error TEXT,updated_at TEXT);
         CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
         CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
-        INSERT INTO services VALUES(1,11,'website_hosting','active',NULL),(2,22,'website_hosting','active',NULL);
+        INSERT INTO services VALUES(1,11,'website_hosting','active',NULL,NULL),(2,22,'website_hosting','active',NULL,NULL);
         INSERT INTO domains VALUES(3,1,11,'one.example.invalid','dns_ready',NULL,NULL),(4,2,22,'two.example.invalid','dns_ready',NULL,NULL);
         INSERT INTO certificates(id,service_id,domain_id,common_name,status) VALUES
             (5,1,3,'one.example.invalid','pending'),(6,2,4,'two.example.invalid','pending')");

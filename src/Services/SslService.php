@@ -29,6 +29,10 @@ class SslService
             if (($service['service_type'] ?? null) !== 'website_hosting') {
                 throw new RuntimeException('SSL can only be requested by the parent website hosting service.');
             }
+            if (self::hasInitialDeliveryHold($service['parent_hold_service_id'] ?? null, $service['suspension_reason'] ?? null)
+                || in_array($service['status'] ?? null, ['suspending','suspended','terminated'], true)) {
+                throw new SslInitialHostingHeld(false);
+            }
             $domainStatement = $pdo->prepare(
                 'SELECT domain_name, status, delegation_error FROM domains WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id'
                 . ($mysql ? ' FOR UPDATE' : '')
@@ -140,7 +144,8 @@ class SslService
     private function initialTarget(PDO $pdo, int $certificateId, int $domainId, int $serviceId, bool $lock = false): array
     {
         $statement = $pdo->prepare(
-            'SELECT cert.status, cert.common_name, d.domain_name, d.status AS domain_status, d.delegation_error, s.status AS service_status
+            'SELECT cert.status, cert.common_name, d.domain_name, d.status AS domain_status, d.delegation_error, s.status AS service_status,
+                    s.parent_hold_service_id, s.suspension_reason
              FROM certificates cert
              JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
              JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
@@ -155,8 +160,11 @@ class SslService
             || ($status !== 'pending' && $status !== 'active')) {
             throw new RuntimeException('The SSL request no longer matches its saved website and domain.');
         }
-        if ($status === 'pending' && (!in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)
+        if ($status === 'pending' && (self::hasInitialDeliveryHold($row['parent_hold_service_id'] ?? null, $row['suspension_reason'] ?? null)
                 || in_array($row['service_status'], ['suspending', 'suspended', 'terminated'], true))) {
+            throw new SslInitialHostingHeld($lock);
+        }
+        if ($status === 'pending' && !in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)) {
             throw new RuntimeException('The SSL request target is not ready for issuance.');
         }
         if (!$lock && $status === 'pending' && is_string($row['delegation_error'] ?? null)
@@ -168,6 +176,11 @@ class SslService
             'id' => $certificateId, 'domain_id' => $domainId, 'service_id' => $serviceId,
             'domain_name' => $row['domain_name'], 'common_name' => $row['domain_name'], 'status' => $status,
         ];
+    }
+
+    private static function hasInitialDeliveryHold(mixed $parent, mixed $reason): bool
+    {
+        return $parent !== null || (is_string($reason) && trim($reason) !== '');
     }
 
     /**
