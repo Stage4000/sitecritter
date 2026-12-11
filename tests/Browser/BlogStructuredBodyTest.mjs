@@ -77,7 +77,7 @@ async function snapshot(page, name) {
 
 for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js: true, theme: 'dark' }]) {
     test(`author a complete structured article through native composition preview and checked release at ${mode.width}px ${mode.theme}`, { timeout: 90000 }, async t => {
-        const { page, context, fixture } = await environment(t, mode.width, mode.js, mode.theme);
+        const { page, context, fixture, requests } = await environment(t, mode.width, mode.js, mode.theme);
         await page.goto(origin + base + '/new');
         await page.getByLabel('Article title', { exact: true }).fill('A native planning guide');
         await page.getByLabel('Your article', { exact: true }).fill('Original café words & <script>private()</script>');
@@ -98,26 +98,29 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         await page.getByLabel('Paragraph text for section 1', { exact: true }).fill('A newer private paragraph.');
         await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
         await page.waitForURL(origin + base + '/1'); await page.locator('[name=revision][value="2"]').waitFor({state:'attached'});
+        const downloadLocation = base + '/1/download?format=json';
+        const source = await fixture({ path: downloadLocation }); const data = JSON.parse(source.body);
+        assert.equal(source.headers['Content-Type'], 'application/json; charset=utf-8'); assert.equal(data.content.body.format, 1);
+        assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
+        // Exercise the attachment from the editor before opening a second tab.
+        // Keep a bounded transfer timeout separate from the keyboard focus checks.
+        await focusWithKeyboard(page, page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true }));
+        const [download] = await Promise.all([
+            page.waitForEvent('download', { timeout: 12_000 }),
+            page.keyboard.press('Enter'),
+        ]);
+        const served = requests.filter(record => record.method === 'GET' && record.path === downloadLocation);
+        assert.equal(served.length, 1, 'Keyboard activation fetches the exact saved attachment once');
+        assert.equal(served[0].response.status, 200);
+        assert.equal(download.url(), origin + downloadLocation);
+        assert.equal(download.suggestedFilename(), 'article-1-version-2.json');
+        assert.deepEqual(JSON.parse(readFileSync(await download.path(),'utf8')).content.body,data.content.body);
+        assert.equal(await page.getByLabel('Paragraph text for section 1',{exact:true}).inputValue(),'A newer private paragraph.');
         const popup = context.waitForEvent('page'); await keyboard(page, page.getByRole('link', { name: 'Preview saved draft (new tab)', exact: true }));
         const preview = await popup; preview.setDefaultTimeout(5000); await preview.locator('.article-body-structured h2').waitFor();
         assert.equal(await preview.locator('.article-body-structured li').count(), 2); assert.equal(await preview.locator('.article-body-structured script').count(), 0);
         await preview.locator('.article-body-structured img').waitFor(); await preview.locator('.article-body-structured img').evaluate(el => el.decode()); assert.ok(await preview.locator('.article-body-structured img').evaluate(el => el.complete && el.naturalWidth > 0));
         await preview.evaluate(() => { document.documentElement.style.fontSize = '200%'; }); await fits(preview); await snapshot(preview, `preview-${mode.width}-${mode.theme}-200`);
-        const source = await fixture({ path: base + '/1/download?format=json' }); const data = JSON.parse(source.body);
-        assert.equal(source.headers['Content-Type'], 'application/json; charset=utf-8'); assert.equal(data.content.body.format, 1);
-        assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
-        // The preview opened in its own foreground tab. Switch back just as a keyboard user would.
-        await page.bringToFront();
-        // On a busy runner the keyboard traversal can take longer than a download.
-        // Keep its real focus/target checks, then time only the attachment activation.
-        await focusWithKeyboard(page, page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true }));
-        const [download] = await Promise.all([
-            page.waitForEvent('download'),
-            page.keyboard.press('Enter'),
-        ]);
-        assert.equal(download.suggestedFilename(), 'article-1-version-2.json');
-        assert.deepEqual(JSON.parse(readFileSync(await download.path(),'utf8')).content.body,data.content.body);
-        assert.equal(await page.getByLabel('Paragraph text for section 1',{exact:true}).inputValue(),'A newer private paragraph.');
         await page.goto(origin + base + '/1/versions/1'); await page.getByRole('heading', { name: 'Review saved version 1', exact: true }).waitFor();
         assert.equal(await page.locator('.article-body-structured h2').last().innerText(), 'A meaningful heading');
         await page.getByRole('checkbox', { name: 'Yes, use this saved version as my new draft.', exact: true }).check();

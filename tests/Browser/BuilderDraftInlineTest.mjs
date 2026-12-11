@@ -14,7 +14,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, clock = false, nativeRedirect = false, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, clock = false, nativeRedirect = false, holdDecoration = false, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./builder-draft-save-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -72,7 +72,11 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         fixtureOrigin = 'http://127.0.0.1:' + loopback.address().port;
     }
     let releaseEnhancement; const enhancementGate = new Promise(resolve => releaseEnhancement = resolve);
-    t.after(() => releaseEnhancement());
+    let releaseDecoration;
+    let decorationStarted;
+    const decorationRequested = new Promise(resolve => { decorationStarted = resolve; });
+    const decorationGate = new Promise(resolve => { releaseDecoration = resolve; });
+    t.after(() => { releaseEnhancement(); releaseDecoration(); });
     t.after(async () => {
         await context.close();
         if (loopback) {
@@ -85,6 +89,11 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         const req = route.request(), url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         if (url.origin !== fixtureOrigin) return route.abort(); // No external requests or provider effects.
+        if (holdDecoration && url.pathname === '/assets/fixture-optional-decoration.svg') {
+            decorationStarted();
+            await decorationGate;
+            return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' });
+        }
         if (url.pathname === '/assets/builder-draft-save.js' && !asset) return route.abort();
         if (url.pathname === '/assets/builder-draft-save.js' && deferEnhancement) await enhancementGate;
         if (url.pathname === '/assets/block-studio.js' && !blocks) return route.abort();
@@ -99,13 +108,21 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         if (req.method() === 'POST' && intercept) return intercept(route, r, form, posts.length);
         // Keep the synthetic refresh transport for response-order cases.
         if (r.headers.Location) return route.fulfill({ status: 200, headers: { refresh: '0; url=' + new URL(r.headers.Location, url).href }, body: '' });
+        if (holdDecoration && req.isNavigationRequest() && url.pathname === path && req.method() === 'GET') {
+            // A separately held decoration is not a prerequisite for editor readiness.
+            return deliver(route, { ...r, body: r.body.replace('</body>',
+                '<img alt="" src="/assets/fixture-optional-decoration.svg"></body>') });
+        }
         return deliver(route, r);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
     if (clock) await page.clock.install();
-    await page.goto(fixtureOrigin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
+    // Test the document and its actual controls, not incidental image/iframe completion.
+    // The explicit delayed-script case still has to reach the native controls before DOMContentLoaded.
+    await page.goto(fixtureOrigin + path, { waitUntil: deferEnhancement ? 'commit' : 'domcontentloaded' });
     await page.getByText('Search listing and page appearance',{exact:true}).click();
-    return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
+    return { page, context, fixture, posts, responses, releaseEnhancement, releaseDecoration, decorationRequested,
+        documents: () => documents };
 }
 const deliver = (route, result) => route.fulfill({ status: result.status, headers: result.headers, body: result.body });
 // Keep all reads for the response-order regression, but assert saves against their own receipts.
@@ -129,6 +146,21 @@ for (const kind of ['metadata', 'block order']) test(`Builder retains ${kind} ed
     assert.equal(kind === 'metadata' ? await title(page).inputValue() : await page.locator('[data-stack-input]').inputValue(), retained);
     assert.equal(posts.length, 0); await save(page); await waitIdle(page); assert.equal(posts.length, 1);
 });
+test('draft inline save works while an optional decoration is still loading', {timeout: 12000}, async t => {
+    const {page, posts, responses, releaseDecoration, decorationRequested} = await environment(t,{holdDecoration:true});
+    await decorationRequested;
+    const decoration=page.locator('img[src="/assets/fixture-optional-decoration.svg"]');
+    assert.equal(await decoration.evaluate(el=>el.complete),false);
+    await title(page).fill('Written while the image was pending');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(posts.length,1);
+    assert.equal(lastSave(responses).status,200);
+    assert.equal(await decoration.evaluate(el=>el.complete),false);
+    releaseDecoration();
+    await page.waitForFunction(()=>document.querySelector('img[src="/assets/fixture-optional-decoration.svg"]').complete);
+});
+
 test('keep a visual block in the draft only, then restore it for publication by keyboard', async t => {
     const {page,posts,responses,fixture} = await environment(t,{width:320,theme:'dark'});
     const block = page.locator('.studio-card').nth(1);

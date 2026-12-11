@@ -53,7 +53,16 @@ jobs:
       - name: Verify the staged migration and prior-target rollback over loopback
         run: python3 tests/Integration/CustomSiteMigrationRehearsalTest.py -v
       - name: Install native MariaDB clients
-        run: sudo apt-get update && sudo apt-get install -y mariadb-client
+        run: |
+          # This job only needs Ubuntu packages. Do not refresh unrelated
+          # runner feeds or change apt configuration on the image.
+          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -r "$ubuntu_sources"
+          apt_scope=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o 'Dir::Etc::sourceparts=-')
+          sudo apt-get "${apt_scope[@]}" -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update
+          sudo apt-get "${apt_scope[@]}" install -y --no-install-recommends mariadb-client
+          command -v mariadb
+          command -v mariadb-dump
       - name: Verify native PHP and MariaDB recovery with synthetic data only
         env:
           RECOVERY_TEST_ALLOW_CREATE: '1'

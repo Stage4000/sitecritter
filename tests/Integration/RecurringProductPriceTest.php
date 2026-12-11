@@ -225,9 +225,17 @@ try {
     $pdo->exec("CREATE TRIGGER reject_late_renewal_notice BEFORE INSERT ON notifications FOR EACH ROW
         BEGIN IF NEW.event_type='billing.renewal_invoice_created' THEN SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT='Synthetic renewal rollback'; END IF; END");
+    $renewalFailure = null;
     try {
-        test_assert_throws(fn () => $app->billing()->handleRenewalSweep([]), PDOException::class, 'Synthetic renewal rollback');
+        $app->billing()->handleRenewalSweep([]);
+    } catch (RuntimeException $error) {
+        $renewalFailure = $error;
     } finally { $pdo->exec('DROP TRIGGER reject_late_renewal_notice'); }
+    test_assert_true($renewalFailure instanceof RuntimeException, 'The sweep must report the failed renewal.');
+    test_assert_true(str_contains($renewalFailure->getMessage(),'standard renewals require review: 1 (first service #' . $service . ')'));
+    test_assert_true(!str_contains($renewalFailure->getMessage(),'Synthetic renewal rollback'));
+    $triggerFailure = $renewalFailure->getPrevious();
+    test_assert_true($triggerFailure instanceof PDOException && str_contains($triggerFailure->getMessage(),'Synthetic renewal rollback'));
     test_assert_same($beforeStale, catalog_counts($pdo));
     test_assert_same('current', $pdo->query("SELECT billing_status FROM services WHERE id=$service")->fetchColumn());
     echo "[PASS] A stale due selection and a late renewal notification error leave customer billing unchanged\n";
@@ -263,6 +271,13 @@ try {
     test_assert_true(str_contains($body,'Unpaid'));
     test_assert_true(!str_contains($body,'99.99'));
     echo "[PASS] Real customer invoice route shows the exact saved unpaid renewal and original inbox price\n";
+    $firstDetails=$router->dispatch(new Request('GET','/billing/invoices/'.$invoice,[],[],'',[]),$app);
+    $firstBody=(new ReflectionProperty(Response::class,'body'))->getValue($firstDetails);
+    test_assert_same(200,(new ReflectionProperty(Response::class,'status'))->getValue($firstDetails));
+    test_assert_true(str_contains($firstBody,'Service after first payment'));
+    test_assert_true(str_contains($firstBody,'href="/services/'.$service.'"') && str_contains($firstBody,'access is not confirmed yet'));
+    test_assert_true(!str_contains($firstBody,'<form'));
+    echo "[PASS] The settled initial inbox invoice opens its own queued service without another checkout or setup claim\n";
     $pdo->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at)
         VALUES(2,'Synthetic unrelated owner','unrelated@example.invalid',NOW(),NOW());
         INSERT INTO services(customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)

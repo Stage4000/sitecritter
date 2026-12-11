@@ -111,6 +111,15 @@
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
+    <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
+        <section class="card card-body mb-4" aria-labelledby="raw-paid-awaiting-coverage">
+            <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
+            <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="/billing/invoices/<?= (int) $pendingRawInvoice ?>">View paid invoice #<?= (int) $pendingRawInvoice ?></a></div>
+        </section>
+    <?php endif; ?>
+
     <?php if (isset($rawPaidCoverage) && !empty($showServiceInvoices)): ?>
         <section class="card card-body mb-4" aria-labelledby="raw-paid-coverage">
             <h2 id="raw-paid-coverage" class="h5 mb-2">Latest paid hosting period</h2>
@@ -125,11 +134,11 @@
         </section>
     <?php endif; ?>
 
-    <?php if ($service['suspension_reason']): ?>
+    <?php if (!empty($service['suspension_reason']) || in_array($service['status'] ?? null, ['suspended', 'suspending'], true)): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
                 <div class="fw-semibold">Service hold</div>
-                <div><?= e($service['suspension_reason']) ?></div>
+                <div>This service has a hold on record. Contact SiteCritter support if you need help with next steps.</div>
                 <?php if ($service['suspended_at']): ?>
                     <div class="small mt-1">Started <?= e((string) $service['suspended_at']) ?></div>
                 <?php endif; ?>
@@ -436,11 +445,17 @@
                                 <?php if (!empty($domain['registrar_provider'])): ?>
                                     <div class="small text-muted mt-1">Registrar: <?= e((string) $domain['registrar_provider']) ?> / status <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
                                 <?php endif; ?>
-                                <?php $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null); ?>
+                                <?php
+                                $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null);
+                                $resolvedRegistrarStatus = \App\Services\DomainRenewalNotice::hasResolvedStatus($domain['registrar_status'] ?? null);
+                                ?>
                                 <?php if (!empty($domain['registrar_provider']) && $savedRegistrarExpiry !== null): ?>
-                                    <div class="small text-muted mt-1"><?= empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
+                                    <div class="small text-muted mt-1"><?= $resolvedRegistrarStatus && empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
                                         <time datetime="<?= e($savedRegistrarExpiry) ?>"><?= e($savedRegistrarExpiry) ?></time>
                                     </div>
+                                    <?php if (!$resolvedRegistrarStatus && empty($domain['registrar_last_error'])): ?>
+                                        <p class="small mb-1">The saved registrar status doesn’t confirm this expiry date. Ask support to check before trying to renew.</p>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if (!empty($domain['delegation_error'])): ?>
                                     <div class="small text-muted mt-2"><?= e((string) $domain['delegation_error']) ?></div>

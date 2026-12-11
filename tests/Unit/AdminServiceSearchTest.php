@@ -39,7 +39,7 @@ function admin_services_search_fixture(): array
         CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE plans(id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, name TEXT NOT NULL);
         CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, plan_id INTEGER NOT NULL,
-            name TEXT NOT NULL, status TEXT NOT NULL, billing_status TEXT NOT NULL, updated_at TEXT NOT NULL, service_type TEXT NOT NULL DEFAULT 'website_hosting');
+            name TEXT NOT NULL, status TEXT NOT NULL, billing_status TEXT NOT NULL, updated_at TEXT NOT NULL, service_type TEXT NOT NULL DEFAULT 'website_hosting', suspension_reason TEXT);
         INSERT INTO customers VALUES (1, 'Alpha Group'), (2, 'Beta Shop');
         INSERT INTO products VALUES (1, 'Hosting');
         INSERT INTO plans VALUES (1, 1, 'Standard');
@@ -51,7 +51,7 @@ function admin_services_search_fixture(): array
 
 function admin_services_launch_seed(Application $app): void
 {
-    $app->db()->pdo()->exec("INSERT INTO services VALUES
+    $app->db()->pdo()->exec("INSERT INTO services(id, customer_id, plan_id, name, status, billing_status, updated_at, service_type) VALUES
         (40, 1, 1, 'Held website', 'runtime_ready', 'paid', '2026-01-01', 'website_hosting'),
         (41, 1, 1, 'Unexpected mail state', 'runtime_ready', 'paid', '2026-01-01', 'email_service'),
         (42, 2, 1, 'Held website', 'runtime_ready', 'paid', '2026-01-01', 'website_hosting'),
@@ -139,6 +139,49 @@ return [
             $body = admin_services_search_result($response,'body');
             test_assert_same([], admin_services_search_ids($body));
             test_assert_true(str_contains($body, 'Choose a valid website launch stage'));
+        }
+    },
+    'staff launch queue pages by descending service ID without losing filters or repeating services' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $_SESSION = [];
+        $pdo = $app->db()->pdo();
+        $insert = $pdo->prepare("INSERT INTO services(id, customer_id, plan_id, name, status, billing_status, updated_at, service_type)
+            VALUES (?, ?, 1, 'Test website', ?, 'paid', '2026-01-01', ?)");
+        for ($id = 200; $id <= 301; ++$id) {
+            $insert->execute([$id, 1, 'runtime_ready', 'website_hosting']);
+        }
+        $insert->execute([1000, 2, 'runtime_ready', 'website_hosting']);
+        $insert->execute([1001, 1, 'runtime_ready', 'email_service']);
+        $insert->execute([1002, 1, 'queued', 'website_hosting']);
+        $query = ['q'=>'Alpha Group','launch_stage'=>'verification'];
+        $html = admin_services_search_result(admin_services_search_request($app, $query), 'body');
+        test_assert_same(array_map('strval', range(301, 252)), admin_services_search_ids($html));
+        test_assert_true(str_contains($html, '/admin/services?q=Alpha%20Group&amp;launch_stage=verification&amp;before=252'));
+        test_assert_true(str_contains($html, 'Showing 50 services on this page'));
+        $insert->execute([1003, 1, 'runtime_ready', 'website_hosting']);
+        $pdo->exec('DELETE FROM services WHERE id = 252');
+        $older = admin_services_search_result(admin_services_search_request($app, $query + ['before'=>'252']), 'body');
+        test_assert_same(array_map('strval', range(251, 202)), admin_services_search_ids($older));
+        test_assert_true(str_contains($older, '/admin/services?q=Alpha%20Group&amp;launch_stage=verification">Newest results'));
+        $last = admin_services_search_result(admin_services_search_request($app, $query + ['before'=>'202']), 'body');
+        test_assert_same(['201', '200'], admin_services_search_ids($last));
+        test_assert_true(!str_contains($last, 'Older results'));
+        $empty = admin_services_search_result(admin_services_search_request($app, $query + ['before'=>'200']), 'body');
+        test_assert_true(str_contains($empty, 'No older services match this view.'));
+        test_assert_true(str_contains($empty, 'Newest results'));
+        $exact = admin_services_search_result(admin_services_search_request($app, ['q'=>'1003']), 'body');
+        test_assert_same(['1003'], admin_services_search_ids($exact));
+    },
+    'invalid staff pagination does not show any services' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $_SESSION = [];
+        foreach ([['200'], '0', '0200', '-1', '1e3', '999999999999999999999999'] as $cursor) {
+            $response = admin_services_search_request($app, ['before'=>$cursor]);
+            test_assert_same(422, admin_services_search_result($response, 'status'));
+            $html = admin_services_search_result($response, 'body');
+            test_assert_same([], admin_services_search_ids($html));
+            test_assert_true(!str_contains($html, 'Older results'));
+            test_assert_true(str_contains($html, 'This page link is invalid.'));
         }
     },
     'staff service lookup retains admin-only access' => static function (): void {

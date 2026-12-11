@@ -12,7 +12,7 @@
         <pre class="text-wrap mb-2" style="overflow-wrap:anywhere;"><code>name,sku,price_usd,description
 Blue mug,MUG-BLUE,12.50,Handmade mug
 "Tray, small",TRAY-S,0.00,Sample tray</code></pre>
-        <p class="mb-0">Paste UTF-8 text with this header and up to 50 products, one per line. Start SKUs with a letter or number. Use a dot for cents. Quote a cell that contains commas. The downloaded product worksheet is a separate report, not this template.</p>
+        <p class="mb-0">Paste UTF-8 text with this header and up to 50 products. Start SKUs with a letter or number. Use a dot for cents. Quote a cell that contains commas, or a description that spans multiple lines. The downloaded product worksheet is a separate report, not this template.</p>
     </section>
     <form method="post" action="<?= e($productsPath . '/sheet-preview') ?>" class="card card-body mb-3">
         <?= csrf_input() ?>
@@ -33,7 +33,7 @@ Blue mug,MUG-BLUE,12.50,Handmade mug
                         <li class="border-top pt-2 mt-2 text-break">
                             <h3 class="h6">Line <?= (int) $row['line'] ?><?= $row['name'] === '' ? '' : ': ' . e($row['name']) ?></h3>
                             <?php if ($row['name'] !== ''): ?><p class="mb-1">SKU <?= e($row['sku']) ?> · <?= e($row['price']) ?> USD</p><?php endif; ?>
-                            <?php if ($row['description'] !== ''): ?><p class="mb-1"><?= e($row['description']) ?></p><?php endif; ?>
+                            <?php if ($row['description'] !== ''): ?><p class="mb-1" style="white-space:pre-line"><?= e($row['description']) ?></p><?php endif; ?>
                             <?php if ($row['issue'] !== null): ?><p class="mb-1"><strong>Needs attention:</strong> <?= e($row['issue']) ?></p><?php endif; ?>
                         </li>
                     <?php endforeach; ?>

@@ -22,47 +22,62 @@ final class StoreProductDraftSheet
         }
         $text = str_replace("\r\n", "\n", $raw);
         if (preg_match('/[\x00-\x09\x0B-\x1F\x7F]/', $text) === 1) {
-            throw new StoreProductValidation('Use ordinary text and one line per product. Tab characters and single carriage returns are not supported.');
+            throw new StoreProductValidation('Use ordinary text and one line per product unless a description is quoted. Tab characters and single carriage returns are not supported.');
         }
         if (str_ends_with($text, "\n")) {
             $text = substr($text, 0, -1);
         }
-        $lines = explode("\n", $text, self::MAX_ROWS + 2);
-        if (count($lines) > self::MAX_ROWS + 1) {
-            throw new StoreProductValidation('Preview up to 50 product rows at a time.');
-        }
-        if ($lines[0] !== self::HEADER) {
+        $headerEnd = strpos($text, "\n");
+        $header = $headerEnd === false ? $text : substr($text, 0, $headerEnd);
+        if ($header !== self::HEADER) {
             throw new StoreProductValidation('Start with the template header: ' . self::HEADER . '.');
         }
-        if (count($lines) < 2) {
+        if ($headerEnd === false) {
             throw new StoreProductValidation('Add at least one product after the header.');
         }
+
         $products = [];
-        foreach (array_slice($lines, 1) as $index => $line) {
-            $lineNumber = $index + 2;
-            $values = self::row($line, $lineNumber);
+        $offset = $headerEnd + 1;
+        $line = 2;
+        $bytes = strlen($text);
+        while ($offset <= $bytes) {
+            if (count($products) >= self::MAX_ROWS) {
+                throw new StoreProductValidation('Preview up to 50 product rows at a time.');
+            }
+            $lineNumber = $line;
+            $values = self::row($text, $offset, $line);
             $products[] = ['line'=>$lineNumber, 'name'=>$values[0], 'sku'=>$values[1], 'price'=>$values[2], 'description'=>$values[3]];
         }
         return $products;
     }
 
     /** @return array{string,string,string,string} */
-    private static function row(string $line, int $lineNumber): array
+    private static function row(string $text, int &$offset, int &$line): array
     {
         $values = [];
         $value = '';
         $state = 'start';
+        $lineNumber = $line;
         $invalid = static fn (): StoreProductValidation => new StoreProductValidation(
             'Line ' . $lineNumber . ' must contain four CSV cells. Put commas in quotes and double any quote inside a quoted cell.'
         );
-        for ($i = 0, $length = strlen($line); $i < $length; $i++) {
-            $char = $line[$i];
+        for ($length = strlen($text); $offset < $length; ++$offset) {
+            $char = $text[$offset];
+            if ($char === "\n") {
+                ++$line;
+                if ($state !== 'quoted') {
+                    break;
+                }
+                if (count($values) !== 3) {
+                    throw $invalid();
+                }
+            }
             if ($state === 'quoted') {
                 if ($char !== '"') {
                     $value .= $char;
-                } elseif (($line[$i + 1] ?? null) === '"') {
+                } elseif (($text[$offset + 1] ?? null) === '"') {
                     $value .= '"';
-                    ++$i;
+                    ++$offset;
                 } else {
                     $state = 'closed';
                 }
@@ -82,6 +97,8 @@ final class StoreProductDraftSheet
                 $state = 'plain';
             }
         }
+        // Consume the row separator, or past EOF so the caller stops.
+        ++$offset;
         if ($state === 'quoted' || count($values) !== 3) {
             throw $invalid();
         }

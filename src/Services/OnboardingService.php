@@ -131,6 +131,7 @@ class OnboardingService
         $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
         $certificate = $this->latestCertificateForDomain($certificates, $primaryDomainId);
         $certificateStatus = $certificate['status'] ?? null;
+        $issued = SavedTimestamp::parse($certificate['issued_at'] ?? null);
         $expiry = SavedTimestamp::parse($certificate['expires_at'] ?? null);
         $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $sslUrl = '/services/' . $serviceId . '#ssl';
@@ -183,6 +184,9 @@ class OnboardingService
                     'Review HTTPS details', $sslUrl),
                 $expiry === null => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has no usable expiration date. Review HTTPS details before relying on it.',
+                    'Review HTTPS details', $sslUrl),
+                !CertificateEvidence::hasUsableDateRange($issued, $expiry, $now) => $this->step('Secure your site with SSL', 'action',
+                    'The saved certificate dates need review. The record does not establish a usable validity period.',
                     'Review HTTPS details', $sslUrl),
                 $expiry <= $now => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has expired. This does not verify what your website serves now.',
@@ -441,7 +445,8 @@ class OnboardingService
             'awaiting_payment' => $this->step('Finish service setup', 'action', 'Review unpaid invoices for this service before setup can continue.', 'Review unpaid invoices',
                 '/dashboard?invoice_status=needs_payment' . ($serviceId > 0 ? '&invoice_service=' . $serviceId : '') . '#invoices'),
             'queued', 'provisioning', 'reactivating' => $this->step('Finish service setup', 'waiting', 'The platform is still preparing this service. Check back in a moment.'),
-            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked', (string) (($service['suspension_reason'] ?? null) ?: 'This service is currently on hold. Resolve the hold before continuing.'), 'Review service', '/services/' . $serviceId),
+            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked',
+                'This service is on hold. Review its status before continuing setup.', 'Review service hold', '/services/' . $serviceId . '#service-hold'),
             default => $this->step('Finish service setup', 'waiting', 'The service is still moving through setup.'),
         };
     }

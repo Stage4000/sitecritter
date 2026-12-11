@@ -141,13 +141,13 @@ return [
         $_SESSION=[];
         try {
             $confirmed=['_csrf'=>csrf_token(),'confirm'=>'withdraw','receipt'=>$preview['receipt']];
-            $dispatch(array_replace($confirmed,['_csrf'=>'invalid']));
+            $invalid = $dispatch(array_replace($confirmed,['_csrf'=>'invalid']));
             $dispatch(array_replace($confirmed,['confirm'=>['withdraw']]));
             $auth->admin=false;
             $dispatch($confirmed);
             $auth->admin=true;
             $_SESSION['admin_customer_preview']=true;
-            $dispatch($confirmed);
+            $impersonating = $dispatch($confirmed);
             unset($_SESSION['admin_customer_preview']);
             test_assert_same(0,$app->reads);
             test_assert_same('queued',$pdo->query('SELECT status FROM jobs')->fetchColumn());
@@ -155,6 +155,11 @@ return [
             test_assert_same(303,(new ReflectionProperty($response,'status'))->getValue($response));
             test_assert_same('/admin/jobs/31', (new ReflectionProperty($response,'headers'))->getValue($response)['Location']);
             test_assert_same('cancelled',$pdo->query('SELECT status FROM jobs')->fetchColumn());
+            foreach ([$response,$invalid,$impersonating] as $result) {
+                $headers = (new ReflectionProperty($result,'headers'))->getValue($result);
+                test_assert_same('private, no-store', $headers['Cache-Control'] ?? null);
+                test_assert_same('no-referrer', $headers['Referrer-Policy'] ?? null);
+            }
         } finally {
             if ($before===null) {unset($_SESSION);}
             else {$_SESSION=$before;}

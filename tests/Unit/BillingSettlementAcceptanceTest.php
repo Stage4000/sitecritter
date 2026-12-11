@@ -39,7 +39,13 @@ return [
         $session['payment_status'] = 'unpaid';
         settlement_fixture_deliver($app, $session);
         settlement_assert_unpaid($app);
-        settlement_fixture_deliver($app, $session, 'checkout.session.async_payment_failed');
+        // Failure receipts require MariaDB; SQLite must fail closed without settling.
+        test_assert_throws(
+            static fn () => settlement_fixture_deliver($app, $session, 'checkout.session.async_payment_failed'),
+            RuntimeException::class,
+            'Stripe failure evidence could not be recorded.'
+        );
+        test_assert_same(false, $app->db()->pdo()->inTransaction());
         settlement_assert_unpaid($app);
         $session['payment_status'] = 'paid';
         settlement_fixture_deliver($app, $session, 'checkout.session.async_payment_succeeded');

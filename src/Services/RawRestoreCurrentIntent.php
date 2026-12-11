@@ -19,6 +19,9 @@ final class RawRestoreCurrentIntent
 {
     public const JOB_TYPE = 'backup.restore_native_raw';
     private const CAPTURE_JOB_TYPE = 'backup.capture_native_raw';
+    // Keep the single-file operator reader independent of the writer.
+    // This ceiling matches the protected RawCaptureReceiptLedger writer's envelope.
+    private const MAX_CAPTURE_RECEIPT_BYTES = 28 * 1024 * 1024;
 
     public function __construct(private readonly PDO $pdo) {}
 
@@ -36,15 +39,20 @@ final class RawRestoreCurrentIntent
         }
         try {
             // One primary statement: a control-plane epoch, owner review,
-            // same-customer sites and current queue ownership agree together.
+            // same-customer sites, a committed capture receipt and current
+            // queue ownership agree together.
             $statement = $this->pdo->prepare("SELECT q.id,q.customer_id,q.source_service_id,q.source_capture_job_id,
                 q.source_capture_attempt_id,q.source_receipt_sha256,q.destination_service_id,q.destination_intent_epoch,
-                q.destination_authority_sha256,q.reviewed_sha256,j.payload_json,captured.payload_json AS capture_payload
+                q.destination_authority_sha256,q.reviewed_sha256,j.payload_json,captured.payload_json AS capture_payload,
+                receipt.payload_sha256 AS receipt_payload_sha256,receipt.size_bytes AS receipt_size_bytes
                 FROM native_raw_restore_intents q
                 JOIN jobs j ON j.id=q.restore_job_id
                 JOIN job_attempts a ON a.job_id=j.id AND a.id=q.restore_attempt_id AND a.id=:attempt
                 JOIN jobs captured ON captured.id=q.source_capture_job_id
                 JOIN job_attempts capture_attempt ON capture_attempt.job_id=captured.id AND capture_attempt.id=q.source_capture_attempt_id
+                JOIN raw_capture_receipts receipt ON receipt.job_id=captured.id AND receipt.attempt_id=capture_attempt.id
+                  AND receipt.customer_id=q.customer_id AND receipt.service_id=q.source_service_id
+                  AND BINARY receipt.receipt_sha256=BINARY q.source_receipt_sha256
                 JOIN services source ON source.id=q.source_service_id AND source.customer_id=q.customer_id
                 JOIN services destination ON destination.id=q.destination_service_id AND destination.customer_id=q.customer_id
                 JOIN plans p ON p.id=destination.plan_id AND p.raw_hosting_pilot=1
@@ -79,6 +87,10 @@ final class RawRestoreCurrentIntent
             $request = self::id($row['id'] ?? null);
             $customer = self::id($row['customer_id'] ?? null);
             $source = self::id($row['source_service_id'] ?? null);
+            self::digest($row['receipt_payload_sha256'] ?? null);
+            if (self::id($row['receipt_size_bytes'] ?? null) > self::MAX_CAPTURE_RECEIPT_BYTES) {
+                self::refuse();
+            }
             if (($row['payload_json'] ?? null) !== json_encode(['raw_restore_intent_id'=>$request], JSON_THROW_ON_ERROR)
                 || ($row['capture_payload'] ?? null) !== json_encode(
                     ['service_id'=>$source, 'expected_customer_id'=>$customer], JSON_THROW_ON_ERROR

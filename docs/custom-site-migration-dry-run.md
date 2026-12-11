@@ -62,6 +62,22 @@ it compares the named table and canonical row values. The PHP file is checked
 by content at its mapped target path. Actual route responses, installed
 runtime, recovery, and cutover each require separate verification.
 
+## Pin the reviewed runtime declarations too
+
+For a new rehearsal, save the plan's top-level review_checkpoint_sha256 in a
+separate trusted record before filling the candidate. This version commits to
+the source artifact snapshot, exact mapping, and both canonical PHP/database
+profile declarations. It deliberately does not pin the candidate's original
+incomplete files.
+
+    php bin/plan-site-migration.php --verify-checkpoint SOURCE_FIXTURE TARGET_FIXTURE REVIEW_CHECKPOINT_SHA256
+
+Even a change to another compatible declared PHP version blocks this mode
+until the plan is reviewed again. JSON formatting and member order in the
+profile do not change the checkpoint. Keep using --verify-candidate for an
+existing artifact-only checkpoint; it does not pin either declaration.
+Neither mode proves installed runtime, routing, rollback, or live availability.
+
 ## Rehearse migration and rollback locally
 
 Run the disposable Harbor Notes rehearsal from the repository with Python 3

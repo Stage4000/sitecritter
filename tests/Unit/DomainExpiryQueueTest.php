@@ -84,6 +84,25 @@ return [
         test_assert_same('due', DomainExpiryQueue::filter(['missing']));
         test_assert_same('due', DomainExpiryQueue::filter('future'));
     },
+    'impossible saved expiry dates are actionable and never inflate the due metric' => static function (): void {
+        $pdo = domain_expiry_fixture();
+        $pdo->exec('PRAGMA query_only=OFF');
+        $insert = $pdo->prepare("INSERT INTO domains VALUES (?,10,1,?,'namesilo','active',?,NULL)");
+        foreach ([100=>'2026-02-30 00:00:00', 101=>'2026-06-00 12:00:00', 102=>'2026-12-03 24:00:00',
+            103=>'2026-11-31', 104=>'2026-12-03 16:39:00Z', 105=>'2024-02-29'] as $id=>$date) {
+            $insert->execute([$id,'saved-'.$id.'.example.invalid',$date]);
+        }
+        $pdo->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-12-08T01:00:00Z');
+        $due = DomainExpiryQueue::listing($pdo,$now,1);
+        $missing = DomainExpiryQueue::listing($pdo,$now,1,'missing');
+        test_assert_same(33,DomainExpiryQueue::count($pdo,$now));
+        test_assert_same(33,$due['total']);
+        test_assert_same(105,$due['records'][0]['id']);
+        test_assert_same(7,$missing['total']);
+        test_assert_same([7,8,100,101,102,103,104],array_column($missing['records'],'id'));
+        test_assert_same([null,null,null,null,null,null,null],array_column($missing['records'],'date'));
+    },
     'Failed registrar updates are visible even outside the expiry window without raw diagnostics' => static function (): void {
         $pdo = domain_expiry_fixture(false, true);
         $now = new DateTimeImmutable('2026-12-08T01:00:00Z');

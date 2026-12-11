@@ -164,7 +164,7 @@ final class SiteConnectionFixture
         $this->pdo->exec("CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE users(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,email TEXT,is_active INTEGER);
             CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT);CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER);
-            CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,status TEXT,service_type TEXT,parent_hold_service_id INTEGER NULL);
+            CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,status TEXT,service_type TEXT,parent_hold_service_id INTEGER NULL,suspension_reason TEXT NULL);
             CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,is_primary INTEGER,status TEXT,dns_target TEXT);
             CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT);
             CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
@@ -172,7 +172,7 @@ final class SiteConnectionFixture
             INSERT INTO customers VALUES(1,'Synthetic customer'),(2,'Foreign customer');
             INSERT INTO users VALUES(1,1,'Owner','owner@example.invalid',1),(2,2,'Foreign','foreign@example.invalid',1),(3,1,'Inactive','inactive@example.invalid',0),(4,1,'Admin','admin@example.invalid',1),(5,1,'Support','support@example.invalid',1);
             INSERT INTO roles VALUES(1,'customer'),(2,'admin'),(3,'support');INSERT INTO user_roles VALUES(1,1),(2,1),(3,1),(4,1),(4,2),(5,1),(5,3);
-            INSERT INTO services VALUES(10,1,'Custom PHP site','active','website_hosting',NULL),(11,1,'Other custom site','active','website_hosting',NULL),(12,2,'Foreign site','active','website_hosting',NULL);
+            INSERT INTO services VALUES(10,1,'Custom PHP site','active','website_hosting',NULL,NULL),(11,1,'Other custom site','active','website_hosting',NULL,NULL),(12,2,'Foreign site','active','website_hosting',NULL,NULL);
             INSERT INTO domains VALUES(30,1,10,'example.com',1,'pending_dns','PRIVATE_SAVED_DNS_TARGET'),(31,1,11,'example.org',1,'pending_dns','PRIVATE_OTHER_DNS_TARGET'),(32,2,12,'example.net',1,'pending_dns','PRIVATE_FOREIGN_TARGET');
             INSERT INTO certificates VALUES(1,10,'simulated');INSERT INTO jobs VALUES(1,'synthetic.existing','PRIVATE_EXISTING_JOB');");
         $sql=file_get_contents(dirname(__DIR__,2).'/migrations/085_site_connection_checks.sql');

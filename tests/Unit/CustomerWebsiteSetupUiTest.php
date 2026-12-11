@@ -10,7 +10,7 @@ return [
             ['reactivating', null, 'Your website is being prepared', null],
             ['runtime_ready', null, 'Your website is not public yet', '#site-health'],
             ['suspended', 'Account hold', 'Website setup is on hold', '#service-hold'],
-            ['suspending', null, 'Website setup is on hold', null],
+            ['suspending', null, 'Website setup is on hold', '#service-hold'],
             ['active', null, 'Your hosting service is active', '#site-health'],
             ['failed', null, 'Website setup needs attention', null],
             ['activation_failed', null, 'Website setup needs attention', null],
@@ -27,6 +27,7 @@ return [
                 ob_end_clean();
             }
             test_assert_true(str_contains($html, $message));
+            if ($hold !== null) test_assert_true(!str_contains($html, $hold));
             if ($status === 'active') {
                 test_assert_true(str_contains($html, 'you don’t need Builder'));
                 test_assert_true(str_contains($html, 'doesn’t confirm that your site is reachable'));

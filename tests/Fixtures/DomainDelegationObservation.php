@@ -29,16 +29,18 @@ $cases = [
     'observation' => static function (): void {
         $app = new class (['dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
             'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]) extends Application {
+            public int $notices = 0;
             public function notifications(): NotificationService
             {
-                return new class extends NotificationService {
-                    public function __construct() {}
+                return new class (function (): void { $this->notices++; }) extends NotificationService {
+                    public function __construct(private readonly \Closure $notice) {}
                     public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int
                     {
                         test_assert_same(10, $serviceId);
                         test_assert_same('domain.delegation_verified', $type);
                         test_assert_same('Expected nameservers found', $title);
                         test_assert_same(['domain_id' => 21], $payload);
+                        ($this->notice)();
                         test_assert_true(str_contains($message, 'returned the expected nameservers'));
                         test_assert_true(str_contains($message, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
                         return 1;
@@ -119,6 +121,25 @@ $cases = [
         test_assert_true(str_contains((string) $event, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
         test_assert_same('pending', $pdo->query('SELECT status FROM dns_zones WHERE customer_id=2')->fetchColumn());
         test_assert_same('pending', $pdo->query("SELECT status FROM dns_zones WHERE zone_name='stale.example.invalid'")->fetchColumn());
+
+        test_assert_same(2, $app->notices, 'First readiness and recovering a failed observation each earn a notice.');
+        $pdo->exec("UPDATE domains SET delegation_checked_at='2026-12-06 12:01:00'");
+        $domains->handleDelegationCheck($job);
+        test_assert_same('2026-12-06 21:00:00', $read()['delegation_checked_at']);
+        test_assert_same(2, $app->notices, 'Refreshing the same result must not tell the customer again.');
+        test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
+        test_assert_same(3, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='domain.delegation_verified'")->fetchColumn());
+
+        // Simulate another completed observation committed during this worker's lookup.
+        $pdo->exec("UPDATE domains SET status='pending_dns', delegation_checked_at=NULL");
+        $GLOBALS['fixtureNameservers'] = static function () use ($pdo, $answer): array {
+            test_assert_same(false, $pdo->inTransaction());
+            $pdo->exec("UPDATE domains SET status='dns_ready', delegation_checked_at='2026-12-06 20:00:00'");
+            return $answer;
+        };
+        $domains->handleDelegationCheck($job);
+        test_assert_same(2, $app->notices, 'The post-lookup lock sees the already confirmed observation.');
+        test_assert_same('2026-12-06 21:00:00', $read()['delegation_checked_at']);
 
         $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs; UPDATE domains SET status='pending_dns';
             UPDATE dns_zones SET status='pending' WHERE customer_id=1;");

@@ -27,7 +27,6 @@ function workspace_navigation_schema(PDO $pdo, object $fixture): void
     forum_thread_history_fixture_schema($pdo);
     website_media_sqlite_columns($pdo);
     $pdo->exec("ALTER TABLE backups ADD COLUMN backup_type TEXT;
-        ALTER TABLE services ADD COLUMN suspension_reason TEXT DEFAULT NULL;
         ALTER TABLE domains ADD COLUMN customer_id INTEGER;
         ALTER TABLE domains ADD COLUMN is_primary INTEGER DEFAULT 0;
         ALTER TABLE domains ADD COLUMN status TEXT;

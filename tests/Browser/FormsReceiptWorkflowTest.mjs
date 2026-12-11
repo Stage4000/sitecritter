@@ -157,7 +157,12 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(response.status(),200);
     assert.equal(response.headers()['cache-control'],'private, no-store');
     const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
-    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','1','26']);
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26']);
+    const inboxLink=counts.getByRole('link',{name:'View older inbox messages',exact:true});
+    const archiveLink=counts.getByRole('link',{name:'View older archived messages',exact:true});
+    assert.equal(await inboxLink.getAttribute('href'),'/services/10/forms?received_through=2026-12-05');
+    assert.equal(await archiveLink.getAttribute('href'),'/services/10/forms?view=archived&received_through=2026-12-05');
+    assert.ok((await archiveLink.boundingBox()).height>=44);
     assert.doesNotMatch(await counts.innerText(),/Sample visitor|sample-visitor|555-0100|LongMessageWord/);
     assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
     const later=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-12-06'});
@@ -172,8 +177,12 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(invalid.status,422);
     assert.match(invalid.body,/Choose a valid cutoff date/);
     assert.doesNotMatch(invalid.body,/Saved messages before/);
-    assert.deepEqual(unexpected,[]);
     await checkWidth(page);
+    await Promise.all([page.waitForURL(inbox+'?view=archived&received_through=2026-12-05'),archiveLink.press('Enter')]);
+    assert.equal(await page.locator('input[name=received_through]').first().inputValue(),'2026-12-05');
+    assert.match(await page.locator('main').innerText(),/Archived sample visitor/);
+    assert.doesNotMatch(await page.locator('main').innerText(),/Sample visitor 26/);
+    assert.deepEqual(unexpected,[]);
 });
 
 async function submit(page, name, message) {
@@ -917,6 +926,34 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('Inbox search p
     const foreignInbox=await page.goto(inbox+'?q=visitor');
     assert.ok(foreignInbox,'The cross-customer inbox GET returned a response');
     assert.equal(foreignInbox.status(),404);
+    assert.deepEqual(unexpected,[]);
+});
+
+test('complete phone search ignores punctuation and keeps archive and ownership scope', {timeout:30000}, async t=>{
+    const {page,fixture,controls,unexpected}=await environment(t,{width:320,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,
+        seedInboxPhones:{27:'(503) 555-0183',28:'503.555.0183',26:'503-555-0184'}});
+    await page.goto(inbox);
+    const search=page.getByRole('searchbox',{name:'Search sender or message',exact:true});
+    assert.equal(await search.getAttribute('placeholder'),'Name, email, phone, or message');
+    assert.equal(await search.getAttribute('aria-describedby'),'message-search-help');
+    assert.match(await page.locator('#message-search-help').textContent(),/complete phone numbers/);
+    await search.fill('503 555 0183');
+    await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('q')==='503 555 0183');
+    assert.equal(await page.locator('.message-card').count(),1);
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    const back=page.getByRole('link',{name:'Back to messages',exact:true});
+    assert.equal(new URL(await back.getAttribute('href'),platformOrigin).searchParams.get('q'),'503 555 0183');
+    await back.press('Enter');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:/^Archive \(\d+\)$/}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('view')==='archived');
+    assert.equal(await search.inputValue(),'503 555 0183');
+    assert.equal(await page.getByRole('link',{name:/Archived sample visitor/}).count(),1);
+    await checkWidth(page);
+    controls.customer=2;
+    const denied=await page.goto(inbox+'?q=5035550183');
+    assert.equal(denied.status(),404);
     assert.deepEqual(unexpected,[]);
 });
 
