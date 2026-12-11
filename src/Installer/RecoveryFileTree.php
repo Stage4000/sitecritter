@@ -73,7 +73,10 @@ class RecoveryFileTree
         }
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     * @psalm-api Operator entry point in the standalone recovery CLI.
+     */
     public function capture(string $sourceDirectory, string $newPrivateArchiveDirectory): array
     {
         $source = $this->directory($sourceDirectory);
@@ -94,20 +97,28 @@ class RecoveryFileTree
         if ($entries !== $this->scan($source)) { throw new RuntimeException('Source tree changed during capture.'); }
         $bytes = json_encode(['schema_version'=>1, 'scope'=>'offline_file_tree', 'entries'=>$manifestEntries], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
         if (strlen($bytes) > 16777216) { throw new RuntimeException('File recovery manifest is too large.'); }
-        // Written last. Failed copies/manifests remain private and unaccepted.
-        $handle = @fopen($archive . '/manifest.json', 'x+b');
+        // Blob directory entries must be persistent before publishing the manifest.
+        $this->syncDirectory($archive . '/blobs');
+        $pending = $archive . '/manifest.pending';
+        $handle = @fopen($pending, 'x+b');
         if ($handle === false) { throw new RuntimeException('Cannot finalize file recovery manifest.'); }
         try {
-            $this->protectFile($archive . '/manifest.json');
+            $this->protectFile($pending);
             $this->write($handle, $bytes);
-            if (!fflush($handle)) { throw new RuntimeException('Cannot flush file recovery manifest.'); }
+            if (!fflush($handle) || !$this->sync($handle)) { throw new RuntimeException('Cannot sync file recovery manifest.'); }
         } finally { fclose($handle); }
+        if (!@rename($pending, $archive . '/manifest.json')) { throw new RuntimeException('Cannot publish file recovery manifest.'); }
+        $this->syncDirectory($archive);
+        $this->syncDirectory(dirname($archive));
         $digest = hash('sha256', $bytes);
         $this->verify($archive, $digest);
         return $this->report('captured_private_tree', $digest, count($entries));
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     * @psalm-api Operator entry point in the standalone recovery CLI.
+     */
     public function restore(string $archiveDirectory, string $expectedManifestSha, string $newPrivateDestination): array
     {
         $archive = $this->directory($archiveDirectory);
@@ -128,6 +139,15 @@ class RecoveryFileTree
             }
         }
         if ($expected !== $this->scan($destination)) { throw new RuntimeException('Restored file inventory does not match.'); }
+        foreach (array_reverse($expected) as $entry) {
+            if ($entry['type'] === 'directory') {
+                $relative = $entry['path'];
+                if (!is_string($relative)) { throw new RuntimeException('Invalid restored directory path.'); }
+                $this->syncDirectory($destination . '/' . $relative);
+            }
+        }
+        $this->syncDirectory($destination);
+        $this->syncDirectory(dirname($destination));
         // No marker is inserted into customer content. Only this successful return
         // accepts the new destination; interrupted output is never adopted/reused.
         return $this->report('restored_private_tree', $expectedManifestSha, count($entries));
@@ -254,7 +274,7 @@ class RecoveryFileTree
     /** @return array<mixed> */
     private function regular(string $path): array
     {
-        clearstatcache(true, $path); $stat = lstat($path);
+        clearstatcache(true, $path); $stat = @lstat($path);
         if ($stat === false || is_link($path) || ($stat['mode'] & 0170000) !== 0100000 || $stat['nlink'] !== 1) {
             throw new RuntimeException('Recovery accepts only regular files without links.');
         }
@@ -311,8 +331,24 @@ class RecoveryFileTree
             if (!is_array($after) || $after['nlink'] !== 1 || $after['size'] !== $size || $size !== $entry['size_bytes'] || $before['mtime'] !== $after['mtime']
                 || $before['ctime'] !== $after['ctime'] || $current['ino'] !== $before['ino'] || $current['dev'] !== $before['dev']
                 || !hash_equals($entry['sha256'], hash_final($hash)) || !fflush($output)) { throw new RuntimeException('Recovery input changed or copying failed.'); }
+            if (!$this->sync($output)) { throw new RuntimeException('Cannot sync recovery output.'); }
         } finally { fclose($input); fclose($output); }
     }
+
+    private function syncDirectory(string $path): void
+    {
+        // Portable Windows rehearsal can sync files but PHP cannot open directories for fsync there.
+        if (PHP_OS_FAMILY === 'Windows') { return; }
+        $handle = @fopen($path, 'rb');
+        if ($handle === false) { throw new RuntimeException('Cannot open recovery directory for sync.'); }
+        try {
+            if (!$this->sync($handle)) { throw new RuntimeException('Cannot sync recovery directory.'); }
+        } finally { fclose($handle); }
+    }
+
+    /** @param resource $handle */
+    protected function sync($handle): bool { return fsync($handle); }
+
     /** @param resource $handle */
     protected function write($handle, string $bytes): void
     {
