@@ -334,10 +334,9 @@ class DomainService
         }
 
         $pdo = $this->app->db()->pdo();
-        $binding = 'SELECT d.domain_name, d.customer_id
-                    FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
-                    WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
-        $statement = $pdo->prepare($binding);
+        $binding = ' FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
+                     WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
+        $statement = $pdo->prepare('SELECT d.domain_name, d.customer_id' . $binding);
         $statement->execute([
             'id' => $domainId,
             'service_id' => $serviceId,
@@ -360,7 +359,8 @@ class DomainService
         // hostname and owner are still bound to the same service afterwards.
         $pdo->beginTransaction();
         try {
-            $guard = $pdo->prepare($binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+            $guard = $pdo->prepare('SELECT d.domain_name, d.customer_id, d.status, d.delegation_checked_at, d.delegation_error'
+                . $binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
             $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
             $current = $guard->fetch(\PDO::FETCH_ASSOC);
             if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
@@ -369,7 +369,13 @@ class DomainService
                 return;
             }
             if ($delegated) {
-                $this->markDelegationReady($serviceId, $domainId, (int) $current['customer_id'], (string) $current['domain_name'], $expectedNameservers);
+                // Use the locked current row, not the stale snapshot from
+                // before resolution. Another worker may already have announced it.
+                $alreadyConfirmed = in_array($current['status'], ['dns_ready', 'ssl_active', 'active'], true)
+                    && \App\Support\SavedTimestamp::parse($current['delegation_checked_at']) !== null
+                    && !DomainDelegationPolicy::savedCheckFailed($current['delegation_error']);
+                $this->markDelegationReady($serviceId, $domainId, (int) $current['customer_id'], (string) $current['domain_name'],
+                    $expectedNameservers, !$alreadyConfirmed);
             } else {
                 $this->markDelegationPending($serviceId, $domainId, $expectedNameservers, $observedNameservers);
             }
@@ -796,7 +802,7 @@ class DomainService
     /**
      * @param list<string> $expectedNameservers
      */
-    private function markDelegationReady(int $serviceId, int $domainId, int $customerId, string $hostname, array $expectedNameservers): void
+    private function markDelegationReady(int $serviceId, int $domainId, int $customerId, string $hostname, array $expectedNameservers, bool $announce): void
     {
         $pdo = $this->app->db()->pdo();
         if (!$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$hostname)) {
@@ -834,23 +840,25 @@ class DomainService
             'id' => $domainId,
         ]);
 
-        $event = $pdo->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'dns_ready',
-            'message' => 'The DNS lookup returned the expected nameservers: ' . implode(', ', $expectedNameservers) . '. This does not confirm your registrar settings, every nameserver, or public HTTPS.',
-        ]);
+        if ($announce) {
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'dns_ready',
+                'message' => 'The DNS lookup returned the expected nameservers: ' . implode(', ', $expectedNameservers) . '. This does not confirm your registrar settings, every nameserver, or public HTTPS.',
+            ]);
 
-        $this->app->notifications()->notifyService(
-            $serviceId,
-            'domain.delegation_verified',
-            'Expected nameservers found',
-            'A DNS lookup returned the expected nameservers. You can review SSL setup in SiteCritter. The lookup does not confirm your registrar settings, every nameserver, or public HTTPS.',
-            ['domain_id' => $domainId]
-        );
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'domain.delegation_verified',
+                'Expected nameservers found',
+                'A DNS lookup returned the expected nameservers. You can review SSL setup in SiteCritter. The lookup does not confirm your registrar settings, every nameserver, or public HTTPS.',
+                ['domain_id' => $domainId]
+            );
+        }
 
         $this->app->audit()->log(null, 'domain.delegation_verified', 'domain', $domainId, [
             'service_id' => $serviceId,
