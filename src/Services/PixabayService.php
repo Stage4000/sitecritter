@@ -9,31 +9,32 @@ use RuntimeException;
 
 class PixabayService
 {
-    private const API_ENDPOINT = 'https://pixabay.com/api/';
-
     /**
      * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
-    private function __construct(
+    public function __construct(
         private readonly string $apiKey,
+        private readonly string $endpoint = 'https://pixabay.com/api/',
         private readonly ?Closure $httpClient = null
     ) {
     }
 
     /**
      * @param array<mixed> $config
-     * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
-    public static function fromConfig(array $config, ?Closure $httpClient = null): self
+    public static function fromConfig(array $config): self
     {
-        $endpoint = trim((string) ($config['base_url'] ?? self::API_ENDPOINT));
-        $canonicalEndpoint = $endpoint === '' || $endpoint === self::API_ENDPOINT || $endpoint === 'https://pixabay.com/api';
-        return new self($canonicalEndpoint ? trim((string) ($config['api_key'] ?? '')) : '', $httpClient);
+        return new self(
+            trim((string) ($config['api_key'] ?? '')),
+            trim((string) ($config['base_url'] ?? 'https://pixabay.com/api/')) ?: 'https://pixabay.com/api/'
+        );
     }
 
     public function enabled(): bool
     {
-        return $this->apiKey !== '';
+        // The configured address is a policy check, not a request destination.
+        return $this->apiKey !== ''
+            && ($this->endpoint === 'https://pixabay.com/api/' || $this->endpoint === 'https://pixabay.com/api');
     }
 
     /**
@@ -82,7 +83,7 @@ class PixabayService
             'safesearch' => 'true',
             'per_page' => (string) $perPage,
         ];
-        $url = self::API_ENDPOINT . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        $url = 'https://pixabay.com/api/?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
         try {
             $response = $this->request('GET', $url, [], '');

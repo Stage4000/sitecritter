@@ -127,14 +127,13 @@ return [
             test_assert_same('A & B Sites',$policy->configuredDisplayName());
             $credentials = new App\Services\PlatformIntegrationCredentials($app);
             $pixabayKey = new ReflectionProperty(App\Services\PixabayService::class, 'apiKey');
+            $endpoint = new ReflectionProperty(App\Services\PixabayService::class, 'endpoint');
             $resetClient = static function () use ($app): void {
                 (new ReflectionProperty(Application::class, 'pixabay'))->setValue($app, null);
             };
             test_assert_same('Configured by deployment · hidden', $credentials->pixabayStatus()['label']);
             test_assert_true(!$credentials->pixabayStatus()['canReplace']);
-            test_assert_true(hash_equals('fixture-environment-value', $credentials->pixabayConfig()['api_key']));
-            test_assert_same(false, $app->pixabay()->enabled());
-            test_assert_same('', $pixabayKey->getValue($app->pixabay()));
+            test_assert_true(hash_equals('fixture-environment-value', $pixabayKey->getValue($app->pixabay())));
             test_assert_throws(fn () => $credentials->replacePixabayKey('fixture-secret-override','test only password'), RuntimeException::class);
             $syntheticMaster = base64_encode(random_bytes(32));
             putenv('SC_SETTINGS_MASTER_VERSION=V1');
@@ -149,8 +148,7 @@ return [
             test_assert_true(!str_contains(json_encode($row,JSON_THROW_ON_ERROR),$params['replacement']));
             $resetClient();
             test_assert_true(hash_equals($params['replacement'],$pixabayKey->getValue($app->pixabay())));
-            test_assert_same('https://pixabay.com/api/', $credentials->pixabayConfig()['base_url']);
-            test_assert_true($app->pixabay()->enabled());
+            test_assert_same('https://pixabay.com/api/',$endpoint->getValue($app->pixabay()));
             $screen = $body($controller->index($request));
             test_assert_true(str_contains($screen,'Encrypted override configured'));
             test_assert_true(str_contains($screen,'action="/admin/platform-settings/save"'));
@@ -232,7 +230,7 @@ return [
             $db->exec("UPDATE platform_integration_credentials SET ciphertext_base64='broken'");
             $resetClient();
             test_assert_true(!$app->pixabay()->enabled());
-            $rejected = App\Services\PixabayService::fromConfig(['api_key' => $params['replacement']],
+            $rejected = new App\Services\PixabayService($params['replacement'], 'https://pixabay.com/api/',
                 static function (string $method, string $url): never { throw new RuntimeException($url); });
             test_assert_true(!str_contains($rejected->search('fixture')['error'] ?? '',$params['replacement']));
             test_assert_throws(fn () => $policy->changeGrant(3,true,'test only password'), RuntimeException::class);

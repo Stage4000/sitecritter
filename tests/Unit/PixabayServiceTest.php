@@ -18,20 +18,26 @@ return [
     'pixabay service does not send credentials to a non-provider endpoint' => static function (): void {
         $endpoint = 'https://fixture.example.test/api/';
         $transportCalls = 0;
-        $service = PixabayService::fromConfig(
-            ['api_key' => 'fixture-key', 'base_url' => $endpoint],
+        $service = new PixabayService(
+            'fixture-key',
+            $endpoint,
             static function () use (&$transportCalls): array {
                 ++$transportCalls;
                 return ['status' => 200, 'body' => '{"hits":[]}'];
             }
         );
         test_assert_same(false, $service->enabled());
+        test_assert_same(false, PixabayService::fromConfig([
+            'api_key' => 'fixture-key',
+            'base_url' => $endpoint,
+        ])->enabled());
         test_assert_same('Pixabay image search is unavailable.', $service->search('woods')['error']);
         test_assert_same(0, $transportCalls);
     },
     'pixabay service sends a credential only to its canonical HTTPS API' => static function (): void {
-        $service = PixabayService::fromConfig(
-            ['api_key' => 'fixture-key', 'base_url' => 'https://pixabay.com/api'],
+        $service = new PixabayService(
+            'fixture-key',
+            'https://pixabay.com/api',
             static function (string $method, string $url): array {
                 test_assert_same('GET', $method);
                 test_assert_same(
@@ -47,8 +53,9 @@ return [
     'pixabay service parses search hits from injected http client' => static function (): void {
         test_assert_true(class_exists(PixabayService::class), 'PixabayService class is missing.');
 
-        $service = PixabayService::fromConfig(
-            ['api_key' => 'test-key', 'base_url' => 'https://pixabay.com/api/'],
+        $service = new PixabayService(
+            'test-key',
+            'https://pixabay.com/api/',
             static function (string $method, string $url, array $headers, string $body): array {
                 return [
                     'status' => 200,
@@ -82,8 +89,9 @@ return [
     'pixabay service returns an error when provider request fails' => static function (): void {
         test_assert_true(class_exists(PixabayService::class), 'PixabayService class is missing.');
 
-        $service = PixabayService::fromConfig(
-            ['api_key' => 'test-key', 'base_url' => 'https://pixabay.com/api/'],
+        $service = new PixabayService(
+            'test-key',
+            'https://pixabay.com/api/',
             static function (string $method, string $url, array $headers, string $body): array {
                 return [
                     'status' => 503,
