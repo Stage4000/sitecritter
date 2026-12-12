@@ -162,6 +162,16 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
     assert.match(await daily.locator('tbody time').first().getAttribute('datetime'),/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/);
     assert.ok(!(await summary.innerText()).includes(ref));
     await fits(page);
+    await activate(page,summary.getByRole('link',{name:'Browse saved error references',exact:true}));
+    const saved=page.getByRole('region',{name:'Saved error references',exact:true});
+    assert.equal(await saved.getByRole('listitem').count(),1);
+    assert.match(await saved.locator('li .small').innerText(),/Database error$/);
+    const savedLink=saved.getByRole('link',{name:'Reference '+ref,exact:true});
+    assert.ok(await savedLink.evaluate(el=>el.getBoundingClientRect().height>=44));
+    await capture(page,'request-references-browse',width,theme);
+    await activate(page,savedLink);
+    assert.equal(await page.getByRole('heading',{name:'Saved error reference',exact:true}).count(),1);
+    await page.goto(origin+queue+'?request_ref=');
     const entry=page.getByRole('textbox',{name:'Error reference',exact:true});
     await entry.fill(ref.toUpperCase());
     await activate(page,page.getByRole('button',{name:'Find reference',exact:true}));

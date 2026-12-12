@@ -113,6 +113,43 @@ final class PlatformFailureJournal
     }
 
     /**
+     * Browse only the fixed, redacted fields in the current private journal.
+     * File order is used because a bad server clock must not reorder a saved event.
+     *
+     * @return array{status:'available'|'unavailable'|'invalid'|'stale',records:list<array{reference:string,time:string,category:'application'|'database'|'type'}>,nextBefore:?string}
+     */
+    public function page(?string $before = null): array
+    {
+        $empty = ['records' => [], 'nextBefore' => null];
+        if ($before !== null && preg_match('/\A[a-f0-9]{24}\z/D', $before) !== 1) {
+            return ['status' => 'invalid'] + $empty;
+        }
+        $snapshot = $this->readSnapshot();
+        if ($snapshot === null) {
+            return ['status' => 'unavailable'] + $empty;
+        }
+        $records = array_reverse(array_values($snapshot['records']));
+        $start = 0;
+        if ($before !== null) {
+            $found = false;
+            foreach ($records as $index => $record) {
+                if ($record['reference'] === $before) {
+                    $start = $index + 1;
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                return ['status' => 'stale'] + $empty;
+            }
+        }
+        $page = array_slice($records, $start, 25);
+        $more = $start + count($page) < count($records);
+        return ['status' => 'available', 'records' => $page,
+            'nextBefore' => $more ? $page[count($page) - 1]['reference'] : null];
+    }
+
+    /**
      * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},recentCounts:array{application:int,database:int,type:int},dailyCounts:list<array{date:string,application:int,database:int,type:int}>,latest:?string,nearCapacity:bool,capacityState:'unknown'|'room'|'near'|'limited'|'full',futureCount:int}
      */
     public function summary(?int $now = null): array

@@ -34,8 +34,13 @@ final class AdminOperatorAlertsController
             $actor=$this->actor();
             $reference=$request->input('request_ref');
             $download = $request->input('download_error_summary');
+            $browse = $request->input('browse_error_refs');
             if ($download !== null) {
-                return $download === '1' && $reference === '' ? $this->downloadErrorSummary() : $this->unavailable(422);
+                return $download === '1' && $reference === '' && $browse === null ? $this->downloadErrorSummary() : $this->unavailable(422);
+            }
+            if ($browse !== null) {
+                return $browse === '1' && $reference === ''
+                    ? $this->browseReferences($request->input('before_ref')) : $this->unavailable(422);
             }
             if ($reference !== null) { return $this->requestReference($reference); }
             $filters=$this->filters($request);
@@ -115,6 +120,27 @@ final class AdminOperatorAlertsController
             'requestReferenceLookup' => $lookup,
             'requestReferenceValue' => $value,
             'requestFailureSummary' => $summary,
+        ], $status)->withHeaders(self::HEADERS);
+    }
+
+    private function browseReferences(mixed $rawBefore): Response
+    {
+        if ($this->app->config('platform_failure_capture', false) !== true) {
+            return $this->unavailable(404);
+        }
+        $before = $rawBefore === null ? null : (is_string($rawBefore) ? strtolower(trim($rawBefore)) : '');
+        $page = (new PlatformFailureJournal($this->app->config('paths.root', '')))->page($before);
+        $status = match ($page['status']) {
+            'available' => 200,
+            'invalid' => 422,
+            'stale' => 409,
+            'unavailable' => 503,
+        };
+        return $this->app->render('admin/operator-alerts', [
+            'requestReferenceLookup' => ['status'=>'start','record'=>null],
+            'requestReferenceValue' => '',
+            'requestFailurePage' => $page,
+            'requestFailurePageOlder' => $before !== null,
         ], $status)->withHeaders(self::HEADERS);
     }
 
