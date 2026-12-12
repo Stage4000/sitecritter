@@ -56,14 +56,16 @@ class CustomerController
             }
             unset($service);
 
+            $invoices = $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [];
+
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
                 'invoiceFilterInput' => $request->input('invoice_status'),
                 'support_ordering_enabled' => $supportOrdering,
                 'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
-                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
-                'checkoutReview' => $supportOrdering ? StripeCheckoutReview::display($pdo, (int)$user['customer_id']) : [],
+                'invoices' => $invoices,
+                'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
                 'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
@@ -108,6 +110,8 @@ class CustomerController
         }
         unset($service);
 
+        $invoices = $this->customerInvoices((int) $user['customer_id']);
+
         return $this->app->render('customer/dashboard', [
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
@@ -120,8 +124,8 @@ class CustomerController
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'websiteStatus' => DashboardWebsiteFilter::query($request->input('website_status')),
             'services' => $services,
-            'invoices' => $this->customerInvoices((int) $user['customer_id']),
-            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id']),
+            'invoices' => $invoices,
+            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
@@ -565,6 +569,8 @@ class CustomerController
 
         $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
         $rawPaidCoverage = null;
+        $rawPaidPosition = null;
+        $rawCurrentCoverage = null;
         $pendingRawInvoice = null;
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
             && !$this->app->auth()->hasRole('admin')
@@ -574,6 +580,21 @@ class CustomerController
             if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                if ($rawPaidCoverage !== null) {
+                    $now = new \DateTimeImmutable('now');
+                    $rawPaidPosition = RawHostingCoverageSummary::position($rawPaidCoverage, $now);
+                    if ($rawPaidPosition === 'upcoming') {
+                        $current = RawHostingCoverageSummary::currentForWebsite(
+                            $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id'], $now
+                        );
+                        // Canonical strings may omit zero microseconds. Compare
+                        // actual instants, rather than sorting the formatted output.
+                        if ($current !== null && $current['invoiceId'] !== $rawPaidCoverage['invoiceId']
+                            && new \DateTimeImmutable($current['endsAt']) <= new \DateTimeImmutable($rawPaidCoverage['startsAt'])) {
+                            $rawCurrentCoverage = $current;
+                        }
+                    }
+                }
                 if ($rawPaidCoverage === null) {
                     $pendingRawInvoice = RawHostingCoverageSummary::pendingInitialInvoiceForWebsite(
                         $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
@@ -594,6 +615,8 @@ class CustomerController
         $response = $this->app->render('customer/service-detail', [
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
+            'rawPaidPosition' => $rawPaidPosition,
+            'rawCurrentCoverage' => $rawCurrentCoverage,
             'pendingRawInvoice' => $pendingRawInvoice,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
@@ -1001,7 +1024,7 @@ class CustomerController
             $this->app->email()->createMailbox(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
-                $request->all(),
+                array_replace($request->all(), ['password'=>$request->bodyInput('password')]),
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {

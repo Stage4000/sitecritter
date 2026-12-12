@@ -10,6 +10,7 @@ final class CommittedDnsPublicationFixture extends BindAuthoritativeDnsService
 {
     /** @var list<array{zone:string, records:array<mixed>}> */
     public array $published = [];
+    public bool $confirm = true;
 
     public function __construct(private readonly bool $enabled, private readonly PDO $authority) {}
     public function isEnabled(): bool { return $this->enabled; }
@@ -23,7 +24,8 @@ final class CommittedDnsPublicationFixture extends BindAuthoritativeDnsService
         if ($records === null) { return null; }
         test_assert_same(false, $this->authority->inTransaction(), 'The provider must not see uncommitted DNS records.');
         $this->published[] = ['zone'=>$zoneName,'records'=>$records];
-        return ['enabled'=>true,'zone_file'=>'synthetic-zone','reload_command'=>'synthetic-reload'];
+        return ['enabled'=>true,'zone_file'=>'synthetic-zone','reload_command'=>'synthetic-reload',
+            'publication_confirmed'=>$this->confirm];
     }
 }
 
@@ -39,7 +41,8 @@ function committed_dns_publication(bool $enabled = true): array
     if ($pdo instanceof \Pdo\Sqlite) { $pdo->createFunction('NOW',$now); }
     else { $pdo->sqliteCreateFunction('NOW',$now); }
     $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,parent_service_id INTEGER);
-        CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,status TEXT,dns_target TEXT);
+        CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,status TEXT,dns_target TEXT,
+            delegation_checked_at TEXT,delegation_error TEXT);
         CREATE TABLE dns_zones(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_id INTEGER UNIQUE,zone_name TEXT,status TEXT,created_at TEXT,updated_at TEXT);
         CREATE TABLE dns_records(id INTEGER PRIMARY KEY,zone_id INTEGER,type TEXT,host TEXT,value TEXT,ttl INTEGER,priority INTEGER,
             is_system_managed INTEGER,created_at TEXT,updated_at TEXT);
@@ -47,7 +50,7 @@ function committed_dns_publication(bool $enabled = true): array
         CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
         CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
         INSERT INTO services VALUES (12,1,'website_hosting',NULL),(22,2,'website_hosting',NULL);
-        INSERT INTO domains VALUES(7,1,12,'owned.fixture.invalid','pending_dns','203.0.113.12')");
+        INSERT INTO domains VALUES(7,1,12,'owned.fixture.invalid','pending_dns','203.0.113.12',NULL,NULL)");
     $provider = new CommittedDnsPublicationFixture($enabled,$pdo);
     return [$pdo,new DnsService($app,$provider),$provider];
 }
@@ -85,6 +88,25 @@ return [
         test_assert_count(8,$provider->published[0]['records']);
         test_assert_same('dns_authoritative_synced',$pdo->query('SELECT event_type FROM service_events')->fetchColumn());
         test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='dns.authoritative_synced'")->fetchColumn());
+    },
+    'A reload without ack remains distinct from confirmed publication inside the exact worker route' => static function (): void {
+        [$pdo,$dns,$provider]=committed_dns_publication();
+        $pdo->beginTransaction();
+        $zone=$dns->provisionZoneForDomain(1,12,7,'owned.fixture.invalid','203.0.113.12');
+        $pdo->commit();
+        $job=['payload'=>['zone_id'=>$zone,'service_id'=>12,'domain_id'=>7,'domain_name'=>'owned.fixture.invalid']];
+        $provider->confirm=false;
+        $dns->handleZonePublication($job);
+        test_assert_same(['dns_authoritative_unconfirmed'],$pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN));
+        test_assert_same(['dns.authoritative_unconfirmed'],$pdo->query('SELECT action FROM audit_logs WHERE entity_type="domain"')->fetchAll(PDO::FETCH_COLUMN));
+        test_assert_same('pending_dns',$pdo->query('SELECT status FROM domains WHERE id=7')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type<>'dns.sync_zone'")->fetchColumn());
+        $provider->confirm=true;
+        $dns->handleZonePublication($job);
+        test_assert_same(['dns_authoritative_unconfirmed','dns_authoritative_synced'],
+            $pdo->query('SELECT event_type FROM service_events ORDER BY rowid')->fetchAll(PDO::FETCH_COLUMN));
+        test_assert_same(['dns.authoritative_unconfirmed','dns.authoritative_synced'],
+            $pdo->query('SELECT action FROM audit_logs WHERE entity_type="domain" ORDER BY rowid')->fetchAll(PDO::FETCH_COLUMN));
     },
     'Authoritative publication renders the saved TTL of each committed DNS record' => static function (): void {
         [$pdo,$dns,$provider] = committed_dns_publication();

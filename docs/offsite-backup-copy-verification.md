@@ -31,7 +31,9 @@ The checker rejects an absent or incomplete receipt, missing file, nonregular
 file, length mismatch and same-length checksum mismatch. It checks the exact
 saved receipt again after a byte match; a replaced or revoked receipt reports
 `receipt_changed`, not verified. A database transaction that could retain an
-old snapshot is not accepted. The checker reads at most
+old snapshot is not accepted. If the staged file is moved, replaced or changed
+while the receipt is refreshed, the checker reports `unreadable_copy`, not
+verified. The checker reads at most
 64 MiB plus one byte, reports only the result and replication number, and
 does not upload, download, decrypt, restore, retry or record changes.
 

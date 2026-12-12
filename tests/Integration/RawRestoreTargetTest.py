@@ -1,15 +1,17 @@
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from threading import Barrier
 import unittest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "native"))
+NATIVE = Path(__file__).resolve().parents[2] / "native"
+sys.path.insert(0, str(NATIVE))
 
 from raw_restore_target import RestoreBinding, RestoreTargetDenied, SiteIdentity, reserve_target
 
@@ -109,6 +111,83 @@ class RestoreTargetTest(unittest.TestCase):
         self.assertEqual(len(winners), 1)
         receipt = json.loads((self.path / "target-21" / "state.json").read_bytes())
         self.assertEqual(receipt["binding"]["job"], winners[0])
+
+
+class RawRestoreReservationInspection(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.service = 24
+        self.binding = RestoreBinding(
+            source=SiteIdentity(1, 23, 123, "/synthetic/original", "original"),
+            target=SiteIdentity(1, 24, 124, "/synthetic/private_target", "restored"),
+            archive_digest="a" * 64, job=9998, attempt="b" * 64, generation="c" * 64,
+        )
+
+    def check(self, expected, code, service=None):
+        proc = subprocess.run([sys.executable, "-E", "-B", str(NATIVE / "raw_restore_reservation_inspect.py"),
+                               "--ledger", str(self.root), "--service", str(service or self.service)],
+                              timeout=3, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+        self.assertEqual(json.loads(proc.stdout), {"status": expected, "automatic_retry": False})
+        self.assertEqual(proc.stderr, "")
+
+    def test_reads_only_exact_real_receipt_and_does_not_clear_it(self):
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            reserve_target(fd, self.binding, self.binding, lambda *_: True)
+        finally:
+            os.close(fd)
+        state = self.root / "target-24/state.json"
+        original = state.read_bytes()
+        evidence = state.stat()
+        self.check("unresolved_reservation", 1)
+        self.check("not_observed", 0, service=23)
+        self.assertEqual(state.read_bytes(), original)
+        self.assertEqual(state.stat().st_mtime_ns, evidence.st_mtime_ns)
+
+    def test_absent_and_interrupted_reservation_remain_distinct(self):
+        self.check("not_observed", 0)
+        target = self.root / "target-24"
+        target.mkdir(mode=0o700)
+        self.check("incomplete_reservation", 1)
+        self.assertFalse((target / "state.json").exists())
+
+    def test_wrong_target_duplicate_fields_and_malformed_binding_are_unverified(self):
+        target = self.root / "target-24"
+        target.mkdir(mode=0o700)
+        state = target / "state.json"
+        record = {"version": 1, "state": "uncertain", "automatic_retry": False,
+                  "binding": asdict(self.binding)}
+        bad = json.dumps(record).replace('"service": 24', '"service": 25')
+        for data in (bad, json.dumps(record).replace('"version": 1', '"version": 1, "version": 1'),
+                     '{"version":1,"state":"uncertain","automatic_retry":false,"binding":null}',
+                     '{"version":1,"state":"uncertain","automatic_retry":false,"binding":{}}',
+                     "x" * (17 * 1024)):
+            with self.subTest(length=len(data)):
+                state.write_text(data)
+                state.chmod(0o600)
+                self.check("unverified", 2)
+
+    def test_indirect_nonregular_or_nonprivate_evidence_is_never_trusted(self):
+        target = self.root / "target-24"
+        neighbor = self.root / "other"
+        neighbor.mkdir(mode=0o700)
+        target.symlink_to(neighbor)
+        self.check("unverified", 2)
+        target.unlink()
+        target.mkdir(mode=0o700)
+        state = target / "state.json"
+        os.mkfifo(state, 0o600)
+        self.check("unverified", 2)
+        state.unlink()
+        (neighbor / "state").write_text("private evidence")
+        os.link(neighbor / "state", state)
+        state.chmod(0o600)
+        self.check("unverified", 2)
+        self.root.chmod(0o755)
+        self.check("unverified", 2)
 
 
 if __name__ == "__main__":

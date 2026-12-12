@@ -48,6 +48,49 @@ return [
             rmdir($root);
         }
     },
+    'Detached verification does not confirm a copy replaced during receipt refresh' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec("CREATE TABLE backups(id INTEGER PRIMARY KEY,service_id INTEGER);
+            INSERT INTO backups VALUES(5,1);
+            CREATE TABLE replications(id INTEGER PRIMARY KEY,service_id INTEGER,backup_id INTEGER,
+                provider TEXT,status TEXT,encrypted INTEGER,destination_path TEXT,size_bytes INTEGER,checksum_sha256 TEXT);
+            CREATE VIEW backup_offsite_replications AS SELECT id,service_id,backup_id,provider,status,encrypted,
+                observe_destination(destination_path) AS destination_path,size_bytes,checksum_sha256 FROM replications");
+        $filename = 'backup-5-replication-8.enc.json';
+        $root = sys_get_temp_dir() . '/sc-detached-refresh-' . bin2hex(random_bytes(8));
+        mkdir($root, 0700);
+        $path = $root . '/' . $filename;
+        $replacement = $root . '/replacement';
+        $bytes = 'known synthetic ciphertext';
+        $row = $pdo->prepare("INSERT INTO replications VALUES(8,1,5,'sftp','completed',1,?,?,?)");
+        $destination = '/store/service-1/2026/12/11/' . $filename;
+        $row->execute([$destination,strlen($bytes),hash('sha256',$bytes)]);
+        $pdo->exec('PRAGMA query_only=ON');
+        try {
+            foreach (['unchanged'=>'verified', 'rotate'=>'unreadable_copy', 'receipt'=>'receipt_changed'] as $case => $expected) {
+                file_put_contents($path, $bytes);
+                file_put_contents($replacement, str_repeat('x', strlen($bytes)));
+                $observations = 0;
+                $pdo->sqliteCreateFunction('observe_destination',
+                    static function (string $saved) use (&$observations, $case, $path, $replacement): string {
+                        if (++$observations !== 2) {
+                            return $saved;
+                        }
+                        if ($case === 'rotate') {
+                            test_assert_true(rename($replacement, $path));
+                        }
+                        return $case === 'receipt' ? '/updated' . $saved : $saved;
+                    }, 1);
+                test_assert_same($expected, OffsiteBackupCopyProof::inspect($pdo,1,5,8,$root));
+                test_assert_same(2, $observations);
+            }
+        } finally {
+            foreach ([$path,$replacement] as $file) {
+                if (is_file($file)) { unlink($file); }
+            }
+            rmdir($root);
+        }
+    },
     'Detached and remote verification require a real receipt date' => static function (): void {
         $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
         $pdo->exec("CREATE TABLE backups(id INTEGER PRIMARY KEY,service_id INTEGER);

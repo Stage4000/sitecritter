@@ -16,6 +16,10 @@ $opts=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>fal
 $server=new PDO($dsn,$user,$pass,$opts);
 $db='sitecritter_statistics_pages_'.bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `'.$db.'`');
+$readerUser='stats_reader_'.bin2hex(random_bytes(6));
+$readerPassword=bin2hex(random_bytes(18));
+$readerAccount="'".$readerUser."'@'%'";
+$readerCreated=false;
 try {
     $pdo=new PDO($dsn.';dbname='.$db,$user,$pass,$opts);
     $outside=new PDO($dsn.';dbname='.$db,$user,$pass,$opts);
@@ -83,8 +87,43 @@ try {
     }
     $outside->exec("UPDATE website_statistics_pilot_days SET finalized_at_utc='2026-12-03 00:01:00' WHERE local_date='2026-12-02'");
     echo "PASS: preview and apply refuse future or premature finalization and leave every page breakdown unchanged.\n";
-    $preview=StatisticsSavedPages::import($pdo,$raw,10,'UTC');
-    test_assert_same(2,$preview['new']);test_assert_same(null,$ranking());
+    // CI uses native prepared statements on a separate account with no
+    // ability to write, not just a read-only transaction on the root account.
+    $server->exec('CREATE USER '.$readerAccount.' IDENTIFIED BY '.$server->quote($readerPassword));
+    $readerCreated=true;
+    $server->exec('GRANT SELECT ON `'.$db.'`.* TO '.$readerAccount);
+    $reader=new PDO($dsn.';dbname='.$db,$readerUser,$readerPassword,$opts);
+    $preview=StatisticsSavedPages::import($reader,$raw,10,'UTC',null,$importClock);
+    test_assert_same(2,$preview['new']);
+    test_assert_same(hash('sha256',$raw),$preview['batch_sha256']);
+    test_assert_same(null,$ranking());
+    test_assert_throws(fn()=>StatisticsSavedPages::import($reader,$raw,10,'UTC',$preview['batch_sha256'],$importClock),PDOException::class);
+    test_assert_same(false,$reader->inTransaction());
+    test_assert_same(0,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
+    echo "PASS: native MariaDB preview works with SELECT only, and that account cannot apply.\n";
+    // Socket fixtures exercise the standalone CLI too; hosted CI also tests
+    // the identical service on its disposable TCP-connected MariaDB instance.
+    if (preg_match('~^mysql:unix_socket=(/[a-zA-Z0-9_./-]+);charset=utf8mb4$~D',$dsn,$socket)===1) {
+        $cli=[PHP_BINARY,dirname(__DIR__,2).'/bin/statistics-page-import.php','--preview'];
+        $env=[
+            'SITECRITTER_PRIVATE_STATISTICS_PAGE_IMPORT'=>'1',
+            'SITECRITTER_PILOT_STATISTICS_DSN'=>'mysql:unix_socket='.$socket[1].';dbname='.$db.';charset=utf8mb4',
+            'SITECRITTER_PILOT_STATISTICS_DB_USER'=>$readerUser,
+            'SITECRITTER_PILOT_STATISTICS_DB_PASSWORD'=>$readerPassword,
+            'STATISTICS_PILOT_SERVICE'=>'10',
+            'STATISTICS_PILOT_TIMEZONE'=>'UTC',
+        ];
+        $process=proc_open($cli,[['pipe','r'],['pipe','w'],['pipe','w']],$pipes,null,$env);
+        test_assert_true(is_resource($process));
+        fwrite($pipes[0],$raw);fclose($pipes[0]);
+        $stdout=stream_get_contents($pipes[1]);fclose($pipes[1]);
+        $stderr=stream_get_contents($pipes[2]);fclose($pipes[2]);
+        test_assert_same('', $stderr);
+        test_assert_same(0,proc_close($process));
+        test_assert_same(['mode'=>'preview']+$preview,json_decode((string)$stdout,true,8,JSON_THROW_ON_ERROR));
+        test_assert_same(0,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
+        echo "PASS: the standalone CLI previews the exact batch through a SELECT-only socket account.\n";
+    }
     $bad=json_encode([1,10,1,20,'UTC',[['2026-12-01',2,[[31,41,6]]],['2026-12-02',0,[[33,43,7]]]]],JSON_THROW_ON_ERROR);
     test_assert_throws(fn()=>StatisticsSavedPages::import($pdo,$bad,10,'UTC',hash('sha256',$bad)),DomainException::class);
     test_assert_same(0,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
@@ -120,5 +159,6 @@ try {
     echo "PASS: ambiguous restored website binding suppresses saved totals until an exact binding returns.\n";
 
 } finally {
+    if ($readerCreated) { $server->exec('DROP USER '.$readerAccount); }
     $server->exec('DROP DATABASE `'.$db.'`');
 }
