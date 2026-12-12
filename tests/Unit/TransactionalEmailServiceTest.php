@@ -44,6 +44,37 @@ return [
         test_assert_true($called, 'Expected custom mail sender callback to be invoked.');
         test_assert_same('php-mail', $result['provider']);
     },
+    'php mail refuses invalid sender or header control characters before invoking transport' => static function (): void {
+        $calls = 0;
+        $sender = static function () use (&$calls): bool { $calls++; return true; };
+        foreach ([
+            ['not-an-address', 'Platform', 'Invoice paid', 'valid single-line sender'],
+            ['notifications@example.test', "Platform\nPortal", 'Invoice paid', 'valid single-line sender'],
+            ['notifications@example.test', 'Platform', "Invoice\npaid", 'single-line subject'],
+        ] as [$address, $name, $subject, $error]) {
+            $service = new TransactionalEmailService('mail', $address, $name, sys_get_temp_dir() . '/unused.log', $sender);
+            test_assert_throws(
+                static fn (): array => $service->send('owner@example.test', $subject, "A legitimate\nmultiline body"),
+                \App\Services\NotificationTransportRefused::class,
+                $error
+            );
+        }
+        test_assert_same(0, $calls);
+    },
+    'php mail preserves legal quoted display names and multiline message bodies' => static function (): void {
+        $called = false;
+        $service = new TransactionalEmailService(
+            'mail', 'no-reply@example.test', 'Support "Desk"', sys_get_temp_dir() . '/unused.log',
+            static function (string $to, string $subject, string $body, string $headers) use (&$called): bool {
+                $called = true;
+                test_assert_same("First line\nSecond line", $body);
+                test_assert_true(str_contains($headers, 'From: "Support \"Desk\"" <no-reply@example.test>'));
+                return true;
+            }
+        );
+        $service->send('owner@example.test', 'A message', "First line\nSecond line");
+        test_assert_true($called);
+    },
     'transactional email service rejects unsupported transports' => static function (): void {
         test_assert_true(class_exists(TransactionalEmailService::class), 'TransactionalEmailService class is missing.');
 

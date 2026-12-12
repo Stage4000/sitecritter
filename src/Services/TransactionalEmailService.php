@@ -65,17 +65,23 @@ class TransactionalEmailService
      */
     private function sendViaMail(string $toEmail, string $subject, string $message): array
     {
+        if (preg_match('/[\x00-\x1f\x7f]/', $subject) === 1) {
+            throw new NotificationTransportRefused('Transactional email requires a single-line subject.');
+        }
         $headers = [
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'From: ' . $this->formatFromHeader(),
+            'MIME-Version' => '1.0',
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'From' => $this->formatFromHeader(),
         ];
-        $headerString = implode("\r\n", $headers);
 
         if ($this->mailSender !== null) {
-            $sent = (bool) ($this->mailSender)($toEmail, $subject, $message, $headerString);
+            $lines = [];
+            foreach ($headers as $name => $value) {
+                $lines[] = $name . ': ' . $value;
+            }
+            $sent = (bool) ($this->mailSender)($toEmail, $subject, $message, implode("\r\n", $lines));
         } else {
-            $sent = mail($toEmail, $subject, $message, $headerString);
+            $sent = mail($toEmail, $subject, $message, $headers);
         }
 
         if (!$sent) {
@@ -120,7 +126,11 @@ class TransactionalEmailService
 
     private function formatFromHeader(): string
     {
-        $name = str_replace(['"', "\r", "\n"], '', $this->fromName);
+        if (!filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL)
+            || preg_match('/[\x00-\x1f\x7f]/', $this->fromAddress . $this->fromName) === 1) {
+            throw new NotificationTransportRefused('Transactional email requires a valid single-line sender.');
+        }
+        $name = addcslashes($this->fromName, '\"');
 
         return '"' . $name . '" <' . $this->fromAddress . '>';
     }
