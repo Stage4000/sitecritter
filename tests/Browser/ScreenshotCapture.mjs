@@ -96,7 +96,7 @@ try {
                 if (url.origin === fixtureOrigin && ['/assets/sitecritter-guide-mascot.webp', '/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) return route.fulfill({ contentType: 'image/webp', body: readFileSync(resolve(root, 'public' + url.pathname)) });
                 if (url.origin === fixtureOrigin && /^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root, 'public' + url.pathname))});
-                if (url.href === `${fixtureOrigin}/assets/app.css`) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
                 if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
                 if (url.href === `${fixtureOrigin}/favicon.ico`) return route.fulfill({ status: 204 });
                 record.missing_assets.push(url.href);return route.abort();
