@@ -98,9 +98,13 @@ final class SiteHealthChecklist
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
             $held = !empty($service['parent_hold_service_id'])
-                || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true)
+                || in_array($service['status'] ?? null, ['suspending', 'suspended', 'on_hold', 'reactivating'], true)
                 || (is_string($service['suspension_reason'] ?? null) && trim($service['suspension_reason']) !== '');
-            $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active' && !$held;
+            // The renewal sweep requires both a prepared hosting service and a ready domain.
+            $candidate = $managedRenewalWindow !== null && ($service['service_type'] ?? null) === 'website_hosting'
+                && in_array($service['status'] ?? null, ['active', 'runtime_ready'], true) && !$held;
+            $domainReady = in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active'], true);
+            $managed = $candidate && $domainReady;
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
             if ($managed && !$lastDay) {
                 $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
@@ -112,11 +116,12 @@ final class SiteHealthChecklist
             } else {
                 $sslState = 'expiring soon';
                 $sslAction = 'Review certificate renewal';
-                $sslText .= $managed
-                    ? 'One day or less remains on the saved certificate. Check its renewal or ask support for help.'
-                    : ($held
-                        ? 'Website delivery is on hold. Review this certificate before relying on automatic renewal.'
-                        : 'Review its renewal before sharing the site.');
+                $sslText .= match (true) {
+                    $managed => 'One day or less remains on the saved certificate. Check its renewal or ask support for help.',
+                    $held => 'Website delivery is on hold. Review this certificate before relying on automatic renewal.',
+                    $candidate && !$domainReady => 'Review the primary domain setup before relying on automatic renewal.',
+                    default => 'Review its renewal before sharing the site.',
+                };
             }
             $sslText .= ' This does not verify the certificate currently served to visitors.';
         } elseif ($issued !== null) {

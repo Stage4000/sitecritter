@@ -63,7 +63,7 @@ return [
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service = ['id'=>11,'service_type'=>'website_hosting','status'=>'active','domains'=>[
-            ['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test'],
+            ['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test','status'=>'ssl_active'],
         ]];
         $certificate = ['id'=>51,'domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot',
             'common_name'=>'first.example.test','issued_at'=>'2026-10-27 12:00:00','expires_at'=>'2026-12-11 12:00:00'];
@@ -78,6 +78,9 @@ return [
         $open = $policy->checks($service,$now,26)[1];
         test_assert_same('recorded',$open['state']);
         test_assert_true(str_contains($open['description'],'window is open'));
+        $prepared = $policy->checks(array_replace($service,['status'=>'runtime_ready']),$now,26)[1];
+        test_assert_same('recorded',$prepared['state']);
+        test_assert_true(str_contains($prepared['description'],'window is open'));
         $fixed = $policy->checks($service,$now,'10')[1];
         test_assert_true(str_contains($fixed['description'],'has not opened yet'));
         test_assert_same('expiring soon',$policy->checks($service,$now)[1]['state']);
@@ -97,14 +100,14 @@ return [
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service = ['id'=>11, 'service_type'=>'website_hosting', 'status'=>'active',
-            'domains'=>[['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test']],
+            'domains'=>[['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test','status'=>'ssl_active']],
             'certificates'=>[['id'=>51,'domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot',
                 'common_name'=>'first.example.test','issued_at'=>'2026-10-27 12:00:00','expires_at'=>'2026-12-11 12:00:00']]];
         foreach (['auto', 26] as $window) {
             foreach ([
                 ['suspension_reason'=>' PRIVATE_RENEWAL_HOLD '],
                 ['parent_hold_service_id'=>10],
-                ['status'=>'suspended'],
+                ['status'=>'suspending'], ['status'=>'suspended'], ['status'=>'reactivating'],
             ] as $change) {
                 $https = $policy->checks(array_replace($service, $change), $now, $window)[1];
                 test_assert_same('expiring soon', $https['state']);
@@ -116,6 +119,24 @@ return [
             }
             test_assert_same('recorded', $policy->checks($service + ['suspension_reason'=>"   "], $now, $window)[1]['state']);
         }
+    },
+    'A saved HTTPS record does not imply automatic renewal while the primary domain is not ready' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $domain = ['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test'];
+        $service = ['id'=>11,'service_type'=>'website_hosting','status'=>'active','domains'=>[$domain],
+            'certificates'=>[['id'=>51,'domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot',
+                'common_name'=>'first.example.test','issued_at'=>'2026-10-27 12:00:00','expires_at'=>'2026-12-11 12:00:00']]];
+        foreach (['pending_dns','active',null] as $status) {
+            $service['domains'] = [$domain + ['status'=>$status]];
+            $https = $policy->checks($service,$now,26)[1];
+            test_assert_same('expiring soon',$https['state']);
+            test_assert_same('/services/11#saved-certificate-51',$https['action_url']);
+            test_assert_true(str_contains($https['description'],'Review the primary domain setup'));
+            test_assert_true(!str_contains($https['description'],'renewal window'));
+        }
+        $service['domains'] = [$domain + ['status'=>'dns_ready']];
+        test_assert_same('recorded',$policy->checks($service,$now,26)[1]['state']);
     },
     'Site health never promotes missing malformed future or unverified data to healthy' => static function (): void {
         $policy = new SiteHealthChecklist();
