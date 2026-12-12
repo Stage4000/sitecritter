@@ -57,10 +57,18 @@ class ProvisioningService
             $this->provisionBrokerOwned($service, $target, $jobId, $attempt);
             return;
         }
-        $publicPath = $target->publicPath;
-        $dataPath = $target->dataPath;
-        $siteRoot = dirname($publicPath);
-        $sitesRoot = dirname($siteRoot);
+        $configuredRoot = $this->app->config('paths.sites');
+        if (!is_string($configuredRoot) || $configuredRoot === '' || $serviceId < 1 || $target->serviceId !== $serviceId) {
+            throw new RuntimeException('Website directory creation requires configured root and matching service identity.');
+        }
+        $sitesRoot = rtrim($configuredRoot, '/') ?: '/';
+        $serviceDirectory = sprintf('service-%d', $serviceId);
+        $siteRoot = rtrim($sitesRoot, '/') . '/' . $serviceDirectory;
+        $publicPath = $siteRoot . '/public';
+        $dataPath = $siteRoot . '/data';
+        if ($target->publicPath !== $publicPath || $target->dataPath !== $dataPath) {
+            throw new RuntimeException('Website directories do not match the preflight destination.');
+        }
 
         $guard = function() use($service, $jobId, $attempt): void {
             $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId, false, true, $attempt);
@@ -96,8 +104,8 @@ class ProvisioningService
                 'filesystem.ensure_site_structure',
                 'Creating website root directories.',
                 'Website root directories are ready.',
-                function () use ($sitesRoot, $sitesIdentity, $target, $siteRoot, &$siteIdentity): void {
-                    $siteIdentity = $this->ensureProvisioningChild($sitesRoot, $sitesIdentity, 'service-' . $target->serviceId);
+                function () use ($sitesRoot, $sitesIdentity, $serviceDirectory, $siteRoot, &$siteIdentity): void {
+                    $siteIdentity = $this->ensureProvisioningChild($sitesRoot, $sitesIdentity, $serviceDirectory);
                     $this->ensureProvisioningChild($siteRoot, $siteIdentity, 'public');
                     $this->ensureProvisioningChild($siteRoot, $siteIdentity, 'data');
                     if ($this->provisioningDirectoryIdentity($sitesRoot) !== $sitesIdentity) {
