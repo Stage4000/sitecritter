@@ -37,7 +37,8 @@ $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
 $pdo=$app->db()->pdo();$pdo->sqliteCreateFunction('NOW',static fn()=>gmdate('Y-m-d H:i:s'));
 $pdo->exec("CREATE TABLE platform_integration_credentials(setting_name TEXT PRIMARY KEY,key_version TEXT,nonce_base64 TEXT,ciphertext_base64 TEXT);
 CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT,created_at TEXT,updated_at TEXT);
-CREATE TABLE users(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,email TEXT UNIQUE,password_hash TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
+CREATE TABLE users(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,email TEXT UNIQUE,password_hash TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT,auth_generation INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE account_password_resets(id INTEGER PRIMARY KEY AUTOINCREMENT,token_hash TEXT UNIQUE,request_nonce TEXT,requested_email_hash TEXT,delivery_state TEXT,user_id INTEGER,expires_at INTEGER,created_at INTEGER,delivered_at INTEGER);
 CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER,created_at TEXT);
 CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
 CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,description TEXT,service_type TEXT,is_active INTEGER);
@@ -58,7 +59,7 @@ $pdo->exec('ALTER TABLE plans ADD COLUMN raw_hosting_pilot INTEGER NOT NULL DEFA
 $pdo->exec("CREATE TABLE customer_raw_hosting_access(customer_id INTEGER PRIMARY KEY);
 INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot)
 VALUES(28,1,'Raw web hosting','12.50','USD',25,0,0,1,0,1)");
-$q=$pdo->prepare('INSERT INTO users VALUES(1,1,?,?,?,1,NOW(),NOW())');
+$q=$pdo->prepare('INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at) VALUES(1,1,?,?,?,1,NOW(),NOW())');
 $q->execute(['Existing Owner','existing@example.invalid',password_hash('SYNTHETIC-FUNNEL-PASSWORD',PASSWORD_DEFAULT)]);
 $app->router()->get('/',[App\Controllers\HomeController::class,'index']);
 foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register']] as $path=>[$get,$post]) {
@@ -66,12 +67,29 @@ foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register'
 }
 $app->router()->get('/catalog',[App\Controllers\CustomerController::class,'catalog']);
 $app->router()->get('/dashboard',static fn()=>new App\Http\Response('Synthetic dashboard'));
+$resetMail=[];
+$resetJobs=[];
+$resetSender=new App\Services\TransactionalEmailService('mail','no-reply@example.invalid','SiteCritter',$root.'/mail.log',
+    static function(string $to,string $subject,string $body) use (&$resetMail): bool {$resetMail[]=$body;return true;});
+$resetService=new App\Services\AccountPasswordRecovery($pdo,$resetSender,'https://signup.example.test',true,null,
+    static function(int $id) use (&$resetJobs): int {$resetJobs[]=$id;return $id;},str_repeat('ab',32));
+$resetController=new App\Controllers\PasswordRecoveryController($app,$resetService);
+foreach(['/forgot-password'=>['showRequest','request'],'/reset-password'=>['showReset','reset']] as $path=>[$get,$post]) {
+    $app->router()->get($path,static fn($r)=>$resetController->{$get}($r));
+    $app->router()->post($path,static fn($r)=>$resetController->{$post}($r));
+}
 $_SESSION=['_csrf_token'=>'synthetic-signup-csrf'];
 try {
     echo json_encode(['ready'=>true],JSON_THROW_ON_ERROR)."\n";
     while(($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,16,JSON_THROW_ON_ERROR);
         if(isset($input['control'])) {
+            if($input['control']==='last-reset-token') {
+                foreach($resetJobs as $id)$resetService->deliver(['payload'=>['reset_id'=>$id]]);
+                $resetJobs=[];
+                preg_match('/token=([a-f0-9]{64})/',(string)end($resetMail),$match);
+                echo json_encode(['token'=>$match[1]??null],JSON_THROW_ON_ERROR)."\n";continue;
+            }
             if($input['control']==='remove-plan')$pdo->exec('UPDATE plans SET is_active=0 WHERE id=22');
             elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
             elseif($input['control']==='price')$pdo->exec("UPDATE plans SET price_monthly='19.25' WHERE id=22");

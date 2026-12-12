@@ -63,6 +63,51 @@ class RateLimiterService
         ];
     }
 
+    /**
+     * Reserve one attempt across every scope before a recovery email can be sent.
+     * A single action lock serializes the read/write pair across PHP workers.
+     * Storage or lock uncertainty denies admission rather than permitting a burst.
+     *
+     * @param list<string> $scopes
+     */
+    public function admit(string $action, array $scopes, int $maxAttempts, int $windowSeconds, int $lockoutSeconds): bool
+    {
+        $scopes = array_values(array_unique($scopes));
+        if ($scopes === [] || count($scopes) > 8) return false;
+
+        $lockPath = $this->pathFor($action, '__admission_lock__') . '.lock';
+        $directory = dirname($lockPath);
+        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) return false;
+        if (is_link($lockPath)) return false;
+
+        $handle = @fopen($lockPath, 'c+b');
+        if ($handle === false) return false;
+        try {
+            if (!flock($handle, LOCK_EX | LOCK_NB)) return false;
+            clearstatcache(true, $lockPath);
+            $opened = fstat($handle);
+            $named = @lstat($lockPath);
+            if ($opened === false || $named === false
+                || $opened['dev'] !== $named['dev'] || $opened['ino'] !== $named['ino']
+                || ($opened['mode'] & 0170000) !== 0100000 || $opened['nlink'] !== 1) return false;
+
+            $before = [];
+            foreach ($scopes as $scope) {
+                $state = $this->inspect($action, $scope, $maxAttempts, $windowSeconds, $lockoutSeconds);
+                if ($state['limited']) return false;
+                $before[$scope] = $state['remaining'];
+            }
+            foreach ($scopes as $scope) {
+                $this->recordFailure($action, $scope, $maxAttempts, $windowSeconds, $lockoutSeconds);
+                $after = $this->inspect($action, $scope, $maxAttempts, $windowSeconds, $lockoutSeconds);
+                if ($after['remaining'] >= $before[$scope]) return false;
+            }
+            return true;
+        } finally {
+            fclose($handle);
+        }
+    }
+
     public function recordFailure(
         string $action,
         string $scope,

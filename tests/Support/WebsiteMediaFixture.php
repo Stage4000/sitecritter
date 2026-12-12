@@ -99,6 +99,7 @@ final class WebsiteMediaFixture
             ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
             ALTER TABLE users ADD COLUMN email TEXT;
             ALTER TABLE users ADD COLUMN password_hash TEXT;
+            ALTER TABLE users ADD COLUMN auth_generation INTEGER NOT NULL DEFAULT 0;
             CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
             CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER,created_at TEXT,PRIMARY KEY(user_id,role_id));
             INSERT INTO roles VALUES(1,'customer'),(2,'admin');

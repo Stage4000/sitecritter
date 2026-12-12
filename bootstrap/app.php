@@ -34,6 +34,10 @@ $app->router()->post('/login', [App\Controllers\AuthController::class, 'login'])
 $app->router()->get('/register', [App\Controllers\AuthController::class, 'showRegister']);
 $app->router()->post('/register', [App\Controllers\AuthController::class, 'register']);
 $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout']);
+$app->router()->get('/forgot-password', [App\Controllers\PasswordRecoveryController::class, 'showRequest']);
+$app->router()->post('/forgot-password', [App\Controllers\PasswordRecoveryController::class, 'request']);
+$app->router()->get('/reset-password', [App\Controllers\PasswordRecoveryController::class, 'showReset']);
+$app->router()->post('/reset-password', [App\Controllers\PasswordRecoveryController::class, 'reset']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
 $app->router()->get('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);

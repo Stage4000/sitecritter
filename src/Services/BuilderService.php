@@ -814,6 +814,12 @@ class BuilderService
         if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
             throw new RuntimeException('This website uses checked releases. Withdraw its selected release in Redirects and publish review.');
         }
+        if (!is_array($context['website'] ?? null) || !is_string($context['website']['site_path'] ?? null)) {
+            throw new RuntimeException('Builder site directory is unavailable.');
+        }
+        if (!is_array($context['service'] ?? null) || !is_string($context['service']['customer_name'] ?? null)) {
+            throw new RuntimeException('Builder site owner is unavailable.');
+        }
         $website = $context['website'];
 
         $pdo = $this->app->db()->pdo();
@@ -851,12 +857,9 @@ class BuilderService
                 'service_id' => $serviceId,
             ]);
 
-            if (!is_string($website['site_path'] ?? null)) {
-                throw new RuntimeException('Builder site directory is unavailable.');
-            }
             $sitePath = rtrim($website['site_path'], '/\\');
             BuilderPublishedPageFile::writeForSlug(
-                $sitePath, '/', $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
+                $sitePath, '/', $this->renderUnpublishedPlaceholder($context['service']['customer_name'])
             );
 
             $pdo->commit();

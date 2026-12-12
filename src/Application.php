@@ -496,6 +496,7 @@ class Application
         return match ($class) {
             HomeController::class => new HomeController($this),
             AuthController::class => new AuthController($this),
+            \App\Controllers\PasswordRecoveryController::class => new \App\Controllers\PasswordRecoveryController($this),
             CustomerController::class => new CustomerController($this),
             \App\Controllers\CustomerInvoiceDetailsController::class => new \App\Controllers\CustomerInvoiceDetailsController($this),
             \App\Controllers\StatisticsController::class => new \App\Controllers\StatisticsController($this),
