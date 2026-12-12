@@ -238,7 +238,7 @@ return [
         $_SESSION = [];
         try {
             [$pdo, $review] = offsite_review_fixture();
-            $pdo->exec("INSERT INTO backups VALUES(14,5,'completed')");
+            $pdo->exec("INSERT INTO backups(id,service_id,status) VALUES(14,5,'completed')");
             $insert = $pdo->prepare("INSERT INTO backup_offsite_replications VALUES(?,5,14,'completed',?,?,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM')");
             $insert->execute([49,'2026-12-07 02:00:00','2026-12-07 02:00:00']);
             foreach ([

@@ -45,6 +45,13 @@ async function capture(page,name,width,theme) {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow.');
     if(process.env.STORE_CATALOG_SCREENSHOTS){mkdirSync(process.env.STORE_CATALOG_SCREENSHOTS,{recursive:true});const stem=name+'-'+width+'-'+theme;await page.screenshot({path:resolve(process.env.STORE_CATALOG_SCREENSHOTS,stem+'.png'),fullPage:true});writeFileSync(resolve(process.env.STORE_CATALOG_SCREENSHOTS,stem+'.html'),await page.content());}
 }
+async function responsiveFit(page,originalWidth) {
+    for(const width of[320,768,1200]){
+        await page.setViewportSize({width,height:1000});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`No horizontal overflow at ${width}px.`);
+    }
+    await page.setViewportSize({width:originalWidth,height:1000});
+}
 async function confirmPublish(page) {
     await page.getByRole('checkbox',{name:/I have reviewed these details, photos/}).check();
     await activate(page,page.getByRole('button',{name:'Publish public catalog',exact:true}));
@@ -103,15 +110,20 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     const visitor=await context.newPage();await visitor.goto(publicUrl);await publicPrivacy(visitor);
     assert.equal(await visitor.getByRole('list',{name:'Published products',exact:true}).getByRole('listitem').count(),12);
     await capture(visitor,'public-index',width,theme);
+    await responsiveFit(visitor,width);
     const beforeList=responses.at(-1).publications;
     await activate(visitor,visitor.getByRole('link',{name:'Plan a shopping list',exact:true}));
     await visitor.getByRole('heading',{name:'Shopping list',exact:true}).waitFor();
     assert.equal(await visitor.locator('script,form[method="post"]').count(),0);
+    const estimatePhoto=visitor.getByRole('img',{name:'Authored <bowl> photo',exact:true});
+    await imageLoaded(visitor);
+    assert.match(await estimatePhoto.getAttribute('src'),/^\/store\/[a-f0-9]{32}\/media\/[a-f0-9]{64}\.png$/);
     const quantity100=visitor.locator('#qty-100'),quantity102=visitor.locator('#qty-102');
     await quantity100.fill('1');await quantity102.fill('2');
     const calculate=visitor.getByRole('button',{name:'Calculate list',exact:true});
+    const invalidEstimate=visitor.waitForResponse(response=>new URL(response.url()).pathname==='/store/'+key+'/list'&&response.status()===422);
     await activate(visitor,calculate);
-    assert.equal(responses.at(-1).status,422);
+    assert.equal((await invalidEstimate).status(),422);
     await visitor.getByRole('alert').getByRole('link',{name:'Choose an option for Handmade <bowl>'}).waitFor();
     assert.equal(await quantity102.inputValue(),'2');
     const option=visitor.getByLabel('Option',{exact:true});
@@ -125,6 +137,7 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.deepEqual(responses.at(-1).publications,beforeList);
     const savedListUrl=visitor.url();
     await capture(visitor,'public-shopping-list',width,theme);
+    await responsiveFit(visitor,width);
     const downloadLink=estimate.getByRole('link',{name:'Download estimate (text)',exact:true});
     await downloadLink.focus();
     assert.ok(await downloadLink.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().height>=44));
