@@ -47,7 +47,11 @@ final class SignupTrialConversionTerms
             'product_name'=>$accepted['product_name'] ?? null,
         ], $days, $revision);
         $expected = $terms->accept($customer, $actor, '1', $enrollment['terms_sha256'] ?? null, $at);
-        if ($accepted !== $expected || ($enrollment['trial_starts_at'] ?? null) !== $expected['trial_starts_at']
+        // Compare the canonical consent bytes without exposing digest prefix matches.
+        // Keep numeric types and key order as strict as the original array comparison.
+        $flags = JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
+        if (!hash_equals(json_encode($expected, $flags), json_encode($accepted, $flags))
+            || ($enrollment['trial_starts_at'] ?? null) !== $expected['trial_starts_at']
             || ($enrollment['trial_ends_at'] ?? null) !== $expected['trial_ends_at']) {
             throw new RuntimeException('The recorded trial acceptance does not match its immutable terms.');
         }

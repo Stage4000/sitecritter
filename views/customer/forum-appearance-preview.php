@@ -1,54 +1,58 @@
 <?php
-$forumPath = '/services/' . (int)$service['id'] . '/forum';
-$categorySample = ['id'=>1,'name'=>'Introductions','description'=>"A place to meet and ask questions.\nSample text, not a saved category.",'archived'=>false,'revision'=>1];
-$archivedSample = ['id'=>2,'name'=>'Past events','description'=>'A sample archived topic.','archived'=>true,'revision'=>1];
-$threadSample = ['id'=>1,'title'=>'Welcome to the community','locked'=>false,'category'=>$categorySample];
-$categoryRenderer = new \App\Services\ForumCategoryRenderer();
-$threadRenderer = new \App\Services\ForumThreadRenderer();
+/** Private synthetic samples rendered by the same class as a checked public Forum copy. */
+$forumPath = '/services/' . (int) $service['id'] . '/forum';
+$sampleSite = ['name' => (string) $website['name'], 'accent' => (string) $forumAccent];
+if ($forumFontPair !== 'original') {
+    $sampleSite['fontPair'] = $forumFontPair;
+}
+$sampleCopy = [
+    'schema' => $forumFontPair === 'original' ? 1 : 2,
+    'site' => $sampleSite,
+    'categories' => [
+        ['id' => 1, 'name' => 'Introductions', 'description' => 'Meet the people behind this community and start with a question.'],
+        ['id' => 2, 'name' => 'Ideas & updates', 'description' => 'Follow what is new and share what you would like to see next.'],
+    ],
+    'threads' => [
+        ['id' => 1, 'categoryId' => 1, 'title' => 'Welcome to the community', 'body' => "Introduce yourself and share a question.\n\nThis is sample text, not a saved discussion."],
+        ['id' => 2, 'categoryId' => 2, 'title' => 'What should we explore next?', 'body' => 'Tell us which topics would help you most.'],
+    ],
+];
+$sampleRenderer = new \App\Services\ForumPublicRenderer();
+$sampleLink = static fn (string $kind, ?int $id): string => '#sample-' . $kind;
+$sampleScreens = [
+    ['kind' => 'index', 'id' => null, 'heading' => 'Sample forum index', 'frame' => 'sample-index'],
+    ['kind' => 'category', 'id' => 1, 'heading' => 'Sample category view', 'frame' => 'sample-category'],
+    ['kind' => 'thread', 'id' => 1, 'heading' => 'Sample thread: Welcome to the community', 'frame' => 'sample-thread'],
+];
 ?>
 <div class="site-workspace forum-workspace forum-appearance-preview" style="--accent:<?= e($forumAccent) ?>">
     <?php
     $forumWorkspaceTitle = 'Forum appearance preview';
-    $forumWorkspaceDescription = 'Preview sample discussion screens with the saved website accent. Nothing is saved or published here.';
+    $forumWorkspaceDescription = 'See the public reading design with your saved website accent and typography. These examples use sample discussions only.';
     $forumWorkspaceSection = 'appearance';
     require __DIR__ . '/partials/forum-workspace.php';
     ?>
-    <p class="forum-section-context">Sample discussions only. No actual categories, threads, replies, reports or members are shown.</p>
+    <p class="forum-section-context">Preview for <?= e((string) $website['name']) ?>. No actual categories, threads, replies, reports or members are shown.</p>
     <nav aria-label="Appearance preview actions">
-        <a class="site-link" href="/services/<?= (int)$service['id'] ?>/builder" target="_blank" rel="noopener">Edit design in Builder (new tab)</a>
+        <a class="site-link" href="/services/<?= (int) $service['id'] ?>/builder" target="_blank" rel="noopener">Edit design in Builder (new tab)</a>
         <a class="site-link" href="<?= e($forumPath) ?>">Manage community</a>
         <a class="site-link" href="<?= e($forumPath) ?>">Close preview</a>
     </nav>
     <details class="forum-opening-message">
         <summary>About this preview</summary>
-        <p>Builder controls appearance and layout. Manage community handles saved discussion data. Sample links jump between component examples, not saved records.</p>
-        <p>Font and reading colors follow the shared workspace styles. Broader site typography and background customization are not included.</p>
+        <p>The frames show the same reading layout used by published discussions. The text is synthetic and no changes are saved or published here. Sample links move between the three examples below.</p>
+        <p>Builder controls the saved accent and typography. Manage community handles categories, discussions and moderation.</p>
     </details>
     <nav aria-label="Sample screens">
         <a class="site-link" href="#sample-index">Sample index</a>
         <a class="site-link" href="#sample-category">Sample category</a>
         <a class="site-link" href="#sample-thread">Sample thread</a>
     </nav>
-    <section id="sample-index" tabindex="-1" aria-labelledby="sample-index-heading" class="my-4">
-        <h2 class="h4" id="sample-index-heading">Sample forum index</h2>
-        <ul class="forum-categories">
-            <?= $categoryRenderer->render((int)$service['id'], $categorySample, true) ?>
-            <?= $categoryRenderer->render((int)$service['id'], $archivedSample, true) ?>
-        </ul>
-    </section>
-    <section id="sample-category" tabindex="-1" aria-labelledby="sample-category-heading" class="my-4">
-        <h2 class="h4" id="sample-category-heading">Sample category view</h2>
-        <ul class="forum-threads">
-            <?= $threadRenderer->render((int)$service['id'], $threadSample, true) ?>
-            <?= $threadRenderer->render((int)$service['id'], array_replace($threadSample, ['id'=>2,'title'=>'An earlier conversation','locked'=>true]), true) ?>
-        </ul>
-    </section>
-    <section id="sample-thread" tabindex="-1" aria-labelledby="sample-thread-heading" class="my-4">
-        <h2 class="h4" id="sample-thread-heading">Sample thread: Welcome to the community</h2>
-        <div class="card card-body">
-            <h3 class="h5">Sample opening message</h3>
-            <p class="forum-description mb-0">Introduce yourself and share a question. This is sample text, with no participation or moderation actions.</p>
-        </div>
-        <a class="site-link mt-3" href="#sample-category">Back to sample category</a>
-    </section>
+    <?php foreach ($sampleScreens as $sample): ?>
+        <?php $sampleHtml = str_replace('<head>', '<head><base target="_parent">', $sampleRenderer->render($sampleCopy, $sampleLink, $sample['kind'], $sample['id'], ['backUrl' => '#sample-index'])); ?>
+        <section id="<?= e($sample['frame']) ?>" tabindex="-1" aria-labelledby="<?= e($sample['frame']) ?>-heading" class="my-4">
+            <h2 class="h4" id="<?= e($sample['frame']) ?>-heading"><?= e($sample['heading']) ?></h2>
+            <iframe title="<?= e($sample['heading']) ?> public reading sample" sandbox="allow-top-navigation-by-user-activation" loading="lazy" style="display:block;width:100%;height:34rem;border:1px solid var(--bs-border-color,#cbd6de);border-radius:1rem;background:#fff" srcdoc="<?= e($sampleHtml) ?>"></iframe>
+        </section>
+    <?php endforeach; ?>
 </div>

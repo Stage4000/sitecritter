@@ -20,7 +20,7 @@ try {
     echo 'Support is currently unavailable.';exit;
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-offline-1"><style nonce="<?=$nonce?>">header{background:<?=$color?>;color:<?=$ink?>}</style></head>
+<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-polish-2"><style nonce="<?=$nonce?>">body.site-support-visitor{--visitor-solid:<?=$color?>;--visitor-on-solid:<?=$ink?>}.site-support-visitor>header{background:<?=$color?>;color:<?=$ink?>}</style></head>
 <body class="site-support-visitor" data-parent-origin="<?=htmlspecialchars($site['origin'],ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=(int)$site['recovery_days']?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
 <p id="connection-status" class="support-hint support-connection-status" role="status" aria-live="polite" aria-atomic="true"></p>

@@ -10,6 +10,8 @@ use DateTimeZone;
 /** Read-only interpretation of the already tenant-scoped service detail. No probes or writes. */
 final class SiteHealthChecklist
 {
+    private const DELIVERY_HOLD_STATUSES = ['suspending', 'suspended', 'on_hold', 'reactivating'];
+
     /** @param array<mixed> $service
      * @return list<array<string, string|null>>
      */
@@ -98,7 +100,7 @@ final class SiteHealthChecklist
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
             $held = !empty($service['parent_hold_service_id'])
-                || in_array($service['status'] ?? null, ['suspending', 'suspended', 'on_hold', 'reactivating'], true)
+                || in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
                 || (is_string($service['suspension_reason'] ?? null) && trim($service['suspension_reason']) !== '');
             // The renewal sweep requires both a prepared hosting service and a ready domain.
             $candidate = $managedRenewalWindow !== null && ($service['service_type'] ?? null) === 'website_hosting'
@@ -355,7 +357,7 @@ final class SiteHealthChecklist
     public function deliveryHeld(array $service): bool
     {
         return ($service['service_type'] ?? null) === 'website_hosting'
-            && (in_array($service['status'] ?? null, ['suspending', 'suspended', 'reactivating'], true)
+            && (in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
                 || !empty($service['parent_hold_service_id'])
                 || !in_array($service['suspension_reason'] ?? null, [null, ''], true));
     }

@@ -404,6 +404,7 @@ for(const reload of [false,true]){
         await workspace.getByLabel('Workspace name',{exact:true}).fill('Unconfirmed original name');
         await save(workspace);
         await notice(e.page,'may already be recorded.');
+        assert.equal(await e.page.locator('#pending-section').getAttribute('href'),'#config-workspace');
         assert.equal(e.counts().operations.length,1);
         assert.equal(await workspace.locator('input[name=password]').inputValue(),'');
         const stored=await e.page.evaluate(()=>JSON.parse(sessionStorage.getItem('sc-assigned-support-retry')));
@@ -414,6 +415,7 @@ for(const reload of [false,true]){
             e.page.once('dialog',dialog=>dialog.accept());
             await e.page.reload();
             await notice(e.page,'previous save was not confirmed');
+            assert.equal(await e.page.locator('#pending-section').getAttribute('href'),'#config-workspace');
             assert.equal(sends.length,1);
             assert.equal(await workspace.getByLabel('Workspace name',{exact:true}).inputValue(),'Unconfirmed original name');
         }else{

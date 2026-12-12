@@ -57,6 +57,8 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         assert.equal(url.origin, origin, 'No external requests');
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|media-picker|builder-starter-reset)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
+        if (url.pathname === '/assets/forum-home.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-home.css',import.meta.url),'utf8')});
+        if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname,import.meta.url))});
         if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });

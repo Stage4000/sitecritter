@@ -1,26 +1,28 @@
 .sitecritter-support-toggle,.sitecritter-support-dialog button{
- font:600 1rem/1.4 system-ui,sans-serif;min-height:44px;padding:.65rem 1rem;border:1px solid #17654b;border-radius:.5rem;cursor:pointer;background:#17654b;color:#fff
+ font:700 1rem/1.4 system-ui,sans-serif;min-height:44px;padding:.65rem 1rem;border:1px solid #a20e2d;border-radius:.7rem;cursor:pointer;background:#a20e2d;color:#fff
 }
 .sitecritter-support-toggle{position:fixed;right:max(1rem,env(safe-area-inset-right));bottom:max(1rem,env(safe-area-inset-bottom));z-index:2147483000}
 .sitecritter-support-dialog{
  box-sizing:border-box;width:min(34rem,calc(100vw - 2rem));height:min(46rem,calc(100dvh - 2rem));max-width:calc(100vw - 2rem);max-height:calc(100dvh - 2rem);
- padding:0;border:1px solid #687f74;border-radius:.75rem;background:#fff;color:#152a21;font:1rem/1.5 system-ui,sans-serif;overflow:hidden
+ padding:0;border:1px solid #dcd5d9;border-radius:1rem;background:#fff;color:#22232d;font:1rem/1.5 system-ui,sans-serif;overflow:hidden;box-shadow:0 26px 70px rgb(18 16 27 / .25)
 }
 .sitecritter-support-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .sitecritter-support-dialog:not([open]),.sitecritter-support-fallback[hidden],.sitecritter-support-dialog [hidden]{display:none!important}
 .sitecritter-support-dialog::backdrop{background:rgb(0 0 0/.55)}
-.sitecritter-support-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.75rem;border-bottom:1px solid #687f74}
-.sitecritter-support-heading h2{font:700 1.1rem/1.4 system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
+.sitecritter-support-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.6rem .8rem;border-bottom:1px solid #dcd5d9}
+.sitecritter-support-heading h2{font:750 1rem/1.4 system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
+.sitecritter-support-heading button{width:44px;height:44px;padding:0;border-radius:.65rem;border-color:#dcd5d9;background:#fff;color:#22232d;font-size:1.45rem;line-height:1;flex:none}
 .sitecritter-support-dialog iframe{display:block;width:100%;height:100%;min-height:0;border:0}
-.sitecritter-support-footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding:.75rem;border-top:1px solid #687f74}
-.sitecritter-support-footer a{color:#17654b;min-height:44px;display:inline-flex;align-items:center}
+.sitecritter-support-footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding:.55rem .8rem;border-top:1px solid #dcd5d9}
+.sitecritter-support-footer a{color:#a20e2d;min-height:44px;display:inline-flex;align-items:center;font-weight:650}
 .sitecritter-support-status{flex-basis:100%;margin:0;overflow-wrap:anywhere}
 .sitecritter-support-status:empty{display:none}
-.sitecritter-support-toggle:focus-visible,.sitecritter-support-dialog :focus-visible{outline:3px solid #085bba;outline-offset:3px}
+.sitecritter-support-toggle:focus-visible,.sitecritter-support-dialog :focus-visible{outline:3px solid #a20e2d;outline-offset:3px}
 @media(prefers-color-scheme:dark){
- .sitecritter-support-dialog{background:#1c3026;color:#e9f3ed;border-color:#8ba497}
- .sitecritter-support-footer a{color:#8cdebb}
- .sitecritter-support-dialog button,.sitecritter-support-toggle{background:#8cdebb;color:#102019;border-color:#8cdebb}
- .sitecritter-support-heading,.sitecritter-support-footer{border-color:#8ba497}
- .sitecritter-support-toggle:focus-visible,.sitecritter-support-dialog :focus-visible{outline-color:#b9d9ff}
+ .sitecritter-support-dialog{background:#222936;color:#f7f3f5;border-color:#5b5260}
+ .sitecritter-support-footer a{color:#ff90a6}
+ .sitecritter-support-dialog button,.sitecritter-support-toggle{background:#ff90a6;color:#27131b;border-color:#ff90a6}
+ .sitecritter-support-heading,.sitecritter-support-footer{border-color:#5b5260}
+ .sitecritter-support-heading button{background:#222936;color:#f7f3f5;border-color:#5b5260}
+ .sitecritter-support-toggle:focus-visible,.sitecritter-support-dialog :focus-visible{outline-color:#ff90a6}
 }

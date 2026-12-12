@@ -49,7 +49,7 @@ ZONE;
                 $app = new Application([
                     'url' => 'https://panel.fixture.invalid',
                     'dns' => ['runtime_mode' => 'bind', 'web_ipv4' => $address, 'bind_zone_dir' => $zoneDir,
-                        'bind_reload_command' => '/usr/bin/true', 'nameservers' => ['ns.fixture.invalid']],
+                        'bind_reload_command' => 'rndc reload', 'nameservers' => ['ns.fixture.invalid']],
                     'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
                 ]);
                 $pdo = $app->db()->pdo();
@@ -69,8 +69,10 @@ ZONE;
                     INSERT INTO services VALUES(12,1,'website_hosting',NULL);
                     INSERT INTO domains(id,customer_id,service_id,domain_name,status,dns_target) VALUES(7,1,12,'owned.fixture.invalid','pending_dns',NULL);
                     INSERT INTO dns_zones VALUES(3,7,'owned.fixture.invalid',1,12)");
-                // The fixture records no real reload; the command is a local no-op.
-                $dns = new DnsService($app);
+                // Inject a local acknowledgement without running rndc.
+                $dns = new DnsService($app, new \App\Services\BindAuthoritativeDnsService(
+                    $app->config()['dns'], null, static fn (): array => ['exit_code' => 0]
+                ));
                 if (!$shouldPublish) {
                     test_assert_throws(static fn () => $dns->handleReconciliationSweep([]), RuntimeException::class, 'DNS_WEB_IPV4');
                     test_assert_same($priorZone, file_get_contents($basename));
