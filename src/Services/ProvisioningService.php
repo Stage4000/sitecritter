@@ -57,9 +57,18 @@ class ProvisioningService
             $this->provisionBrokerOwned($service, $target, $jobId, $attempt);
             return;
         }
-        $publicPath = $target->publicPath;
-        $dataPath = $target->dataPath;
-        $siteRoot = dirname($publicPath);
+        $configuredRoot = $this->app->config('paths.sites');
+        if (!is_string($configuredRoot) || $configuredRoot === '' || $serviceId < 1 || $target->serviceId !== $serviceId) {
+            throw new RuntimeException('Website directory creation requires configured root and matching service identity.');
+        }
+        $sitesRoot = rtrim($configuredRoot, '/') ?: '/';
+        $serviceDirectory = sprintf('service-%d', $serviceId);
+        $siteRoot = rtrim($sitesRoot, '/') . '/' . $serviceDirectory;
+        $publicPath = $siteRoot . '/public';
+        $dataPath = $siteRoot . '/data';
+        if ($target->publicPath !== $publicPath || $target->dataPath !== $dataPath) {
+            throw new RuntimeException('Website directories do not match the preflight destination.');
+        }
 
         $guard = function() use($service, $jobId, $attempt): void {
             $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId, false, true, $attempt);
@@ -71,6 +80,8 @@ class ProvisioningService
 
         try {
             $this->assertSiteDirectories($siteRoot, $publicPath, $dataPath);
+            $sitesIdentity = $this->provisioningDirectoryIdentity($sitesRoot);
+            $siteIdentity = null;
 
             $this->runProvisioningStep(
                 $serviceId,
@@ -93,13 +104,12 @@ class ProvisioningService
                 'filesystem.ensure_site_structure',
                 'Creating website root directories.',
                 'Website root directories are ready.',
-                function () use ($publicPath, $dataPath): void {
-                    if (!is_dir($publicPath) && !mkdir($publicPath, 0775, true) && !is_dir($publicPath)) {
-                        throw new RuntimeException('Failed to create website public directory.');
-                    }
-
-                    if (!is_dir($dataPath) && !mkdir($dataPath, 0775, true) && !is_dir($dataPath)) {
-                        throw new RuntimeException('Failed to create website data directory.');
+                function () use ($sitesRoot, $sitesIdentity, $serviceDirectory, $siteRoot, &$siteIdentity): void {
+                    $siteIdentity = $this->ensureProvisioningChild($sitesRoot, $sitesIdentity, $serviceDirectory);
+                    $this->ensureProvisioningChild($siteRoot, $siteIdentity, 'public');
+                    $this->ensureProvisioningChild($siteRoot, $siteIdentity, 'data');
+                    if ($this->provisioningDirectoryIdentity($sitesRoot) !== $sitesIdentity) {
+                        throw new RuntimeException('The websites root changed while creating the site directories.');
                     }
                 },
                 $guard,
@@ -147,12 +157,11 @@ class ProvisioningService
                 'filesystem.ensure_backup_directory',
                 'Creating backup target directory.',
                 'Backup target directory is ready.',
-                function () use ($siteRoot): void {
-                    $backupRoot = $siteRoot . '/backups';
-
-                    if (!is_dir($backupRoot) && !mkdir($backupRoot, 0775, true) && !is_dir($backupRoot)) {
-                        throw new RuntimeException('Failed to create website backup directory.');
+                function () use ($sitesRoot, $sitesIdentity, $siteRoot, &$siteIdentity): void {
+                    if ($siteIdentity === null || $this->provisioningDirectoryIdentity($sitesRoot) !== $sitesIdentity) {
+                        throw new RuntimeException('The websites root changed before creating the backup directory.');
                     }
+                    $this->ensureProvisioningChild($siteRoot, $siteIdentity, 'backups');
                 },
                 $guard,
                 $publish
@@ -404,6 +413,44 @@ class ProvisioningService
                     'job_id' => $jobId,
                 ]);
             });
+    }
+
+    /** @return array{int,int} */
+    private function provisioningDirectoryIdentity(string $path): array
+    {
+        clearstatcache(true);
+        $stat = @lstat($path);
+        if ($stat === false || ($stat['mode'] & 0170000) !== 0040000 || realpath($path) !== $path) {
+            throw new RuntimeException('Website directory must be a canonical real directory.');
+        }
+        return [$stat['dev'], $stat['ino']];
+    }
+
+    /**
+     * The configured root stays under the operator's control. Do not recursively
+     * create through ancestor names; require the same parent at both boundaries.
+     *
+     * @param array{int,int} $parentIdentity
+     * @return array{int,int}
+     */
+    private function ensureProvisioningChild(string $parent, array $parentIdentity, string $name): array
+    {
+        if ($this->provisioningDirectoryIdentity($parent) !== $parentIdentity) {
+            throw new RuntimeException('The parent website directory changed before provisioning.');
+        }
+        $child = rtrim($parent, '/') . '/' . $name;
+        clearstatcache(true, $child);
+        if (@lstat($child) === false && !@mkdir($child, 0775)) {
+            clearstatcache(true, $child);
+            if (@lstat($child) === false) {
+                throw new RuntimeException('Failed to create website directory.');
+            }
+        }
+        $identity = $this->provisioningDirectoryIdentity($child);
+        if ($this->provisioningDirectoryIdentity($parent) !== $parentIdentity) {
+            throw new RuntimeException('The parent website directory changed during provisioning.');
+        }
+        return $identity;
     }
 
     private function assertSiteDirectories(string $siteRoot, string $publicPath, string $dataPath): void
