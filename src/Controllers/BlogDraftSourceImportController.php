@@ -11,6 +11,7 @@ use App\Services\BlogDraftSourceImport;
 use App\Services\BlogDraftValidation;
 use App\Services\CustomerSupportGrants;
 use App\Support\CsrfToken;
+use App\View\ArticleSourceImportView;
 use DomainException;
 use Throwable;
 
@@ -52,9 +53,11 @@ final class BlogDraftSourceImportController
             } catch (BlogDraftValidation $error) {
                 $retry = is_string($destination) && strlen($destination) <= 150 && preg_match('/\A[a-z0-9-]*\z/D', $destination) === 1
                     ? $destination : '';
-                return $this->app->render('customer/article-source-import-error', [
-                    'serviceId' => $service, 'destination' => $retry, 'notice' => $error->getMessage(),
-                ], 422)->withHeaders($private);
+                return new Response(
+                    ArticleSourceImportView::rejection($this->app, $service, $retry, $error->getMessage()),
+                    422,
+                    ['Content-Type' => 'text/html; charset=utf-8'] + $private,
+                );
             }
 
             /** @var array<string,mixed> $view */

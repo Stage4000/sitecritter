@@ -16,6 +16,7 @@ use App\Services\StoreSettingsSnapshot;
 use App\Services\WebsiteMedia;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
+use App\View\StoreWorksheetRecoveryView;
 use DomainException;
 use Throwable;
 
@@ -513,7 +514,8 @@ final class StoreProductsController
     public function stockCountWorksheet(Request $request): Response
     {
         $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
-        $variantsPath = null;
+        $variants = null;
+        $filters = [];
         try {
             $user = $this->app->auth()->refreshUser();
             if ($user === null) return $this->app->redirect('/login')->withHeaders($headers);
@@ -528,7 +530,7 @@ final class StoreProductsController
             $product = $this->number($request->route('productId'), 1);
             // Verify owner/site/product before rendering any filter-specific recovery.
             $this->app->storeProducts()->workspace($customer, $service, $product);
-            $variantsPath = '/services/' . $service . '/store/products/' . $product . '/variants';
+            $variants = ['service' => $service, 'product' => $product];
             $stock = $request->input('stock', '');
             $search = $request->input('q', '');
             if (!is_string($stock) || !is_string($search)) {
@@ -536,10 +538,8 @@ final class StoreProductsController
             }
             if (in_array($stock, ['', 'out', 'low', 'unavailable'], true) && mb_check_encoding($search, 'UTF-8')
                 && mb_strlen($search, 'UTF-8') <= 80 && preg_match('/[\x00-\x1F\x7F]/', $search) !== 1) {
-                $query = [];
-                if ($stock !== '') $query['stock'] = $stock;
-                if (trim($search) !== '') $query['q'] = trim($search);
-                if ($query !== []) $variantsPath .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+                if ($stock !== '') $filters['stock'] = $stock;
+                if (trim($search) !== '') $filters['q'] = trim($search);
             }
             $data = $this->app->storeProducts()->stockCountWorksheet($customer, $service, $product, $actor, $stock, $search);
             return new Response(\App\Services\StoreStockWorksheet::render($data), 200, [
@@ -549,16 +549,21 @@ final class StoreProductsController
         } catch (\App\Services\StoreWritePermissionChanged) {
             return $this->app->render('customer/store-products-unavailable', [], 403)->withHeaders($headers);
         } catch (\App\Services\StoreProductValidation $error) {
-            return $this->app->render('customer/store-stock-worksheet-unavailable', [
-                'notice'=>$error->getMessage(), 'variantsPath'=>$variantsPath,
-            ], 422)->withHeaders($headers);
+            return new Response(
+                StoreWorksheetRecoveryView::render($this->app, $error->getMessage(), $variants, $filters),
+                422,
+                ['Content-Type' => 'text/html; charset=utf-8'] + $headers,
+            );
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
         } catch (Throwable) {
-            return $this->app->render('customer/store-stock-worksheet-unavailable', [
-                'notice'=>'We could not prepare the worksheet. Return to your saved variants and try a new download.',
-                'variantsPath'=>$variantsPath,
-            ], 503)->withHeaders($headers);
+            return new Response(
+                StoreWorksheetRecoveryView::render($this->app,
+                    'We could not prepare the worksheet. Return to your saved variants and try a new download.',
+                    $variants, $filters),
+                503,
+                ['Content-Type' => 'text/html; charset=utf-8'] + $headers,
+            );
         }
     }
 
