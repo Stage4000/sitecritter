@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /** Read-only schema-ledger preflight. This never invokes bin/migrate.php. */
-if (PHP_SAPI !== 'cli' || $argc !== 1) {
+if (PHP_SAPI !== 'cli' || ($argc ?? 0) !== 1) {
     fwrite(STDERR, "Usage: php bin/migration-status.php\n");
     exit(2);
 }
