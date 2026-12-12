@@ -11,8 +11,8 @@
     <nav class="member-crumb" aria-label="Member navigation">
         <a class="member-link" href="<?= e($path) ?>">Back to My access</a>
     </nav>
-    <article class="member-card">
-        <header>
+    <article class="member-card member-page">
+        <header class="member-page-head">
             <p class="member-kicker">Private member page</p>
             <h1><?= e((string) $page['title']) ?></h1>
             <p class="member-site"><?= e((string) $page['website']) ?></p>

@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const mascot = readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url));
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', headless: true }); });
 after(async () => { await browser?.close(); });
@@ -16,6 +17,7 @@ async function profile(t, mode = 'profile') {
     await context.route('**/*', route => {
         const request = route.request(); const url = new URL(request.url());
         assert.equal(url.origin, 'http://profile.test');
+        if (url.pathname === '/assets/sitecritter-guide-mascot.webp') return route.fulfill({ contentType: 'image/webp', body: mascot });
         if (request.method() === 'POST') {
             posts.push(new URLSearchParams(request.postData()));
             return route.fulfill({ contentType: 'text/html', body: '<p>Saved synthetic account</p>' });
@@ -66,7 +68,9 @@ async function inlineProfile(t, respond, options = {}) {
     const posts = []; let documents = 0;
     await context.route('**/*', async route => {
         const request = route.request();
-        assert.equal(new URL(request.url()).origin, 'http://profile.test');
+        const url = new URL(request.url());
+        assert.equal(url.origin, 'http://profile.test');
+        if (url.pathname === '/assets/sitecritter-guide-mascot.webp') return route.fulfill({ contentType: 'image/webp', body: mascot });
         if (request.method() === 'POST') {
             assert.equal(request.headers().accept, 'application/json');
             const raw = request.postData();
@@ -240,16 +244,19 @@ test('billing cards keep each service link and payment action attached to the ma
 
 for(const width of [390,1280])test('discarding account-name edits restores confirmed fields locally at '+width+'px',async t=>{
     const {page,posts,documents}=await inlineProfile(t,null,{width});
-    const discard=page.getByRole('button',{name:'Discard unsaved edits',exact:true});
+    const discard=page.locator('[data-profile-discard]');
+    assert.equal(await discard.isHidden(),true);
     assert.equal(await discard.isDisabled(),true);
     const original=await page.locator('[name=full_name]').inputValue();
     await page.locator('[name=full_name]').fill('New draft');
     await page.locator('[name=company_name]').fill('Another business');
+    assert.equal(await discard.isVisible(),true);
     await page.keyboard.press('Tab');await discard.focus();
     assert.ok((await discard.boundingBox()).height>=44);
     await discard.press('Enter');await waitStatus(page,'No changes were saved.');
     assert.equal(await page.locator('[name=full_name]').inputValue(),original);
     assert.equal(await page.locator('[name=company_name]').inputValue(),'Synthetic Business');
+    assert.equal(await discard.isHidden(),true);
     assert.equal(await discard.isDisabled(),true);
     assert.equal(posts.length,0);assert.equal(documents(),1);
     assert.equal(await page.locator('[name=profile_version]').inputValue(),'a'.repeat(64));
@@ -310,8 +317,40 @@ test('native unconfirmed renders require reload and no-JavaScript keeps the exis
     assert.equal(await page.getByRole('button',{name:'Discard unsaved edits',exact:true}).isDisabled(),true);
     const context=await browser.newContext({javaScriptEnabled:false});t.after(()=>context.close());
     const native=await context.newPage();
-    await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:readFileSync(resolve(process.env.BUILDER_TEST_HTML_DIR,'profile.html'),'utf8')}));
+    await context.route('**/*',route=>new URL(route.request().url()).pathname==='/assets/sitecritter-guide-mascot.webp'
+        ?route.fulfill({contentType:'image/webp',body:mascot})
+        :route.fulfill({contentType:'text/html',body:readFileSync(resolve(process.env.BUILDER_TEST_HTML_DIR,'profile.html'),'utf8')}));
     await native.goto('http://profile.test/account');
     assert.equal(await native.getByRole('button',{name:'Discard unsaved edits',exact:true}).count(),0);
     assert.equal(await native.getByRole('link',{name:'Reload saved names',exact:true}).getAttribute('href'),'/account');
+});
+
+test('profile guide is optional and the real workspace CSS reflows at 320px with 200% text', async t => {
+    const context = await browser.newContext({ viewport: { width: 320, height: 900 } });
+    t.after(() => context.close());
+    const html = readFileSync(resolve(process.env.BUILDER_TEST_HTML_DIR, 'profile.html'), 'utf8');
+    await context.route('**/*', route => {
+        const url = new URL(route.request().url());
+        assert.equal(url.origin, 'http://profile.test');
+        if (url.pathname === '/assets/sitecritter-guide-mascot.webp')
+            return route.fulfill({ contentType: 'image/webp', body: mascot });
+        return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="sitecritter-app-main">' + html + '</main>' });
+    });
+    const page = await context.newPage();
+    await page.goto('http://profile.test/account');
+    for (const path of [process.env.FORMS_BOOTSTRAP_CSS,
+        new URL('../../public/assets/app.css', import.meta.url),
+        new URL('../../public/assets/panel-product.css', import.meta.url)]) {
+        await page.addStyleTag({ content: readFileSync(path, 'utf8') });
+    }
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await page.getByRole('button', { name: 'Save names', exact: true }).isVisible(), true);
+    assert.equal(await page.locator('[data-profile-discard]').isHidden(), true);
+    const guide = page.locator('.site-account-guide');
+    assert.equal(await guide.getAttribute('open'), null);
+    await guide.locator('summary').focus();
+    await guide.locator('summary').press('Enter');
+    assert.notEqual(await guide.getAttribute('open'), null);
+    assert.match(await guide.textContent(), /sign-in and billing email stay as shown above/);
 });
