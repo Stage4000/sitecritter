@@ -51,8 +51,9 @@ class BindAuthoritativeDnsService
             return $this->syncZoneRaw($zoneName,[]);
         }
         $zoneName = $this->normalizeZoneName($zoneName);
-        if (trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName)) === '') {
-            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        $reloadArguments = $this->reloadArguments($zoneName);
+        if ($this->commandRunner === null && !function_exists('proc_open')) {
+            throw new RuntimeException('BIND reload requires shell-free process support.');
         }
         $directory = $this->localPublicationDirectory((string) ($this->config['bind_zone_dir'] ?? ''));
         if ($directory === null || (!is_dir($directory) && !mkdir($directory,0775,true) && !is_dir($directory))) {
@@ -79,7 +80,7 @@ class BindAuthoritativeDnsService
                 throw new RuntimeException('The previous managed DNS publication receipt could not be cleared.');
             }
             $serial = BindZoneSerialLedger::reserve($zoneFile);
-            $result = $this->syncZoneRaw($zoneName,$records,$serial);
+            $result = $this->syncZoneRaw($zoneName,$records,$serial,$reloadArguments);
             $expected = is_string($result['zone_content_sha256'] ?? null) ? $result['zone_content_sha256'] : null;
             unset($result['zone_content_sha256']);
             $acknowledged = ($result['enabled'] ?? false) === true
@@ -109,9 +110,10 @@ class BindAuthoritativeDnsService
 
     /**
      * @param array<mixed> $records
+     * @param non-empty-list<string>|null $reloadArguments
      * @return array<mixed>
      */
-    private function syncZoneRaw(string $zoneName, array $records, ?int $serial = null): array
+    private function syncZoneRaw(string $zoneName, array $records, ?int $serial = null, ?array $reloadArguments = null): array
     {
         $zoneName = $this->normalizeZoneName($zoneName);
 
@@ -128,10 +130,8 @@ class BindAuthoritativeDnsService
             ];
         }
 
-        $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
-        if ($reloadCommand === '') {
-            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
-        }
+        $reloadArguments ??= $this->reloadArguments($zoneName);
+        $reloadCommand = implode(' ', $reloadArguments);
 
         $zoneDirectory = rtrim(trim((string) ($this->config['bind_zone_dir'] ?? '')), '/');
         if (!str_starts_with($zoneDirectory, '/')
@@ -158,8 +158,8 @@ class BindAuthoritativeDnsService
             trim((string) ($this->config['soa_rname'] ?? ''))
         );
 
-        $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadCommand): string {
-            $result = $this->executeCommand($reloadCommand);
+        $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadArguments): string {
+            $result = $this->executeCommand($reloadArguments);
             if ($result['exit_code'] !== 0) {
                 // Do not reissue a reload after an ambiguous failure.
                 throw new RuntimeException('The configured authoritative reload command failed.');
@@ -288,18 +288,38 @@ class BindAuthoritativeDnsService
         ], JSON_THROW_ON_ERROR));
     }
 
+    /** @return non-empty-list<string> */
+    private function reloadArguments(string $zone): array
+    {
+        $configured = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zone), " \t");
+        if ($configured === '') {
+            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        }
+        if (preg_match('~\A(rndc|/usr/sbin/rndc)[ \t]+reload(?:[ \t]+([a-zA-Z0-9][a-zA-Z0-9.-]*))?\z~D', $configured, $matches) !== 1) {
+            throw new RuntimeException('Use rndc reload, optionally followed by the current DNS zone.');
+        }
+        if (!isset($matches[2])) {
+            return ['/usr/sbin/rndc', 'reload'];
+        }
+        if ($this->normalizeZoneName($matches[2]) !== $zone
+            || preg_match('/\A[a-z0-9][a-z0-9.-]*\z/D', $zone) !== 1) {
+            throw new RuntimeException('The configured BIND reload zone does not match the publication.');
+        }
+        // The validated zone is one positional argument. proc_open never invokes a shell.
+        return ['/usr/sbin/rndc', 'reload', $zone];
+    }
+
     /**
+     * @param non-empty-list<string> $arguments
      * @return array{exit_code: int, stdout: string, stderr: string}
      */
-    private function executeCommand(string $command): array
+    private function executeCommand(array $arguments): array
     {
         if ($this->commandRunner !== null) {
-            $result = ($this->commandRunner)($command);
-
+            $result = ($this->commandRunner)(implode(' ', $arguments));
             if (!is_array($result)) {
                 throw new RuntimeException('DNS command runner must return an array result.');
             }
-
             return [
                 'exit_code' => (int) ($result['exit_code'] ?? 1),
                 'stdout' => (string) ($result['stdout'] ?? ''),
@@ -307,39 +327,32 @@ class BindAuthoritativeDnsService
             ];
         }
 
-        if (!function_exists('proc_open')) {
-            $stdout = [];
-            $exitCode = 1;
-            @exec($command . ' 2>&1', $stdout, $exitCode);
-
+        $output = tmpfile();
+        $error = tmpfile();
+        try {
+            if (!is_resource($output) || !is_resource($error)) {
+                throw new RuntimeException('Failed to capture DNS command output.');
+            }
+            $process = @proc_open($arguments, [1 => $output, 2 => $error], $pipes);
+            if (!is_resource($process)) {
+                throw new RuntimeException('Failed to execute DNS command.');
+            }
+            $exitCode = proc_close($process);
+            rewind($output);
+            rewind($error);
             return [
                 'exit_code' => $exitCode,
-                'stdout' => implode("\n", $stdout),
-                'stderr' => '',
+                'stdout' => stream_get_contents($output, 65536) ?: '',
+                'stderr' => stream_get_contents($error, 65536) ?: '',
             ];
+        } finally {
+            if (is_resource($output)) {
+                fclose($output);
+            }
+            if (is_resource($error)) {
+                fclose($error);
+            }
         }
-
-        $descriptors = [
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ];
-        $process = @proc_open($command, $descriptors, $pipes);
-
-        if (!is_resource($process)) {
-            throw new RuntimeException('Failed to execute DNS command.');
-        }
-
-        $stdout = stream_get_contents($pipes[1]) ?: '';
-        fclose($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]) ?: '';
-        fclose($pipes[2]);
-        $exitCode = proc_close($process);
-
-        return [
-            'exit_code' => $exitCode,
-            'stdout' => $stdout,
-            'stderr' => $stderr,
-        ];
     }
 
     /**
