@@ -30,14 +30,10 @@ class EmailService
      */
     public function createMailbox(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
+        $password = self::requireMailboxPassword($input['password'] ?? null);
         $service = $this->serviceContext($customerId, $serviceId);
         $domain = $this->selectedDomain($service, $input['domain_id'] ?? null);
         $localPart = $this->requireEmailName($input['local_part'] ?? '', 'Mailbox name is required.');
-        $password = (string) ($input['password'] ?? '');
-
-        if (strlen($password) < 10) {
-            throw new RuntimeException('Mailbox passwords must be at least 10 characters long.');
-        }
 
         if ((int) $service['email_accounts'] < 1) {
             throw new RuntimeException('This plan does not include business email accounts.');
@@ -49,6 +45,7 @@ class EmailService
 
         $pdo = $this->app->db()->pdo();
         $emailAddress = $this->requireEmailAddress($localPart, $domain['domain_name']);
+        $passwordHash = password_hash($password, PASSWORD_BCRYPT);
         $pdo->beginTransaction();
 
         try {
@@ -74,7 +71,7 @@ class EmailService
                 'local_part' => $localPart,
                 'email_address' => $emailAddress,
                 'display_name' => trim((string) ($input['display_name'] ?? '')) ?: null,
-                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'password_hash' => $passwordHash,
                 'quota_mb' => $usesPurchasedTerms ? MailboxSeatReservation::PURCHASED_QUOTA_MB : max(256, (int) ($input['quota_mb'] ?? 1024)),
                 'status' => 'queued',
                 'responder_enabled' => !empty($input['responder_enabled']) ? 1 : 0,
@@ -155,15 +152,20 @@ class EmailService
         if ($current->fetchColumn() === false) { throw new RuntimeException($message); }
     }
 
+    private static function requireMailboxPassword(mixed $input): string
+    {
+        if (!is_string($input) || strlen($input) < 10 || strlen($input) > 72 || str_contains($input, "\0")) {
+            throw new RuntimeException('Use a mailbox password between 10 and 72 bytes without invalid characters.');
+        }
+        return $input;
+    }
+
+    /** @psalm-api Customer mailbox password POST entry point. */
     public function updateMailboxPassword(int $customerId, int $serviceId, int $mailboxId, string $password, ?int $actorUserId): void
     {
-        if (strlen($password) < 10) {
-            throw new RuntimeException('Mailbox passwords must be at least 10 characters long.');
-        }
-
         // Password hashing is deliberately outside the lock. The native
         // authentication authority reads the primary database, not mailbox.json.
-        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $hash = password_hash(self::requireMailboxPassword($password), PASSWORD_BCRYPT);
         $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {

@@ -612,7 +612,8 @@
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-password">Password</label>
-                                        <input class="form-control" id="new-mailbox-password" type="password" name="password" autocomplete="new-password" required>
+                                        <input class="form-control" id="new-mailbox-password" type="password" name="password" autocomplete="new-password" aria-describedby="new-mailbox-password-hint" required>
+                                        <small id="new-mailbox-password-hint" class="form-text">Use 10 to 72 bytes. Some characters use more than one byte.</small>
                                     </div>
                                     <?php if (($service['purchased_mailbox_slots'] ?? null) !== null): ?>
                                         <div class="col-md-4">
@@ -764,7 +765,8 @@
                                                 <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
-                                                <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" required>
+                                                <input class="form-control" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?> mailbox-password-hint-<?= (int) $mailbox['id'] ?>" required>
+                                                <small id="mailbox-password-hint-<?= (int) $mailbox['id'] ?>" class="form-text d-block mb-3">Use 10 to 72 bytes. Some characters use more than one byte.</small>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Update password for ' . $mailbox['email_address']) ?>">Update password</button>
                                             </form>
                                         </div>

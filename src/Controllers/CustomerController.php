@@ -1024,7 +1024,7 @@ class CustomerController
             $this->app->email()->createMailbox(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
-                $request->all(),
+                array_replace($request->all(), ['password'=>$request->bodyInput('password')]),
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
