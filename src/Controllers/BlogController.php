@@ -231,7 +231,7 @@ final class BlogController
                 $returnState = $plannerReturn === null ? '' : '&' . http_build_query($plannerReturn->handoff(), '', '&', PHP_QUERY_RFC3986);
                 return $this->app->redirect('/services/' . $service . '/articles/time-preview?article=' . $article . $returnState, 303);
             } catch (BlogConflict $error) {
-                $notice = $error->getMessage();
+                $notice = $error->publicationPlanNotice();
                 $status = 409;
             } catch (\DomainException $error) {
                 $notice = $error->getMessage();
