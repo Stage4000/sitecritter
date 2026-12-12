@@ -6,6 +6,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\CustomerProfileInput;
 use App\Services\CustomerProfileService;
 use App\Services\ProfileAccessDenied;
@@ -40,9 +42,9 @@ final class ProfileController
         $errors = []; $message = ''; $status = 200; $unsaved = false; $discardSafe = true;
         if ($saving) {
             $csrf = $request->input('_csrf');
-            if (!is_string($csrf) || !verify_csrf($csrf)) {
+            if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                 if ($json) return $this->json(['ok' => false, 'message' => 'Your session expired. Reopen your account before retrying.'], 419);
-                flash('danger', 'Your session expired. Reopen your account and try again.');
+                FlashMessages::add('danger', 'Your session expired. Reopen your account and try again.');
                 return $this->app->redirect('/account');
             }
             if ($request->input('profile_identity') !== ($profile['user_id'] . ':' . $profile['customer_id'])) {
@@ -62,7 +64,7 @@ final class ProfileController
                 try {
                     $saved = $service->save((int) $user['id'], (int) $user['customer_id'], $input, $version);
                     if ($json) return $this->json(['ok' => true, 'message' => 'Account names saved.', 'profile' => $this->snapshot($saved)]);
-                    flash('success', 'Account names saved.');
+                    FlashMessages::add('success', 'Account names saved.');
                     return $this->app->redirect('/account');
                 } catch (ProfileAccessDenied) {
                     if ($json) return $this->json(['ok' => false, 'message' => 'Account access changed. Reopen your account before trying again.'], 403);
