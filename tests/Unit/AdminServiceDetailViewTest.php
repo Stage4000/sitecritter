@@ -80,6 +80,18 @@ return [
         test_assert_true(str_contains($output, 'Provisioning steps'));
         test_assert_true(!str_contains($output,'SYNTHETIC_STAFF_BACKUP_PATH'));
         test_assert_true(str_contains($output,'Backup #19 completed.'));
+        $preparedService = array_replace($service, ['status'=>'runtime_ready', 'service_type'=>'website_hosting']);
+        ob_start();
+        try { $service = $preparedService; require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $preparedWebsite = (string) ob_get_contents(); }
+        finally { ob_end_clean(); }
+        test_assert_true(str_contains($preparedWebsite, 'Public delivery is held pending frontend acceptance.'));
+        $service['service_type'] = 'email_service';
+        ob_start();
+        try { require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $preparedEmail = (string) ob_get_contents(); }
+        finally { ob_end_clean(); }
+        test_assert_true(str_contains($preparedEmail, 'Verify its delivery state before treating it as active.'));
+        test_assert_true(!str_contains($preparedEmail, 'Public delivery is held pending frontend acceptance.'));
+        $service = array_replace($service, ['status'=>'active', 'service_type'=>'website_hosting']);
         $fixtureExpiry = gmdate('Y-m-d H:i:s', time()+86400*89);
         $service['certificates'] = [
             ['id'=>27,'common_name'=>'fixture.example.test','provider'=>'acme-dns01-certbot',

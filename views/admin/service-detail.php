@@ -1,6 +1,8 @@
 <?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
 <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
-<div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
+<div class="alert alert-warning" role="status"><?= ($service['service_type'] ?? null) === 'website_hosting'
+    ? 'Runtime ready. Public delivery is held pending frontend acceptance.'
+    : 'Service has a prepared status. Verify its delivery state before treating it as active.' ?></div>
 <?php endif; ?>
 <div class="container py-4 site-admin">
     <div class="d-flex justify-content-between align-items-center mb-4">

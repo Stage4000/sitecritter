@@ -100,6 +100,11 @@ return [
             test_assert_true(!str_contains($unfinished, 'id="custom-website-operations-heading"'));
             test_assert_true(!str_contains($unfinished, '/services/10/enroll-builder'));
         }
+        $preparedEmail = $renderCustom(array_replace($service, ['service_type'=>'email_service', 'status'=>'runtime_ready']));
+        test_assert_true(str_contains($preparedEmail, 'Your email service is not active yet.'));
+        test_assert_true(str_contains($preparedEmail, 'mail delivery has not been confirmed'));
+        test_assert_true(!str_contains($preparedEmail, 'Your website is not public yet.'));
+        test_assert_true(!str_contains($preparedEmail, 'Hosting is prepared'));
         $service['domains'] = [];
         unset($service['connection_workspace_available']);
         $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
