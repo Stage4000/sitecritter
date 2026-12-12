@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { registerBlogMagazineCases } from './blog-magazine-cases.mjs';
+import { registerBlogChronicleCases } from './blog-chronicle-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
@@ -66,6 +67,7 @@ async function keyboard(page, target, activate = 'Enter') {
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
 registerBlogMagazineCases({test,assert,environment,keyboard,fits,origin,base});
+registerBlogChronicleCases({test,assert,environment,keyboard,fits,origin,base});
 async function add(page, label) {
     await keyboard(page, page.getByText('Add an article section', { exact: true }));
     await keyboard(page, page.getByRole('button', { name: 'Add ' + label, exact: true }));

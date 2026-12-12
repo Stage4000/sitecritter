@@ -18,9 +18,7 @@ final class Actor
     }
     public static function visitor(string $capability): self
     {
-        if (!preg_match('/^[a-f0-9]{64}$/D', $capability)) {
-            throw new SupportError('Conversation access required.', 401);
-        }
+        VisitorAccessCredential::assertCapability($capability);
         return new self('visitor', 0, $capability);
     }
 }

@@ -4,32 +4,32 @@ declare(strict_types=1);
 use App\SupportDesk\Desk;
 use App\SupportDesk\Schema;
 use App\SupportDesk\SupportError;
-use App\SupportDesk\VisitorAccessCookie;
+use App\SupportDesk\VisitorAccessCredential;
 
 return [
     'Visitor cookie issues a host-only partitioned HttpOnly credential scoped to one site' => static function (): void {
         $site = 'browser-site-000001';
         $creation = 'fixture-creation-000001';
         $capability = str_repeat('a', 64);
-        $name = VisitorAccessCookie::name($site);
-        $header = VisitorAccessCookie::set($site, $creation, $capability, 600);
+        $name = VisitorAccessCredential::name($site);
+        $header = VisitorAccessCredential::set($site, $creation, $capability, 600);
         test_assert_same($name . '=v1.' . $creation . '.' . $capability
             . '; Max-Age=600; Path=/; Secure; HttpOnly; SameSite=None; Partitioned', $header);
         $jar = [$name => 'v1.' . $creation . '.' . $capability];
-        test_assert_same(['creationId' => $creation, 'capability' => $capability], VisitorAccessCookie::read($site, $jar));
-        test_assert_same(null, VisitorAccessCookie::read('browser-site-000002', $jar));
+        test_assert_same(['creationId' => $creation, 'capability' => $capability], VisitorAccessCredential::read($site, $jar));
+        test_assert_same(null, VisitorAccessCredential::read('browser-site-000002', $jar));
         test_assert_same($name . '=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=None; Partitioned',
-            VisitorAccessCookie::clear($site));
+            VisitorAccessCredential::clear($site));
     },
     'Visitor access cookie fails closed on unknown formats or invalid lifetimes' => static function (): void {
         $site = 'browser-site-000001';
-        $name = VisitorAccessCookie::name($site);
+        $name = VisitorAccessCredential::name($site);
         $capability = str_repeat('a', 64);
-        test_assert_same(null, VisitorAccessCookie::read($site, [$name => 'v2.fixture-creation-000001.' . $capability]));
-        test_assert_same(null, VisitorAccessCookie::read($site, [$name => ['bogus']]));
-        test_assert_throws(static fn () => VisitorAccessCookie::set($site, 'fixture-creation-000001', $capability, 86401),
+        test_assert_same(null, VisitorAccessCredential::read($site, [$name => 'v2.fixture-creation-000001.' . $capability]));
+        test_assert_same(null, VisitorAccessCredential::read($site, [$name => ['bogus']]));
+        test_assert_throws(static fn () => VisitorAccessCredential::set($site, 'fixture-creation-000001', $capability, 86401),
             SupportError::class, 'Invalid visitor access cookie');
-        test_assert_throws(static fn () => VisitorAccessCookie::set($site, 'too-short', $capability, 600),
+        test_assert_throws(static fn () => VisitorAccessCredential::set($site, 'too-short', $capability, 600),
             SupportError::class, 'Invalid visitor access cookie');
     },
     'Cookie receipt is read-only, scoped to the saved site and consumes only live matching access' => static function (): void {

@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 namespace App\SupportDesk;
 
-/** Serializes a site-scoped visitor credential without exposing it to browser JavaScript. */
-final class VisitorAccessCookie
+/** Validates visitor capabilities and serializes site-bound access for the browser. */
+final class VisitorAccessCredential
 {
     public const MAX_AGE = 86400;
 
@@ -36,7 +36,7 @@ final class VisitorAccessCookie
     public static function set(string $site, string $creationId, string $capability, int $remainingSeconds): string
     {
         if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $creationId)
-            || !preg_match('/^[a-f0-9]{64}$/D', $capability)
+            || !self::validCapability($capability)
             || $remainingSeconds < 1 || $remainingSeconds > self::MAX_AGE) {
             throw new SupportError('Invalid visitor access cookie.');
         }
@@ -48,7 +48,20 @@ final class VisitorAccessCookie
     /** Identifies the validated browser capability without returning the bearer. */
     public static function fingerprint(string $capability): string
     {
-        return hash('sha256', Actor::visitor($capability)->token);
+        self::assertCapability($capability);
+        return hash('sha256', $capability);
+    }
+
+    public static function assertCapability(string $capability): void
+    {
+        if (!self::validCapability($capability)) {
+            throw new SupportError('Conversation access required.', 401);
+        }
+    }
+
+    private static function validCapability(string $value): bool
+    {
+        return preg_match('/^[a-f0-9]{64}$/D', $value) === 1;
     }
 
     public static function clear(string $site): string
