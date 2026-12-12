@@ -120,6 +120,11 @@ if (PHP_SAPI === 'cli') {
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $assets = ['/assets/app.css', '/assets/panel-product.css', '/assets/paid-member-workspace.css', '/assets/member-access.css'];
 if (in_array($path, $assets, true)) { header('Content-Type: text/css'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
+$guide = [
+    '/assets/scenes/sitecritter-guide-red-v2-512.webp',
+    '/assets/scenes/sitecritter-guide-red-v2-1024.webp',
+];
+if (in_array($path, $guide, true)) { header('Content-Type: image/webp'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
 if ($path === '/favicon.ico') { http_response_code(204); exit; }
 if ($path === '/__fixture/bootstrap.css') { $css=getenv('FORMS_BOOTSTRAP_CSS'); if (!$css || !is_file($css)) { http_response_code(404); exit; } header('Content-Type: text/css');readfile($css);exit; }
 ini_set('session.save_path', $directory);
