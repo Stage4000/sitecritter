@@ -3,6 +3,17 @@
     min-inline-size: 0;
 }
 
+.site-dashboard-is-new .site-dashboard-account-records > summary {
+    margin-block-end: 1rem;
+    padding: .75rem 1rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .65rem;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    font-size: .9rem;
+    font-weight: 650;
+}
+
 .site-dashboard-billing-owner > .card > .card-body {
     display: grid;
     gap: clamp(1.5rem, 3vw, 2.5rem);

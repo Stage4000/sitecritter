@@ -277,7 +277,7 @@ $nextAction += [
         </div>
         <?php if ($canOrder): ?>
         <div class="col-12 site-dashboard-billing<?= $inCustomerSupport ? '' : ' site-dashboard-billing-owner' ?>">
-            <?php if ($isNewWorkspace): ?><details class="site-dashboard-account-records"><summary>Billing and account activity</summary><?php endif; ?>
+            <?php if ($isNewWorkspace): ?><details class="site-dashboard-account-records" open><summary>Billing and account activity</summary><?php endif; ?>
             <div class="card table-card">
                 <div class="card-body">
                     <?php if (!$inCustomerSupport): ?>
@@ -289,6 +289,7 @@ $nextAction += [
                     <div class="vstack gap-3">
                         <?php if (empty($subscriptions)): ?>
                             <p class="text-muted mb-0">No subscriptions yet.</p>
+                            <?php if ($isNewWorkspace): ?><a class="site-link" href="/catalog">Explore plans</a><?php endif; ?>
                         <?php endif; ?>
                         <?php foreach (($subscriptions ?? []) as $subscription): ?>
                             <div class="border rounded p-3 site-dashboard-record site-billing-subscription">
