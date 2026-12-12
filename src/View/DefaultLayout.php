@@ -5,9 +5,27 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Application;
+use App\Services\PlatformSuperAdmin;
+use App\Support\FlashMessages;
 
 final class DefaultLayout
 {
+    public static function renderContent(Application $app, string $content): string
+    {
+        $brand = (new PlatformSuperAdmin($app))->configuredDisplayName();
+
+        return self::render(
+            $app,
+            $app->auth()->user(),
+            FlashMessages::consume(),
+            $brand,
+            $brand ?? (string) $app->config('name'),
+            null,
+            false,
+            $content,
+        );
+    }
+
     /**
      * @param array<mixed>|null $authUser
      * @param list<array{type:string,message:string}> $flashes
