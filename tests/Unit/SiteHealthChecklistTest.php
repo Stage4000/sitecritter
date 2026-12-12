@@ -522,7 +522,7 @@ return [
         test_assert_same('failed',$policy->checks($service,$now)[1]['state']);
         $service['certificates']=[$service['certificates'][0]];test_assert_same('unknown',$policy->checks($service,$now)[1]['state']);
     },
-    'Manual launch shortcut only yields to fresh DNS or TLS failure on the same primary identity' => static function (): void {
+    'Manual launch shortcut only yields to fresh DNS or TLS problems on the same primary identity' => static function (): void {
         $service = ['domains'=>[['id'=>'12','is_primary'=>true,'domain_name'=>'live.example.test'],
             ['id'=>13,'is_primary'=>false,'domain_name'=>'alias.example.test']]];
         $policy = new SiteHealthChecklist();
@@ -530,6 +530,12 @@ return [
             'dns'=>'failed','tls'=>'not_checked','content'=>'not_checked'];
         test_assert_true($policy->savedAddressHasRecentFailure($service, $base));
         test_assert_true($policy->savedAddressHasRecentFailure($service, array_replace($base, ['dns'=>'passed','tls'=>'failed'])));
+        $expired = array_replace($base, ['dns'=>'passed', 'tls'=>'passed', 'observedCertificateExpired'=>true]);
+        test_assert_true($policy->savedAddressHasRecentFailure($service, $expired));
+        foreach ([['stale'=>true], ['verificationExpired'=>true], ['domainId'=>13],
+            ['hostname'=>'former.example.test'], ['tls'=>'not_checked'], ['observedCertificateExpired'=>false]] as $change) {
+            test_assert_same(false, $policy->savedAddressHasRecentFailure($service, array_replace($expired, $change)));
+        }
         foreach ([
             ['stale'=>true], ['stale'=>0], ['verificationExpired'=>true], ['domainId'=>13], ['hostname'=>'former.example.test'],
             ['dns'=>'passed','tls'=>'passed','content'=>'failed'], ['dns'=>'unavailable','tls'=>'not_checked'],

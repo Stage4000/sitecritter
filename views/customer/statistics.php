@@ -108,6 +108,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 .stats-grid > .stats-card{min-width:0}
+.stats th .stats-note{white-space:normal;overflow-wrap:anywhere}
 :is(#statistics-paired-days,#statistics-visitor-comparison) table{table-layout:fixed}
 :is(#statistics-paired-days,#statistics-visitor-comparison) :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
 

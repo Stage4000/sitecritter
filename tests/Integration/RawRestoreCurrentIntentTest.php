@@ -18,6 +18,7 @@ $options = [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARE
 $server = new PDO($dsn, $user, $password, $options);
 $db = 'sitecritter_raw_restore_intent_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $db . '`');
+$reader = 'restore_reader_' . bin2hex(random_bytes(6));
 try {
     $pdo = new PDO($dsn . ';dbname=' . $db, $user, $password, $options);
     // All assertions use the same database clock, including decisions only one
@@ -69,6 +70,45 @@ try {
         'destination_service_id'=>12,'destination_intent_epoch'=>1,'destination_authority_sha256'=>$b,'reviewed_sha256'=>$c,
         'restore_authorized'=>false];
     test_assert_same($expected,$authority->read(21,31));
+
+    foreach (['localhost','%'] as $host) {
+        $server->exec("CREATE USER '$reader'@'$host' IDENTIFIED BY 'synthetic-read-only'");
+        $server->exec("GRANT SELECT ON `$db`.* TO '$reader'@'$host'");
+    }
+    $cli = static function (array $arguments, array $overrides = []) use ($reader,$dsn,$db): array {
+        $environment = array_replace([
+            'SITECRITTER_PRIVATE_RAW_RESTORE_INTENT_READ'=>'1',
+            'SITECRITTER_RAW_RESTORE_READ_DSN'=>$dsn . ';dbname=' . $db,
+            'SITECRITTER_RAW_RESTORE_READ_USER'=>$reader,
+            'SITECRITTER_RAW_RESTORE_READ_PASSWORD'=>'synthetic-read-only',
+        ],$overrides);
+        $process = proc_open(array_merge([PHP_BINARY,dirname(__DIR__,2).'/bin/raw-site-current-restore-intent.php'],$arguments),
+            [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,null,$environment);
+        if (!is_resource($process)) { throw new RuntimeException('Unable to run private restore inspection fixture.'); }
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        return [proc_close($process),$out,$error];
+    };
+    [$exit,$out,$error] = $cli(['21','31']);
+    test_assert_same(0,$exit,$error);
+    test_assert_same(['mode'=>'observation_only','restore_request_id'=>81,'job_id'=>21,'attempt_id'=>31,'restore_authorized'=>false],
+        json_decode($out,true,8,JSON_THROW_ON_ERROR));
+    foreach ([
+        [65, ['21','99'], []],
+        [64, ['021','31'], []],
+        [78, ['21','31'], ['SITECRITTER_PRIVATE_RAW_RESTORE_INTENT_READ'=>'0']],
+        [78, ['21','31'], ['SITECRITTER_RAW_RESTORE_READ_USER'=>'root']],
+    ] as [$expectedExit,$arguments,$overrides]) {
+        [$exit,$out,$error] = $cli($arguments,$overrides);
+        test_assert_same($expectedExit,$exit,$error);
+        test_assert_same('',$out);
+        test_assert_true(!str_contains($error,$db) && !str_contains($error,'synthetic-read-only'));
+    }
+    test_assert_same($expected,$authority->read(21,31));
+    echo "PASS: actual local CLI uses a SELECT-only user, validates current attempt, and never authorizes restore.
+";
+
     foreach ([[20,30],[21,30],[21,32],[0,31]] as [$jobId,$attemptId]) {
         test_assert_throws(fn()=>$authority->read($jobId,$attemptId),RuntimeException::class,'could not be confirmed');
     }
@@ -160,5 +200,6 @@ try {
     } finally { $pdo->rollBack(); }
     echo "PASS: exact held raw restore scope, current job attempt, prior capture, owner and immutable epoch; no effect authorized.\n";
 } finally {
+    $server->exec("DROP USER IF EXISTS '$reader'@'localhost', '$reader'@'%'");
     $server->exec('DROP DATABASE `' . $db . '`');
 }
