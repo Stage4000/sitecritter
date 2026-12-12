@@ -158,7 +158,7 @@ final class ForumCategoryService
             $params
         )->rowCount();
         if ($changed !== 1) {
-            throw new ForumCategoryConflict('This category changed or is no longer available. Open it again to review the latest version.');
+            throw ForumCategoryConflict::staleOrUnavailable();
         }
     }
 
