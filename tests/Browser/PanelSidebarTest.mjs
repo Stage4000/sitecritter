@@ -158,6 +158,23 @@ for(const width of [390,1440])for(const mode of ['owner','support']){
     });
 }
 
+for(const mode of ['customer','staff','support'])test(`${mode} keeps the brand readable and Menu operable at 320px with 200% text`,async t=>{
+    const {page,menu,navigation}=await environment(t,{mode,width:320});
+    await page.locator('html').evaluate(el=>{el.style.fontSize='200%';});
+    const brand=navigation.locator('.site-brand > span:last-child');
+    assert.equal(await brand.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return range.getClientRects().length;}),1,'SiteCritter remains one readable word');
+    const breadcrumb=page.getByRole('navigation',{name:'Breadcrumbs'});
+    assert.equal(await breadcrumb.getByRole('link').isVisible(),true,'A direct route back remains visible');
+    assert.equal(await breadcrumb.locator('span:visible').count(),0,'The page heading supplies the current title at this width');
+    if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`${mode}-320-large-closed.png`)});
+    await widthCheck(page);
+    await menu.locator('summary').press('Enter');
+    assert.equal(await menu.evaluate(el=>el.open),true);
+    assert.equal(await menu.locator('.navbar-nav a').first().isVisible(),true);
+    await widthCheck(page);
+    if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`${mode}-320-large.png`)});
+});
+
 for(const [mode,path,label]of [['owner','/admin/products/42','Products'],['staff','/admin/customers/12','Customers'],['customer','/account','Account']]){
     test(`${mode} marks the current navigation destination`,async t=>{
         const {page,menu}=await environment(t,{mode,path,width:1440});
