@@ -7,6 +7,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderRedirectPublication;
+use App\Support\CsrfToken;
 use DomainException;
 use RuntimeException;
 
@@ -30,7 +31,7 @@ final class BuilderPublicationController
         if ($write) {
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) { throw new RuntimeException('Your session changed. Refresh this page before saving.'); }
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) { throw new RuntimeException('Your session changed. Refresh this page before saving.'); }
                 $revision = filter_var($request->bodyInput('revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
                 $action = $request->bodyInput('action');
@@ -80,7 +81,10 @@ final class BuilderPublicationController
             catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
         }
         try { $review = $publication->review($customer, $service); $context = array_merge($context, $review); }
-        catch (RuntimeException $exception) { $context['candidate'] = null; $context['release_error'] = $exception->getMessage(); }
+        catch (RuntimeException) {
+            $context['candidate'] = null;
+            $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
+        }
         return new Response($this->app->view()->render('customer/builder-publication', $context + [
             'publication_error' => $error, 'publication_notice' => $notice, 'submitted' => $submitted,
         ]), $status, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);

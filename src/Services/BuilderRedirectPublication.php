@@ -73,9 +73,9 @@ final class BuilderRedirectPublication
                 }
                 $context['selected_page_bindings'] = $selectedPages;
                 $context['selected_only_page_paths'] = array_column(array_diff_key($selectedPages, $currentIds), 'path');
-            } catch (RuntimeException $error) {
-                // Refuse serving corrupt bytes, but keep recovery to a prior verified release reachable.
-                $context['selected_error'] = $error->getMessage();
+            } catch (RuntimeException | \JsonException) {
+                // Keep recovery reachable without exposing backend exception details.
+                $context['selected_error'] = 'The saved release record or files could not be verified.';
             }
         }
         return $context;
