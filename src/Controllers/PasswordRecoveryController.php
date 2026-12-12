@@ -8,6 +8,8 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountPasswordRecovery;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 
 final class PasswordRecoveryController
 {
@@ -22,12 +24,12 @@ final class PasswordRecoveryController
 
     public function request(Request $request): Response
     {
-        if (!verify_csrf($this->input($request, '_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify($this->input($request, '_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
             return $this->private($this->app->redirect('/forgot-password'));
         }
         if (!$this->service()->available()) {
-            flash('danger', 'Email recovery is unavailable right now. Please contact support.');
+            FlashMessages::add('danger', 'Email recovery is unavailable right now. Please contact support.');
             return $this->private($this->app->redirect('/forgot-password'));
         }
 
@@ -44,7 +46,7 @@ final class PasswordRecoveryController
         // The response never waits for mail. Bound the remaining DB work difference too.
         $remainingNs = 150_000_000 - (hrtime(true) - $started);
         if ($remainingNs > 0) usleep((int) ceil($remainingNs / 1000));
-        flash('success', 'If an account uses that address and email delivery is available, a reset link will arrive shortly.');
+        FlashMessages::add('success', 'If an account uses that address and email delivery is available, a reset link will arrive shortly.');
         return $this->private($this->app->redirect('/forgot-password'));
     }
 
@@ -58,7 +60,7 @@ final class PasswordRecoveryController
     public function reset(Request $request): Response
     {
         $token = $this->input($request, 'token');
-        if (!verify_csrf($this->input($request, '_csrf'))) {
+        if (!CsrfToken::verify($this->input($request, '_csrf'))) {
             return $this->resetError($token, 'Your session expired. Please open the reset link again.');
         }
         $password = $this->input($request, 'password');
@@ -68,7 +70,7 @@ final class PasswordRecoveryController
         try { $complete = $this->service()->reset($token, $password); }
         catch (\Throwable) { return $this->resetError($token, 'We could not save the new password. Please try again.'); }
         if (!$complete) return $this->resetError('', 'This link has expired or was already used. Request a new one.');
-        flash('success', 'Your password has been changed. Sign in with the new password.');
+        FlashMessages::add('success', 'Your password has been changed. Sign in with the new password.');
         return $this->private($this->app->redirect('/login'));
     }
 

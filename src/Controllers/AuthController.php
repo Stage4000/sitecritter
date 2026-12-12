@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\RegistrationConflict;
 use App\Services\CatalogService;
 
@@ -29,8 +31,8 @@ class AuthController
     public function login(Request $request): Response
     {
         sanitize_old_input();
-        if (!verify_csrf($this->stringInput($request, '_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify($this->stringInput($request, '_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect($this->loginPath($request));
         }
@@ -49,7 +51,7 @@ class AuthController
         );
 
         if ($rateLimitState['limited']) {
-            flash('danger', $this->lockoutMessage('sign in', (int) $rateLimitState['retry_after_seconds']));
+            FlashMessages::add('danger', $this->lockoutMessage('sign in', (int) $rateLimitState['retry_after_seconds']));
 
             return $this->app->redirect($this->loginPath($request));
         }
@@ -57,7 +59,7 @@ class AuthController
         try {
             $success = $this->app->auth()->attempt($email, $this->stringInput($request, 'password'));
         } catch (\Throwable) {
-            flash('danger', 'Sign in could not be completed. Please try again.');
+            FlashMessages::add('danger', 'Sign in could not be completed. Please try again.');
             return $this->app->redirect($this->loginPath($request));
         }
 
@@ -69,7 +71,7 @@ class AuthController
                 $rateLimit['window_seconds'],
                 $rateLimit['lockout_seconds']
             );
-            flash('danger', 'Invalid email or password.');
+            FlashMessages::add('danger', 'Invalid email or password.');
 
             return $this->app->redirect($this->loginPath($request));
         }
@@ -100,8 +102,8 @@ class AuthController
     public function register(Request $request): Response
     {
         sanitize_old_input();
-        if (!verify_csrf($this->stringInput($request, '_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify($this->stringInput($request, '_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect($this->signupPath('/register', $request));
         }
@@ -124,7 +126,7 @@ class AuthController
         );
 
         if ($rateLimitState['limited']) {
-            flash('danger', $this->lockoutMessage('registration', (int) $rateLimitState['retry_after_seconds']));
+            FlashMessages::add('danger', $this->lockoutMessage('registration', (int) $rateLimitState['retry_after_seconds']));
 
             return $this->app->redirect($this->signupPath('/register', $request));
         }
@@ -137,7 +139,7 @@ class AuthController
                 $rateLimit['window_seconds'],
                 $rateLimit['lockout_seconds']
             );
-            flash('danger', 'Provide company name, full name, email, and a password of at least 10 characters.');
+            FlashMessages::add('danger', 'Provide company name, full name, email, and a password of at least 10 characters.');
 
             return $this->app->redirect($this->signupPath('/register', $request));
         }
@@ -152,7 +154,7 @@ class AuthController
                 $rateLimit['window_seconds'],
                 $rateLimit['lockout_seconds']
             );
-            flash('danger', $exception instanceof RegistrationConflict
+            FlashMessages::add('danger', $exception instanceof RegistrationConflict
                 ? $exception->getMessage()
                 : 'Account creation could not be confirmed. Try signing in, or contact support before retrying.');
 
@@ -161,7 +163,7 @@ class AuthController
 
         $this->app->rateLimiter()->clear('auth.register', $scope);
         clear_old_input();
-        flash('success', 'Account created. You can now purchase your first website plan.');
+        FlashMessages::add('success', 'Account created. You can now purchase your first website plan.');
 
         return $this->forgetSupportCookie($this->app->redirect($this->signupPath('/catalog', $request, true)));
     }
@@ -169,17 +171,17 @@ class AuthController
     public function logout(Request $request): Response
     {
         sanitize_old_input();
-        if (!verify_csrf($this->stringInput($request, '_csrf'))) {
-            flash('danger', 'Sign out could not be completed. Please try again.');
+        if (!CsrfToken::verify($this->stringInput($request, '_csrf'))) {
+            FlashMessages::add('danger', 'Sign out could not be completed. Please try again.');
             return $this->app->redirect('/');
         }
 
         try {
             $this->app->auth()->logout();
-            flash('success', 'You have been signed out.');
+            FlashMessages::add('success', 'You have been signed out.');
         } catch (\Throwable) {
             // The auth service ends the platform session even if support revocation fails.
-            flash('danger', 'Signed out of SiteCritter, but remembered support access could not be confirmed as revoked. Sign in again to review your remembered devices.');
+            FlashMessages::add('danger', 'Signed out of SiteCritter, but remembered support access could not be confirmed as revoked. Sign in again to review your remembered devices.');
         }
         clear_old_input();
         return $this->forgetSupportCookie($this->app->redirect('/'));
