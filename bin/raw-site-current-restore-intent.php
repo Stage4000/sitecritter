@@ -34,6 +34,7 @@ if (!is_string($dsn) || preg_match('~\Amysql:(?:unix_socket=/[a-zA-Z0-9_./-]+|ho
     exit(78);
 }
 try {
+    require_once dirname(__DIR__) . '/src/Services/RawSiteRestoreReview.php';
     require_once dirname(__DIR__) . '/src/Services/RawRestoreCurrentIntent.php';
     $pdo = new PDO($dsn,$user,is_string($password) ? $password : '',[
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
