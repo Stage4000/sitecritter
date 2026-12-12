@@ -60,7 +60,7 @@ def inside(preconfigured=False):
                 requests.append({'path': self.path, 'host': self.headers.get('Host'), 'cookie': self.headers.get('Cookie'), 'auth': self.headers.get('Authorization')})
                 super().do_GET()
         server = TRANSPORT.Server((TRANSPORT.PUBLIC, 443), functools.partial(Files, directory=str(webroot)))
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(directory / 'server.crt', directory / 'server.key')
+        context = TRANSPORT.fixture_tls_context(directory / 'server.crt', directory / 'server.key')
         server.socket = context.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         dns = TRANSPORT.DNS()
