@@ -6,12 +6,18 @@ namespace App\Services;
 
 class BuilderQualityPolicy
 {
+    private const MAX_UPLOAD_ENTRIES = 16384;
+
+    private ?string $indexedUploadDirectory = null;
+
+    /** @var array<string, string>|null */
+    private ?array $indexedUploadPaths = null;
+
     /**
-     * @param array<mixed> $page
      * @param array<mixed> $schema
      * @return array{errors: list<string>, warnings: list<string>, publish_blocked: bool}
      */
-    public function evaluatePage(array $page, array $schema, string $uploadsRoot = '', ?int $serviceId = null): array
+    public function evaluatePage(array $schema, string $uploadsRoot = '', ?int $serviceId = null): array
     {
         $blocks = BuilderBlockStack::stored($schema);
         if ($blocks !== null) {
@@ -306,12 +312,12 @@ class BuilderQualityPolicy
             return;
         }
 
-        $localPath = $this->resolveLocalUploadPath($path, $uploadsRoot, $serviceId);
+        $localPath = $this->findLocalUploadPath($path, $uploadsRoot, $serviceId);
         if ($localPath === null) {
             return;
         }
 
-        if (@lstat($localPath) === false) {
+        if ($localPath === false || @lstat($localPath) === false) {
             $warnings[] = $label . ' points to a missing upload path.';
             return;
         }
@@ -349,7 +355,8 @@ class BuilderQualityPolicy
         }
     }
 
-    private function resolveLocalUploadPath(string $path, string $uploadsRoot, ?int $serviceId): ?string
+    /** Null means inspection is unavailable; false means the owned upload is missing. */
+    private function findLocalUploadPath(string $path, string $uploadsRoot, ?int $serviceId): string|false|null
     {
         if ($serviceId === null || $serviceId < 1 || $uploadsRoot === '') {
             return null;
@@ -359,7 +366,7 @@ class BuilderQualityPolicy
             return null;
         }
         $name = substr($path, strlen($prefix));
-        if (preg_match('/\A[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/iD', $name) !== 1) {
+        if (!self::isUploadImageName($name)) {
             return null;
         }
         clearstatcache(true);
@@ -368,10 +375,56 @@ class BuilderQualityPolicy
             return null;
         }
         $directory = $root . '/service-' . $serviceId;
-        if (is_link($directory) || (file_exists($directory) && realpath($directory) !== $directory)) {
+        if (is_link($directory)) {
             return null;
         }
-        return $directory . '/' . $name;
+        if (!file_exists($directory)) {
+            return false;
+        }
+        if (realpath($directory) !== $directory || !is_dir($directory)) {
+            return null;
+        }
+
+        if ($this->indexedUploadDirectory !== $directory) {
+            $this->indexedUploadDirectory = $directory;
+            $this->indexedUploadPaths = self::indexLocalUploadPaths($directory);
+        }
+        if ($this->indexedUploadPaths === null) {
+            return null;
+        }
+
+        // Authored URLs select entries; they never construct the opened path.
+        return $this->indexedUploadPaths[$name] ?? false;
+    }
+
+    private static function isUploadImageName(string $name): bool
+    {
+        return preg_match('/\A[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/iD', $name) === 1;
+    }
+
+    /** @return array<string, string>|null */
+    private static function indexLocalUploadPaths(string $directory): ?array
+    {
+        $paths = [];
+        $entries = 0;
+        try {
+            $iterator = new \FilesystemIterator($directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO);
+            /** @var \SplFileInfo $entry */
+            foreach ($iterator as $entry) {
+                if (++$entries > self::MAX_UPLOAD_ENTRIES) {
+                    // Do not turn an incomplete inventory into missing-file warnings.
+                    return null;
+                }
+                $name = $entry->getFilename();
+                if (self::isUploadImageName($name)) {
+                    $paths[$name] = $entry->getPathname();
+                }
+            }
+        } catch (\UnexpectedValueException) {
+            return null;
+        }
+
+        return $paths;
     }
 
     /** @return array{int,int}|false */

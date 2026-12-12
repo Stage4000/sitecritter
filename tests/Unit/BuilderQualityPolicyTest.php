@@ -10,7 +10,6 @@ return [
 
         $policy = new BuilderQualityPolicy();
         $report = $policy->evaluatePage(
-            ['title' => 'Home'],
             [
                 'sections' => [
                     ['type' => 'hero', 'heading' => '', 'subheading' => '', 'body' => '', 'button' => ['label' => '', 'url' => '']],
@@ -30,7 +29,6 @@ return [
 
         $policy = new BuilderQualityPolicy();
         $report = $policy->evaluatePage(
-            ['title' => 'Home'],
             [
                 'sections' => [
                     ['type' => 'hero', 'heading' => str_repeat('A', 80), 'subheading' => str_repeat('Readable subheading ', 9), 'body' => 'Valid body text', 'button' => ['label' => 'Get a quote right now today', 'url' => '#']],
@@ -50,7 +48,6 @@ return [
 
         $policy = new BuilderQualityPolicy();
         $report = $policy->evaluatePage(
-            ['title' => 'Home'],
             [
                 'sections' => [
                     [
@@ -85,7 +82,7 @@ return [
         try {
             $policy = new BuilderQualityPolicy();
             $inspect = static function (string $image, ?int $serviceId) use ($policy, $root): array {
-                return $policy->evaluatePage([], ['sections' => [
+                return $policy->evaluatePage(['sections' => [
                     ['type' => 'hero', 'heading' => 'Test image', 'body' => 'Synthetic fixture.', 'image_url' => $image],
                     ['type' => 'features', 'items' => ['One']],
                 ]], $root, $serviceId)['warnings'];
@@ -94,6 +91,9 @@ return [
             test_assert_same([], $inspect('/uploads/service-20/photo.png', 10));
             test_assert_same([], $inspect('/uploads/service-20/missing.png', 10));
             test_assert_same([], $inspect('/uploads/service-10/owned.png', null));
+            test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-20/photo.png', 20)), 'resolution is low'));
+            test_assert_same([], $inspect('/uploads/service-10/owned.png', 20));
+            test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-10/owned.png', 10)), 'resolution is low'));
             test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-10/missing.png', 10)), 'missing upload path'));
             test_assert_true(!str_contains(implode(' ', $inspect('/uploads/service-10/alias.png', 10)), 'resolution is low'));
         } finally {

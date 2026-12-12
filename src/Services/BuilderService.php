@@ -35,11 +35,11 @@ class BuilderService
             throw new RuntimeException('This plan does not include the website builder, or this website has not explicitly enrolled.');
         }
 
-        if (!$service['website']) {
+        $website = $service['website'] ?? null;
+        if (!is_array($website) || $website === []) {
             throw new RuntimeException('This service does not have a website yet.');
         }
 
-        $website = $service['website'];
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
@@ -83,7 +83,6 @@ class BuilderService
             ? json_decode((string) $page['published_content_json'], true)
             : null;
         $qualityReport = $this->quality()->evaluatePage(
-            $page,
             (array) $page['current_content'],
             (string) $this->app->config('paths.uploads'), $serviceId
         );
@@ -570,7 +569,7 @@ class BuilderService
                 }
                 $export[] = $page;
             }
-            $publishBlockingIssues = $this->collectPublishBlockingIssues($pages, $serviceId);
+            $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
             if ($publishBlockingIssues !== []) {
                 throw new RuntimeException('Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues));
             }
@@ -1038,7 +1037,7 @@ class BuilderService
         $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $website['id'], $canonicalOrigin);
         $name = $this->renderSiteName($website, $context['service']);
         $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
-        $blockingIssues = $this->collectPublishBlockingIssues($website['pages'], $serviceId);
+        $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
         if ($blockingIssues !== []) {
             throw new RuntimeException('Release blocked by responsive quality guardrails. ' . implode(' ', $blockingIssues));
         }
@@ -2600,6 +2599,7 @@ CSS;
      */
     private function attachPageQualityReports(array $pages, int $serviceId): array
     {
+        $policy = $this->quality();
         foreach ($pages as &$page) {
             if (!is_array($page)) {
                 continue;
@@ -2608,8 +2608,7 @@ CSS;
             $schema = $page['current_content_json']
                 ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
                 : $this->blankSchema((string) ($page['title'] ?? 'Page'));
-            $report = $this->quality()->evaluatePage(
-                $page,
+            $report = $policy->evaluatePage(
                 (array) $schema,
                 (string) $this->app->config('paths.uploads'), $serviceId
             );
@@ -2660,7 +2659,7 @@ CSS;
      * @param array<mixed> $pages
      * @return list<string>
      */
-    private function collectPublishBlockingIssues(array $pages, int $serviceId): array
+    private function collectPublishBlockingIssues(array $pages): array
     {
         $messages = [];
 
@@ -2672,11 +2671,8 @@ CSS;
             $schema = $page['current_content_json']
                 ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
                 : $this->blankSchema((string) ($page['title'] ?? 'Page'));
-            $report = $this->quality()->evaluatePage(
-                $page,
-                (array) $schema,
-                (string) $this->app->config('paths.uploads'), $serviceId
-            );
+            // Publication consumes blocking text/structure errors, not optional image warnings.
+            $report = $this->quality()->evaluatePage((array) $schema);
 
             $errors = $report['errors'];
             if ($errors === []) {

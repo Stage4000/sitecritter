@@ -20,7 +20,7 @@ return [
                     ['type' => 'process', 'steps' => [['heading' => 'Synthetic process', 'body' => $copy]]],
                     ['type' => 'testimonials', 'quotes' => [['quote' => $copy, 'name' => 'Synthetic attribution', 'image_url' => '/uploads/service-10/photo.png', 'image_alt' => $copy]]],
                 ], JSON_THROW_ON_ERROR), $assets, 'https://platform.example.test');
-                $quality = (new App\Services\BuilderQualityPolicy())->evaluatePage([], ['version' => 2, 'sections' => $blocks], $f->configured, 10);
+                $quality = (new App\Services\BuilderQualityPolicy())->evaluatePage(['version' => 2, 'sections' => $blocks], $f->configured, 10);
                 test_assert_same(false, $quality['publish_blocked']);
                 $builder = new App\Services\BuilderService($app);
                 $render = new ReflectionMethod($builder, 'renderStructuredBlock');

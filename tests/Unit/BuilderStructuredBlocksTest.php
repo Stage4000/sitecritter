@@ -95,16 +95,16 @@ return [
     'New block quality requires complete entries and scans nested copy actions and image warnings' => static function () use ($structured): void {
         $quality = new BuilderQualityPolicy();
         $parse = static fn (array $blocks): array => BuilderBlockStack::parse(json_encode($blocks), [], 'https://platform.example.test');
-        $good = $quality->evaluatePage([], ['version' => 2, 'sections' => $parse($structured())]);
+        $good = $quality->evaluatePage(['version' => 2, 'sections' => $parse($structured())]);
         test_assert_same(false, $good['publish_blocked']);
         test_assert_true(count($good['warnings']) >= 3);
         foreach ([['type' => 'cards', 'items' => [['heading' => 'Missing body']]], ['type' => 'process', 'steps' => [['body' => 'Missing title']]], ['type' => 'testimonials', 'quotes' => [['quote' => 'Missing attribution']]]] as $block) {
-            test_assert_same(true, $quality->evaluatePage([], ['version' => 2, 'sections' => $parse([$block])])['publish_blocked']);
+            test_assert_same(true, $quality->evaluatePage(['version' => 2, 'sections' => $parse([$block])])['publish_blocked']);
         }
         $blocks = $structured(); $blocks[1]['steps'][0]['body'] = str_repeat('x', 81);
-        test_assert_same(true, $quality->evaluatePage([], ['version' => 2, 'sections' => $parse($blocks)])['publish_blocked']);
+        test_assert_same(true, $quality->evaluatePage(['version' => 2, 'sections' => $parse($blocks)])['publish_blocked']);
         $blocks = $structured(); $blocks[0]['items'][0]['button'] = ['label' => 'Needs a destination'];
-        test_assert_true(str_contains(implode(' ', $quality->evaluatePage([], ['version' => 2, 'sections' => $parse($blocks)])['warnings']), 'link label and destination'));
+        test_assert_true(str_contains(implode(' ', $quality->evaluatePage(['version' => 2, 'sections' => $parse($blocks)])['warnings']), 'link label and destination'));
         test_assert_same(false, BuilderBlockStack::hasPublicOnlyContent($parse([['type' => 'process', 'steps' => [['heading' => 'One', 'body' => 'Two']]]])));
     },
     'New blocks survive real draft metadata saves preview and checked releases with owned immutable images' => static function () use ($structured): void {
