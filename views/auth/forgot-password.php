@@ -1,0 +1,22 @@
+<div class="site-auth">
+    <section class="site-auth-card" aria-labelledby="recovery-heading">
+        <p class="site-auth-eyebrow">SiteCritter account</p>
+        <h1 id="recovery-heading">Reset your password</h1>
+        <?php if ($recovery_available): ?>
+            <p class="site-auth-intro">Enter the email address you use to sign in. We’ll send a link that works once and expires in 30 minutes.</p>
+            <form class="site-auth-form" method="post" action="/forgot-password">
+                <?= csrf_input() ?>
+                <div class="mb-3">
+                    <label class="form-label" for="recovery-email">Email address</label>
+                    <input class="form-control" type="email" id="recovery-email" name="email" autocomplete="email" maxlength="255" required>
+                </div>
+                <button class="btn site-auth-submit w-100" type="submit">Send reset link</button>
+            </form>
+            <p class="site-auth-alternate">If the email does not arrive, check your spam folder or ask support for help.</p>
+        <?php else: ?>
+            <p class="site-auth-intro">Email recovery is unavailable right now. Please contact SiteCritter support for help signing in.</p>
+        <?php endif; ?>
+        <p class="site-auth-alternate"><a href="/login">Back to sign in</a></p>
+    </section>
+    <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
+</div>

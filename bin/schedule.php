@@ -26,3 +26,13 @@ $blogReleases = (new App\Services\BlogCheckedPublication($app))->publishDueSched
 if ($blogReleases['selected'] > 0 || $blogReleases['review'] > 0) {
     echo 'Blog releases selected: ' . $blogReleases['selected'] . '. Blog releases needing review: ' . $blogReleases['review'] . '.' . PHP_EOL;
 }
+
+try {
+    $prunedRecovery = App\Services\AccountPasswordRecovery::fromApplication($app)->pruneExpired();
+} catch (Throwable) {
+    fwrite(STDERR, 'Expired account recovery cleanup could not be confirmed.' . PHP_EOL);
+    exit(1);
+}
+if ($prunedRecovery > 0) {
+    echo 'Expired account recovery records removed: ' . $prunedRecovery . PHP_EOL;
+}
