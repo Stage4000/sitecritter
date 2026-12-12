@@ -1615,7 +1615,7 @@ class BuilderService
                 false
             );
 
-            $slug = is_array($page) ? ($page['slug'] ?? null) : null;
+            $slug = $page['slug'] ?? null;
             if (!is_string($slug)) {
                 throw new RuntimeException('Website output requires a saved Builder page address.');
             }
