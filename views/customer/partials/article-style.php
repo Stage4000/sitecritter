@@ -17,6 +17,11 @@
     border-radius: 1rem; background: var(--dash-surface, #fff); box-shadow: 0 8px 28px rgb(18 31 42 / .05);
 }
 .blog-editor-workspace .article-form > label:first-of-type { margin-top: 0; }
+.blog-editor-workspace .article-form .article-implicit-save {
+    position: absolute; inline-size: 1px !important; block-size: 1px !important;
+    min-height: 0 !important; padding: 0 !important; border: 0 !important;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 .blog-editor-workspace .article-form label { color: var(--dash-ink, #182230); }
 .blog-editor-workspace .article-form :is(input, textarea, select) { max-width: 100%; }
 .blog-editor-workspace .article-form details {

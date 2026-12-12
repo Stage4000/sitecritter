@@ -115,6 +115,12 @@ async function audit(page,theme,{forcedColors=false}={}){
             if(visible(el)&&el.getBoundingClientRect().height<minimum)issues.push('Article writing area collapsed below '+minimum+'px: '+name(el));
         }
         for(const el of root.querySelectorAll('button,.site-link,.form-control:not(textarea),.form-select,.site-navigation-compact summary,.article-form input,.article-form select')){
+            if(el.matches('.article-implicit-save')){
+                const bounds=el.getBoundingClientRect();
+                if(el.getAttribute('aria-hidden')!=='true'||el.tabIndex!==-1||bounds.width>1||bounds.height>1||getComputedStyle(el).clipPath==='none')
+                    issues.push('Implicit Save draft must remain visually hidden and out of the tab order');
+                continue;
+            }
             if(el.matches('input[type=checkbox],input[type=radio]')&&[...el.labels].some(label=>visible(label)&&label.getBoundingClientRect().height>=43.5))continue;
             if(visible(el)&&el.getBoundingClientRect().height<43.5)issues.push('Target shorter than 44px: '+name(el));
         }

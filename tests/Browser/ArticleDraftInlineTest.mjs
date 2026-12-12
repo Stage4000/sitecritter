@@ -71,6 +71,10 @@ const waitIdle = page => page.waitForFunction(() => document.querySelector('form
 const waitPaused = page => page.locator('form[data-save-paused=true]').waitFor();
 for (const width of [390,1440]) for (const theme of ['light','dark']) test(`Article saves and previews a private draft in place at ${width}px ${theme}`,async t => {
     const {page,posts,responses,documents} = await environment(t,{width,theme});
+    assert.equal(await page.locator('.article-implicit-save').evaluate(button => {
+        const bounds = button.getBoundingClientRect();
+        return bounds.width <= 1 && bounds.height <= 1 && getComputedStyle(button).clipPath !== 'none';
+    }),true,'The implicit Enter submit is visually hidden; the explicit Save draft action stays visible.');
     const token = await page.evaluate(() => window.articleDocumentToken = crypto.randomUUID());
     await title(page).fill('Inline saved article'); await page.getByLabel('Your article',{exact:true}).fill('Inline authored article');
     await save(page); await waitIdle(page);
