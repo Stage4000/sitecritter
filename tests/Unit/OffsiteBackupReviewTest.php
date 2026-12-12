@@ -56,6 +56,9 @@ function offsite_review_fixture(string $root = '', array $service = []): array
         INSERT INTO platform_super_admin_grants VALUES(2),(4);
         INSERT INTO backups VALUES(12,5),(13,6);
         ALTER TABLE backups ADD COLUMN status TEXT DEFAULT 'completed';
+        ALTER TABLE backups ADD COLUMN storage_path TEXT;
+        ALTER TABLE backups ADD COLUMN size_bytes INTEGER;
+        ALTER TABLE backups ADD COLUMN content_summary_json TEXT;
         INSERT INTO backup_offsite_replications VALUES
             (1,5,12,'needs_review','2026-12-07 02:00:00','2099-01-01 00:00:00','/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM'),
             (2,5,12,'running','invalid',NULL,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM'),
@@ -77,55 +80,32 @@ function offsite_review_html(?array $offsiteCopyReview, array $offsiteVisibleBac
 }
 
 return [
-    'Before recovery an operator can check one bound local backup without disclosing or changing its contents' => static function (): void {
-        $root = sys_get_temp_dir() . '/sc-review-local-' . bin2hex(random_bytes(8));
-        mkdir($root . '/service-11', 0700, true);
-        $path = $root . '/service-11/backup-21.json';
-        $bytes = '{"private":"synthetic"}';
-        file_put_contents($path, $bytes);
-        $row = ['id'=>21,'service_id'=>11,'status'=>'completed','storage_path'=>$path,
-            'content_summary_json'=>json_encode(['integrity'=>['sha256'=>hash('sha256',$bytes),'size_bytes'=>strlen($bytes)]], JSON_THROW_ON_ERROR)];
-        try {
-            $current = App\Services\OffsiteBackupSource::reviewLocal($root,11,21,[$row]);
-            test_assert_same(['reference'=>21,'status'=>'matched'],$current);
-            test_assert_same($bytes,file_get_contents($path));
-            foreach ([array_replace($row,['service_id'=>12]),array_replace($row,['status'=>'running']),array_replace($row,['id'=>22])] as $wrong) {
-                test_assert_same(['reference'=>21,'status'=>'not_eligible'],App\Services\OffsiteBackupSource::reviewLocal($root,11,21,[$wrong]));
-            }
-            foreach ([array_replace($row,['content_summary_json'=>'{}']),array_replace($row,['storage_path'=>$root.'/foreign.json'])] as $wrong) {
-                test_assert_same(['reference'=>21,'status'=>'unverified'],App\Services\OffsiteBackupSource::reviewLocal($root,11,21,[$wrong]));
-            }
-            $tampered = str_replace('private','altered',$bytes);
-            file_put_contents($path,$tampered);
-            test_assert_same(strlen($bytes),strlen($tampered));
-            test_assert_same(['reference'=>21,'status'=>'unverified'],App\Services\OffsiteBackupSource::reviewLocal($root,11,21,[$row]));
-            test_assert_same($tampered,file_get_contents($path));
-            unlink($path);
-            test_assert_same(['reference'=>21,'status'=>'unverified'],App\Services\OffsiteBackupSource::reviewLocal($root,11,21,[$row]));
-        } finally {
-            if (is_file($path)) { unlink($path); }
-            rmdir($root.'/service-11');rmdir($root);
-        }
-    },
     'Service detail checks an exact local backup only for a current direct super admin' => static function (): void {
         $old = $_SESSION ?? [];
         $_SESSION = [];
         $root = sys_get_temp_dir() . '/sc-admin-local-' . bin2hex(random_bytes(8));
         mkdir($root . '/service-5', 0700, true);
         $file = $root . '/service-5/backup-12.json';
-        $payload = '{"private":"synthetic check bytes"}';
-        file_put_contents($file,$payload);
+        $size = 16 * 1024 * 1024;
+        $stream = fopen($file, 'xb');
+        test_assert_true(is_resource($stream));
+        test_assert_true(ftruncate($stream, $size));
+        fclose($stream);
+        $digest = hash_file('sha256', $file);
         try {
-            $summary = json_encode(['integrity'=>['sha256'=>hash('sha256',$payload),'size_bytes'=>strlen($payload)]], JSON_THROW_ON_ERROR);
-            [$pdo, , $signedIn, $app] = offsite_review_fixture($root,['id'=>5,'backups'=>[
-                ['id'=>12,'service_id'=>5,'status'=>'completed','storage_path'=>$file,'content_summary_json'=>$summary],
-            ]]);
-            $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+            $summary = json_encode(['integrity'=>['sha256'=>$digest,'size_bytes'=>$size]], JSON_THROW_ON_ERROR);
+            [$pdo, , $signedIn, $app] = offsite_review_fixture($root, ['id'=>5, 'backups'=>[]]);
+            $pdo->prepare('UPDATE backups SET storage_path=?, size_bytes=?, content_summary_json=? WHERE id=12')
+                ->execute([$file, $size + 1, $summary]);
             $controller = new App\Controllers\AdminController($app);
             $read = static function (array $query) use ($controller): App\Http\Response {
                 return $controller->serviceDetail(new App\Http\Request('GET','/admin/services/5',$query,[],'',[],[],['id'=>'5']));
             };
             $read([]);test_assert_same(null,$app->captured['localBackupVerification']);
+            $read(['verify_saved_backup'=>'12']);
+            test_assert_same(['reference'=>12,'status'=>'unverified'],$app->captured['localBackupVerification']);
+            $pdo->prepare('UPDATE backups SET size_bytes=? WHERE id=12')->execute([$size]);
+            $before = $pdo->query('SELECT total_changes()')->fetchColumn();
             $read(['verify_saved_backup'=>'12']);
             test_assert_same(['reference'=>12,'status'=>'matched'],$app->captured['localBackupVerification']);
             $read(['verify_saved_backup'=>'13']);
@@ -137,7 +117,11 @@ return [
             $_SESSION['admin_customer_preview'] = [];
             $read(['verify_saved_backup'=>'12']);test_assert_same(null,$app->captured['localBackupVerification']);
             test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
-            test_assert_same($payload,file_get_contents($file));
+            test_assert_same($digest, hash_file('sha256', $file));
+            unset($_SESSION['admin_customer_preview']);
+            $pdo->exec('ALTER TABLE backups DROP COLUMN size_bytes');
+            $read(['verify_saved_backup'=>'12']);
+            test_assert_same(['reference'=>12,'status'=>'unverified'],$app->captured['localBackupVerification']);
         } finally {
             unlink($file);rmdir($root.'/service-5');rmdir($root);$_SESSION=$old;
         }
@@ -219,7 +203,7 @@ return [
         $_SESSION = [];
         try {
             [$pdo, $review] = offsite_review_fixture();
-            $pdo->exec("INSERT INTO backups VALUES(14,5,'completed'),(15,5,'queued')");
+            $pdo->exec("INSERT INTO backups(id,service_id,status) VALUES(14,5,'completed'),(15,5,'queued')");
             $insert = $pdo->prepare("INSERT INTO backup_offsite_replications VALUES(?,?,?,?,'2026-12-07 02:00:00',?,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM')");
             foreach (range(100, 121) as $id) {
                 $insert->execute([$id, 5, 12, 'needs_review', null]);

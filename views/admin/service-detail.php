@@ -297,7 +297,7 @@
                             <p class="mb-1"><?= e(match ($localBackupVerification['status']) {
                                 'matched' => 'The local file matches the saved size and checksum.',
                                 'unverified' => 'The local file could not be verified. It may be missing, changed, or lack usable verification details.',
-                                default => 'No completed backup with that reference is available in this service history.',
+                                default => 'No completed backup with that reference is available for this service.',
                             }) ?></p>
                             <p class="small text-muted mb-0">Read-only check. This does not test a restore, verify a remote copy, or change the website.</p>
                         </section>
