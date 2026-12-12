@@ -42,6 +42,22 @@ async function openPanelMenu(page){
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
 
+for(const [width,theme,columns] of [[320,'dark',1],[768,'light',1],[1200,'light',2]])test(`customer billing records keep a readable layout at ${width}px ${theme}`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=1&subscription_fixture=1');
+    const billing=page.locator('.site-dashboard-billing-owner');
+    assert.equal(await billing.getByRole('heading',{name:'Subscriptions'}).count(),1);
+    assert.equal(await billing.getByRole('heading',{name:'Invoices'}).count(),1);
+    assert.equal(await billing.locator('.site-billing-subscription').count(),1);
+    assert.equal(await billing.locator('.site-billing-invoice').count(),4);
+    assert.equal(await billing.evaluate(el=>getComputedStyle(el.querySelector(':scope > .card > .card-body')).gridTemplateColumns.split(' ').length),columns);
+    const invoiceLink=billing.getByRole('link',{name:'Review invoice #105',exact:true});
+    await invoiceLink.focus();
+    assert.equal(await invoiceLink.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await invoiceLink.boundingBox()).height>=44);
+    await fits(page);
+});
+
 test('checkout review stays on the exact overdue invoice and leaves other payment options alone',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1#invoice-42');

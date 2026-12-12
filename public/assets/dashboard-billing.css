@@ -1,0 +1,167 @@
+/* The customer dashboard keeps plan and payment records in one readable place. */
+.site-dashboard-billing .card-body {
+    min-inline-size: 0;
+}
+
+.site-dashboard-billing-owner > .card > .card-body {
+    display: grid;
+    gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.site-dashboard-billing :is(.site-billing-subscriptions, .site-billing-invoices) {
+    min-inline-size: 0;
+}
+
+.site-dashboard-billing .site-billing-section-heading {
+    margin-block-end: 1rem;
+}
+
+.site-dashboard-billing .site-billing-eyebrow {
+    margin: 0 0 .35rem;
+    color: var(--dash-action);
+    font-size: .72rem;
+    font-weight: 750;
+    letter-spacing: .09em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.site-dashboard-billing .site-invoice-intro {
+    margin: 0 0 1.2rem;
+}
+
+.site-dashboard-billing .site-invoice-intro .btn {
+    max-inline-size: 100%;
+    white-space: normal;
+    text-align: center;
+}
+
+.site-dashboard-billing .site-dashboard-record {
+    border-color: var(--dash-edge) !important;
+    border-radius: .85rem !important;
+    font-size: .94rem;
+    overflow-wrap: anywhere;
+}
+
+.site-dashboard-billing .site-billing-subscription {
+    background: var(--dash-subtle);
+    box-shadow: inset 3px 0 0 var(--dash-action);
+}
+
+.site-dashboard-billing .site-billing-subscription .fw-semibold,
+.site-dashboard-billing .site-billing-invoice .fw-semibold {
+    font-size: 1rem;
+    letter-spacing: -.01em;
+}
+
+.site-dashboard-billing .site-billing-subscription > .d-flex > div {
+    min-inline-size: 0;
+}
+
+.site-dashboard-billing .site-billing-subscription > .d-flex > .status-pill {
+    flex: none;
+    white-space: nowrap;
+}
+
+.site-dashboard-billing .btn-outline-secondary {
+    color: var(--dash-ink);
+    border-color: var(--dash-edge);
+}
+
+.site-dashboard-billing .btn-outline-secondary:hover {
+    color: var(--dash-ink);
+    background: var(--dash-subtle);
+    border-color: var(--dash-action);
+}
+
+.site-dashboard-billing .site-billing-filters {
+    padding: clamp(1rem, 2vw, 1.35rem);
+    border: 1px solid var(--dash-edge);
+    border-radius: .85rem;
+    background: var(--dash-subtle);
+}
+
+.site-dashboard-billing .site-billing-filters .form-label {
+    font-size: .84rem;
+    font-weight: 650;
+}
+
+.site-dashboard-billing .site-billing-filters :is(.form-control, .form-select) {
+    max-inline-size: 100%;
+    min-block-size: 44px;
+}
+
+.site-dashboard-billing .site-billing-filters .form-select {
+    min-inline-size: min(12rem, 100%);
+}
+
+.site-dashboard-billing .site-billing-filters details {
+    border-block: 1px solid var(--dash-edge);
+    padding-block: .3rem;
+}
+
+.site-dashboard-billing .site-billing-filters summary {
+    cursor: pointer;
+}
+
+.site-dashboard-billing .site-billing-invoices > .vstack > section + section {
+    border-block-start: 1px solid var(--dash-edge);
+    padding-block-start: 1.4rem;
+}
+
+.site-dashboard-billing .site-billing-invoices h3 {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.site-dashboard-billing .site-billing-invoice {
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--dash-ink) 5%, transparent);
+}
+
+.site-dashboard-billing .site-billing-invoice .site-invoice-heading {
+    align-items: start;
+}
+
+.site-dashboard-billing .site-billing-invoice .site-invoice-amount {
+    gap: .4rem;
+    font-size: 1.05rem;
+}
+
+.site-dashboard-billing .site-billing-invoice .site-invoice-amount .fw-bold {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+}
+
+.site-dashboard-billing .site-billing-invoice :is(.btn, .site-link) {
+    min-block-size: 44px;
+}
+
+@media (min-width: 64rem) {
+    .site-dashboard-billing-owner > .card > .card-body {
+        grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+    }
+
+    .site-dashboard-billing-owner .site-billing-subscriptions {
+        border-inline-end: 1px solid var(--dash-edge);
+        padding-inline-end: clamp(1.5rem, 3vw, 2.5rem);
+    }
+
+    .site-dashboard-is-new .site-dashboard-billing-owner > .card > .card-body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-dashboard-is-new .site-dashboard-billing-owner .site-billing-subscriptions {
+        border: 0;
+        padding: 0;
+    }
+}
+
+@media (max-width: 47.999rem) {
+    .site-dashboard-billing .site-billing-invoice .site-invoice-heading {
+        flex-direction: column;
+    }
+
+    .site-dashboard-billing .site-billing-filters .form-select {
+        inline-size: 100% !important;
+    }
+}
