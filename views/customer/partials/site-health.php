@@ -66,7 +66,22 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. On hold means the service has not returned to active delivery. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
+        <details class="site-health-status-guide border rounded p-3 mb-3">
+            <summary class="health-manual-summary">What do these statuses mean?</summary>
+            <p class="small mt-2 mb-2">Status labels describe saved information. None confirms that your site is ready to launch.</p>
+            <dl class="health-status-grid mb-0">
+                <div><dt>Healthy</dt><dd>For backups, a recent completed copy has coverage and checksum details on record.</dd></div>
+                <div><dt>Pending</dt><dd>Another step or result is needed.</dd></div>
+                <div><dt>On hold</dt><dd>The service has not returned to active delivery.</dd></div>
+                <div><dt>Failed</dt><dd>A saved check or operation needs attention.</dd></div>
+                <div><dt>Unknown</dt><dd>No usable verification is available here.</dd></div>
+                <div><dt>Stale</dt><dd>The saved evidence is old. Check again before relying on it.</dd></div>
+                <div><dt>Not covered</dt><dd>These backups do not protect the custom site.</dd></div>
+                <div><dt>Withdrawn</dt><dd>A publication withdrawal is on record.</dd></div>
+                <div><dt>Recorded</dt><dd>Information is saved, but live delivery is unverified.</dd></div>
+                <div><dt>Expiring soon</dt><dd>The saved certificate is close enough to expiry to review renewal.</dd></div>
+            </dl>
+        </details>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <?php if ($canCheckConnection): ?>
                 <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
@@ -233,6 +248,10 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
 .site-health .badge { white-space: normal; }
 .site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
 .site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
+.site-health .health-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; }
+.site-health .health-status-grid > div { border: 1px solid var(--bs-border-color, #d0d5dd); border-inline-start: 3px solid var(--dash-action, #b42332); border-radius: .5rem; padding: .75rem; }
+.site-health .health-status-grid dt { margin-bottom: .25rem; }
+.site-health .health-status-grid dd { margin-bottom: 0; font-size: .875rem; }
 .site-health .health-next:focus-visible,
 .site-health .health-manual-next:focus-visible,
 .site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
