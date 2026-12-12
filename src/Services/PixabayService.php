@@ -11,17 +11,19 @@ class PixabayService
 {
     private const API_ENDPOINT = 'https://pixabay.com/api/';
 
-    private readonly bool $canonicalEndpointConfigured;
+    private readonly string $apiKey;
 
     /**
      * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
     public function __construct(
-        private readonly string $apiKey,
+        string $apiKey,
         string $endpoint = self::API_ENDPOINT,
         private readonly ?Closure $httpClient = null
     ) {
-        $this->canonicalEndpointConfigured = $endpoint === self::API_ENDPOINT || $endpoint === 'https://pixabay.com/api';
+        // Keep no usable credential on the client when configuration names another origin.
+        $canonicalEndpoint = $endpoint === self::API_ENDPOINT || $endpoint === 'https://pixabay.com/api';
+        $this->apiKey = $canonicalEndpoint ? $apiKey : '';
     }
 
     /**
@@ -37,9 +39,7 @@ class PixabayService
 
     public function enabled(): bool
     {
-        // The search request carries the API key. A deployment override must
-        // never redirect that credential to an arbitrary destination.
-        return $this->apiKey !== '' && $this->canonicalEndpointConfigured;
+        return $this->apiKey !== '';
     }
 
     /**
