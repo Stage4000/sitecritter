@@ -18,6 +18,7 @@ return [
             INSERT INTO services VALUES
                 (10,1,'website_hosting','active',NULL,NULL),(11,1,'email_service','active',10,NULL),
                 (12,1,'email_service','active',10,NULL),(20,2,'website_hosting','active',NULL,NULL),(21,2,'email_service','active',20,NULL);
+            ALTER TABLE services ADD COLUMN suspension_reason TEXT;
             INSERT INTO domains VALUES (30,10,1,'owned.example.test','active'),(31,20,2,'foreign.example.test','active'),
                 (32,10,1,'second.example.test','dns_ready');
             INSERT INTO mail_forwarders VALUES
@@ -44,12 +45,14 @@ return [
         test_assert_throws(fn () => $email->changeForwarderDestination(1,11,41,$old,$new,7), DomainException::class);
         foreach (["UPDATE domains SET service_id=20 WHERE id=32", "UPDATE domains SET status='pending' WHERE id=32",
             "UPDATE domains SET customer_id=2 WHERE id=30", "UPDATE services SET parent_hold_service_id=10 WHERE id=11",
-            "UPDATE services SET status='suspended' WHERE id=10", "UPDATE mailboxes SET local_part='wrong' WHERE id=51",
+            "UPDATE services SET status='suspended' WHERE id=10",
+            "UPDATE services SET suspension_reason='private website hold' WHERE id=10",
+            "UPDATE services SET suspension_reason='private email hold' WHERE id=11", "UPDATE mailboxes SET local_part='wrong' WHERE id=51",
             "UPDATE mailboxes SET local_part=NULL WHERE id=51", "UPDATE domains SET domain_name=NULL WHERE id=32"] as $fault) {
             $pdo->exec($fault);
             test_assert_throws(fn () => $email->changeForwarderDestination(1,11,40,$old,$new,7), DomainException::class);
             $pdo->exec("UPDATE domains SET service_id=10,status='dns_ready',domain_name='second.example.test' WHERE id=32;
-                UPDATE domains SET customer_id=1 WHERE id=30; UPDATE services SET status='active',parent_hold_service_id=NULL;
+                UPDATE domains SET customer_id=1 WHERE id=30; UPDATE services SET status='active',parent_hold_service_id=NULL,suspension_reason=NULL;
                 UPDATE mailboxes SET local_part='next' WHERE id=51");
         }
         test_assert_same($before,$records());

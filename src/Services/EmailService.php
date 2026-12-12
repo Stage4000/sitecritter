@@ -631,11 +631,12 @@ class EmailService
                 AND f.status IN ('active','paused')
                 AND e.service_type='email_service' AND e.status='active' AND e.parent_hold_service_id IS NULL
                 AND h.service_type='website_hosting' AND h.status='active' AND h.parent_hold_service_id IS NULL
+                AND TRIM(COALESCE(e.suspension_reason,''))='' AND TRIM(COALESCE(h.suspension_reason,''))=''
                 AND sd.status IN ('dns_ready','ssl_active','active')" . $lock);
             $forwarder->execute(['forwarder'=>$forwarderId, 'service'=>$serviceId, 'customer'=>$customerId]);
             $row = $forwarder->fetch(PDO::FETCH_ASSOC);
             if ($row === false || !str_ends_with((string)$row['source_address'], '@' . (string)$row['domain_name'])) {
-                throw new \DomainException('Forwarder unavailable. Check that its service and domain are active.');
+                throw new \DomainException('Forwarder unavailable. Check that its service and domain are active and that no delivery hold is in place.');
             }
             if ($row['destination_address'] !== $previous) {
                 throw new \DomainException('The saved destination changed. Review it before trying again.');
