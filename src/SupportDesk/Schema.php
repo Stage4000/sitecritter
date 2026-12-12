@@ -94,5 +94,15 @@ final class Schema
         } else {
             $db->exec("CREATE INDEX IF NOT EXISTS $activityIndex ON support_conversations(workspace_id, updated_at, id)");
         }
+        $eventIndex = 'sc_support_events_workspace';
+        if ($mysql) {
+            $existing = $db->query("SHOW INDEX FROM support_events WHERE Key_name='sc_support_events_workspace'");
+            if ($existing === false) { throw new \RuntimeException('Could not inspect the Support event index.'); }
+            if ($existing->fetchColumn() === false) {
+                $db->exec("CREATE INDEX $eventIndex ON support_events(workspace_id, id)");
+            }
+        } else {
+            $db->exec("CREATE INDEX IF NOT EXISTS $eventIndex ON support_events(workspace_id, id)");
+        }
     }
 }

@@ -6,6 +6,7 @@ namespace App\View;
 
 use App\Application;
 use App\Services\PlatformSuperAdmin;
+use App\Support\FlashMessages;
 use RuntimeException;
 
 class View
@@ -24,7 +25,7 @@ class View
         $shared = [
             'app' => $this->app,
             'authUser' => $this->app->auth()->user(),
-            'flashes' => consume_flashes(),
+            'flashes' => FlashMessages::consume(),
         ];
 
         $content = $this->renderFile($template, array_merge($shared, $data));

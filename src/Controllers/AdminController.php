@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\AdminPaymentHistory;
 use App\Services\AdminCatalogDraft;
 use App\Services\BackupRecoveryScope;
@@ -167,7 +169,7 @@ class AdminController
         }
 
         if (!$customer) {
-            flash('danger', 'Customer not found.');
+            FlashMessages::add('danger', 'Customer not found.');
 
             return $this->app->redirect('/admin/customers');
         }
@@ -226,8 +228,8 @@ class AdminController
         $user = $this->requireAdmin();
         if ($user instanceof Response) { return $user; }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
             return $this->app->redirect('/admin/products')->withHeaders(['Cache-Control'=>'private, no-store']);
         }
         $draft = AdminCatalogDraft::capture('create_product', AdminCatalogDraft::body($request, 'create_product'));
@@ -248,7 +250,7 @@ class AdminController
             $draft['paused'] = true;
             return $this->catalogFormResponse($draft, 503);
         }
-        flash('success', 'Product and plan created.');
+        FlashMessages::add('success', 'Product and plan created.');
         return $this->app->redirect('/admin/products');
     }
 
@@ -259,7 +261,7 @@ class AdminController
             return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return new Response('Invalid session token.', 403, ['Cache-Control' => 'private, no-store']);
         }
         $planId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
@@ -292,7 +294,7 @@ class AdminController
             $draft['paused'] = true;
             return $this->catalogFormResponse($draft, 503);
         }
-        flash($changed ? 'success' : 'info', $changed ? 'Product and plan updated.' : 'No changes to save.');
+        FlashMessages::add($changed ? 'success' : 'info', $changed ? 'Product and plan updated.' : 'No changes to save.');
         return new Response('', 303, ['Location' => '/admin/products', 'Cache-Control' => 'private, no-store']);
     }
 
@@ -304,7 +306,7 @@ class AdminController
             return new Response('Super admin access required.', 403, $headers);
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return new Response('Invalid session token.', 403, $headers);
         }
         $productId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
@@ -318,11 +320,11 @@ class AdminController
         }
         try {
             $this->app->catalog()->removeProductFromSale($productId, $version, $actorId);
-            flash('success', 'Product removed from sale. Existing services and billing were not changed.');
+            FlashMessages::add('success', 'Product removed from sale. Existing services and billing were not changed.');
         } catch (\PDOException) {
-            flash('danger', 'The removal could not be confirmed. Reload the catalog before retrying.');
+            FlashMessages::add('danger', 'The removal could not be confirmed. Reload the catalog before retrying.');
         } catch (RuntimeException $error) {
-            flash('danger', $error->getMessage());
+            FlashMessages::add('danger', $error->getMessage());
         }
         return new Response('', 303, $headers + ['Location' => '/admin/products']);
     }
@@ -344,8 +346,8 @@ class AdminController
         $user = $this->requireAdmin();
         if ($user instanceof Response) { return $user; }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
             return $this->app->redirect('/admin/templates')->withHeaders(['Cache-Control'=>'private, no-store']);
         }
         $draft = AdminCatalogDraft::capture('create_template', AdminCatalogDraft::body($request, 'create_template'));
@@ -366,7 +368,7 @@ class AdminController
             $draft['paused'] = true;
             return $this->templateFormResponse($draft, 503);
         }
-        flash('success', 'Template created.');
+        FlashMessages::add('success', 'Template created.');
         return $this->app->redirect('/admin/templates');
     }
 
@@ -573,7 +575,7 @@ class AdminController
         $service = $this->app->services()->forAdmin((int) $request->route('id'));
 
         if (!$service) {
-            flash('danger', 'Service not found.');
+            FlashMessages::add('danger', 'Service not found.');
 
             return $this->app->redirect('/admin/services');
         }
@@ -619,7 +621,7 @@ class AdminController
             return new Response('Super admin access required.', 403, $headers);
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return new Response('Invalid session token.', 403, $headers);
         }
         $serviceId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
@@ -632,11 +634,11 @@ class AdminController
         }
         try {
             $this->app->billing()->waiveInitialInvoice($serviceId, $invoiceId, $actorId, $reason);
-            flash('success', 'Initial invoice waived. No payment was recorded. Service setup was queued.');
+            FlashMessages::add('success', 'Initial invoice waived. No payment was recorded. Service setup was queued.');
         } catch (\PDOException) {
-            flash('danger', 'The waiver could not be confirmed. Reload before retrying.');
+            FlashMessages::add('danger', 'The waiver could not be confirmed. Reload before retrying.');
         } catch (RuntimeException $error) {
-            flash('danger', $error->getMessage());
+            FlashMessages::add('danger', $error->getMessage());
         }
         return new Response('', 303, $headers + ['Location' => '/admin/services/' . $serviceId]);
     }
@@ -648,8 +650,8 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
@@ -661,12 +663,12 @@ class AdminController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
-        flash('success', 'Service suspension queued.');
+        FlashMessages::add('success', 'Service suspension queued.');
 
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
@@ -678,8 +680,8 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
@@ -687,12 +689,12 @@ class AdminController
         try {
             $this->app->operations()->queueReactivate((int) $request->route('id'), (int) $user['id']);
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
-        flash('success', 'Service reactivation queued.');
+        FlashMessages::add('success', 'Service reactivation queued.');
 
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
@@ -704,14 +706,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->billing()->queueRenewalSweep((int) $user['id']);
-        flash('success', 'Renewal sweep queued.');
+        FlashMessages::add('success', 'Renewal sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -723,14 +725,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->billing()->queueCollectionsSweep((int) $user['id']);
-        flash('success', 'Collections sweep queued.');
+        FlashMessages::add('success', 'Collections sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -742,14 +744,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->ssl()->queueRenewalSweep((int) $user['id']);
-        flash('success', 'SSL renewal sweep queued.');
+        FlashMessages::add('success', 'SSL renewal sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -761,14 +763,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->domains()->queueDelegationSweep((int) $user['id']);
-        flash('success', 'Domain delegation sweep queued.');
+        FlashMessages::add('success', 'Domain delegation sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -780,14 +782,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->domains()->queueRegistrarSyncSweep((int) $user['id']);
-        flash('success', 'Registrar domain sync sweep queued.');
+        FlashMessages::add('success', 'Registrar domain sync sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -799,14 +801,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->dns()->queueReconciliationSweep((int) $user['id']);
-        flash('success', 'DNS reconciliation sweep queued.');
+        FlashMessages::add('success', 'DNS reconciliation sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -818,14 +820,14 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->email()->queueMailboxReconciliationSweep((int) $user['id']);
-        flash('success', 'Mailbox reconciliation sweep queued.');
+        FlashMessages::add('success', 'Mailbox reconciliation sweep queued.');
 
         return $this->app->redirect('/admin');
     }
@@ -837,21 +839,21 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin');
         }
 
         $alertId = (int) $request->route('id');
         if ($alertId < 1) {
-            flash('danger', 'Alert not found.');
+            FlashMessages::add('danger', 'Alert not found.');
 
             return $this->app->redirect('/admin');
         }
 
         $this->app->alerts()->acknowledge($alertId, (int) $user['id']);
-        flash('success', 'Alert acknowledged.');
+        FlashMessages::add('success', 'Alert acknowledged.');
 
         return $this->app->redirect('/admin');
     }
@@ -863,8 +865,8 @@ class AdminController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
@@ -881,12 +883,12 @@ class AdminController
                 $scope
             );
         } catch (RuntimeException|\DomainException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
-        flash('success', $scope === CheckedBuilderReleaseBackup::SCOPE ? 'Checked release repair queued. The owner can review the repaired release when it is ready.' : 'Backup restore queued.');
+        FlashMessages::add('success', $scope === CheckedBuilderReleaseBackup::SCOPE ? 'Checked release repair queued. The owner can review the repaired release when it is ready.' : 'Backup restore queued.');
 
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
@@ -966,7 +968,7 @@ class AdminController
         $job = $this->app->services()->jobDetail((int) $request->route('id'));
 
         if (!$job) {
-            flash('danger', 'Job not found.');
+            FlashMessages::add('danger', 'Job not found.');
 
             return $this->app->redirect('/admin/jobs')->withHeaders($private);
         }
@@ -1038,13 +1040,13 @@ class AdminController
 
         $jobId = $this->registrarReviewId($request->route('id'));
         if ($jobId === null) {
-            flash('danger', 'Job not found.');
+            FlashMessages::add('danger', 'Job not found.');
             return $this->app->redirect('/admin/jobs', 303);
         }
         $destination = '/admin/jobs/' . $jobId;
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
-            flash('danger', 'Your session expired. Reload the job before recording a review.');
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+            FlashMessages::add('danger', 'Your session expired. Reload the job before recording a review.');
             return $this->app->redirect($destination, 303);
         }
 
@@ -1056,7 +1058,7 @@ class AdminController
         if ($operation === null || $revision === null || $actor === null
             || !is_string($action) || !in_array($action, ['quarantine', 'cancel-unexecuted'], true)
             || !is_string($evidence) || strlen($evidence) !== 64 || preg_match('/\A[0-9a-f]{64}\z/D', $evidence) !== 1) {
-            flash('danger', 'Choose a review action and enter the 64-character lowercase SHA-256 evidence reference.');
+            FlashMessages::add('danger', 'Choose a review action and enter the 64-character lowercase SHA-256 evidence reference.');
             return $this->app->redirect($destination, 303);
         }
 
@@ -1064,9 +1066,9 @@ class AdminController
             (new RegistrarOperationLedger($this->app->db()->pdo()))->review(
                 $operation, $revision, $actor, $action, $evidence, expectedJobId: $jobId
             );
-            flash('success', 'Local registrar review recorded.');
+            FlashMessages::add('success', 'Local registrar review recorded.');
         } catch (RuntimeException|\JsonException) {
-            flash('danger', 'The registrar review could not be confirmed. Reload the job and check its current state.');
+            FlashMessages::add('danger', 'The registrar review could not be confirmed. Reload the job and check its current state.');
         }
         return $this->app->redirect($destination, 303);
     }
@@ -1102,13 +1104,13 @@ class AdminController
         $user = $this->app->auth()->user();
 
         if (!$user) {
-            flash('warning', 'Sign in as an admin to continue.');
+            FlashMessages::add('warning', 'Sign in as an admin to continue.');
 
             return $this->app->redirect('/login');
         }
 
         if (!$this->app->auth()->hasRole('admin')) {
-            flash('danger', 'You do not have access to that area.');
+            FlashMessages::add('danger', 'You do not have access to that area.');
 
             return $this->app->redirect('/dashboard');
         }

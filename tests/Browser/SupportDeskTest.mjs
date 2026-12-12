@@ -189,6 +189,37 @@ async function open(agent, origin) {
     await keyboard(agent, agent.getByRole('button', { name: /Synthetic browser ticket/ }));
     await agent.getByRole('heading', { name: 'Synthetic browser ticket' }).waitFor();
 }
+for (const width of [320,1280]) test(`durable unread activity spans queue filters and clears only after opening the saved conversation at ${width}px`, {timeout:45000}, async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,width);
+    await create(visitor);
+    await agent.goto(origin+'/support/?workspace=1');
+    const activity=agent.locator('#unread-activity');
+    await activity.waitFor({state:'visible'});
+    await activity.locator('summary').press('Enter');
+    if(width===320)await agent.evaluate(()=>document.documentElement.style.fontSize='200%');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.SUPPORT_UNREAD_SCREENSHOTS){
+        mkdirSync(process.env.SUPPORT_UNREAD_SCREENSHOTS,{recursive:true});
+        await agent.screenshot({path:join(process.env.SUPPORT_UNREAD_SCREENSHOTS,`unread-${width}.png`),fullPage:true});
+    }
+    const link=activity.locator('a');
+    assert.equal(await link.count(),1);
+    assert.match(await link.innerText(),/Ticket #\d+ · Synthetic browser ticket/);
+    assert.doesNotMatch(await activity.innerText(),/Hello <script>|INTERNAL/);
+    const before=fixture('counts');
+    await agent.getByLabel('Ticket reading state').selectOption('read');
+    await agent.getByRole('button',{name:'Filter tickets'}).click();
+    await agent.locator('#inbox-empty').waitFor({state:'visible'});
+    assert.equal(await link.count(),1,'The event feed is independent of queue filters');
+    assert.equal(fixture('counts'),before,'Opening and filtering the feed does not acknowledge a message');
+    await link.press('Enter');
+    await agent.getByRole('heading',{name:'Synthetic browser ticket'}).waitFor();
+    await activity.locator('#unread-activity-empty').waitFor({state:'visible',timeout:10000});
+    assert.equal(await link.count(),0);
+    const api=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1');
+    assert.equal(api.status(),200);
+    assert.deepEqual((await api.json()).unread_activity.items,[]);
+});
 registerSupportBatchCases({test,assert,environment});
 
 test('older support tickets remain reachable and newest navigation returns to the first page', {timeout:30000}, async t=>{
