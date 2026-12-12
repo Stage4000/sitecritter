@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use App\Support\HtmlText;
 use DomainException;
 use PDO;
 use PDOException;
@@ -1792,7 +1793,7 @@ HTML;
         $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
-            : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
+            : 'Preview mode · ' . HtmlText::escape($accessPreview) . ' simulation') . '</div>' : '';
         if ($sampleHome !== '') {
             $previewBanner = '<div class="preview-banner"><strong>Template preview</strong> · Fictional sample content. Nothing is saved, sent, or published.</div>';
         }
@@ -1847,7 +1848,7 @@ CSS;
             $sectionsHtml .= $html . PHP_EOL;
         }
         if ($v2 && !$primaryHeading) {
-            $sectionsHtml = '<h1 class="builder-page-title">' . e((string) ($page['title'] ?? 'Page')) . '</h1>' . $sectionsHtml;
+            $sectionsHtml = '<h1 class="builder-page-title">' . HtmlText::escape((string) ($page['title'] ?? 'Page')) . '</h1>' . $sectionsHtml;
         }
 
         if (str_contains($sectionsHtml, 'data-builder-bootstrap-grid=""')) {
@@ -2232,9 +2233,9 @@ HTML;
     /** @param array<mixed> $section */
     private function renderCallToActionBlock(array $section): string
     {
-        $heading = e(trim((string) ($section['heading'] ?? '')));
-        $body = nl2br(e(trim((string) ($section['body'] ?? ''))));
-        $label = e(trim((string) ($section['button']['label'] ?? '')));
+        $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
+        $body = nl2br(HtmlText::escape(trim((string) ($section['body'] ?? ''))));
+        $label = HtmlText::escape(trim((string) ($section['button']['label'] ?? '')));
         $url = e($this->safePublicUrl((string) ($section['button']['url'] ?? '')));
         $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
         $bodyHtml = $body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . $body . '</div>';
@@ -2255,14 +2256,14 @@ HTML;
     /** @param array<mixed> $section */
     private function renderFaqBlock(array $section): string
     {
-        $heading = e(trim((string) ($section['heading'] ?? '')));
+        $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
         $entries = '';
         foreach ((array) ($section['entries'] ?? []) as $entry) {
             if (!is_array($entry)) {
                 continue;
             }
-            $question = e(trim((string) ($entry['question'] ?? '')));
-            $answer = nl2br(e(trim((string) ($entry['answer'] ?? ''))));
+            $question = HtmlText::escape(trim((string) ($entry['question'] ?? '')));
+            $answer = nl2br(HtmlText::escape(trim((string) ($entry['answer'] ?? ''))));
             if ($question !== '' && $answer !== '') {
                 $entries .= '<details><summary>' . $question . '</summary><div class="content-copy">'
                     . $answer . '</div></details>';
@@ -2285,14 +2286,14 @@ HTML;
     /** @param array<mixed> $section */
     private function renderFactsBlock(array $section): string
     {
-        $heading = e(trim((string) ($section['heading'] ?? '')));
+        $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
         $items = '';
         foreach ((array) ($section['facts'] ?? []) as $fact) {
             if (!is_array($fact)) {
                 continue;
             }
-            $value = e(trim((string) ($fact['value'] ?? '')));
-            $label = e(trim((string) ($fact['label'] ?? '')));
+            $value = HtmlText::escape(trim((string) ($fact['value'] ?? '')));
+            $label = HtmlText::escape(trim((string) ($fact['label'] ?? '')));
             if ($value !== '' && $label !== '') {
                 $items .= '<li><strong>' . $value . '</strong><span>' . $label . '</span></li>';
             }
@@ -2337,8 +2338,8 @@ HTML;
             }
             if ($type === 'testimonials') {
                 $role = trim((string) ($entry['role'] ?? ''));
-                $caption = '<strong>' . e($second) . '</strong>' . ($role === '' ? '' : '<span>' . e($role) . '</span>');
-                $entries .= '<figure class="builder-entry">' . $image . '<blockquote><p>' . nl2br(e($first))
+                $caption = '<strong>' . HtmlText::escape($second) . '</strong>' . ($role === '' ? '' : '<span>' . HtmlText::escape($role) . '</span>');
+                $entries .= '<figure class="builder-entry">' . $image . '<blockquote><p>' . nl2br(HtmlText::escape($first))
                     . '</p></blockquote><figcaption>' . $caption . '</figcaption></figure>';
             } else {
                 $action = '';
@@ -2350,13 +2351,13 @@ HTML;
                     }
                 }
                 $tag = $type === 'process' ? 'li' : 'article';
-                $entries .= '<' . $tag . ' class="builder-entry">' . $image . '<div class="builder-entry-copy"><h3>' . e($first)
-                    . '</h3><div class="content-copy">' . nl2br(e($second)) . '</div>' . $action . '</div></' . $tag . '>';
+                $entries .= '<' . $tag . ' class="builder-entry">' . $image . '<div class="builder-entry-copy"><h3>' . HtmlText::escape($first)
+                    . '</h3><div class="content-copy">' . nl2br(HtmlText::escape($second)) . '</div>' . $action . '</div></' . $tag . '>';
             }
         }
         if ($entries === '') { return ''; }
         $heading = trim((string) ($section['heading'] ?? ''));
-        $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . e($heading) . '</h2>';
+        $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . HtmlText::escape($heading) . '</h2>';
         $list = $type === 'process' ? '<ol class="builder-structured-list" role="list">' . $entries . '</ol>' : '<div class="builder-structured-list">' . $entries . '</div>';
         return '<section class="builder-' . $type . '"><div class="shell">' . $headingHtml . $list . '</div></section>';
     }
