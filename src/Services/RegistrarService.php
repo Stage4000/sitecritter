@@ -150,11 +150,15 @@ class RegistrarService
         $reply = $this->namesiloRequest('checkRegisterAvailability', ['domains' => $domainName]);
         $matches = [];
         foreach (['available', 'unavailable', 'invalid'] as $category) {
-            if (count($reply->{$category}) > 1 || (isset($reply->{$category}) && trim((string) $reply->{$category}) !== '')) {
+            $sections = $this->namedChildren($reply, $category);
+            if (count($sections) > 1 || (isset($sections[0]) && trim((string) $sections[0]) !== '')) {
                 throw new RuntimeException('NameSilo availability category is invalid.');
             }
-            foreach ($reply->{$category}->domain ?? [] as $candidate) {
-                if (count($candidate->children()) !== 0 || $this->namesiloDomain((string) $candidate) !== $domainName) {
+            if ($sections === []) {
+                continue;
+            }
+            foreach ($this->namedChildren($sections[0], 'domain') as $candidate) {
+                if (count($candidate->children() ?? []) !== 0 || $this->namesiloDomain((string) $candidate) !== $domainName) {
                     throw new RuntimeException('NameSilo availability response does not match the requested domain.');
                 }
                 $matches[] = ['category' => $category, 'node' => $candidate];
@@ -202,21 +206,26 @@ class RegistrarService
     {
         $domainName = $this->namesiloDomain($domainName);
         $reply = $this->namesiloRequest('getDomainInfo', ['domain' => $domainName]);
-        if (count($reply->domain) !== 1 || $this->namesiloDomain((string) $reply->domain) !== $domainName
-            || count($reply->expires) !== 1 || count($reply->status) !== 1 || count($reply->auto_renew) !== 1) {
+        $domains = $this->namedChildren($reply, 'domain');
+        $expirations = $this->namedChildren($reply, 'expires');
+        $statuses = $this->namedChildren($reply, 'status');
+        $renewals = $this->namedChildren($reply, 'auto_renew');
+        $creationDates = $this->namedChildren($reply, 'created');
+        if (count($domains) !== 1 || $this->namesiloDomain((string) $domains[0]) !== $domainName
+            || count($expirations) !== 1 || count($statuses) !== 1 || count($renewals) !== 1) {
             throw new RuntimeException('NameSilo domain snapshot is incomplete or mismatched.');
         }
-        foreach (['domain', 'expires', 'status', 'auto_renew', 'created'] as $field) {
-            if (count($reply->{$field}) > 1 || (isset($reply->{$field}) && count($reply->{$field}->children()) !== 0)) {
+        foreach ([$domains, $expirations, $statuses, $renewals, $creationDates] as $fields) {
+            if (count($fields) > 1 || (isset($fields[0]) && count($fields[0]->children() ?? []) !== 0)) {
                 throw new RuntimeException('NameSilo domain snapshot field is ambiguous.');
             }
         }
-        $expiresAt = $this->namesiloDate((string) $reply->expires);
-        $status = strtolower(trim((string) $reply->status));
+        $expiresAt = $this->namesiloDate((string) $expirations[0]);
+        $status = strtolower(trim((string) $statuses[0]));
         if (!in_array($status, ['active', 'ok', 'expired', 'pending', 'failed'], true)) {
             throw new RuntimeException('NameSilo domain snapshot has an unsupported status.');
         }
-        $renew = strtolower(trim((string) $reply->auto_renew));
+        $renew = strtolower(trim((string) $renewals[0]));
         if (!in_array($renew, ['yes', 'no', '1', '0'], true)) {
             throw new RuntimeException('NameSilo domain snapshot has an invalid renewal flag.');
         }
@@ -225,9 +234,21 @@ class RegistrarService
             // Local stable reference, explicitly not a registrar transaction/order ID.
             'provider_reference' => 'namesilo-sync-' . substr(sha1($domainName), 0, 18),
             'status' => $expiresAt < date('Y-m-d H:i:s') ? 'expired' : ($status === 'ok' ? 'active' : $status),
-            'registered_at' => isset($reply->created) ? $this->namesiloDate((string) $reply->created) : null,
+            'registered_at' => isset($creationDates[0]) ? $this->namesiloDate((string) $creationDates[0]) : null,
             'expires_at' => $expiresAt, 'auto_renew' => in_array($renew, ['yes', '1'], true),
         ];
+    }
+
+    /** @return list<SimpleXMLElement> */
+    private function namedChildren(SimpleXMLElement $parent, string $name): array
+    {
+        $nodes = [];
+        foreach ($parent->children() ?? [] as $child) {
+            if ($child->getName() === $name) {
+                $nodes[] = $child;
+            }
+        }
+        return $nodes;
     }
 
     private function namesiloDomain(string $domain): string
@@ -407,16 +428,23 @@ class RegistrarService
             libxml_clear_errors();
             libxml_use_internal_errors($previous);
         }
-        if ($xml->getName() !== 'namesilo' || $xml->getDocNamespaces(true) !== [] || count($xml->reply) !== 1 || count($xml->reply->code) !== 1
-            || count($xml->request) !== 1 || count($xml->request->operation) !== 1
-            || count($xml->reply->code->children()) !== 0 || count($xml->request->operation->children()) !== 0
-            || (string) $xml->request->operation !== $operation) {
+        $replies = $this->namedChildren($xml, 'reply');
+        $requests = $this->namedChildren($xml, 'request');
+        if ($xml->getName() !== 'namesilo' || $xml->getDocNamespaces(true) !== []
+            || count($replies) !== 1 || count($requests) !== 1) {
             throw new RuntimeException('NameSilo read response envelope is invalid.');
         }
-        if ((string) $xml->reply->code !== '300') {
+        $codes = $this->namedChildren($replies[0], 'code');
+        $operations = $this->namedChildren($requests[0], 'operation');
+        if (count($codes) !== 1 || count($operations) !== 1
+            || count($codes[0]->children() ?? []) !== 0 || count($operations[0]->children() ?? []) !== 0
+            || (string) $operations[0] !== $operation) {
+            throw new RuntimeException('NameSilo read response envelope is invalid.');
+        }
+        if ((string) $codes[0] !== '300') {
             throw new RuntimeException('NameSilo read request was not successful.');
         }
-        return $xml->reply;
+        return $replies[0];
     }
 
     /**
