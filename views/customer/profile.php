@@ -1,42 +1,68 @@
-<div class="container">
-    <h1 class="h3 mb-4">Your account</h1>
-    <section class="card mb-4" aria-labelledby="profile-email-heading">
-        <div class="card-body">
-            <h2 class="h5" id="profile-email-heading">Email addresses</h2>
-            <p class="small text-body-secondary">These addresses can’t be edited on this page.</p>
-            <dl class="row mb-0">
-                <dt class="col-sm-4">Sign-in email</dt>
-                <dd class="col-sm-8 text-break"><?= e($profile['email']) ?></dd>
-                <dt class="col-sm-4">Billing email</dt>
-                <dd class="col-sm-8 mb-0 text-break"><?= e($profile['billing_email']) ?></dd>
-            </dl>
+<?php
+$profileMessage = is_string($message ?? null) ? $message : '';
+$profileFormError = is_string($errors['form'] ?? null) ? $errors['form'] : '';
+$profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
+?>
+<div class="container site-workspace site-account py-3">
+    <header class="site-module-header site-account-hero">
+        <div>
+            <p class="site-module-eyebrow">Account settings</p>
+            <h1>Your account</h1>
+            <p class="site-module-description">Manage the names people see across your SiteCritter account.</p>
         </div>
-    </section>
-    <div id="profile-feedback" class="alert alert-warning" role="alert"<?= $message === '' && !isset($errors['form']) ? ' hidden' : '' ?>><?= e($message !== '' ? $message : ($errors['form'] ?? '')) ?></div>
-    <p id="profile-comparison"<?= $message === '' && !isset($errors['form']) ? ' hidden' : '' ?>>Currently saved: <?= e($profile['full_name']) ?> · <?= e($profile['company_name']) ?>.</p>
-    <form class="card" id="account-profile" method="post" action="/account" aria-labelledby="profile-names-heading" data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-discard-safe="<?= ($discardSafe ?? !$unsaved) ? 'true' : 'false' ?>" data-saved-profile-version="<?= e((string) ($profile['version'] ?? $form_version)) ?>" data-saved-full-name="<?= e($profile['full_name']) ?>" data-saved-company-name="<?= e($profile['company_name']) ?>">
-        <div class="card-body">
-            <h2 class="h5" id="profile-names-heading">Edit your names</h2>
-            <p class="small text-body-secondary">The business name is shared across your customer account.</p>
-            <?= csrf_input() ?>
-            <input type="hidden" name="profile_identity" value="<?= e($profile['user_id'] . ':' . $profile['customer_id']) ?>">
-            <input type="hidden" name="profile_version" value="<?= e($form_version) ?>">
-            <?php foreach (['full_name' => ['Full name', 'name'], 'company_name' => ['Business name', 'organization']] as $field => [$label, $autocomplete]): ?>
-                <div class="mb-3">
-                    <label class="form-label" for="profile-<?= e($field) ?>"><?= e($label) ?></label>
-                    <input class="form-control" id="profile-<?= e($field) ?>" name="<?= e($field) ?>" autocomplete="<?= e($autocomplete) ?>" value="<?= e($values[$field]) ?>" maxlength="255" required aria-describedby="error-<?= e($field) ?>"<?= isset($errors[$field]) ? ' aria-invalid="true"' : '' ?>>
-                    <p class="text-danger" id="error-<?= e($field) ?>" role="alert"<?= isset($errors[$field]) ? '' : ' hidden' ?>><?= e($errors[$field] ?? '') ?></p>
+        <a class="btn btn-outline-secondary" href="/dashboard">Dashboard</a>
+    </header>
+    <div class="site-account-layout">
+        <div class="site-account-primary">
+            <div id="profile-feedback" class="alert alert-warning" role="alert"<?= $profileHasNotice ? '' : ' hidden' ?>><?= e($profileMessage !== '' ? $profileMessage : $profileFormError) ?></div>
+            <p id="profile-comparison" class="site-account-comparison"<?= $profileHasNotice ? '' : ' hidden' ?>>Currently saved: <?= e($profile['full_name']) ?> · <?= e($profile['company_name']) ?>.</p>
+            <form class="card site-account-form" id="account-profile" method="post" action="/account" aria-labelledby="profile-names-heading" data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-discard-safe="<?= ($discardSafe ?? !$unsaved) ? 'true' : 'false' ?>" data-saved-profile-version="<?= e((string) ($profile['version'] ?? $form_version)) ?>" data-saved-full-name="<?= e($profile['full_name']) ?>" data-saved-company-name="<?= e($profile['company_name']) ?>">
+                <div class="card-body">
+                    <p class="site-account-section-label">Profile</p>
+                    <h2 class="h5" id="profile-names-heading">Edit your names</h2>
+                    <p class="site-account-intro">Your business name is shared across your customer account. You can review changes here before saving.</p>
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="profile_identity" value="<?= e($profile['user_id'] . ':' . $profile['customer_id']) ?>">
+                    <input type="hidden" name="profile_version" value="<?= e($form_version) ?>">
+                    <?php foreach (['full_name' => ['Full name', 'name'], 'company_name' => ['Business name', 'organization']] as $field => [$label, $autocomplete]): ?>
+                        <div class="site-account-field">
+                            <label class="form-label" for="profile-<?= e($field) ?>"><?= e($label) ?></label>
+                            <input class="form-control" id="profile-<?= e($field) ?>" name="<?= e($field) ?>" autocomplete="<?= e($autocomplete) ?>" value="<?= e($values[$field]) ?>" maxlength="255" required aria-describedby="error-<?= e($field) ?>"<?= isset($errors[$field]) ? ' aria-invalid="true"' : '' ?>>
+                            <p class="text-danger" id="error-<?= e($field) ?>" role="alert"<?= isset($errors[$field]) ? '' : ' hidden' ?>><?= e($errors[$field] ?? '') ?></p>
+                        </div>
+                    <?php endforeach; ?>
+                    <p id="profile-save-status" class="site-account-status" role="status"><?= $unsaved ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.' ?></p>
+                    <div class="site-account-actions">
+                        <button type="submit" class="btn btn-primary" style="min-height:44px">Save names</button>
+                        <button type="button" class="btn btn-outline-secondary" style="min-height:44px" data-profile-discard hidden>Discard unsaved edits</button>
+                        <span class="small" id="profile-discard-help" hidden>A save is unconfirmed. Reload saved names before discarding edits.</span>
+                        <a href="/account" class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px">Reload saved names</a>
+                    </div>
                 </div>
-            <?php endforeach; ?>
-            <p id="profile-save-status" role="status"><?= $unsaved ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.' ?></p>
-            <div class="d-grid d-sm-flex gap-2">
-                <button type="submit" class="btn btn-primary" style="min-height:44px">Save names</button>
-                <button type="button" class="btn btn-outline-secondary" style="min-height:44px" data-profile-discard hidden>Discard unsaved edits</button>
-                <span class="small" id="profile-discard-help" hidden>A save is unconfirmed. Reload saved names before discarding edits.</span>
-                <a href="/account" class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px">Reload saved names</a>
-            </div>
+            </form>
         </div>
-    </form>
+        <aside class="site-account-aside" aria-label="Account reference">
+            <section class="card site-account-email" aria-labelledby="profile-email-heading">
+                <div class="card-body">
+                    <p class="site-account-section-label">Account reference</p>
+                    <h2 class="h5" id="profile-email-heading">Email addresses</h2>
+                    <p class="site-account-intro">These addresses can’t be edited on this page.</p>
+                    <dl>
+                        <div><dt>Sign-in email</dt><dd><?= e($profile['email']) ?></dd></div>
+                        <div><dt>Billing email</dt><dd><?= e($profile['billing_email']) ?></dd></div>
+                    </dl>
+                </div>
+            </section>
+            <details class="site-account-guide">
+                <summary>
+                    <img src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                    <span>What changes when I save?</span>
+                    <span aria-hidden="true">⌄</span>
+                </summary>
+                <p>Saving updates your full name and business name across this customer account. Your sign-in and billing email stay as shown above.</p>
+            </details>
+        </aside>
+    </div>
 </div>
 <script>
 (() => {
@@ -61,8 +87,8 @@
     let controller;
     let canDiscard = form.dataset.discardSafe === 'true';
     let confirmedVersion = form.dataset.savedProfileVersion;
-    discard.hidden = false;
     const syncDiscard = () => {
+        discard.hidden = !dirty;
         discard.disabled = pending || !canDiscard || !dirty;
         discardHelp.hidden = canDiscard;
     };

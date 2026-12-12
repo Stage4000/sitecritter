@@ -133,14 +133,19 @@ final class OperatorAlertQueueService
             $this->authority($actor, $lock);
             $row = $this->row($alertId, $lock);
             $current = OperatorAlertProjection::alert($row);
+            $currentFingerprint = $current['fingerprint'] ?? null;
+            if (!is_string($currentFingerprint)) {
+                throw new OperatorAlertConflict('This recorded alert changed. Open a fresh detail and review it before acting.');
+            }
             $source = OperatorAlertProjection::sourceFingerprint($row);
             $target = match ($action) { 'acknowledge' => 'acknowledged', 'resolve' => 'resolved', 'reopen' => 'open' };
             if ($current['revision'] === $expectedRevision + 1 && $current['status'] === $target
                 && $row['last_action'] === $action && $row['last_reason'] === $reason
                 && (int) $row['last_actor_user_id'] === $actor && (int) $row['last_expected_revision'] === $expectedRevision
-                && $row['last_request_fingerprint'] === $fingerprint && $row['last_source_fingerprint'] === $source
-                && $row['last_receipt_fingerprint'] === $current['fingerprint']) { return $current; }
-            if ($current['revision'] !== $expectedRevision || !hash_equals($current['fingerprint'], $fingerprint)) {
+                && is_string($row['last_request_fingerprint']) && hash_equals($row['last_request_fingerprint'], $fingerprint)
+                && is_string($row['last_source_fingerprint']) && hash_equals($row['last_source_fingerprint'], $source)
+                && is_string($row['last_receipt_fingerprint']) && hash_equals($row['last_receipt_fingerprint'], $currentFingerprint)) { return $current; }
+            if ($current['revision'] !== $expectedRevision || !hash_equals($currentFingerprint, $fingerprint)) {
                 throw new OperatorAlertConflict('This recorded alert changed. Open a fresh detail and review it before acting.');
             }
             $allowed = match ($action) {
