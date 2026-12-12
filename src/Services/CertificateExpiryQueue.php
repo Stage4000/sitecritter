@@ -44,7 +44,7 @@ final class CertificateExpiryQueue
         )";
     }
 
-    /** Match the same exact positive ID forms and legacy bindings admitted by the worker. */
+    /** Match worker-admitted IDs and the current saved validity when the job includes that pin. */
     private static function matchingTarget(PDO $pdo): string
     {
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -61,8 +61,38 @@ final class CertificateExpiryQueue
         [$domainType, $domain] = $fields['domain_id'];
         [, $certificate] = $fields['certificate_id'];
 
-        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND "
-            . "(($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)) ELSE 0 END";
+        $extract = "JSON_EXTRACT(j.payload_json, '$.saved_validity')";
+        $version = $mysql ? "JSON_UNQUOTE($extract)" : $extract;
+        $type = $mysql ? "LOWER(JSON_TYPE($extract))" : "JSON_TYPE(j.payload_json, '$.saved_validity')";
+        $string = $mysql ? 'string' : 'text';
+        $missing = $mysql ? "JSON_CONTAINS_PATH(j.payload_json,'one','$.saved_validity') = 0" : "$type IS NULL";
+        $current = self::currentValidity($pdo, $mysql);
+
+        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND ("
+            . "(($missing) AND (($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)))"
+            . " OR ($service AND $domain AND $type = '$string' AND HEX($version) = HEX($current))) ELSE 0 END";
+    }
+
+    private static function currentValidity(PDO $pdo, bool $mysql): string
+    {
+        // Same no-whitespace JSON [issued_at, expires_at] shape as SslService's
+        // worker pin. These two MySQL fields have a fixed DATETIME representation.
+        if ($mysql) {
+            return "SHA2(CONCAT('[',COALESCE(JSON_QUOTE(CAST(c.issued_at AS CHAR)),'null'),',',"
+                . "COALESCE(JSON_QUOTE(CAST(c.expires_at AS CHAR)),'null'),']'),256)";
+        }
+        $name = 'sitecritter_certificate_validity';
+        $digest = static fn (?string $issued, ?string $expires): string =>
+            hash('sha256', json_encode([$issued,$expires], JSON_THROW_ON_ERROR));
+        if ($pdo instanceof \Pdo\Sqlite) {
+            $ready = $pdo->createFunction($name, $digest, 2);
+        } else {
+            $ready = $pdo->sqliteCreateFunction($name, $digest, 2);
+        }
+        if (!$ready) {
+            throw new RuntimeException('The saved certificate validity could not be checked.');
+        }
+        return "$name(c.issued_at,c.expires_at)";
     }
 
     /** @var string */

@@ -307,14 +307,26 @@ try {
         $insertJob->execute(['running', json_encode($otherTarget, JSON_THROW_ON_ERROR)]);
         $insertAttempt->execute([(int) $pdo->lastInsertId(), 'completed']);
     }
+    $currentDates = $pdo->query('SELECT issued_at,expires_at FROM certificates WHERE id='.$certificate)->fetch(PDO::FETCH_NUM);
+    $currentPin = hash('sha256',json_encode($currentDates,JSON_THROW_ON_ERROR));
+    $identifiers = ['certificate_id'=>$certificate,'service_id'=>1,'domain_id'=>1];
+    $insertJob->execute(['failed',json_encode($identifiers+['saved_validity'=>$currentPin],JSON_THROW_ON_ERROR)]);
+    $currentFailed = (int)$pdo->lastInsertId();
+    $insertAttempt->execute([$currentFailed,'failed']);
+    $insertJob->execute(['queued',json_encode($identifiers+['saved_validity'=>$currentPin],JSON_THROW_ON_ERROR)]);
+    $currentPending = (int)$pdo->lastInsertId();
+    foreach ([str_repeat('a',64),null] as $unconfirmed) {
+        $insertJob->execute(['running',json_encode($identifiers+['saved_validity'=>$unconfirmed],JSON_THROW_ON_ERROR)]);
+        $insertAttempt->execute([(int)$pdo->lastInsertId(),'completed']);
+    }
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     $pdo->exec('START TRANSACTION READ ONLY');
     try {
         $listing = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'renewal-failed');
         test_assert_same(1, $listing['total']);
         test_assert_same([$certificate], array_column($listing['records'], 'id'));
-        test_assert_same([$failedJob], array_column($listing['records'], 'renewalJobId'));
-        test_assert_same([$correctJob], array_column($listing['records'], 'pendingRenewalJobId'));
+        test_assert_same([$currentFailed], array_column($listing['records'], 'renewalJobId'));
+        test_assert_same([$currentPending], array_column($listing['records'], 'pendingRenewalJobId'));
     } finally {
         $pdo->rollBack();
     }
