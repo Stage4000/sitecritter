@@ -440,11 +440,10 @@ class ProvisioningService
         }
         $child = rtrim($parent, '/') . '/' . $name;
         clearstatcache(true, $child);
-        if (@lstat($child) === false && !@mkdir($child, 0775)) {
-            clearstatcache(true, $child);
-            if (@lstat($child) === false) {
-                throw new RuntimeException('Failed to create website directory.');
-            }
+        if (@lstat($child) === false) {
+            // Another provisioning worker can create the same directory first.
+            // The fresh identity check below validates the result either way.
+            @mkdir($child, 0775);
         }
         $identity = $this->provisioningDirectoryIdentity($child);
         if ($this->provisioningDirectoryIdentity($parent) !== $parentIdentity) {
