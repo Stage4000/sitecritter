@@ -72,10 +72,7 @@ function flash(string $type, string $message): void
  */
 function consume_flashes(): array
 {
-    $flashes = $_SESSION['_flashes'] ?? [];
-    unset($_SESSION['_flashes']);
-
-    return $flashes;
+    return \App\Support\FlashMessages::consume();
 }
 
 /**
