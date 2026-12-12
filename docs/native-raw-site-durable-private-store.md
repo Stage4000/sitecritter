@@ -20,3 +20,21 @@ backup is available to customers. Only a future authorized worker can record
 the returned receipt after success. The read operation returns ciphertext to
 trusted code only and does not authorize a restore. No production worker,
 public URL, retention or automatic reconciliation is supplied here.
+
+## Private ciphertext-only verification
+
+With the worker-owned directory configured as
+`SITECRITTER_RAW_BACKUP_VERIFY_ROOT` and
+`SITECRITTER_PRIVATE_RAW_BACKUP_VERIFY=1`, run from reviewed code as the
+authorized worker UID:
+
+    php bin/raw-site-backup-verify.php CUSTOMER_ID SERVICE_ID JOB_ID ATTEMPT_ID LEDGER_RECEIPT_SHA256
+
+Get the identifiers and digest from the independently verified application
+ledger, not from the receipt next to the ciphertext. The command checks the
+exact attempt inventory and streams the saved bytes before returning the
+verified receipt/payload hashes and byte count. It does not read the database
+itself or disclose ciphertext or paths. Wrong, missing, changing, or
+incomplete evidence fails without modifying the store. This is not decryption,
+verification of runtime ownership beyond the supplied ledger evidence,
+or restore authorization. No attempt is retried or opened for writing.

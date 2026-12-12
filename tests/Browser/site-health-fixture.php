@@ -64,7 +64,8 @@ if ($id === 39) {
     $service['backups'][0]['created_at'] = gmdate('Y-m-d H:i:s', time()-10800);
     array_unshift($service['backups'], ['id'=>2,'status'=>'completed','backup_type'=>'manual',
         'completed_at'=>gmdate('Y-m-d H:i:s',time()-7300),'created_at'=>gmdate('Y-m-d H:i:s',time()-9000),
-        'storage_path'=>null,'size_bytes'=>null,'last_error'=>null,'content_summary'=>[]]);
+        'storage_path'=>'/synthetic/conflicting-backup','size_bytes'=>124,'last_error'=>null,
+        'content_summary'=>$service['backups'][0]['content_summary']]);
     $service['backup_restores'] = [
         ['id'=>73,'service_id'=>39,'backup_id'=>1,'status'=>'failed','created_at'=>'2026-12-09 21:00:00',
             'requested_by_name'=>'Fixture owner','last_error'=>'PRIVATE_RESTORE_FIXTURE'],
@@ -109,6 +110,9 @@ if ($id === 33) {
     $managedRenewalWindow = 'auto';
     if (($argv[4] ?? '') === 'renewal_hold') {
         $service['suspension_reason'] = 'PRIVATE_RENEWAL_HOLD';
+    }
+    if (($argv[4] ?? '') === 'renewal_domain_pending') {
+        $service['domains'][0]['status'] = 'pending_dns';
     }
     $service['domains'][0]['delegation_checked_at'] = gmdate('Y-m-d H:i:s',time()-2*86400);
     $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-20*86400);

@@ -220,7 +220,13 @@ completed local days; extra fields (including URLs or visitor identifiers),
 unfinished dates, repeated JSON fields (including escaped aliases), non-list
 day collections, wrong site/timezone, and conflicting replays abort the whole
 batch. An exact repeat reports unchanged and never replaces saved totals. A true
-zero remains zero; an absent date is still unknown. Stop and reconcile any
+zero remains zero; an absent date is still unknown. A views-only source must
+send the required field `visitor_days: null` explicitly after migration 112.
+That day still counts toward page-view coverage, but the period visitor total
+is unavailable if any estimate is missing. CSV leaves those estimate cells
+blank, not zero. Never invent or backfill an estimate by replaying a finalized
+day. An older reader cannot use views-only rows; do not begin importing them
+until the updated reader is available with the updated importer. Stop and reconcile any
 uncertain run before retrying or repurposing the site. Tool output contains only the byte checksum and
 the counts of new and unchanged days, not the batch. The approved source,
 actual host collection, attribution, privacy notices/consent and retention
