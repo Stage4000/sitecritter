@@ -140,7 +140,7 @@ final class BlogService
         $this->writePublicationPlan($customer, $service, $article, $expectedPlanVersion, $actor,
             function (int $currentRevision, ?array $previous) use ($article, $articleRevision, $expectedPlanVersion, $time, $actor, $clock): void {
                 if ($currentRevision !== $articleRevision) {
-                    throw new BlogConflict('The saved article changed. Review its current version and check the time again.');
+                    throw BlogConflict::forPublicationPlan(BlogPlanConflictReason::ArticleChanged);
                 }
                 $now = $clock ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
                 $check = (new BlogPublicationTimePreview())->check($time['localTime'], $time['timezone'], $now);
@@ -171,7 +171,7 @@ final class BlogService
         $this->writePublicationPlan($customer, $service, $article, $expectedPlanVersion, $actor,
             function (int $currentRevision, ?array $previous) use ($article, $expectedPlanVersion, $actor): void {
                 if ($previous === null || $previous['cancelled']) {
-                    throw new BlogConflict('There is no active publication plan to cancel.');
+                    throw BlogConflict::forPublicationPlan(BlogPlanConflictReason::NoActivePlan);
                 }
                 $version = $expectedPlanVersion + 1;
                 $this->execute('UPDATE website_blog_publication_plans SET cancelled=1, plan_version=:version WHERE article_id=:article',
@@ -198,7 +198,7 @@ final class BlogService
             }
             $previous = $this->publicationPlan($site, $article, true);
             if (($previous['version'] ?? 0) !== $expectedVersion) {
-                throw new BlogConflict('The publication plan changed. Review the current plan before trying again.');
+                throw BlogConflict::forPublicationPlan(BlogPlanConflictReason::PlanChanged);
             }
             $write((int) $saved['revision'], $previous);
         }, withPlan: true);
