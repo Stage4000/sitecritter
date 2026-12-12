@@ -6,11 +6,24 @@ $draftListContext = $articleDraftListContext ?? '';
 $structuredBody=($values['body_mode']??null)==='structured'||is_array($values['body']??null);
 $savedTopic = $article['content']['category'] ?? '';
 ?>
-<div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
+<div class="site-workspace blog-editor-workspace">
+<header class="site-module-header">
+    <div>
+        <p class="site-module-eyebrow"><?= e($website['name']) ?> · Articles</p>
+        <a class="site-workspace-home" href="<?= e($articleListReturnPath ?? $base) ?>">Back to saved drafts</a>
+        <h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
+        <p class="site-module-description">Write and save your story here. Preview uses the last saved draft; publishing has a separate review.</p>
+    </div>
+</header>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
+<nav class="site-module-tabs" aria-label="Article workspace">
+    <a class="site-link" href="<?= e($articleListReturnPath ?? $base) ?>">Saved drafts</a>
+    <a class="site-link" href="<?= e($base.'/planner') ?>">Planner</a>
+    <a class="site-link" href="<?= e($base.'/topics') ?>">Topics</a>
+    <a class="site-link" href="<?= e('/services/'.(int)$service['id'].'/builder/blog-layout') ?>">Blog layout</a>
+</nav>
 <script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
-<p><a class="site-link" href="<?= e($articleListReturnPath ?? $base) ?>">Back to saved drafts</a></p>
-<p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
+<div class="blog-editor-workspace__draft-note"><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></div>
 <?php if (!empty($articleSourcePreview)): ?>
 <div class="article-notice">
     <strong>Unsaved import from a SiteCritter article source.</strong>

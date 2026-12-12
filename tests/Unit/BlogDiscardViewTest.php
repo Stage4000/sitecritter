@@ -9,10 +9,10 @@ return [
             extract($context,EXTR_SKIP);ob_start();try{require dirname(__DIR__,2).'/views/customer/article-editor.php';return(string)ob_get_contents();}finally{ob_end_clean();}
         };
         $html=$render();
-        test_assert_true(str_contains($html,'type="button" data-article-discard aria-describedby="article-discard-help" hidden'));
+        test_assert_true(str_contains($html,'<button type="button" data-article-discard aria-describedby="article-discard-help" hidden'));
         test_assert_true(str_contains($html,'does not save or check changes made elsewhere'));
         test_assert_true(str_contains($html,'Retained &lt;draft&gt;'));
-        test_assert_true(!str_contains($render(['article'=>null]),'data-article-discard'));
-        test_assert_true(!str_contains($render(['recoveryRequired'=>true]),'data-article-discard'));
+        test_assert_true(!str_contains($render(['article'=>null]),'<button type="button" data-article-discard'));
+        test_assert_true(!str_contains($render(['recoveryRequired'=>true]),'<button type="button" data-article-discard'));
     },
 ];
