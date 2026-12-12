@@ -5,18 +5,29 @@ $statusLabel = match ($invoiceStatus) {
     'waived'=>'Payment waived', 'void'=>'Void', 'cancelled'=>'Cancelled',
     default=>'Other saved status',
 };
+$hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) || isset($initialService)
+    || isset($openRenewalService) || isset($renewalService);
 ?>
-<div class="site-workspace">
-    <header class="site-module-header">
-        <div>
-            <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
-            <h1>Invoice #<?= (int) $invoiceNumber ?></h1>
-            <p class="site-module-description">Review the amounts recorded on this invoice. This page does not take a payment.</p>
+<div class="site-workspace site-invoice">
+    <link rel="stylesheet" href="/assets/invoice-details.css">
+    <header class="site-invoice-hero">
+        <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
+        <div class="site-invoice-hero-body">
+            <div>
+                <p class="site-invoice-eyebrow">Saved billing record</p>
+                <h1>Invoice #<?= (int) $invoiceNumber ?></h1>
+                <p>Review the recorded amounts and dates. Viewing this page does not take a payment.</p>
+            </div>
+            <div class="site-invoice-total" aria-label="Invoice summary">
+                <span class="site-invoice-status" data-status="<?= e($invoiceStatus) ?>"><?= e($statusLabel) ?></span>
+                <span>Saved invoice total</span>
+                <strong><?= e($invoiceTotal . ' ' . $currency) ?></strong>
+            </div>
         </div>
     </header>
-    <section class="card card-body mb-3" aria-labelledby="invoice-record-heading">
+    <section class="card card-body site-invoice-record" aria-labelledby="invoice-record-heading">
         <h2 class="h5" id="invoice-record-heading">Saved invoice</h2>
-        <dl class="mb-0">
+        <dl>
             <dt>Status</dt><dd><?= e($statusLabel) ?></dd>
             <dt>Invoice total</dt><dd><?= e($invoiceTotal . ' ' . $currency) ?></dd>
             <dt>Due date</dt><dd><?= e($dueAt) ?></dd>
@@ -24,8 +35,9 @@ $statusLabel = match ($invoiceStatus) {
         </dl>
         <?php if ($invoiceStatus === 'waived'): ?><p class="mb-0">No payment was collected for this invoice.</p><?php endif; ?>
     </section>
+    <?php if ($hasServiceContext): ?><div class="site-invoice-context">
     <?php if (isset($quotedHostingCoverage)): ?>
-    <section class="card card-body mb-3" aria-labelledby="invoice-quoted-hosting-period">
+    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-quoted-hosting-period">
         <h2 class="h5" id="invoice-quoted-hosting-period">Proposed hosting period</h2>
         <p><?= e($quotedHostingCoverage['label']) ?></p>
         <dl class="mb-2">
@@ -36,7 +48,7 @@ $statusLabel = match ($invoiceStatus) {
     </section>
     <?php endif; ?>
     <?php if (isset($hostingCoverage)): ?>
-    <section class="card card-body mb-3" aria-labelledby="invoice-hosting-period">
+    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-hosting-period">
         <h2 class="h5" id="invoice-hosting-period">Paid hosting period</h2>
         <p><?= e($hostingCoverage['label']) ?></p>
         <dl class="mb-2">
@@ -47,7 +59,7 @@ $statusLabel = match ($invoiceStatus) {
     </section>
     <?php endif; ?>
     <?php if (isset($initialService)): ?>
-    <section class="card card-body mb-3" aria-labelledby="invoice-initial-service">
+    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-initial-service">
         <h2 class="h5" id="invoice-initial-service">Service after first payment</h2>
         <p><?= e(match ($initialService['status']) {
             'queued', 'provisioning' => 'Payment is recorded. Setup is queued or in progress; access is not confirmed yet.',
@@ -56,11 +68,11 @@ $statusLabel = match ($invoiceStatus) {
             'suspended', 'suspending', 'on_hold', 'terminated' => 'Payment is recorded, but service access may be unavailable. Open the service to review its status.',
             default => 'Payment is recorded. Open the service to see its latest saved setup status.',
         }) ?></p>
-        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $initialService['id'] ?>">Open service #<?= (int) $initialService['id'] ?></a>
+        <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $initialService['id'] ?>">Open service #<?= (int) $initialService['id'] ?></a>
     </section>
     <?php endif; ?>
     <?php if (isset($openRenewalService)): ?>
-    <section class="card card-body mb-3" aria-labelledby="invoice-open-renewal-heading">
+    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-open-renewal-heading">
         <h2 class="h5" id="invoice-open-renewal-heading">Service on this invoice</h2>
         <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
         <?php if ($openRenewalService['status'] === 'on_hold'): ?>
@@ -68,7 +80,7 @@ $statusLabel = match ($invoiceStatus) {
         <?php elseif (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>
             <p>Service access is recorded as suspended or closed. Review the service’s current status before paying.</p>
         <?php endif; ?>
-        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $openRenewalService['id'] ?>">Open service #<?= (int) $openRenewalService['id'] ?></a>
+        <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $openRenewalService['id'] ?>">Open service #<?= (int) $openRenewalService['id'] ?></a>
     </section>
     <?php endif; ?>
     <?php if (isset($renewalService)): ?>
@@ -84,27 +96,29 @@ $statusLabel = match ($invoiceStatus) {
         default => 'Payment is recorded. Open the service to see its latest saved status.',
     };
     ?>
-    <section class="card card-body mb-3" aria-labelledby="invoice-renewal-heading">
+    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-renewal-heading">
         <h2 class="h5" id="invoice-renewal-heading">Service after renewal</h2>
         <p><?= e($renewalMessage) ?></p>
-        <a href="/services/<?= (int) $renewalService['id'] ?>">Open service #<?= (int) $renewalService['id'] ?></a>
+        <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $renewalService['id'] ?>">Open service #<?= (int) $renewalService['id'] ?></a>
     </section>
     <?php endif; ?>
-    <section class="card card-body" aria-labelledby="invoice-lines-heading">
+    </div><?php endif; ?>
+    <section class="card card-body site-invoice-lines" aria-labelledby="invoice-lines-heading">
         <h2 class="h5" id="invoice-lines-heading">Saved charges</h2>
         <?php if ($linesLimited): ?>
             <p class="mb-0">This invoice has more saved charges than this page can safely show. Contact support with the invoice number for a complete breakdown.</p>
         <?php elseif ($lines === []): ?>
             <p class="mb-0">No item breakdown is recorded. The total above is the saved invoice total.</p>
         <?php else: ?>
-            <ul class="list-unstyled mb-0">
+            <ul class="site-invoice-line-list">
                 <?php foreach ($lines as $line): ?>
-                    <li class="d-flex flex-wrap justify-content-between gap-2 border-bottom py-2">
+                    <li class="site-invoice-line">
                         <span class="text-break"><?= e($line['description']) ?></span>
                         <strong><?= e($line['amount'] . ' ' . $currency) ?></strong>
                     </li>
                 <?php endforeach; ?>
             </ul>
+            <p class="site-invoice-lines-total"><span>Saved invoice total</span><strong><?= e($invoiceTotal . ' ' . $currency) ?></strong></p>
             <?php if (($recordedDifference['state'] ?? null) === 'different'): ?>
                 <p class="small mt-3 mb-0"><strong>Saved charges add up to <?= e($recordedDifference['sum'] . ' ' . $currency) ?>.</strong>
                     That is <?= e($recordedDifference['difference'] . ' ' . $currency) ?> <?= e($recordedDifference['direction']) ?> than the saved invoice total.
@@ -114,4 +128,8 @@ $statusLabel = match ($invoiceStatus) {
             <?php endif; ?>
         <?php endif; ?>
     </section>
+    <details class="site-invoice-guide">
+        <summary><img src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async"><span>What does this invoice tell me?</span><span aria-hidden="true">⌄</span></summary>
+        <p>This page shows a saved billing record and cannot take a payment. If a service is linked above, open it to check the latest saved setup and access status.</p>
+    </details>
 </div>
