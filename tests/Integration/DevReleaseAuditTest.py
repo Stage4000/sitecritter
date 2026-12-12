@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from uuid import uuid4
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -21,7 +22,16 @@ SPEC = importlib.util.spec_from_file_location('dev_release_audit', SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 ART = MODULE.ARTIFACT
-SECRET = 'PRIVATE-CUSTOMER-CONTENT-MUST-NOT-BE-READ-OR-PRINTED'
+# This unique marker is ordinary fixture content, never a credential.
+FIXTURE_CANARY = 'fixture-canary-' + uuid4().hex
+
+
+def write_excluded_sample(path):
+    # Create private fixture files with their final mode, not a write-then-chmod.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+        stream.write(FIXTURE_CANARY)
+    assert path.stat().st_mode & 0o777 == 0o600
 
 
 class Fixture:
@@ -31,10 +41,10 @@ class Fixture:
         (self.root / 'releases').mkdir()
         shared = self.root / 'shared'
         shared.mkdir()
-        (shared / '.env').write_text(SECRET)
+        write_excluded_sample(shared / '.env')
         for name in ('storage', 'uploads'):
             (shared / name).mkdir()
-            (shared / name / 'private.txt').write_text(SECRET)
+            write_excluded_sample(shared / name / 'private.txt')
         self.repo = directory / 'source'
         self.repo.mkdir()
         self.git('init', '-q')
@@ -116,11 +126,11 @@ class ReleaseAudit(unittest.TestCase):
 
     def test_scheduler_with_an_old_path_or_detached_timer_is_not_verified(self):
         f = self.fixture
-        old = f.root / 'releases' / SECRET
+        old = f.root / 'releases' / FIXTURE_CANARY
         result = f.audit(scheduler=lambda: f.scheduler(old))
         self.assert_finding(result, 'scheduler_release_mismatch')
         self.assertTrue(result['checks']['worker'])
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
         for field in ('active', 'linked'):
             self.assert_finding(f.audit(scheduler=lambda: f.scheduler() | {field: False}), 'scheduler_timer_not_ready')
 
@@ -225,10 +235,10 @@ class ReleaseAudit(unittest.TestCase):
     def test_permissions_and_missing_worker_evidence_are_unverified_without_exception_text(self):
         f = self.fixture
         def unavailable():
-            raise PermissionError(SECRET)
+            raise PermissionError(FIXTURE_CANARY)
         result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=unavailable, scheduler=f.scheduler).run()
         self.assertEqual(result['status'], 'unverified', result)
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_shared_private_contents_are_neither_opened_nor_enumerated(self):
         f = self.fixture
@@ -244,7 +254,7 @@ class ReleaseAudit(unittest.TestCase):
         with patch.object(os, 'open', side_effect=guarded_open), patch.object(os, 'scandir', side_effect=guarded_scandir):
             result = f.audit()
         self.assertEqual(result['status'], 'verified', result)
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_wrong_shared_link_is_rejected_without_reading_its_target(self):
         f = self.fixture
@@ -257,20 +267,20 @@ class ReleaseAudit(unittest.TestCase):
         shutil.rmtree(f.release / 'public/assets')
         outside = Path(self.temp.name) / 'outside'
         outside.mkdir()
-        (outside / 'app.css').write_text(SECRET)
+        write_excluded_sample(outside / 'app.css')
         (f.release / 'public/assets').symlink_to(outside)
         result = f.audit()
         self.assert_finding(result, 'unexpected_payload_entry')
         self.assert_finding(result, 'payload_missing')
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_unknown_entries_and_mutable_looking_copies_are_not_silently_ignored(self):
         f = self.fixture
-        (f.release / '.env.copy').write_text(SECRET)
-        (f.release / ('private-' + SECRET)).write_text(SECRET)
+        (f.release / '.env.copy').write_text(FIXTURE_CANARY)
+        (f.release / ('private-' + FIXTURE_CANARY)).write_text(FIXTURE_CANARY)
         result = f.audit()
         self.assert_finding(result, 'unexpected_payload_entry')
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_writable_metadata_and_writable_payload_never_verify(self):
         f = self.fixture
@@ -296,7 +306,7 @@ class ReleaseAudit(unittest.TestCase):
                     target.write_text('{"environment":"development","environment":"production"}')
                 result = f.audit()
                 self.assertNotEqual(result['status'], 'verified')
-                self.assertNotIn(SECRET, json.dumps(result))
+                self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_production_and_native_enabled_records_are_unsupported(self):
         f = self.fixture
@@ -319,10 +329,10 @@ class ReleaseAudit(unittest.TestCase):
 
     def test_untrusted_archive_is_rejected_without_executing_or_exposing_it(self):
         f = self.fixture
-        f.archive.write_text(SECRET)
+        f.archive.write_text(FIXTURE_CANARY)
         result = f.audit()
         self.assert_finding(result, 'artifact_rejected')
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_metadata_replacement_and_current_link_change_are_not_verified(self):
         f = self.fixture
@@ -344,23 +354,23 @@ class ReleaseAudit(unittest.TestCase):
 
     def test_metadata_values_and_unknown_filenames_are_not_diagnostic_text(self):
         f = self.fixture
-        f.record.update(commit=SECRET, deployment_path=SECRET, private_note=SECRET)
+        f.record.update(commit=FIXTURE_CANARY, deployment_path=FIXTURE_CANARY, private_note=FIXTURE_CANARY)
         f.write_record()
-        (f.release / '.release-version').write_text(SECRET)
+        (f.release / '.release-version').write_text(FIXTURE_CANARY)
         result = f.audit()
         self.assertEqual(result['status'], 'inconsistent', result)
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_shared_link_failure_remains_false_when_details_are_truncated(self):
         f = self.fixture
         (f.release / '.env').unlink()
         for n in range(105):
-            (f.release / ('unknown-' + str(n))).write_text(SECRET)
+            (f.release / ('unknown-' + str(n))).write_text(FIXTURE_CANARY)
         result = f.audit()
         self.assertEqual(len(result['findings']), 100)
         self.assertGreater(result['finding_counts']['inconsistent'], 100)
         self.assertFalse(result['checks']['shared_links'])
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_worker_probe_parses_kernel_comm_and_clears_caller_bus_configuration(self):
         f = self.fixture
@@ -399,7 +409,7 @@ class ReleaseAudit(unittest.TestCase):
             return f.release if path == Path('/proc/1234/cwd') else resolve(path, **kwargs)
 
         for raw in (b'/usr/bin/php\0' + os.fsencode(old) + b'\0',
-                    b'/usr/bin/php\0' + os.fsencode(target) + b'\0' + SECRET.encode() + b'\0',
+                    b'/usr/bin/php\0' + os.fsencode(target) + b'\0' + FIXTURE_CANARY.encode() + b'\0',
                     b'/usr/bin/php\0' + b'x' * 4096,
                     b'/usr/bin/php\0bin/worker.php\0'):
             with self.subTest(length=len(raw)):
@@ -419,7 +429,7 @@ class ReleaseAudit(unittest.TestCase):
         result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
         self.assert_finding(result, 'worker_entrypoint_unverified')
         self.assertFalse(result['checks']['worker'])
-        self.assertNotIn(SECRET, json.dumps(result))
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
     def test_artifact_payload_is_not_executed_and_audit_needs_no_git_or_network(self):
         with patch.object(subprocess, 'run', side_effect=AssertionError('Unexpected command')):
@@ -427,18 +437,18 @@ class ReleaseAudit(unittest.TestCase):
         self.assertEqual(result['status'], 'verified', result)
 
     def test_cli_invalid_arguments_are_redacted_json_with_nonzero_exit(self):
-        result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), '--unknown=' + SECRET],
+        result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), '--unknown=' + FIXTURE_CANARY],
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stdout)['status'], 'unverified')
-        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
         self.assertEqual(result.stderr, '')
 
     def test_resolution_loops_return_redacted_results_in_all_resolution_inputs(self):
         f = self.fixture
         for shape in ('root', 'current', '.env', 'storage', 'public/uploads', 'worker', 'archive'):
             with self.subTest(shape=shape):
-                loop = Path(self.temp.name) / SECRET
+                loop = Path(self.temp.name) / FIXTURE_CANARY
                 loop.symlink_to(loop)
                 restore = None
                 try:
@@ -448,7 +458,7 @@ class ReleaseAudit(unittest.TestCase):
                     elif shape == 'archive':
                         archive = loop
                     elif shape == 'worker':
-                        target = f.root / 'releases' / SECRET
+                        target = f.root / 'releases' / FIXTURE_CANARY
                         target.symlink_to(target)
                         worker['cwd'] = str(target)
                         restore = (target, None)
@@ -462,7 +472,7 @@ class ReleaseAudit(unittest.TestCase):
                                           scheduler=lambda: {'active': True, 'linked': True, 'cwd': str(root / 'current'),
                                                              'script': str(root / 'current/bin/schedule.php')}).run()
                     self.assertNotEqual(result['status'], 'verified', result)
-                    self.assertNotIn(SECRET, json.dumps(result))
+                    self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
                 finally:
                     if restore:
                         restore[0].unlink()
@@ -472,7 +482,7 @@ class ReleaseAudit(unittest.TestCase):
 
     def test_cli_root_resolution_loop_is_json_not_a_traceback(self):
         f = self.fixture
-        loop = Path(self.temp.name) / SECRET
+        loop = Path(self.temp.name) / FIXTURE_CANARY
         loop.symlink_to(loop)
         result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), '--root', str(loop),
                                  '--commit', f.commit, '--archive', str(f.archive), '--sha256', f.digest],
@@ -480,7 +490,7 @@ class ReleaseAudit(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stdout)['status'], 'unverified')
         self.assertEqual(result.stderr, '')
-        self.assertNotIn(SECRET, result.stdout)
+        self.assertNotIn(FIXTURE_CANARY, result.stdout)
 
 
 if __name__ == '__main__':
