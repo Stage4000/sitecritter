@@ -77,4 +77,18 @@ export async function environment(t, options = {}) {
     return {page, context, control, origin: ready.origin, ready, login, upload, csrf};
 }
 
-export async function fits(page) { assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); }
+export async function fits(page) {
+    const width = await page.evaluate(() => {
+        const documentWidth = document.documentElement.scrollWidth;
+        const viewport = innerWidth;
+        if (documentWidth <= viewport) return {documentWidth, viewport, outside: []};
+        const outside = [...document.body.querySelectorAll('*')].map(element => {
+            const bounds = element.getBoundingClientRect();
+            return {tag: element.localName, class: element.getAttribute('class') ?? '', right: Math.round(bounds.right)};
+        }).filter(element => element.right > viewport)
+            .sort((a, b) => b.right - a.right)
+            .slice(0, 12);
+        return {documentWidth, viewport, outside};
+    });
+    assert.ok(width.documentWidth <= width.viewport, `Horizontal overflow: ${JSON.stringify(width)}`);
+}
