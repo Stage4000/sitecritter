@@ -75,6 +75,7 @@ final class BuilderProjectDraftPage
                     }
                     $block['style'][$key] = $value;
                 }
+                self::requireStylePreserved($style, $source['type']);
             }
             $hasImage = array_key_exists('image_asset',$source);
             if ($hasImage !== array_key_exists('image_alt',$source)) {
@@ -214,6 +215,19 @@ final class BuilderProjectDraftPage
             throw new DomainException('A saved Builder text field is unsupported or oversized; no code or markup was packaged.');
         }
         return $value;
+    }
+
+    /** @param array<mixed> $style */
+    public static function requireStylePreserved(array $style, mixed $type): void
+    {
+        if (!is_string($type)) { throw new DomainException('The editable Builder block type is invalid.'); }
+        if ($style === []) { return; }
+        $native = BuilderBlockStack::options($style, $type);
+        foreach ($style as $key=>$value) {
+            if (!is_string($value) || ($native[$key] ?? null) !== $value) {
+                throw new DomainException('An editable Builder style would change in the native editor.');
+            }
+        }
     }
 
     /** @param array<array-key,mixed> $source

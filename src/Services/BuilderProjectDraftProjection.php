@@ -127,6 +127,7 @@ final class BuilderProjectDraftProjection
                     }
                     $block['style'][$key] = $value;
                 }
+                BuilderProjectDraftPage::requireStylePreserved($style, $section['type']);
                 $button = $section['button'] ?? null;
                 if ($button !== null) {
                     if (!is_array($button) || array_diff_key($button,['label'=>true,'url'=>true]) !== []) {
