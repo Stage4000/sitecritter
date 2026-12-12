@@ -6,7 +6,7 @@ namespace App\Services;
 
 use RuntimeException;
 
-class TransactionalEmailService
+final class TransactionalEmailService
 {
     public function __construct(
         private readonly string $transport,
@@ -41,11 +41,11 @@ class TransactionalEmailService
      */
     public function send(string $toEmail, string $subject, string $message): array
     {
-        $toEmail = strtolower(trim($toEmail));
+        $toEmail = filter_var(strtolower(trim($toEmail)), FILTER_VALIDATE_EMAIL);
         $subject = trim($subject);
         $message = trim($message);
 
-        if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        if (!is_string($toEmail)) {
             throw new NotificationTransportRefused('Transactional email requires a valid recipient address.');
         }
 
@@ -65,9 +65,12 @@ class TransactionalEmailService
      */
     private function sendViaMail(string $toEmail, string $subject, string $message): array
     {
-        if (preg_match('/[\x00-\x1f\x7f]/', $subject) === 1) {
+        $headerSubject = preg_replace('/[\x00-\x1f\x7f]/', '', $subject);
+        if ($headerSubject === null || $headerSubject !== $subject) {
             throw new NotificationTransportRefused('Transactional email requires a single-line subject.');
         }
+        // Allocate the opaque reference before submitting to avoid ambiguous delivery.
+        $reference = 'mail-' . bin2hex(random_bytes(20));
         $headers = [
             'MIME-Version' => '1.0',
             'Content-Type' => 'text/plain; charset=UTF-8',
@@ -79,9 +82,9 @@ class TransactionalEmailService
             foreach ($headers as $name => $value) {
                 $lines[] = $name . ': ' . $value;
             }
-            $sent = (bool) ($this->mailSender)($toEmail, $subject, $message, implode("\r\n", $lines));
+            $sent = (bool) ($this->mailSender)($toEmail, $headerSubject, $message, implode("\r\n", $lines));
         } else {
-            $sent = mail($toEmail, $subject, $message, $headers);
+            $sent = mail($toEmail, $headerSubject, $message, $headers);
         }
 
         if (!$sent) {
@@ -90,7 +93,7 @@ class TransactionalEmailService
 
         return [
             'provider' => 'php-mail',
-            'reference' => 'mail-' . sha1($toEmail . '|' . $subject . '|' . microtime(true)),
+            'reference' => $reference,
         ];
     }
 
@@ -120,18 +123,20 @@ class TransactionalEmailService
 
         return [
             'provider' => 'log',
-            'reference' => 'log-' . sha1($entry),
+            'reference' => 'log-' . substr(hash('sha256', $entry), 0, 40),
         ];
     }
 
     private function formatFromHeader(): string
     {
-        if (!filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL)
-            || preg_match('/[\x00-\x1f\x7f]/', $this->fromAddress . $this->fromName) === 1) {
+        $address = filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL);
+        $headerName = preg_replace('/[\x00-\x1f\x7f]/', '', $this->fromName);
+        if (!is_string($address) || preg_match('/[\x00-\x1f\x7f]/', $address) !== 0
+            || $headerName === null || $headerName !== $this->fromName) {
             throw new NotificationTransportRefused('Transactional email requires a valid single-line sender.');
         }
-        $name = addcslashes($this->fromName, '\"');
+        $name = addcslashes($headerName, '\"');
 
-        return '"' . $name . '" <' . $this->fromAddress . '>';
+        return '"' . $name . '" <' . $address . '>';
     }
 }

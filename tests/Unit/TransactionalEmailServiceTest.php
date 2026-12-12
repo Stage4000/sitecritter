@@ -18,6 +18,7 @@ return [
 
         $contents = file_get_contents($logPath) ?: '';
         test_assert_true(str_contains($contents, '"to":"owner@example.test"'));
+        test_assert_same('log-' . substr(hash('sha256', rtrim($contents, "\r\n")), 0, 40), $result['reference']);
 
         @unlink($logPath);
     },
@@ -43,6 +44,9 @@ return [
 
         test_assert_true($called, 'Expected custom mail sender callback to be invoked.');
         test_assert_same('php-mail', $result['provider']);
+        test_assert_true(preg_match('/\Amail-[a-f0-9]{40}\z/', $result['reference']) === 1);
+        $second = $service->send('owner@example.test', 'Invoice paid', 'Thanks for your payment.');
+        test_assert_true($second['reference'] !== $result['reference']);
     },
     'php mail refuses invalid sender or header control characters before invoking transport' => static function (): void {
         $calls = 0;
