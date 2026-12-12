@@ -24,5 +24,6 @@
         </form>
         <p class="site-auth-alternate">New to SiteCritter? <a href="/register<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Create an account</a></p>
     </section>
+    <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
 <script src="/assets/auth-password-visibility.js" defer></script>

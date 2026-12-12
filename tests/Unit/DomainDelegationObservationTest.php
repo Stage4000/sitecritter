@@ -19,6 +19,8 @@ $runDomainObservation = static function (string $scenario): void {
 return [
     'unavailable DNS lookup leaves the prior result untouched; a no-record answer is distinct'
         => static fn () => $runDomainObservation('observation'),
+    'a late resolver answer cannot overwrite a fresh committed delegation result'
+        => static fn () => $runDomainObservation('late-observation'),
     'missing configured nameservers does not run the resolver or create a false observation'
         => static fn () => $runDomainObservation('missing-config'),
 ];

@@ -28,12 +28,12 @@ const offlineLaunch=`<!doctype html>
 <title>Support is offline | SiteCritter</title>
 <style>
 :root{color-scheme:light dark;font:100%/1.55 system-ui,sans-serif}
-body{margin:0;background:#eff7f2;color:#102019}
+body{margin:0;background:#f7f7f8;color:#242126}
 main{box-sizing:border-box;margin:0 auto;padding:clamp(1rem,5vw,3rem);max-width:38rem}
 h1{font-size:clamp(1.5rem,6vw,2.5rem);line-height:1.2;margin-block:.5em}
-a{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:.35rem .8rem;border-radius:.4rem;background:#14523e;color:#fff;font-weight:700}
+a{box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:.35rem .8rem;border-radius:.4rem;background:#b42332;color:#fff;font-weight:700}
 a:focus-visible{outline:.18rem solid currentColor;outline-offset:-.35rem}
-@media(prefers-color-scheme:dark){body{background:#102019;color:#ecf7f1}a{background:#bbf1d6;color:#102019}}
+@media(prefers-color-scheme:dark){body{background:#18171a;color:#f6f3f5}a{background:#ff9ba8;color:#32151d}}
 </style>
 </head><body><main><p>SiteCritter Support</p><h1>Support is offline</h1>
 <p>The inbox needs a connection. No conversations or drafts are available on this screen.</p>

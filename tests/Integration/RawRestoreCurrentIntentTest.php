@@ -5,6 +5,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Services\RawCaptureReceiptLedger;
 use App\Services\RawRestoreCurrentIntent;
+use App\Services\RawSiteRestoreReview;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
@@ -18,11 +19,15 @@ $options = [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARE
 $server = new PDO($dsn, $user, $password, $options);
 $db = 'sitecritter_raw_restore_intent_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $db . '`');
+$reader = 'restore_reader_' . bin2hex(random_bytes(6));
 try {
     $pdo = new PDO($dsn . ';dbname=' . $db, $user, $password, $options);
-    // All assertions use the same database clock, including decisions only one
-    // second in the future even when a busy CI runner crosses a real second.
-    $pdo->exec('SET timestamp=1797043200');
+    // The real CLI opens its own connection and sees the live database clock.
+    // Anchor this fixture to that clock, then freeze the fixture connections
+    // for the exact one-second admission boundaries below.
+    $fixtureEpoch = (int) $pdo->query('SELECT UNIX_TIMESTAMP()')->fetchColumn();
+    test_assert_true($fixtureEpoch > 0);
+    $pdo->exec('SET timestamp=' . $fixtureEpoch);
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $contents = file_get_contents($migration);
         if (!is_string($contents)) { throw new RuntimeException('Fixture migration unavailable.'); }
@@ -57,7 +62,13 @@ try {
         reviewed_sha256,approved_by_user_id,approved_at_utc,expires_at_utc,restore_job_id,restore_attempt_id,status)
         SELECT 81,1,11,20,30,?,12,intent_epoch,?,?,1,UTC_TIMESTAMP(),
                DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),21,31,'held' FROM hosting_admission_fences WHERE service_id=12");
-    $a = str_repeat('a',64); $b = str_repeat('b',64); $c = str_repeat('c',64);
+    $a = str_repeat('a',64); $b = str_repeat('b',64);
+    $c = RawSiteRestoreReview::fingerprint([
+        'backup'=>['customer_id'=>1,'service_id'=>11,'job_id'=>20,'attempt_id'=>30],
+        'backup_receipt_sha256'=>$a,
+        'destination'=>['customer_id'=>1,'service_id'=>12,'authority_sha256'=>$b],
+        'restore_request_id'=>81,
+    ]);
     $receipt = ['receipt_sha256'=>$a,'payload_sha256'=>str_repeat('d',64),'size_bytes'=>8192];
     (new RawCaptureReceiptLedger($pdo))->record(1,11,20,30,'capture-fixture-worker',$receipt);
     $pdo->exec("UPDATE jobs SET status='completed',completed_at=NOW(),reserved_by=NULL WHERE id=20;
@@ -69,6 +80,45 @@ try {
         'destination_service_id'=>12,'destination_intent_epoch'=>1,'destination_authority_sha256'=>$b,'reviewed_sha256'=>$c,
         'restore_authorized'=>false];
     test_assert_same($expected,$authority->read(21,31));
+
+    foreach (['localhost','%'] as $host) {
+        $server->exec("CREATE USER '$reader'@'$host' IDENTIFIED BY 'synthetic-read-only'");
+        $server->exec("GRANT SELECT ON `$db`.* TO '$reader'@'$host'");
+    }
+    $cli = static function (array $arguments, array $overrides = []) use ($reader,$dsn,$db): array {
+        $environment = array_replace([
+            'SITECRITTER_PRIVATE_RAW_RESTORE_INTENT_READ'=>'1',
+            'SITECRITTER_RAW_RESTORE_READ_DSN'=>$dsn . ';dbname=' . $db,
+            'SITECRITTER_RAW_RESTORE_READ_USER'=>$reader,
+            'SITECRITTER_RAW_RESTORE_READ_PASSWORD'=>'synthetic-read-only',
+        ],$overrides);
+        $process = proc_open(array_merge([PHP_BINARY,dirname(__DIR__,2).'/bin/raw-site-current-restore-intent.php'],$arguments),
+            [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,null,$environment);
+        if (!is_resource($process)) { throw new RuntimeException('Unable to run private restore inspection fixture.'); }
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        return [proc_close($process),$out,$error];
+    };
+    [$exit,$out,$error] = $cli(['21','31']);
+    test_assert_same(0,$exit,$error);
+    test_assert_same(['mode'=>'observation_only','restore_request_id'=>81,'job_id'=>21,'attempt_id'=>31,'restore_authorized'=>false],
+        json_decode($out,true,8,JSON_THROW_ON_ERROR));
+    foreach ([
+        [65, ['21','99'], []],
+        [64, ['021','31'], []],
+        [78, ['21','31'], ['SITECRITTER_PRIVATE_RAW_RESTORE_INTENT_READ'=>'0']],
+        [78, ['21','31'], ['SITECRITTER_RAW_RESTORE_READ_USER'=>'root']],
+    ] as [$expectedExit,$arguments,$overrides]) {
+        [$exit,$out,$error] = $cli($arguments,$overrides);
+        test_assert_same($expectedExit,$exit,$error);
+        test_assert_same('',$out);
+        test_assert_true(!str_contains($error,$db) && !str_contains($error,'synthetic-read-only'));
+    }
+    test_assert_same($expected,$authority->read(21,31));
+    echo "PASS: actual local CLI uses a SELECT-only user, validates current attempt, and never authorizes restore.
+";
+
     foreach ([[20,30],[21,30],[21,32],[0,31]] as [$jobId,$attemptId]) {
         test_assert_throws(fn()=>$authority->read($jobId,$attemptId),RuntimeException::class,'could not be confirmed');
     }
@@ -79,6 +129,8 @@ try {
         "UPDATE native_raw_restore_intents SET approved_at_utc=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 SECOND)",
         "UPDATE native_raw_restore_intents SET approved_by_user_id=2",
         "UPDATE native_raw_restore_intents SET status='revoked'",
+        "UPDATE native_raw_restore_intents SET reviewed_sha256=REPEAT('f',64)",
+        "UPDATE native_raw_restore_intents SET destination_authority_sha256=REPEAT('e',64)",
         "UPDATE native_raw_restore_intents SET source_receipt_sha256=REPEAT('0',64)",
         "UPDATE native_raw_restore_intents SET destination_service_id=13",
         "UPDATE native_raw_restore_intents SET source_capture_attempt_id=31",
@@ -98,7 +150,7 @@ try {
         // A second connection must commit the change first. The reader uses
         // fresh primary state rather than an old surrounding transaction.
         $second = new PDO($dsn.';dbname='.$db,$user,$password,$options);
-        $second->exec('SET timestamp=1797043200');
+        $second->exec('SET timestamp=' . $fixtureEpoch);
         $second->exec($change);
         test_assert_throws(fn()=>$authority->read(21,31),RuntimeException::class,'could not be confirmed');
         // Exercise each denial without approximating the exact preflight state.
@@ -160,5 +212,6 @@ try {
     } finally { $pdo->rollBack(); }
     echo "PASS: exact held raw restore scope, current job attempt, prior capture, owner and immutable epoch; no effect authorized.\n";
 } finally {
+    $server->exec("DROP USER IF EXISTS '$reader'@'localhost', '$reader'@'%'");
     $server->exec('DROP DATABASE `' . $db . '`');
 }

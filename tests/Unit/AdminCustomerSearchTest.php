@@ -71,9 +71,9 @@ return [
         test_assert_true(str_contains($html, 'action="/admin/customers" method="get"'));
         test_assert_true(str_contains($html, 'Search by name or billing email'));
         test_assert_true(!str_contains($html, 'Clear search'));
-        preg_match_all('#href="/admin/customers/([0-9]+)">Open#', $html, $matches);
+        preg_match_all('#href="/admin/customers/([0-9]+)"[^>]*>Open#', $html, $matches);
         test_assert_same(['4', '3', '2', '1'], $matches[1]);
-        test_assert_true(preg_match('#<td>2</td>\s*<td>Alpha_%! Paper &amp; Ink</td>.*?<td>2</td>\s*<td><a href="/admin/customers/2"#s', $html) === 1);
+        test_assert_true(preg_match('#<li class="site-customer-item">(?:(?!</li>).)*Alpha_%! Paper &amp; Ink(?:(?!</li>).)*<dt>Services</dt><dd>2</dd>(?:(?!</li>).)*href="/admin/customers/2"#s', $html) === 1);
     },
     'staff search finds names and billing emails while treating wildcard characters literally' => static function (): void {
         [$app] = admin_customer_search_fixture();
@@ -82,7 +82,7 @@ return [
             $response = admin_customer_search_request($app, ['q' => $q]);
             $html = admin_customer_search_result($response, 'body');
             test_assert_same(200, admin_customer_search_result($response, 'status'));
-            preg_match_all('#href="/admin/customers/([0-9]+)">Open#', $html, $matches);
+            preg_match_all('#href="/admin/customers/([0-9]+)"[^>]*>Open#', $html, $matches);
             test_assert_same(['2'], $matches[1], $q);
             test_assert_true(str_contains($html, 'value="' . e(trim($q)) . '"'));
             test_assert_true(str_contains($html, 'role="status">1 matching customer.'));
@@ -105,7 +105,7 @@ return [
             $response = admin_customer_search_request($app, ['q' => $q]);
             $body = admin_customer_search_result($response, 'body');
             test_assert_same(422, admin_customer_search_result($response, 'status'));
-            test_assert_true(str_contains($body, 'aria-invalid="true" aria-describedby="customer-search-error"'));
+            test_assert_true(str_contains($body, 'aria-describedby="customer-search-help customer-search-error" aria-invalid="true"'));
             test_assert_true(str_contains($body, 'That search could not be run.'));
             test_assert_true(!str_contains($body, 'No matching customers.'));
             test_assert_true(!str_contains($body, 'finance_alpha@'));

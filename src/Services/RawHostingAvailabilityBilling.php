@@ -69,14 +69,15 @@ final class RawHostingAvailabilityBilling
             || $sub['billing_interval'] !== 'month' || (int) $sub['interval_count'] !== 1) {
             throw new RuntimeException('Raw hosting requires one monthly subscription.');
         }
-        $first = $pdo->prepare("SELECT starts_at_utc FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND period_kind='first'");
+        $first = $pdo->prepare("SELECT starts_at_utc,ends_at_utc,amount_cents,currency
+            FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND period_kind='first' LIMIT 2");
         $first->execute([$sub['id']]);
-        $prior = $first->fetchAll(PDO::FETCH_COLUMN);
+        $prior = $first->fetchAll(PDO::FETCH_ASSOC);
         if ($prior !== []) {
-            if (count($prior) !== 1 || !is_string($sub['activated_at'])
-                || substr((string) $prior[0], 0, 19) !== $sub['activated_at']) {
+            if (count($prior) !== 1) {
                 throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
             }
+            self::assertExactFirstPeriod($sub['activated_at'] ?? null, $prior[0]);
             return; // Never reset coverage, even after later renewals.
         }
         $paid = $this->pendingPaidInvoice($pdo, $service, $sub, $customer);
@@ -106,6 +107,25 @@ final class RawHostingAvailabilityBilling
         $event = $pdo->prepare("INSERT INTO service_events(service_id,event_type,message,created_at)
             VALUES (?,'raw_hosting_coverage_started',?,NOW())");
         $event->execute([$serviceId, 'First prepaid period anchored to verified frontend activation #' . $activation . '.']);
+    }
+
+    /** @param array<mixed> $coverage */
+    private static function assertExactFirstPeriod(mixed $activatedAt, array $coverage): void
+    {
+        $start = is_string($activatedAt)
+            ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $activatedAt, new DateTimeZone('UTC'))
+            : false;
+        $amount = filter_var($coverage['amount_cents'] ?? null, FILTER_VALIDATE_INT,
+            ['options'=>['min_range'=>RawHostingPurchasePolicy::MIN_CARD_CENTS, 'max_range'=>99999999]]);
+        if ($start === false || $start->format('Y-m-d H:i:s') !== $activatedAt || $amount === false
+            || ($coverage['currency'] ?? null) !== 'USD'
+            || ($coverage['starts_at_utc'] ?? null) !== $start->format('Y-m-d H:i:s.u')) {
+            throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
+        }
+        $end = RawHostingBillingCalendar::schedule($start, $amount)['first_end'];
+        if (($coverage['ends_at_utc'] ?? null) !== $end->format('Y-m-d H:i:s.u')) {
+            throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
+        }
     }
 
     /**
