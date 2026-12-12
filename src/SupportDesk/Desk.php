@@ -380,6 +380,41 @@ final class Desk
         return array_values($query->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Recent unread visitor events across the whole workspace, independent of
+     * the current queue page or filters. Existing per-agent read receipts are
+     * the source of truth; polling this list never acknowledges a message.
+     *
+     * @return array{items:list<array<mixed>>,has_more:bool}
+     */
+    public function unreadActivity(int $workspace, Actor $actor): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.', 403); }
+        $this->member($workspace, $actor->userId);
+        $query = $this->db->prepare(
+            "SELECT e.id AS event_id, c.id AS conversation_id, c.subject, c.status,
+                    m.id AS message_id, m.created_at
+             FROM support_events e
+             JOIN support_messages m ON m.id=e.message_id AND m.workspace_id=e.workspace_id
+                 AND m.conversation_id=e.conversation_id
+             JOIN support_conversations c ON c.id=e.conversation_id AND c.workspace_id=e.workspace_id
+             JOIN support_sites s ON s.id=c.site_id AND s.workspace_id=c.workspace_id
+             LEFT JOIN support_reads r ON r.workspace_id=e.workspace_id
+                 AND r.conversation_id=e.conversation_id AND r.user_id=?
+             WHERE e.workspace_id=? AND e.kind='message' AND m.author_kind='visitor'
+                 AND m.visibility='public' AND m.id>COALESCE(r.message_id,0)
+             ORDER BY e.id DESC LIMIT 7"
+        );
+        $query->execute([$actor->userId, $workspace]);
+        $items = [];
+        while (($row = $query->fetch(PDO::FETCH_ASSOC)) !== false) {
+            $items[] = $row;
+        }
+        $hasMore = count($items) > 6;
+        if ($hasMore) { array_pop($items); }
+        return ['items' => $items, 'has_more' => $hasMore];
+    }
+
     /** @return list<array<mixed>> */
     public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '', string $assignment = '', string $reading = '',
         string $order = '', ?int $beforeActivity = null): array

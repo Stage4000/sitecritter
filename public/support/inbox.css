@@ -156,6 +156,13 @@ body:is(.support-inbox, .support-inbox-page) {
     margin: 0 0 .75rem;
 }
 
+.support-inbox .support-unread-activity { margin-block: .75rem 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--tint); }
+.support-inbox .support-unread-activity summary { min-height: 44px; display: list-item; cursor: pointer; font-weight: 700; }
+.support-inbox .support-unread-activity ol { margin: .5rem 0; padding: 0; list-style: none; }
+.support-inbox .support-unread-activity li { padding: .4rem 0; border-block-start: 1px solid var(--line); }
+.support-inbox .support-unread-activity li a { display: block; min-height: 44px; color: var(--text); font-weight: 650; overflow-wrap: anywhere; }
+.support-inbox .support-unread-activity li time { display: block; color: var(--muted); font-size: .875rem; }
+
 .support-inbox .support-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);

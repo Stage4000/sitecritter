@@ -235,7 +235,8 @@ try {
         $inbox=$desk->inboxPage($workspace,$actor,support_int($input,'before',PHP_INT_MAX),support_string($input,'status'),
             support_string($input,'search'),support_string($input,'assignment'),support_string($input,'reading'),
             support_string($input,'order'),array_key_exists('before_activity',$input) ? support_int($input,'before_activity') : null);
-        support_reply(['tickets'=>$inbox['tickets'],'next'=>$inbox['next'],'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
+        support_reply(['tickets'=>$inbox['tickets'],'next'=>$inbox['next'],'unread_activity'=>$desk->unreadActivity($workspace,$actor),
+            'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
             'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1',
             'workspaces'=>$workspaces(),'agents'=>$desk->agents($workspace,$actor)]);
     }
