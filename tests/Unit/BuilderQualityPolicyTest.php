@@ -10,7 +10,6 @@ return [
 
         $policy = new BuilderQualityPolicy();
         $report = $policy->evaluatePage(
-            ['title' => 'Home'],
             [
                 'sections' => [
                     ['type' => 'hero', 'heading' => '', 'subheading' => '', 'body' => '', 'button' => ['label' => '', 'url' => '']],
@@ -30,7 +29,6 @@ return [
 
         $policy = new BuilderQualityPolicy();
         $report = $policy->evaluatePage(
-            ['title' => 'Home'],
             [
                 'sections' => [
                     ['type' => 'hero', 'heading' => str_repeat('A', 80), 'subheading' => str_repeat('Readable subheading ', 9), 'body' => 'Valid body text', 'button' => ['label' => 'Get a quote right now today', 'url' => '#']],
@@ -50,7 +48,6 @@ return [
 
         $policy = new BuilderQualityPolicy();
         $report = $policy->evaluatePage(
-            ['title' => 'Home'],
             [
                 'sections' => [
                     [
@@ -70,5 +67,42 @@ return [
 
         test_assert_same([], $report['errors']);
         test_assert_true($report['publish_blocked'] === false);
+    },
+    'builder image inspection is limited to a stable file in the current service' => static function (): void {
+        $root = sys_get_temp_dir() . '/sc-builder-quality-' . bin2hex(random_bytes(8));
+        mkdir($root . '/service-10', 0700, true);
+        mkdir($root . '/service-20', 0700);
+        $local = $root . '/service-10/owned.png';
+        $other = $root . '/service-20/photo.png';
+        $alias = $root . '/service-10/alias.png';
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=', true);
+        file_put_contents($local, $png);
+        file_put_contents($other, $png);
+        symlink($other, $alias);
+        try {
+            $policy = new BuilderQualityPolicy();
+            $inspect = static function (string $image, ?int $serviceId) use ($policy, $root): array {
+                return $policy->evaluatePage(['sections' => [
+                    ['type' => 'hero', 'heading' => 'Test image', 'body' => 'Synthetic fixture.', 'image_url' => $image],
+                    ['type' => 'features', 'items' => ['One']],
+                ]], $root, $serviceId)['warnings'];
+            };
+            test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-10/owned.png', 10)), 'resolution is low'));
+            test_assert_same([], $inspect('/uploads/service-20/photo.png', 10));
+            test_assert_same([], $inspect('/uploads/service-20/missing.png', 10));
+            test_assert_same([], $inspect('/uploads/service-10/owned.png', null));
+            test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-20/photo.png', 20)), 'resolution is low'));
+            test_assert_same([], $inspect('/uploads/service-10/owned.png', 20));
+            test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-10/owned.png', 10)), 'resolution is low'));
+            test_assert_true(str_contains(implode(' ', $inspect('/uploads/service-10/missing.png', 10)), 'missing upload path'));
+            test_assert_true(!str_contains(implode(' ', $inspect('/uploads/service-10/alias.png', 10)), 'resolution is low'));
+        } finally {
+            unlink($alias);
+            unlink($local);
+            unlink($other);
+            rmdir($root . '/service-10');
+            rmdir($root . '/service-20');
+            rmdir($root);
+        }
     },
 ];

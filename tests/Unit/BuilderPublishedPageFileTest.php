@@ -81,4 +81,38 @@ return [
             rmdir($site);
         }
     },
+    'Builder output creates and reuses validated nested page directories' => static function (): void {
+        $site = sys_get_temp_dir() . '/sc-builder-file-' . bin2hex(random_bytes(10));
+        mkdir($site, 0700);
+        $child = $site . '/company/team';
+        try {
+            BuilderPublishedPageFile::writeForSlug($site, '/company/team', 'team');
+            BuilderPublishedPageFile::writeForSlug($site, '/company/team', 'updated');
+            BuilderPublishedPageFile::writeForSlug($site, '/', 'home');
+            test_assert_same('updated', file_get_contents($child . '/index.html'));
+            test_assert_same('home', file_get_contents($site . '/index.html'));
+        } finally {
+            @unlink($site . '/index.html');
+            @unlink($child . '/index.html');
+            @rmdir($child);
+            @rmdir($site . '/company');
+            rmdir($site);
+        }
+    },
+    'Builder output refuses invalid page addresses and non-directory path components' => static function (): void {
+        $site = sys_get_temp_dir() . '/sc-builder-file-' . bin2hex(random_bytes(10));
+        mkdir($site, 0700);
+        file_put_contents($site . '/company', 'existing');
+        try {
+            test_assert_throws(static fn () => BuilderPublishedPageFile::writeForSlug($site, '/new//page', 'page'),
+                RuntimeException::class, 'canonical Builder page address');
+            test_assert_throws(static fn () => BuilderPublishedPageFile::writeForSlug($site, '/company/team', 'page'),
+                RuntimeException::class, 'real directory');
+            test_assert_true(!is_dir($site . '/new'));
+            test_assert_same('existing', file_get_contents($site . '/company'));
+        } finally {
+            unlink($site . '/company');
+            rmdir($site);
+        }
+    },
 ];

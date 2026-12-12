@@ -35,15 +35,15 @@ class BuilderService
             throw new RuntimeException('This plan does not include the website builder, or this website has not explicitly enrolled.');
         }
 
-        if (!$service['website']) {
+        $website = $service['website'] ?? null;
+        if (!is_array($website) || $website === []) {
             throw new RuntimeException('This service does not have a website yet.');
         }
 
-        $website = $service['website'];
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
-        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']));
+        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']), $serviceId);
         $website['quality_summary'] = $this->summarizePageQuality($website['pages']);
         $website['template_page_options'] = $this->app->templates()->activeTemplatePageOptions();
         $website['available_templates'] = $this->attachTemplatePageOptions(
@@ -83,9 +83,8 @@ class BuilderService
             ? json_decode((string) $page['published_content_json'], true)
             : null;
         $qualityReport = $this->quality()->evaluatePage(
-            $page,
             (array) $page['current_content'],
-            (string) $this->app->config('paths.uploads')
+            (string) $this->app->config('paths.uploads'), $serviceId
         );
         $page['quality_report'] = $qualityReport;
 
@@ -1085,21 +1084,11 @@ class BuilderService
         $html = $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason);
 
         foreach ($pages as $page) {
-            $slug = (string) $page['slug'];
-
-            if ($slug === '/') {
-                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
-                continue;
+            $slug = is_array($page) ? ($page['slug'] ?? null) : null;
+            if (!is_string($slug)) {
+                throw new RuntimeException('Website output requires a saved Builder page address.');
             }
-
-            $relative = trim($slug, '/');
-            $dir = $sitePath . '/' . $relative;
-
-            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('Failed to create suspended page directory.');
-            }
-
-            BuilderPublishedPageFile::write($sitePath, $dir, $html);
+            BuilderPublishedPageFile::writeForSlug($sitePath, $slug, $html);
         }
     }
 
@@ -1626,21 +1615,11 @@ class BuilderService
                 false
             );
 
-            $slug = (string) $page['slug'];
-
-            if ($slug === '/') {
-                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
-                continue;
+            $slug = $page['slug'] ?? null;
+            if (!is_string($slug)) {
+                throw new RuntimeException('Website output requires a saved Builder page address.');
             }
-
-            $relative = trim($slug, '/');
-            $dir = $sitePath . '/' . $relative;
-
-            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('Failed to create page publish directory.');
-            }
-
-            BuilderPublishedPageFile::write($sitePath, $dir, $html);
+            BuilderPublishedPageFile::writeForSlug($sitePath, $slug, $html);
         }
     }
 
@@ -2598,8 +2577,9 @@ CSS;
      * @param array<mixed> $pages
      * @return array<mixed>
      */
-    private function attachPageQualityReports(array $pages): array
+    private function attachPageQualityReports(array $pages, int $serviceId): array
     {
+        $policy = $this->quality();
         foreach ($pages as &$page) {
             if (!is_array($page)) {
                 continue;
@@ -2608,10 +2588,9 @@ CSS;
             $schema = $page['current_content_json']
                 ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
                 : $this->blankSchema((string) ($page['title'] ?? 'Page'));
-            $report = $this->quality()->evaluatePage(
-                $page,
+            $report = $policy->evaluatePage(
                 (array) $schema,
-                (string) $this->app->config('paths.uploads')
+                (string) $this->app->config('paths.uploads'), $serviceId
             );
 
             $page['quality_report'] = $report;
@@ -2672,11 +2651,8 @@ CSS;
             $schema = $page['current_content_json']
                 ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
                 : $this->blankSchema((string) ($page['title'] ?? 'Page'));
-            $report = $this->quality()->evaluatePage(
-                $page,
-                (array) $schema,
-                (string) $this->app->config('paths.uploads')
-            );
+            // Publication consumes blocking text/structure errors, not optional image warnings.
+            $report = $this->quality()->evaluatePage((array) $schema);
 
             $errors = $report['errors'];
             if ($errors === []) {
