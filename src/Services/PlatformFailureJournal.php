@@ -56,13 +56,7 @@ final class PlatformFailureJournal
                 $failure instanceof \TypeError => 'type',
                 default => 'application',
             };
-            $line = json_encode([
-                'version' => 1,
-                'reference' => $ref,
-                'time' => gmdate('Y-m-d\TH:i:s\Z'),
-                'source' => 'platform_request',
-                'category' => $category,
-            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . "\n";
+            $line = self::line($ref, gmdate('Y-m-d\TH:i:s\Z'), $category);
             $size = $open['size'];
             if ($size < 0 || $size > self::JOURNAL_BYTES - strlen($line)) {
                 return null;
@@ -90,6 +84,18 @@ final class PlatformFailureJournal
         }
     }
 
+    /** @param 'application'|'database'|'type' $category */
+    private static function line(string $reference, string $time, string $category): string
+    {
+        return json_encode([
+            'version' => 1,
+            'reference' => $reference,
+            'time' => $time,
+            'source' => 'platform_request',
+            'category' => $category,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . "\n";
+    }
+
     /**
      * @return array{status:'found'|'missing'|'unavailable'|'invalid',record:array{reference:string,time:string,category:'application'|'database'|'type'}|null}
      */
@@ -107,7 +113,7 @@ final class PlatformFailureJournal
     }
 
     /**
-     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},recentCounts:array{application:int,database:int,type:int},dailyCounts:list<array{date:string,application:int,database:int,type:int}>,latest:?string,nearCapacity:bool,futureCount:int}
+     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},recentCounts:array{application:int,database:int,type:int},dailyCounts:list<array{date:string,application:int,database:int,type:int}>,latest:?string,nearCapacity:bool,capacityState:'unknown'|'room'|'near'|'limited'|'full',futureCount:int}
      */
     public function summary(?int $now = null): array
     {
@@ -117,7 +123,7 @@ final class PlatformFailureJournal
         $latest = null;
         $futureCount = 0;
         if ($snapshot === null) {
-            return ['status' => 'unavailable', 'counts' => $counts, 'recentCounts' => $recentCounts, 'dailyCounts'=>[], 'latest' => null, 'nearCapacity' => false, 'futureCount' => 0];
+            return ['status' => 'unavailable', 'counts' => $counts, 'recentCounts' => $recentCounts, 'dailyCounts'=>[], 'latest' => null, 'nearCapacity' => false, 'capacityState' => 'unknown', 'futureCount' => 0];
         }
         $asOf = $now ?? time();
         // The parser has already verified canonical UTC timestamps, so their
@@ -148,13 +154,28 @@ final class PlatformFailureJournal
                 $latest = $record['time'];
             }
         }
+        // Measure the writer's exact format without promising that a write
+        // would also have permission or acquire the journal lock.
+        $remaining = self::JOURNAL_BYTES - $snapshot['bytes'];
+        $sizes = [];
+        foreach (['application', 'database', 'type'] as $category) {
+            $sizes[] = strlen(self::line(str_repeat('0', 24), '2000-01-01T00:00:00Z', $category));
+        }
+        $nearCapacity = $snapshot['bytes'] * 10 >= self::JOURNAL_BYTES * 9;
+        $capacityState = match (true) {
+            $remaining < min($sizes) => 'full',
+            $remaining < max($sizes) => 'limited',
+            $nearCapacity => 'near',
+            default => 'room',
+        };
         return [
             'status' => 'available',
             'counts' => $counts,
             'recentCounts' => $recentCounts,
             'dailyCounts' => $latest === null ? [] : array_values($daily),
             'latest' => $latest,
-            'nearCapacity' => $snapshot['bytes'] * 10 >= self::JOURNAL_BYTES * 9,
+            'nearCapacity' => $nearCapacity,
+            'capacityState' => $capacityState,
             'futureCount' => $futureCount,
         ];
     }
