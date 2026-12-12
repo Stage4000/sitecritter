@@ -14,7 +14,7 @@ use Throwable;
 
 class Router
 {
-    /** @var list<array{method:string,path:string,regex:string,handler:Closure(Request,Application):Response}> */
+    /** @var list<array{method:string,path:string,regex:non-empty-string,handler:Closure(Request,Application):Response}> */
     private array $routes = [];
 
     public function get(string $path, mixed $handler): void
@@ -31,11 +31,36 @@ class Router
     {
         $normalizedPath = rtrim($path, '/') === '' ? '/' : rtrim($path, '/');
 
+        // Resolve controller instances at dispatch time, but register only a
+        // checked callback with the route table.
+        if (is_array($handler) && is_string($handler[0] ?? null)) {
+            $class = $handler[0];
+            $actionName = $handler[1] ?? null;
+            if (!is_string($actionName) || $actionName === '') {
+                throw new InvalidArgumentException('A controller route requires an action name.');
+            }
+            $handler = static function (Request $request, Application $app) use ($class, $actionName): mixed {
+                $action = [$app->resolve($class), $actionName];
+                if (!is_callable($action)) {
+                    throw new UnexpectedValueException('The registered route action is not callable.');
+                }
+                return $action($request);
+            };
+        }
+        if (!is_callable($handler)) {
+            throw new InvalidArgumentException('A route requires a callable or controller action.');
+        }
+
         $this->routes[] = [
             'method' => strtoupper($method),
             'path' => $normalizedPath,
             'regex' => $this->compilePathToRegex($normalizedPath),
-            'handler' => $this->bindHandler($handler),
+            'handler' => static function (Request $request, Application $app) use ($handler): Response {
+                if (($response = $handler($request, $app)) instanceof Response) {
+                    return $response;
+                }
+                throw new UnexpectedValueException('The registered route did not return an HTTP response.');
+            },
         ];
     }
 
@@ -136,48 +161,10 @@ class Router
         return $app->render('errors/404', [], 404);
     }
 
-    /**
-     * Normalize the two supported handler forms once while registering routes.
-     * Resolve controller instances at dispatch time, as before.
-     *
-     * @return Closure(Request,Application):Response
-     */
-    private function bindHandler(mixed $handler): Closure
-    {
-        if (is_array($handler) && is_string($handler[0] ?? null)) {
-            $class = $handler[0];
-            $method = $handler[1] ?? null;
-            if (!is_string($method) || $method === '') {
-                throw new InvalidArgumentException('A controller route requires an action name.');
-            }
-            return static function (Request $request, Application $app) use ($class, $method): Response {
-                $action = [$app->resolve($class), $method];
-                if (!is_callable($action)) {
-                    throw new UnexpectedValueException('The registered route action is not callable.');
-                }
-                return self::checkedResponse($action($request));
-            };
-        }
-        if (!is_callable($handler)) {
-            throw new InvalidArgumentException('A route requires a callable or controller action.');
-        }
-        return static fn (Request $request, Application $app): Response =>
-            self::checkedResponse($handler($request, $app));
-    }
-
-    private static function checkedResponse(mixed $response): Response
-    {
-        if (!$response instanceof Response) {
-            throw new UnexpectedValueException('The registered route did not return an HTTP response.');
-        }
-        return $response;
-    }
-
     /** @param array<mixed>|null $actor */
     private static function hasAdminRole(?array $actor): bool
     {
-        $roles = $actor['roles'] ?? null;
-        return is_array($roles) && in_array('admin', $roles, true);
+        return is_array($actor['roles'] ?? null) && in_array('admin', $actor['roles'], true);
     }
 
     /**
@@ -196,6 +183,7 @@ class Router
         return $handler($request, $app);
     }
 
+    /** @return non-empty-string */
     private function compilePathToRegex(string $path): string
     {
         if ($path === '/') {
