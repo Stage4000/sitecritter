@@ -110,10 +110,16 @@ final class StatisticsSavedPages
      */
     public static function breakdown(PDO $pdo,int $service,int $customer,int $website,StatisticsPeriod $period,array $daily):?array
     {
-        if ($website<1 || !array_is_list($daily) || count($daily)!==$period->days) { return null; }
-        $query=$pdo->prepare('SELECT local_date,page_counts_json FROM website_statistics_pilot_page_days
-            WHERE service_id=? AND customer_id=? AND website_binding=? AND reporting_zone=?
-              AND local_date BETWEEN ? AND ? ORDER BY local_date LIMIT 32');
+        if (min($service,$customer,$website)<1 || !array_is_list($daily) || count($daily)!==$period->days) { return null; }
+        // A period with no ranked page pins still needs a current exact owner
+        // and published site. The pin lookup alone is a no-op in that case.
+        $query=$pdo->prepare("SELECT a.local_date,a.page_counts_json FROM website_statistics_pilot_page_days a
+            JOIN services s ON s.id=a.service_id AND s.customer_id=a.customer_id
+            JOIN websites w ON w.id=a.website_binding AND w.service_id=s.id
+            WHERE a.service_id=? AND a.customer_id=? AND a.website_binding=? AND a.reporting_zone=?
+              AND s.service_type='website_hosting' AND s.status='active' AND w.builder_enrolled=1 AND w.publish_status='published'
+              AND (SELECT COUNT(*) FROM websites exact_site WHERE exact_site.service_id=s.id)=1
+              AND a.local_date BETWEEN ? AND ? ORDER BY a.local_date LIMIT 32");
         $query->execute([$service,$customer,$website,$period->timezone,$period->start->format('Y-m-d'),$period->end->format('Y-m-d')]);
         $rows=$query->fetchAll(PDO::FETCH_ASSOC);
         if (count($rows)!==$period->days) { return null; }

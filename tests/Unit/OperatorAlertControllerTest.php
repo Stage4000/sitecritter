@@ -33,6 +33,11 @@ return [
     'Stripe reconciliation shows only exact saved evidence to a direct super admin without writing' => static function (): void {
         $f = new OperatorAlertQueueFixture();
         try {
+            $f->pdo->exec("CREATE TABLE invoices(id INTEGER PRIMARY KEY,status TEXT,total_amount TEXT,currency TEXT,paid_at TEXT);
+                CREATE TABLE payments(id INTEGER PRIMARY KEY,invoice_id INTEGER,amount TEXT,gateway TEXT,reference TEXT,paid_at TEXT);
+                INSERT INTO invoices VALUES(32,'paid','15.00','USD','2026-12-07 08:00:00'),(39,'paid','15.00','USD','2026-12-07 08:00:00');
+                INSERT INTO payments VALUES(10,32,'15.00','stripe','cs_original','2026-12-07 08:00:00'),
+                    (11,39,'15.00','stripe','cs_original','2026-12-07 08:00:00')");
             $f->insertAlert(260, severity:'warning', source:'billing_stripe_reconciliation', job:null);
             $f->insertAlert(261, severity:'warning', source:'billing_stripe_reconciliation', job:null);
             $f->insertAlert(262, severity:'warning', source:'job_queue', job:null);
@@ -75,6 +80,25 @@ return [
                 test_assert_true(!str_contains($page,'cs_extra'));
             }
             $f->actor = 1;
+            foreach ([
+                ["UPDATE invoices SET status='unpaid' WHERE id=32", "UPDATE invoices SET status='paid' WHERE id=32"],
+                ["UPDATE invoices SET total_amount='15.01' WHERE id=32", "UPDATE invoices SET total_amount='15.00' WHERE id=32"],
+                ["UPDATE payments SET amount='14.99' WHERE id=10", "UPDATE payments SET amount='15.00' WHERE id=10"],
+                ["UPDATE payments SET reference='cs_other' WHERE id=10", "UPDATE payments SET reference='cs_original' WHERE id=10"],
+                ["UPDATE payments SET paid_at=NULL WHERE id=10", "UPDATE payments SET paid_at='2026-12-07 08:00:00' WHERE id=10"],
+                ["INSERT INTO payments VALUES(12,32,'15.00','stripe','cs_extra','2026-12-07 08:00:00')", "DELETE FROM payments WHERE id=12"],
+                ["INSERT INTO payments VALUES(12,32,'15.00','manual','cs_extra','2026-12-07 08:00:00')", "DELETE FROM payments WHERE id=12"],
+            ] as [$invalidate,$restore]) {
+                $f->pdo->exec($invalidate);
+                [$status,,$unconfirmed] = $f->dispatch('GET','/admin/alerts/260');
+                test_assert_same(200,$status);
+                test_assert_true(str_contains($unconfirmed,'No single matching payment audit record could be verified'));
+                test_assert_true(!str_contains($unconfirmed,'cs_extra'));
+                $f->pdo->exec($restore);
+            }
+            [$status,,$confirmed] = $f->dispatch('GET','/admin/alerts/260');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($confirmed,'cs_extra'));
             $insert->execute([804,'billing.stripe_additional_payment','invoice',35,json_encode($good, JSON_THROW_ON_ERROR)]);
             [$status,,$page] = $f->dispatch('GET','/admin/alerts/260');
             test_assert_same(200,$status);
