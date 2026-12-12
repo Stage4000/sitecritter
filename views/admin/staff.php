@@ -1,40 +1,65 @@
-<div class="container py-4 site-admin">
-    <div class="card table-card">
-        <div class="card-body">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <h1 class="h4 mb-0">Admin staff</h1>
-                <a class="btn btn-outline-secondary" href="/admin/customers">Customer organizations</a>
-            </div>
-            <p class="text-muted">Accounts assigned the administrator role. Customer organizations and their services are managed on the Customers page.</p>
-            <?php if ($unavailable): ?>
-                <p class="alert alert-warning mb-0">The staff directory could not be loaded. Please try again.</p>
-            <?php elseif (!$staff): ?>
-                <p class="text-muted mb-0">No administrator accounts on this page.</p>
-            <?php else: ?>
-                <div class="table-responsive" tabindex="0" role="region" aria-label="Staff accounts table">
-                    <table class="table align-middle mb-0">
-                        <caption class="visually-hidden">Administrator accounts</caption>
-                        <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Sign-in email</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead>
-                        <tbody>
-                            <?php foreach ($staff as $account): ?>
-                                <tr>
-                                    <td><?= (int) $account['id'] ?></td>
-                                    <th scope="row"><?= e((string) $account['name']) ?></th>
-                                    <td class="text-break"><?= e((string) $account['email']) ?></td>
-                                    <td><?= e((string) ($account['staff_role'] ?? 'Administrator')) ?></td>
-                                    <td><?= (bool) $account['is_active'] ? 'Active' : 'Inactive' ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-            <?php if (($after > 0 || $next !== null) && !$unavailable): ?>
-                <nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Admin staff pages">
-                    <?php if ($after > 0): ?><a class="btn btn-outline-secondary" href="/admin/staff">First page</a><?php endif; ?>
-                    <?php if ($next !== null): ?><a class="btn btn-outline-secondary" href="/admin/staff?after=<?= $next ?>">Next page</a><?php endif; ?>
-                </nav>
-            <?php endif; ?>
+<div class="container py-4 site-admin site-staff-directory">
+    <link rel="stylesheet" href="/assets/staff-directory.css">
+    <header class="site-staff-hero">
+        <div class="site-staff-hero-copy">
+            <p class="site-module-eyebrow">Administration</p>
+            <h1>Staff directory</h1>
+            <p>See the administrator accounts saved for this platform. Customer organizations and their services are managed separately.</p>
+            <a class="btn btn-outline-secondary" href="/admin/customers">Customer organizations</a>
         </div>
-    </div>
+        <img src="/assets/scenes/sitecritter-workshop-red-v2-512.webp" width="240" height="160" alt="" class="site-staff-guide">
+    </header>
+
+    <section class="site-staff-panel card" aria-labelledby="site-staff-title">
+        <div class="site-staff-heading">
+            <div>
+                <p class="site-module-eyebrow">Platform team</p>
+                <h2 id="site-staff-title">Administrator accounts</h2>
+            </div>
+            <p><?= count($staff) ?> <?= count($staff) === 1 ? 'account' : 'accounts' ?> on this page</p>
+        </div>
+        <?php if ($unavailable): ?>
+            <div class="site-staff-state" role="alert">
+                <h3>Staff directory unavailable</h3>
+                <p>The list could not be loaded. No account was changed.</p>
+                <a class="btn btn-outline-secondary" href="/admin/staff">Try again</a>
+            </div>
+        <?php elseif ($staff === []): ?>
+            <div class="site-staff-state">
+                <span class="site-staff-state-mark" aria-hidden="true">◇</span>
+                <h3>No administrator accounts on this page</h3>
+                <p><?= $after > 0 ? 'You may have reached the end of the directory. Return to the first page to review earlier accounts.' : 'Staff accounts assigned the administrator role will appear here.' ?></p>
+                <?php if ($after > 0): ?><a class="btn btn-outline-secondary" href="/admin/staff">Return to first page</a><?php endif; ?>
+            </div>
+        <?php else: ?>
+            <p class="site-staff-explainer">These role labels describe saved accounts. Access is checked again when an administrator takes an action.</p>
+            <ul class="site-staff-list" aria-label="Administrator accounts on this page">
+                <?php foreach ($staff as $account): ?>
+                    <?php $active = (bool) $account['is_active']; ?>
+                    <li class="site-staff-person">
+                        <span class="site-staff-person-mark" aria-hidden="true">◇</span>
+                        <div class="site-staff-person-main">
+                            <div class="site-staff-person-heading">
+                                <div>
+                                    <h3><?= e((string) $account['name']) ?></h3>
+                                    <p class="site-staff-email"><?= e((string) $account['email']) ?></p>
+                                </div>
+                                <span class="site-staff-status <?= $active ? 'site-staff-status-active' : 'site-staff-status-inactive' ?>"><?= $active ? 'Active' : 'Inactive' ?></span>
+                            </div>
+                            <dl class="site-staff-facts">
+                                <div><dt>Saved role label</dt><dd><?= e((string) ($account['staff_role'] ?? 'Administrator')) ?></dd></div>
+                                <div><dt>Account ID</dt><dd>#<?= (int) $account['id'] ?></dd></div>
+                            </dl>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <?php if (($after > 0 || $next !== null) && !$unavailable): ?>
+            <nav class="site-staff-pages" aria-label="Admin staff pages">
+                <?php if ($after > 0): ?><a class="btn btn-outline-secondary" href="/admin/staff">First page</a><?php endif; ?>
+                <?php if ($next !== null): ?><a class="btn btn-outline-secondary" href="/admin/staff?after=<?= (int) $next ?>">Next page</a><?php endif; ?>
+            </nav>
+        <?php endif; ?>
+    </section>
 </div>
