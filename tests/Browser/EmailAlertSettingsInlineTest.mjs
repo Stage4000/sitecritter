@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -31,7 +31,7 @@ async function environment(t, { width = 1200, theme = 'light', javascript = true
     await fixture({});
     const context = await browser.newContext({ viewport:{width,height:950}, javaScriptEnabled:javascript, colorScheme: javascript ? (theme === 'dark' ? 'light' : 'dark') : theme });
     await context.addInitScript(theme => localStorage.setItem('sitecritter:appearance', theme), theme);
-    const controls = { customer:1, failAudit:false, hold:null, mode:'normal', posts:[], documents:0 };
+    const controls = { customer:1, failAudit:false, hold:null, mode:'normal', posts:[], postEvents:new EventEmitter(), documents:0 };
     const pages = new Set();
     context.on('page', page => { pages.add(page); page.on('dialog', dialog => dialog.dismiss()); });
     t.after(async () => {
@@ -56,6 +56,7 @@ async function environment(t, { width = 1200, theme = 'light', javascript = true
         const result=await fixture({method:req.method(),form:Object.fromEntries(new URLSearchParams(req.postData()||'')),customer:controls.customer,failAudit:isPost&&controls.failAudit,server:{HTTP_ACCEPT:req.headers().accept||''}});
         if(isPost) {
             controls.posts.push(result);
+            controls.postEvents.emit('recorded');
             if(controls.hold) await controls.hold;
             if(mode==='lost') return route.abort();
             if(mode==='malformed') return route.fulfill({contentType:'application/json',body:'{"ok":true}'});
@@ -73,7 +74,18 @@ async function environment(t, { width = 1200, theme = 'light', javascript = true
     const saved=async(text='Email settings are saved.')=>{await page.waitForFunction(text=>document.querySelector('#forms-settings-status').textContent===text,text);};
     return {page,context,fixture,controls,recipient,save,status,saved};
 }
-async function waitPosts(controls,count) { for(let i=0;i<150&&controls.posts.length<count;i++) await new Promise(r=>setTimeout(r,20));assert.equal(controls.posts.length,count); }
+async function waitPosts(controls, count) {
+    const signal = AbortSignal.timeout(12000);
+    while (controls.posts.length < count) {
+        try {
+            await once(controls.postEvents, 'recorded', {signal});
+        } catch (error) {
+            if (!signal.aborted) throw error;
+            assert.fail(`Fixture received ${controls.posts.length} of ${count} expected POSTs.`);
+        }
+    }
+    assert.equal(controls.posts.length, count);
+}
 async function paused(page) { await page.waitForSelector('[data-save-paused=true]'); assert.equal(await page.getByRole('button',{name:'Save email settings'}).isDisabled(),true);assert.equal(await page.locator('[data-settings-recovery]').isVisible(),true); }
 
 for(const [width,theme] of [[360,'light'],[1200,'dark']]) test(`Explicit inline save at ${width}px in ${theme} retains document and announces confirmation`,async t=>{
