@@ -6,12 +6,9 @@ namespace App\Services;
 
 use RuntimeException;
 
-class AcmeDnsCertificateService
+final class AcmeDnsCertificateService
 {
-    /**
-     * @var (callable(string): mixed)|null
-     */
-    private $commandRunner;
+    private readonly ?\Closure $commandRunner;
 
     private ?string $candidateWorkspace = null;
 
@@ -23,7 +20,7 @@ class AcmeDnsCertificateService
         ?callable $commandRunner = null,
         private readonly string $certificateRoot = '/etc/letsencrypt/live'
     ) {
-        $this->commandRunner = $commandRunner;
+        $this->commandRunner = $commandRunner === null ? null : \Closure::fromCallable($commandRunner);
     }
 
     public function providerName(): string
@@ -123,9 +120,7 @@ class AcmeDnsCertificateService
 
     private function wildcardEnabled(): bool
     {
-        $value = $this->config['wildcard_enabled'] ?? true;
-
-        return $value !== false && $value !== '0' && $value !== 0;
+        return !in_array($this->config['wildcard_enabled'] ?? true, [false, '0', 0], true);
     }
 
     /**
@@ -389,12 +384,42 @@ class AcmeDnsCertificateService
             : null;
     }
 
+    /**
+     * The live symlink selects a name, but the path opened below is the
+     * corresponding entry from the already validated local directory.
+     */
+    private function resolveChainEntry(string $fullchainPath): ?string
+    {
+        $expected = $this->localPublicChain($fullchainPath);
+        if ($expected === null) {
+            return null;
+        }
+        $target = basename($expected);
+        try {
+            $directory = new \FilesystemIterator(dirname($expected), \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO);
+            $examined = 0;
+            /** @var \SplFileInfo $entry */
+            foreach ($directory as $entry) {
+                if (++$examined > 4096) {
+                    return null;
+                }
+                if ($entry->getFilename() === $target) {
+                    return $entry->getPathname();
+                }
+            }
+        } catch (\UnexpectedValueException) {
+            return null;
+        }
+
+        return null;
+    }
+
     /** Read only the regular file resolved for this lineage and reject a change during the read. */
     private function readLocalPublicChain(string $fullchainPath): ?string
     {
         $maxBytes = 131072;
         clearstatcache(true);
-        $path = $this->localPublicChain($fullchainPath);
+        $path = $this->resolveChainEntry($fullchainPath);
         $before = $path === null ? false : @lstat($path);
         if ($path === null || $before === false || ($before['mode'] & 0170000) !== 0100000
             || $before['nlink'] !== 1 || $before['size'] < 1 || $before['size'] > $maxBytes) {
