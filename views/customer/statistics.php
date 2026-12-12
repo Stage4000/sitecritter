@@ -150,6 +150,10 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats .stats-missing { border-color: var(--stats-line); background: repeating-linear-gradient(135deg,var(--stats-wash),var(--stats-wash) 6px,var(--stats-line) 6px,var(--stats-line) 7px); }
 .stats .stats-empty-chart { border-color: var(--stats-line); background: var(--stats-wash); color: var(--stats-ink); }
 .stats .stats-empty-chart :is(strong,p) { color: var(--stats-ink); }
+.stats .stats-state--illustrated { display: grid; grid-template-columns: minmax(0,1fr) minmax(11rem,18rem); align-items: center; gap: 1rem; }
+.stats .stats-state--illustrated .stats-state-copy { min-width: 0; }
+.stats .stats-state--illustrated .stats-state-scene { width: 100%; margin: 0; align-self: end; }
+.stats .stats-state--illustrated .stats-state-scene img { display: block; width: 100%; height: auto; }
 .stats .stats-page { align-items: baseline; padding: .3rem 0; }
 .stats .stats-page strong { color: var(--stats-accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stats .stats-periods a { font-weight: 650; }
@@ -166,6 +170,8 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
     .stats .stats-filters { gap: .8rem; padding: 1rem; }
     .stats .stats-filters label { flex-basis: min(100%, 11rem); }
     .stats .stats-card { padding: 1.2rem; }
+    .stats .stats-state--illustrated { grid-template-columns: minmax(0,1fr); }
+    .stats .stats-state--illustrated .stats-state-scene { max-width: 13rem; justify-self: end; }
 }
 @media (max-width: 540px) {
     .stats .stats-filters button { width: 100%; }
@@ -263,7 +269,8 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         }
     }
     ?>
-    <section class="stats-state" aria-labelledby="statistics-status">
+    <section class="stats-state<?= $state === 'unavailable' ? ' stats-state--illustrated' : '' ?>" aria-labelledby="statistics-status">
+        <div class="stats-state-copy">
         <h2 id="statistics-status"><?= e($stateTitle) ?></h2>
         <?php if ($missingPeriods !== []): ?>
             <details class="mt-1">
@@ -292,6 +299,14 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         <?php elseif (isset($statisticsPreviousSubrange)): ?>
             <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsPreviousSubrange['query']) ?>">Show earlier complete dates: <?= e($statisticsPreviousSubrange['label']) ?></a></p>
             <p>Open a separate report for the verified dates from the previous period.</p>
+        <?php endif; ?>
+        </div>
+        <?php if ($state === 'unavailable'): ?>
+            <figure class="stats-state-scene" aria-hidden="true">
+                <img src="/assets/scenes/sitecritter-statistics-guide-v1-512.webp"
+                     srcset="/assets/scenes/sitecritter-statistics-guide-v1-512.webp 512w, /assets/scenes/sitecritter-statistics-guide-v1-1024.webp 1024w, /assets/scenes/sitecritter-statistics-guide-v1-1536.webp 1536w"
+                     sizes="(min-width: 44rem) 18rem, 13rem" width="1536" height="1024" alt="" loading="lazy" decoding="async">
+            </figure>
         <?php endif; ?>
     </section>
     <?php if (isset($report['olderSavedDay']) || isset($report['newerSavedDay'])): ?>
