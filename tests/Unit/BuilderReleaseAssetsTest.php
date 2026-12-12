@@ -107,11 +107,12 @@ return [
         }
     },
     'Builder photo capture rejects tenant path origin descendant links nonregular and invalid image bytes' => static function (): void {
-        foreach (['leaf-link','service-link','sibling-link','directory','fifo','missing','empty','corrupt','mime','oversize','foreign-site','foreign-service','foreign-origin','traversal'] as $fault) {
+        foreach (['leaf-link','owned-alias','service-link','sibling-link','directory','fifo','missing','empty','corrupt','mime','oversize','foreign-site','foreign-service','foreign-origin','traversal'] as $fault) {
             $f = new BlogReleaseMediaFixture(true);
             try {
                 $source = null; $assets = null;
                 if ($fault === 'leaf-link') { rename($f->leaf,$f->leaf . '.real'); symlink($f->leaf . '.real',$f->leaf); }
+                elseif ($fault === 'owned-alias') { test_assert_true(link($f->leaf, dirname($f->leaf) . '/local-alias.png')); }
                 elseif ($fault === 'service-link') { $directory = dirname($f->leaf); rename($directory,$directory . '-real'); symlink($directory . '-real',$directory); }
                 elseif ($fault === 'sibling-link') { mkdir($f->uploads . '/service-11'); $other=$f->uploads . '/service-11/photo.png'; file_put_contents($other,BlogReleaseMediaFixture::bytes()); unlink($f->leaf); symlink($other,$f->leaf); }
                 elseif ($fault === 'directory') { unlink($f->leaf); mkdir($f->leaf); }
