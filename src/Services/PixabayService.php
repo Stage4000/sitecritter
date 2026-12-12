@@ -9,12 +9,14 @@ use RuntimeException;
 
 class PixabayService
 {
+    private const API_ENDPOINT = 'https://pixabay.com/api/';
+
     /**
      * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
     public function __construct(
         private readonly string $apiKey,
-        private readonly string $endpoint = 'https://pixabay.com/api/',
+        private readonly string $endpoint = self::API_ENDPOINT,
         private readonly ?Closure $httpClient = null
     ) {
     }
@@ -26,13 +28,16 @@ class PixabayService
     {
         return new self(
             trim((string) ($config['api_key'] ?? '')),
-            trim((string) ($config['base_url'] ?? 'https://pixabay.com/api/')) ?: 'https://pixabay.com/api/'
+            trim((string) ($config['base_url'] ?? self::API_ENDPOINT)) ?: self::API_ENDPOINT
         );
     }
 
     public function enabled(): bool
     {
-        return $this->apiKey !== '';
+        // The search request carries the API key. A deployment override must
+        // never redirect that credential to an arbitrary destination.
+        return $this->apiKey !== ''
+            && ($this->endpoint === self::API_ENDPOINT || $this->endpoint === 'https://pixabay.com/api');
     }
 
     /**
@@ -81,7 +86,7 @@ class PixabayService
             'safesearch' => 'true',
             'per_page' => (string) $perPage,
         ];
-        $url = rtrim($this->endpoint, '/') . '/?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        $url = self::API_ENDPOINT . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
         try {
             $response = $this->request('GET', $url, [], '');
