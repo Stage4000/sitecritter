@@ -78,6 +78,38 @@ final class StoreCatalogRenderer
         @media(forced-colors:active){.reading-intro{border-color:CanvasText}}
         .pages .reading-count{margin:0}.empty-panel{padding:clamp(1rem,3vw,1.6rem)}
         @media(prefers-color-scheme:dark){:root{--paper:#10222c;--surface:#182f3b;--ink:#f1f6fa;--muted:#c1d0da;--line:#506a79;--link:#9ce8db}}
+        /* Use the published site accent for shape, while text retains contrast-safe ink. */
+        .masthead{box-shadow:0 1px 0 var(--line);border-bottom:0}
+        .masthead .shell{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1.5rem;flex-wrap:wrap}
+        .masthead p{margin:0}.masthead .action{margin-left:auto}
+        .brand{gap:.65rem;min-width:0}
+        .brand::before{width:1.8rem;height:1.8rem;margin:0;border-radius:.4rem;transform:rotate(-12deg);box-shadow:inset -.45rem .45rem 0 color-mix(in srgb,var(--surface) 65%,transparent)}
+        main{padding-top:1.6rem}
+        .reading-intro{position:relative;isolation:isolate;overflow:hidden;min-height:11rem;padding:clamp(1.35rem,4vw,2.5rem);border:1px solid var(--line);border-radius:1.05rem}
+        .reading-intro::before{content:"";position:absolute;z-index:-1;right:-3.5rem;top:-4.5rem;width:clamp(8rem,22vw,15rem);aspect-ratio:1;border:clamp(1.25rem,3vw,2.2rem) solid var(--accent);border-radius:26%;transform:rotate(27deg);opacity:.68}
+        .reading-intro::after{content:"";position:absolute;z-index:-1;right:clamp(2rem,8vw,8rem);bottom:-4rem;width:5rem;aspect-ratio:1;border:1px solid var(--line);transform:rotate(27deg)}
+        .reading-intro h1,.reading-intro p{position:relative;max-width:48rem}
+        .reading-intro h1{font-size:clamp(2rem,5.5vw,3.5rem);line-height:1.09;letter-spacing:-.04em;margin:.5rem 0 .7rem}
+        .reading-kicker{color:var(--ink);font-size:.74rem;letter-spacing:.13em}
+        .reading-kicker::before{content:"";display:inline-block;width:1.1rem;height:.42rem;margin-right:.55rem;vertical-align:.14em;background:var(--accent);transform:skew(-25deg)}
+        .search{box-shadow:0 .4rem 1.5rem rgba(16,31,40,.025)}
+        .action{cursor:pointer;text-decoration:none}.action:hover{text-decoration:underline}
+        .result-count{font-weight:650;margin:0 0 1rem}
+        .grid{gap:1.35rem}
+        .card{overflow:hidden;box-shadow:0 .7rem 2.2rem rgba(16,31,40,.04)}
+        .card-content{padding:1.35rem;min-height:9.5rem}
+        .card h2{margin:0 0 .35rem;line-height:1.3}
+        .card h2 a{text-decoration:none}.card h2 a:hover{text-decoration:underline}
+        .card .photo{background:var(--paper);padding:clamp(.55rem,2vw,1.2rem)}
+        .card .price{font-size:1.12rem;font-variant-numeric:tabular-nums}
+        .card:focus-within{outline:2px solid var(--link);outline-offset:2px}
+        .product-layout>.panel{padding:clamp(1.35rem,3.5vw,2.5rem)}
+        .product-layout>.photo{padding:clamp(.75rem,3vw,2rem);background:var(--surface)}
+        .product-layout .price{font-size:clamp(1.5rem,2.5vw,2rem);margin:0 0 1rem}
+        .product-estimate{box-shadow:none;border-radius:.8rem}
+        .options-section{padding:1.3rem;border:1px solid var(--line);border-radius:1rem;background:var(--surface)}
+        @media(max-width:30rem){.masthead p{flex-basis:100%;order:2}.masthead .action{margin-left:0}.reading-intro::before{right:-5rem;opacity:.5}.shell{padding-inline:.9rem}}
+        @media(forced-colors:active){.reading-intro::before,.reading-intro::after,.reading-kicker::before,.brand::before{display:none}.card h2 a{text-decoration:underline}}
     </style>
 </head>
 <body>

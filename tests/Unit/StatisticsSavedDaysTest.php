@@ -8,6 +8,28 @@ use App\Services\StatisticsPeriod;
 use App\Services\StatisticsSavedDays;
 
 return [
+    'owner sees and exports finalized page views while absent visitor estimates stay blank' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            statistics_saved_day($db,'2026-09-30',3,0,'2026-10-01 00:00:00');
+            statistics_saved_day($db,'2026-10-01',19,null,'2026-10-02 00:00:00');
+            $db->exec('PRAGMA query_only=ON');
+            $q = ['period'=>'custom','start'=>'2026-10-01','end'=>'2026-10-01'];
+            $html = $send(query:$q);
+            test_assert_same(200,$html['status']);
+            test_assert_true(str_contains($html['body'],'Page views are still available.'));
+            test_assert_true(!str_contains($html['body'],'Compare visitor estimates day by day'));
+            $current = $send(query:$q+['download_daily'=>'1']);
+            test_assert_same(200,$current['status']);
+            test_assert_true(str_contains($current['body'],"2026-10-01,UTC,,19\r\n"));
+            $both = $send(query:$q+['download_daily'=>'comparison']);
+            test_assert_same(200,$both['status']);
+            test_assert_true(str_contains($both['body'],"Selected,2026-10-01,UTC,,19\r\nPrevious,2026-09-30,UTC,0,3\r\n"));
+            $fixture->actor = 2;
+            test_assert_same(404,$send(query:$q+['download_daily'=>'1'])['status']);
+        }, ['statistics_pilot_service'=>10]);
+    },
     'Ambiguous website bindings do not render saved statistics or export either record' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $db = $fixture->pdo;

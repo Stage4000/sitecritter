@@ -307,7 +307,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         </nav>
     <?php endif; ?>
     <section class="stats-cards" aria-label="Traffic summaries">
-        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
+        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><?php if ($savedPilot && $report['views'] !== null && $report['visitors'] === null): ?><p>The saved source did not supply visitor estimates for every selected day. Page views are still available.</p><?php else: ?><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php endif; ?><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>
     </section>
     <div class="stats-grid">

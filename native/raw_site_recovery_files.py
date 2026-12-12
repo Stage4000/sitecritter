@@ -15,6 +15,7 @@ import stat
 MAX_ENTRIES = 1024
 MAX_BYTES = 8 * 1024 * 1024
 MAX_DEPTH = 16
+MAX_INVENTORY_BYTES = 64 * 1024 * 1024
 _NAME = re.compile('[A-Za-z0-9_][A-Za-z0-9_. -]{0,95}')
 _RESERVED = re.compile(r'(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*|)', re.I)
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -64,14 +65,18 @@ def _read_exact(fd, size):
 
 
 class _Walk:
-    def __init__(self, device, uid, gid, capture):
+    def __init__(self, device, uid, gid, capture, *, measure_only=False):
         self.device, self.uid, self.gid, self.capture = device, uid, gid, capture
-        self.count, self.size, self.observed, self.entries = 0, 0, [], []
+        self.measure_only = measure_only
+        self.max_bytes = MAX_INVENTORY_BYTES if measure_only else MAX_BYTES
+        self.count, self.size, self.depth = 0, 0, 0
+        self.observed, self.entries = [], []
 
     def scan(self, fd, path='', depth=0):
         before = _identity(os.fstat(fd))
         if depth > MAX_DEPTH:
             raise CaptureRefused('capture_limit')
+        self.depth = max(self.depth, depth)
         names = []
         with os.scandir(fd) as listing:
             for item in listing:
@@ -100,15 +105,18 @@ class _Walk:
                     self.scan(child, prefix, depth+1)
                 else:
                     self.size += info.st_size
-                    if not 0 <= info.st_size <= MAX_BYTES or self.size > MAX_BYTES:
+                    if not 0 <= info.st_size <= self.max_bytes or self.size > self.max_bytes:
                         raise CaptureRefused('capture_limit')
-                    data = _read_exact(child, info.st_size)
-                    digest = hashlib.sha256(data).hexdigest()
-                    self.observed.append((prefix, expected, digest))
-                    if self.capture:
-                        self.entries.append({'path': prefix, 'kind': kind, 'bytes': len(data),
-                                             'sha256': digest,
-                                             'contents_b64': base64.b64encode(data).decode('ascii')})
+                    if self.measure_only:
+                        self.observed.append((prefix, expected, None))
+                    else:
+                        data = _read_exact(child, info.st_size)
+                        digest = hashlib.sha256(data).hexdigest()
+                        self.observed.append((prefix, expected, digest))
+                        if self.capture:
+                            self.entries.append({'path': prefix, 'kind': kind, 'bytes': len(data),
+                                                 'sha256': digest,
+                                                 'contents_b64': base64.b64encode(data).decode('ascii')})
                 if (_identity(os.fstat(child)) != expected
                         or _identity(os.stat(name, dir_fd=fd, follow_symlinks=False)) != expected):
                     raise CaptureRefused('source_changed')
@@ -128,6 +136,42 @@ def _capture_stable(source_fd, root, tenant_uid, tenant_gid):
     return first.entries
 
 
+def _measure_stable(source_fd, root, tenant_uid, tenant_gid):
+    first = _Walk(root.st_dev, tenant_uid, tenant_gid, False, measure_only=True)
+    first.scan(source_fd)
+    final = _Walk(root.st_dev, tenant_uid, tenant_gid, False, measure_only=True)
+    final.scan(source_fd)
+    if first.observed != final.observed or _identity(os.fstat(source_fd)) != _identity(root):
+        raise CaptureRefused('source_changed')
+    return {'source_bytes': first.size, 'entries': first.count, 'max_directory_depth': first.depth,
+            'within_source_byte_limit': first.size <= MAX_BYTES}
+
+
+def _bound_root(source_fd, service_id, customer_id, tenant_uid, tenant_gid):
+    if (type(source_fd) is not int or source_fd < 3
+            or not all(_id(v) for v in (service_id, customer_id, tenant_uid, tenant_gid))
+            or tenant_uid < 10000 or tenant_gid < 10000):
+        raise CaptureRefused('missing_bound_source')
+    root = os.fstat(source_fd)
+    if _owned(root, root.st_dev, tenant_uid, tenant_gid) != 'directory':
+        raise CaptureRefused('missing_bound_source')
+    return root
+
+
+def measure_files(source_fd, *, service_id, customer_id, tenant_uid, tenant_gid):
+    """Measure only aggregate metadata for an authorized quiesced source.
+
+    Same descriptor and identity requirements as capture_files. No file
+    contents are read, no archive or receipt is issued, and the byte verdict
+    says nothing about SQL, serialization, storage or restore eligibility.
+    """
+    try:
+        root = _bound_root(source_fd, service_id, customer_id, tenant_uid, tenant_gid)
+        return _measure_stable(source_fd, root, tenant_uid, tenant_gid)
+    except (OSError, UnicodeError, ValueError):
+        raise CaptureRefused('source_unavailable') from None
+
+
 def capture_files(source_fd, *, service_id, customer_id, tenant_uid, tenant_gid):
     """Return archive bytes and digest, never an availability/restore decision.
 
@@ -136,14 +180,8 @@ def capture_files(source_fd, *, service_id, customer_id, tenant_uid, tenant_gid)
     custody/encrypt the resulting private archive separately. Tenant HTTP or
     job payloads must never provide any of these arguments. No source writes.
     """
-    if (type(source_fd) is not int or source_fd < 3
-            or not all(_id(v) for v in (service_id, customer_id, tenant_uid, tenant_gid))
-            or tenant_uid < 10000 or tenant_gid < 10000):
-        raise CaptureRefused('missing_bound_source')
     try:
-        root = os.fstat(source_fd)
-        if _owned(root, root.st_dev, tenant_uid, tenant_gid) != 'directory':
-            raise CaptureRefused('missing_bound_source')
+        root = _bound_root(source_fd, service_id, customer_id, tenant_uid, tenant_gid)
         entries = _capture_stable(source_fd, root, tenant_uid, tenant_gid)
     except (OSError, UnicodeError, ValueError):
         raise CaptureRefused('source_unavailable') from None

@@ -65,7 +65,11 @@
                         </div>
                     </details>
                 <?php endif; ?>
-                <?php if ($requestFailureSummary['nearCapacity']): ?>
+                <?php if ($requestFailureSummary['capacityState'] === 'full'): ?>
+                    <p class="mb-0"><strong>The private error log is full.</strong> No new error records fit. Ask an operator to rotate it using the approved retention procedure. Earlier saved errors are still shown.</p>
+                <?php elseif ($requestFailureSummary['capacityState'] === 'limited'): ?>
+                    <p class="mb-0"><strong>Some new error records no longer fit.</strong> Ask an operator to rotate the private error log using the approved retention procedure.</p>
+                <?php elseif ($requestFailureSummary['nearCapacity']): ?>
                     <p class="mb-0">The private error log is nearly full. Ask an operator to rotate it using the approved retention procedure. New errors may not be saved once it fills.</p>
                 <?php endif; ?>
             <?php endif; ?>

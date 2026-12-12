@@ -58,12 +58,7 @@ final class OffsiteBackupCopyProof
             // Read at most one byte beyond the expected size. A file that grows
             // during verification must not cause an unbounded read.
             $read = hash_update_stream($hash, $copy, $size + 1);
-            $after = fstat($copy);
-            clearstatcache(true, $file);
-            $named = @lstat($file);
-            if ($after === false || $named === false
-                || $after['size'] !== $opened['size'] || $after['mtime'] !== $opened['mtime'] || $after['ctime'] !== $opened['ctime']
-                || $after['dev'] !== $named['dev'] || $after['ino'] !== $named['ino']) {
+            if (!self::isCurrentCopy($copy, $file, $opened)) {
                 return 'unreadable_copy';
             }
             if ($read !== $size || !feof($copy)) {
@@ -72,12 +67,35 @@ final class OffsiteBackupCopyProof
             if (!hash_equals($checksum, hash_final($hash))) {
                 return 'checksum_mismatch';
             }
+            // Refresh the receipt while this handle is still open. A copy
+            // replaced during the database read is not the copy we checked.
+            if (self::savedReceipt($pdo, $service, $backup, $replication) !== $receipt) {
+                return 'receipt_changed';
+            }
+            return self::isCurrentCopy($copy, $file, $opened) ? 'verified' : 'unreadable_copy';
         } finally {
             fclose($copy);
         }
-        // A byte match against a replaced or revoked receipt is not current proof.
-        return self::savedReceipt($pdo, $service, $backup, $replication) === $receipt
-            ? 'verified' : 'receipt_changed';
+    }
+
+    /**
+     * @param resource $copy
+     * @param array<int|string,int> $opened
+     */
+    private static function isCurrentCopy($copy, string $file, array $opened): bool
+    {
+        $current = fstat($copy);
+        clearstatcache(true, $file);
+        $named = @lstat($file);
+        if ($current === false || $named === false) {
+            return false;
+        }
+        foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            if ($current[$field] !== $opened[$field] || $named[$field] !== $current[$field]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

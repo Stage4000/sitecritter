@@ -61,8 +61,42 @@ final class CertificateExpiryQueue
         [$domainType, $domain] = $fields['domain_id'];
         [, $certificate] = $fields['certificate_id'];
 
-        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND "
-            . "(($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)) ELSE 0 END";
+        $versionPath = '$.saved_validity';
+        $versionExtract = "JSON_EXTRACT(j.payload_json, '$versionPath')";
+        $versionValue = $mysql ? "JSON_UNQUOTE($versionExtract)" : $versionExtract;
+        $versionType = $mysql ? "LOWER(JSON_TYPE($versionExtract))" : "JSON_TYPE(j.payload_json, '$versionPath')";
+        $versionText = $mysql ? 'string' : 'text';
+        $validity = self::validityExpression($pdo, $mysql);
+        // Certificate-only and previously bound legacy jobs have no version.
+        // Explicit null or a stale/malformed version is not legacy evidence.
+        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND (
+            ($versionType IS NULL AND (($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)))
+            OR ($service AND $domain AND $versionType='$versionText' AND HEX($versionValue)=HEX($validity))
+        ) ELSE 0 END";
+    }
+
+    private static function validityExpression(PDO $pdo, bool $mysql): string
+    {
+        // These are the same two ASCII date strings/nulls that the renewal
+        // worker hashes as a compact JSON array, not a provider certificate ID.
+        if ($mysql) {
+            return "SHA2(CONCAT('[',COALESCE(JSON_QUOTE(CAST(c.issued_at AS CHAR)),'null'),',',
+                COALESCE(JSON_QUOTE(CAST(c.expires_at AS CHAR)),'null'),']'),256)";
+        }
+        $digest = static fn (?string $issued, ?string $expires): string =>
+            hash('sha256', json_encode([$issued, $expires], JSON_THROW_ON_ERROR));
+        if ($pdo instanceof \Pdo\Sqlite) {
+            $available = $pdo->createFunction('sitecritter_certificate_validity', $digest, 2);
+        } elseif (PHP_VERSION_ID < 80400) {
+            // The dynamic PDO SQLite API is only used on PHP versions that
+            // predate the driver-specific class.
+            $legacy = [$pdo, 'sqliteCreateFunction'];
+            $available = $legacy('sitecritter_certificate_validity', $digest, 2) === true;
+        } else {
+            $available = false;
+        }
+        if (!$available) { throw new RuntimeException('The saved certificate version could not be verified.'); }
+        return 'sitecritter_certificate_validity(CAST(c.issued_at AS TEXT),CAST(c.expires_at AS TEXT))';
     }
 
     /** @var string */
