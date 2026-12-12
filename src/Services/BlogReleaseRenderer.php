@@ -81,6 +81,30 @@ final class BlogReleaseRenderer
         $footer = $this->text($theme['footer_text'] ?? '', $fromBuilder ? 524288 : 300);
         $nav=$publication['navigation']??null;if(!is_array($nav)||!array_is_list($nav)||count($nav)>20){throw new DomainException('Invalid navigation snapshot.');}$navigation=[];
         foreach($nav as $entry){$entry=$this->map($entry);$path=$this->text($entry['path']??null,200,true);if(!preg_match('~^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/?)*$~D',$path)){throw new DomainException('Invalid navigation path.');}$navigation[]=['label'=>$this->text($entry['label']??null,80,true),'path'=>$path];}
+        // All pages in a release share site chrome. Render it once while
+        // preserving each article's own title, metadata, content and layout rules.
+        $navigationHtml = '';
+        foreach ($navigation as $link) {
+            $navigationHtml .= '<a href="' . $this->e($link['path']) . '">' . $this->e($link['label']) . '</a>';
+        }
+        $header = '<header><p>' . $this->e($name) . '</p><nav aria-label="Website navigation">' . $navigationHtml . '</nav></header>';
+        $footerHtml = '<footer>' . $this->e($footer) . '</footer>';
+        $variantStyles = $magazine ? BlogMagazineLayout::styles() : '';
+        if ($chronicle) {
+            $variantStyles .= 'main{--blog-accent:' . $accent . '}' . BlogChronicleLayout::styles();
+        }
+        $renderPage = function (
+            string $title, string $description, string $body, ?string $canonical,
+            bool $withLayout, bool $structured = false, bool $related = false
+        ) use ($accent, $header, $footerHtml, $variantStyles): string {
+            $canonicalTag = $canonical === null ? '' : '<link rel="canonical" href="'.$this->e($canonical).'">';
+            $layoutStyles = $withLayout ? self::LAYOUT_STYLES : '';
+            $layoutStyles .= $variantStyles;
+            if ($related) $layoutStyles .= '.blog-related{margin-block:2rem 1rem;padding:1rem 1.25rem;border:1px solid #d0d5dd;border-radius:12px}.blog-related h2{margin:0 0 .5rem;line-height:1.3}.blog-related ul{padding-inline-start:1.25rem;margin:.25rem 0}.blog-related li{padding:.16rem 0}.blog-related a{display:inline-flex;align-items:center;min-height:44px;max-width:100%}';
+            if($structured)$layoutStyles.='.article-body-structured img{display:block;width:100%;max-width:100%;height:auto;max-height:576px;object-fit:contain}.article-body-structured figure{margin:24px 0}.article-body-structured figcaption{margin-top:8px;color:#40596b}.article-body-structured li{margin-block:8px}.article-body-structured :is(h2,h3){line-height:1.35}';
+            return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'">'.$canonicalTag.'<style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}'
+                . $layoutStyles . '</style></head><body>' . $header . '<main>' . $body . '</main>' . $footerHtml . '</body></html>';
+        };
         $prepared = $delivery !== null;
         $origin = $delivery['origin'] ?? null;
         if ($delivery !== null) {
@@ -142,9 +166,9 @@ final class BlogReleaseRenderer
             }
             $body = '<article' . $articleClass . '>' . $intro . $summary . '<div class="'.(is_array($content['body'])?'article-body-structured':'article-body').'">' . BlogArticleBody::html($content['body'], $inlinePaths, true)
                 . '</div></article>' . $related . '<p><a href="/blog/">All articles</a></p>';
-            $files[$prefix . $slug . '/index.html'] = $this->page(
-                $name, $content['seo_title'] ?: $content['title'], $content['seo_description'] ?: $content['summary'],
-                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null, is_array($content['body']), $magazine, $related !== '', $chronicle
+            $files[$prefix . $slug . '/index.html'] = $renderPage(
+                $content['seo_title'] ?: $content['title'], $content['seo_description'] ?: $content['summary'],
+                $body, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null, is_array($content['body']), $related !== ''
             );
             $card = '<article><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>'
                 . $image . ($layout === null ? '' : $author);
@@ -178,16 +202,16 @@ final class BlogReleaseRenderer
             $topicLinks .= '<a href="' . $this->e($path) . '">' . $label . '</a>';
             $body = '<h1>' . $label . '</h1><p><a class="blog-all-articles" href="/blog/">All articles</a></p>'
                 . $this->articleList($archiveCards[$path], $layout['layout'] ?? null);
-            $files[ltrim($path, '/') . 'index.html'] = $this->page(
-                $name, $topic['label'] . ' — ' . $name, 'Articles about ' . $topic['label'] . ' from ' . $name,
-                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . $path, true, false, $magazine, false, $chronicle
+            $files[ltrim($path, '/') . 'index.html'] = $renderPage(
+                $topic['label'] . ' — ' . $name, 'Articles about ' . $topic['label'] . ' from ' . $name,
+                $body, $origin === null ? null : $origin . $path, true
             );
         }
         $topicNav = $topicLinks === '' ? '' : '<nav aria-label="Topics">' . $topicLinks . '</nav>';
         $index = '<h1>Articles</h1>' . $topicNav . $this->articleList($index, $layout['layout'] ?? null);
-        $files[$prefix . 'index.html'] = $this->page(
-            $name, 'Articles — ' . $name, 'Articles from ' . $name, $index,
-            $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/', $layout !== null, false, $magazine, false, $chronicle
+        $files[$prefix . 'index.html'] = $renderPage(
+            'Articles — ' . $name, 'Articles from ' . $name, $index,
+            $origin === null ? null : $origin . '/blog/', $layout !== null
         );
         ksort($files, SORT_STRING);
         $manifest=[];$bytes=0;foreach($files as $path=>$content){$bytes+=strlen($content);if(strlen($content)>524288||$bytes>6291456){throw new DomainException('Rendered release exceeds size limit.');}$manifest[$path]=['sha256'=>hash('sha256',$content),'size'=>strlen($content)];}
@@ -331,19 +355,6 @@ final class BlogReleaseRenderer
     public static function inlineDigests(array $images):array
     {
         $result=[];foreach($images as $id=>$image)$result[]=['asset_id'=>$id,'sha256'=>$image['sha256']];return $result;
-    }
-    /** @param list<array<mixed>> $navigation */
-    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical,bool $withLayout,bool $structured=false,bool $magazine=false,bool $related=false,bool $chronicle=false):string
-    {
-        $nav='';foreach($navigation as $link){$nav.='<a href="'.$this->e($link['path']).'">'.$this->e($link['label']).'</a>';}
-        $canonicalTag = $canonical === null ? '' : '<link rel="canonical" href="'.$this->e($canonical).'">';
-        $layoutStyles = $withLayout ? self::LAYOUT_STYLES : '';
-        if ($magazine) $layoutStyles .= BlogMagazineLayout::styles();
-        if ($chronicle) $layoutStyles .= 'main{--blog-accent:' . $accent . '}' . BlogChronicleLayout::styles();
-        if ($related) $layoutStyles .= '.blog-related{margin-block:2rem 1rem;padding:1rem 1.25rem;border:1px solid #d0d5dd;border-radius:12px}.blog-related h2{margin:0 0 .5rem;line-height:1.3}.blog-related ul{padding-inline-start:1.25rem;margin:.25rem 0}.blog-related li{padding:.16rem 0}.blog-related a{display:inline-flex;align-items:center;min-height:44px;max-width:100%}';
-        if($structured)$layoutStyles.='.article-body-structured img{display:block;width:100%;max-width:100%;height:auto;max-height:576px;object-fit:contain}.article-body-structured figure{margin:24px 0}.article-body-structured figcaption{margin-top:8px;color:#40596b}.article-body-structured li{margin-block:8px}.article-body-structured :is(h2,h3){line-height:1.35}';
-        return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'">'.$canonicalTag.'<style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}'
-            . $layoutStyles . '</style></head><body><header><p>'.$this->e($name).'</p><nav aria-label="Website navigation">'.$nav.'</nav></header><main>'.$body.'</main><footer>'.$this->e($footer).'</footer></body></html>';
     }
     private function id(mixed $value):int{if(!is_int($value)||$value<1){throw new DomainException('Invalid snapshot identifier.');}return $value;}
     /** @return array<mixed> */
