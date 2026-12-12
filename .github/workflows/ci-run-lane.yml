@@ -179,6 +179,7 @@ jobs:
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
           python3 tests/Integration/ApacheDeniedAdapterTest.py
+          python3 -B tests/Integration/RawRestoreFileReviewTest.py
           python3 tests/Integration/RawRestoreTargetTest.py
           python3 tests/Integration/PinnedNativeModulesTest.py
           python3 tests/Integration/FrontendServingV2Test.py
