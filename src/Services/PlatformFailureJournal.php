@@ -145,8 +145,14 @@ final class PlatformFailureJournal
         }
         $page = array_slice($records, $start, 25);
         $more = $start + count($page) < count($records);
+        $nextBefore = null;
+        if ($more) {
+            foreach ($page as $record) {
+                $nextBefore = $record['reference'];
+            }
+        }
         return ['status' => 'available', 'records' => $page,
-            'nextBefore' => $more ? $page[count($page) - 1]['reference'] : null];
+            'nextBefore' => $nextBefore];
     }
 
     /**
