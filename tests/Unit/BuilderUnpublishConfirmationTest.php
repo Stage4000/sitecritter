@@ -8,8 +8,63 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\BuilderService;
+use Tests\Support\HostingOnlyApplication;
+
+require_once dirname(__DIR__) . '/Support/HostingOnlyFakes.php';
 
 return [
+    'legacy unpublish uses the atomic writer and does not save a failed withdrawal' => static function (): void {
+        $site = sys_get_temp_dir() . '/sc-builder-unpublish-' . bin2hex(random_bytes(8));
+        mkdir($site, 0700);
+        $index = $site . '/index.html';
+        try {
+            $app = new HostingOnlyApplication(1, $site);
+            $pdo = $app->db()->pdo();
+            $pdo->exec("ALTER TABLE website_pages ADD COLUMN updated_at TEXT;
+                INSERT INTO website_pages (id, website_id, is_published) VALUES (1, 1, 1);
+                CREATE TABLE websites (id INTEGER PRIMARY KEY, publish_status TEXT, updated_at TEXT);
+                INSERT INTO websites VALUES (1, 'published', NULL);
+                CREATE TABLE service_events (service_id INTEGER, event_type TEXT, message TEXT, created_at TEXT)");
+            $builder = new class($app, $site) extends BuilderService {
+                public function __construct(Application $app, private readonly string $scope) { parent::__construct($app); }
+
+                public function websiteForCustomerService(int $customerId, int $serviceId): array
+                {
+                    test_assert_same([1, 1], [$customerId, $serviceId]);
+                    return ['website' => ['id' => 1, 'site_path' => $this->scope],
+                        'service' => ['customer_name' => 'Owned fixture']];
+                }
+            };
+            mkdir($index, 0700);
+            test_assert_throws(fn () => $builder->unpublishWebsite(1, 1, null), RuntimeException::class, 'regular file');
+            test_assert_same('published', $pdo->query('SELECT publish_status FROM websites')->fetchColumn());
+            test_assert_same(1, (int) $pdo->query('SELECT is_published FROM website_pages')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+
+            rmdir($index);
+            file_put_contents($index, 'Previous homepage');
+            chmod($index, 0640);
+            $oldReader = fopen($index, 'rb');
+            test_assert_true(is_resource($oldReader));
+            try {
+                $builder->unpublishWebsite(1, 1, null);
+                test_assert_same('Previous homepage', stream_get_contents($oldReader));
+            } finally {
+                fclose($oldReader);
+            }
+            clearstatcache(true, $index);
+            test_assert_same('draft', $pdo->query('SELECT publish_status FROM websites')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT is_published FROM website_pages')->fetchColumn());
+            test_assert_same('website_unpublished', $pdo->query('SELECT event_type FROM service_events')->fetchColumn());
+            test_assert_true(str_contains((string) file_get_contents($index), 'This website is currently unpublished.'));
+            test_assert_same(0640, fileperms($index) & 0777);
+            test_assert_same([], glob($site . '/.sitecritter-page-*'));
+        } finally {
+            if (is_dir($index)) rmdir($index);
+            elseif (is_file($index)) unlink($index);
+            rmdir($site);
+        }
+    },
     'builder homepage unpublish requires a form-body acknowledgement and preserves the audit actor' => static function (): void {
         $app = new class extends Application {
             public array $calls = [];

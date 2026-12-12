@@ -814,6 +814,12 @@ class BuilderService
         if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
             throw new RuntimeException('This website uses checked releases. Withdraw its selected release in Redirects and publish review.');
         }
+        if (!is_array($context['website'] ?? null) || !is_string($context['website']['site_path'] ?? null)) {
+            throw new RuntimeException('Builder site directory is unavailable.');
+        }
+        if (!is_array($context['service'] ?? null) || !is_string($context['service']['customer_name'] ?? null)) {
+            throw new RuntimeException('Builder site owner is unavailable.');
+        }
         $website = $context['website'];
 
         $pdo = $this->app->db()->pdo();
@@ -851,16 +857,16 @@ class BuilderService
                 'service_id' => $serviceId,
             ]);
 
+            $sitePath = rtrim($website['site_path'], '/\\');
+            BuilderPublishedPageFile::writeForSlug(
+                $sitePath, '/', $this->renderUnpublishedPlaceholder($context['service']['customer_name'])
+            );
+
             $pdo->commit();
         } catch (\Throwable $throwable) {
             $pdo->rollBack();
             throw $throwable;
         }
-
-        file_put_contents(
-            rtrim((string) $website['site_path'], '/\\') . '/index.html',
-            $this->renderUnpublishedPlaceholder($context['service']['customer_name'])
-        );
     }
 
     public function previewHtml(int $customerId, int $serviceId, int $pageId, string $accessPreview = 'visitor', bool $allowAccessSimulation = false): string
