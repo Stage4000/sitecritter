@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Services\StoreCheckoutDrafts;
+use App\View\StoreSavedQuoteView;
 use App\Services\StoreProductConflict;
 use App\Services\StoreQuoteQuantityValidation;
 use DomainException;
@@ -103,18 +104,18 @@ final class StoreCheckoutController
         if ($before !== null) { $query['before'] = $before; }
         if ($after !== null) { $query['after'] = $after; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-        $context['productListReturnPath'] = $detail
-            ? self::productListReturnPath($links['productsPath'], self::productListContext($request)) : null;
-        $context['quoteListSuffix'] = $suffix;
-        $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;
-        $context['quoteSearch'] = $search;
-        $context['quoteRelatedId'] = $related;
-        $context['quoteSearchInvalid'] = !$detail && $invalidSearch;
-        $context['quoteDatesInvalid'] = !$detail && $invalidDates;
-        $context['quoteFromDate'] = $invalidDates ? (is_string($rawFrom) && strlen($rawFrom) <= 10 ? $rawFrom : '') : ($from ?? '');
-        $context['quoteThroughDate'] = $invalidDates ? (is_string($rawThrough) && strlen($rawThrough) <= 10 ? $rawThrough : '') : ($through ?? '');
-        return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $links,
-            !$detail && ($invalidSearch || $invalidDates) ? 422 : 200);
+        $content = $detail
+            ? StoreSavedQuoteView::detail(
+                $this->app, $service, $context, $links, $suffix,
+                self::productListReturnPath($links['productsPath'], self::productListContext($request)),
+            )
+            : StoreSavedQuoteView::index(
+                $this->app, $service, $context, $links, $suffix, $search, $related, $invalidSearch, $invalidDates,
+                $invalidDates ? (is_string($rawFrom) && strlen($rawFrom) <= 10 ? $rawFrom : '') : ($from ?? ''),
+                $invalidDates ? (is_string($rawThrough) && strlen($rawThrough) <= 10 ? $rawThrough : '') : ($through ?? ''),
+            );
+        return new Response($content, !$detail && ($invalidSearch || $invalidDates) ? 422 : 200,
+            ['Content-Type' => 'text/html; charset=utf-8']);
     }
 
     private function editor(Request $request, bool $hasVariant, bool $saving): Response
