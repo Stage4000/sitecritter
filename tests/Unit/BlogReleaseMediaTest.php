@@ -24,6 +24,23 @@ return [
             } finally { $f->close(); }
         }
     },
+    'Blog photo reader uses one scoped inventory for each owned image in a batch' => static function (): void {
+        $f = new BlogReleaseMediaFixture(true);
+        try {
+            $second = BlogReleaseMediaFixture::bytes() . 'second fixture';
+            $secondPath = dirname($f->leaf) . '/second.png';
+            file_put_contents($secondPath, $second);
+            $f->pdo->exec("INSERT INTO website_assets VALUES (3,20,'/uploads/service-10/second.png')");
+            $reader = new BlogReleaseMedia($f->app);
+            test_assert_same(BlogReleaseMediaFixture::bytes(), $reader->snapshot(1, 20, 10, '')['bytes']);
+            $photo = $reader->snapshot(3, 20, 10, '');
+            test_assert_same($second, $photo['bytes']);
+            test_assert_same(3, $photo['binding']['asset_id']);
+            test_assert_same(hash('sha256', $second), $photo['binding']['sha256']);
+            test_assert_true(link($secondPath, dirname($f->leaf) . '/local-alias.png'));
+            test_assert_throws(fn () => $reader->snapshot(3, 20, 10, ''), RuntimeException::class, 'photo');
+        } finally { $f->close(); }
+    },
     'Blog photo reader keeps asset website service and literal path fences' => static function (): void {
         $f = new BlogReleaseMediaFixture(true);
         try {
