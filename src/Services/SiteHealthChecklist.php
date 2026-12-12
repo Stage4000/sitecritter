@@ -210,10 +210,17 @@ final class SiteHealthChecklist
             /** @var mixed $summary */
             $summary = $backup['content_summary'] ?? [];
             $coverageOnRecord = BackupRecoveryScope::recordedCoverage($summary);
+            /** @var mixed $integrity */
+            $integrity = is_array($summary) ? ($summary['integrity'] ?? null) : null;
+            /** @var mixed $size */
+            $size = $backup['size_bytes'] ?? null;
+            // The database count and the digest receipt must describe the same
+            // nonempty file. Either alone is only an incomplete saved record.
             $hasMetadata = is_string($path) && trim($path) !== '' && is_array($summary)
                 && ($coverageOnRecord === 'checked' || ($coverageOnRecord === 'builder'
-                    && ($summary['has_website'] ?? false) === true
-                    && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
+                    && ($summary['has_website'] ?? false) === true))
+                && BackupSnapshotIntegrity::isVerifiable($integrity) && $integrity['size_bytes'] > 0
+                && (is_int($size) || is_string($size)) && (string) $size === (string) $integrity['size_bytes'];
             // A completed newest request owns its own status, scope and link,
             // even when an older request finished later after a retry.
             if ($index === 0 || ($latestCompletedAt === null && ($completed === null || $at > $completed))) {
