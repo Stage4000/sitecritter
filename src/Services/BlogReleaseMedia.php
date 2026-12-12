@@ -11,6 +11,10 @@ use RuntimeException;
 final class BlogReleaseMedia
 {
     private const LIMIT = 2097152;
+    private const MAX_UPLOAD_ENTRIES = 16384;
+
+    /** @var array{directory:string,dev:int,ino:int,paths:array<string,string>}|null */
+    private ?array $directoryIndex = null;
 
     public function __construct(private readonly Application $app) {}
 
@@ -60,14 +64,17 @@ final class BlogReleaseMedia
             throw new RuntimeException($unsafe);
         }
         $directory = $root . '/service-' . $service;
-        $disk = $directory . '/' . $name;
         $rootStat = @lstat($root);
         $directoryStat = @lstat($directory);
-        $leafStat = @lstat($disk);
-        if ($rootStat === false || $directoryStat === false || $leafStat === false
+        if ($rootStat === false || $directoryStat === false
             || ($rootStat['mode'] & 0170000) !== 0040000 || ($directoryStat['mode'] & 0170000) !== 0040000
-            || ($leafStat['mode'] & 0170000) !== 0100000 || realpath($root) !== $root
-            || realpath($directory) !== $directory || realpath($disk) !== $disk) {
+            || realpath($root) !== $root || realpath($directory) !== $directory) {
+            throw new RuntimeException($unsafe);
+        }
+        $disk = $this->ownedDiskEntry($directory, $directoryStat['dev'], $directoryStat['ino'], $name);
+        $leafStat = $disk === null ? false : @lstat($disk);
+        if ($disk === null || $leafStat === false || ($leafStat['mode'] & 0170000) !== 0100000
+            || $leafStat['nlink'] !== 1 || realpath($disk) !== $disk) {
             throw new RuntimeException($unsafe);
         }
         if ($leafStat['size'] < 1 || $leafStat['size'] > self::LIMIT) {
@@ -82,7 +89,7 @@ final class BlogReleaseMedia
             if ($opened === false || ($opened['mode'] & 0170000) !== 0100000) {
                 throw new RuntimeException($unsafe);
             }
-            foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            foreach (['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime'] as $field) {
                 if ($opened[$field] !== $leafStat[$field]) {
                     throw new RuntimeException($unsafe);
                 }
@@ -104,7 +111,7 @@ final class BlogReleaseMedia
                     throw new RuntimeException($unsafe);
                 }
             }
-            foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            foreach (['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime'] as $field) {
                 if ($finished[$field] !== $leafStat[$field] || $leafAfter[$field] !== $leafStat[$field]) {
                     throw new RuntimeException($unsafe);
                 }
@@ -113,5 +120,34 @@ final class BlogReleaseMedia
             fclose($handle);
         }
         return $bytes;
+    }
+
+    private function ownedDiskEntry(string $directory, int $device, int $inode, string $name): ?string
+    {
+        $index = $this->directoryIndex;
+        if ($index === null || $index['directory'] !== $directory || $index['dev'] !== $device || $index['ino'] !== $inode) {
+            $paths = [];
+            $examined = 0;
+            try {
+                $entries = new \FilesystemIterator($directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO);
+                /** @var \SplFileInfo $entry */
+                foreach ($entries as $entry) {
+                    if (++$examined > self::MAX_UPLOAD_ENTRIES) {
+                        return null;
+                    }
+                    $entryName = $entry->getFilename();
+                    if (preg_match('/\A[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/iD', $entryName) === 1) {
+                        $paths[$entryName] = $entry->getPathname();
+                    }
+                }
+            } catch (\UnexpectedValueException) {
+                return null;
+            }
+            $index = ['directory' => $directory, 'dev' => $device, 'ino' => $inode, 'paths' => $paths];
+            $this->directoryIndex = $index;
+        }
+
+        // The saved basename selects a real entry, never a path for the stream opener.
+        return $index['paths'][$name] ?? null;
     }
 }

@@ -607,8 +607,9 @@ final class BlogService
         if($ids===[])return;
         $owned=array_column($this->assets($website,$service,true),'id');
         foreach(array_unique($ids) as $id)if(!in_array($id,$owned,true))throw new BlogDraftValidation('Choose a photo from this website. A saved article photo may no longer be available.');
+        $photoReader = new BlogReleaseMedia($this->app);
         foreach(BlogArticleBody::imageIds($content['body']) as $id) {
-            try {(new BlogReleaseMedia($this->app))->snapshot($id,$website,$service,$this->lock());}
+            try {$photoReader->snapshot($id,$website,$service,$this->lock());}
             catch(RuntimeException $error) {throw new BlogDraftValidation('An inline photo is unavailable or invalid. Keep its description and choose another photo from this website.',0,$error);}
         }
     }
@@ -617,9 +618,10 @@ final class BlogService
      * @return array<int,string> */
     private function availableInlinePhotos(mixed $body,int $website,int $service,array $photos):array
     {
+        $photoReader = new BlogReleaseMedia($this->app);
         foreach(BlogArticleBody::imageIds($body) as $id) {
             if(!isset($photos[$id]))continue;
-            try {(new BlogReleaseMedia($this->app))->snapshot($id,$website,$service,'');}
+            try {$photoReader->snapshot($id,$website,$service,'');}
             catch(RuntimeException) {unset($photos[$id]);}
         }
         return $photos;

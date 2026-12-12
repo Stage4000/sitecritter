@@ -455,6 +455,10 @@ final class BlogCheckedPublication
      */
     private function candidate(array $binding, ?string $previous, int $article, int $revision): array
     {
+        if (!is_int($binding['websiteId'] ?? null) || $binding['websiteId'] < 1
+            || !is_int($binding['serviceId'] ?? null) || $binding['serviceId'] < 1) {
+            throw new RuntimeException('The saved Blog article has an invalid website or service binding.');
+        }
         $source = $this->row('SELECT r.content_json FROM website_articles a JOIN website_article_revisions r
             ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:site AND a.id=:id AND r.revision=:revision' . $this->lock(),
             ['site' => $binding['websiteId'], 'id' => $article, 'revision' => $revision]);
@@ -467,11 +471,12 @@ final class BlogCheckedPublication
         }
         $selected = ['id' => $article, 'revision' => $revision, 'website_id' => $binding['websiteId'], 'content' => $content, 'media' => null];
         $media = [];
+        $photoReader = new BlogReleaseMedia($this->app);
         if (($content['asset_id'] ?? null) !== null) {
             if (!is_int($content['asset_id'])) {
                 throw new RuntimeException('The article photo identity is invalid.');
             }
-            $image = (new BlogReleaseMedia($this->app))->snapshot($content['asset_id'], $binding['websiteId'], $binding['serviceId'], $this->lock());
+            $image = $photoReader->snapshot($content['asset_id'], $binding['websiteId'], $binding['serviceId'], $this->lock());
             $selected['media'] = $image['binding'];
             $media[ltrim($image['binding']['path'], '/')] = $image['bytes'];
         }
@@ -479,7 +484,7 @@ final class BlogCheckedPublication
             $selected['inline_media']=[];
             $inlineIds=BlogArticleBody::imageIds($content['body']);sort($inlineIds,SORT_NUMERIC);
             foreach($inlineIds as $assetId) {
-                $image=(new BlogReleaseMedia($this->app))->snapshot($assetId,$binding['websiteId'],$binding['serviceId'],$this->lock());
+                $image=$photoReader->snapshot($assetId,$binding['websiteId'],$binding['serviceId'],$this->lock());
                 $selected['inline_media'][]=$image['binding'];$media[ltrim($image['binding']['path'],'/')]=$image['bytes'];
             }
         }
