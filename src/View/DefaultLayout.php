@@ -104,8 +104,8 @@ final class DefaultLayout
     </script>
     <title><?= self::escape($layoutSupportInbox ? 'Support inbox | ' . ($platformDisplayName ?? $layoutAppLabel) : $documentTitle) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=red-product-20261205" rel="stylesheet">
-    <link href="/assets/panel-product.css?v=red-product-20261205" rel="stylesheet">
+    <link href="/assets/app.css?v=panel-zoom-20261212" rel="stylesheet">
+    <link href="/assets/panel-product.css?v=panel-zoom-20261212" rel="stylesheet">
     <?php if ($layoutSupportInbox): ?>
         <link href="/support/inbox.css?v=red-support-20261211" rel="stylesheet">
     <?php endif; ?>

@@ -1649,7 +1649,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 
 @media (max-width: 63.999rem) {
     .site-sidebar > .container { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-    .site-sidebar .site-brand { padding-inline-end: 0; margin-inline-end: 0; min-inline-size: 0; }
+    .site-sidebar .site-brand { padding-inline-end: 0; margin-inline-end: 0; min-inline-size: min-content; overflow-wrap: break-word; }
     .site-sidebar-menu { margin-inline-start: auto; max-inline-size: 100%; }
     .site-sidebar-menu[open] { flex-basis: 100%; margin-inline-start: 0; }
     .site-sidebar-menu > summary { position: static; inline-size: max-content; max-inline-size: 100%; margin-inline-start: auto; }
