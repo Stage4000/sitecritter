@@ -73,10 +73,15 @@ final class ForumCategoryService
             ];
         }
 
+        $savedTheme = (new BuilderSiteSettings())->hydrate(
+            is_string($rows[0]['theme_json']) ? (array) json_decode($rows[0]['theme_json'], true) : []
+        );
+
         return [
             'service' => ['id' => $serviceId],
             'website' => ['name' => (string) $rows[0]['website_name']],
             'forumAccent' => ForumWorkspaceRules::themeAccent($rows[0]['theme_json']),
+            'forumFontPair' => BuilderTypography::normalize($savedTheme['font_pair'] ?? null),
             'canEdit' => true,
             'categories' => $categories,
             'category' => $categoryId === null ? null : $categories[0],
