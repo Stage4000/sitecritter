@@ -4,7 +4,20 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const template = readFileSync(new URL('../../views/customer/builder-page-form.php', import.meta.url), 'utf8');
-const script = template.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+// The source is our checked-in template, not user-supplied HTML.
+function inlineEditorScript(source) {
+    const scripts = [...source.matchAll(/<script>([\s\S]*?)<\/script\s*>/gi)];
+    assert.equal(scripts.length, 1, 'expected exactly one inline Builder editor script');
+    return scripts[0][1];
+}
+
+const script = inlineEditorScript(template);
+
+test('inline editor script lookup accepts mixed-case tags and rejects ambiguous sources', () => {
+    assert.equal(inlineEditorScript('<ScRiPt>const fixture = true;</ScRiPt>'), 'const fixture = true;');
+    assert.throws(() => inlineEditorScript('<script src="/external.js"></script>'), /expected exactly one/);
+    assert.throws(() => inlineEditorScript('<script>one</script><SCRIPT>two</SCRIPT>'), /expected exactly one/);
+});
 
 function editor() {
     const types = ['hero', 'content', 'features', 'gallery', 'form'];
