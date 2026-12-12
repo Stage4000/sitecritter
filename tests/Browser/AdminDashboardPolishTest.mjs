@@ -36,6 +36,10 @@ test('staff can page retained registrar holds with a keyboard at 320px',{timeout
         assert.equal(request.method(),'GET');
         assert.equal(url.origin,origin);
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({
+            body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),
+            contentType:url.pathname.endsWith('.css')?'text/css':'image/webp'
+        });
         assert.ok(['/admin/jobs','/admin/registrar-holds'].includes(url.pathname));
         const query=Object.fromEntries(url.searchParams);
         if(url.pathname==='/admin/registrar-holds')query.view='registrar-holds';
