@@ -325,6 +325,32 @@ try {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review includes runtime-ready hosting and attributes only exact or legacy renewal jobs.\n";
+    $savedDates = $pdo->query('SELECT issued_at,expires_at FROM certificates WHERE id='.$certificate)->fetch(PDO::FETCH_NUM);
+    test_assert_true(is_array($savedDates));
+    $savedVersion = hash('sha256',json_encode($savedDates,JSON_THROW_ON_ERROR));
+    $savedTarget = ['certificate_id'=>$certificate,'service_id'=>1,'domain_id'=>1];
+    $insertJob->execute(['failed',json_encode($savedTarget+['saved_validity'=>$savedVersion],JSON_THROW_ON_ERROR)]);
+    $validFailed = (int)$pdo->lastInsertId();
+    $insertAttempt->execute([$validFailed,'failed']);
+    $insertJob->execute(['queued',json_encode($savedTarget+['saved_validity'=>$savedVersion],JSON_THROW_ON_ERROR)]);
+    $validPending = (int)$pdo->lastInsertId();
+    $oldVersion = hash('sha256',json_encode(['2024-10-01 00:00:00','2024-11-01 00:00:00'],JSON_THROW_ON_ERROR));
+    $insertJob->execute(['completed',json_encode($savedTarget+['saved_validity'=>$oldVersion],JSON_THROW_ON_ERROR)]);
+    $insertAttempt->execute([(int)$pdo->lastInsertId(),'completed']);
+    $insertJob->execute(['running',json_encode($savedTarget+['saved_validity'=>$oldVersion],JSON_THROW_ON_ERROR)]);
+    $insertJob->execute(['running',json_encode($savedTarget+['saved_validity'=>null],JSON_THROW_ON_ERROR)]);
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $matched = App\Services\CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        test_assert_same(1,$matched['total']);
+        test_assert_same([$validFailed],array_column($matched['records'],'renewalJobId'));
+        test_assert_same([$validPending],array_column($matched['records'],'pendingRenewalJobId'));
+        test_assert_true(!str_contains(json_encode($matched,JSON_THROW_ON_ERROR),$savedVersion));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Native MariaDB matches the PHP worker certificate fingerprint and excludes stale and explicit-null versions.\n";
+
     $pdo->exec('UPDATE certificates SET issued_at=NULL,expires_at=NULL WHERE id='.$certificate);
     $pdo->exec('START TRANSACTION READ ONLY');
     try {
