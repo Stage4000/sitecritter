@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use PDO;
+use RuntimeException;
 
 final class StripeReconciliationEvidence
 {
@@ -51,12 +52,45 @@ final class StripeReconciliationEvidence
             || !self::session($context['settled_session']) || !self::session($context['additional_session'])
             || $context['settled_session'] === $context['additional_session']
             || !is_int($context['amount_minor'] ?? null) || $context['amount_minor'] < 1
-            || !is_string($context['currency'] ?? null) || preg_match('/^[a-zA-Z]{3}$/D', $context['currency']) !== 1) {
+            || !is_string($context['currency'] ?? null) || strtolower($context['currency']) !== 'usd'
+            || !self::matchesPaidInvoice($pdo, $invoiceId, $context['settled_session'], $context['additional_session'], $context['amount_minor'])) {
             return null;
         }
         return ['auditId'=>$auditId, 'invoiceId'=>$invoiceId, 'settled'=>$context['settled_session'],
             'additional'=>$context['additional_session'], 'amountMinor'=>$context['amount_minor'],
             'currency'=>strtoupper($context['currency']), 'recordedAt'=>$recordedAt];
+    }
+
+    private static function matchesPaidInvoice(PDO $pdo, int $invoiceId, string $settled, string $additional, int $amountMinor): bool
+    {
+        // The saved alert can survive a database restore. Do not present its
+        // provider references unless the original settlement still agrees.
+        $query = $pdo->prepare("SELECT i.total_amount, i.currency, i.paid_at AS invoice_paid_at,
+                p.amount, p.reference, p.paid_at AS payment_paid_at
+            FROM invoices i JOIN payments p ON p.invoice_id=i.id
+            WHERE i.id=? AND i.status='paid' AND p.gateway='stripe'
+                AND NOT EXISTS(SELECT 1 FROM payments extra WHERE extra.invoice_id=i.id AND HEX(extra.reference)=HEX(?))
+            ORDER BY p.id ASC LIMIT 2");
+        if ($query === false || !$query->execute([$invoiceId, $additional])) {
+            return false;
+        }
+        /** @var list<array<mixed>> $rows */
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        if (count($rows) !== 1) {
+            return false;
+        }
+        $saved = $rows[0];
+        if (($saved['reference'] ?? null) !== $settled
+            || OperatorAlertProjection::utc($saved['invoice_paid_at'] ?? null) === null
+            || OperatorAlertProjection::utc($saved['payment_paid_at'] ?? null) === null) {
+            return false;
+        }
+        try {
+            return UsdAmount::minorUnits($saved['total_amount'] ?? null, $saved['currency'] ?? null) === $amountMinor
+                && UsdAmount::minorUnits($saved['amount'] ?? null, $saved['currency'] ?? null) === $amountMinor;
+        } catch (RuntimeException) {
+            return false;
+        }
     }
 
     private static function session(string $value): bool
