@@ -56,11 +56,75 @@ try {
     $device=is_string($cookie)?$cookie:'';
     $platformId=$user===null?0:(int)$user['id'];
 
+    $cookieMode = support_string($input, 'visitor_transport') === 'cookie-v1';
+    $cookieActions = ['visitor-cookie-init', 'visitor-cookie-status', 'visitor-cookie-migrate', 'visitor-cookie-clear'];
+    if (in_array($action, $cookieActions, true)) {
+        if ($method !== 'POST' || !$cookieMode) { throw new SupportError('Cookie transport POST required.', 405); }
+        $site = support_string($input, 'site');
+        $binding = Actor::readVisitorCookie($site, $_COOKIE);
+        if ($action === 'visitor-cookie-status') {
+            if ($binding === null) { support_reply(['state' => 'unavailable']); }
+            try {
+                $receipt = $desk->visitorCookieReceipt($site, $binding['creationId'], $binding['capability']);
+            } catch (SupportError $error) {
+                if ($error->status !== 404) { throw $error; }
+                support_reply(['state' => 'stale', 'creation_id' => $binding['creationId']]);
+            }
+            support_reply($receipt);
+        }
+        $creation = support_string($input, 'creation_id');
+        if ($binding !== null && !hash_equals($binding['creationId'], $creation)) {
+            throw new SupportError('Browser conversation changed. Reopen support before continuing.', 409);
+        }
+        if ($action === 'visitor-cookie-clear') {
+            header('Set-Cookie: ' . Actor::clearVisitorCookie($site), false);
+            support_reply(['state' => 'cleared']);
+        }
+        if ($action === 'visitor-cookie-migrate') {
+            $token = support_string($input, 'capability');
+            if ($binding !== null && !hash_equals($binding['capability'], $token)) {
+                throw new SupportError('Browser access changed. Reopen support before continuing.', 409);
+            }
+        } else {
+            $token = $binding['capability'] ?? bin2hex(random_bytes(32));
+        }
+        $receipt = $desk->visitorCookieReceipt($site, $creation, $token);
+        $ttl = $receipt['state'] === 'active'
+            ? min(Actor::VISITOR_COOKIE_MAX_AGE, max(1, $receipt['access_expires'] - time()))
+            : Actor::VISITOR_COOKIE_MAX_AGE;
+        header('Set-Cookie: ' . Actor::setVisitorCookie($site, $creation, $token, $ttl), false);
+        // An acknowledged response is not proof that the browser accepted the cookie.
+        // The client must read visitor-cookie-status before sending or purging legacy access.
+        support_reply($receipt);
+    }
+
+    $visitorBinding = null;
+    $visitorReceipt = null;
+    if ($cookieMode && in_array($action, ['start','visitor-history','visitor-send','visitor-recovery-status','visitor-recovery-save'], true)) {
+        if ($method !== 'POST') { throw new SupportError('POST required.', 405); }
+        if (array_key_exists('capability', $input)) { throw new SupportError('Unexpected body credential.', 400); }
+        $site = support_string($input, 'site');
+        $visitorBinding = Actor::readVisitorCookie($site, $_COOKIE);
+        if ($visitorBinding === null) { throw new SupportError('Browser access cookie is unavailable.', 401); }
+        $visitorReceipt = $desk->visitorCookieReceipt($site, $visitorBinding['creationId'], $visitorBinding['capability']);
+        if ($action === 'start') {
+            if (!hash_equals($visitorBinding['creationId'], support_string($input, 'client_id'))) {
+                throw new SupportError('Browser conversation changed. Reopen support before continuing.', 409);
+            }
+        } elseif ($visitorReceipt['state'] !== 'active'
+            || $workspace !== $visitorReceipt['workspace_id']
+            || support_int($input, 'conversation') !== $visitorReceipt['conversation_id']
+            || !hash_equals($visitorReceipt['creation_id'], support_string($input, 'creation_id'))
+            || !hash_equals($visitorReceipt['capability_hash'], support_string($input, 'access_fingerprint'))) {
+            throw new SupportError('Conversation not found.', 404);
+        }
+    }
+
     if (in_array($action,['visitor-recovery-status','visitor-recovery-save'],true)) {
         if ($method!=='POST') {throw new SupportError('POST required.',405);}
         $site=support_string($input,'site');
         $conversation=support_int($input,'conversation');
-        $capability=support_string($input,'capability');
+        $capability=$visitorBinding['capability']??support_string($input,'capability');
         $scope=hash('sha256',json_encode([$site,$workspace,$conversation,$capability],JSON_THROW_ON_ERROR));
         $enrollment=new RecoveryEnrollment($db);
         if ($action==='visitor-recovery-status') {
@@ -75,19 +139,32 @@ try {
     if ($action==='recover') {
         if ($method!=='POST') {throw new SupportError('POST required.',405);}
         $site=support_string($input,'site');$limits->take('visitor-recovery:'.$remote.':'.$site,6,3600);
-        support_reply((new Recovery($db))->recover($site,support_string($input,'creation_id'),support_string($input,'proof'),
-            support_string($input,'operation_id'),support_string($input,'replacement_capability'),support_string($input,'replacement_proof')));
+        $creation=support_string($input,'creation_id');
+        $replacement=support_string($input,'replacement_capability');
+        $result=(new Recovery($db))->recover($site,$creation,support_string($input,'proof'),
+            support_string($input,'operation_id'),$replacement,support_string($input,'replacement_proof'));
+        if ($cookieMode) {
+            $ttl=min(Actor::VISITOR_COOKIE_MAX_AGE, max(1, $result['access_expires'] - time()));
+            header('Set-Cookie: '.Actor::setVisitorCookie($site,$creation,$replacement,$ttl),false);
+        }
+        support_reply($result);
     }
     if ($action==='start' || $action==='visitor-history' || $action==='visitor-send') {
-        $capability=support_string($input,'capability');
+        $capability=$visitorBinding['capability']??support_string($input,'capability');
         $visitor=Actor::visitor($capability);
         if ($action==='start') {
             if ($method!=='POST') {throw new SupportError('POST required.',405);}
             $site=support_string($input,'site');
             $limits->take('site-start:'.$site,30,3600);
             $limits->take('visitor-start:'.$remote.':'.$site,6,3600);
-            support_reply($desk->start($site,support_string($input,'client_id'),$capability,
-                support_string($input,'subject'),support_string($input,'body'),support_string($input,'recovery_hash')),201);
+            $creation = support_string($input,'client_id');
+            $ticket = $desk->start($site,$creation,$capability,
+                support_string($input,'subject'),support_string($input,'body'),support_string($input,'recovery_hash'));
+            if ($visitorBinding !== null) {
+                // A delayed acknowledgement must not reset a newer browser cookie.
+                $ticket['capability_hash'] = Actor::visitorFingerprint($capability);
+            }
+            support_reply($ticket, 201);
         }
         // Capability must never occur in a URL, including GET query strings.
         if ($method!=='POST') {throw new SupportError('POST required.',405);}

@@ -1,3 +1,4 @@
+import {visitorAccess,visitorPost} from './SupportVisitorCookieFixture.mjs';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
@@ -197,16 +198,15 @@ for(const javascript of [false,true]){
         await visitor.getByRole('button',{name:'Send message',exact:true}).click();
         await visitor.getByText('You: A retained private thread',{exact:true}).waitFor();
         const key=new URL(href,e.origin).searchParams.get('site');
-        const access=await visitor.evaluate(key=>JSON.parse(localStorage.getItem('sc-support:'+key)),key);
+        const access=await visitorAccess(visitor,key);
         await save(form(e.page,'revoke-visitors'));
         await notice(e.page,'Change saved.');
-        const history=await e.context.request.post(e.origin+'/support-api.php',{
-            data:{action:'visitor-history',site:key,capability:access.capability,
-                workspace:access.workspace,conversation:access.conversation},
-            headers:{Origin:e.origin}
+        const history=await visitorPost(visitor,key,'visitor-history',{
+            workspace:access.workspace_id,conversation:access.conversation_id,creation_id:access.creation_id,
+            access_fingerprint:access.capability_hash
         });
-        assert.equal(history.status(),404);
-        const staff=await e.context.request.get(e.origin+'/support-api.php?action=history&workspace=1&conversation='+access.conversation);
+        assert.equal(history.status,404);
+        const staff=await e.context.request.get(e.origin+'/support-api.php?action=history&workspace=1&conversation='+access.conversation_id);
         assert.equal(staff.status(),200);
         assert.equal(e.counts().messages,1);
         assert.equal(e.counts().operations.length,3);
