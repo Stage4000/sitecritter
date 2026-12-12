@@ -629,6 +629,24 @@ try {
     test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE period_kind='monthly'")->fetchColumn());
     $firstReceipt->execute(['6.46', (int)$bridge['invoice_id']]);
+    // An imported legacy snapshot can agree with its order and payment but
+    // still not represent the contract's calendar. Only this disposable
+    // fixture removes the immutability trigger while constructing that row.
+    $pdo->exec('DROP TRIGGER raw_coverage_no_update');
+    $changeKind = $pdo->prepare('UPDATE raw_hosting_invoice_coverage SET period_kind=? WHERE invoice_id=?');
+    try {
+        $changeKind->execute(['monthly', (int)$bridge['invoice_id']]);
+        test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+        $issued = $pdo->prepare('SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE starts_at_utc=?');
+        $issued->execute(['2026-12-01 00:00:00']);
+        test_assert_same(0, (int)$issued->fetchColumn());
+        test_assert_same($afterBridge,$pdo->query('SELECT current_period_starts_at,current_period_ends_at,next_invoice_at
+            FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC));
+    } finally {
+        $changeKind->execute(['bridge', (int)$bridge['invoice_id']]);
+        $pdo->exec("CREATE TRIGGER raw_coverage_no_update BEFORE UPDATE ON raw_hosting_invoice_coverage
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Raw hosting invoice coverage is immutable'");
+    }
     echo "PASS settlement and later monthly renewal recheck the previous payment without advancing coverage on mismatches.\n";
     $recurring->billing()->handleRenewalSweep([]);
     $regular = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
