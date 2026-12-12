@@ -921,7 +921,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/AuthPrivacyTest.php
+        run: |
+          php tests/Integration/AuthPrivacyTest.php
+          php tests/Integration/AccountPasswordRecoveryTest.php
 
       - name: Run exact catalog admin purchase and renewal regressions
         if: inputs.lane == 'Backend'

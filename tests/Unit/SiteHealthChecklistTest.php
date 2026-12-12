@@ -576,6 +576,18 @@ return [
         $now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $policy=new SiteHealthChecklist();
         test_assert_same('https://website.example.invalid/',$policy->savedPublicAddress($service,$now));
+        foreach ([null, '', '   '] as $blankReason) {
+            $unheld = $service + ['suspension_reason' => $blankReason];
+            test_assert_same(false, $policy->deliveryHeld($unheld));
+            test_assert_same('https://website.example.invalid/', $policy->savedPublicAddress($unheld, $now));
+            test_assert_true($policy->checks($unheld, $now)[2]['state'] !== 'on hold');
+        }
+        foreach (["\t", ' Manual hold '] as $recordedReason) {
+            $held = $service + ['suspension_reason' => $recordedReason];
+            test_assert_same(true, $policy->deliveryHeld($held));
+            test_assert_same(null, $policy->savedPublicAddress($held, $now));
+            test_assert_same('on hold', $policy->checks($held, $now)[2]['state']);
+        }
         foreach (['internal-simulated', 'legacy-provider', null] as $provider) {
             $altered = $service;
             $altered['certificates'][1]['provider'] = $provider;

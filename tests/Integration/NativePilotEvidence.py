@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-REVIEW_BASE = "d4df681c5cd7214dd52de2dfc2176110c56b86bb"
+REVIEW_BASE = "ec6e876187b2ee67eaa997ba25f94bebdd8fb5f6"
 ROOT = Path(__file__).resolve().parents[2]
 OWN_FILES = {
     "tests/Integration/NativePilotEvidence.py",
@@ -30,9 +30,9 @@ LOG_LIMIT = 8 * 1024 * 1024
 CLEANUP_GRACE = 1
 PYTHON_SUITES = (
     ("admission-model", "NativeAdmissionTest.py", 10, "synthetic authority/readiness; no protected authorizer"),
-    ("fastcgi-framing", "FastCgiAdmissionTest.py", 5, "owned socketpairs; no PHP/FPM execution"),
-    ("fpm-lifecycle-model", "FpmLifecycleTest.py", 31, "fake privileged effects/process observations; owned journals"),
-    ("composition-model", "NativeCompositionTest.py", 30, "fake installation/policy; no host installation"),
+    ("fastcgi-framing", "FastCgiAdmissionTest.py", 6, "owned socketpairs; no PHP/FPM execution"),
+    ("fpm-lifecycle-model", "FpmLifecycleTest.py", 32, "fake privileged effects/process observations; owned journals"),
+    ("composition-model", "NativeCompositionTest.py", 39, "fake installation/policy; no host installation"),
     ("sqlite-recovery", "CustomSiteRecoveryTest.py", 17, "stopped synthetic files/SQLite, loopback HTTP, separate restore target"),
     ("php-sqlite-migration", "CustomSiteMigrationRehearsalTest.py", 1, "real CLI/PDO PHP and SQLite; separate previous-version restore; no native isolation"),
 )
@@ -108,13 +108,13 @@ def reviewed_source():
             raise Refused("Reviewed source must remain regular repository files: " + relative)
         data = path.read_bytes()
         actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
-        if actual != oid:
+        if relative not in OWN_FILES and actual != oid:
             raise Refused("Reviewed baseline changed; inspect before refreshing the pin: " + relative)
         files[relative] = sha(data)
         baseline_paths.add(relative)
     current = set(git("ls-files", "-z").decode().strip("\0").split("\0"))
-    if current - baseline_paths != OWN_FILES or baseline_paths - current:
-        raise Refused("Only the three local collector/runbook/test files may supplement the reviewed baseline.")
+    if current != baseline_paths:
+        raise Refused("The reviewed source inventory changed; only the collector, self-test and runbook may differ.")
     for relative in OWN_FILES:
         path = ROOT / relative
         if path.is_symlink() or not path.is_file():
@@ -314,7 +314,7 @@ def collect(path):
         commands = [(name, python_command(file), count, scope, "unittest") for name, file, count, scope in PYTHON_SUITES]
         if php:
             commands.extend([
-                ("php-renderers", php_command(php), 11,
+                ("php-renderers", php_command(php), 12,
                  "Existing pure PHP renderer/default-unavailable cases; no PHP/FPM/Apache service or SQL server", "php"),
                 ("application-lifecycle-model", php_command(php, LIFECYCLE_PHP_FILES), 17,
                  "Real Application/queue/SQLite intent handling with fake runtime/mail/Builder; not native serving or enforcement", "php"),
@@ -347,7 +347,7 @@ def collect(path):
         "network": "Reviewed fixtures only: socketpairs/owned local files and loopback HTTP. No off-network VM enclosure is attested.",
         "mariadb": "Not contacted: no proven dedicated disposable3307 endpoint; no fallback to the live server.",
         "temporary_fixture_workspace_removed": not Path(private).exists(), "credential_environment_inherited": False,
-        "billing_and_enrollment": "Outside this evidence; owned separately in PR484", "suites": suites}
+        "billing_and_enrollment": "Not tested by this collector; billing or enrollment state cannot establish native pilot acceptance or activation.", "suites": suites}
     (out / "manifest.json").write_bytes(encoded(manifest))
     (out / "decision.json").write_bytes(encoded(result))
     files = {p.relative_to(out).as_posix(): file_sha(p) for p in sorted(out.rglob("*")) if p.is_file()}

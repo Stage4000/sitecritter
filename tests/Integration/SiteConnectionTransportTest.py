@@ -93,6 +93,14 @@ def assert_ci_namespace(parent_net, parent_mnt):
                    if line.split()[:1] == ['nameserver']]
     assert nameservers == [['nameserver', '127.0.0.1']]
 
+def fixture_tls_context(certificate, private_key):
+    """Use an explicit protocol floor for the isolated HTTPS fixture."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certificate, private_key)
+    return context
+
+
 def inside(preconfigured=False):
     if not preconfigured:
         run('mount','--make-rprivate','/');run('ip','link','set','lo','up')
@@ -105,7 +113,7 @@ def inside(preconfigured=False):
         run('openssl','req','-newkey','rsa:2048','-nodes','-keyout',str(folder/'server.key'),'-out',str(folder/'server.csr'),'-subj','/CN=fixture.connection.invalid')
         (folder/'extensions').write_text('subjectAltName=DNS:*.connection.invalid\nextendedKeyUsage=serverAuth\n')
         run('openssl','x509','-req','-in',str(folder/'server.csr'),'-CA',str(folder/'ca.crt'),'-CAkey',str(folder/'ca.key'),'-CAcreateserial','-out',str(folder/'server.crt'),'-days','1','-extfile',str(folder/'extensions'))
-        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);context.load_cert_chain(folder/'server.crt',folder/'server.key')
+        context=fixture_tls_context(folder/'server.crt',folder/'server.key')
         servers=[];dns=DNS()
         for cls,address in ((Server,PUBLIC),(Server6,V6)):
             server=cls((address,443),Handler);server.socket=context.wrap_socket(server.socket,server_side=True);threading.Thread(target=server.serve_forever,daemon=True).start();servers.append(server)

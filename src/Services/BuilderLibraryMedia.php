@@ -172,14 +172,17 @@ final class BuilderLibraryMedia
     }
 
     /**
-     * @param array{dev:int,ino:int,mode:int,size:int,mtime:int,ctime:int} $first
-     * @param array{dev:int,ino:int,mode:int,size:int,mtime:int,ctime:int} $second
+     * @param array<array-key,int> $first
+     * @param array<array-key,int> $second
      */
     private static function sameFile(array $first, array $second): bool
     {
-        return $first['dev'] === $second['dev'] && $first['ino'] === $second['ino']
-            && $first['mode'] === $second['mode'] && $first['size'] === $second['size']
-            && $first['mtime'] === $second['mtime'] && $first['ctime'] === $second['ctime'];
+        foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            if (!isset($first[$field], $second[$field]) || $first[$field] !== $second[$field]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static function canonicalPath(string $path): string

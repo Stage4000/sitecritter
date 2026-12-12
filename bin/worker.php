@@ -105,6 +105,9 @@ do {
             case 'notification.deliver':
                 $app->notifications()->handleDelivery($job);
                 break;
+            case 'account.recovery.deliver':
+                \App\Services\AccountPasswordRecovery::fromApplication($app)->deliver($job);
+                break;
             case 'backup.create':
                 $app->backups()->handle($job);
                 break;

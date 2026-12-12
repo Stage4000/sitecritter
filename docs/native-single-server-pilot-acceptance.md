@@ -4,11 +4,11 @@ This runbook keeps three results separate: source-contract tests, real isolated
 runtime components, and a protected platform-managed native pilot. A component
 PASS is useful evidence; it does not enable hosting or close the other gates.
 
-The inspected main baseline is
-`7587c47b9cad2f2f8ee1cf3f68d514f89a10b175`. It already contains the harnesses
-listed below. Reuse them rather than creating a second runtime, restore engine,
-or billing/enrollment workflow. Billing and enrollment work is outside this
-pilot and remains separately owned in PR484.
+The reviewed current-main source pin is
+`ec6e876187b2ee67eaa997ba25f94bebdd8fb5f6`. It already contains the
+harnesses listed below and the collector. Reuse them rather than creating a
+second runtime, restore engine, or billing/enrollment workflow. This handoff
+does not change billing or enrollment.
 
 ## Safe local evidence collection
 
@@ -20,10 +20,11 @@ python3 -I -S -B tests/Integration/NativePilotEvidence.py \
 ```
 
 Use a non-root account and a clean local commit. Every reviewed baseline Git
-blob must remain unchanged; only the collector, its self-test and this runbook
-may be added. Uncommitted/untracked files, altered fixtures or other additions
-are refused before execution. Commit the reviewed local patch before collecting
-its final evidence.
+blob must remain unchanged; only the existing collector, its self-test and this
+runbook may differ. The tracked file inventory must exactly match the reviewed
+baseline. Uncommitted/untracked files, altered fixtures, ignored extras or
+other additions are refused before execution. Commit the reviewed local patch
+before collecting its final evidence.
 
 The output must be a new absolute, canonical path outside the checkout. Its
 existing parent must be owned by your UID and not group/world writable; the
@@ -38,7 +39,7 @@ The collector's exit codes are deliberate:
 
 | Exit | Meaning |
 | --- | --- |
-| `3` | Collection completed without a fixture/source failure, but the protected pilot is **still blocked**. Even all 122 passing cases return 3. An unavailable stage is not a PASS; inspect `safe_fixture_checks_passed` and each stage. |
+| `3` | Collection completed without a fixture/source failure, but the protected pilot is **still blocked**. Even all 134 passing cases return 3. An unavailable stage is not a PASS; inspect `safe_fixture_checks_passed` and each stage. |
 | `1` | An allowed fixture failed or consumed source changed during collection. It does not become an unavailable stage or a successful pilot. |
 | `2` | Invalid usage or a refused environment, including a privileged invocation, unreviewed/dirty source or unsafe output destination. |
 
@@ -46,17 +47,17 @@ Do not add `|| true`, force a zero exit, or report an exit 3 collection as a nat
 pilot PASS. Read `decision.json`: `pilot_accepted` remains `false` and lists the
 remaining gates.
 
-The fixed registry contains eight existing stages, with 122 cases in total:
+The fixed registry contains eight existing stages, with 134 cases in total:
 
 | Stage | Cases | Scope |
 | --- | --- | --- |
 | `NativeAdmissionTest.py` | 10 | Model authority/readiness; no protected authorizer. |
-| `FastCgiAdmissionTest.py` | 5 | Owned socketpair framing; no PHP/FPM execution. |
-| `FpmLifecycleTest.py` | 31 | Fake privileged effects/process observations and owned journals. |
-| `NativeCompositionTest.py` | 30 | Fake installation/policy; no host installation. |
+| `FastCgiAdmissionTest.py` | 6 | Owned socketpair framing; no PHP/FPM execution. |
+| `FpmLifecycleTest.py` | 32 | Fake privileged effects/process observations and owned journals. |
+| `NativeCompositionTest.py` | 39 | Fake installation/policy; no host installation. |
 | `CustomSiteRecoveryTest.py` | 17 | Real synthetic files/SQLite, loopback HTTP and a separate restore target. |
 | `CustomSiteMigrationRehearsalTest.py` | 1 | Harbor Notes: real PHP CLI/PDO/SQLite and a separate previous-version restore; no native isolation. |
-| Pure PHP renderer closures | 11 | Existing `PhpFpmPoolConfigTest.php`, `ApacheSiteConfigTest.php` and `ApacheAdmissionConfigTest.php`; no native service or SQL server. |
+| Pure PHP renderer closures | 12 | Existing `PhpFpmPoolConfigTest.php`, `ApacheSiteConfigTest.php` and `ApacheAdmissionConfigTest.php`; no native service or SQL server. |
 | `HostingRuntimeIntegrationTest.php` | 17 | Real Application/JobQueue/ServiceOperations with in-memory SQLite and owned files, but fake runtime/mail/Builder/audit/notifications; intent orchestration only. |
 
 The first six names are under `tests/Integration/`; the PHP closures and lifecycle
@@ -69,7 +70,7 @@ Ignored extra files are refused before execution, output is capped while each
 fixture runs, and cleanup must confirm its collector-owned process group has
 exited before another fixture can launch.
 
-The collector guard self-tests are separate from those 122 fixture cases:
+The collector guard self-tests are separate from those 134 fixture cases:
 
 ```sh
 python3 -I -S -B tests/Integration/NativePilotEvidenceTest.py -v
@@ -149,10 +150,10 @@ These are baseline reference hashes, not acceptance credentials:
 | Baseline input | SHA-256 |
 | --- | --- |
 | `tests/Integration/NativeTenantHttpSmoke.sh` | `64e45b8fe7a2faf9606916dd11685466f3bb422bc59204118b2506c6b039df04` |
-| `tests/Integration/NativeMariaDbRecovery.sh` | `5d2e8a74f82c0c241ef261bc2f65ffadbbd6087018a38a25edc0abbcaf2447bc` |
+| `tests/Integration/NativeMariaDbRecovery.sh` | `eb9890e0025178788077935ea17c06471331fa42c230039e9d16b2cced31bb9d` |
 | `tests/Integration/NativeMariaDbRecoveryTest.py` | `4e2b078d318f2a1e8f3cc58336c0f5655d8fd3f23a569559f6f2410661377ae5` |
-| `tests/Integration/TenantPhpDatabaseAcceptance.py` | `8dcced32a0085f70b1f98a47a56eac20ca62b16ddd23855aff2122faf52dbd03` |
-| `tests/Integration/TenantSqlSocketAcceptance.py` | `ae1eaf866aa440b8b5de4561feeb3f3667339ae0017ca5b0400da837f2a37a79` |
+| `tests/Integration/TenantPhpDatabaseAcceptance.py` | `c12b0e8d35bf065c3084e638cb352812cc11e9df7ab271549e8915d4e04dd31d` |
+| `tests/Integration/TenantSqlSocketAcceptance.py` | `02d48caf4b9b54312ac4cde6c905b57c84316e1b6aad2bd2f51a1aed0342e037` |
 
 A hash proves byte identity, not that a run was authorized or successful. Preserve
 its provenance and result alongside it. Do not transplant a passing receipt to a
@@ -302,12 +303,12 @@ See [native hosting source assessment](native-hosting-source-assessment.md),
 contracts. Keep their open gates explicit in every pilot handoff.
 
 
-### Composition with the paid pilot draft
+### Composition with the paid pilot
 
-The collector's exact source pin is the reviewed #484 billing/eligibility parent
-`d4df681c5cd7214dd52de2dfc2176110c56b86bb`. The earlier main revision above
-is the component-harness assessment baseline. The billing changes do not add
-a protected runtime to the collector or add anything to its fixed invocation list.
+The collector's exact source pin is the current main revision above, after the
+paid pilot changes were integrated. Its fixed invocation list remains the eight
+isolated fixture stages. The source pin and fixture receipt do not establish
+protected runtime acceptance or authorize customer activation.
 
 Before customer activation, capture a single protected, disposable journey
 correlating the same tenant, initial invoice and matching test payment, queued
