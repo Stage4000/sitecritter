@@ -21,9 +21,16 @@ $hostingPlanId = null;
 $signupPlanId = $signup_plan_id ?? null;
 $signupPlan = null;
 $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Business email', 'domain_service' => 'Domains'];
+$planSectionDescriptions = [
+    'website_hosting' => 'Find a home for your website and choose the tools you need to manage it.',
+    'email_service' => 'Add business inboxes to an active website hosting service.',
+    'domain_service' => 'Manage domain registration and renewal from your website.',
+];
 $firstPlanBySection = [];
+$plansBySection = [];
 foreach ($plans as $plan) {
     $planType = $plan['service_type'];
+    $plansBySection[$planType][] = $plan;
     if (isset($planSections[$planType])) {
         $firstPlanBySection[$planType] ??= (int) $plan['id'];
     }
@@ -32,22 +39,27 @@ foreach ($plans as $plan) {
         if ((string) $plan['id'] === $signupPlanId) $signupPlan = $plan;
     }
 }
+$displaySections = array_keys($planSections);
+foreach (array_keys($plansBySection) as $type) {
+    if (!isset($planSections[$type])) $displaySections[] = $type;
+}
 ?>
 <div class="container site-catalog py-3">
-    <div class="site-catalog-heading">
-        <div>
+    <div class="site-catalog-hero">
+        <div class="site-catalog-heading">
             <p class="site-catalog-kicker">Your SiteCritter workspace</p>
             <h1>Choose a plan</h1>
-            <p class="text-muted mb-0">Compare website hosting, business email, and domain options for your account.</p>
+            <p class="site-catalog-lead">Choose what your site needs next. Review the price and setup details before you create an order.</p>
+            <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
         </div>
-        <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
+        <img class="site-catalog-guide" src="/assets/scenes/sitecritter-guide-red-v2-1024.webp" width="320" height="213" alt="" decoding="async">
     </div>
 
     <?php if ($firstPlanBySection !== []): ?>
         <nav class="site-catalog-sections" aria-label="Plan categories">
             <?php foreach ($planSections as $type => $label): ?>
                 <?php if (isset($firstPlanBySection[$type])): ?>
-                    <a href="#plan-<?= $firstPlanBySection[$type] ?>"><?= e($label) ?></a>
+                    <a href="#plan-<?= $firstPlanBySection[$type] ?>"><?= e($label) ?><span aria-hidden="true">↓</span></a>
                 <?php endif; ?>
             <?php endforeach; ?>
         </nav>
@@ -75,8 +87,19 @@ foreach ($plans as $plan) {
     <?php if (($signup_trial_links['recorded'] ?? null) !== null): ?>
         <p><a href="/trials/<?= e((string)$signup_trial_links['recorded']) ?>">View your recorded trial terms and dates</a></p>
     <?php endif; ?>
-    <div class="row g-4">
-        <?php foreach ($plans as $plan): ?>
+    <?php foreach ($displaySections as $sectionType): ?>
+        <?php if (!isset($plansBySection[$sectionType])) continue; ?>
+        <section class="site-catalog-group" aria-labelledby="<?= e('catalog-' . $sectionType) ?>">
+            <div class="site-catalog-group-heading">
+                <div>
+                    <p class="site-catalog-group-kicker">Explore plans</p>
+                    <h2 id="<?= e('catalog-' . $sectionType) ?>"><?= e($planSections[$sectionType] ?? 'More services') ?></h2>
+                    <p><?= e($planSectionDescriptions[$sectionType] ?? 'Review the available service options for your account.') ?></p>
+                </div>
+                <span><?= count($plansBySection[$sectionType]) ?> <?= count($plansBySection[$sectionType]) === 1 ? 'option' : 'options' ?></span>
+            </div>
+            <div class="row g-4">
+        <?php foreach ($plansBySection[$sectionType] as $plan): ?>
             <?php
                 $isEmail = $plan['service_type'] === 'email_service';
                 $isDomain = $plan['service_type'] === 'domain_service';
@@ -104,12 +127,13 @@ foreach ($plans as $plan) {
                 $canConfigureEmail = $hasEmailHosting && (!$perInbox || $rateReady);
                 $planFragment = 'plan-' . (string) $plan['id'];
             ?>
-            <div class="col-md-4 site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
+            <div class="col-md-6 col-xl-4 site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
                 <div class="card metric-card h-100">
                     <div class="card-body">
                         <?php if ($signupPlan !== null && (string) $plan['id'] === $signupPlanId): ?><p class="site-catalog-choice-label">Your plan choice</p><?php endif; ?>
-                        <p class="text-muted small mb-1"><?= e($plan['product_name']) ?></p>
-                        <h2 class="h4"><?= e($plan['name']) ?></h2>
+                        <p class="site-catalog-plan-type"><?= e($planSections[$plan['service_type']] ?? 'Service') ?></p>
+                        <p class="site-catalog-plan-product"><?= e($plan['product_name']) ?></p>
+                        <h3 class="h4"><?= e($plan['name']) ?></h3>
                         <?php if ($isRawPilot): ?>
                             <p class="site-catalog-choice-label">Private hosting pilot</p>
                             <p>Bring an existing website without converting it to Builder.</p>
@@ -216,7 +240,9 @@ foreach ($plans as $plan) {
                 </div>
             </div>
         <?php endforeach; ?>
-    </div>
+            </div>
+        </section>
+    <?php endforeach; ?>
 </div>
 <?php if ($hasInboxEstimate): ?>
     <script src="/assets/catalog-inbox-estimate.js" defer></script>
