@@ -16,11 +16,44 @@ function contrast(a,b){
  const luminance=rgb=>rgb.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
  const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
 }
-let browser;
-before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',args:[
- '--ignore-certificate-errors','--no-proxy-server',
- '--host-resolver-rules=MAP support.test 127.0.0.1, MAP client-a.test 127.0.0.1, MAP client-b.test 127.0.0.1, MAP in-house.test 127.0.0.1']})});
-after(async()=>{await browser?.close()});
+let browser, tlsHome, fixtureCa, fixtureTls;
+function tlsCommand(command,args){
+ const result=spawnSync(command,args,{encoding:'utf8'});
+ assert.equal(result.status,0,result.error?.message||result.stderr);
+}
+before(async()=>{
+ // Trust only a freshly generated CA in this disposable browser home.
+ tlsHome=mkdtempSync(join(tmpdir(),'sc-embed-tls-'));
+ const caCert=join(tlsHome,'ca.pem'),caKey=join(tlsHome,'ca-key.pem');
+ const leafCert=join(tlsHome,'leaf.pem'),leafKey=join(tlsHome,'leaf-key.pem'),leafCsr=join(tlsHome,'leaf.csr');
+ const extensions=join(tlsHome,'leaf.ext');
+ writeFileSync(extensions,[
+  'basicConstraints=critical,CA:FALSE','keyUsage=critical,digitalSignature,keyEncipherment',
+  'extendedKeyUsage=serverAuth','subjectAltName=DNS:support.test,DNS:client-a.test,DNS:client-b.test,DNS:in-house.test',
+ ].join('\n')+'\n');
+ tlsCommand('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=SiteCritter Synthetic Support CA',
+  '-days','1','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign',
+  '-keyout',caKey,'-out',caCert]);
+ tlsCommand('openssl',['req','-newkey','rsa:2048','-nodes','-subj','/CN=support.test','-keyout',leafKey,'-out',leafCsr]);
+ tlsCommand('openssl',['x509','-req','-in',leafCsr,'-CA',caCert,'-CAkey',caKey,'-CAcreateserial',
+  '-days','1','-extfile',extensions,'-out',leafCert]);
+ // Chromium versions use either location; both are inside this isolated home.
+ for(const store of [join(tlsHome,'.pki','nssdb'),join(tlsHome,'.local','share','pki','nssdb')]){
+  mkdirSync(store,{recursive:true});
+  const database='sql:'+store, certutil=process.env.CERTUTIL_BIN||'certutil';
+  tlsCommand(certutil,['-N','--empty-password','-d',database]);
+  tlsCommand(certutil,['-A','-d',database,'-a','-n','SiteCritter Synthetic Support CA','-t','C,,','-i',caCert]);
+ }
+ fixtureCa=readFileSync(caCert);
+ fixtureTls={key:readFileSync(leafKey),cert:readFileSync(leafCert)};
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',
+  env:{...process.env,HOME:tlsHome,XDG_DATA_HOME:join(tlsHome,'.local','share'),XDG_CONFIG_HOME:join(tlsHome,'.config')},args:[
+   '--no-proxy-server',
+   '--host-resolver-rules=MAP support.test 127.0.0.1, MAP client-a.test 127.0.0.1, MAP client-b.test 127.0.0.1, MAP in-house.test 127.0.0.1']});
+});
+after(async()=>{
+ try{await browser?.close()}finally{if(tlsHome)rmSync(tlsHome,{recursive:true,force:true})}
+});
 function command(args){const r=spawnSync('php',args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout}
 async function freePort(){const s=net.createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const port=s.address().port;await new Promise(r=>s.close(r));return port}
 
@@ -29,7 +62,6 @@ async function environment(t,width=390,colorScheme='light'){
  writeFileSync(join(directory,'.support-browser-fixture'),'synthetic\n');mkdirSync(join(directory,'bootstrap'));mkdirSync(join(directory,'public'));
  cpSync(join(root,'src/SupportDesk'),join(directory,'src/SupportDesk'),{recursive:true});cpSync(join(root,'public/support'),join(directory,'public/support'),{recursive:true});
  for(const file of ['support-api.php','support-widget.php'])cpSync(join(root,'public',file),join(directory,'public',file));
- const cert=spawnSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=support.test','-days','1','-keyout',join(directory,'key.pem'),'-out',join(directory,'cert.pem')],{encoding:'utf8'});assert.equal(cert.status,0);
  const backend=await freePort(),port=await freePort();
  const support='https://support.test:'+port,origins=['client-a','client-b','in-house'].map(h=>'https://'+h+'.test:'+port);
  command([join(root,'tests/Fixtures/SupportBrowser.php'),directory,'seed','https://localhost:'+port]);
@@ -38,7 +70,7 @@ async function environment(t,width=390,colorScheme='light'){
   {env:{...process.env,SUPPORT_PUBLIC_ORIGIN:support,SUPPORT_TRUSTED_DEVICES_ENABLED:'0'},stdio:['ignore','ignore','pipe']});
  let phpErrors='';child.stderr.on('data',v=>{phpErrors+=v});const exited=once(child,'exit');
  let loseStart=false,unavailable=false,lostStartResolve;const traffic=[];
- const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},async(req,res)=>{
+ const proxy=https.createServer(fixtureTls,async(req,res)=>{
   const host=req.headers.host?.split(':')[0],url=new URL(req.url,'https://'+req.headers.host);
   if(host!=='support.test'){
    const index=['client-a.test','client-b.test','in-house.test'].indexOf(host);if(index<0){res.writeHead(404);res.end();return}
@@ -62,7 +94,7 @@ async function environment(t,width=390,colorScheme='light'){
   });upstream.on('error',()=>{res.writeHead(503);res.end()});upstream.end(body);
  });proxy.listen(port,'127.0.0.1');await once(proxy,'listening');
  const contexts=[];const failures=[];
- const context=async(actor=0)=>{const c=await browser.newContext({viewport:{width,height:900},colorScheme,ignoreHTTPSErrors:true,
+ const context=async(actor=0)=>{const c=await browser.newContext({viewport:{width,height:900},colorScheme,
   ...(actor?{extraHTTPHeaders:{'X-Fixture-Actor':String(actor)}}:{})});contexts.push(c);c.on('page',p=>p.on('pageerror',e=>failures.push(e.message)));return c};
  t.after(async()=>{
   for(const c of contexts)await c.close();child.kill();await exited;proxy.closeAllConnections();await new Promise(r=>proxy.close(r));rmSync(directory,{recursive:true,force:true});
@@ -75,8 +107,8 @@ async function environment(t,width=390,colorScheme='light'){
  }
  async function client(index=0,path='/',shared=null){const c=shared||await context(),page=await c.newPage();await page.goto(origins[index]+path);return {context:c,page}}
  async function open(page){await page.getByRole('button',{name:'Contact support',exact:true}).click();const frame=page.frameLocator('dialog iframe');await frame.getByLabel('Topic',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('.sitecritter-support-status').textContent==='');return frame}
- const rawRequest=(method,origin)=>new Promise((done,reject)=>{
-  const r=https.request({hostname:'127.0.0.1',port,servername:'support.test',rejectUnauthorized:false,path:'/support-api.php',method,
+ const rawRequest=(method,origin,servername='support.test')=>new Promise((done,reject)=>{
+  const r=https.request({hostname:'127.0.0.1',port,servername,ca:fixtureCa,path:'/support-api.php',method,
    headers:{Host:'support.test:'+port,Origin:origin,'Content-Type':'application/json'}},response=>{
    response.resume();response.on('end',()=>done({status:response.statusCode,allowOrigin:response.headers['access-control-allow-origin']}));
   });r.on('error',reject);r.end(method==='POST'?'{}':undefined);
@@ -209,6 +241,7 @@ test('host CSP and widget ancestor policy fail closed with an ordinary new-tab f
  const wrongSite=e.traffic.filter(x=>x.path==='/support-widget.php').at(-1);assert.equal(wrongSite.responseStatus,200);assert.ok(wrongSite.csp.endsWith('frame-ancestors '+e.origins[0]));
  assert.deepEqual(await e.rawRequest('POST',e.origins[0]),{status:403,allowOrigin:undefined});
  assert.deepEqual(await e.rawRequest('OPTIONS',e.origins[0]),{status:405,allowOrigin:undefined});
+ await assert.rejects(e.rawRequest('OPTIONS',e.origins[0],'not-a-fixture.test'),{code:'ERR_TLS_CERT_ALTNAME_INVALID'});
 });
 
 test('a browser without native dialog keeps the contact link without loading a frame',{timeout:30000},async t=>{
