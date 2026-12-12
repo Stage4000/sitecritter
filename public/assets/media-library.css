@@ -62,7 +62,7 @@
     pointer-events: none;
 }
 .media-introduction { max-width: 53ch; color: var(--media-muted); line-height: 1.6; }
-.media-welcome-scene { width: clamp(8rem, 23vw, 13rem); max-width: 36%; filter: drop-shadow(0 12px 14px rgb(30 20 25 / .11)); }
+.media-welcome-scene { width: clamp(8rem, 23vw, 13rem); max-width: min(180px, 36%); filter: drop-shadow(0 12px 14px rgb(30 20 25 / .11)); }
 .media-draft-note { margin-block: 1rem; color: var(--media-muted); }
 .media-public-note {
     max-width: 72ch;
@@ -110,13 +110,13 @@
 @media (max-width: 40rem) {
     .media-header { min-height: 0; display: flex; align-items: flex-start; padding: 1.2rem; }
     .media-header::after { width: 10rem; height: 10rem; inset-block-start: -6rem; inset-inline-end: -5rem; border-width: 1.2rem; }
-    .media-welcome-scene { width: 5.7rem; max-width: 26%; align-self: flex-end; margin: 0; }
+    .media-welcome-scene { width: 5.7rem; max-width: min(180px, 26%); align-self: flex-end; margin: 0; }
     .media-search { grid-template-columns: minmax(0, 1fr) auto; }
     .media-search .site-link { grid-column: 1 / -1; }
 }
 @media (max-width: 25rem) {
     .media-header { display: block; }
-    .media-welcome-scene { width: 6rem; max-width: 38%; margin-top: .5rem; }
+    .media-welcome-scene { width: 6rem; max-width: min(180px, 38%); margin-top: .5rem; }
     .media-search { grid-template-columns: 1fr; }
     .media-search .site-link { grid-column: 1; }
     .media-search .btn { width: 100%; }
