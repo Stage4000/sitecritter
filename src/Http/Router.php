@@ -7,11 +7,14 @@ namespace App\Http;
 use App\Application;
 use App\Services\AdminSupportPolicy;
 use App\Services\CustomerSupportGrants;
+use Closure;
+use InvalidArgumentException;
+use UnexpectedValueException;
 use Throwable;
 
 class Router
 {
-    /** @var array<mixed> */
+    /** @var list<array{method:string,path:string,regex:string,handler:Closure(Request,Application):Response}> */
     private array $routes = [];
 
     public function get(string $path, mixed $handler): void
@@ -32,7 +35,7 @@ class Router
             'method' => strtoupper($method),
             'path' => $normalizedPath,
             'regex' => $this->compilePathToRegex($normalizedPath),
-            'handler' => $handler,
+            'handler' => $this->bindHandler($handler),
         ];
     }
 
@@ -47,7 +50,7 @@ class Router
             $real = $app->auth()->refreshRealUser();
             $admin = CustomerSupportGrants::id($real['id'] ?? null);
             if ($app->config('customer_support_enabled', false) !== true || $session === null || $admin === null
-                || !in_array('admin', $real['roles'] ?? [], true) || $session['admin_id'] !== $admin) {
+                || !self::hasAdminRole($real) || $session['admin_id'] !== $admin) {
                 unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
                 return new Response('Customer support is no longer authorized. Open the admin panel again.', 403, $headers);
             }
@@ -114,7 +117,7 @@ class Router
                 }
                 // Keep each existing controller's signed-out behavior and its own checks.
                 if ($actor !== null && !AdminSupportPolicy::fullPanel($app, $actor)) {
-                    $isAdmin = in_array('admin', $actor['roles'] ?? [], true);
+                    $isAdmin = self::hasAdminRole($actor);
                     if ($isAdmin && $route['method'] === 'GET' && $route['path'] === '/admin'
                         && $request->path() === '/admin') {
                         return new Response('', 303, ['Location' => '/admin/customers'] + $headers);
@@ -133,24 +136,63 @@ class Router
         return $app->render('errors/404', [], 404);
     }
 
-    /** @param array<mixed> $matches */
-    private function invokeRoute(Request $request, Application $app, mixed $handler, array $matches): Response
+    /**
+     * Normalize the two supported handler forms once while registering routes.
+     * Resolve controller instances at dispatch time, as before.
+     *
+     * @return Closure(Request,Application):Response
+     */
+    private function bindHandler(mixed $handler): Closure
+    {
+        if (is_array($handler) && is_string($handler[0] ?? null)) {
+            $class = $handler[0];
+            $method = $handler[1] ?? null;
+            if (!is_string($method) || $method === '') {
+                throw new InvalidArgumentException('A controller route requires an action name.');
+            }
+            return static function (Request $request, Application $app) use ($class, $method): Response {
+                $action = [$app->resolve($class), $method];
+                if (!is_callable($action)) {
+                    throw new UnexpectedValueException('The registered route action is not callable.');
+                }
+                return self::checkedResponse($action($request));
+            };
+        }
+        if (!is_callable($handler)) {
+            throw new InvalidArgumentException('A route requires a callable or controller action.');
+        }
+        return static fn (Request $request, Application $app): Response =>
+            self::checkedResponse($handler($request, $app));
+    }
+
+    private static function checkedResponse(mixed $response): Response
+    {
+        if (!$response instanceof Response) {
+            throw new UnexpectedValueException('The registered route did not return an HTTP response.');
+        }
+        return $response;
+    }
+
+    /** @param array<mixed>|null $actor */
+    private static function hasAdminRole(?array $actor): bool
+    {
+        $roles = $actor['roles'] ?? null;
+        return is_array($roles) && in_array('admin', $roles, true);
+    }
+
+    /**
+     * @param Closure(Request,Application):Response $handler
+     * @param array<array-key,string> $matches
+     */
+    private function invokeRoute(Request $request, Application $app, Closure $handler, array $matches): Response
     {
         $params = [];
         foreach ($matches as $key => $value) {
-            if (!is_int($key)) {
+            if (is_string($key)) {
                 $params[$key] = $value;
             }
         }
         $request->setRouteParams($params);
-
-        if (is_array($handler) && is_string($handler[0])) {
-            $controller = $app->resolve($handler[0]);
-            $method = $handler[1];
-
-            return $controller->{$method}($request);
-        }
-
         return $handler($request, $app);
     }
 
