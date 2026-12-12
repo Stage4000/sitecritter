@@ -11,30 +11,24 @@ class PixabayService
 {
     private const API_ENDPOINT = 'https://pixabay.com/api/';
 
-    private readonly string $apiKey;
-
     /**
      * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
-    public function __construct(
-        string $apiKey,
-        string $endpoint = self::API_ENDPOINT,
+    private function __construct(
+        private readonly string $apiKey,
         private readonly ?Closure $httpClient = null
     ) {
-        // Keep no usable credential on the client when configuration names another origin.
-        $canonicalEndpoint = $endpoint === self::API_ENDPOINT || $endpoint === 'https://pixabay.com/api';
-        $this->apiKey = $canonicalEndpoint ? $apiKey : '';
     }
 
     /**
      * @param array<mixed> $config
+     * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
-    public static function fromConfig(array $config): self
+    public static function fromConfig(array $config, ?Closure $httpClient = null): self
     {
-        return new self(
-            trim((string) ($config['api_key'] ?? '')),
-            trim((string) ($config['base_url'] ?? self::API_ENDPOINT)) ?: self::API_ENDPOINT
-        );
+        $endpoint = trim((string) ($config['base_url'] ?? self::API_ENDPOINT));
+        $canonicalEndpoint = $endpoint === '' || $endpoint === self::API_ENDPOINT || $endpoint === 'https://pixabay.com/api';
+        return new self($canonicalEndpoint ? trim((string) ($config['api_key'] ?? '')) : '', $httpClient);
     }
 
     public function enabled(): bool

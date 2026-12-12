@@ -232,7 +232,7 @@ return [
             $db->exec("UPDATE platform_integration_credentials SET ciphertext_base64='broken'");
             $resetClient();
             test_assert_true(!$app->pixabay()->enabled());
-            $rejected = new App\Services\PixabayService($params['replacement'], 'https://pixabay.com/api/',
+            $rejected = App\Services\PixabayService::fromConfig(['api_key' => $params['replacement']],
                 static function (string $method, string $url): never { throw new RuntimeException($url); });
             test_assert_true(!str_contains($rejected->search('fixture')['error'] ?? '',$params['replacement']));
             test_assert_throws(fn () => $policy->changeGrant(3,true,'test only password'), RuntimeException::class);
