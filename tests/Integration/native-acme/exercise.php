@@ -36,6 +36,16 @@ sort($actual);
 test_assert_same(['DNS:*.pilot.example','DNS:pilot.example'], $actual);
 test_assert_true(openssl_x509_check_private_key((string)file_get_contents($result['certificate_path']),
     (string)file_get_contents($result['private_key_path'])));
+$facts = App\Services\AcmeCandidateMaterial::inspect(
+    (string) file_get_contents($result['certificate_path']),
+    (string) file_get_contents($result['fullchain_path']),
+    (string) file_get_contents($result['private_key_path']),
+    $names,
+    new DateTimeImmutable(),
+);
+test_assert_same(openssl_x509_fingerprint((string) file_get_contents($result['certificate_path']), 'sha256'), $facts['leaf_sha256']);
+test_assert_same(['*.pilot.example','pilot.example'], $facts['names']);
+echo "ACME_EXACT_LEAF_CHAIN_DNS_AND_KEY_VERIFIED\n";
 echo 'SITECRITTER_DNS01_',strtoupper($mode),"_WILDCARD_KEY_AND_DATES_VERIFIED\n";
 echo 'CERTIFICATE_SERIAL=', $leaf['serialNumberHex'], "\n";
 
