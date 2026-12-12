@@ -12,7 +12,7 @@
         <h2 class="h5">Drafts found</h2>
         <ul>
             <?php foreach ($report['pages'] as $draft): ?>
-                <li><?= e($draft['title']) ?> <code><?= e($draft['route']) ?></code></li>
+                <li><?= e($draft['title']) ?> <span class="font-monospace"><?= e($draft['route']) ?></span></li>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
