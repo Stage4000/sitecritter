@@ -138,8 +138,9 @@ final class OperatorAlertQueueService
             if ($current['revision'] === $expectedRevision + 1 && $current['status'] === $target
                 && $row['last_action'] === $action && $row['last_reason'] === $reason
                 && (int) $row['last_actor_user_id'] === $actor && (int) $row['last_expected_revision'] === $expectedRevision
-                && $row['last_request_fingerprint'] === $fingerprint && $row['last_source_fingerprint'] === $source
-                && $row['last_receipt_fingerprint'] === $current['fingerprint']) { return $current; }
+                && is_string($row['last_request_fingerprint']) && hash_equals($row['last_request_fingerprint'], $fingerprint)
+                && is_string($row['last_source_fingerprint']) && hash_equals($row['last_source_fingerprint'], $source)
+                && is_string($row['last_receipt_fingerprint']) && hash_equals($row['last_receipt_fingerprint'], $current['fingerprint'])) { return $current; }
             if ($current['revision'] !== $expectedRevision || !hash_equals($current['fingerprint'], $fingerprint)) {
                 throw new OperatorAlertConflict('This recorded alert changed. Open a fresh detail and review it before acting.');
             }
