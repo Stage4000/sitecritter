@@ -65,10 +65,8 @@ final class TransactionalEmailService
      */
     private function sendViaMail(string $toEmail, string $subject, string $message): array
     {
-        $headerSubject = preg_replace('/[\x00-\x1f\x7f]/', '', $subject);
-        if ($headerSubject === null || $headerSubject !== $subject) {
-            throw new NotificationTransportRefused('Transactional email requires a single-line subject.');
-        }
+        $headerSubject = self::mimeSubject($subject);
+        $toEmail = self::printableRecipient($toEmail);
         // Allocate the opaque reference before submitting to avoid ambiguous delivery.
         $reference = 'mail-' . bin2hex(random_bytes(20));
         $headers = [
@@ -125,6 +123,57 @@ final class TransactionalEmailService
             'provider' => 'log',
             'reference' => 'log-' . substr(hash('sha256', $entry), 0, 40),
         ];
+    }
+
+    /**
+     * mail() receives a single, bounded ASCII header line. Encode each
+     * UTF-8 word separately without splitting any multibyte character.
+     */
+    private static function mimeSubject(string $subject): string
+    {
+        if (strlen($subject) > 700 || preg_match('/[\x00-\x1f\x7f]/', $subject) !== 0
+            || preg_match_all('/./us', $subject, $parts) === false) {
+            throw new NotificationTransportRefused('Transactional email requires a valid single-line subject.');
+        }
+        $words = [];
+        $chunk = '';
+        foreach ($parts[0] as $character) {
+            if (strlen($chunk) + strlen($character) > 45) {
+                $words[] = '=?UTF-8?B?' . base64_encode($chunk) . '?=';
+                $chunk = '';
+            }
+            $chunk .= $character;
+        }
+        if ($chunk !== '') {
+            $words[] = '=?UTF-8?B?' . base64_encode($chunk) . '?=';
+        }
+        $header = implode(' ', $words);
+        // RFC 5322's 998-byte line limit includes the "Subject: " prefix.
+        if ($header === '' || strlen($header) > 989) {
+            throw new NotificationTransportRefused('Transactional email subject is too long.');
+        }
+
+        return $header;
+    }
+
+    /**
+     * Rebuild the validated single mailbox using only printable ASCII. Do
+     * not strip bytes or render a different mailbox than the one validated.
+     */
+    private static function printableRecipient(string $address): string
+    {
+        $alphabet = ' !"#$%&' . "'" . '()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_'
+            . chr(96) . 'abcdefghijklmnopqrstuvwxyz{|}~';
+        $result = '';
+        for ($i = 0, $length = strlen($address); $i < $length; $i++) {
+            $position = strpos($alphabet, $address[$i]);
+            if ($position === false) {
+                throw new NotificationTransportRefused('Transactional email requires a valid recipient address.');
+            }
+            $result .= $alphabet[$position];
+        }
+
+        return $result;
     }
 
     private function formatFromHeader(): string

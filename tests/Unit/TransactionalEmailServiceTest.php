@@ -35,7 +35,7 @@ return [
                 $called = true;
 
                 return $to === 'owner@example.test'
-                    && $subject === 'Invoice paid'
+                    && $subject === '=?UTF-8?B?SW52b2ljZSBwYWlk?='
                     && str_contains($headers, 'From:');
             }
         );
@@ -89,5 +89,21 @@ return [
             RuntimeException::class,
             'Unsupported notification email transport'
         );
+    },
+    'Transactional native mail encodes a long multibyte subject as bounded ASCII words' => static function (): void {
+        $original = 'Invoice paid ' . str_repeat('é 🚀 ', 15);
+        $captured = null;
+        $service = new TransactionalEmailService('mail', 'notifications@example.test', 'Platform', '/unused',
+            static function (string $to, string $subject, string $body, string $headers) use (&$captured): bool {
+                $captured = [$to, $subject];
+                return true;
+            });
+        $service->send('owner+receipt@example.test', rtrim($original), 'Body');
+        test_assert_same('owner+receipt@example.test', $captured[0]);
+        test_assert_same(0, preg_match('/[^\x20-\x7e]/', $captured[1]));
+        foreach (explode(' ', $captured[1]) as $word) {
+            test_assert_true(strlen($word) <= 75);
+        }
+        test_assert_same(rtrim($original), iconv_mime_decode($captured[1], 0, 'UTF-8'));
     },
 ];
