@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use DomainException;
 use PDO;
 
@@ -15,7 +17,8 @@ final class StatisticsSavedPages
     /** @psalm-api Private operator preview and pinned application entry point.
      * @return array{new:int,unchanged:int,batch_sha256:string}
      */
-    public static function import(PDO $pdo,string $json,int $pilotService,mixed $pilotZone,?string $reviewed=null):array
+    public static function import(PDO $pdo,string $json,int $pilotService,mixed $pilotZone,?string $reviewed=null,
+        ?DateTimeImmutable $now=null):array
     {
         $digest=hash('sha256',$json);
         if (strlen($json)>self::MAX_BYTES || $pilotService<1 || !StatisticsPeriod::allowsTimezone($pilotZone)
@@ -32,6 +35,9 @@ final class StatisticsSavedPages
             throw new DomainException('The breakdown does not match the selected statistics pilot.');
         }
         [$customer,$website,$zone,$days]=[$input[2],$input[3],$pilotZone,$input[5]];
+        $sourceTimezone=new DateTimeZone($zone);
+        $utc=new DateTimeZone('UTC');
+        $now ??= new DateTimeImmutable('now',$utc);
         $rows=[];
         foreach ($days as $rawDay) {
             if (!is_array($rawDay) || !array_is_list($rawDay) || count($rawDay)!==3
@@ -58,7 +64,7 @@ final class StatisticsSavedPages
             if ($service->fetchColumn()===false) { throw new DomainException('The active published pilot website changed.'); }
             $scope=[$pilotService,$customer,$website,$zone];
             $where='service_id=? AND customer_id=? AND website_binding=? AND reporting_zone=? AND local_date=?';
-            $day=$pdo->prepare('SELECT views FROM website_statistics_pilot_days WHERE '.$where.$lock);
+            $day=$pdo->prepare('SELECT local_date,views,visitor_days,finalized_at_utc FROM website_statistics_pilot_days WHERE '.$where.$lock);
             $saved=$pdo->prepare('SELECT page_counts_json FROM website_statistics_pilot_page_days WHERE '.$where.$lock);
             $insert=$pdo->prepare('INSERT INTO website_statistics_pilot_page_days
                 (service_id,customer_id,website_binding,reporting_zone,local_date,page_counts_json) VALUES (?,?,?,?,?,?)');
@@ -67,10 +73,12 @@ final class StatisticsSavedPages
             foreach ($rows as $date=>$counts) {
                 $key=[...$scope,$date];
                 $day->execute($key);
-                /** @var mixed $total */
-                $total=$day->fetchColumn();
-                if ((!is_int($total) && !(is_string($total) && ctype_digit($total)))
-                    || (int)$total!==self::total($counts)) {
+                $aggregate=$day->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($aggregate)) {
+                    throw new DomainException('The breakdown does not reconcile to that finalized day.');
+                }
+                $verified=StatisticsSavedDays::verifiedDay($aggregate,$sourceTimezone,$utc,$now);
+                if ($verified['date']!==$date || (int)substr($date,0,4)<2000 || $verified['views']!==self::total($counts)) {
                     throw new DomainException('The breakdown does not reconcile to that finalized day.');
                 }
                 $pins=self::pins($counts[1]);
@@ -97,22 +105,14 @@ final class StatisticsSavedPages
     }
 
     /** @param array<mixed> $daily Exact current selected rows already verified by the totals path.
-     * @return list<array{page:int,views:int}>|null Null means unavailable/incomplete, not zero.
-     */
-    public static function ranking(PDO $pdo,int $service,int $customer,int $website,StatisticsPeriod $period,array $daily):?array
-    {
-        return self::breakdown($pdo,$service,$customer,$website,$period,$daily)['ranking'] ?? null;
-    }
-
-    /**
-     * @param array<mixed> $daily Exact selected site totals.
-     * @return array{ranking:list<array{page:int,views:int}>,shown:int,otherPublic:int,unattributed:int}|null
+     * @return array{pages:list<array{page:int,views:int}>,listedViews:int,otherPublicViews:int,unassignedViews:int}|null
+     * Null means unavailable or incomplete, not zero.
      */
     public static function breakdown(PDO $pdo,int $service,int $customer,int $website,StatisticsPeriod $period,array $daily):?array
     {
         if (min($service,$customer,$website)<1 || !array_is_list($daily) || count($daily)!==$period->days) { return null; }
-        // Recheck the current owner and published site even if every view is
-        // unattributed and there are no public page pins to verify.
+        // A period with no ranked page pins still needs a current exact owner
+        // and published site. The pin lookup alone is a no-op in that case.
         $query=$pdo->prepare("SELECT a.local_date,a.page_counts_json FROM website_statistics_pilot_page_days a
             JOIN services s ON s.id=a.service_id AND s.customer_id=a.customer_id
             JOIN websites w ON w.id=a.website_binding AND w.service_id=s.id
@@ -123,14 +123,14 @@ final class StatisticsSavedPages
         $query->execute([$service,$customer,$website,$period->timezone,$period->start->format('Y-m-d'),$period->end->format('Y-m-d')]);
         $rows=$query->fetchAll(PDO::FETCH_ASSOC);
         if (count($rows)!==$period->days) { return null; }
-        $views=[];$pins=[];$unattributed=0;
+        $views=[];$pins=[];$unassigned=0;
         foreach ($rows as $i=>$row) {
             if (!is_array($daily[$i]) || ($row['local_date']??null)!==($daily[$i]['date']??null) || !is_int($daily[$i]['views']??null)
                 || !is_string($row['page_counts_json']??null) || strlen($row['page_counts_json'])>8192) { return null; }
             try { $counts=self::counts(json_decode($row['page_counts_json'],false,8,JSON_THROW_ON_ERROR)); }
             catch (\JsonException|DomainException) { return null; }
             if (self::total($counts)!==$daily[$i]['views']) { return null; }
-            $unattributed += $counts[0];
+            $unassigned += $counts[0];
             foreach ($counts[1] as [$page,$revision,$total]) {
                 if (isset($pins[$page]) && $pins[$page]!==$revision) { return null; }
                 $pins[$page]=$revision;
@@ -143,9 +143,10 @@ final class StatisticsSavedPages
         $rank=[];
         foreach ($views as $page=>$count) { $rank[]=['page'=>$page,'views'=>$count]; }
         usort($rank,static fn(array $a,array $b):int=>($b['views']<=>$a['views'])?:($a['page']<=>$b['page']));
-        $ranking = array_slice($rank,0,10);
-        $shown = array_sum(array_column($ranking,'views'));
-        return ['ranking'=>$ranking,'shown'=>$shown,'otherPublic'=>array_sum($views)-$shown,'unattributed'=>$unattributed];
+        $pages=array_slice($rank,0,10);
+        $listedViews=array_sum(array_column($pages,'views'));
+        return ['pages'=>$pages,'listedViews'=>$listedViews,
+            'otherPublicViews'=>array_sum($views)-$listedViews,'unassignedViews'=>$unassigned];
     }
 
     /** @return array{int,list<array{int,int,int}>} */

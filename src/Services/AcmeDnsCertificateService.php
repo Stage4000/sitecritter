@@ -208,11 +208,48 @@ class AcmeDnsCertificateService
             throw new RuntimeException('Failed to execute ACME command.');
         }
 
-        $stdout = stream_get_contents($pipes[1]) ?: '';
-        fclose($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]) ?: '';
-        fclose($pipes[2]);
-        $exitCode = proc_close($process);
+        // A child can fill stderr before closing stdout (or the reverse).
+        // Drain both pipes without keeping arbitrarily long provider output.
+        $output = [1 => '', 2 => ''];
+        $open = $pipes;
+        foreach ($open as $pipe) {
+            stream_set_blocking($pipe, false);
+        }
+
+        try {
+            while ($open !== []) {
+                $read = $open;
+                $write = null;
+                $except = null;
+                $ready = @stream_select($read, $write, $except, 1);
+                if ($ready === false) {
+                    // An interrupted wait may be retried; non-blocking reads
+                    // also allow progress if the selector is unavailable.
+                    $read = $open;
+                    usleep(20000);
+                }
+                foreach ($read as $channel => $pipe) {
+                    $chunk = fread($pipe, 8192);
+                    if ($chunk === false) {
+                        throw new RuntimeException('Could not read the ACME command result.');
+                    }
+                    if ($chunk !== '') {
+                        $output[$channel] = substr($output[$channel] . $chunk, -4096);
+                    }
+                    if (feof($pipe)) {
+                        fclose($pipe);
+                        unset($open[$channel]);
+                    }
+                }
+            }
+        } finally {
+            foreach ($open as $pipe) {
+                fclose($pipe);
+            }
+            $exitCode = proc_close($process);
+        }
+        $stdout = $output[1];
+        $stderr = $output[2];
 
         return [
             'exit_code' => $exitCode,

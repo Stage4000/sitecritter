@@ -65,14 +65,14 @@ final class SavedDnsExportController
             if (count($rows)>self::LIMIT) {
                 return $this->message('There are more than 1,000 saved records. No partial file was created.',413);
             }
-            $shown=SavedDnsRecordFilter::apply($rows,$request->input('dns_type'),$request->input('dns_host'));
+            $shown=SavedDnsRecordFilter::apply($rows,$request->input('dns_type'),$request->input('dns_host'),$request->input('dns_zone'));
             if ($shown['notice']!=='') {
                 return $this->message('These filters are no longer valid. Review the saved DNS list before downloading.',422);
             }
             if ($format === 'json') {
                 try {
                     $body = SavedDnsRecordExport::json($service, [
-                        'records'=>$shown['records'], 'type'=>$shown['type'], 'host'=>$shown['host'], 'notice'=>$shown['notice'],
+                        'records'=>$shown['records'], 'type'=>$shown['type'], 'host'=>$shown['host'], 'zone'=>$shown['zone'], 'notice'=>$shown['notice'],
                     ]);
                 } catch (DomainException $error) {
                     return $this->message($error->getMessage(),422);

@@ -10,6 +10,9 @@ class RecoveryBundle
 {
     public const FILES = ['database.sql', 'shared-state.tar', 'host-configuration.tar', 'installer-configuration.env', 'release.tar'];
 
+    /** Stable CLI error classification; no PHP 8.3-only syntax in recovery. */
+    public static function destinationSpaceErrorCode(): int { return 71; }
+
     /** @return array<string, mixed> */
     public function create(string $staging, string $destination, string $fromVersion, string $targetVersion): array
     {
@@ -22,8 +25,22 @@ class RecoveryBundle
         $name = basename($destination);
         if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D', $name)) { throw new RuntimeException('Use a new simple bundle directory name.'); }
         $destination = $parent . '/' . $name;
-        foreach (self::FILES as $file) { $this->regular($staging . '/' . $file); }
-        if (file_exists($destination) || is_link($destination) || !@mkdir($destination, 0700)) {
+        if (file_exists($destination) || is_link($destination)) {
+            throw new RuntimeException('Bundle destination must be a new private directory; existing material is never overwritten.');
+        }
+        $required = 1048576; // Space for the manifest and filesystem metadata.
+        foreach (self::FILES as $file) {
+            $size = $this->regular($staging . '/' . $file);
+            if ($size > PHP_INT_MAX - $required) {
+                throw new RuntimeException('Recovery bundle size cannot be represented.', self::destinationSpaceErrorCode());
+            }
+            $required += $size;
+        }
+        $available = $this->destinationFreeBytes($parent);
+        if ($available === false || !is_finite($available) || $available < $required) {
+            throw new RuntimeException('Recovery destination does not have enough verified free space.', self::destinationSpaceErrorCode());
+        }
+        if (!@mkdir($destination, 0700)) {
             throw new RuntimeException('Bundle destination must be a new private directory; existing material is never overwritten.');
         }
         // Incomplete directories are deliberately retained. Only a final complete
@@ -119,7 +136,7 @@ class RecoveryBundle
         return rtrim(str_replace('\\', '/', $real), '/');
     }
 
-    private function regular(string $path): void
+    private function regular(string $path): int
     {
         clearstatcache(true, $path); $stat = @lstat($path);
         if ($stat === false || is_link($path) || ($stat['mode'] & 0170000) !== 0100000 || $stat['nlink'] !== 1 || $stat['size'] < 1) {
@@ -127,6 +144,16 @@ class RecoveryBundle
         }
         if (PHP_OS_FAMILY !== 'Windows' && ($stat['mode'] & 0077) !== 0) {
             throw new RuntimeException('Recovery artifacts must not be accessible to group or other users.');
+        }
+        return $stat['size'];
+    }
+
+    protected function destinationFreeBytes(string $parent): float|false
+    {
+        try {
+            return disk_free_space($parent);
+        } catch (\Throwable) {
+            return false;
         }
     }
 

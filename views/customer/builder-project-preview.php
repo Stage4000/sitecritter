@@ -39,7 +39,7 @@
             <form method="post" action="/services/<?= (int)$serviceId ?>/builder/project-draft" enctype="multipart/form-data" class="border rounded p-3 mb-4">
                 <?= csrf_input() ?><input name="receipt" type="hidden" value="<?= e($saveReceipt) ?>">
                 <h2 class="h5">Save checked drafts</h2>
-                <p>Choose the same file again within five minutes. Draft Save supports a homepage and one additional page, up to two distinct images, and 4 MiB of page and image members. It does not copy site settings.</p>
+                <p>Choose the same file again within five minutes. Checking another file for this website replaces this confirmation. Draft Save supports a homepage and one additional page, up to two distinct images, and 4 MiB of page and image members. It does not copy site settings.</p>
                 <p>Save verifies the actual generated release against its separate 6 MiB limit before recording the draft. This check does not publish anything.</p>
                 <label class="form-label" for="builder-project-save-file">Confirm the same project file</label>
                 <input class="form-control mb-3" type="file" name="project" id="builder-project-save-file" accept=".sitecritter,application/zip" required>

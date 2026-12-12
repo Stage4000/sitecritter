@@ -23,8 +23,10 @@ return [
                 CREATE TABLE service_events(id INTEGER PRIMARY KEY,service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);");
             $provider = new class extends BindAuthoritativeDnsService {
                 public function isEnabled(): bool { return true; }
-                public function syncZone(string $zoneName,array $records): array
+                public function syncCurrentZone(string $zoneName, callable $readRecords): ?array
                 {
+                    $records = $readRecords();
+                    if ($records === null) { return null; }
                     test_assert_same('example.com',$zoneName);
                     test_assert_true(count($records)>0);
                     return ['enabled'=>true,'zone'=>$zoneName,'zone_file'=>'PRIVATE_SYNTHETIC_PATH',

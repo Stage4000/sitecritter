@@ -13,8 +13,8 @@
                 <p class="site-home-note">Account first. Review your plan before you order. <a href="#home-start-heading">See how setup works</a>.</p>
             </div>
             <figure class="site-home-illustration" aria-hidden="true">
-                <img class="site-home-scene" src="/assets/scenes/sitecritter-builder-red-v2-512.webp"
-                     srcset="/assets/scenes/sitecritter-builder-red-v2-512.webp 512w, /assets/scenes/sitecritter-builder-red-v2-1024.webp 1024w, /assets/scenes/sitecritter-builder-red-v2-1536.webp 1536w"
+                <img class="site-home-scene" src="/assets/scenes/sitecritter-breakthrough-red-v1-512.webp"
+                     srcset="/assets/scenes/sitecritter-breakthrough-red-v1-512.webp 512w, /assets/scenes/sitecritter-breakthrough-red-v1-1024.webp 1024w, /assets/scenes/sitecritter-breakthrough-red-v1-1536.webp 1536w"
                      sizes="(min-width: 48rem) 45vw, calc(100vw - 3rem)" width="1536" height="1024" alt="" fetchpriority="high" decoding="async">
             </figure>
         </section>

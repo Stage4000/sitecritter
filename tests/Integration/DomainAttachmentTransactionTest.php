@@ -94,6 +94,40 @@ try {
     test_assert_same(2,(int)$read->query("SELECT COUNT(*) FROM jobs WHERE type='domain.verify_delegation'")->fetchColumn());
     test_assert_same(1,(int)$read->query('SELECT COUNT(*) FROM dns_zones WHERE domain_id='.$id)->fetchColumn());
     echo "[PASS] Attachments serialize for one customer while another customer proceeds; an immediate recheck reuses the exact queued job.\n";
+
+    $bindApp = new Application([
+        'url'=>'https://example.invalid',
+        'db'=>['dsn'=>$fixtureDsn,'user'=>$user,'pass'=>$password,'options'=>$options],
+        // No zone directory or reload command is configured. A synchronous
+        // provider write would fail; this scenario only exercises the queue.
+        'dns'=>['runtime_mode'=>'bind','web_ipv4'=>'198.18.0.15'],
+    ]);
+    $beforeManaged = $snapshot();
+    $pdo->exec("CREATE TRIGGER reject_managed_delegation BEFORE INSERT ON jobs FOR EACH ROW
+        BEGIN IF NEW.type='domain.verify_delegation' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture-private-delegation-failure';
+        END IF; END");
+    try {
+        test_assert_throws(static fn () => $bindApp->domains()->attachPrimaryDomain(1,1,'managed.example.invalid',null),
+            RuntimeException::class,'The initial DNS check could not be queued. No domain was attached.');
+        test_assert_same($beforeManaged,$snapshot());
+    } finally { $pdo->exec('DROP TRIGGER reject_managed_delegation'); }
+    echo "[PASS] A managed attachment loses both the new DNS rows and the earlier publication job if saving delegation fails.\n";
+
+    $managedId=$bindApp->domains()->attachPrimaryDomain(1,1,'managed.example.invalid',null);
+    $domain = $read->query('SELECT id,service_id,status FROM domains WHERE id='.$managedId)->fetch();
+    $newJobs=array_slice($read->query('SELECT id,type,status,payload_json FROM jobs ORDER BY id')->fetchAll(),count($beforeManaged['jobs']));
+    test_assert_same(['dns.sync_zone','domain.verify_delegation'],array_column($newJobs,'type'));
+    test_assert_same(['queued','queued'],array_column($newJobs,'status'));
+    $publication=json_decode($newJobs[0]['payload_json'],true,8,JSON_THROW_ON_ERROR);
+    $check=json_decode($newJobs[1]['payload_json'],true,8,JSON_THROW_ON_ERROR);
+    test_assert_same(['domain_id'=>$managedId,'service_id'=>1],$check);
+    test_assert_same($managedId,$publication['domain_id']);
+    test_assert_same(1,$publication['service_id']);
+    test_assert_same('managed.example.invalid',$publication['domain_name']);
+    test_assert_same('pending_dns',$domain['status']);
+    test_assert_same((int)$newJobs[1]['id'],$bindApp->domains()->queueDelegationCheck(1,$managedId,null));
+    echo "[PASS] Managed attachment queues publication before its exact first delegation check without claiming DNS readiness.\n";
 } finally {
     $server->exec('DROP DATABASE ' . $db);
 }

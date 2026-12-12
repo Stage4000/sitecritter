@@ -98,6 +98,37 @@ return [
             test_assert_same(2,$fixture->observer->calls);
         } finally { $fixture->close(); }
     },
+    'Earlier saved check shows when its observed certificate has expired without borrowing replacement evidence' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path='/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['tlsExpiresAt']='2030-04-10T10:02:00Z';
+            $older=(string)$fixture->check()['id'];
+            $fixture->advance(61);
+            $fixture->observer->result['tlsExpiresAt']='2030-08-15T00:00:00Z';
+            $newer=(string)$fixture->check()['id'];
+            [$before,,$first]=$fixture->dispatch('GET',$path,[],['summary_check'=>$older]);
+            test_assert_same(200,$before);
+            test_assert_true(!str_contains($first,'has since expired'));
+            $fixture->advance(59);
+            foreach (['review_check','summary_check'] as $kind) {
+                [$status,$headers,$body]=$fixture->dispatch('GET',$path,[],[$kind=>$older]);
+                test_assert_same(200,$status);
+                test_assert_true(str_contains($headers['Cache-Control'],'no-store'));
+                test_assert_true(str_contains($body,'The observed certificate has since expired.'));
+                test_assert_true(str_contains($body,'Passed at check time; observed certificate has expired'));
+                test_assert_true(!str_contains($body,'2030-08-15'));
+                test_assert_true(str_contains($body,'Review HTTPS details for this website.'));
+                if ($kind==='review_check') { test_assert_true(str_contains($body,'href="/services/10#ssl"')); }
+            }
+            [$status,,$replacement]=$fixture->dispatch('GET',$path,[],['summary_check'=>$newer]);
+            test_assert_same(200,$status);
+            test_assert_true(!str_contains($replacement,'has since expired'));
+            test_assert_same(2,$fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
     'saved connection guidance follows exact failure codes and never echoes private diagnostic data' => static function (): void {
         $summary = App\Services\SiteConnectionSummary::class;
         $source = [

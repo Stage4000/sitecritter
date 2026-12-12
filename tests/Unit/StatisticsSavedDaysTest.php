@@ -8,6 +8,36 @@ use App\Services\StatisticsPeriod;
 use App\Services\StatisticsSavedDays;
 
 return [
+    'Ambiguous website bindings do not render saved statistics or export either record' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            $db->exec("INSERT INTO websites(id,service_id,name,builder_enrolled) VALUES
+                (41,10,'Private first binding',1),(42,10,'Private second binding',1)");
+            statistics_saved_day($db,'2026-10-01',97123,11,'2026-10-02 00:00:00',10,1,41);
+            statistics_saved_day($db,'2026-10-01',98124,12,'2026-10-02 00:00:00',10,1,42);
+            $db->exec('PRAGMA query_only=ON');
+            $before = $db->query('SELECT total_changes()')->fetchColumn();
+            $query=['period'=>'custom','start'=>'2026-10-01','end'=>'2026-10-01','timezone'=>'UTC'];
+            foreach ([$query,$query+['download_daily'=>'1'],$query+['download_daily'=>'comparison']] as $input) {
+                $res=$send(query:$input);
+                test_assert_same(503,$res['status']);
+                test_assert_same('private, no-store',$res['headers']['Cache-Control']);
+                test_assert_true(!isset($res['headers']['Content-Disposition']));
+                foreach (['Private first binding','Private second binding','97,123','98,124','97123','98124'] as $secret) {
+                    test_assert_true(!str_contains($res['body'],$secret));
+                }
+            }
+            $now=new DateTimeImmutable('2026-10-03T12:00:00Z');
+            $period=new StatisticsPeriod($query,$now);
+            foreach ([41,42] as $website) {
+                test_assert_same('noSavedDays',StatisticsSavedDays::report($db,10,1,$website,$period,$now)['state']);
+            }
+            $fixture->actor=2;
+            test_assert_same(404,$send(query:$query)['status']);
+            test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
+        },['statistics_pilot_service'=>10]);
+    },
     'Saved Statistics is opt-in only, including when valid rows exist and the query asks for the pilot' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             statistics_saved_days_schema($fixture->pdo);

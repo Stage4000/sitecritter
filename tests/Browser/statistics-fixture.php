@@ -71,7 +71,7 @@ $fixture=new Tests\Support\BuilderSocialLinksFixture();
 try {
     $real=$fixture->application();
     $mode=$argv[2] ?? 'unavailable';
-    $withPages = in_array($mode, ['saved-pages','withdrawn-page'], true);
+    $withPages = in_array($mode, ['saved-pages','withdrawn-page','saved-no-ranked-pages'], true);
     if ($withPages) {
         require dirname(__DIR__) . '/Support/StatisticsSavedDaysFixture.php';
         $pdo = $real->db()->pdo();
@@ -87,7 +87,9 @@ try {
         statistics_saved_day($pdo,'2026-10-01',8,3,'2026-10-02 00:00:00',website:20);
         statistics_saved_day($pdo,'2026-10-02',7,4,'2026-10-03 00:00:00',website:20);
         $batch = json_encode([1,10,1,20,'UTC',[
-            ['2026-10-01',2,[[$page,$revision,6]]],['2026-10-02',3,[[$page,$revision,4]]],
+            ...($mode === 'saved-no-ranked-pages' ? [['2026-10-01',8,[]],['2026-10-02',7,[]]] : [
+                ['2026-10-01',2,[[$page,$revision,6]]],['2026-10-02',3,[[$page,$revision,4]]],
+            ]),
         ]], JSON_THROW_ON_ERROR);
         $preview=App\Services\StatisticsSavedPages::import($pdo,$batch,10,'UTC');
         App\Services\StatisticsSavedPages::import($pdo,$batch,10,'UTC',$preview['batch_sha256']);
@@ -100,7 +102,7 @@ try {
     };
     $app=new class($auth,$real->db(),$mode) extends App\Application {
         public function __construct(private App\Services\AuthService $fake,private App\Database\Database $database,private string $mode) {
-            parent::__construct(in_array($mode, ['saved-pages','withdrawn-page'], true)
+            parent::__construct(in_array($mode, ['saved-pages','withdrawn-page','saved-no-ranked-pages'], true)
                 ? ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>'UTC'] : []);
         }
         public function auth():App\Services\AuthService{return $this->fake;}

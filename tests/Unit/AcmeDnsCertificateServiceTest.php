@@ -127,6 +127,43 @@ return [
             }
         }
     },
+    'Certbot stderr and stdout are drained concurrently and retain a bounded diagnostic' => static function (): void {
+        if (!function_exists('proc_open')) {
+            return;
+        }
+        $dir = sys_get_temp_dir() . '/sc-acme-output-' . bin2hex(random_bytes(12));
+        mkdir($dir,0700);
+        $binary = $dir . '/certbot';
+        $script = <<<'FIXTURE'
+#!/usr/bin/env php
+<?php
+fwrite(STDERR, str_repeat('e', 250000));
+fwrite(STDOUT, str_repeat('o', 250000));
+fwrite(STDERR, "\nsynthetic-certificate-diagnostic\n");
+exit(47);
+FIXTURE;
+        try {
+            file_put_contents($binary,$script);
+            chmod($binary,0700);
+            $service = new AcmeDnsCertificateService([
+                'certbot_bin' => $binary,
+                'acme_email' => 'ops@example.invalid',
+                'dns_credentials_file' => '/unused-synthetic.ini',
+            ], null, $dir);
+            $failure = null;
+            try {
+                $service->issue('example.invalid', false);
+            } catch (RuntimeException $error) {
+                $failure = $error->getMessage();
+            }
+            test_assert_true(is_string($failure));
+            test_assert_true(strlen($failure) <= 4096);
+            test_assert_true(str_ends_with($failure, 'synthetic-certificate-diagnostic'));
+        } finally {
+            unlink($binary);
+            rmdir($dir);
+        }
+    },
     'acme dns certificate service requires configured acme email and credentials file' => static function (): void {
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');
 

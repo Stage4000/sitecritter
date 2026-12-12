@@ -27,7 +27,7 @@ final class MailboxStorageObservation
         return [
             'usedBytes'=>$used * 1024, 'limitBytes'=>$limit * 1024,
             'observedAt'=>$stamp->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
-            'stale'=>$stamp < $now->modify('-24 hours'),
+            'stale'=>$now->getTimestamp() - $stamp->getTimestamp() > 86400,
         ];
     }
 

@@ -307,6 +307,10 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             await route.fulfill({status,contentType:'text/html',body:html});
         });
         await page.goto('https://statistics.example.test/services/10/statistics');
+        if(width>=768){
+            const menu=await page.locator('#statistics .site-navigation-wide').boundingBox();
+            assert.ok(menu&&menu.height<430,'desktop website navigation stays a compact grouped menu');
+        }
         assert.match(await page.locator('#statistics').innerText(),/Collection not connected/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         await assertTextContrast(page,'#statistics','unavailable',contrastEvidence);
@@ -326,11 +330,12 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
                 metric:value('.stats-value','color'),
                 filter:value('input','backgroundColor'),
                 help:value('.stats-empty-chart p','color'),
+                accent:value('.stats-filters button','backgroundColor'),
             };
         });
         assert.deepEqual(colors,colorScheme==='dark'
-            ? {panel:'rgb(226, 234, 244)',card:'rgb(24, 38, 55)',metric:'rgb(214, 239, 255)',filter:'rgb(16, 28, 44)',help:'rgb(200, 223, 237)'}
-            : {panel:'rgb(24, 43, 67)',card:'rgb(255, 255, 255)',metric:'rgb(21, 60, 89)',filter:'rgb(255, 255, 255)',help:'rgb(73, 96, 117)'});
+            ? {panel:'rgb(246, 241, 243)',card:'rgb(41, 37, 43)',metric:'rgb(246, 241, 243)',filter:'rgb(34, 30, 35)',help:'rgb(209, 197, 205)',accent:'rgb(255, 155, 170)'}
+            : {panel:'rgb(41, 35, 41)',card:'rgb(255, 255, 255)',metric:'rgb(41, 35, 41)',filter:'rgb(255, 255, 255)',help:'rgb(41, 35, 41)',accent:'rgb(165, 29, 46)'});
 
         const tableDetails = page.locator('details').filter({has:page.getByText('Traffic data table',{exact:true})});
         assert.equal(await tableDetails.getAttribute('open'),null);
@@ -538,14 +543,18 @@ test('Saved page attribution reconciles counts and disappears when coverage is w
         const fixture=JSON.parse(result.stdout);
         assert.equal(fixture.status,200);
         await page.setContent(fixture.html);
-        const region=page.getByRole('region',{name:'Where saved page views are counted'});
+        const summary=page.locator('summary').filter({hasText:'Where the selected period’s page views went'});
+        const region=page.locator('details').filter({has:summary});
         const site=page.locator('article.stats-card').filter({has:page.getByRole('heading',{name:'Page views',exact:true})});
         assert.equal((await site.locator('.stats-value').innerText()).trim(),'15');
         if(expected===null) {
             assert.equal(await region.count(),0);
         } else {
+            await summary.focus();
+            await page.keyboard.press('Enter');
+            assert.equal(await region.evaluate(node=>node.open),true);
             assert.deepEqual(await region.locator('dd').allTextContents(),expected);
-            assert.match(await region.innerText(),/All three counts are included in the saved site total/);
+            assert.match(await region.innerText(),/These counts add up to the selected period’s saved page views/);
             assert.doesNotMatch(await region.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
         }
         const layout=await page.evaluate(()=>({width:innerWidth,full:document.documentElement.scrollWidth,
@@ -562,7 +571,7 @@ for (const width of [390,1280]) {
         const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
         t.after(()=>context.close());
         const page=await context.newPage();
-        for (const [mode,ranked] of [['saved-pages',true],['withdrawn-page',false]]) {
+        for (const [mode,ranked] of [['saved-pages',true],['saved-no-ranked-pages',false],['withdrawn-page',false]]) {
             const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
                 '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
             assert.equal(result.status,0,result.stderr); assert.equal(result.stderr,'');
@@ -575,8 +584,45 @@ for (const width of [390,1280]) {
             assert.equal((await pageViews.locator('.stats-value').innerText()).trim(),'15');
             assert.doesNotMatch(await section.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
             assert.equal(await section.getByRole('listitem').count(),ranked?1:0);
-            assert.match(await section.innerText(),ranked ? /Public page [0-9]+[\s\S]*10 views/ : /currently verified public-page breakdown/);
+            const coverage=section.locator('#statistics-rank-coverage');
+            if (ranked) {
+                assert.match(await section.innerText(), /Public page [0-9]+[\s\S]*10 views/);
+                assert.match(await coverage.innerText(), /10 of 15 page views.*The other 5 are included in the site total/s);
+            } else if (mode === 'saved-no-ranked-pages') {
+                assert.match(await section.innerText(), /No eligible public page views/);
+                assert.match(await coverage.innerText(), /0 of 15 page views.*The other 15 are included in the site total/s);
+            } else {
+                assert.match(await section.innerText(), /currently verified public-page breakdown/);
+                assert.equal(await coverage.count(),0);
+            }
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
     });
 }
+
+test('saved page views reconcile to the site total without exposing paths or requiring JavaScript', async t=>{
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+    t.after(()=>browser.close());
+    const context=await browser.newContext({viewport:{width:390,height:950},javaScriptEnabled:false});
+    t.after(()=>context.close());
+    const page=await context.newPage();
+    for (const mode of ['saved-pages','withdrawn-page']) {
+        const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
+            '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stderr,'');
+        const fixture=JSON.parse(result.stdout);
+        assert.equal(fixture.status,200);
+        await page.setContent(fixture.html);
+        const summary=page.getByText('Where the selected period’s page views went',{exact:true});
+        if (mode==='withdrawn-page') {
+            assert.equal(await summary.count(),0);
+            continue;
+        }
+        await summary.press('Enter');
+        const detail=summary.locator('..');
+        assert.deepEqual((await detail.locator('dd').allTextContents()).map(v=>v.trim()),['10','0','5']);
+        assert.doesNotMatch(await detail.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+});

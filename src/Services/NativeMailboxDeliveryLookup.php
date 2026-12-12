@@ -46,24 +46,32 @@ final class NativeMailboxDeliveryLookup
      * Derive the canonical session identity and quota from the same fresh row
      * that authorized the password. Never return stored paths or credentials.
      *
-     * @return array{recipient:string,relativeMaildir:string,quotaMb:int}|null
+     * @return array{recipient:string,relativeMaildir:string,quotaMb:int,sessionGenerationTag?:string}|null
      */
-    public function authenticatedSession(string $address, string $password, int $customerId, int $serviceId): ?array
+    public function authenticatedSession(string $address, string $password, int $customerId, int $serviceId, bool $includeGeneration = false): ?array
     {
         if ($password === '' || strlen($password) > 4096 || $customerId < 1 || $serviceId < 1) {
             return null;
         }
-        $row = $this->eligibleRow($address, true);
+        $row = $this->eligibleRow($address, true, $includeGeneration);
         if ($row === null || $row['customerId'] !== $customerId || $row['serviceId'] !== $serviceId
             || !password_verify($password, $row['passwordHash'])) {
             return null;
         }
 
-        return ['recipient'=>$row['recipient'], 'relativeMaildir'=>$row['relativeMaildir'], 'quotaMb'=>$row['quotaMb']];
+        $session = ['recipient'=>$row['recipient'], 'relativeMaildir'=>$row['relativeMaildir'], 'quotaMb'=>$row['quotaMb']];
+        if ($includeGeneration) {
+            $generation = $row['sessionGeneration'] ?? null;
+            if ($generation === null) {
+                throw new RuntimeException('Native mailbox session generation is unavailable.');
+            }
+            $session['sessionGenerationTag'] = 'scmail-' . $row['mailboxId'] . '-' . $generation;
+        }
+        return $session;
     }
 
-    /** @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int,passwordHash:string}|null */
-    private function eligibleRow(string $address, bool $readCredential): ?array
+    /** @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int,passwordHash:string,sessionGeneration?:int}|null */
+    private function eligibleRow(string $address, bool $readCredential, bool $includeGeneration = false): ?array
     {
         if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
             || !str_contains($parts[2], '.') || filter_var($address, FILTER_VALIDATE_EMAIL) === false
@@ -79,17 +87,21 @@ final class NativeMailboxDeliveryLookup
         $host = strtolower($parts[2]);
         $recipient = $local . '@' . $host;
         $credentialColumn = $readCredential ? ', m.password_hash' : '';
+        $generationColumn = $includeGeneration ? ', m.native_session_generation' : '';
         $lookup = $this->primary->prepare(
-            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb{$credentialColumn},
+            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb{$credentialColumn}{$generationColumn},
                     e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name
              FROM mailboxes m
              JOIN services e ON e.id = m.service_id
              JOIN services h ON h.id = e.parent_service_id AND h.customer_id = e.customer_id
+             JOIN customers account ON account.id=e.customer_id AND account.status='active'
              JOIN domains d ON d.id = m.domain_id AND d.service_id = h.id AND d.customer_id = h.customer_id
              WHERE m.email_address = :recipient AND m.status = 'active' AND m.service_hold = 0
                AND m.provisioned_at IS NOT NULL AND m.mailbox_path IS NOT NULL AND m.mailbox_path <> ''
                AND e.service_type = 'email_service' AND e.status = 'active' AND e.parent_hold_service_id IS NULL
+               AND (e.suspension_reason IS NULL OR e.suspension_reason = '')
                AND h.service_type = 'website_hosting' AND h.status = 'active' AND h.parent_hold_service_id IS NULL
+               AND (h.suspension_reason IS NULL OR h.suspension_reason = '')
                AND d.status IN ('dns_ready', 'ssl_active', 'active')
              LIMIT 2"
         );
@@ -117,7 +129,7 @@ final class NativeMailboxDeliveryLookup
             return null;
         }
 
-        return [
+        $identity = [
             'mailboxId' => $mailbox,
             'customerId' => $customer,
             'serviceId' => $service,
@@ -127,6 +139,13 @@ final class NativeMailboxDeliveryLookup
             'quotaMb' => $quota,
             'passwordHash' => is_string($row['password_hash'] ?? null) ? $row['password_hash'] : '',
         ];
+        if ($includeGeneration) {
+            $generation = self::positive($row['native_session_generation'] ?? null);
+            if ($generation !== null) {
+                $identity['sessionGeneration'] = $generation;
+            }
+        }
+        return $identity;
     }
 
     private static function positive(mixed $value): ?int

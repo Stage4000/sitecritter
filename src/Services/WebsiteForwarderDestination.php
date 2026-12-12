@@ -30,7 +30,9 @@ final class WebsiteForwarderDestination
             JOIN domains td ON td.id=m.domain_id AND td.service_id=h.id AND td.customer_id=h.customer_id
             WHERE e.id=? AND e.customer_id=?
             AND e.service_type='email_service' AND e.status='active' AND e.parent_hold_service_id IS NULL
+            AND LENGTH(TRIM(COALESCE(e.suspension_reason,'')))=0
             AND h.service_type='website_hosting' AND h.status='active' AND h.parent_hold_service_id IS NULL
+            AND LENGTH(TRIM(COALESCE(h.suspension_reason,'')))=0
             AND " . $exact('sd.domain_name') . " = ? AND " . $exact('td.domain_name') . " = ? AND " . $exact('m.local_part') . " = ?
             AND sd.status IN ('dns_ready','ssl_active','active') AND td.status IN ('dns_ready','ssl_active','active')
             AND m.status='active' AND m.service_hold=0 AND m.provisioned_at IS NOT NULL
@@ -53,7 +55,7 @@ final class WebsiteForwarderDestination
     public static function savedOptions(array $service): array
     {
         if (($service['service_type'] ?? null) !== 'email_service' || ($service['status'] ?? null) !== 'active'
-            || (int) ($service['parent_service_id'] ?? 0) < 1 || !empty($service['parent_hold_service_id'])) {
+            || (int) ($service['parent_service_id'] ?? 0) < 1 || self::hasRecordedHold($service)) {
             return [];
         }
         $parent = $service['parent_service'] ?? null;
@@ -61,7 +63,7 @@ final class WebsiteForwarderDestination
         if (!is_array($parent) || (int) ($parent['id'] ?? 0) !== $parentId
             || (int) ($parent['customer_id'] ?? 0) !== (int) ($service['customer_id'] ?? 0)
             || ($parent['service_type'] ?? null) !== 'website_hosting' || ($parent['status'] ?? null) !== 'active'
-            || !empty($parent['parent_hold_service_id'])) {
+            || self::hasRecordedHold($parent)) {
             return [];
         }
         $blocked = [];
@@ -92,5 +94,12 @@ final class WebsiteForwarderDestination
         }
         ksort($choices, SORT_STRING);
         return array_values($choices);
+    }
+    /** @param array<mixed> $service */
+    private static function hasRecordedHold(array $service): bool
+    {
+        return ($service['parent_hold_service_id'] ?? null) !== null
+            || (isset($service['suspension_reason']) && (!is_string($service['suspension_reason'])
+                || trim($service['suspension_reason'], ' ') !== ''));
     }
 }

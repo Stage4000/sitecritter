@@ -5,7 +5,14 @@ $websiteLaunchStage ??= '';
 $websiteLaunchStageInvalid ??= false;
 $websiteLaunchStages ??= [];
 $filtersActive = $serviceSearch !== '' || $websiteLaunchStage !== '';
-$invalidFilters = $serviceSearchInvalid || $websiteLaunchStageInvalid;
+$serviceBefore ??= null;
+$serviceNextBefore ??= null;
+$serviceCursorInvalid ??= false;
+$invalidFilters = $serviceSearchInvalid || $websiteLaunchStageInvalid || $serviceCursorInvalid;
+$pageQuery = array_filter(['q' => $serviceSearch, 'launch_stage' => $websiteLaunchStage], static fn (string $value): bool => $value !== '');
+$newestUrl = '/admin/services' . ($pageQuery === [] ? '' : '?' . http_build_query($pageQuery, '', '&', PHP_QUERY_RFC3986));
+$olderUrl = $serviceNextBefore === null ? null :
+    '/admin/services?' . http_build_query($pageQuery + ['before' => $serviceNextBefore], '', '&', PHP_QUERY_RFC3986);
 ?>
 <div class="container py-4 site-admin">
     <div class="card table-card">
@@ -38,15 +45,20 @@ $invalidFilters = $serviceSearchInvalid || $websiteLaunchStageInvalid;
                 <?php if ($websiteLaunchStageInvalid): ?>
                     <p class="mb-0 mt-2" id="website-launch-stage-error" role="alert">Choose a valid website launch stage, or clear the search.</p>
                 <?php endif; ?>
+                <?php if ($serviceCursorInvalid): ?>
+                    <p class="mb-0 mt-2" role="alert">This page link is invalid. Search again to start with the newest results.</p>
+                <?php endif; ?>
                 <?php if ($serviceSearchInvalid): ?>
                     <p class="mb-0 mt-2" id="service-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or clear the search.</p>
                 <?php endif; ?>
             </form>
 
             <?php if (!$invalidFilters && $services === []): ?>
-                <p class="mb-0"><?= $filtersActive ? 'No matching services. Try another ID, name or launch stage, or clear the search.' : 'No services yet.' ?></p>
+                <p class="mb-0"><?= $serviceBefore !== null ? 'No older services match this view.' : ($filtersActive ? 'No matching services. Try another ID, name or launch stage, or clear the search.' : 'No services yet.') ?></p>
             <?php elseif (!$invalidFilters): ?>
-            <?php if ($filtersActive): ?>
+            <?php if ($serviceBefore !== null || $serviceNextBefore !== null): ?>
+                <p class="small" role="status">Showing <?= count($services) ?> <?= count($services) === 1 ? 'service' : 'services' ?> on this page, newest first.</p>
+            <?php elseif ($filtersActive): ?>
                 <p class="small" role="status"><?= count($services) ?> matching <?= count($services) === 1 ? 'service' : 'services' ?>.</p>
             <?php endif; ?>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Services table">
@@ -75,6 +87,16 @@ $invalidFilters = $serviceSearchInvalid || $websiteLaunchStageInvalid;
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
+            <?php if (!$invalidFilters && ($serviceBefore !== null || $olderUrl !== null)): ?>
+                <nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Service result pages">
+                    <?php if ($serviceBefore !== null): ?>
+                        <a class="btn btn-outline-secondary" href="<?= e($newestUrl) ?>">Newest results</a>
+                    <?php endif; ?>
+                    <?php if ($olderUrl !== null): ?>
+                        <a class="btn btn-outline-primary" href="<?= e($olderUrl) ?>">Older results</a>
+                    <?php endif; ?>
+                </nav>
             <?php endif; ?>
         </div>
     </div>
