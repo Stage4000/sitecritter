@@ -122,6 +122,11 @@ final class StoreCheckoutDrafts
             'nextBefore' => $next, 'nextAfter' => $newer, 'relatedQuote' => $relatedQuote, 'quoteResultTotal' => $resultTotal]);
     }
 
+    public static function validOperationKey(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/\A[a-f0-9]{64}\z/D', $value) === 1 ? $value : null;
+    }
+
     /** @return array<mixed> */
     public function estimate(int $customerId, int $serviceId, int $productId, ?int $variantId = null): array
     {
@@ -134,7 +139,8 @@ final class StoreCheckoutDrafts
         int $customerId, int $serviceId, int $actorId, int $productId, ?int $variantId,
         int $productRevision, ?int $variantRevision, mixed $requestedQuantity, mixed $operationKey,
     ): int {
-        if (!is_string($operationKey) || !preg_match('/\A[a-f0-9]{64}\z/D', $operationKey)) {
+        $operationKey = self::validOperationKey($operationKey);
+        if ($operationKey === null) {
             throw new StoreProductConflict('Open a fresh quote form before saving.');
         }
         $quantity = $this->quantity($requestedQuantity);
