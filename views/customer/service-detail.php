@@ -21,7 +21,12 @@
         </div>
     </header>
     <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
-        <div class="alert alert-warning" role="status"><strong>Your website is not public yet.</strong> Hosting is prepared; public access still needs to be verified.</div>
+        <?php [$readinessTitle, $readinessDetail] = match ($service['service_type'] ?? null) {
+            'website_hosting' => ['Your website is not public yet.', 'Hosting is prepared; public access still needs to be verified.'],
+            'email_service' => ['Your email service is not active yet.', 'This service has a prepared status, but mail delivery has not been confirmed. Review email setup below.'],
+            default => ['This service is not active yet.', 'Review its saved setup status before relying on it.'],
+        }; ?>
+        <div class="alert alert-warning" role="status"><strong><?= e($readinessTitle) ?></strong> <?= e($readinessDetail) ?></div>
     <?php endif; ?>
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
