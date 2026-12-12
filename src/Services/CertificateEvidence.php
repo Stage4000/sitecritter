@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use DateTimeImmutable;
+
 /**
  * Classifies saved issuance provenance, not the certificate served on the wire.
  *
@@ -19,6 +21,13 @@ final class CertificateEvidence
             'internal-simulated' => 'simulated',
             default => 'unknown',
         };
+    }
+
+    /** A usable saved date range says nothing about the live TLS endpoint. */
+    public static function hasUsableDateRange(
+        ?DateTimeImmutable $issued, ?DateTimeImmutable $expires, DateTimeImmutable $now,
+    ): bool {
+        return $issued !== null && $expires !== null && $issued <= $now && $expires > $issued;
     }
 
     /** A saved receipt for a previous hostname is not evidence for a renamed primary domain. */
@@ -58,6 +67,10 @@ final class CertificateEvidence
             SslInitialDelegationHeld::DESCRIPTION => [
                 'reason'=>'The last DNS check did not confirm delegation before initial issuance.',
                 'next'=>'Verify DNS delegation on the website before requesting another certificate.',
+            ],
+            SslInitialHostingHeld::BEFORE_ISSUER => [
+                'reason'=>'Website delivery was held before issuance.',
+                'next'=>'Review the website delivery hold before requesting another certificate.',
             ],
             'The certificate name is not a valid DNS hostname.', 'The SSL request domain changed during issuance.' => [
                 'reason'=>'The saved domain needs review.',

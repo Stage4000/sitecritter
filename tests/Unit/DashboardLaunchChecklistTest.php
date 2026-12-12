@@ -34,7 +34,7 @@ return [
         $service = ['id'=>317,'name'=>'Existing site','service_type'=>'website_hosting','status'=>'active',
             'product_name'=>'Website hosting','plan_name'=>'Existing site plan','billing_status'=>'current',
             'website'=>['id'=>8], 'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid']],
-            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','expires_at'=>'2099-12-31 00:00:00']]];
+            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','issued_at'=>'2026-01-01 00:00:00','expires_at'=>'2099-12-31 00:00:00']]];
         $inCustomerSupport = false;
         $invoices = $notifications = [];
         $user = ['id'=>1,'customer_id'=>2,'roles'=>['customer'],'is_active'=>1];

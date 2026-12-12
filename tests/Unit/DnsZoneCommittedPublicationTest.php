@@ -17,8 +17,10 @@ final class CommittedDnsPublicationFixture extends BindAuthoritativeDnsService
     /** @param array<mixed> $records
      * @return array<mixed>
      */
-    public function syncZone(string $zoneName, array $records): array
+    public function syncCurrentZone(string $zoneName, callable $readRecords): ?array
     {
+        $records = $readRecords();
+        if ($records === null) { return null; }
         test_assert_same(false, $this->authority->inTransaction(), 'The provider must not see uncommitted DNS records.');
         $this->published[] = ['zone'=>$zoneName,'records'=>$records];
         return ['enabled'=>true,'zone_file'=>'synthetic-zone','reload_command'=>'synthetic-reload'];
@@ -83,6 +85,24 @@ return [
         test_assert_count(8,$provider->published[0]['records']);
         test_assert_same('dns_authoritative_synced',$pdo->query('SELECT event_type FROM service_events')->fetchColumn());
         test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='dns.authoritative_synced'")->fetchColumn());
+    },
+    'Authoritative publication renders the saved TTL of each committed DNS record' => static function (): void {
+        [$pdo,$dns,$provider] = committed_dns_publication();
+        $pdo->beginTransaction();
+        $dns->provisionZoneForDomain(1,12,7,'owned.fixture.invalid','203.0.113.12');
+        $dns->provisionMailRecordsForDomain(1,12,7,'owned.fixture.invalid');
+        $pdo->exec("UPDATE dns_records SET ttl=120 WHERE type='A'");
+        $pdo->exec("UPDATE dns_records SET ttl=540 WHERE type='MX'");
+        $payload = json_decode((string)$pdo->query("SELECT payload_json FROM jobs WHERE type='dns.sync_zone'")->fetchColumn(),
+            true,8,JSON_THROW_ON_ERROR);
+        $pdo->commit();
+        $dns->handleZonePublication(['payload'=>$payload]);
+        $zone = (new App\Services\BindZoneRenderer())->render('owned.fixture.invalid',$provider->published[0]['records'],
+            ['ns1.fixture.invalid','ns2.fixture.invalid'],3600,99);
+        test_assert_true(str_contains($zone,'@ 120 IN A 203.0.113.12'));
+        test_assert_true(str_contains($zone,'@ 540 IN MX 10 mail.fixture.invalid.'));
+        test_assert_true(!str_contains($zone,'@ 3600 IN A '));
+        test_assert_true(!str_contains($zone,'@ 3600 IN MX '));
     },
     'A queued publication does not reuse a zone after its owning site changes' => static function (): void {
         [$pdo,$dns,$provider] = committed_dns_publication();

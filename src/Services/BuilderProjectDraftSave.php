@@ -231,12 +231,16 @@ final class BuilderProjectDraftSave
     private static function section(array $block,array $media): array
     {
         $type = $block['type'] ?? null;
-        if (!in_array($type,['hero','content','cards','gallery'],true)) {
+        if ($type === 'facts') {
+            return self::factsSection($block);
+        }
+        if (!in_array($type,['hero','content','cards','faq','gallery'],true)) {
             throw new DomainException('This preview-valid package contains a block not yet supported by draft Save. Nothing was saved.');
         }
         $fields = ['type','heading','body','style','image_asset','image_alt'];
         if ($type === 'hero') { $fields = array_merge($fields,['subheading','button']); }
         if ($type === 'cards' || $type === 'gallery') { $fields = ['type','heading','style','items']; }
+        if ($type === 'faq') { $fields = ['type','heading','style','entries']; }
         if (array_diff_key($block,array_fill_keys($fields,true)) !== []) {
             throw new DomainException('This preview-valid package has settings that draft Save cannot yet preserve. Nothing was saved.');
         }
@@ -270,6 +274,10 @@ final class BuilderProjectDraftSave
             }
             return $section;
         }
+        if ($type === 'faq') {
+            $section['entries'] = BuilderProjectDraftPage::faqEntries($block['entries'] ?? null);
+            return $section;
+        }
         return self::placement($block,$section,$media);
     }
 
@@ -295,5 +303,18 @@ final class BuilderProjectDraftSave
     private static function rollbackOpen(PDO $pdo): void
     {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
+    }
+
+    /** @param array<string,mixed> $block
+     * @return array<string,mixed>
+     */
+    private static function factsSection(array $block): array
+    {
+        $section = array_intersect_key($block,['type'=>true,'heading'=>true,'style'=>true,'facts'=>true]);
+        if (count($section) !== count($block)) {
+            throw new DomainException('A preview-valid Quick Facts block has settings that draft Save cannot preserve.');
+        }
+        $section['facts'] = BuilderProjectDraftPage::facts($block['facts'] ?? null);
+        return $section;
     }
 }

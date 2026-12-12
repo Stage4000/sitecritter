@@ -13,11 +13,15 @@ use RuntimeException;
 /** Read only the verified invoice’s frozen period; never estimate dates from payments or subscriptions. */
 final class RawHostingCoverageSummary
 {
-    // Correlated against the already selected invoice alias. The paid label
-    // and frozen dates alone do not establish settled coverage.
-    public const RECORDED_PAYMENT_MATCH_SQL = "(SELECT COUNT(*)=1
-        AND COUNT(CASE WHEN p.gateway='stripe' AND p.paid_at IS NOT NULL
-            AND p.amount=i.total_amount THEN 1 END)=1 FROM payments p WHERE p.invoice_id=i.id)";
+    // Shared by the invoice attachment and the website/invoice views. An
+    // invoice-only match does not establish the exact purchased service term.
+    public const RECORDED_PAYMENT_MATCH_SQL = "(o.status='paid' AND o.paid_at IS NOT NULL
+        AND o.currency=i.currency AND o.total_amount=i.total_amount
+        AND (SELECT COUNT(*)=1 AND COUNT(CASE WHEN oi.quantity=1
+            AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount THEN 1 END)=1
+            FROM order_items oi WHERE oi.order_id=o.id)
+        AND (SELECT COUNT(*)=1 AND COUNT(CASE WHEN p.gateway='stripe' AND p.paid_at IS NOT NULL
+            AND p.amount=i.total_amount THEN 1 END)=1 FROM payments p WHERE p.invoice_id=i.id))";
 
     /**
      * @param array<mixed> $invoice
@@ -41,6 +45,38 @@ final class RawHostingCoverageSummary
     public static function latestForWebsite(PDO $pdo, int $customerId, int $serviceId): ?array
     {
         return self::read($pdo, $customerId, $serviceId, false);
+    }
+
+    /** The exact paid upfront invoice, without asserting a period has begun. */
+    public static function pendingInitialInvoiceForWebsite(PDO $pdo, int $customerId, int $serviceId): ?int
+    {
+        if ($customerId < 1 || $serviceId < 1) { return null; }
+        try {
+            $query = $pdo->prepare("SELECT i.id
+                FROM services s JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=s.customer_id
+                JOIN invoices i ON i.id=sub.last_invoice_id AND i.customer_id=s.customer_id
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                JOIN order_items oi ON oi.order_id=o.id AND oi.service_id=s.id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'
+                  AND s.billing_status IN ('paid','current') AND s.status NOT IN ('terminated','cancelled')
+                  AND sub.status='pending_activation' AND sub.billing_interval='month' AND sub.interval_count=1
+                  AND sub.activated_at IS NULL AND sub.current_period_starts_at IS NULL
+                  AND sub.current_period_ends_at IS NULL AND sub.next_invoice_at IS NULL
+                  AND sub.current_amount=i.total_amount AND sub.currency=i.currency
+                  AND i.status='paid' AND i.paid_at IS NOT NULL AND i.currency='USD' AND i.total_amount>0
+                  AND o.order_type='initial' AND o.status='paid' AND o.paid_at IS NOT NULL
+                  AND o.currency=i.currency AND o.total_amount=i.total_amount
+                  AND oi.quantity=1 AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
+                  AND (SELECT COUNT(*) FROM order_items line WHERE line.order_id=o.id)=1
+                  AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
+                  AND NOT EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage period WHERE period.subscription_id=sub.id)
+                  AND " . self::RECORDED_PAYMENT_MATCH_SQL);
+            if ($query === false || !$query->execute(['service'=>$serviceId,'customer'=>$customerId])) { return null; }
+            $matches = $query->fetchAll(PDO::FETCH_COLUMN);
+            return count($matches) === 1 ? CustomerSupportGrants::id($matches[0]) : null;
+        } catch (PDOException) {
+            return null;
+        }
     }
 
     /**
@@ -70,7 +106,7 @@ final class RawHostingCoverageSummary
                  JOIN services s ON s.id=sub.service_id AND s.customer_id=sub.customer_id
                  JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
                  WHERE " . $scope . " AND s.customer_id=:customer AND s.service_type='website_hosting'
-                   AND i.status='paid' AND i.paid_at IS NOT NULL AND o.status='paid' AND o.paid_at IS NOT NULL
+                   AND i.status='paid' AND i.paid_at IS NOT NULL
                    AND ((o.order_type='initial' AND c.period_kind='first')
                        OR (o.order_type='renewal' AND c.period_kind IN ('bridge','monthly')))
                    AND s.id=(SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id=o.id HAVING COUNT(*)=1)

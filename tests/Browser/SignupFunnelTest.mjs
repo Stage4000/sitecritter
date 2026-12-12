@@ -27,7 +27,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   const request=route.request(),url=new URL(request.url());
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin,'No external traffic');
-  if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+  if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -72,6 +72,11 @@ async function contrast(page) {
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
  const {page,responses,requests}=await environment(t,{width,theme});await page.goto(origin);
  assert.equal(await page.getByRole('heading',{level:1}).count(),1);await noOverflow(page);await contrast(page);
+ const hero=page.locator('.site-home-scene');
+ await hero.waitFor();
+ assert.equal(await hero.getAttribute('alt'),'');
+ await page.waitForFunction(()=>document.querySelector('.site-home-scene')?.naturalWidth>0);
+ assert.match(await hero.evaluate(el=>el.currentSrc),/sitecritter-breakthrough-red-v1-(?:512|1024|1536)\.webp$/);
  assert.equal(await page.locator('.site-home-plan').count(),2);
  assert.equal(await page.getByText('Included vertical slice',{exact:true}).count(),0);
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR){mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`home-${width}-${theme}.png`),fullPage:true});}

@@ -162,7 +162,12 @@ try {
                         'button'=>['label'=>'Open overlook','url'=>'/reach']],
                     ['heading'=>'East gate','body'=>'Continue past the cedar.','image_url'=>$asset,'image_alt'=>'Cedar gate close-up'],
                 ]];
-                $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards],JSON_THROW_ON_ERROR)],7);
+                $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards,[
+                    'type'=>'faq','heading'=>'Trail questions','style'=>['tone'=>'light','spacing'=>'normal'],'entries'=>[
+                        ['question'=>'When does the trail open?','answer'=>'The gate opens at dawn.'],
+                        ['question'=>'Can I bring a dog?','answer'=>'Yes, please use a leash.'],
+                    ],
+                ]],JSON_THROW_ON_ERROR)],7);
                 $builder->saveDraft(1,10,$fixture->builder->contactPageId,$contact+['block_stack_json'=>json_encode([
                     ['type'=>'hero','heading'=>'Reach our team','body'=>'Native source contact draft.'],
                 ],JSON_THROW_ON_ERROR)],7);
@@ -186,6 +191,23 @@ try {
                     'title'=>'Native reach page','slug'=>'/reach','content_mode'=>'blocks',
                     'block_stack_json'=>json_encode([['type'=>'content','heading'=>'Find our trail.','body'=>'Map and public trail directions.']],JSON_THROW_ON_ERROR),
                 ],7);
+                $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
+                break;
+            case 'project-native-facts-package':
+                $fixture->source->builder()->saveDraft(1,10,$fixture->builder->homePageId,
+                    ['title'=>'Field guide','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks',
+                        'block_stack_json'=>json_encode([['type'=>'facts','heading'=>'Before you go',
+                            'style'=>['tone'=>'light','spacing'=>'normal'],'facts'=>[
+                                ['value'=>'2 km','label'=>'Loop distance'],['value'=>'Dawn','label'=>'Gate opens'],
+                            ],
+                        ], [
+                            'type'=>'faq','heading'=>'Trail questions','entries'=>[
+                                ['question'=>'Where is the gate?','answer'=>'Beside the cedar tree.'],
+                            ],
+                        ]],JSON_THROW_ON_ERROR)],7);
+                $fixture->source->builder()->saveDraft(1,10,$fixture->builder->contactPageId,
+                    ['title'=>'Trail hours','slug'=>'/reach','content_mode'=>'blocks',
+                        'block_stack_json'=>json_encode([['type'=>'hero','heading'=>'Trail hours','body'=>'Hours follow.']],JSON_THROW_ON_ERROR)],7);
                 $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
                 break;
             case 'project-remove-current-placement':
@@ -275,6 +297,11 @@ try {
                     file_put_contents($fixture->root.'/project-draft-save-pin','13');
                 }
                 break;
+            case 'project-export-pin':
+                $pin = $command['service'] ?? 0;
+                if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project download fixture pin.');
+                file_put_contents($fixture->root.'/project-export-pin',(string)$pin); break;
+
             case 'project-save-pin':
                 $pin = $command['service'] ?? 0;
                 if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project Save fixture pin.');

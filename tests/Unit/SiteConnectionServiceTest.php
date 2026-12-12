@@ -99,11 +99,13 @@ return [
             ["UPDATE domains SET domain_name='https://127.0.0.1/private' WHERE id=30",'invalid_domain'],
             ["UPDATE services SET status='suspended' WHERE id=10",'service_inactive'],
             ['UPDATE services SET parent_hold_service_id=11 WHERE id=10','service_held'],
+            ["UPDATE services SET suspension_reason='INTERNAL_HOLD_FIXTURE' WHERE id=10",'service_held'],
         ] as [$sql,$blocked]) {
             $f=new SiteConnectionFixture();
             try {
                 $f->prepare();$f->check();$f->pdo->exec($sql);$w=$f->workspace();
                 test_assert_same($blocked,$w['blockedReason']);test_assert_true(!$w['canPrepare']&&!$w['canCheck']);test_assert_count(1,$w['history']);
+                test_assert_true(!str_contains(json_encode($w,JSON_THROW_ON_ERROR),'INTERNAL_HOLD_FIXTURE'));
                 test_assert_throws(fn()=>$f->service()->prepare(1,10,1,$w['revision'],$w['targetBinding'],bin2hex(random_bytes(16))),SiteConnectionConflict::class);
                 test_assert_same(1,$f->observer->calls);
             } finally {$f->close();}

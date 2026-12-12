@@ -5,12 +5,15 @@ SELECT m.id AS mailbox_id, m.email_address, m.quota_mb,
 FROM mailboxes m
 JOIN services e ON e.id = m.service_id
 JOIN services h ON h.id = e.parent_service_id AND h.customer_id = e.customer_id
+JOIN customers account ON account.id=e.customer_id AND account.status='active'
 JOIN domains d ON d.id = m.domain_id AND d.customer_id = h.customer_id AND d.service_id = h.id
 WHERE m.status = 'active' AND m.service_hold = 0
   AND m.provisioned_at IS NOT NULL AND m.mailbox_path IS NOT NULL AND m.mailbox_path <> ''
   AND m.quota_mb > 0
   AND e.service_type = 'email_service' AND e.status = 'active' AND e.parent_hold_service_id IS NULL
+  AND (e.suspension_reason IS NULL OR e.suspension_reason = '')
   AND h.service_type = 'website_hosting' AND h.status = 'active' AND h.parent_hold_service_id IS NULL
+  AND (h.suspension_reason IS NULL OR h.suspension_reason = '')
   AND d.status IN ('dns_ready', 'ssl_active', 'active')
   AND BINARY m.local_part REGEXP '^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$'
   AND BINARY m.local_part NOT REGEXP '[^a-z0-9._-]'

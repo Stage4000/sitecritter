@@ -12,6 +12,11 @@ use PDO;
  */
 final class SslInitialDelegationResolution
 {
+    public static function isBeforeIssuer(mixed $reason): bool
+    {
+        return in_array($reason, [SslInitialDelegationHeld::DESCRIPTION, SslInitialHostingHeld::BEFORE_ISSUER], true);
+    }
+
     /** @return array{service:int,domain:int,certificate:int,payload:string}|null */
     public function lockServiceForJob(PDO $pdo, int $jobId): ?array
     {
@@ -55,12 +60,14 @@ final class SslInitialDelegationResolution
         $proof->execute([$jobId]);
         $history = $proof->fetchAll(PDO::FETCH_ASSOC);
         if (count($history) !== $attempts) { return; }
+        $finalReason = SslInitialDelegationHeld::DESCRIPTION;
         foreach ($history as $index => $row) {
             if ((int)$row['attempt_number'] !== $index + 1
                 || $row['status'] !== ($index + 1 === $attempts ? 'failed' : 'requeued')
-                || $row['error_message'] !== SslInitialDelegationHeld::DESCRIPTION || $row['payload_json'] !== $target['payload']) {
+                || !is_string($row['error_message']) || !self::isBeforeIssuer($row['error_message']) || $row['payload_json'] !== $target['payload']) {
                 return;
             }
+            $finalReason = $row['error_message'];
         }
         // A second job that could target the same receipt makes earlier effects ambiguous.
         $savedCertificateId = $lock !== ''
@@ -82,6 +89,6 @@ final class SslInitialDelegationResolution
         if ($match->fetchColumn() === false) { return; }
         $save = $pdo->prepare("UPDATE certificates SET status='failed',last_error=?,updated_at=NOW()
             WHERE id=? AND domain_id=? AND service_id=? AND status='pending'");
-        $save->execute([SslInitialDelegationHeld::DESCRIPTION,$target['certificate'],$target['domain'],$target['service']]);
+        $save->execute([$finalReason,$target['certificate'],$target['domain'],$target['service']]);
     }
 }

@@ -26,6 +26,11 @@ permissions and fresh-check requirements are unchanged.
 
 ## Evidence rules
 
+An active delivery hold takes precedence over launch reminders and past
+publication. During suspension, reactivation, or an inherited hold, the guide
+withholds the saved address and places the service status first without
+exposing its reason. DNS, certificate and backup histories remain visible.
+
 - DNS reports the primary domain's `delegation_checked_at` as the last delegation
   check. Live verification is unavailable. A check over 24 hours old is stale,
   with its saved outcome still visible. A recent mismatch is pending, and a
@@ -119,3 +124,8 @@ current customer binding. A changed or unavailable page does not imply there
 are no saved events. The prepaid custom-hosting indicator still checks the
 exact saved marker independently of the currently displayed activity page.
 Staff history, launch actions, and event writes are unchanged.
+
+The exact saved connection report and its text download distinguish a
+certificate that passed during the chosen check but has since expired.
+They keep the original expiry, link to HTTPS details on the same site,
+and never substitute a newer check, claim that HTTPS is down, or run a probe.

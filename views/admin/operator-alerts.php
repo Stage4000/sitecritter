@@ -17,6 +17,11 @@
     <?php if (isset($requestFailureSummary)): ?>
         <section class="card card-body mt-3" aria-labelledby="request-capture-summary">
             <h2 class="h5" id="request-capture-summary">Saved platform errors</h2>
+            <?php if ($requestFailureSummary['status'] === 'available'): ?>
+                <p><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                    href="/admin/alerts?request_ref=&amp;download_error_summary=1">Download saved error counts (.json)</a></p>
+                <p class="small text-muted">The download contains aggregate counts only, with no error references or request details. It uses the latest readable saved log when you download it.</p>
+            <?php endif; ?>
             <?php if ($requestFailureSummary['status'] === 'unavailable'): ?>
                 <p class="mb-0">The saved error log is unavailable. Try again shortly. If this continues, have an operator check private log storage.</p>
             <?php elseif ($requestFailureSummary['latest'] === null && $requestFailureSummary['futureCount'] === 0): ?>

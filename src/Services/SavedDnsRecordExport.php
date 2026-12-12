@@ -13,7 +13,7 @@ final class SavedDnsRecordExport
     public const MAX_RECORDS = 250;
     private const MAX_BYTES = 262144;
 
-    /** @param array{records:array<mixed>,type:string,host:string,notice:string} $filter */
+    /** @param array{records:array<mixed>,type:string,host:string,zone?:string,notice:string} $filter */
     public static function json(int $service, array $filter): string
     {
         if ($service < 1 || $filter['notice'] !== '' || $filter['records'] === []) {
@@ -40,9 +40,12 @@ final class SavedDnsRecordExport
             }
             $records[] = $fields;
         }
+        $selection = ['type'=>$filter['type'],'host'=>$filter['host']];
+        $zone = $filter['zone'] ?? '';
+        if ($zone !== '') { $selection['zone'] = $zone; }
         try {
             $body = json_encode(['source'=>'SiteCritter saved DNS records', 'verified_live'=>false,
-                'service_id'=>$service, 'filter'=>['type'=>$filter['type'],'host'=>$filter['host']], 'records'=>$records],
+                'service_id'=>$service, 'filter'=>$selection, 'records'=>$records],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n";
         } catch (JsonException) {
             throw new DomainException('A saved record is not available for download.');

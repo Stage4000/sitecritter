@@ -408,6 +408,7 @@ $nextAction += [
                                 <?php endif; ?>
                                 <div class="vstack gap-3">
                                     <?php foreach ($group === 'history' && $historyPage !== null ? $historyPage['rows'] : $groupInvoices as $invoice): ?>
+                                        <?php $checkoutNeedsReview = $group === 'payment' && !empty($checkoutReview[(int)$invoice['id']]); ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
                                             <div class="site-invoice-heading">
                                                 <div>
@@ -440,7 +441,7 @@ $nextAction += [
                                                 };
                                             }
                                             ?>
-                                            <?php if ($checkoutNotice !== null): ?>
+                                            <?php if ($checkoutNotice !== null && !$checkoutNeedsReview): ?>
                                                 <?php
                                                 $savedSetup = null;
                                                 if (!$inCustomerSupport && $invoice['status'] === 'paid' && $invoice['order_type'] === 'initial'
@@ -462,7 +463,17 @@ $nextAction += [
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
                                             <?php elseif ($group === 'payment'): ?>
-                                                <?php if (!empty($stripe_checkout_enabled)): ?>
+                                                <?php if ($checkoutNeedsReview): ?>
+                                                    <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2" role="status">
+                                                        <strong>Checkout needs review.</strong>
+                                                        <?php if (($checkoutReturn['checkout_invoice'] ?? null) === (string)$invoice['id'] && $returnState === 'success'): ?>
+                                                            Payment has not been confirmed yet. Keep any payment confirmation for support.
+                                                        <?php else: ?>
+                                                            An earlier payment link hasn’t been confirmed.
+                                                        <?php endif; ?>
+                                                        Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
+                                                    </div>
+                                                <?php elseif (!empty($stripe_checkout_enabled)): ?>
                                                     <form method="post" action="/billing/checkout" class="m-0">
                                                         <?= csrf_input() ?>
                                                         <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">

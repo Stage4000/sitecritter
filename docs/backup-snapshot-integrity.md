@@ -12,6 +12,12 @@ Completed restore deliveries are no-ops after record ownership validation. A fai
 
 The [restore execution claim](restore-execution-admission.md) serializes cooperating Builder restore workers per service. Website metadata can commit before output synchronization finishes. When the worker cannot confirm the outcome, the restore stays running for administrator review and blocks further effects for the service. Staged output and rollback still require protected-host acceptance.
 
+For a private local verification, the operator command checks the saved bytes,
+rereads the exact completed receipt, then checks the file identity again. A file
+that is rotated while that receipt is being reread is **unconfirmed**. This is
+a bounded read-only check, not a filesystem/database transaction or assurance
+that the backup will still be available for a later restore.
+
 An unkeyed checksum detects corruption relative to trusted database metadata. It is not authentication against an attacker who can change both the file and database. Trusted backup directory ownership and database permissions remain required. Offsite transport encryption is a separate existing mechanism.
 
 This increment does not expand backup coverage. Existing snapshots contain builder metadata/revisions, not complete custom PHP files, application databases, uploaded assets or mailboxes. Full hosting recovery, tenant/path checks, workload isolation and isolated appliance acceptance remain separate release gates. No live backup, restore or infrastructure activation is performed by publishing this source.

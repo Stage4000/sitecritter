@@ -2,6 +2,18 @@
 declare(strict_types=1);
 
 return [
+    'Site Health offers new connection checks only while direct hosting delivery is active and not held' => static function (): void {
+        $service = ['service_type'=>'website_hosting','status'=>'active','suspension_reason'=>null,'parent_hold_service_id'=>null];
+        $mayCheck = App\Services\SiteConnectionService::mayOfferCheck(...);
+        test_assert_same(true,$mayCheck($service));
+        test_assert_same(true,$mayCheck(['suspension_reason'=>'  '] + $service));
+        foreach ([['suspension_reason'=>'Fixture hold'],['parent_hold_service_id'=>4],['status'=>'on_hold'],
+            ['status'=>'suspending'],['status'=>'suspended'],['status'=>'reactivating'],['status'=>'runtime_ready'],
+            ['service_type'=>'email_service']] as $change) {
+            test_assert_same(false,$mayCheck($change + $service));
+        }
+    },
+
     'Site overview refreshes role and activation and denies foreign service reads before health rendering' => static function (): void {
         $auth=new class extends App\Services\AuthService {
             public ?array $current=['id'=>1,'customer_id'=>1,'roles'=>['customer']];public int $refreshes=0;

@@ -23,33 +23,45 @@ final class CustomSiteMigrationReport
     public function __construct(private readonly RecoveryFileTree $files = new RecoveryFileTree()) {}
 
     /** @return array<string, mixed> */
-    public function verifyCandidate(string $sourceRoot, string $targetRoot, string $expectedSourceSha256): array
+    public function verifyCandidate(string $sourceRoot, string $targetRoot, string $expectedSha256, bool $reviewedProfiles = false): array
     {
-        if (preg_match('/^[a-f0-9]{64}$/D', $expectedSourceSha256) !== 1) {
+        if (preg_match('/^[a-f0-9]{64}$/D', $expectedSha256) !== 1) {
             throw new RuntimeException('An expected source SHA-256 is required.');
         }
 
         $report = $this->inspect($sourceRoot, $targetRoot);
-        $sourceMatches = hash_equals($expectedSourceSha256, $report['source']['snapshot_sha256']);
-        if (!$sourceMatches) {
-            $report['blockers']['source_checkpoint_changed'] = 'The source artifacts differ from the recorded source checkpoint.';
+        $current = $reviewedProfiles ? $report['review_checkpoint_sha256'] : $report['source']['snapshot_sha256'];
+        $blockers = $report['blockers'];
+        $matches = hash_equals($expectedSha256, $current);
+        if (!$matches) {
+            if ($reviewedProfiles) {
+                $blockers['review_checkpoint_changed'] = 'The source artifacts or declared source or target runtime profile changed. Review the current plan again.';
+            } else {
+                $blockers['source_checkpoint_changed'] = 'The source artifacts differ from the recorded source checkpoint.';
+            }
         }
         if (array_filter($report['mapping'], static fn (array $item): bool => $item['comparison'] !== 'matched') !== []) {
-            $report['blockers']['candidate_target_mismatch'] = 'Review the mappings for missing or changed fixture artifacts.';
+            $blockers['candidate_target_mismatch'] = 'Review the mappings for missing or changed fixture artifacts.';
         }
 
-        $verified = $report['blockers'] === [];
-        $report['scope'] = 'synthetic_candidate_verification';
-        $report['source_checkpoint_matches'] = $sourceMatches;
+        $verified = $blockers === [];
+        $report['blockers'] = $blockers;
+        $report['scope'] = $reviewedProfiles ? 'synthetic_reviewed_profile_verification' : 'synthetic_candidate_verification';
+        $report[$reviewedProfiles ? 'review_checkpoint_matches' : 'source_checkpoint_matches'] = $matches;
         $report['decision'] = $verified ? 'verified' : 'blocked';
         $report['decision_explanation'] = $verified
-            ? 'The declared candidate artifacts match the recorded source checkpoint. Runtime and recovery checks are separate.'
+            ? ($reviewedProfiles
+                ? 'The candidate matches the reviewed source artifacts and declared runtime profiles. Installed runtime and recovery checks are separate.'
+                : 'The declared candidate artifacts match the recorded source checkpoint. Runtime and recovery checks are separate.')
             : 'Resolve the listed blockers before relying on the candidate comparison.';
 
         return $report;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array{review_checkpoint_sha256:string,decision:string,source:array{snapshot_sha256:string,...},
+     *     blockers:array<string,string>,mapping:list<array{comparison:string,...}>,...}
+     */
     public function inspect(string $sourceRoot, string $targetRoot, ?string $previousReport = null): array
     {
         $sourceRoot = $this->localPath($sourceRoot);
@@ -104,9 +116,18 @@ final class CustomSiteMigrationReport
             ];
         }
 
+        $sourceSummary = $this->inventorySummary($sourceInventory);
+        // Target artifacts are expected to change during staging. Pin the source
+        // bytes, both declarations and the mapping, not the unfinished target.
+        $reviewCheckpoint = hash('sha256', json_encode([
+            'version'=>1,'fixture'=>self::FIXTURE,'source_snapshot'=>$sourceSummary['snapshot_sha256'],
+            'source_profile'=>$sourceProfile,'target_profile'=>$targetProfile,'mapping'=>self::ARTIFACTS,
+        ], JSON_THROW_ON_ERROR));
+
         return [
             'schema_version' => 1,
             'fixture_id' => self::FIXTURE,
+            'review_checkpoint_sha256' => $reviewCheckpoint,
             'scope' => 'synthetic_inventory_only',
             'decision' => $blockers === [] ? 'review' : 'blocked',
             'decision_explanation' => $blockers === []
@@ -135,7 +156,7 @@ final class CustomSiteMigrationReport
                     'The fixture declares no scheduled jobs. Review job schedules, configuration names and ownership separately for a real site.',
                 ],
             ],
-            'source' => $this->inventorySummary($sourceInventory),
+            'source' => $sourceSummary,
             'target' => $this->inventorySummary($targetInventory),
             'mapping' => $mapping,
             'cutover' => [

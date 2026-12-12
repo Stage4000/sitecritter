@@ -60,8 +60,10 @@ if ($id === 34) {
 }
 if ($id === 39) {
     $service['website']['publish_status'] = 'published';
+    // The older request completed later, after a retry.
+    $service['backups'][0]['created_at'] = gmdate('Y-m-d H:i:s', time()-10800);
     array_unshift($service['backups'], ['id'=>2,'status'=>'completed','backup_type'=>'manual',
-        'completed_at'=>gmdate('Y-m-d H:i:s',time()-240),'created_at'=>gmdate('Y-m-d H:i:s',time()-240),
+        'completed_at'=>gmdate('Y-m-d H:i:s',time()-7300),'created_at'=>gmdate('Y-m-d H:i:s',time()-9000),
         'storage_path'=>null,'size_bytes'=>null,'last_error'=>null,'content_summary'=>[]]);
     $service['backup_restores'] = [
         ['id'=>73,'service_id'=>39,'backup_id'=>1,'status'=>'failed','created_at'=>'2026-12-09 21:00:00',
@@ -105,6 +107,9 @@ if ($id === 38) {
 }
 if ($id === 33) {
     $managedRenewalWindow = 'auto';
+    if (($argv[4] ?? '') === 'renewal_hold') {
+        $service['suspension_reason'] = 'PRIVATE_RENEWAL_HOLD';
+    }
     $service['domains'][0]['delegation_checked_at'] = gmdate('Y-m-d H:i:s',time()-2*86400);
     $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-20*86400);
     $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+25*86400);
@@ -133,6 +138,16 @@ if ($id === 40 || $id === 41) {
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.
 if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }
+if ($id === 24 && in_array($publicationView, ['cert-missing-issued','cert-future-issued','cert-inverted-dates'], true)) {
+    $service['certificates'][0]['issued_at'] = match ($publicationView) {
+        'cert-missing-issued' => null,
+        'cert-future-issued' => gmdate('Y-m-d H:i:s',time()+3600),
+        default => gmdate('Y-m-d H:i:s',time()-3600),
+    };
+    if ($publicationView === 'cert-inverted-dates') {
+        $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()-7200);
+    }
+}
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body class="site-product-panel">';
 if ($publicationView === 'builder' && $id === 10) {
@@ -154,6 +169,10 @@ if ($publicationView === 'builder' && $id === 10) {
                 'tlsExpiryAttention'=>true, 'observedCertificateExpired'=>true];
         }
         $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
+    }
+    if (($argv[4] ?? '') === 'recorded-hold' && $id === 41) {
+        $service['parent_hold_service_id'] = null;
+        $service['suspension_reason'] = 'Fixture delivery hold';
     }
     require dirname(__DIR__,2).'/views/customer/service-detail.php';
 }
