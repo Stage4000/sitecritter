@@ -102,8 +102,11 @@ final class BuilderProjectSourcePreview
     private function readCurrent(PDO $pdo, int $customer, int $service, bool $mysql, bool $capture): array
     {
         $length = $mysql ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
+        $themeLength = $mysql ? 'OCTET_LENGTH(w.theme_json)' : 'LENGTH(CAST(w.theme_json AS BLOB))';
         $query = $pdo->prepare('SELECT s.service_type,p.builder_enabled,w.id AS website_id,w.builder_enrolled,'
-            . ($capture ? ' w.name AS site_name,w.theme_json,wp.seo_title,wp.seo_description,' : '')
+            . ($capture ? ' w.name AS site_name,wp.seo_title,wp.seo_description,'
+                 . ' CASE WHEN ' . $themeLength . ' > ' . self::MAX_SCHEMA_BYTES . ' THEN 1 ELSE 0 END AS theme_oversized,'
+                 . ' CASE WHEN ' . $themeLength . ' <= ' . self::MAX_SCHEMA_BYTES . ' THEN w.theme_json ELSE NULL END AS theme_json,' : '')
             . ' wp.id AS page_id,wp.title,wp.slug,wp.is_homepage,'
             . ' CASE WHEN ' . $length . ' <= ' . self::MAX_SCHEMA_BYTES . ' THEN r.content_json ELSE NULL END AS current_schema'
             . ' FROM services s JOIN customers c ON c.id=s.customer_id JOIN plans p ON p.id=s.plan_id'
@@ -124,12 +127,21 @@ final class BuilderProjectSourcePreview
         $siteSettings = [];
         if ($capture) {
             $savedTheme = $row['theme_json'] ?? null;
-            if (!is_string($savedTheme) || strlen($savedTheme) > self::MAX_SCHEMA_BYTES || !str_starts_with(ltrim($savedTheme),'{')) {
+            if (!in_array($row['theme_oversized'] ?? null,[0,'0'],true) || !array_key_exists('theme_json',$row)) {
                 throw new DomainException('The saved Builder site settings could not be confirmed.');
             }
-            try { $decodedTheme = json_decode($savedTheme, true, 32, JSON_THROW_ON_ERROR); }
-            catch (JsonException) { throw new DomainException('The saved Builder site settings could not be confirmed.'); }
-            if (!is_array($decodedTheme)) { throw new DomainException('The saved Builder site settings could not be confirmed.'); }
+            // A SQL NULL is the schema's legitimate unset value, not a
+            // damaged settings document. Do not turn an oversized or invalid
+            // stored value into unstated defaults.
+            $decodedTheme = [];
+            if ($savedTheme !== null) {
+                if (!is_string($savedTheme) || strlen($savedTheme) > self::MAX_SCHEMA_BYTES || !str_starts_with(ltrim($savedTheme),'{')) {
+                    throw new DomainException('The saved Builder site settings could not be confirmed.');
+                }
+                try { $decodedTheme = json_decode($savedTheme, true, 32, JSON_THROW_ON_ERROR); }
+                catch (JsonException) { throw new DomainException('The saved Builder site settings could not be confirmed.'); }
+                if (!is_array($decodedTheme)) { throw new DomainException('The saved Builder site settings could not be confirmed.'); }
+            }
             $theme = (new BuilderSiteSettings())->hydrate($decodedTheme);
             $siteSettings = ['name'=>$row['site_name'] ?? null,
                 'accent'=>BuilderSiteSettings::accentColor($theme['accent'] ?? null) ?? '#0d6efd',

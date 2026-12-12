@@ -85,6 +85,86 @@ class CaptureTest(unittest.TestCase):
         with patch.object(cap, 'MAX_ENTRIES', 1), self.assertRaisesRegex(cap.CaptureRefused, 'capture_limit'):
             self.walk()
 
+    def measure(self):
+        root = os.fstat(self.fd)
+        if min(root.st_uid, root.st_gid) >= 10000:
+            return cap.measure_files(self.fd, **self.bound())
+        return cap._measure_stable(self.fd, root, root.st_uid, root.st_gid)
+
+    def capture(self):
+        root = os.fstat(self.fd)
+        if min(root.st_uid, root.st_gid) >= 10000:
+            packed, digest = cap.capture_files(self.fd, **self.bound())
+            self.assertEqual(sha256(packed).hexdigest(), digest)
+            return json.loads(packed)['entries']
+        return cap._capture_stable(self.fd, root, root.st_uid, root.st_gid)
+
+    def test_exact_source_byte_limit_round_trips_into_separate_fixture_files(self):
+        gallery = self.path / 'gallery'
+        gallery.mkdir(mode=0o750)
+        prefix = b'index bytes\n'
+        (self.path / 'index.php').write_bytes(prefix)
+        payload = (bytes(range(256)) * 32768)[:-len(prefix)]
+        image = gallery / 'main.jpg'
+        image.write_bytes(payload)
+        with patch.object(cap, '_read_exact', side_effect=AssertionError('Size review opened file contents')):
+            self.assertEqual(self.measure(), {'source_bytes': 8 * 1024 * 1024, 'entries': 3,
+                                              'max_directory_depth': 1, 'within_source_byte_limit': True})
+        entries = self.capture()
+        restored = Path(self.tmp.name, 'disposable-destination')
+        restored.mkdir()
+        for entry in entries:
+            dest = restored / entry['path']
+            if entry['kind'] == 'directory':
+                dest.mkdir()
+            else:
+                decoded = base64.b64decode(entry['contents_b64'], validate=True)
+                self.assertEqual(entry['bytes'], len(decoded))
+                self.assertEqual(entry['sha256'], sha256(decoded).hexdigest())
+                dest.write_bytes(decoded)
+        self.assertEqual((restored / 'index.php').read_bytes(), prefix)
+        self.assertEqual((restored / 'gallery' / 'main.jpg').read_bytes(), payload)
+        with image.open('ab') as file:
+            file.write(b'+')
+        self.assertFalse(self.measure()['within_source_byte_limit'])
+        with self.assertRaisesRegex(cap.CaptureRefused, 'capture_limit'):
+            self.capture()
+        self.assertEqual((restored / 'gallery' / 'main.jpg').read_bytes(), payload)
+
+    def test_photo_tree_sizing_counts_metadata_only_with_an_explicit_ceiling(self):
+        gallery = self.path / 'gallery'
+        gallery.mkdir(mode=0o750)
+        for i in range(12):
+            with (gallery / f'photo-{i}.jpg').open('wb') as file:
+                file.truncate(4 * 1024 * 1024)
+        with patch.object(cap, '_read_exact', side_effect=AssertionError('Size review opened file contents')):
+            self.assertEqual(self.measure(), {'source_bytes': 48 * 1024 * 1024, 'entries': 13,
+                                              'max_directory_depth': 1, 'within_source_byte_limit': False})
+            with (gallery / 'photo-12.jpg').open('wb') as file:
+                file.truncate(16 * 1024 * 1024 + 1)
+            with self.assertRaisesRegex(cap.CaptureRefused, 'capture_limit'):
+                self.measure()
+        with self.assertRaisesRegex(cap.CaptureRefused, 'capture_limit'):
+            self.capture()
+
+    def test_measure_preserves_unsafe_entry_and_source_stability_checks(self):
+        source = self.path / 'entry.txt'
+        source.write_bytes(b'initial')
+        scan = cap._Walk.scan
+        def mutate(walk, fd, path='', depth=0):
+            scan(walk, fd, path, depth)
+            if walk.measure_only and depth == 0:
+                with source.open('ab') as file:
+                    file.write(b'+')
+        with patch.object(cap._Walk, 'scan', mutate), self.assertRaisesRegex(cap.CaptureRefused, 'source_changed'):
+            self.measure()
+        source.unlink()
+        source.symlink_to('/dev/null')
+        with self.assertRaisesRegex(cap.CaptureRefused, 'unsafe_entry_type|foreign_or_unsafe_entry'):
+            self.measure()
+        with self.assertRaisesRegex(cap.CaptureRefused, 'missing_bound_source'):
+            cap.measure_files(self.fd, **(self.bound() | {'service_id': True}))
+
     def test_same_size_mutation_refuses_even_if_stat_timestamps_do_not_change(self):
         entry = self.path/'file'
         entry.write_bytes(b'old')

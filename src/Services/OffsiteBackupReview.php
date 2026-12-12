@@ -6,6 +6,8 @@ namespace App\Services;
 
 use App\Application;
 use App\Support\SavedTimestamp;
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use PDOException;
 
@@ -32,7 +34,7 @@ final class OffsiteBackupReview
             // The bounded attention list can omit the newest completed backup and its copy.
             // Select that exact backup independently; an older backup or foreign copy never counts.
             $coverage = $pdo->prepare(
-                "SELECT b.id AS backup_id, r.id AS copy_id, r.status AS copy_status, r.completed_at
+                "SELECT b.id AS backup_id, r.id AS copy_id, r.status AS copy_status, r.created_at, r.completed_at
                  FROM backups b
                  LEFT JOIN backup_offsite_replications r ON r.id = (
                      SELECT c.id FROM backup_offsite_replications c
@@ -59,6 +61,7 @@ final class OffsiteBackupReview
         } catch (PDOException) {
             return ['available' => false, 'has_more' => false, 'latest' => null, 'rows' => []];
         }
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $rows = [];
         foreach (array_slice($saved, 0, 20) as $row) {
             $id = PlatformSuperAdmin::id($row['id']);
@@ -66,24 +69,33 @@ final class OffsiteBackupReview
             if ($id === null || $backupId === null) {
                 continue;
             }
+            $completion = $row['status'] === 'completed'
+                ? self::completion($row['created_at'], $row['completed_at'], $now) : null;
+            $incomplete = $row['status'] === 'completed' && $completion === null;
             $rows[] = [
                 'id' => $id,
                 'backup_id' => $backupId,
-                'label' => self::statusLabel($row['status']),
-                'attention' => $row['status'] === 'needs_review',
+                'label' => $incomplete ? 'Copy completion unconfirmed' : self::statusLabel($row['status']),
+                'attention' => $row['status'] === 'needs_review' || $incomplete,
                 'recorded_at' => self::utc($row['created_at']),
-                'completed_at' => $row['status'] === 'completed' ? self::utc($row['completed_at']) : null,
+                'completed_at' => $completion,
             ];
         }
         $latest = null;
         if (is_array($latestRow) && ($backupId = PlatformSuperAdmin::id($latestRow['backup_id'] ?? null)) !== null) {
             $copyId = PlatformSuperAdmin::id($latestRow['copy_id'] ?? null);
             $status = $latestRow['copy_status'] ?? null;
+            $completion = $copyId !== null && $status === 'completed'
+                ? self::completion($latestRow['created_at'] ?? null, $latestRow['completed_at'] ?? null, $now) : null;
             $latest = [
                 'backup_id' => $backupId,
                 'copy_id' => $copyId,
-                'label' => $copyId === null ? 'No offsite copy recorded' : self::statusLabel($status),
-                'completed_at' => $copyId !== null && $status === 'completed' ? self::utc($latestRow['completed_at'] ?? null) : null,
+                'label' => match (true) {
+                    $copyId === null => 'No offsite copy recorded',
+                    $status === 'completed' && $completion === null => 'Copy completion unconfirmed',
+                    default => self::statusLabel($status),
+                },
+                'completed_at' => $completion,
             ];
         }
         return ['available' => true, 'has_more' => count($saved) > 20, 'latest' => $latest, 'rows' => $rows];
@@ -99,6 +111,17 @@ final class OffsiteBackupReview
             'completed' => 'Copy recorded',
             default => 'Status unverified',
         };
+    }
+
+    private static function completion(mixed $created, mixed $completed, DateTimeImmutable $now): ?string
+    {
+        $creation = SavedTimestamp::parse($created);
+        $completion = SavedTimestamp::parse($completed);
+        if ($creation === null || $completion === null || $completion < $creation || $completion > $now) {
+            return null;
+        }
+
+        return $completion->format('Y-m-d H:i \U\T\C');
     }
 
     private static function utc(mixed $value): ?string

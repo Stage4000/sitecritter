@@ -142,7 +142,36 @@ try {
         test_assert_same('The saved job payload could not be read. No handler was run.', $alert['message']);
         test_assert_true(!str_contains($alert['context_json'], 'private-queue-value'));
     }
-    echo "[PASS] Malformed and scalar payloads fail once; the same worker completes the next job\nPassed: 3; Failed: 0\n";
+    echo "[PASS] Malformed and scalar payloads fail once; the same worker completes the next job\n";
+
+    $oldQueue = $app->queue();
+    $peer = interrupted_app($fixtureDsn, $user, $password);
+    $newQueue = $peer->queue();
+
+    // Model a newer producer and a rolled-back consumer, both using the claim fence.
+    $publication = $newQueue->dispatch('dns.sync_zone', ['synthetic' => 'publication']);
+    $following = $newQueue->dispatch('domain.verify_delegation', ['synthetic' => 'follow-up']);
+    $attemptCount = (int) $pdo->query('SELECT COUNT(*) FROM job_attempts')->fetchColumn();
+    $before = $pdo->query("SELECT * FROM jobs WHERE id IN ($publication, $following) ORDER BY id")->fetchAll();
+    for ($retry = 0; $retry < 2; ++$retry) {
+        try {
+            $oldQueue->claimNext('synthetic-rollback-worker', ['domain.verify_delegation']);
+            throw new LogicException('An incompatible worker must not reserve or skip the publication.');
+        } catch (App\Services\UnsupportedWorkerJob $blocked) {
+            test_assert_same($publication, $blocked->jobId());
+        }
+        test_assert_same(false, $pdo->inTransaction());
+        test_assert_same($before, $pdo->query("SELECT * FROM jobs WHERE id IN ($publication, $following) ORDER BY id")->fetchAll());
+        test_assert_same($attemptCount, (int) $pdo->query('SELECT COUNT(*) FROM job_attempts')->fetchColumn());
+    }
+    $publicationClaim = $newQueue->claimNext('synthetic-matching-worker', ['dns.sync_zone', 'domain.verify_delegation']);
+    test_assert_same($publication, (int) $publicationClaim['id']);
+    test_assert_same(1, $publicationClaim['attempts']);
+    test_assert_same(true, $newQueue->complete($publication, (int) $publicationClaim['attempt_id']));
+    $followingClaim = $oldQueue->claimNext('synthetic-rollback-worker', ['domain.verify_delegation']);
+    test_assert_same($following, (int) $followingClaim['id']);
+    test_assert_same(1, $followingClaim['attempts']);
+    echo "[PASS] An incompatible worker preserves both jobs; a matching worker claims publication first\nPassed: 4; Failed: 0\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

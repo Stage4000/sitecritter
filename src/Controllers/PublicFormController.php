@@ -26,6 +26,7 @@ class PublicFormController
     {
     }
 
+    /** @psalm-api Public POST route dispatched through the application router. */
     public function submit(Request $request): Response
     {
         try {
