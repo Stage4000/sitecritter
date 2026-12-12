@@ -7,11 +7,14 @@ namespace App\Http;
 use App\Application;
 use App\Services\AdminSupportPolicy;
 use App\Services\CustomerSupportGrants;
+use Closure;
+use InvalidArgumentException;
+use UnexpectedValueException;
 use Throwable;
 
 class Router
 {
-    /** @var array<mixed> */
+    /** @var list<array{method:string,path:string,regex:non-empty-string,handler:Closure(Request,Application):mixed}> */
     private array $routes = [];
 
     public function get(string $path, mixed $handler): void
@@ -28,11 +31,31 @@ class Router
     {
         $normalizedPath = rtrim($path, '/') === '' ? '/' : rtrim($path, '/');
 
+        // Resolve controller instances at dispatch time, but register only a
+        // checked callback with the route table.
+        if (is_array($handler) && is_string($handler[0] ?? null)) {
+            $class = $handler[0];
+            $actionName = $handler[1] ?? null;
+            if (!is_string($actionName) || $actionName === '') {
+                throw new InvalidArgumentException('A controller route requires an action name.');
+            }
+            $handler = static function (Request $request, Application $app) use ($class, $actionName): mixed {
+                $action = [$app->resolve($class), $actionName];
+                if (!is_callable($action)) {
+                    throw new UnexpectedValueException('The registered route action is not callable.');
+                }
+                return $action($request);
+            };
+        }
+        if (!is_callable($handler)) {
+            throw new InvalidArgumentException('A route requires a callable or controller action.');
+        }
+
         $this->routes[] = [
             'method' => strtoupper($method),
             'path' => $normalizedPath,
             'regex' => $this->compilePathToRegex($normalizedPath),
-            'handler' => $handler,
+            'handler' => static fn (Request $request, Application $app): mixed => $handler($request, $app),
         ];
     }
 
@@ -47,7 +70,7 @@ class Router
             $real = $app->auth()->refreshRealUser();
             $admin = CustomerSupportGrants::id($real['id'] ?? null);
             if ($app->config('customer_support_enabled', false) !== true || $session === null || $admin === null
-                || !in_array('admin', $real['roles'] ?? [], true) || $session['admin_id'] !== $admin) {
+                || !self::hasAdminRole($real) || $session['admin_id'] !== $admin) {
                 unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
                 return new Response('Customer support is no longer authorized. Open the admin panel again.', 403, $headers);
             }
@@ -114,7 +137,7 @@ class Router
                 }
                 // Keep each existing controller's signed-out behavior and its own checks.
                 if ($actor !== null && !AdminSupportPolicy::fullPanel($app, $actor)) {
-                    $isAdmin = in_array('admin', $actor['roles'] ?? [], true);
+                    $isAdmin = self::hasAdminRole($actor);
                     if ($isAdmin && $route['method'] === 'GET' && $route['path'] === '/admin'
                         && $request->path() === '/admin') {
                         return new Response('', 303, ['Location' => '/admin/customers'] + $headers);
@@ -133,27 +156,37 @@ class Router
         return $app->render('errors/404', [], 404);
     }
 
-    /** @param array<mixed> $matches */
-    private function invokeRoute(Request $request, Application $app, mixed $handler, array $matches): Response
+    /** @param array<mixed>|null $actor */
+    private static function hasAdminRole(?array $actor): bool
+    {
+        return is_array($actor['roles'] ?? null) && in_array('admin', $actor['roles'], true);
+    }
+
+    /**
+     * @param Closure(Request,Application):mixed $handler
+     * @param array<array-key,string> $matches
+     */
+    private function invokeRoute(Request $request, Application $app, Closure $handler, array $matches): Response
     {
         $params = [];
         foreach ($matches as $key => $value) {
-            if (!is_int($key)) {
+            if (is_string($key)) {
                 $params[$key] = $value;
             }
         }
         $request->setRouteParams($params);
-
-        if (is_array($handler) && is_string($handler[0])) {
-            $controller = $app->resolve($handler[0]);
-            $method = $handler[1];
-
-            return $controller->{$method}($request);
-        }
-
-        return $handler($request, $app);
+        return $this->validateRouteResponse($handler($request, $app));
     }
 
+    private function validateRouteResponse(mixed $response): Response
+    {
+        if (!$response instanceof Response) {
+            throw new UnexpectedValueException('The registered route did not return an HTTP response.');
+        }
+        return $response;
+    }
+
+    /** @return non-empty-string */
     private function compilePathToRegex(string $path): string
     {
         if ($path === '/') {
