@@ -455,6 +455,10 @@ final class BlogCheckedPublication
      */
     private function candidate(array $binding, ?string $previous, int $article, int $revision): array
     {
+        if (!is_int($binding['websiteId'] ?? null) || $binding['websiteId'] < 1
+            || !is_int($binding['serviceId'] ?? null) || $binding['serviceId'] < 1) {
+            throw new RuntimeException('The saved Blog article has an invalid website or service binding.');
+        }
         $source = $this->row('SELECT r.content_json FROM website_articles a JOIN website_article_revisions r
             ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:site AND a.id=:id AND r.revision=:revision' . $this->lock(),
             ['site' => $binding['websiteId'], 'id' => $article, 'revision' => $revision]);
