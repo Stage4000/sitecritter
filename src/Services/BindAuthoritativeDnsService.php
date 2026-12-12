@@ -55,6 +55,10 @@ class BindAuthoritativeDnsService
         if ($this->commandRunner === null && !function_exists('proc_open')) {
             throw new RuntimeException('BIND reload requires shell-free process support.');
         }
+        if ($this->commandRunner === null && isset($reloadArguments[2])
+            && (!is_executable('/usr/bin/python3') || !is_readable(__DIR__ . '/../../bin/bind-reload-zone.py'))) {
+            throw new RuntimeException('BIND zone reload requires the local Python helper.');
+        }
         $directory = $this->localPublicationDirectory((string) ($this->config['bind_zone_dir'] ?? ''));
         if ($directory === null || (!is_dir($directory) && !mkdir($directory,0775,true) && !is_dir($directory))) {
             throw new RuntimeException('The authoritative DNS destination is not an approved local path.');
@@ -301,11 +305,11 @@ class BindAuthoritativeDnsService
         if (!isset($matches[2])) {
             return ['/usr/sbin/rndc', 'reload'];
         }
-        if ($this->normalizeZoneName($matches[2]) !== $zone
+        if ($this->normalizeZoneName($matches[2]) !== $zone || strlen($zone) > 253
             || preg_match('/\A[a-z0-9][a-z0-9.-]*\z/D', $zone) !== 1) {
             throw new RuntimeException('The configured BIND reload zone does not match the publication.');
         }
-        // The validated zone is one positional argument. proc_open never invokes a shell.
+        // Keep the validated zone as data; the fixed local helper receives it on stdin.
         return ['/usr/sbin/rndc', 'reload', $zone];
     }
 
@@ -327,13 +331,27 @@ class BindAuthoritativeDnsService
             ];
         }
 
+        $input = tmpfile();
         $output = tmpfile();
         $error = tmpfile();
         try {
-            if (!is_resource($output) || !is_resource($error)) {
-                throw new RuntimeException('Failed to capture DNS command output.');
+            if (!is_resource($input) || !is_resource($output) || !is_resource($error)) {
+                throw new RuntimeException('Failed to prepare DNS reload streams.');
             }
-            $process = @proc_open($arguments, [1 => $output, 2 => $error], $pipes);
+            $zone = $arguments[2] ?? null;
+            if ($zone === null) {
+                $process = @proc_open(['/usr/sbin/rndc', 'reload'], [0 => $input, 1 => $output, 2 => $error], $pipes);
+            } else {
+                if (fwrite($input, $zone) !== strlen($zone) || !rewind($input)) {
+                    throw new RuntimeException('Failed to hand off the DNS reload zone.');
+                }
+                // Only the immutable program path is part of the launch command.
+                $process = @proc_open(
+                    ['/usr/bin/python3', '-I', __DIR__ . '/../../bin/bind-reload-zone.py'],
+                    [0 => $input, 1 => $output, 2 => $error],
+                    $pipes
+                );
+            }
             if (!is_resource($process)) {
                 throw new RuntimeException('Failed to execute DNS command.');
             }
@@ -348,6 +366,9 @@ class BindAuthoritativeDnsService
                 'stderr' => $stderr === false ? '' : $stderr,
             ];
         } finally {
+            if (is_resource($input)) {
+                fclose($input);
+            }
             if (is_resource($output)) {
                 fclose($output);
             }
