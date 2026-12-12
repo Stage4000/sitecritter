@@ -23,12 +23,14 @@ import tarfile
 import tempfile
 import time
 import unittest
+from uuid import uuid4
 
 SOURCE = Path(__file__).resolve().parents[2]
 BOOTSTRAP = SOURCE / 'install/ubuntu-24.04/bootstrap.sh'
 TARGET = 'a' * 40
 PHP = shutil.which('php')
-SECRET = 'SYNTHETIC-MUST-NOT-APPEAR'
+FIXTURE_CANARY = 'fixture-canary-' + uuid4().hex
+HEALTH_CHILD_ONLY = frozenset({'DB_PASS', 'BACKUP_OFFSITE_ENCRYPTION_KEY', 'BACKUP_OFFSITE_SFTP_PASSWORD'})
 REQUIRE_SYSTEMD_HOST = False
 
 
@@ -209,14 +211,14 @@ download_release
 
     def test_status_is_atomic_private_and_excludes_configuration_under_trace(self):
         result = self.run_case('stage health_check\nwrite_status running', trace=True)
-        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
         self.assertEqual(stat.S_IMODE((self.root / 'state/status.json').stat().st_mode), 0o600)
         writers = [self.start_case('for fixture_iteration in {1..30}; do write_status running; done') for _ in range(2)]
         samples = 0
         while any(process.poll() is None for process in writers):
             value = self.status()
             self.assertEqual(value['update_automation'], 'blocked_pending_recovery')
-            self.assertNotIn(SECRET, json.dumps(value))
+            self.assertNotIn(FIXTURE_CANARY, json.dumps(value))
             samples += 1
             time.sleep(.001)
         for process in writers:
@@ -473,7 +475,7 @@ complete_installation
         self.assertFalse((self.root / 'state/migration-pending').exists())
         self.assertEqual((self.root / 'state/runtime-accepted').read_text().strip(), TARGET)
         self.assertIn('runtime is unavailable by default', result.stdout)
-        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
 
 
 class HealthComponents(unittest.TestCase):
@@ -495,7 +497,7 @@ class HealthComponents(unittest.TestCase):
         (self.root / 'storage').symlink_to(self.root / 'shared/storage', target_is_directory=True)
         (self.root / 'public/uploads').symlink_to(self.root / 'shared/uploads', target_is_directory=True)
         (self.root / '.env').symlink_to(self.root / 'shared/.env')
-        self.config = {'DB_DSN': 'sqlite:' + str(self.root / 'health.sqlite'), 'DB_USER': 'fixture', 'DB_PASS': SECRET}
+        self.config = {'DB_DSN': 'sqlite:' + str(self.root / 'health.sqlite'), 'DB_USER': 'fixture', 'DB_PASS': FIXTURE_CANARY}
         self.write_config()
         self.expected = sorted(path.name for path in (self.root / 'migrations').glob('*.sql'))
         with sqlite3.connect(self.root / 'health.sqlite') as db:
@@ -505,13 +507,26 @@ class HealthComponents(unittest.TestCase):
     def write_config(self, **values):
         self.config.update(values)
         path = self.root / 'shared/.env'
-        path.write_text('\n'.join(key + '="' + value + '"' for key, value in self.config.items()) + '\n')
-        path.chmod(0o600)
+        # Exercise the real .env file without persisting disposable credentials.
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as output:
+            temporary = Path(output.name)
+            try:
+                for key, value in self.config.items():
+                    if key not in HEALTH_CHILD_ONLY:
+                        output.write(key + '="' + value + '"\n')
+                output.close()
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+
+    def health_child_env(self):
+        values = {key: self.config[key] for key in HEALTH_CHILD_ONLY if key in self.config}
+        return clean_env(INSTALLER_FIXTURE_DIAGNOSTIC=FIXTURE_CANARY, **values)
 
     def health(self, *args):
         result = subprocess.run([PHP, '-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/install-healthcheck.php'), *args],
-                                env=clean_env(), capture_output=True, text=True, timeout=10)
-        self.assertNotIn(SECRET, result.stdout + result.stderr)
+                                env=self.health_child_env(), capture_output=True, text=True, timeout=10)
+        self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
         if self.config.get('DB_PASS'): self.assertNotIn(self.config['DB_PASS'], result.stdout + result.stderr)
         self.assertEqual(result.stderr, '')
         return result.returncode, json.loads(result.stdout)
@@ -521,6 +536,10 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(all(value == 'ok' for value in checks.values()))
         self.assertEqual(checks['database'], 'ok')
+        saved_config = self.root / 'shared/.env'
+        self.assertEqual(stat.S_IMODE(saved_config.stat().st_mode), 0o600)
+        self.assertNotIn('DB_PASS=', saved_config.read_text())
+        self.assertNotIn(FIXTURE_CANARY, saved_config.read_text())
         self.assertEqual(list((self.root / 'sessions').iterdir()), [])
 
     def test_missing_or_unreadable_env_refuses_before_database_bootstrap(self):
@@ -551,7 +570,8 @@ class HealthComponents(unittest.TestCase):
         self.assertNotIn('missing-parent', json.dumps(checks))
 
     def test_bootstrap_failure_is_redacted_json(self):
-        (self.root / 'bootstrap/app.php').write_text('<?php throw new RuntimeException("' + SECRET + '");')
+        (self.root / 'bootstrap/app.php').write_text(
+            "<?php throw new RuntimeException(getenv('INSTALLER_FIXTURE_DIAGNOSTIC'));")
         code, checks = self.health()
         self.assertEqual(code, 1)
         self.assertEqual(checks['database'], 'not_checked')
@@ -560,7 +580,7 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual(self.health()[0], 1)
 
     def test_offsite_configuration_checks_never_contact_a_provider(self):
-        self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=SECRET, BACKUP_OFFSITE_SFTP_HOST='sftp.example.invalid', BACKUP_OFFSITE_SFTP_USER='fixture', BACKUP_OFFSITE_SFTP_PASSWORD=SECRET)
+        self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=FIXTURE_CANARY, BACKUP_OFFSITE_SFTP_HOST='sftp.example.invalid', BACKUP_OFFSITE_SFTP_USER='fixture', BACKUP_OFFSITE_SFTP_PASSWORD=FIXTURE_CANARY)
         code, checks = self.health()
         self.assertEqual(code, 0)
         self.assertEqual(checks['runtime:openssl'], 'ok')
@@ -616,7 +636,7 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual(checks['database'], 'ok')
         self.assertEqual(checks['schema_migrations'], 'failed: migration ledger is unavailable')
         subprocess.run([PHP, '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/migrate.php')],
-                       env=clean_env(), stdout=subprocess.DEVNULL, check=True, timeout=90)
+                       env=self.health_child_env(), stdout=subprocess.DEVNULL, check=True, timeout=90)
         self.assertEqual(self.health()[1]['schema_migrations'], 'ok')
         # Evaluate a separately staged rollback inventory while the trusted
         # release, its bootstrap, and the current database remain unchanged.
