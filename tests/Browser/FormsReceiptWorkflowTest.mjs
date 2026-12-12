@@ -95,6 +95,7 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status: 204 });
         }
         if (url.origin === platformOrigin && url.pathname === '/assets/forms-settings.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forms-settings.js', import.meta.url), 'utf8') });
+        if (url.origin === platformOrigin && url.pathname === '/assets/forms-inbox-tools.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forms-inbox-tools.js', import.meta.url), 'utf8') });
         const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
@@ -141,6 +142,31 @@ async function environment(t, { width, javascript }) {
     return { page, context, fixture, submissions, redirects, unexpected, controls };
 }
 
+
+test('Forms inbox tools open as a keyboard dialog and restore focus on close', async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 320, javascript: true });
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
+    await page.goto(inbox);
+    const trigger = page.locator('.site-module-tools > summary');
+    await trigger.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Message tools' });
+    await dialog.waitFor();
+    assert.equal(await page.locator('.site-module-tools').evaluate(el => el.open), false);
+    assert.equal(await dialog.getByRole('link', { name: 'Email alert settings' }).count(), 1);
+    assert.match(await dialog.getByText('The file includes private contact details', { exact: false }).innerText(), /100 messages/);
+    await checkWidth(page);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+    await trigger.press('Enter');
+    await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+    await trigger.press('Enter');
+    await dialog.getByRole('link', { name: 'Email alert settings' }).press('Enter');
+    await page.waitForURL(inbox + '/email-settings');
+    assert.deepEqual(unexpected, []);
+});
 
 test('an owner previews older inbox and archived message counts without any action', {timeout:30000},async t=>{
     const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
