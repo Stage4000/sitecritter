@@ -51,7 +51,7 @@ class AuthController
         );
 
         if ($rateLimitState['limited']) {
-            FlashMessages::add('danger', $this->lockoutMessage('sign in', (int) $rateLimitState['retry_after_seconds']));
+            FlashMessages::add('danger', $this->lockoutMessage('sign in', $rateLimitState['retry_after_seconds']));
 
             return $this->app->redirect($this->loginPath($request));
         }
@@ -126,7 +126,7 @@ class AuthController
         );
 
         if ($rateLimitState['limited']) {
-            FlashMessages::add('danger', $this->lockoutMessage('registration', (int) $rateLimitState['retry_after_seconds']));
+            FlashMessages::add('danger', $this->lockoutMessage('registration', $rateLimitState['retry_after_seconds']));
 
             return $this->app->redirect($this->signupPath('/register', $request));
         }
