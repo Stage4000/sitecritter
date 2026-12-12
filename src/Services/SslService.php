@@ -409,6 +409,7 @@ class SslService
             throw new RuntimeException('Certificate publication could not start.');
         }
         $canRecordFailure = false;
+        $requiresServedReview = false;
         try {
             if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
                 // Reserve the writer before revalidating the target snapshot.
@@ -418,7 +419,11 @@ class SslService
             if ($renewal) {
                 $current = $this->renewalTarget($pdo, $certificateId, true);
                 if ($current === null || !$this->sameRenewalTarget($certificate, $current)) {
-                    throw new RuntimeException('The SSL target or saved certificate changed during renewal.');
+                    // A successful Certbot command can advance the live lineage
+                    // before the application rejects these saved dates.
+                    $requiresServedReview = $provider === 'acme-dns01-certbot';
+                    throw new RuntimeException('The SSL target or saved certificate changed during renewal.'
+                        . ($requiresServedReview ? ' Verify the served certificate before retrying.' : ''));
                 }
                 $canRecordFailure = true;
             } else {
@@ -480,6 +485,20 @@ class SslService
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
+            }
+            if ($requiresServedReview) {
+                // This is a platform audit entry, not an error on the newer
+                // certificate or a customer-facing service event.
+                try {
+                    $this->app->audit()->log(null, 'ssl.renewal_publication_rejected', 'certificate', $certificateId, [
+                        'service_id'=>(int) $certificate['service_id'],
+                        'domain_id'=>(int) $certificate['domain_id'],
+                        'reason'=>'renewal_target_changed',
+                        'served_state'=>'unverified',
+                    ]);
+                } catch (\Throwable) {
+                    throw new RuntimeException('SSL publication was rejected and its audit entry could not be recorded. Verify the served certificate.', 0, $throwable);
+                }
             }
             if (!$canRecordFailure) {
                 throw $throwable;

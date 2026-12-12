@@ -395,6 +395,12 @@ try {
     $renewal->handleRenewCertificate($staleVersion);
     test_assert_same('first.example.invalid', $pdo->query("SELECT domain_name FROM domains WHERE id=1")->fetchColumn());
     test_assert_same($before, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    $rejected = $pdo->query("SELECT context_json FROM audit_logs WHERE action='ssl.renewal_publication_rejected' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+    test_assert_count(3, $rejected);
+    foreach ($rejected as $evidence) {
+        test_assert_same(['service_id'=>1,'domain_id'=>1,'reason'=>'renewal_target_changed','served_state'=>'unverified'],
+            json_decode((string) $evidence, true, 512, JSON_THROW_ON_ERROR));
+    }
     echo "[PASS] A queued older validity version does not reach the issuer after the newer record is saved.\n";
     echo "[PASS] Actual MariaDB retains a newer certificate and rejects stale results for a domain moved by another connection.\n";
 
