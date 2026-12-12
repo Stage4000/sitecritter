@@ -45,12 +45,13 @@ final class BuilderProjectDraftPage
                 continue;
             }
             $isCards = ($source['type'] ?? null) === 'cards';
+            $isGallery = ($source['type'] ?? null) === 'gallery';
             $fields = match ($source['type'] ?? null) {
-                'cards' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true],
+                'cards', 'gallery' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true],
                 'faq' => ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true],
                 default => $known,
             };
-            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards','faq'],true)) {
+            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards','faq','gallery'],true)) {
                 throw new DomainException('This editable Builder project contains unsupported fields or blocks.');
             }
             $block = ['type'=>$source['type']];
@@ -103,6 +104,19 @@ final class BuilderProjectDraftPage
                 $route = self::reference($button['route'] ?? null,$declaredRoutes);
                 $routes[$route] = true;
                 $block['button'] = ['label'=>self::text($button['label'] ?? null),'route'=>$route];
+            }
+            if ($isGallery) {
+                $items = $source['items'] ?? null;
+                if (!is_array($items) || !array_is_list($items) || count($items) > BuilderBlockStack::MAX_ITEMS) {
+                    throw new DomainException('An editable Gallery needs an ordered list of up to twelve pictures.');
+                }
+                $block['items'] = [];
+                /** @var mixed $entry */
+                foreach ($items as $entry) {
+                    $picture = self::reference($entry,$declaredAssets);
+                    $assets[$picture] = true;
+                    $block['items'][] = $picture;
+                }
             }
             if ($isCards) {
                 $items = $source['items'] ?? null;
