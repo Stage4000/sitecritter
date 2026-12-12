@@ -851,16 +851,19 @@ class BuilderService
                 'service_id' => $serviceId,
             ]);
 
+            if (!is_string($website['site_path'] ?? null)) {
+                throw new RuntimeException('Builder site directory is unavailable.');
+            }
+            $sitePath = rtrim($website['site_path'], '/\\');
+            BuilderPublishedPageFile::writeForSlug(
+                $sitePath, '/', $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
+            );
+
             $pdo->commit();
         } catch (\Throwable $throwable) {
             $pdo->rollBack();
             throw $throwable;
         }
-
-        file_put_contents(
-            rtrim((string) $website['site_path'], '/\\') . '/index.html',
-            $this->renderUnpublishedPlaceholder($context['service']['customer_name'])
-        );
     }
 
     public function previewHtml(int $customerId, int $serviceId, int $pageId, string $accessPreview = 'visitor', bool $allowAccessSimulation = false): string
