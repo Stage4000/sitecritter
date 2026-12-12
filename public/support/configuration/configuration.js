@@ -210,7 +210,14 @@ function updateControls() {
     if (!model.available) return;
     const pendingAction = model.pending?.action || frozen;
     $('configuration-pending').hidden = !pendingAction;
-    $('pending-section').href = '#config-' + (pendingAction || 'workspace');
+    // Select a fixed fragment; never reuse DOM or server text as a link target.
+    const pendingSection = $('pending-section');
+    switch (pendingAction) {
+        case 'member': pendingSection.setAttribute('href', '#config-member'); break;
+        case 'site': pendingSection.setAttribute('href', '#config-site'); break;
+        case 'revoke-visitors': pendingSection.setAttribute('href', '#config-revoke-visitors'); break;
+        default: pendingSection.setAttribute('href', '#config-workspace');
+    }
     for (const action of actions) {
         const target = form(action);
         const binding = model.forms[action];
