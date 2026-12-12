@@ -20,6 +20,14 @@ final class BuilderPageNavigation
         return is_array($schema) && ($schema['hide_from_navigation'] ?? null) === true;
     }
 
+    /** Return only saved page paths approved for a site-local menu. */
+    public static function href(mixed $slug): ?string
+    {
+        // Validate the canonical form without changing the emitted trailing
+        // slash that the checked release renderer chooses for nested pages.
+        return is_string($slug) && BuilderLinkReview::pagePath($slug) !== null ? $slug : null;
+    }
+
     /** @param array<mixed> $page */
     public static function visible(array $page): bool
     {

@@ -1711,7 +1711,10 @@ class BuilderService
             if (!is_array($navPage) || !BuilderPageNavigation::visible($navPage)) {
                 continue;
             }
-            $href = (string) $navPage['slug'];
+            $href = BuilderPageNavigation::href($navPage['slug'] ?? null);
+            if ($href === null) {
+                continue;
+            }
             $navTitle = htmlspecialchars((string) $navPage['title'], ENT_QUOTES, 'UTF-8');
             $navHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
             $navHtml .= "<a href=\"{$navHref}\">{$navTitle}</a>";

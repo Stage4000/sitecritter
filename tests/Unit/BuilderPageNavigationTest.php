@@ -9,6 +9,14 @@ require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'public menus accept canonical local page addresses without rewriting release paths' => static function (): void {
+        foreach (['/', '/contact', '/resources/site-guide/', '/catalog/part_2'] as $path) {
+            test_assert_same($path, App\Services\BuilderPageNavigation::href($path));
+        }
+        foreach ([null, 17, '', 'contact', '/Contact', '/catalog//guide', '/contact?view=all', 'https://example.invalid/contact'] as $input) {
+            test_assert_same(null, App\Services\BuilderPageNavigation::href($input));
+        }
+    },
     'a customer can hide a draft landing page without changing its public output until publication' => static function (): void {
         with_builder_draft_controller(static function (BuilderDraftControllerApplication $app, BuilderSocialLinksFixture $fixture): void {
             $id = $fixture->contactPageId;
