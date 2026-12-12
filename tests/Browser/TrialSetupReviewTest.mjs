@@ -29,9 +29,13 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                 return route.abort('connectionreset');
             }
             if (url.pathname === '/trials/1') {
-                const html = readFileSync(resolve(directory, `${state}.html`), 'utf8')
-                    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-                return route.fulfill({ contentType: 'text/html', body: html });
+                const html = readFileSync(resolve(directory, `${state}.html`), 'utf8');
+                // These scenarios exercise native navigation and forms. Keep the rendered HTML intact.
+                return route.fulfill({
+                    contentType: 'text/html',
+                    headers: { 'content-security-policy': "script-src 'none'" },
+                    body: html,
+                });
             }
             if (url.pathname.endsWith('.css')) {
                 return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });
