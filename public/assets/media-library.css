@@ -34,7 +34,7 @@
     max-width: 1120px;
     padding: 0;
     border: 0;
-    background: transparent;
+    background: var(--media-surface);
     color: var(--media-ink);
     overflow-wrap: anywhere;
 }
@@ -124,8 +124,4 @@
 @media (prefers-reduced-motion: reduce) {
     .media-card { transition: none; }
     .media-card:hover { transform: none; }
-}
-:root[data-bs-theme="dark"] .media-workspace { background: var(--media-surface); }
-@media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) .media-workspace { background: var(--media-surface); }
 }
