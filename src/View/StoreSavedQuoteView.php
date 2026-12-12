@@ -126,7 +126,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
                             <p class="small mt-2 mb-0 text-break">Recorded SKU: <?= self::escape($item['sku'] !== '' ? $item['sku'] : 'Not recorded') ?> · Quantity: <?= self::escape((string) $item['quantity']) ?></p>
                             <p class="small text-muted mb-0">Saved <?= self::escape($item['created_at']) ?> (recorded time)</p>
                         </div>
-                        <p class="mb-0 fw-semibold"><?= self::escape(\App\Services\StoreCheckoutDrafts::formatAmount($item['subtotal_minor'])) ?> <?= self::escape($item['currency']) ?></p>
+                        <p class="mb-0 fw-semibold"><?= self::escape(\App\Services\StoreCheckoutDrafts::formatAmount(self::requiredAmount($item['subtotal_minor']))) ?> <?= self::escape($item['currency']) ?></p>
                     </div>
                 </li>
             <?php endforeach; ?>
@@ -213,14 +213,14 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <dl>
                 <dt>SKU</dt><dd><?= self::escape($draft['sku']) ?></dd>
                 <dt>Quantity</dt><dd><?= self::escape((string) $draft['quantity']) ?></dd>
-                <dt>Estimated unit price</dt><dd><?= self::escape(\App\Services\StoreCheckoutDrafts::formatAmount($draft['unit_price_minor'])) ?> <?= self::escape($draft['currency']) ?></dd>
+                <dt>Estimated unit price</dt><dd><?= self::escape(\App\Services\StoreCheckoutDrafts::formatAmount(self::requiredAmount($draft['unit_price_minor']))) ?> <?= self::escape($draft['currency']) ?></dd>
             </dl>
             <p class="mb-0">These item details and prices were recorded when the quote was saved. Current product names, prices and stock may differ.</p>
         </section>
         <section class="store-quote-preview__panel" aria-labelledby="quote-summary-heading">
             <h2 id="quote-summary-heading" class="h4">Estimate summary</h2>
             <dl>
-                <dt>Estimated subtotal</dt><dd class="store-quote-preview__subtotal"><?= self::escape(\App\Services\StoreCheckoutDrafts::formatAmount($draft['subtotal_minor'])) ?> <?= self::escape($draft['currency']) ?></dd>
+                <dt>Estimated subtotal</dt><dd class="store-quote-preview__subtotal"><?= self::escape(\App\Services\StoreCheckoutDrafts::formatAmount(self::requiredAmount($draft['subtotal_minor']))) ?> <?= self::escape($draft['currency']) ?></dd>
             </dl>
             <p>Taxes, delivery and a final checkout total are not calculated here.</p>
             <p class="mb-0">This preview shows one saved quote. It does not combine items into a shopper cart.</p>
@@ -325,7 +325,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
         }
     }
 
-    /** @return array{id:int,product_name:string,variant_name:?string,sku:string,quantity:int,currency:string,unit_price_minor:int|string,subtotal_minor:int|string,created_at:string,current_product_id:?int,current_variant_id:?int}|null */
+    /** @return array{id:int,product_name:string,variant_name:?string,sku:string,quantity:int,currency:string,unit_price_minor:int|string|null,subtotal_minor:int|string|null,created_at:string,current_product_id:?int,current_variant_id:?int}|null */
     private static function record(mixed $value): ?array
     {
         if (!is_array($value)) { return null; }
@@ -338,8 +338,8 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             'sku' => self::text($value['sku'] ?? null),
             'quantity' => self::integer($value['quantity'] ?? null) ?? 0,
             'currency' => self::text($value['currency'] ?? null),
-            'unit_price_minor' => self::amount($value['unit_price_minor'] ?? null),
-            'subtotal_minor' => self::amount($value['subtotal_minor'] ?? null),
+            'unit_price_minor' => self::projectAmount($value['unit_price_minor'] ?? null),
+            'subtotal_minor' => self::projectAmount($value['subtotal_minor'] ?? null),
             'created_at' => self::text($value['created_at'] ?? null),
             'current_product_id' => self::integer($value['current_product_id'] ?? null),
             'current_variant_id' => self::integer($value['current_variant_id'] ?? null),
@@ -359,11 +359,15 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
         return $number === false ? null : $number;
     }
 
-    private static function amount(mixed $value): string|int
+    private static function projectAmount(mixed $value): string|int|null
     {
-        // Keep recorded minor units exact, including decimal strings returned by PDO.
-        if (is_string($value) || is_int($value)) { return $value; }
-        throw new \LogicException('Saved quote amount is unavailable.');
+        // Keep recorded minor units exact without requiring detail fields in list rows.
+        return is_string($value) || is_int($value) ? $value : null;
+    }
+
+    private static function requiredAmount(string|int|null $value): string|int
+    {
+        return $value ?? throw new \LogicException('Saved quote amount is unavailable.');
     }
 
     private static function text(mixed $value): string
