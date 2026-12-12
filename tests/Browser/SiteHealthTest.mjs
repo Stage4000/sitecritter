@@ -47,6 +47,24 @@ for (const width of [390, 1280]) {
             assert.equal(requests, before, 'Expanding the checklist must not request another document.');
         };
         await openLaunchChecklist();
+        const statusGuide = panel.locator('.site-health-status-guide');
+        const statusControl = statusGuide.locator('summary');
+        const statusTerms = statusGuide.locator('dt');
+        assert.equal(await statusGuide.evaluate(el => el.open), false);
+        assert.equal(await statusTerms.first().isVisible(), false);
+        await statusControl.focus();
+        assert.ok((await statusControl.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        assert.deepEqual(await statusTerms.allTextContents(), ['Healthy', 'Pending', 'On hold', 'Failed', 'Unknown', 'Stale', 'Not covered', 'Withdrawn', 'Recorded', 'Expiring soon']);
+        assert.match(await statusGuide.innerText(), /None confirms that your site is ready to launch/);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        if (process.env.HEALTH_SCREENSHOT_DIR) {
+            await statusGuide.evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+            await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `status-guide-light-${width}.png`) });
+        }
+        await page.keyboard.press('Enter');
+        assert.equal(await statusTerms.first().isVisible(), false);
+        assert.equal(requests, 1, 'Opening status guidance must not request or change the site');
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Stale', 'Pending', 'Failed', 'Healthy']);
         assert.match(await panel.innerText(), /Custom website files, application databases, uploaded assets and mail are not included/);
         assert.match(await panel.innerText(), /Coverage also excludes checked releases and their redirect rules/);
