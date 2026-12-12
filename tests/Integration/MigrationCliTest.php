@@ -676,17 +676,29 @@ $tests['active development migration ledger upgrades synthetic rows to the curre
         $beforeLedger = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
         test_assert_same(array_map('basename', $baseline), $beforeLedger);
 
-        // Two synthetic tenants and queued jobs exercise the existing customer
-        // rows and the new jobs index without touching a deployed database.
+        // Two synthetic custom sites exercise existing tenant bindings and
+        // queued jobs before the later DDL, without using deployed data.
         $pdo->exec(<<<'SQL'
             INSERT INTO customers(id,name,billing_email,created_at,updated_at)
             VALUES(1,'First upgrade fixture','first-upgrade@example.invalid',NOW(),NOW()),
                   (2,'Second upgrade fixture','second-upgrade@example.invalid',NOW(),NOW());
+            INSERT INTO products(id,name,service_type,created_at,updated_at)
+            VALUES(1,'Custom-site hosting fixture','website_hosting',NOW(),NOW());
+            INSERT INTO plans(id,product_id,name,price_monthly,builder_enabled,created_at,updated_at)
+            VALUES(1,1,'Custom-site fixture plan',12.00,0,NOW(),NOW());
+            INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+            VALUES(1,1,1,'First custom site','website_hosting','active','paid',NOW(),NOW()),
+                  (2,2,1,'Second custom site','website_hosting','active','paid',NOW(),NOW());
+            INSERT INTO websites(id,service_id,name,site_path,theme_json,builder_enrolled,publish_status,created_at,updated_at)
+            VALUES(1,1,'First custom site','/synthetic/upgrade-first','{}',0,'published',NOW(),NOW()),
+                  (2,2,'Second custom site','/synthetic/upgrade-second','{}',0,'published',NOW(),NOW());
             INSERT INTO jobs(id,type,status,payload_json,available_at,created_at,updated_at)
             VALUES(11,'fixture_first','queued','{"service_id":1}',NOW(),NOW(),NOW()),
                   (12,'fixture_second','queued','{"service_id":2}',NOW(),NOW(),NOW());
             SQL);
         $beforeCustomers = $pdo->query('SELECT id,name,billing_email FROM customers ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $beforeServices = $pdo->query('SELECT id,customer_id,plan_id,name,service_type,status,billing_status FROM services ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $beforeWebsites = $pdo->query('SELECT id,service_id,name,site_path,builder_enrolled,publish_status FROM websites ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
         $beforeJobs = $pdo->query('SELECT id,type,status,payload_json FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
         foreach ($later as $file) { copy($file, $root . '/migrations/' . basename($file)); }
         [$status, $output] = run_migration_cli($root);
@@ -697,6 +709,8 @@ $tests['active development migration ledger upgrades synthetic rows to the curre
         $afterLedger = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
         test_assert_same(array_map('basename', $files), $afterLedger);
         test_assert_same($beforeCustomers, $pdo->query('SELECT id,name,billing_email FROM customers ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        test_assert_same($beforeServices, $pdo->query('SELECT id,customer_id,plan_id,name,service_type,status,billing_status FROM services ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        test_assert_same($beforeWebsites, $pdo->query('SELECT id,service_id,name,site_path,builder_enrolled,publish_status FROM websites ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
         test_assert_same($beforeJobs, $pdo->query('SELECT id,type,status,payload_json FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
         test_assert_same([0, 0], array_map('intval', $pdo->query('SELECT raw_hosting_approval_revision FROM customers ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)));
         test_assert_true($pdo->query("SHOW INDEX FROM jobs WHERE Key_name = 'idx_jobs_type_id'")->fetchAll() !== []);

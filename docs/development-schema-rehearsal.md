@@ -2,9 +2,10 @@
 
 The MariaDB migration CLI suite now rehearses the same **migration-file boundary**
 observed on sc-dev: the 84 tracked files through `101_mailbox_storage_observations.sql`
-are applied to a randomly named disposable database, two synthetic customer rows
-and queued jobs are inserted, then every later target migration is applied by the
-real `bin/migrate.php` command. The test checks the exact ledger, preserved rows,
+are applied to a randomly named disposable database, two synthetic customers with
+distinct custom-site services and websites plus queued jobs are inserted, then
+every later target migration is applied by the real `bin/migrate.php` command.
+The test checks the exact ledger, preserved tenant and hosting rows,
 new index, columns and tables, then runs the CLI again to prove it does not replay
 the DDL. The source directory is copied into a private fixture root; neither the
 deployed database nor customer data is read or modified.
