@@ -342,6 +342,11 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'.','ttl'=>600,'priority'=>0];
             $data['service']=$service;
         }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'dkim-conflict') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'CNAME',
+                'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
+            $data['service']=$service;
+        }
         if ($path === '/services/10' && ($input['dnsZones'] ?? false) === true) {
             $service['dns_records'][] = ['zone_name'=>'second.example.invalid','type'=>'TXT','host'=>'selector._domainkey',
                 'value'=>'SECOND-ZONE-TXT','ttl'=>3600];

@@ -1245,6 +1245,20 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     await fits(page);
 });
 
+test('saved DKIM conflicts are visible without displaying keys or contacting DNS',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dkim-conflict#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Review conflicting saved DKIM entries: a selector has both a key and a delegation',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/signing-target|v=DKIM1/);
+    const review=guide.getByRole('link',{name:'Review all saved DNS records',exact:true});
+    await fits(page);
+    assert.equal(await review.getAttribute('href'),'/services/10#dns-records');
+    await follow(page,review,'**/services/10#dns-records');
+    assert.ok(await page.locator('#dns-records').isVisible());
+});
+
 test('saved email DNS conflict opens the owning website’s MX records without running a DNS check',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_dns_fixture=conflict#mail-connection');
