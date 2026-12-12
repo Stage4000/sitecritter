@@ -118,6 +118,12 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         assert.match(await page.locator('#statistics-custom-hosting').innerText(),/using Builder is not required/);
         assert.match(await page.locator('#statistics-status').innerText(),/Collection not connected/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        const guide=page.locator('.stats-state--illustrated .stats-state-scene img');
+        assert.equal(await guide.count(),1);
+        assert.equal(await guide.getAttribute('alt'),'','The optional scene adds no essential report information');
+        await guide.evaluate(image=>image.decode());
+        assert.ok(await guide.evaluate(image=>image.naturalWidth>0),'A local scene is available');
+        assert.match(await guide.getAttribute('srcset'),/sitecritter-statistics-guide-v1-1536\.webp 1536w/);
         assert.equal(await page.locator('.stats-warning').count(),0,'No synthetic traffic is presented in the real unavailable path');
         assert.equal(await page.locator('.stats-head .stats-sub').innerText(),'Custom PHP site');
         await assertTextContrast(page,'#statistics','custom-hosting-unavailable',contrastEvidence);
@@ -150,6 +156,7 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         assert.equal(await page.locator('#statistics-status').textContent(),'Historical saved totals');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        assert.equal(await page.locator('.stats-state-scene').count(),0,'The empty-state guide does not accompany saved figures');
         const summaryComparison=page.locator('.stats-cards .stats-card p:first-of-type');
         const unavailableBoth='Neither period has a verified total for comparison';
         const unavailableSelected='Selected period unavailable; previous total is available';
