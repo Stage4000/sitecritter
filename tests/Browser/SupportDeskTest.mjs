@@ -1,3 +1,4 @@
+import {visitorAccess,fixtureBearer,forwardVisitorRoute} from './SupportVisitorCookieFixture.mjs';
 import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -1039,6 +1040,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('enable-recovery');await visitor.reload();
     await visitor.getByText('Save or use a recovery code',{exact:true}).click();
     await visitor.getByRole('button',{name:'Prepare a recovery code before the first message',exact:true}).click();
+    await visitor.getByLabel('Private recovery code',{exact:true}).waitFor();
     const oldKit=JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue());
     assert.equal(await visitor.evaluate(proof=>JSON.stringify(localStorage).includes(proof),oldKit.proof),false);
     const download=visitor.waitForEvent('download');await visitor.getByRole('button',{name:'Download recovery code',exact:true}).click();await download;
@@ -1046,7 +1048,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     await create(visitor);await open(agent,origin);
     await agent.getByLabel('Reply',{exact:true}).fill('RECOVERY PRIVATE NOTE');await agent.getByLabel('Internal note (agents only)').check();await agent.getByRole('button',{name:'Send',exact:true}).click();
     await agent.getByText('RECOVERY PRIVATE NOTE',{exact:true}).waitFor();
-    const oldSaved=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
+    const oldSaved=await visitorAccess(visitor),oldBearer=await fixtureBearer(context);
     fixture('expire-visitors');await visitor.reload();
     const attempts=[];let lose=true;
     await context.route('**/support-api.php',async route=>{
@@ -1072,7 +1074,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     assert.equal(JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue()).proof,nextKit.proof);
     assert.doesNotMatch(await visitor.locator('body').innerText(),/RECOVERY PRIVATE NOTE/);
     assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),false);
-    const stale=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{action:'visitor-history',workspace:oldSaved.workspace,conversation:oldSaved.conversation,capability:oldSaved.capability}});assert.equal(stale.status(),404);
+    const stale=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{action:'visitor-history',workspace:oldSaved.workspace_id,conversation:oldSaved.conversation_id,capability:oldBearer}});assert.equal(stale.status(),404);
     await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
     assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support-recovery:browser-site-000001')),null);
     assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -1083,6 +1085,7 @@ test('recovering a conversation preserves a draft typed while the response is pe
     const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('enable-recovery');await visitor.reload();
     await visitor.getByText('Save or use a recovery code',{exact:true}).click();
     await visitor.getByRole('button',{name:'Prepare a recovery code before the first message',exact:true}).click();
+    await visitor.getByLabel('Private recovery code',{exact:true}).waitFor();
     const oldKit=JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue());
     await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
     await create(visitor);await open(agent,origin);
@@ -1969,7 +1972,7 @@ for(const oldKind of ['start','reply','failure']){
   await context.route('**/support-api.php',async route=>{
    const input=route.request().postDataJSON();
    if(!['start','visitor-send'].includes(input?.action))return route.continue();
-   sends.push(input);const index=sends.length,response=await route.fetch();
+   sends.push(input);const index=sends.length,response=await forwardVisitorRoute(route);
    if(index===1){startedOld();await oldGate;if(oldKind==='failure')return route.fulfill({status:503,json:{error:'Old visitor acknowledgement unavailable'}})}
    else if(index===2){startedNew();await newGate}
    return route.fulfill({response});
@@ -1980,17 +1983,18 @@ for(const oldKind of ['start','reply','failure']){
    await visitor.getByRole('button',{name:'Send message',exact:true}).click();await oldStarted;
    visitor.once('dialog',dialog=>dialog.accept());
    await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Ready for a new conversation.'}).waitFor();
    assert.equal(await visitor.getByRole('button',{name:'Send message',exact:true}).isDisabled(),false,'A replacement conversation must release the old send control.');
    await visitor.getByLabel('Topic',{exact:true}).fill('Replacement conversation topic');
    await visitor.getByLabel('Message',{exact:true}).fill('Same text in separate threads');
    await visitor.getByRole('button',{name:'Send message',exact:true}).click();await newStarted;
-   const before=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
-   assert.equal(before.creationId,sends[1].client_id);assert.equal(before.conversation,undefined);
+   const before=await visitorAccess(visitor);
+   assert.equal(before.creation_id,sends[1].client_id);assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),true);
    releaseOld();
    await visitor.waitForFunction(id=>window.visitorSendsSettled.includes(id),sends[0].client_id);
-   const after=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
-   assert.equal(after.creationId,before.creationId);assert.equal(after.capability,before.capability);
-   assert.equal(after.conversation,undefined,'An old start acknowledgement must not bind its ticket to the new browser capability.');
+   const after=await visitorAccess(visitor);
+   assert.equal(after.creation_id,before.creation_id);assert.equal(after.capability_hash,before.capability_hash);
+   assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),true,'An old acknowledgement must not bind the new conversation UI.');
    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Same text in separate threads');
    assert.equal(await visitor.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true,'An old callback must not release the new in-flight send.');
    assert.doesNotMatch(await visitor.locator('#status').innerText(),/Old visitor acknowledgement unavailable/);
@@ -1999,8 +2003,8 @@ for(const oldKind of ['start','reply','failure']){
    await visitor.waitForFunction(()=>!document.querySelector('#message-form button').disabled);
    assert.equal(await visitor.locator('#conversation-topic').innerText(),'Topic: Replacement conversation topic');
    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'');
-   const current=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
-   assert.equal(current.creationId,sends[1].client_id);assert.notEqual(sends[0].client_id,sends[1].client_id);
+   const current=await visitorAccess(visitor);
+   assert.equal(current.creation_id,sends[1].client_id);assert.notEqual(sends[0].client_id,sends[1].client_id);
    assert.equal(JSON.parse(fixture('counts')).messages,oldKind==='reply'?3:2);
    assert.equal(sends.length,2,'Only the two explicit held sends are submitted.');
   }finally{releaseOld();releaseNew();await context.unrouteAll({behavior:'wait'})}
@@ -2011,19 +2015,20 @@ test('visitor conversation replacement cancels safely and clears confirmed draft
  const {visitor,fixture}=await environment(t,390);await create(visitor);
  await visitor.getByLabel('Message',{exact:true}).fill('A draft for the current conversation');
  const topic=await visitor.getByLabel('Topic',{exact:true}).inputValue();
- const access=await visitor.evaluate(()=>localStorage.getItem('sc-support:browser-site-000001'));
+ const access=await visitorAccess(visitor);
  let prompt='';
  visitor.once('dialog',dialog=>{prompt=dialog.message();return dialog.dismiss()});
  await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
  assert.match(prompt,/drafts will be cleared/);
  assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'A draft for the current conversation');
  assert.equal(await visitor.getByLabel('Topic',{exact:true}).inputValue(),topic);
- assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support:browser-site-000001')),access);
+ assert.deepEqual(await visitorAccess(visitor),access);
  visitor.once('dialog',dialog=>dialog.accept());
  await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+ await visitor.locator('#status').filter({hasText:'Ready for a new conversation.'}).waitFor();
  assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'');
  assert.equal(await visitor.getByLabel('Topic',{exact:true}).inputValue(),'');
- assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support:browser-site-000001')),null);
+ assert.deepEqual(await visitorAccess(visitor),{state:'unavailable'});
  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
  assert.equal(JSON.parse(fixture('counts')).messages,1);
 });

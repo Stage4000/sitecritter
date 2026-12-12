@@ -30,7 +30,7 @@ try {
 <label>Message <textarea id="body" maxlength="12000" aria-describedby="support-message-note" required></textarea></label>
 <p id="support-message-note" class="support-widget-note">Describe what you need help with. Don’t include passwords or send payment details.</p>
 <button type="submit">Send message</button></form>
-<p class="support-widget-note">Your browser keeps a private conversation key for 24 hours. Do not share it. No attachments in this version.</p>
+<p class="support-widget-note">This browser can retain access for up to 24 hours. If it cannot keep access, leave this page open. No attachments in this version.</p>
 <?php if((int)$site['recovery_days']>0): ?>
 <details id="recovery-details"><summary>Save or use a recovery code</summary>
 <p>A saved recovery code can reopen this ticket after the browser key expires. Keep it private, separately from this browser. A typed email cannot restore history.</p>
@@ -64,4 +64,4 @@ try {
 </details>
 <?php endif ?>
 <button id="new" type="button">Start a different conversation</button></section></main>
-<script src="/support/widget.js?v=visitor-pending-reply-1" type="module"></script></body></html>
+<script src="/support/widget.js?v=visitor-cookie-access-1" type="module"></script></body></html>
