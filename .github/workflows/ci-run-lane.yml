@@ -264,6 +264,7 @@ jobs:
         run: |
           python3 tests/Integration/ReleaseArtifactAcceptance.py
           python3 tests/Integration/DevReleaseAuditTest.py
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/BindReloadHelperTest.py
 
       - name: Verify quickstart wizard with synthetic credentials only
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')

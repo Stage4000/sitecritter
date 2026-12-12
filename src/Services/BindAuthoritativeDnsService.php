@@ -51,8 +51,13 @@ class BindAuthoritativeDnsService
             return $this->syncZoneRaw($zoneName,[]);
         }
         $zoneName = $this->normalizeZoneName($zoneName);
-        if (trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName)) === '') {
-            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        $reloadArguments = $this->reloadArguments($zoneName);
+        if ($this->commandRunner === null && !function_exists('proc_open')) {
+            throw new RuntimeException('BIND reload requires shell-free process support.');
+        }
+        if ($this->commandRunner === null && isset($reloadArguments[2])
+            && (!is_executable('/usr/bin/python3') || !is_readable(__DIR__ . '/../../bin/bind-reload-zone.py'))) {
+            throw new RuntimeException('BIND zone reload requires the local Python helper.');
         }
         $directory = $this->localPublicationDirectory((string) ($this->config['bind_zone_dir'] ?? ''));
         if ($directory === null || (!is_dir($directory) && !mkdir($directory,0775,true) && !is_dir($directory))) {
@@ -79,7 +84,7 @@ class BindAuthoritativeDnsService
                 throw new RuntimeException('The previous managed DNS publication receipt could not be cleared.');
             }
             $serial = BindZoneSerialLedger::reserve($zoneFile);
-            $result = $this->syncZoneRaw($zoneName,$records,$serial);
+            $result = $this->syncZoneRaw($zoneName,$records,$serial,$reloadArguments);
             $expected = is_string($result['zone_content_sha256'] ?? null) ? $result['zone_content_sha256'] : null;
             unset($result['zone_content_sha256']);
             $acknowledged = ($result['enabled'] ?? false) === true
@@ -109,9 +114,10 @@ class BindAuthoritativeDnsService
 
     /**
      * @param array<mixed> $records
+     * @param non-empty-list<string>|null $reloadArguments
      * @return array<mixed>
      */
-    private function syncZoneRaw(string $zoneName, array $records, ?int $serial = null): array
+    private function syncZoneRaw(string $zoneName, array $records, ?int $serial = null, ?array $reloadArguments = null): array
     {
         $zoneName = $this->normalizeZoneName($zoneName);
 
@@ -128,10 +134,8 @@ class BindAuthoritativeDnsService
             ];
         }
 
-        $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
-        if ($reloadCommand === '') {
-            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
-        }
+        $reloadArguments ??= $this->reloadArguments($zoneName);
+        $reloadCommand = implode(' ', $reloadArguments);
 
         $zoneDirectory = rtrim(trim((string) ($this->config['bind_zone_dir'] ?? '')), '/');
         if (!str_starts_with($zoneDirectory, '/')
@@ -158,8 +162,8 @@ class BindAuthoritativeDnsService
             trim((string) ($this->config['soa_rname'] ?? ''))
         );
 
-        $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadCommand): string {
-            $result = $this->executeCommand($reloadCommand);
+        $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadArguments): string {
+            $result = $this->executeCommand($reloadArguments);
             if ($result['exit_code'] !== 0) {
                 // Do not reissue a reload after an ambiguous failure.
                 throw new RuntimeException('The configured authoritative reload command failed.');
@@ -288,18 +292,38 @@ class BindAuthoritativeDnsService
         ], JSON_THROW_ON_ERROR));
     }
 
+    /** @return non-empty-list<string> */
+    private function reloadArguments(string $zone): array
+    {
+        $configured = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zone), " \t");
+        if ($configured === '') {
+            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        }
+        if (preg_match('~\A(rndc|/usr/sbin/rndc)[ \t]+reload(?:[ \t]+([a-zA-Z0-9][a-zA-Z0-9.-]*))?\z~D', $configured, $matches) !== 1) {
+            throw new RuntimeException('Use rndc reload, optionally followed by the current DNS zone.');
+        }
+        if (!isset($matches[2])) {
+            return ['/usr/sbin/rndc', 'reload'];
+        }
+        if ($this->normalizeZoneName($matches[2]) !== $zone || strlen($zone) > 253
+            || preg_match('/\A[a-z0-9][a-z0-9.-]*\z/D', $zone) !== 1) {
+            throw new RuntimeException('The configured BIND reload zone does not match the publication.');
+        }
+        // Keep the validated zone as data; the fixed local helper receives it on stdin.
+        return ['/usr/sbin/rndc', 'reload', $zone];
+    }
+
     /**
+     * @param non-empty-list<string> $arguments
      * @return array{exit_code: int, stdout: string, stderr: string}
      */
-    private function executeCommand(string $command): array
+    private function executeCommand(array $arguments): array
     {
         if ($this->commandRunner !== null) {
-            $result = ($this->commandRunner)($command);
-
+            $result = ($this->commandRunner)(implode(' ', $arguments));
             if (!is_array($result)) {
                 throw new RuntimeException('DNS command runner must return an array result.');
             }
-
             return [
                 'exit_code' => (int) ($result['exit_code'] ?? 1),
                 'stdout' => (string) ($result['stdout'] ?? ''),
@@ -307,39 +331,51 @@ class BindAuthoritativeDnsService
             ];
         }
 
-        if (!function_exists('proc_open')) {
-            $stdout = [];
-            $exitCode = 1;
-            @exec($command . ' 2>&1', $stdout, $exitCode);
-
+        $input = tmpfile();
+        $output = tmpfile();
+        $error = tmpfile();
+        try {
+            if (!is_resource($input) || !is_resource($output) || !is_resource($error)) {
+                throw new RuntimeException('Failed to prepare DNS reload streams.');
+            }
+            $zone = $arguments[2] ?? null;
+            if ($zone === null) {
+                $process = @proc_open(['/usr/sbin/rndc', 'reload'], [0 => $input, 1 => $output, 2 => $error], $pipes);
+            } else {
+                if (fwrite($input, $zone) !== strlen($zone) || !rewind($input)) {
+                    throw new RuntimeException('Failed to hand off the DNS reload zone.');
+                }
+                // Only the immutable program path is part of the launch command.
+                $process = @proc_open(
+                    ['/usr/bin/python3', '-I', __DIR__ . '/../../bin/bind-reload-zone.py'],
+                    [0 => $input, 1 => $output, 2 => $error],
+                    $pipes
+                );
+            }
+            if (!is_resource($process)) {
+                throw new RuntimeException('Failed to execute DNS command.');
+            }
+            $exitCode = proc_close($process);
+            rewind($output);
+            rewind($error);
+            $stdout = stream_get_contents($output, 65536);
+            $stderr = stream_get_contents($error, 65536);
             return [
                 'exit_code' => $exitCode,
-                'stdout' => implode("\n", $stdout),
-                'stderr' => '',
+                'stdout' => $stdout === false ? '' : $stdout,
+                'stderr' => $stderr === false ? '' : $stderr,
             ];
+        } finally {
+            if (is_resource($input)) {
+                fclose($input);
+            }
+            if (is_resource($output)) {
+                fclose($output);
+            }
+            if (is_resource($error)) {
+                fclose($error);
+            }
         }
-
-        $descriptors = [
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ];
-        $process = @proc_open($command, $descriptors, $pipes);
-
-        if (!is_resource($process)) {
-            throw new RuntimeException('Failed to execute DNS command.');
-        }
-
-        $stdout = stream_get_contents($pipes[1]) ?: '';
-        fclose($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]) ?: '';
-        fclose($pipes[2]);
-        $exitCode = proc_close($process);
-
-        return [
-            'exit_code' => $exitCode,
-            'stdout' => $stdout,
-            'stderr' => $stderr,
-        ];
     }
 
     /**
