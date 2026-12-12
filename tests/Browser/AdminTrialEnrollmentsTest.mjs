@@ -22,9 +22,13 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                 const query = url.searchParams;
                 const fixture = query.has('before') ? 'earlier' : query.get('q') === 'No such customer' ? 'empty'
                     : query.get('q') ? 'search' : ['attention', 'converted', 'ended'].includes(query.get('state')) ? query.get('state') : 'all';
-                const html = readFileSync(resolve(process.env.ADMIN_TRIAL_HTML_DIR, `${fixture}.html`), 'utf8')
-                    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-                return route.fulfill({ contentType: 'text/html', body: html });
+                const html = readFileSync(resolve(process.env.ADMIN_TRIAL_HTML_DIR, `${fixture}.html`), 'utf8');
+                // Exercise native navigation and forms without rewriting the rendered HTML.
+                return route.fulfill({
+                    contentType: 'text/html',
+                    headers: { 'content-security-policy': "script-src 'none'" },
+                    body: html,
+                });
             }
             if (url.pathname.endsWith('.css')) {
                 return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });

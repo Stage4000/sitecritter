@@ -605,6 +605,7 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     await page.goto(contact);
     assert.equal(await submit(page, '   ', 'Valid sample message with a missing name.'), 422);
     assert.match(await page.locator('h1').innerText(), /Please check your message/);
+    await page.getByText('Needs correction', { exact: true }).waitFor();
     assert.deepEqual(submissions[0].state, { messages: 0, events: 0, audits: 0, alerts: [], jobs: 0 });
     const back = page.getByRole('button', { name: 'Return to the previous page' });
     await page.keyboard.press('Tab');
@@ -615,15 +616,36 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     const message = 'First sample line\nSecond line <b>shown as text</b>';
     assert.equal(await submit(page, 'Sample sender', message), 200);
     assert.match(await page.locator('h1').innerText(), /Message received/);
+    await page.getByText('Saved response', { exact: true }).waitFor();
     assert.match(await page.locator('main').innerText(), /saved for the website owner/);
     assert.match(await page.locator('main').innerText(), /does not confirm an email notification/);
     assert.deepEqual(submissions[1].state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
     await checkWidth(page);
+    const originalViewport = page.viewportSize();
+    for (const width of [320, 768, 1200]) {
+        await page.setViewportSize({ width, height: 950 });
+        await checkWidth(page);
+        assert.ok(await page.locator('main').evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth;
+        }), `Receipt remains within ${width}px viewport`);
+    }
+    await page.emulateMedia({ colorScheme: 'dark' });
+    assert.equal(await page.locator('main').evaluate(el => getComputedStyle(el).color), 'rgb(241, 247, 248)');
+    if (process.env.FORMS_RECEIPT_SCREENSHOTS) {
+        mkdirSync(process.env.FORMS_RECEIPT_SCREENSHOTS, { recursive: true });
+        await page.screenshot({ path: resolve(process.env.FORMS_RECEIPT_SCREENSHOTS, 'receipt-saved-1200-dark.png'), fullPage: true });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 320, height: 950 });
+    if (process.env.FORMS_RECEIPT_SCREENSHOTS) await page.screenshot({ path: resolve(process.env.FORMS_RECEIPT_SCREENSHOTS, 'receipt-saved-320-light.png'), fullPage: true });
+    await page.setViewportSize(originalViewport);
     await Promise.all([page.waitForURL(contact), back.press('Enter')]);
 
     controls.failAudit = true;
     assert.equal(await submit(page, 'Another sample sender', 'Message that must roll back.'), 503);
     assert.match(await page.locator('h1').innerText(), /could not confirm/);
+    await page.getByText('Unconfirmed', { exact: true }).waitFor();
     const uncertainty = await page.locator('main').innerText();
     assert.match(uncertainty, /may have been saved.*before sending it again/s);
     assert.doesNotMatch(uncertainty, /fixture-audit-fault|Message that must roll back/);

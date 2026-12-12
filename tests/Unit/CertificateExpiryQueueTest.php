@@ -186,6 +186,13 @@ return [
         test_assert_same(null,$new['records'][0]['pendingRenewalJobId']);
         test_assert_same(null,$new['records'][0]['renewalJobId']);
         test_assert_same(0,CertificateExpiryQueue::count($pdo,$now,'renewal-failed'));
+        // Legacy certificate-only jobs remain visible after the saved version changes.
+        $pdo->exec('PRAGMA query_only=OFF');
+        $seed->execute([8,'{"certificate_id":1}','queued']);
+        $pdo->exec('PRAGMA query_only=ON');
+        $legacy = CertificateExpiryQueue::listing($pdo,$now,1)['records'][0];
+        test_assert_same(8,$legacy['pendingRenewalJobId']);
+        test_assert_same(null,$legacy['renewalJobId']);
     },
     'Staff review includes a ready runtime and ignores a renewal bound to another service or domain' => static function () use ($fixture): void {
         $pdo = $fixture();

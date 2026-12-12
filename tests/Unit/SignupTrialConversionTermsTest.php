@@ -42,6 +42,20 @@ return [
         }
         test_assert_same($fixture(),$row);
     },
+    'conversion preserves exact consent order and scalar types and rejects a stale embedded digest' => static function () use ($fixture): void {
+        $row=$fixture();
+        $accepted=json_decode($row['accepted_terms'],true,512,JSON_THROW_ON_ERROR);
+        test_assert_same($accepted,SignupTrialConversionTerms::accepted($row));
+        $digest=$accepted['terms_sha256'];
+        $last=substr($digest,-1)==='a' ? 'b' : 'a';
+        $reordered=['terms_sha256'=>$digest]+$accepted;
+        foreach ([$reordered,array_replace($accepted,['terms_sha256'=>substr($digest,0,-1).$last]),
+            array_replace($accepted,['schema_version'=>1.0]),array_replace($accepted,['schema_version'=>'1'])]
+            as $candidate) {
+            $copy=array_replace($row,['accepted_terms'=>json_encode($candidate,JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION)]);
+            test_assert_throws(static fn()=>SignupTrialConversionTerms::accepted($copy),RuntimeException::class);
+        }
+    },
     'automatic conversion does not access billing storage without the internal boolean enablement' => static function (): void {
         foreach ([null,false,'1',1,'true'] as $flag) {
             test_assert_same(null,(new BillingService(new Application(['billing'=>['signup_trials_enabled'=>$flag]])))->convertExpiredSignupTrial(3));

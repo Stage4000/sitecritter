@@ -13,7 +13,7 @@ return [
             'certificates'=>[['domain_id'=>3,'status'=>'active','provider'=>'acme-dns01-certbot',
                 'common_name'=>'custom.example.test','issued_at'=>'2026-11-16 00:00:00','expires_at'=>'2026-12-16 00:00:00']]];
         test_assert_same('https://custom.example.test/',$health->savedPublicAddress($service,$now));
-        foreach ([['status'=>'suspending'], ['status'=>'suspended'], ['status'=>'reactivating'],
+        foreach ([['status'=>'suspending'], ['status'=>'suspended'], ['status'=>'on_hold'], ['status'=>'reactivating'],
             ['parent_hold_service_id'=>'39'], ['suspension_reason'=>'INTERNAL_DO_NOT_DISCLOSE']] as $flags) {
             $held = array_replace($service,$flags);
             $checks = $health->checks($held,$now);
