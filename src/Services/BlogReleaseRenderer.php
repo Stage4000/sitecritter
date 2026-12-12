@@ -51,7 +51,7 @@ final class BlogReleaseRenderer
 
     /** @param array<mixed> $snapshot
      * @param array{customerId:int, origin:string, builderReleaseId:string}|null $delivery
-     * @return array<mixed>
+     * @return array{releaseId:string,files:array<string,string>,manifest:array<string,array{sha256:string,size:int}>,manifestJson:string}
      */
     public function render(array $snapshot, ?array $delivery = null):array
     {

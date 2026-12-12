@@ -12,7 +12,14 @@ use JsonException;
 use PDO;
 use RuntimeException;
 
-/** Selects verified Blog generations only for a trusted reserved root and checked Builder site. */
+/**
+ * Selects verified Blog generations only for a trusted reserved root and checked Builder site.
+ *
+ * @phpstan-type BlogBinding array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null}
+ * @psalm-type BlogBinding = array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null}
+ * @phpstan-type CheckedEnvelope array{id:string,manifestJson:string,files:array<string,string>,snapshot:array<mixed>,builderReleaseId:string}
+ * @psalm-type CheckedEnvelope = array{id:string,manifestJson:string,files:array<string,string>,snapshot:array<mixed>,builderReleaseId:string}
+ */
 final class BlogCheckedPublication
 {
     private const MAX_BYTES = 6291456;
@@ -260,9 +267,9 @@ final class BlogCheckedPublication
     }
 
     /**
-     * @param array<mixed> $binding
+     * @param BlogBinding $binding
      * @param array{release:?string,generation:int} $head
-     * @return array<mixed>
+     * @return CheckedEnvelope
      */
     private function approvedCandidate(array $binding, array $head, int $article, int $revision, int $generation, string $expected): array
     {
@@ -274,11 +281,15 @@ final class BlogCheckedPublication
         return $release;
     }
 
-    /** @param array<mixed> $binding
-     * @param array<mixed> $release
+    /** @param BlogBinding $binding
+     * @param CheckedEnvelope $release
      */
     private function selectCandidate(array $binding, array $release, int $generation, int $actor, ?string $plannedAt = null): string
     {
+        $article = $release['snapshot']['selected'] ?? null;
+        if (!is_array($article) || !is_int($article['id'] ?? null) || !is_int($article['revision'] ?? null)) {
+            throw new RuntimeException('The checked Blog release has no selected article identity.');
+        }
         $site = $binding['websiteId'];
         $known = $this->row('SELECT id FROM website_blog_checked_releases WHERE website_id=:site AND id=:id',
             ['site' => $site, 'id' => $release['id']]);
@@ -290,7 +301,6 @@ final class BlogCheckedPublication
             $this->load($binding, $release['id']);
         }
         $this->setHead($site, $release['id'], $generation);
-        $article = $release['snapshot']['selected'];
         $audit = ['release_id' => $release['id'], 'article_id' => $article['id'], 'article_revision' => $article['revision']];
         if ($plannedAt !== null) {
             $audit['scheduled_for_utc'] = $plannedAt;
@@ -299,7 +309,7 @@ final class BlogCheckedPublication
         return $release['id'];
     }
 
-    /** @param array<mixed> $release */
+    /** @param CheckedEnvelope $release */
     private function encodeRelease(array $release): string
     {
         $payload = json_encode(['manifest' => $release['manifestJson'], 'snapshot' => $release['snapshot'],
@@ -450,8 +460,8 @@ final class BlogCheckedPublication
     }
 
     /**
-     * @param array<mixed> $binding
-     * @return array<mixed>
+     * @param array{websiteId?:mixed,serviceId?:mixed,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null} $binding
+     * @return CheckedEnvelope
      */
     private function candidate(array $binding, ?string $previous, int $article, int $revision): array
     {
@@ -515,10 +525,10 @@ final class BlogCheckedPublication
     }
 
     /**
-     * @param array<mixed> $binding
+     * @param array{customerId:int,origin:string,builderReleaseId:string,...} $binding
      * @param array<mixed> $snapshot
      * @param array<string,string> $media
-     * @return array<mixed>
+     * @return CheckedEnvelope
      */
     private function assemble(array $binding, array $snapshot, array $media): array
     {
@@ -541,7 +551,11 @@ final class BlogCheckedPublication
         if (array_sum(array_map('strlen', $files)) > self::MAX_BYTES) {
             throw new RuntimeException('The checked Blog release exceeds the six-megabyte limit.');
         }
+        /** @var mixed $manifest */
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest)) {
+            throw new RuntimeException('The rendered Blog release manifest could not be read.');
+        }
         $manifest['snapshot_sha256'] = self::snapshotHash($snapshot);
         $manifest['files'] = array_map(static fn (string $bytes): array => ['sha256' => hash('sha256', $bytes), 'size' => strlen($bytes)], $files);
         $json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
@@ -550,8 +564,8 @@ final class BlogCheckedPublication
     }
 
     /**
-     * @param array<mixed> $binding
-     * @return array<mixed>
+     * @param BlogBinding $binding
+     * @return CheckedEnvelope
      */
     private function load(array $binding, string $id): array
     {
@@ -716,8 +730,8 @@ final class BlogCheckedPublication
     }
 
     /**
-     * @param array<mixed> $binding
-     * @param array<mixed> $release
+     * @param BlogBinding $binding
+     * @param CheckedEnvelope $release
      */
     private function requireBuilderGeneration(array $binding, array $release): void
     {
