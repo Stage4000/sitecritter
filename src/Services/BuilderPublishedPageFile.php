@@ -14,18 +14,14 @@ final class BuilderPublishedPageFile
 {
     public static function writeForSlug(string $siteRoot, string $slug, string $html): void
     {
-        if ($slug !== '/' && preg_match('~^/(?:[a-z0-9_-]+/)*[a-z0-9_-]+$~D', $slug) !== 1) {
-            throw new RuntimeException('Website output requires a canonical Builder page address.');
-        }
-
+        $segments = self::pageSegments($slug);
         $root = dirname(self::destination($siteRoot, $siteRoot));
         $identity = self::directoryIdentity($root);
         if ($identity === null || self::directoryIdentity($siteRoot) !== $identity) {
             throw new RuntimeException('Builder site directory is unavailable.');
         }
-        $chain = [$root => $identity];
+        $chain = [$root => $identity, $siteRoot => $identity];
         $dir = $root;
-        $segments = $slug === '/' ? [] : explode('/', substr($slug, 1));
         foreach ($segments as $segment) {
             self::requireStableDirectories($chain);
             $child = $dir . '/' . $segment;
@@ -41,8 +37,32 @@ final class BuilderPublishedPageFile
             $dir = $child;
         }
 
-        $chain[$siteRoot] = $chain[$root];
         self::writeComplete($root, $dir, $html, $chain);
+    }
+
+    /** @return list<string> */
+    private static function pageSegments(string $slug): array
+    {
+        if ($slug === '/') {
+            return [];
+        }
+        if (preg_match('~^/(?:[a-z0-9_-]+/)*[a-z0-9_-]+$~D', $slug) !== 1) {
+            throw new RuntimeException('Website output requires a canonical Builder page address.');
+        }
+        $alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789_-';
+        $segments = [];
+        foreach (explode('/', substr($slug, 1)) as $segment) {
+            $canonical = '';
+            for ($i = 0, $len = strlen($segment); $i < $len; $i++) {
+                $index = strpos($alphabet, $segment[$i]);
+                if ($index === false) {
+                    throw new RuntimeException('Website output requires a canonical Builder page address.');
+                }
+                $canonical .= $alphabet[$index];
+            }
+            $segments[] = $canonical;
+        }
+        return $segments;
     }
 
     /** @return array{dev:int,ino:int}|null */

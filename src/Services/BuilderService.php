@@ -1084,7 +1084,11 @@ class BuilderService
         $html = $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason);
 
         foreach ($pages as $page) {
-            BuilderPublishedPageFile::writeForSlug($sitePath, (string) $page['slug'], $html);
+            $slug = is_array($page) ? ($page['slug'] ?? null) : null;
+            if (!is_string($slug)) {
+                throw new RuntimeException('Website output requires a saved Builder page address.');
+            }
+            BuilderPublishedPageFile::writeForSlug($sitePath, $slug, $html);
         }
     }
 
@@ -1611,7 +1615,11 @@ class BuilderService
                 false
             );
 
-            BuilderPublishedPageFile::writeForSlug($sitePath, (string) $page['slug'], $html);
+            $slug = is_array($page) ? ($page['slug'] ?? null) : null;
+            if (!is_string($slug)) {
+                throw new RuntimeException('Website output requires a saved Builder page address.');
+            }
+            BuilderPublishedPageFile::writeForSlug($sitePath, $slug, $html);
         }
     }
 
