@@ -40,6 +40,10 @@ final class BuilderProjectDraftPage
         foreach ($page['blocks'] as $rawBlock) {
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
+            if (($source['type'] ?? null) === 'features') {
+                $blocks[] = BuilderProjectFeaturesBlock::normalize($source,true);
+                continue;
+            }
             if (($source['type'] ?? null) === 'facts') {
                 $blocks[] = self::factsBlock($source);
                 continue;

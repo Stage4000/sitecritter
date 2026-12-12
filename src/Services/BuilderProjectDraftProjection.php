@@ -31,6 +31,16 @@ final class BuilderProjectDraftProjection
                 || count($saved['sections']) > 64) {
                 throw new DomainException('A saved Builder page has unsupported or oversized structured content.');
             }
+            // Features have no archive dependencies. Keep their exact positions
+            // while the remaining projections resolve media and page links.
+            $features = [];
+            /** @var mixed $source */
+            foreach ($saved['sections'] as $position=>$source) {
+                if (is_array($source) && ($source['type'] ?? null) === 'features') {
+                    $features[$position] = BuilderProjectFeaturesBlock::normalize($source,false);
+                    unset($saved['sections'][$position]);
+                }
+            }
             $sections = $imageRefs = $routeRefs = [];
             /**
              * @param array<array-key,mixed> $source
@@ -192,6 +202,9 @@ final class BuilderProjectDraftProjection
                     }
                 }
                 $sections[] = $block;
+            }
+            foreach ($features as $position=>$feature) {
+                array_splice($sections,$position,0,[$feature]);
             }
             $bytes = json_encode(['version'=>1,'blocks'=>$sections], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             self::countBytes($total, strlen($bytes));
