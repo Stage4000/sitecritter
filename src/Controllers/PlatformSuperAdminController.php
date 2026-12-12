@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\PlatformSuperAdmin;
 use App\Services\PlatformIntegrationCredentials;
 use App\Services\NameSiloPricingCache;
@@ -71,7 +73,7 @@ final class PlatformSuperAdminController
     public function save(Request $request): Response
     {
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || $token === '' || !verify_csrf($token)
+        if (!is_string($token) || $token === '' || !CsrfToken::verify($token)
             || (new PlatformSuperAdmin($this->app))->currentAccess() === null) {
             return $this->denied();
         }
@@ -89,10 +91,10 @@ final class PlatformSuperAdminController
                 throw new RuntimeException('Current password is required.');
             }
             $count = (new PlatformIntegrationCredentials($this->app))->savePlatformSettings($values, $password);
-            flash('success', $count > 0 ? 'Platform settings saved.' : 'No platform settings changed.');
+            FlashMessages::add('success', $count > 0 ? 'Platform settings saved.' : 'No platform settings changed.');
         } catch (Throwable) {
             // An exception or submitted input may contain sensitive values; never echo either.
-            flash('danger', 'Platform settings could not be confirmed. Check the field formats and your current password, then review the saved settings.');
+            FlashMessages::add('danger', 'Platform settings could not be confirmed. Check the field formats and your current password, then review the saved settings.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
@@ -101,20 +103,20 @@ final class PlatformSuperAdminController
     {
         $policy = new PlatformSuperAdmin($this->app);
         $token = $request->bodyInput('_csrf');
-        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !verify_csrf($token)) {
+        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             return $this->denied();
         }
         $markup = $request->bodyInput('namesilo_markup');
         $password = $request->bodyInput('current_password');
         if (!is_string($markup) || !is_string($password)) {
-            flash('danger', 'Enter a markup from 0 to 100 percent and your current password.');
+            FlashMessages::add('danger', 'Enter a markup from 0 to 100 percent and your current password.');
             return $this->app->redirect('/admin/platform-settings', 303);
         }
         try {
             $policy->changeNameSiloMarkup($markup, $password);
-            flash('success', 'NameSilo markup saved. The pricing sync schedule was not changed.');
+            FlashMessages::add('success', 'NameSilo markup saved. The pricing sync schedule was not changed.');
         } catch (RuntimeException) {
-            flash('danger', 'The markup could not be confirmed. Check the percentage and your password, then review the current value.');
+            FlashMessages::add('danger', 'The markup could not be confirmed. Check the percentage and your password, then review the current value.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
@@ -123,20 +125,20 @@ final class PlatformSuperAdminController
     {
         $policy = new PlatformSuperAdmin($this->app);
         $token = $request->bodyInput('_csrf');
-        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !verify_csrf($token)) {
+        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             return $this->denied();
         }
         $name = $request->bodyInput('display_name');
         $password = $request->bodyInput('current_password');
         if (!is_string($name) || !is_string($password) || strlen($name) > 320) {
-            flash('danger', 'Use a display name of 1 to 80 characters and confirm your current password.');
+            FlashMessages::add('danger', 'Use a display name of 1 to 80 characters and confirm your current password.');
             return $this->app->redirect('/admin/platform-settings', 303);
         }
         try {
             $policy->changeDisplayName($name, $password);
-            flash('success', 'Platform display name updated.');
+            FlashMessages::add('success', 'Platform display name updated.');
         } catch (RuntimeException) {
-            flash('danger', 'The setting could not be confirmed. Check your password and verify the current display name before trying again.');
+            FlashMessages::add('danger', 'The setting could not be confirmed. Check your password and verify the current display name before trying again.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
@@ -145,7 +147,7 @@ final class PlatformSuperAdminController
     {
         $token = $request->bodyInput('_csrf');
         if ((new PlatformSuperAdmin($this->app))->currentAccess() === null
-            || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            || !is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             return $this->denied();
         }
         $secret = $request->bodyInput('replacement');
@@ -155,9 +157,9 @@ final class PlatformSuperAdminController
                 throw new RuntimeException('Required inputs missing.');
             }
             (new PlatformIntegrationCredentials($this->app))->replacePixabayKey($secret, $password);
-            flash('success', 'Pixabay credential replaced.');
+            FlashMessages::add('success', 'Pixabay credential replaced.');
         } catch (Throwable) {
-            flash('danger', 'Replacement could not be confirmed. Check the operator key, your current password, and the integration status before retrying.');
+            FlashMessages::add('danger', 'Replacement could not be confirmed. Check the operator key, your current password, and the integration status before retrying.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
@@ -166,7 +168,7 @@ final class PlatformSuperAdminController
     {
         $token = $request->bodyInput('_csrf');
         if ((new PlatformSuperAdmin($this->app))->currentAccess() === null
-            || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            || !is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             return $this->denied();
         }
         $secret = $request->bodyInput('replacement');
@@ -176,9 +178,9 @@ final class PlatformSuperAdminController
                 throw new RuntimeException('Required inputs missing.');
             }
             (new PlatformIntegrationCredentials($this->app))->replaceNameSiloKey($secret, $password);
-            flash('success', 'NameSilo credential replaced.');
+            FlashMessages::add('success', 'NameSilo credential replaced.');
         } catch (Throwable) {
-            flash('danger', 'Replacement could not be confirmed. Check the integration status and your current password before retrying.');
+            FlashMessages::add('danger', 'Replacement could not be confirmed. Check the integration status and your current password before retrying.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
@@ -197,7 +199,7 @@ final class PlatformSuperAdminController
     {
         $policy = new PlatformSuperAdmin($this->app);
         $token = $request->bodyInput('_csrf');
-        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !verify_csrf($token)) {
+        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             return $this->denied();
         }
         $secret = $request->bodyInput('replacement');
@@ -212,9 +214,9 @@ final class PlatformSuperAdminController
             } else {
                 $credentials->replaceStripeSecretKey($secret, $password);
             }
-            flash('success', $webhook ? 'Stripe webhook secret replaced.' : 'Stripe payment key replaced.');
+            FlashMessages::add('success', $webhook ? 'Stripe webhook secret replaced.' : 'Stripe payment key replaced.');
         } catch (Throwable) {
-            flash('danger', 'Replacement could not be confirmed. Check the required credential format, your current password and the integration status before retrying.');
+            FlashMessages::add('danger', 'Replacement could not be confirmed. Check the required credential format, your current password and the integration status before retrying.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
@@ -226,21 +228,21 @@ final class PlatformSuperAdminController
             return $this->denied();
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || $token === '' || !verify_csrf($token)) {
+        if (!is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             return $this->denied();
         }
         $target = PlatformSuperAdmin::id($request->bodyInput('user_id'));
         $password = $request->bodyInput('owner_password');
         $action = $request->bodyInput('decision');
         if ($target === null || !is_string($password) || !in_array($action, ['grant', 'revoke'], true)) {
-            flash('danger', 'Enter a staff account ID, select a role action, and confirm with your current password.');
+            FlashMessages::add('danger', 'Enter a staff account ID, select a role action, and confirm with your current password.');
             return $this->app->redirect('/admin/platform-settings', 303);
         }
         try {
             $roles->changeGrant($target, $action === 'grant', $password);
-            flash('success', 'Super admin access updated.');
+            FlashMessages::add('success', 'Super admin access updated.');
         } catch (RuntimeException) {
-            flash('danger', 'The role change could not be confirmed. Check your password and the staff account, then verify its current role.');
+            FlashMessages::add('danger', 'The role change could not be confirmed. Check your password and the staff account, then verify its current role.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }
