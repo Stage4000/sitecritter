@@ -113,7 +113,8 @@ function forms_fixture_restore_preserves_receipts(Application $app, Application 
     test_assert_true($replacement > 0 && $replacement !== 30);
     $restoredHtml = file_get_contents($output);
     test_assert_true(is_string($restoredHtml) && str_contains($restoredHtml, 'Restored contact page'));
-    test_assert_true(str_contains($restoredHtml, '/forms/submit/20/' . $replacement));
+    test_assert_true(str_contains($restoredHtml, 'action="https://platform.example.test/forms/submit/20/' . $replacement . '"'));
+    test_assert_true(str_contains($restoredHtml, 'src="https://platform.example.test/assets/builder-form-attempt.js"'));
     test_assert_true(!str_contains($restoredHtml, 'Synthetic receipt only'));
 
     $detached = array_map(static fn (array $receipt): array => array_replace($receipt, ['page_id' => null]), $beforeReceipts);
@@ -210,7 +211,7 @@ $root = sys_get_temp_dir() . '/' . $database;
 $passed = 0;
 try {
     test_assert_true(mkdir($root, 0700));
-    $app = new Application(['forms_delivery'=>['enabled'=>true,'transport'=>'mail','from_address'=>'sender@example.test'],'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
+    $app = new Application(['url' => 'https://platform.example.test', 'forms_delivery'=>['enabled'=>true,'transport'=>'mail','from_address'=>'sender@example.test'],'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
         'paths' => ['uploads' => $root . '/uploads', 'backups' => $root . '/backups', 'sites' => $root . '/sites']]);
     $pdo = $app->db()->pdo();
