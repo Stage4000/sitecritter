@@ -34,12 +34,13 @@ return [
                 }
             };
             (new DnsService($fixture->app,$provider))->provisionZoneForDomain(1,10,30,'example.com','192.0.2.10');
-            $new = $pdo->query("SELECT context_json FROM audit_logs WHERE action='dns.authoritative_synced'")->fetchColumn();
+            $new = $pdo->query("SELECT context_json FROM audit_logs WHERE action='dns.authoritative_unconfirmed'")->fetchColumn();
             test_assert_same(['service_id'=>10,'zone'=>'example.com'],json_decode((string) $new,true,16,JSON_THROW_ON_ERROR));
             $old = json_encode(['service_id'=>'11','zone'=>'example.org','zone_file'=>'PRIVATE_LEGACY_PATH',
                 'reload_command'=>'PRIVATE_LEGACY_COMMAND'],JSON_THROW_ON_ERROR);
             $put = $pdo->prepare("INSERT INTO audit_logs (action,entity_type,entity_id,context_json) VALUES (?,'domain',30,?)");
             $put->execute(['dns.authoritative_synced',$old]);
+            $put->execute(['dns.authoritative_unconfirmed',$old]);
             $put->execute(['dns.authoritative_synced','{"service_id":[],"zone":"not a domain PRIVATE_VALUE"}']);
             $put->execute(['dns.ready','{"service_id":10}']);
             $before = $fixture->rows('audit_logs');
@@ -53,6 +54,7 @@ return [
             $entries = $fixture->app->audit()->recent();
             test_assert_same('{}',$entries[1]['context_json']);
             test_assert_same(['service_id'=>11,'zone'=>'example.org'],json_decode($entries[2]['context_json'],true,16,JSON_THROW_ON_ERROR));
+            test_assert_same(['service_id'=>11,'zone'=>'example.org'],json_decode($entries[3]['context_json'],true,16,JSON_THROW_ON_ERROR));
             test_assert_same($before,$fixture->rows('audit_logs'));
         } finally {
             $fixture->close();
