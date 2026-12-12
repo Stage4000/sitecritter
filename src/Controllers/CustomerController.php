@@ -569,6 +569,8 @@ class CustomerController
 
         $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
         $rawPaidCoverage = null;
+        $rawPaidPosition = null;
+        $rawCurrentCoverage = null;
         $pendingRawInvoice = null;
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
             && !$this->app->auth()->hasRole('admin')
@@ -578,6 +580,21 @@ class CustomerController
             if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                if ($rawPaidCoverage !== null) {
+                    $now = new \DateTimeImmutable('now');
+                    $rawPaidPosition = RawHostingCoverageSummary::position($rawPaidCoverage, $now);
+                    if ($rawPaidPosition === 'upcoming') {
+                        $current = RawHostingCoverageSummary::currentForWebsite(
+                            $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id'], $now
+                        );
+                        // Canonical strings may omit zero microseconds. Compare
+                        // actual instants, rather than sorting the formatted output.
+                        if ($current !== null && $current['invoiceId'] !== $rawPaidCoverage['invoiceId']
+                            && new \DateTimeImmutable($current['endsAt']) <= new \DateTimeImmutable($rawPaidCoverage['startsAt'])) {
+                            $rawCurrentCoverage = $current;
+                        }
+                    }
+                }
                 if ($rawPaidCoverage === null) {
                     $pendingRawInvoice = RawHostingCoverageSummary::pendingInitialInvoiceForWebsite(
                         $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
@@ -598,6 +615,8 @@ class CustomerController
         $response = $this->app->render('customer/service-detail', [
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
+            'rawPaidPosition' => $rawPaidPosition,
+            'rawCurrentCoverage' => $rawCurrentCoverage,
             'pendingRawInvoice' => $pendingRawInvoice,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),

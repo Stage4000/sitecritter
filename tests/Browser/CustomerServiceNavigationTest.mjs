@@ -773,6 +773,25 @@ test('an owned raw hosting period opens the exact older invoice without JavaScri
     assert.equal(await coverage.count(),0);
 });
 
+test('scheduled paid hosting and current billing coverage keep their own invoice links',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    const service=origin+'/services/10';
+    const coverage=page.getByRole('region',{name:'Latest paid hosting period',exact:true});
+    await page.goto(service+'?coverage_fixture=upcoming');
+    assert.match(await coverage.innerText(),/This paid period has not started yet/);
+    assert.equal(await coverage.getByRole('link',{name:'View invoice #125',exact:true}).getAttribute('href'),'/billing/invoices/125');
+    assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),1);
+    assert.equal(await coverage.locator('form,button').count(),0);
+    await fits(page);
+    await follow(page,coverage.getByRole('link',{name:'View current-period invoice #101',exact:true}),origin+'/billing/invoices/101');
+    assert.equal(await page.getByRole('heading',{name:'Invoice #101',exact:true}).count(),1);
+    await page.goto(service+'?coverage_fixture=upcoming-uncertain');
+    assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),0);
+    assert.equal(await coverage.getByRole('link',{name:/current-period invoice/}).count(),0);
+    await page.goto(service+'?coverage_fixture=upcoming-support');
+    assert.equal(await coverage.count(),0);
+});
+
 test('upfront paid raw hosting does not ask customers to pay again before coverage begins at 320px',async t=>{
     const {page}=await environment(t,{width:320,javascript:false});
     const url=origin+'/services/10';

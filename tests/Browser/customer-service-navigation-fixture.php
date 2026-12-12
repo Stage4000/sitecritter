@@ -245,6 +245,16 @@ while (($line = fgets(STDIN)) !== false) {
             $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
                 'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
         }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['upcoming','upcoming-support','upcoming-uncertain'], true)) {
+            $data['showServiceInvoices'] = $query['coverage_fixture'] !== 'upcoming-support';
+            $data['rawPaidPosition'] = 'upcoming';
+            $data['rawPaidCoverage'] = ['invoiceId'=>125,'label'=>'Monthly period',
+                'startsAt'=>'2026-12-01 00:00:00 UTC','endsAt'=>'2027-01-01 00:00:00 UTC'];
+            if ($query['coverage_fixture'] !== 'upcoming-uncertain') {
+                $data['rawCurrentCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
+                    'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
+            }
+        }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
             $fixtureId = (int) basename($path);
