@@ -20,7 +20,7 @@ $bodyLabels=['paragraph'=>'Paragraph','h2'=>'Section heading','h3'=>'Subheading'
 <?php if(!empty($values['bodyInvalid'])): ?><p role="alert">This body could not be safely retained. Keep the original tab, use browser Back to recover your text, or compare the latest saved draft. No body sections have been saved.</p><?php endif; ?>
 <?php if($bodyRows===[]): ?><p>No sections yet. Add a paragraph or heading to begin.</p><?php endif; ?>
 <ol class="article-body-sections">
-<?php foreach($bodyRows as $bodyIndex=>$bodyRow): $bodyType=$bodyRow['type'];$bodyPrefix='body-'.$bodyIndex; ?>
+<?php foreach($bodyRows as $bodyIndex=>$bodyRow): $bodyType=$bodyRow['type'];$bodyPrefix='body-'.(int)$bodyIndex; ?>
 <li class="article-body-section" data-body-section="<?= (int)$bodyIndex ?>"><h3><?= (int)$bodyIndex+1 ?>. <?= e($bodyLabels[$bodyType]) ?></h3>
 <input type="hidden" name="body_blocks[<?= (int)$bodyIndex ?>][type]" value="<?= e($bodyType) ?>">
 <?php if($bodyType==='image'): ?>
@@ -33,7 +33,7 @@ $bodyLabels=['paragraph'=>'Paragraph','h2'=>'Section heading','h3'=>'Subheading'
 <?php else: ?>
 <label for="<?= e($bodyPrefix) ?>-text"><?= e($bodyLabels[$bodyType]) ?> text for section <?= (int)$bodyIndex+1 ?></label>
 <?php if($bodyType==='h2'||$bodyType==='h3'): ?><input id="<?= e($bodyPrefix) ?>-text" name="body_blocks[<?= (int)$bodyIndex ?>][text]" value="<?= e($bodyRow['text']) ?>" maxlength="300">
-<?php else: ?><textarea id="<?= e($bodyPrefix) ?>-text" name="body_blocks[<?= (int)$bodyIndex ?>][text]"<?= $bodyType==='paragraph'?'':' aria-describedby="'.$bodyPrefix.'-help"' ?>><?= "\n" . e($bodyRow['text']) ?></textarea><?php endif; ?>
+<?php else: ?><textarea id="<?= e($bodyPrefix) ?>-text" name="body_blocks[<?= (int)$bodyIndex ?>][text]"<?php if($bodyType!=='paragraph'): ?> aria-describedby="<?= htmlspecialchars($bodyPrefix, ENT_QUOTES, 'UTF-8') ?>-help"<?php endif; ?>><?= "\n" . e($bodyRow['text']) ?></textarea><?php endif; ?>
 <?php if($bodyType==='ul'||$bodyType==='ol'): ?><small id="<?= e($bodyPrefix) ?>-help">One item per line, up to 20 in this list. The article can contain 100 list items in total.</small><?php endif; ?>
 <?php endif; ?>
 <?php if(!$recoveryRequired): ?><div class="article-body-controls" aria-label="Arrange section <?= (int)$bodyIndex+1 ?>">
