@@ -193,6 +193,9 @@ final class DefaultLayout
                         <a class="nav-link" href="/dashboard#websites"><?= $panelIcon('websites') ?>Websites</a>
                         <a class="nav-link" href="/dashboard#domains"><?= $panelIcon('domains') ?>Domains</a>
                         <a class="nav-link" href="/dashboard#email"><?= $panelIcon('email') ?>Email</a>
+                        <p class="site-sidebar-label">Billing</p>
+                        <a class="nav-link" href="/dashboard#subscriptions"><?= $panelIcon('catalog') ?>Subscriptions</a>
+                        <a class="nav-link" href="/dashboard#invoices"><?= $panelIcon('records') ?>Invoices</a>
                     </nav>
                 <?php endif; ?>
             <?php endif; ?>

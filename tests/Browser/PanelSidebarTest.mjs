@@ -361,3 +361,30 @@ test('service-scoped invoice history keeps the exact service through native filt
     assert.equal(new URL(page.url()).searchParams.get('invoice_status'),'paid');
     await widthCheck(page);
 });
+
+for(const [width,javascript] of [[390,false],[390,true],[1440,true]]){
+    test(`a customer without services can open billing directly from the sidebar at ${width}px with JavaScript ${javascript}`,async t=>{
+        const {page,menu}=await environment(t,{mode:'customer',surface:'dashboard',width,javascript});
+        await openPanelMenu(menu);
+        const management=menu.getByRole('navigation',{name:'Customer management',exact:true});
+        assert.equal(await management.getByRole('link',{name:'Websites',exact:true}).getAttribute('href'),'/dashboard#websites');
+        const billing=page.locator('.site-dashboard-account-records');
+        assert.equal(await billing.evaluate(el=>el.open),true,'First-time billing targets are available to direct links.');
+        assert.equal(await billing.getByRole('link',{name:'Explore plans',exact:true}).getAttribute('href'),'/catalog');
+        assert.ok((await billing.locator('summary').boundingBox()).height>=44);
+        for(const [label,fragment,emptyText] of [
+            ['Subscriptions','#subscriptions','No subscriptions yet.'],
+            ['Invoices','#invoices','No invoices yet.'],
+        ]){
+            const link=management.getByRole('link',{name:label,exact:true});
+            assert.equal(await link.getAttribute('href'),'/dashboard'+fragment);
+            assert.ok((await link.boundingBox()).height>=44);
+            await link.press('Enter');
+            await page.waitForURL(url=>url.hash===fragment);
+            assert.equal(await page.getByRole('heading',{name:label,exact:true}).isVisible(),true);
+            assert.equal(await page.getByText(emptyText,{exact:true}).isVisible(),true);
+        }
+        await widthCheck(page);
+        if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`empty-billing-${width}-${javascript}.png`),fullPage:true});
+    });
+}
