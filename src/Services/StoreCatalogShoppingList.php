@@ -10,9 +10,9 @@ use InvalidArgumentException;
  * Calculates a visitor's reading list from one immutable approved catalog; never saves or orders it.
  *
  * @psalm-type ShoppingOption = array{id:int,name:string}
- * @psalm-type ShoppingProduct = array{id:int,name:string,price:string,options:list<ShoppingOption>}
+ * @psalm-type ShoppingProduct = array{id:int,name:string,price:string,options:list<ShoppingOption>,photo:null|array{sha256:string,extension:string,alt:string}}
  * @phpstan-type ShoppingOption array{id:int,name:string}
- * @phpstan-type ShoppingProduct array{id:int,name:string,price:string,options:list<ShoppingOption>}
+ * @phpstan-type ShoppingProduct array{id:int,name:string,price:string,options:list<ShoppingOption>,photo:null|array{sha256:string,extension:string,alt:string}}
  */
 final class StoreCatalogShoppingList
 {
@@ -33,11 +33,25 @@ final class StoreCatalogShoppingList
     {
         if (!is_array($entry) || !is_int($entry['id'] ?? null) || $entry['id'] < 1
             || !is_string($entry['name'] ?? null) || !is_string($entry['price'] ?? null)
-            || !is_array($entry['options'] ?? null) || !array_is_list($entry['options'])) {
+            || !is_array($entry['options'] ?? null) || !array_is_list($entry['options'])
+            || !array_key_exists('photo', $entry)) {
             throw new InvalidArgumentException('Catalog unavailable.');
         }
         return ['id'=>$entry['id'], 'name'=>$entry['name'], 'price'=>UsdAmount::decimal($entry['price']),
-            'options'=>array_map(self::option(...), $entry['options'])];
+            'options'=>array_map(self::option(...), $entry['options']), 'photo'=>self::photo($entry['photo'])];
+    }
+
+    /** @return null|array{sha256:string,extension:string,alt:string} */
+    private static function photo(mixed $entry): ?array
+    {
+        if ($entry === null) { return null; }
+        if (!is_array($entry) || !is_string($entry['sha256'] ?? null)
+            || preg_match('/\A[a-f0-9]{64}\z/D', $entry['sha256']) !== 1
+            || !is_string($entry['extension'] ?? null) || StoreCatalogPublicationMedia::mime($entry['extension']) === null
+            || !is_string($entry['alt'] ?? null)) {
+            throw new InvalidArgumentException('Catalog unavailable.');
+        }
+        return ['sha256'=>$entry['sha256'], 'extension'=>$entry['extension'], 'alt'=>$entry['alt']];
     }
 
     /** @return ShoppingOption */

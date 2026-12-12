@@ -18,6 +18,14 @@ try {
                 'source'=>'platform_request', 'category'=>'application',
             ], JSON_THROW_ON_ERROR)."\n");
         }
+        if (($input['filledJournal'] ?? false) === true && $journal !== null) {
+            $data = '';
+            for ($id = 1; strlen($data) < 65376; ++$id) {
+                $data .= json_encode(['version'=>1,'reference'=>sprintf('%024x',$id),
+                    'time'=>'2026-12-07T08:00:00Z','source'=>'platform_request','category'=>'type'], JSON_THROW_ON_ERROR)."\n";
+            }
+            file_put_contents($journal['file'], substr($data, 0, -1).str_repeat(' ', 65536 - strlen($data))."\n");
+        }
         if(!empty($input['seedMany'])) {for($id=200;$id<230;$id++) {$fixture->insertAlert($id);}}
         if(isset($input['commitFault'])) {
             if(!$fixture->pdo instanceof \Tests\Support\OperatorAlertQueuePdo) {throw new RuntimeException('Outcome-capable fixture required.');}

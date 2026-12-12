@@ -113,6 +113,7 @@ $app->router()->post('/services/{id}/builder/support', [App\Controllers\BuilderC
 $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
 $app->router()->get('/services/{id}/builder/project-preview', [App\Controllers\BuilderProjectPreviewController::class, 'show']);
 $app->router()->post('/services/{id}/builder/project-preview', [App\Controllers\BuilderProjectPreviewController::class, 'preview']);
+$app->router()->get('/services/{id}/builder/project-source-review', [App\Controllers\BuilderProjectPreviewController::class, 'sourceReview']);
 $app->router()->post('/services/{id}/builder/project-download', [App\Controllers\BuilderProjectPreviewController::class, 'download']);
 $app->router()->post('/services/{id}/builder/project-draft', [App\Controllers\BuilderProjectPreviewController::class, 'save']);
 $app->router()->get('/services/{id}/builder/project-media/{assetId}', [App\Controllers\BuilderProjectPreviewController::class, 'image']);

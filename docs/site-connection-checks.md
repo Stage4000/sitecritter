@@ -131,3 +131,9 @@ If the date cannot be extracted, the normal verification result remains
 unchanged and no date is invented. This is a dated observation, not a guarantee
 that the same certificate will be served later or that saved renewal records
 were updated.
+
+When a saved check found multiple public DNS addresses, the workspace and
+private reports state how many it found and that HTTPS sampled only one.
+Comparable saved checks also show a change in address count, even if the three
+step statuses match. No address values are exposed. The count is not proof that
+every address is current or serves the site.

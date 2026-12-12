@@ -368,6 +368,27 @@ try {
         }), RuntimeException::class, 'simulated subsequent write failure');
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
     test_assert_same(null, $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    // The ledger stores microseconds; neither endpoint may be rounded on replay.
+    foreach ([
+        ['2026-10-31 12:00:00.000000', '2026-11-30 12:00:00.000000', 'fixture verified exact replay'],
+        ['2026-10-31 12:00:00.000001', '2026-11-30 12:00:00.000000', 'disagrees with first coverage'],
+        ['2026-10-31 12:00:00.000000', '2026-11-30 12:00:00.000001', 'disagrees with first coverage'],
+        ['2026-10-31 12:00:00.000000', '2026-11-29 12:00:00.000000', 'disagrees with first coverage'],
+    ] as [$storedStart,$storedEnd,$result]) {
+        test_assert_throws(fn () => App\Services\ServiceLifecycleTransaction::run($pdo,$serviceId,
+            static function (array $locked) use ($pdo,$clock,$subscription,$invoice,$storedStart,$storedEnd): void {
+                $pdo->prepare("UPDATE subscriptions SET activated_at='2026-10-31 12:00:00' WHERE id=?")
+                    ->execute([$subscription['id']]);
+                $pdo->prepare("INSERT INTO raw_hosting_invoice_coverage
+                    (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
+                    VALUES(?,?,?,?,'first',1250,'USD',UTC_TIMESTAMP(6))")
+                    ->execute([$subscription['id'],$invoice,$storedStart,$storedEnd]);
+                $clock->start($pdo,$locked,1,77);
+                throw new RuntimeException('fixture verified exact replay');
+            }),RuntimeException::class,$result);
+    }
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+    test_assert_same(null,$pdo->query('SELECT activated_at FROM subscriptions WHERE id='.$subscription['id'])->fetchColumn());
     // Real MariaDB ledger, service lock and billing adapter. Only runtime setup
     // and frontend observations are synthetic; no listener or provider is touched.
     $pdo->exec((string) file_get_contents(dirname(__DIR__, 2) . '/native/frontend-activation-schema.sql'));
@@ -629,6 +650,24 @@ try {
     test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE period_kind='monthly'")->fetchColumn());
     $firstReceipt->execute(['6.46', (int)$bridge['invoice_id']]);
+    // An imported legacy snapshot can agree with its order and payment but
+    // still not represent the contract's calendar. Only this disposable
+    // fixture removes the immutability trigger while constructing that row.
+    $pdo->exec('DROP TRIGGER raw_coverage_no_update');
+    $changeKind = $pdo->prepare('UPDATE raw_hosting_invoice_coverage SET period_kind=? WHERE invoice_id=?');
+    try {
+        $changeKind->execute(['monthly', (int)$bridge['invoice_id']]);
+        test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+        $issued = $pdo->prepare('SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE starts_at_utc=?');
+        $issued->execute(['2026-12-01 00:00:00']);
+        test_assert_same(0, (int)$issued->fetchColumn());
+        test_assert_same($afterBridge,$pdo->query('SELECT current_period_starts_at,current_period_ends_at,next_invoice_at
+            FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC));
+    } finally {
+        $changeKind->execute(['bridge', (int)$bridge['invoice_id']]);
+        $pdo->exec("CREATE TRIGGER raw_coverage_no_update BEFORE UPDATE ON raw_hosting_invoice_coverage
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Raw hosting invoice coverage is immutable'");
+    }
     echo "PASS settlement and later monthly renewal recheck the previous payment without advancing coverage on mismatches.\n";
     $recurring->billing()->handleRenewalSweep([]);
     $regular = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
