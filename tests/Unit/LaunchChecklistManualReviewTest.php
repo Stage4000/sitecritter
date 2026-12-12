@@ -10,7 +10,7 @@ return [
         require dirname(__DIR__, 2) . '/views/customer/partials/site-health.php';
         $markup = (string) ob_get_clean();
 
-        test_assert_same(1, preg_match('~<details[^>]*>(.*?)</details>~s', $markup, $match));
+        test_assert_same(1, preg_match('~<details\b[^>]*>\s*(<summary class="health-manual-summary">Check your site before sharing it</summary>.*?)</details>~s', $markup, $match));
         $manual = $match[1];
         test_assert_true(str_contains($manual, '<summary class="health-manual-summary">Check your site before sharing it</summary>'));
         test_assert_true(str_contains($manual, 'SiteCritter does not run them or record the results here.'));
