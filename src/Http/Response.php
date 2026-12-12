@@ -6,14 +6,29 @@ namespace App\Http;
 
 class Response
 {
+    /** @var array<string,string> */
+    private readonly array $headers;
+
     /**
      * @param array<mixed> $headers
      */
     public function __construct(
         private readonly string $body,
         private readonly int $status = 200,
-        private readonly array $headers = []
+        array $headers = []
     ) {
+        // Validate the whole block before send() can emit any part of it.
+        $validated = [];
+        foreach ($headers as $name => $value) {
+            if (!is_string($name) || preg_match("/\A[!#$%&'*+.^_\x60|~0-9A-Za-z-]+\z/D", $name) !== 1) {
+                throw new \InvalidArgumentException('Invalid HTTP response field name.');
+            }
+            if (!is_string($value) || preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $value) !== 0) {
+                throw new \InvalidArgumentException('Invalid HTTP response field value.');
+            }
+            $validated[$name] = $value;
+        }
+        $this->headers = $validated;
     }
 
     /** @param array<string,string> $headers */
