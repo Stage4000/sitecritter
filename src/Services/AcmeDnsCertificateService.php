@@ -87,14 +87,16 @@ class AcmeDnsCertificateService
         clearstatcache(true);
         $serving = rtrim($this->certificateRoot, '/');
         $servingState = basename($serving) === 'live' ? dirname($serving) : $serving;
-        $servingState = realpath($servingState) ?: $servingState;
+        $resolvedServing = realpath($servingState);
+        $servingState = $resolvedServing === false ? $servingState : $resolvedServing;
         if ($workspace === $servingState || str_starts_with($workspace, $servingState . '/')
             || $workspace === '/etc/letsencrypt' || str_starts_with($workspace, '/etc/letsencrypt/')) {
             throw new RuntimeException('A candidate cannot use the serving certificate workspace.');
         }
+        $mode = @fileperms($workspace);
         if (preg_match('~\A/(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\z~D', $workspace) !== 1
             || realpath($workspace) !== $workspace || !is_dir($workspace)
-            || (@fileperms($workspace) & 0777) !== 0700 || !is_writable($workspace)
+            || $mode === false || ($mode & 0777) !== 0700 || !is_writable($workspace)
             || !function_exists('posix_geteuid') || @fileowner($workspace) !== posix_geteuid()
             || @scandir($workspace) !== ['.', '..']) {
             throw new RuntimeException('Supply an empty, canonical private certificate candidate directory.');
