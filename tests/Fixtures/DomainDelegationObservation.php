@@ -55,7 +55,7 @@ $cases = [
             delegation_checked_at TEXT,delegation_error TEXT,updated_at TEXT);
             CREATE TABLE dns_zones(domain_id INTEGER,service_id INTEGER,customer_id INTEGER,zone_name TEXT,status TEXT,updated_at TEXT);
             CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
-            CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
+            CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
             INSERT INTO services VALUES(10,1),(11,2);
             INSERT INTO domains VALUES(21,10,1,'customer.example.invalid','ssl_active','2026-12-06 12:00:00',NULL,'2026-12-06 12:00:00');
             INSERT INTO dns_zones VALUES(21,10,1,'customer.example.invalid','active','2026-12-06 12:00:00'),
@@ -187,13 +187,66 @@ $cases = [
         $domains->handleDelegationCheck($job);
         test_assert_same('delegation_pending', $pdo->query('SELECT event_type FROM service_events')->fetchColumn());
     },
+    'late-observation' => static function (): void {
+        $app = new class (['dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
+            'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]) extends Application {
+            public function notifications(): NotificationService
+            {
+                return new class extends NotificationService {
+                    public function __construct() {}
+                    public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int { return 1; }
+                };
+            }
+        };
+        $pdo = $app->db()->pdo();
+        $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-06 21:00:00', 0);
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
+            CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,
+            delegation_checked_at TEXT,delegation_error TEXT,updated_at TEXT);
+            CREATE TABLE dns_zones(domain_id INTEGER,service_id INTEGER,customer_id INTEGER,zone_name TEXT,status TEXT,updated_at TEXT);
+            CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
+            CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
+            INSERT INTO services VALUES(10,1);
+            INSERT INTO domains VALUES(21,10,1,'customer.example.invalid','pending_dns',NULL,NULL,'2026-12-06 12:00:00');
+            INSERT INTO dns_zones VALUES(21,10,1,'customer.example.invalid','pending','2026-12-06 12:00:00');");
+        $domains = new DomainService($app);
+        $job = ['payload'=>['service_id'=>10,'domain_id'=>21]];
+        $positive = [['target'=>'ns1.example.invalid'],['target'=>'ns2.example.invalid']];
+        foreach ([[[], $positive, 'dns_ready'], [$positive, [], 'delegation_pending']] as [$older, $fresh, $event]) {
+            $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events;
+                UPDATE domains SET status='pending_dns', delegation_checked_at=NULL, delegation_error=NULL;
+                UPDATE dns_zones SET status='pending'");
+            $GLOBALS['fixtureNameservers'] = static function () use ($pdo, $domains, $job, $older, $fresh): array {
+                test_assert_same(false, $pdo->inTransaction(), 'The first lookup must hold no locks.');
+                $GLOBALS['fixtureNameservers'] = static fn (): array => $fresh;
+                $domains->handleDelegationCheck($job);
+                return $older;
+            };
+            $domains->handleDelegationCheck($job);
+            test_assert_same([$event], $pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+            test_assert_same($event === 'dns_ready' ? 'active' : 'pending', $pdo->query('SELECT status FROM dns_zones')->fetchColumn());
+            $error = $pdo->query('SELECT delegation_error FROM domains')->fetchColumn();
+            test_assert_same($event === 'dns_ready', $error === null);
+        }
+        $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events; UPDATE domains SET status='dns_ready',
+            delegation_checked_at='2026-12-06 21:00:00', delegation_error=NULL");
+        $GLOBALS['fixtureNameservers'] = static function () use ($domains, $job, $positive): array {
+            $GLOBALS['fixtureNameservers'] = static fn (): array => $positive;
+            $domains->handleDelegationCheck($job);
+            return [];
+        };
+        $domains->handleDelegationCheck($job);
+        test_assert_same(null, $pdo->query('SELECT delegation_error FROM domains')->fetchColumn());
+        test_assert_same(1, (int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    },
     'missing-config' => static function (): void {
         $app = new Application(['db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);
         $pdo = $app->db()->pdo();
         $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
-            CREATE TABLE domains(id INTEGER,service_id INTEGER,customer_id INTEGER,domain_name TEXT);
+            CREATE TABLE domains(id INTEGER,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,delegation_checked_at TEXT,delegation_error TEXT);
             INSERT INTO services VALUES(10,1);
-            INSERT INTO domains VALUES(21,10,1,'customer.example.invalid');");
+            INSERT INTO domains(id,service_id,customer_id,domain_name) VALUES(21,10,1,'customer.example.invalid');");
         $calls = 0;
         $GLOBALS['fixtureNameservers'] = static function () use (&$calls): array { $calls++; return []; };
         $domains = new DomainService($app);

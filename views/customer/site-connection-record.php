@@ -7,6 +7,9 @@
     <p>This saved observation does not confirm current availability or launch readiness.</p>
     <?php if ($recordSummary['prior']): ?><p>This check belongs to an earlier target or verification file.</p><?php endif; ?>
     <?php if ($recordSummary['stale']): ?><p>This observation is over 15 minutes old.</p><?php endif; ?>
+    <?php if (($recordSummary['addressCoverage'] ?? null) !== null): ?>
+        <p><?= e($recordSummary['addressCoverage']) ?></p>
+    <?php endif; ?>
     <?php if (($recordSummary['certificateExpiry'] ?? null) !== null): ?>
         <p><strong>Certificate expiry at this check:</strong>
             <time datetime="<?= e($recordSummary['certificateExpiry']['dateTime']) ?>"><?= e($recordSummary['certificateExpiry']['label']) ?></time>.

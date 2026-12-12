@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderProjectArchive;
+use App\Services\BuilderProjectDraftProjection;
 use App\Services\BuilderProjectDraftSave;
 use App\Services\BuilderRedirectPublication;
 use App\Services\BuilderPrivateProjectMedia;
@@ -35,6 +36,32 @@ final class BuilderProjectPreviewController
     public function show(Request $request): Response { return $this->handle($request, false); }
     /** @psalm-api Registered private Builder project preflight upload. */
     public function preview(Request $request): Response { return $this->handle($request, true); }
+
+    /** @psalm-api Direct-owner, read-only native project source review. */
+    public function sourceReview(Request $request): Response
+    {
+        $identity = PlatformSuperAdmin::isDirectSession() ? $this->identity($request) : null;
+        if ($identity === null) { return new Response('Website unavailable.',404,self::HEADERS); }
+        [$customer,$service,$actor] = $identity;
+        $source = new BuilderProjectSourcePreview($this->app);
+        if (!$source->downloadEnabledFor($service)) {
+            return new Response('Project download is not available for this website.',404,self::HEADERS);
+        }
+        try {
+            $report = $source->inspect($customer,$service,$actor);
+        } catch (DomainException) {
+            return new Response('The project source could not be reviewed for this website.',404,self::HEADERS);
+        } catch (RuntimeException) {
+            return new Response('The project source could not be reviewed. Reopen Builder and try again.',503,self::HEADERS);
+        }
+        return new Response($this->app->view()->render('customer/builder-project-source-review', [
+            'serviceId' => $service,
+            'report' => $report,
+            'canAttemptDownload' => BuilderProjectDraftProjection::canPrepare(
+                $report['eligible_homepage'], $report['unavailable_pages'], count($report['pages'])
+            ),
+        ]), 200, self::HEADERS);
+    }
 
     /** @psalm-api Direct-owner native project download route. */
     public function download(Request $request): Response

@@ -66,8 +66,10 @@ final class StatisticsSavedPages
             $where='service_id=? AND customer_id=? AND website_binding=? AND reporting_zone=? AND local_date=?';
             $day=$pdo->prepare('SELECT local_date,views,visitor_days,finalized_at_utc FROM website_statistics_pilot_days WHERE '.$where.$lock);
             $saved=$pdo->prepare('SELECT page_counts_json FROM website_statistics_pilot_page_days WHERE '.$where.$lock);
-            $insert=$pdo->prepare('INSERT INTO website_statistics_pilot_page_days
+            // Native MariaDB checks INSERT grants at prepare time, even if the statement never runs.
+            $insert=$reviewed===null ? null : $pdo->prepare('INSERT INTO website_statistics_pilot_page_days
                 (service_id,customer_id,website_binding,reporting_zone,local_date,page_counts_json) VALUES (?,?,?,?,?,?)');
+            if ($insert===false) { throw new DomainException('Statistics page storage could not be prepared.'); }
             $new=0;$unchanged=0;
             ksort($rows,SORT_STRING);
             foreach ($rows as $date=>$counts) {
@@ -92,7 +94,7 @@ final class StatisticsSavedPages
                     if ($previous!==$payload) { throw new DomainException('That day already has a different breakdown.'); }
                     $unchanged++;
                 } else {
-                    if ($reviewed!==null) { $insert->execute([...$key,$payload]); }
+                    if ($insert!==null) { $insert->execute([...$key,$payload]); }
                     $new++;
                 }
             }

@@ -43,6 +43,29 @@ function statistics_import_test_rejection(callable $call): void
 }
 
 return [
+    'views-only days remain complete for traffic without turning missing estimates into zero' => static function (): void {
+        $db = statistics_import_synthetic_database();
+        $zone = 'America/Los_Angeles';
+        $now = new DateTimeImmutable('2026-11-04T10:00:00Z');
+        $known = statistics_import_day('2026-11-01');
+        $unknown = array_replace(statistics_import_day('2026-11-02', 5), ['visitor_days'=>null]);
+        $json = statistics_import_envelope([$known, $unknown]);
+        $preview = StatisticsDailyImport::process($db,$json,10,$zone,$now);
+        test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
+        test_assert_same($preview, StatisticsDailyImport::process($db,$json,10,$zone,$now,$preview['batch_sha256']));
+        test_assert_same(2, StatisticsDailyImport::process($db,$json,10,$zone,$now)['unchanged']);
+        $period = new StatisticsPeriod(['period'=>'custom','start'=>'2026-11-01','end'=>'2026-11-02','timezone'=>$zone],$now);
+        $report = StatisticsSavedDays::report($db,10,1,0,$period,$now);
+        test_assert_same(5,$report['views']);
+        test_assert_same(null,$report['visitors']);
+        test_assert_same([0,null],array_column($report['daily'],'visitors'));
+        $conflict = statistics_import_envelope([array_replace($unknown,['visitor_days'=>0])]);
+        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db,$conflict,10,$zone,$now,hash('sha256',$conflict)));
+        unset($unknown['visitor_days']);
+        $missing = statistics_import_envelope([$unknown]);
+        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db,$missing,10,$zone,$now));
+        test_assert_same([0,null],array_column(StatisticsSavedDays::report($db,10,1,0,$period,$now)['daily'],'visitors'));
+    },
     'private statistics preview is read-only and saved totals reach the exact owner reader' => static function (): void {
         $db = statistics_import_synthetic_database();
         $zone = 'America/Los_Angeles';

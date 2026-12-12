@@ -38,7 +38,7 @@ class Fixture:
         self.repo = directory / 'source'
         self.repo.mkdir()
         self.git('init', '-q')
-        for name in ART.REQUIRED | {'public/assets/app.css', 'docs/required-guide.md'}:
+        for name in ART.REQUIRED | {'public/assets/app.css', 'docs/required-guide.md', 'bin/schedule.php'}:
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('Reviewed source: ' + name + '\n')
@@ -66,6 +66,10 @@ class Fixture:
         self.write_record()
         self.worker = {'pid': 1234, 'started_ticks': 5678, 'cwd': str(self.release)}
 
+    def scheduler(self, release=None):
+        path = self.root / 'current' if release is None else release
+        return {'active': True, 'linked': True, 'cwd': str(path), 'script': str(path / 'bin/schedule.php')}
+
     def git(self, *args):
         return subprocess.check_output(['git', '-C', str(self.repo), '-c', 'core.hooksPath=/dev/null', *args], stderr=subprocess.PIPE, text=True).strip()
 
@@ -77,7 +81,8 @@ class Fixture:
 
     def audit(self, **kwargs):
         return MODULE.Audit(self.root, self.commit, self.archive, self.digest,
-                            owner_uid=os.geteuid(), worker=lambda: dict(self.worker), **kwargs).run()
+                            owner_uid=os.geteuid(), worker=lambda: dict(self.worker),
+                            scheduler=kwargs.pop('scheduler', self.scheduler), **kwargs).run()
 
     def state(self):
         result = {}
@@ -108,6 +113,41 @@ class ReleaseAudit(unittest.TestCase):
         self.assertEqual(result['observations']['payload_files_checked'], len(self.fixture.inventory))
         self.assertEqual(result['observations']['backend_files_checked'], len([p for p in self.fixture.payload if p.split('/')[0] in MODULE.BACKEND]))
         self.assertEqual(self.fixture.state(), before)
+
+    def test_scheduler_with_an_old_path_or_detached_timer_is_not_verified(self):
+        f = self.fixture
+        old = f.root / 'releases' / SECRET
+        result = f.audit(scheduler=lambda: f.scheduler(old))
+        self.assert_finding(result, 'scheduler_release_mismatch')
+        self.assertTrue(result['checks']['worker'])
+        self.assertNotIn(SECRET, json.dumps(result))
+        for field in ('active', 'linked'):
+            self.assert_finding(f.audit(scheduler=lambda: f.scheduler() | {field: False}), 'scheduler_timer_not_ready')
+
+    def test_scheduler_change_during_inventory_invalidates_the_observation(self):
+        f = self.fixture
+        snapshots = iter([f.scheduler(), f.scheduler(f.release)])
+        result = f.audit(scheduler=lambda: next(snapshots))
+        self.assert_finding(result, 'scheduler_changed')
+        self.assertFalse(result['checks']['scheduler'])
+
+    def test_scheduler_properties_reject_extra_commands_and_a_stale_manager(self):
+        common = {'LoadState': 'loaded', 'NeedDaemonReload': 'no'}
+        timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'ActiveState': 'active', 'SubState': 'waiting',
+                          'Unit': MODULE.SCHEDULER_SERVICE}
+        cwd = str(self.fixture.root / 'current')
+        cmd = ('{ path=/usr/bin/php ; argv[]=/usr/bin/php ' + cwd +
+               '/bin/schedule.php ; ignore_errors=no ; pid=1 ; code=exited ; status=0 }')
+        service = common | {'Id': MODULE.SCHEDULER_SERVICE, 'Type': 'oneshot',
+                            'WorkingDirectory': cwd, 'ExecStart': cmd}
+        with patch.object(MODULE, 'unit_properties', side_effect=[timer, service]):
+            self.assertEqual(MODULE.scheduler_snapshot(), self.fixture.scheduler())
+        for wrong in (service | {'ExecStart': cmd + ' ' + cmd},
+                      service | {'ExecStart': cmd.replace(' ; ignore_errors', ' --another-arg ; ignore_errors')},
+                      service | {'NeedDaemonReload': 'yes'}):
+            with patch.object(MODULE, 'unit_properties', side_effect=[timer, wrong]):
+                with self.assertRaisesRegex(MODULE.ObservationError, 'scheduler_unavailable'):
+                    MODULE.scheduler_snapshot()
 
     def test_actual_missing_document_is_not_hidden_by_a_self_consistent_partial_inventory(self):
         f = self.fixture
@@ -179,14 +219,14 @@ class ReleaseAudit(unittest.TestCase):
         def worker():
             calls.append(True)
             return {**f.worker, 'started_ticks': 1 if len(calls) == 1 else 2}
-        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker, scheduler=f.scheduler).run()
         self.assert_finding(result, 'worker_changed')
 
     def test_permissions_and_missing_worker_evidence_are_unverified_without_exception_text(self):
         f = self.fixture
         def unavailable():
             raise PermissionError(SECRET)
-        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=unavailable).run()
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=unavailable, scheduler=f.scheduler).run()
         self.assertEqual(result['status'], 'unverified', result)
         self.assertNotIn(SECRET, json.dumps(result))
 
@@ -273,7 +313,7 @@ class ReleaseAudit(unittest.TestCase):
             if len(calls) == 2:
                 (f.release / 'public/assets/app.css').write_text('Concurrent source replacement')
             return dict(f.worker)
-        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker, scheduler=f.scheduler).run()
         self.assert_finding(result, 'observation_changed')
         self.assertFalse(result['checks']['stable'])
 
@@ -299,7 +339,7 @@ class ReleaseAudit(unittest.TestCase):
                             (f.root / 'current').unlink()
                             (f.root / 'current').symlink_to(f.release)
                     return dict(f.worker)
-                result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+                result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker, scheduler=f.scheduler).run()
                 self.assert_finding(result, 'observation_changed')
 
     def test_metadata_values_and_unknown_filenames_are_not_diagnostic_text(self):
@@ -418,7 +458,9 @@ class ReleaseAudit(unittest.TestCase):
                         target.unlink()
                         target.symlink_to(loop)
                         restore = (target, destination)
-                    result = MODULE.Audit(root, f.commit, archive, f.digest, owner_uid=os.geteuid(), worker=lambda: dict(worker)).run()
+                    result = MODULE.Audit(root, f.commit, archive, f.digest, owner_uid=os.geteuid(), worker=lambda: dict(worker),
+                                          scheduler=lambda: {'active': True, 'linked': True, 'cwd': str(root / 'current'),
+                                                             'script': str(root / 'current/bin/schedule.php')}).run()
                     self.assertNotEqual(result['status'], 'verified', result)
                     self.assertNotIn(SECRET, json.dumps(result))
                 finally:

@@ -33,7 +33,7 @@ if (!is_string($dsn) || preg_match('~\Amysql:unix_socket=/[a-zA-Z0-9_./-]+;dbnam
     exit(78);
 }
 try {
-    foreach (['StatisticsPeriod','BuilderPageAccess','CustomerSupportGrants','StatisticsPublicPageInventory','StatisticsSavedPages'] as $class) {
+    foreach (['StatisticsPeriod','BuilderPageAccess','CustomerSupportGrants','StatisticsPublicPageInventory','StatisticsSavedDays','StatisticsSavedPages'] as $class) {
         require_once dirname(__DIR__) . '/src/Services/' . $class . '.php';
     }
     $json = stream_get_contents(STDIN, StatisticsSavedPages::MAX_BYTES + 1);

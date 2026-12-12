@@ -37,7 +37,11 @@ bytes rather than trusting the deployment record's inventory. It also checks:
   or enumerating their private contents.
 - The fixed systemd worker's PID/start identity, actual CWD and every backend
   file. An older CWD fails even if its backend bytes happen to match.
-- Unchanged source file/directory identities, metadata, current link and worker
+- The loaded scheduler timer is active and linked to the fixed oneshot. Its
+  effective working directory and script must select this same release (directly
+  or through the checked current symlink), and the manager must not need a reload.
+  This does not prove that a timer invocation or scheduled job succeeded.
+- Unchanged source file/directory identities, metadata, current link, scheduler and worker
   across the observation. Reads are descriptor-relative and do not follow payload
   symlinks. Unknown entries and hidden copies are not silently ignored.
 

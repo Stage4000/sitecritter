@@ -122,6 +122,9 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <p class="connection-muted">The saved check passed for this address. Opening the website visits it in your browser; it does not run another check or prove overall launch readiness.</p>
                 <p><a class="btn btn-outline-primary" href="<?= e($connectionWorkspace['openAddress']) ?>" target="_blank" rel="noopener noreferrer">Open checked website (new tab)</a></p>
             <?php endif; ?>
+            <?php if (($addressCoverage = \App\Services\SiteConnectionSummary::addressCoverage($connectionLatest)) !== null): ?>
+                <p><?= e($addressCoverage) ?></p>
+            <?php endif; ?>
             <?php $comparison = $connectionWorkspace['comparison'] ?? null; ?>
             <?php if ($comparison !== null): ?>
                 <?php $comparisonSelected = !empty($connectionWorkspace['comparisonSelected']); ?>
@@ -129,8 +132,8 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                     <h3 id="connection-comparison-heading"><?= $comparisonSelected ? 'Compare these saved checks' : 'What changed since the previous check?' ?></h3>
                     <p><?php if ($comparisonSelected): ?>Saved check #<?= (int) $connectionLatest['id'] ?> is compared with check #<?php else: ?>Compared with saved check #<?php endif; ?><?= (int) $comparison['previousId'] ?> at <?= e($connectionTime($comparison['previousAt'])) ?> for the same website and verification file. These are saved observations, not a live status.</p>
                     <?php if ($comparisonSelected): ?><p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '#connection-comparison') ?>">Return to the previous-check comparison</a></p><?php endif; ?>
-                    <?php $expiryChange = $comparison['certificateExpiryChange'] ?? null; ?>
-                    <?php if ($comparison['changes'] === [] && $expiryChange === null): ?>
+                    <?php $expiryChange = $comparison['certificateExpiryChange'] ?? null; $addressChange = $comparison['addressCountChange'] ?? null; ?>
+                    <?php if ($comparison['changes'] === [] && $expiryChange === null && $addressChange === null): ?>
                         <p>No result changed.</p>
                     <?php else: ?>
                         <ul>
@@ -139,6 +142,9 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                                     <li><strong><?= e($label) ?>:</strong> <?= e($connectionStates[$change['from']]) ?> to <?= e($connectionStates[$change['to']]) ?></li>
                                 <?php endif; ?>
                             <?php endforeach; ?>
+                            <?php if ($addressChange !== null): ?>
+                                <li><strong>Public DNS address count:</strong> <?= (int) $addressChange['from'] ?> to <?= (int) $addressChange['to'] ?></li>
+                            <?php endif; ?>
                             <?php if ($expiryChange !== null): ?>
                                 <li><strong>Observed HTTPS certificate expiry:</strong>
                                     <time datetime="<?= e($expiryChange['from']) ?>"><?= e($connectionTime($expiryChange['from'])) ?></time>
