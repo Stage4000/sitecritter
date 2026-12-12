@@ -52,6 +52,8 @@ test('Cards and FAQ round-trip through project Save, the visual editor and expli
     await wrapper.getByLabel('Card 2 heading',{exact:true}).fill('East gate, edited');
     const stack=JSON.parse(await page.locator('[name=block_stack_json]').inputValue());
     const cards=stack.find(block=>block.type==='cards');
+    assert.equal(cards.style.animation,'rise');
+    assert.equal(stack.find(block=>block.type==='faq').style.animation,'soft-fade');
     assert.deepEqual(cards.items.map(item=>item.image_url),[privatePath,privatePath]);
     assert.deepEqual(cards.items.map(item=>item.image_alt),['','Cedar gate close-up']);
     assert.deepEqual(cards.items[0].button,{label:'Open overlook',url:'/reach'});

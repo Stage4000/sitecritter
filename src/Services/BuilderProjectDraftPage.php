@@ -65,11 +65,12 @@ final class BuilderProjectDraftPage
             if (array_key_exists('style',$source)) {
                 if (!$source['style'] instanceof stdClass) { throw new DomainException('Invalid editable Builder styles.'); }
                 $style = get_object_vars($source['style']);
-                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true]) !== []) {
+                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
                     throw new DomainException('Invalid editable Builder styles.');
                 }
                 foreach ($style as $key=>$value) {
-                    if (!is_string($value) || preg_match('/\A[a-z][a-z0-9-]{0,40}\z/D',$value) !== 1) {
+                    if (!is_string($value) || preg_match('/\A[a-z][a-z0-9-]{0,40}\z/D',$value) !== 1
+                        || ($key === 'animation' && !in_array($value, ['soft-fade','rise'], true))) {
                         throw new DomainException('Invalid editable Builder styles.');
                     }
                     $block['style'][$key] = $value;
