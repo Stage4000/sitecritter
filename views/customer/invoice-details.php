@@ -26,7 +26,7 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
         </div>
     </header>
     <section class="card card-body site-invoice-record" aria-labelledby="invoice-record-heading">
-        <h2 class="h5" id="invoice-record-heading">Invoice details</h2>
+        <h2 class="h5" id="invoice-record-heading">Saved invoice</h2>
         <dl>
             <dt>Status</dt><dd><?= e($statusLabel) ?></dd>
             <dt>Invoice total</dt><dd><?= e($invoiceTotal . ' ' . $currency) ?></dd>
