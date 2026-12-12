@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL, fileURLToPath} from 'node:url';
 
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -265,3 +265,77 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByRole('row').count(),51);
     });
 }
+
+function staffDirectoryMarkup(data) {
+    const source = 'require "tests/bootstrap.php"; $data=json_decode((string) getenv("STAFF_DIRECTORY_FIXTURE"),true,32,JSON_THROW_ON_ERROR); extract($data,EXTR_SKIP); require "views/admin/staff.php";';
+    const rendered = spawnSync(process.env.PHP_BINARY || 'php', ['-r',source], {
+        cwd:fileURLToPath(new URL('../..',import.meta.url)), encoding:'utf8',
+        env:{...process.env,STAFF_DIRECTORY_FIXTURE:JSON.stringify(data)},
+    });
+    assert.equal(rendered.status,0,rendered.stderr);
+    assert.equal(rendered.stderr,'');
+    return rendered.stdout;
+}
+
+async function staffDirectoryPage(t,data,{width,theme,textScale=1}={}) {
+    const markup = staffDirectoryMarkup(data);
+    const html = `<!doctype html><html data-bs-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"><style>html{font-size:${textScale * 100}%}</style></head><body class="site-product-panel"><main id="sitecritter-app-main">${markup}</main></body></html>`;
+    const context = await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme:theme});
+    t.after(()=>context.close());
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,'https://staff-directory.example.test');
+        if(url.pathname==='/assets/app.css'||url.pathname==='/assets/panel-product.css'||url.pathname==='/assets/staff-directory.css')
+            return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        if(url.pathname==='/assets/scenes/sitecritter-workshop-red-v2-512.webp')
+            return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        assert.equal(url.pathname,'/admin/staff');
+        return route.fulfill({contentType:'text/html',body:html});
+    });
+    const page=await context.newPage();
+    await page.goto('https://staff-directory.example.test/admin/staff');
+    return page;
+}
+
+test('staff directory keeps roles, status and paging readable from phone to desktop', {timeout:20000}, async t=>{
+    const data={after:7,next:9,unavailable:false,staff:[
+        {id:8,name:'Owner <script>',email:'owner.with.a.long.address@example.invalid',staff_role:'Original owner',is_active:1},
+        {id:9,name:'Backup operator',email:'backup@example.invalid',staff_role:'Administrator',is_active:0},
+    ]};
+    for(const options of [{width:320,theme:'dark'},{width:320,theme:'dark',textScale:2},{width:768,theme:'light'},{width:1200,theme:'dark'}]){
+        const page=await staffDirectoryPage(t,data,options);
+        const people=page.getByRole('list',{name:'Administrator accounts on this page'}).getByRole('listitem');
+        assert.equal(await people.count(),2);
+        assert.match(await people.first().innerText(),/Original owner/);
+        assert.match(await people.last().innerText(),/Inactive/);
+        assert.equal(await page.locator('script').count(),0);
+        assert.equal(await page.getByRole('link',{name:'First page'}).getAttribute('href'),'/admin/staff');
+        const next=page.getByRole('link',{name:'Next page'});
+        assert.equal(await next.getAttribute('href'),'/admin/staff?after=9');
+        await next.focus();
+        assert.equal(await next.evaluate(el=>el===document.activeElement),true);
+        assert.ok((await next.boundingBox()).height>=44);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        if(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR && !options.textScale){
+            mkdirSync(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR,{recursive:true});
+            await page.screenshot({path:resolve(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR,`staff-directory-${options.width}-${options.theme}.png`),fullPage:true});
+        }
+        await page.context().close();
+    }
+});
+
+test('staff directory gives a safe next step when empty or unavailable', {timeout:10000}, async t=>{
+    const empty=await staffDirectoryPage(t,{after:9,next:null,unavailable:false,staff:[]},{width:320,theme:'light'});
+    assert.equal(await empty.getByRole('heading',{name:'No administrator accounts on this page'}).isVisible(),true);
+    assert.equal(await empty.getByRole('link',{name:'Return to first page'}).getAttribute('href'),'/admin/staff');
+    assert.equal(await empty.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await empty.context().close();
+    const unavailable=await staffDirectoryPage(t,{after:0,next:null,unavailable:true,staff:[]},{width:320,theme:'dark'});
+    assert.equal(await unavailable.getByRole('alert').getByRole('heading',{name:'Staff directory unavailable'}).isVisible(),true);
+    assert.match(await unavailable.getByRole('alert').innerText(),/No account was changed/);
+    assert.equal(await unavailable.getByRole('link',{name:'Try again'}).getAttribute('href'),'/admin/staff');
+    assert.equal(await unavailable.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
