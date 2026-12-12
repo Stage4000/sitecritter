@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Application;
+use App\Services\CatalogService;
 use App\Services\PlatformSuperAdmin;
 use App\Support\FlashMessages;
 use RuntimeException;
@@ -63,6 +64,18 @@ class View
             $layoutData['platformDisplayName'] = $brand;
             $appLabel = $brand ?? (string) $this->app->config('name');
             $layoutData['documentTitle'] = $pageLabel === '' ? $appLabel : $pageLabel . ' | ' . $appLabel;
+            if (realpath($this->basePath) === dirname(__DIR__, 2) . '/views') {
+                return DefaultLayout::render(
+                    $this->app,
+                    $shared['authUser'],
+                    $shared['flashes'],
+                    $brand,
+                    $layoutData['documentTitle'],
+                    CatalogService::signupPlanId($data['signup_plan_id'] ?? null),
+                    ($data['staffSupportInbox'] ?? false) === true,
+                    $content,
+                );
+            }
         }
 
         return $this->renderFile($layout, array_merge($data, $shared, $layoutData));
