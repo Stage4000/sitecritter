@@ -75,7 +75,7 @@ final class SavedMailDnsGuide
                 'DMARC' => $counts['dmarc']>1 ? 'Review multiple saved DMARC entries' : ($counts['dmarc']===1 ? 'Saved' : 'Not listed here'),
             ]];
         }
-        return $result;
+        return SavedDmarcPolicy::attach($result, $records);
     }
 
     private static function mxPreference(mixed $input): ?int

@@ -1655,3 +1655,15 @@ test('Customer hold notice links to the service and never exposes the staff note
         assert.equal(await hold.isVisible(),true);
     }
 });
+
+test('saved email DNS checklist labels DMARC policy and testing without exposing reports',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dmarc#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Saved policy: reject requested; testing mode requested',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/PRIVATE_REPORT/);
+    assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
+    assert.equal(await guide.locator('form').count(),0);
+    await fits(page);
+});
