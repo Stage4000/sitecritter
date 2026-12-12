@@ -14,7 +14,7 @@ use Throwable;
 
 class Router
 {
-    /** @var list<array{method:string,path:string,regex:non-empty-string,handler:Closure(Request,Application):Response}> */
+    /** @var list<array{method:string,path:string,regex:non-empty-string,handler:Closure(Request,Application):mixed}> */
     private array $routes = [];
 
     public function get(string $path, mixed $handler): void
@@ -55,12 +55,7 @@ class Router
             'method' => strtoupper($method),
             'path' => $normalizedPath,
             'regex' => $this->compilePathToRegex($normalizedPath),
-            'handler' => static function (Request $request, Application $app) use ($handler): Response {
-                if (($response = $handler($request, $app)) instanceof Response) {
-                    return $response;
-                }
-                throw new UnexpectedValueException('The registered route did not return an HTTP response.');
-            },
+            'handler' => static fn (Request $request, Application $app): mixed => $handler($request, $app),
         ];
     }
 
@@ -168,7 +163,7 @@ class Router
     }
 
     /**
-     * @param Closure(Request,Application):Response $handler
+     * @param Closure(Request,Application):mixed $handler
      * @param array<array-key,string> $matches
      */
     private function invokeRoute(Request $request, Application $app, Closure $handler, array $matches): Response
@@ -180,7 +175,15 @@ class Router
             }
         }
         $request->setRouteParams($params);
-        return $handler($request, $app);
+        return $this->validateRouteResponse($handler($request, $app));
+    }
+
+    private function validateRouteResponse(mixed $response): Response
+    {
+        if (!$response instanceof Response) {
+            throw new UnexpectedValueException('The registered route did not return an HTTP response.');
+        }
+        return $response;
     }
 
     /** @return non-empty-string */
