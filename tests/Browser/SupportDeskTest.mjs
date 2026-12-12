@@ -1828,8 +1828,10 @@ for(const width of [320,1280]){
   await visitor.reload();await heading.waitFor();
   assert.equal(JSON.parse(fixture('counts')).messages,1);
   visitor.once('dialog',dialog=>dialog.accept());
+  const cleared=visitor.waitForResponse(response=>response.ok()&&response.request().postDataJSON()?.action==='visitor-cookie-clear');
   await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
-  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  await cleared;
+  await visitor.locator('#conversation-topic').waitFor({state:'hidden'});
   assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
   await visitor.getByLabel('Topic',{exact:true}).fill('A different saved topic');
   await visitor.getByLabel('Message',{exact:true}).fill('A different thread message');
