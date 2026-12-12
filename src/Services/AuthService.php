@@ -40,20 +40,20 @@ class AuthService
         }
 
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT u.id, u.customer_id, u.name, u.email, u.is_active, c.name AS customer_name,
+            'SELECT u.id, u.customer_id, u.name, u.email, u.is_active, u.auth_generation, c.name AS customer_name,
                     GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR ",") AS role_names
              FROM users u
              LEFT JOIN customers c ON c.id = u.customer_id
              LEFT JOIN user_roles ur ON ur.user_id = u.id
              LEFT JOIN roles r ON r.id = ur.role_id
              WHERE u.id = :id
-             GROUP BY u.id, u.customer_id, u.name, u.email, u.is_active, c.name'
+             GROUP BY u.id, u.customer_id, u.name, u.email, u.is_active, u.auth_generation, c.name'
         );
         $statement->execute(['id' => $userId]);
         $user = $statement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$user || !(bool) $user['is_active']) {
-            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
+        if (!$user || !(bool) $user['is_active'] || (int) ($_SESSION['auth_generation'] ?? 0) !== (int) $user['auth_generation']) {
+            unset($_SESSION['auth_user_id'], $_SESSION['auth_generation'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
 
             return null;
         }
@@ -115,7 +115,7 @@ class AuthService
     public function attempt(string $email, string $password): bool
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT id, password_hash, is_active FROM users WHERE email = :email LIMIT 1'
+            'SELECT id, password_hash, is_active, auth_generation FROM users WHERE email = :email LIMIT 1'
         );
         $statement->execute(['email' => strtolower(trim($email))]);
         $user = $statement->fetch(PDO::FETCH_ASSOC);
@@ -130,6 +130,7 @@ class AuthService
 
         unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
         $_SESSION['auth_user_id'] = (int) $user['id'];
+        $_SESSION['auth_generation'] = (int) $user['auth_generation'];
         $this->user = null;
 
         return true;
@@ -143,7 +144,7 @@ class AuthService
                 (new \App\SupportDesk\DeviceSessions($this->app->db()->pdo()))->revokeForPlatformLogout($userId);
             }
         } finally {
-            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
+            unset($_SESSION['auth_user_id'], $_SESSION['auth_generation'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
             $this->user = null;
         }
     }
@@ -218,6 +219,7 @@ class AuthService
 
         unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
         $_SESSION['auth_user_id'] = $userId;
+        $_SESSION['auth_generation'] = 0;
         $this->user = null;
 
         return $this->user() ?? [];

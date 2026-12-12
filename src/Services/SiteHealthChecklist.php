@@ -99,9 +99,7 @@ final class SiteHealthChecklist
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
-            $held = !empty($service['parent_hold_service_id'])
-                || in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
-                || (is_string($service['suspension_reason'] ?? null) && trim($service['suspension_reason']) !== '');
+            $held = $this->deliveryHeld($service);
             // The renewal sweep requires both a prepared hosting service and a ready domain.
             $candidate = $managedRenewalWindow !== null && ($service['service_type'] ?? null) === 'website_hosting'
                 && in_array($service['status'] ?? null, ['active', 'runtime_ready'], true) && !$held;
@@ -356,10 +354,13 @@ final class SiteHealthChecklist
      */
     public function deliveryHeld(array $service): bool
     {
+        // Match the persisted connection check: SQL TRIM removes ordinary spaces only.
         return ($service['service_type'] ?? null) === 'website_hosting'
             && (in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
                 || !empty($service['parent_hold_service_id'])
-                || !in_array($service['suspension_reason'] ?? null, [null, ''], true));
+                || (is_string($service['suspension_reason'] ?? null)
+                    ? trim($service['suspension_reason'], ' ') !== ''
+                    : ($service['suspension_reason'] ?? null) !== null));
     }
 
     /** @param array<mixed> $service */

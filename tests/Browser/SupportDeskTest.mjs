@@ -1753,7 +1753,7 @@ for(const mode of ['polling','validation','recovery','pending']){
    await context.route('**/support-api.php',async route=>{
     const input=route.request().postDataJSON();
     if(input?.action==='visitor-send'){
-     sends.push(input.client_id);const response=await route.fetch();
+     sends.push(input.client_id);const response=await forwardVisitorRoute(route);
      if(lose){lose=false;return route.abort('failed')}
      return route.fulfill({response});
     }return route.continue();
@@ -2052,7 +2052,10 @@ for(const [width,timezoneId] of [[320,'America/New_York'],[1280,'Europe/Berlin']
   const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
   await context.route('**/support-api.php',async route=>{
    if(route.request().postDataJSON()?.action!=='visitor-history')return route.continue();
-   const response=await route.fetch(),value=await response.json();
+   const response=await forwardVisitorRoute(route);
+   assert.ok(response.ok(), 'The timestamp fixture must forward authenticated visitor history.');
+   const value=await response.json();
+   assert.ok(Array.isArray(value.messages));
    value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
    return route.fulfill({response,json:value});
   });
@@ -2075,7 +2078,11 @@ for(const [width,timezoneId] of [[320,'America/New_York'],[1280,'Europe/Berlin']
   await poll;assert.equal(await visitor.locator('#messages time').count(),2,'Polling does not duplicate message times.');
   assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   const before=JSON.parse(fixture('counts'));assert.equal(before.messages,4);
-  visitor.once('dialog',dialog=>dialog.accept());await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  visitor.once('dialog',dialog=>dialog.accept());
+  const cleared=visitor.waitForResponse(response=>response.ok()&&response.request().postDataJSON()?.action==='visitor-cookie-clear');
+  await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  await cleared;
+  await visitor.getByLabel('Topic',{exact:true}).waitFor({state:'visible'});
   assert.equal(await visitor.locator('#messages time').count(),0);assert.equal(await visitor.locator('#messages').innerText(),'');
   assert.equal(JSON.parse(fixture('counts')).messages,before.messages,'Rendering and replacing history do not send messages.');
  });

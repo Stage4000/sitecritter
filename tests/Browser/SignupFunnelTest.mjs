@@ -33,7 +33,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  assert.ok(['/','/register','/login','/catalog','/dashboard'].includes(url.pathname),url.pathname);
+  assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
   assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
@@ -69,7 +69,7 @@ async function contrast(page) {
  });
  for(const ratio of ratios)assert.ok(ratio>=4.5,'Normal-size action and paragraph contrast >= 4.5:1');
 }
-for(const width of [390,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
+for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
  const {page,responses,requests}=await environment(t,{width,theme});await page.goto(origin);
  assert.equal(await page.getByRole('heading',{level:1}).count(),1);await noOverflow(page);await contrast(page);
  const hero=page.locator('.site-home-scene');
@@ -89,6 +89,10 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`home thr
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`register-${width}-${theme}.png`),fullPage:true});
  await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');assert.equal(await page.locator('#plan-22 [name=plan_id]').inputValue(),'22');
+ const catalogGuide=page.locator('.site-catalog-guide');
+ await catalogGuide.evaluate(img=>img.decode());
+ assert.equal(await catalogGuide.evaluate(img=>img.naturalWidth>=1024),true);
+ if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`catalog-${width}-${theme}.png`),fullPage:true});
  assert.equal(responses.at(-1).state.users,2);assert.equal(requests.filter(r=>r.method==='POST').length,1);await noOverflow(page);
 
 });
@@ -247,6 +251,9 @@ test('plan categories go to the intended plan, with order and payment explained 
  assert.match(await note.innerText(),/Ordering a paid plan creates an invoice\. Setup starts after payment/);
  assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
  const categories=page.getByRole('navigation',{name:'Plan categories',exact:true});
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
+ assert.deepEqual(await page.locator('.site-catalog-group .site-catalog-plan').count(),4);
+ assert.equal(await page.getByRole('region',{name:'Website hosting'}).locator('.site-catalog-plan').count(),2);
  for(const [name,id] of [['Website hosting',22],['Business email',24],['Domains',25]]){
   const link=categories.getByRole('link',{name,exact:true});
   assert.ok((await link.boundingBox()).height>=44);
@@ -315,4 +322,37 @@ test('password reveal is not shown when JavaScript is unavailable',async t=>{
   assert.equal(await page.getByLabel('Password',{exact:true}).getAttribute('type'),'password');
   await noOverflow(page);
  }
+});
+
+for(const [width,theme,javascript] of [[320,'light',false],[768,'dark',true],[1200,'light',true]])
+test(`password recovery stays usable at ${width}px with JavaScript ${javascript}`,async t=>{
+ const {page,fixture,requests}=await environment(t,{width,theme,javascript});
+ await page.goto(origin+'/login');
+ await page.getByRole('link',{name:'Forgot your password?'}).press('Enter');
+ await page.waitForURL(origin+'/forgot-password');
+ assert.equal(await page.getByRole('heading',{name:'Reset your password'}).count(),1);
+ await noOverflow(page);
+ await page.getByLabel('Email address').fill('unknown@example.invalid');
+ await page.getByRole('button',{name:'Send reset link'}).click();
+ await page.getByText('If an account uses that address and email delivery is available, a reset link will arrive shortly.').waitFor();
+ assert.equal((await fixture({control:'last-reset-token'})).token,null);
+ await page.getByLabel('Email address').fill('existing@example.invalid');
+ await page.getByRole('button',{name:'Send reset link'}).click();
+ await page.getByText('If an account uses that address and email delivery is available, a reset link will arrive shortly.').waitFor();
+ const {token}=await fixture({control:'last-reset-token'});assert.match(token,/^[a-f0-9]{64}$/);
+ await page.goto(origin+'/reset-password?token='+token);
+ assert.equal(await page.getByRole('heading',{name:'Choose a new password'}).count(),1);
+ if(javascript) await page.addStyleTag({content:'html { font-size: 200%; }'});
+ await noOverflow(page);
+ await page.getByLabel('New password',{exact:true}).fill('SYNTHETIC-RECOVERED-PASSWORD');
+ await page.getByLabel('Confirm new password',{exact:true}).fill('SYNTHETIC-RECOVERED-PASSWORD');
+ await page.getByRole('button',{name:'Save new password'}).press('Enter');
+ await page.waitForURL(origin+'/login');
+ await page.getByText('Your password has been changed. Sign in with the new password.').waitFor();
+ await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');
+ await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-RECOVERED-PASSWORD');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.waitForURL(origin+'/dashboard');
+ assert.equal(await page.getByText('Synthetic dashboard').count(),1);
+ assert.equal(requests.filter(r=>r.path==='/reset-password'&&r.method==='POST').length,1);
 });

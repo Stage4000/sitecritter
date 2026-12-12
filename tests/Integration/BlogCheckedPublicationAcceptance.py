@@ -5,7 +5,6 @@ import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
-from mimetypes import guess_type
 from pathlib import Path
 import re
 import shutil
@@ -14,6 +13,15 @@ import threading
 
 
 HOST = "site.customer-1.invalid"
+CONTENT_TYPES = {
+    ".html": "text/html",
+    ".xml": "application/xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
 FIXTURE = Path(__file__).parent / "fixtures" / "blog-checked-publication.php"
 
 
@@ -38,9 +46,9 @@ def run():
         def log_message(self, *_):
             pass
 
-        def respond(self, status, content=b"", content_type="text/html", location=None):
+        def respond(self, status, content=b"", suffix=".html", location=None):
             self.send_response(status)
-            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Type", CONTENT_TYPES.get(suffix, "application/octet-stream"))
             self.send_header("Content-Length", str(len(content)))
             if location is not None:
                 self.send_header("Location", location)
@@ -64,7 +72,7 @@ def run():
             encoded = delivery["files"].get(name)
             if encoded is None:
                 return self.respond(404)
-            return self.respond(200, base64.b64decode(encoded, validate=True), guess_type(name)[0] or "application/octet-stream")
+            return self.respond(200, base64.b64decode(encoded, validate=True), Path(name).suffix)
 
     server = HTTPServer(("127.0.0.1", 0), Delivery)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -116,6 +124,7 @@ def run():
         contact = get("/contact/")
         redirect = get("/old")
         assert home[0] == contact[0] == 200 and redirect[0] == 308
+        assert home[1]["Content-Type"] == contact[1]["Content-Type"] == "text/html"
         assert redirect[1]["Location"] == f"https://{HOST}/contact/"
         assert get("/blog/")[0] == 404
         preview_path = f"/services/10/articles/{first}/preview"
