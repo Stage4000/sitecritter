@@ -22,9 +22,13 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
             if(route.request().method()==='POST'){posts++;acknowledgePost();return route.fulfill({status:204,body:''});}
             const url=new URL(route.request().url());
             if(url.pathname==='/trials/1'){
-                const html=readFileSync(resolve(directory,url.searchParams.has('canceled')?'canceled.html':url.searchParams.has('recorded')?'confirmed.html':'review.html'),'utf8')
-                    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
-                return route.fulfill({contentType:'text/html',body:html});
+                const html=readFileSync(resolve(directory,url.searchParams.has('canceled')?'canceled.html':url.searchParams.has('recorded')?'confirmed.html':'review.html'),'utf8');
+                // Exercise native navigation and forms without rewriting the rendered HTML.
+                return route.fulfill({
+                    contentType: 'text/html',
+                    headers: { 'content-security-policy': "script-src 'none'" },
+                    body: html,
+                });
             }
             if(url.pathname.endsWith('.css')){return route.fulfill({contentType:'text/css',body:url.href.includes('bootstrap')?bootstrap:css});}
             return route.abort();
