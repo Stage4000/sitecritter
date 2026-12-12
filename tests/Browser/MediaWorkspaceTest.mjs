@@ -199,7 +199,13 @@ test('the library searches literal names paginates and keeps two same-owner site
     await page.getByLabel('Search image names and descriptions', {exact: true}).fill('not found');
     await page.getByRole('button', {name: 'Search images', exact: true}).press('Enter');
     await page.getByRole('heading', {name: 'No matching images'}).waitFor();
-    await page.getByRole('link', {name: 'Clear search', exact: true}).press('Enter');
+    await Promise.all([
+        page.waitForURL(origin + '/services/10/media', {waitUntil: 'load'}),
+        page.getByRole('link', {name: 'Clear search', exact: true}).press('Enter'),
+    ]);
+    // Prove the unfiltered first page is rendered before measuring its layout.
+    await page.locator('.media-card').nth(23).waitFor();
+    assert.equal(await page.locator('.media-card').count(), 24);
     await fits(page);
     await page.goto(origin + '/services/11/media');
     assert.equal(await page.locator('.media-card').count(), 1);
