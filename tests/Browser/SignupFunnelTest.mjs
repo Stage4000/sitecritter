@@ -69,7 +69,7 @@ async function contrast(page) {
  });
  for(const ratio of ratios)assert.ok(ratio>=4.5,'Normal-size action and paragraph contrast >= 4.5:1');
 }
-for(const width of [390,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
+for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
  const {page,responses,requests}=await environment(t,{width,theme});await page.goto(origin);
  assert.equal(await page.getByRole('heading',{level:1}).count(),1);await noOverflow(page);await contrast(page);
  const hero=page.locator('.site-home-scene');
@@ -89,6 +89,10 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`home thr
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`register-${width}-${theme}.png`),fullPage:true});
  await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');assert.equal(await page.locator('#plan-22 [name=plan_id]').inputValue(),'22');
+ const catalogGuide=page.locator('.site-catalog-guide');
+ await catalogGuide.evaluate(img=>img.decode());
+ assert.equal(await catalogGuide.evaluate(img=>img.naturalWidth>=1024),true);
+ if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`catalog-${width}-${theme}.png`),fullPage:true});
  assert.equal(responses.at(-1).state.users,2);assert.equal(requests.filter(r=>r.method==='POST').length,1);await noOverflow(page);
 
 });
@@ -247,6 +251,9 @@ test('plan categories go to the intended plan, with order and payment explained 
  assert.match(await note.innerText(),/Ordering a paid plan creates an invoice\. Setup starts after payment/);
  assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
  const categories=page.getByRole('navigation',{name:'Plan categories',exact:true});
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
+ assert.deepEqual(await page.locator('.site-catalog-group .site-catalog-plan').count(),4);
+ assert.equal(await page.getByRole('region',{name:'Website hosting'}).locator('.site-catalog-plan').count(),2);
  for(const [name,id] of [['Website hosting',22],['Business email',24],['Domains',25]]){
   const link=categories.getByRole('link',{name,exact:true});
   assert.ok((await link.boundingBox()).height>=44);
