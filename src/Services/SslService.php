@@ -252,12 +252,13 @@ class SslService
                 if ($domainId === null) {
                     throw new RuntimeException('The saved renewal domain is invalid.');
                 }
-                if ($this->hasQueuedRenewalJob($id, $serviceId, $domainId, $mysql)) {
+                $validity = self::renewalValidityVersion($current);
+                if ($this->hasQueuedRenewalJob($id, $serviceId, $domainId, $validity, $mysql)) {
                     return;
                 }
                 $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', [
                     'certificate_id' => $id, 'service_id' => $serviceId, 'domain_id' => $domainId,
-                    'saved_validity' => self::renewalValidityVersion($current),
+                    'saved_validity' => $validity,
                 ], null);
                 if ($jobId < 1) {
                     throw new RuntimeException('Certificate renewal could not be queued.');
@@ -538,7 +539,7 @@ class SslService
         });
     }
 
-    private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, bool $mysql): bool
+    private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, string $validity, bool $mysql): bool
     {
         $certificate = "JSON_EXTRACT(payload_json, '$.certificate_id')";
         if ($mysql) { $certificate = "JSON_UNQUOTE($certificate)"; }
@@ -562,11 +563,17 @@ class SslService
                 if (!is_array($payload) || CustomerSupportGrants::id($payload['certificate_id'] ?? null) !== $certificateId) {
                     continue;
                 }
-                // Old certificate-only jobs still represent this target. A
-                // newer job must bind both current IDs, just like the worker.
-                if ((!array_key_exists('service_id', $payload) && !array_key_exists('domain_id', $payload))
-                    || (CustomerSupportGrants::id($payload['service_id'] ?? null) === $serviceId
-                        && CustomerSupportGrants::id($payload['domain_id'] ?? null) === $domainId)) {
+                $legacy = !array_key_exists('service_id', $payload) && !array_key_exists('domain_id', $payload);
+                $bound = CustomerSupportGrants::id($payload['service_id'] ?? null) === $serviceId
+                    && CustomerSupportGrants::id($payload['domain_id'] ?? null) === $domainId;
+                if (!array_key_exists('saved_validity', $payload)) {
+                    // Unversioned legacy jobs still pass the existing worker checks.
+                    if ($legacy || $bound) { return true; }
+                    continue;
+                }
+                // A versioned job must also match this saved issuance. Older
+                // jobs remain untouched and will be skipped by the worker.
+                if ($bound && is_string($payload['saved_validity']) && hash_equals($validity, $payload['saved_validity'])) {
                     return true;
                 }
             }

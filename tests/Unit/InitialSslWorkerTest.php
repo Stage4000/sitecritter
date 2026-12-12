@@ -236,7 +236,7 @@ return [
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
     },
-    'A stale queued renewal cannot block the current exact target, but a valid job still prevents duplicates' => static function (): void {
+    'Stale targets and validity versions cannot block a current renewal, but valid jobs still prevent duplicates' => static function (): void {
         [$pdo, $ssl] = initial_ssl_worker_fixture(static function (): void {
             throw new RuntimeException('A sweep must not contact the certificate issuer.');
         });
@@ -251,19 +251,25 @@ return [
             ['queued', '{"certificate_id":5,"service_id":null}'],
             ['running', '{"certificate_id":5,"domain_id":3}'],
             ['queued', '{"certificate_id":"05","service_id":1,"domain_id":3}'],
+            ['running', json_encode(['certificate_id'=>5,'service_id'=>1,'domain_id'=>3,
+                'saved_validity'=>hash('sha256',json_encode(['2024-10-01 00:00:00','2024-11-01 00:00:00'],JSON_THROW_ON_ERROR))],JSON_THROW_ON_ERROR)],
+            ['queued', '{"certificate_id":5,"service_id":1,"domain_id":3,"saved_validity":null}'],
+            ['running', '{"certificate_id":5,"saved_validity":"invalid-without-target"}'],
         ] as $row) { $seed->execute($row); }
+        $previous = $pdo->query('SELECT id,status,payload_json FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
         $ssl->handleRenewalSweep([]);
         $ssl->handleRenewalSweep([]);
-        test_assert_same(6, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        test_assert_same($previous,$pdo->query('SELECT id,status,payload_json FROM jobs WHERE id<9 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        test_assert_same(9, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
         $new = $pdo->query('SELECT payload_json FROM jobs ORDER BY id DESC LIMIT 1')->fetchColumn();
         test_assert_same(['certificate_id' => 5, 'service_id' => 1, 'domain_id' => 3,
             'saved_validity'=>hash('sha256', json_encode(['2025-01-01 00:00:00','2025-02-01 00:00:00'], JSON_THROW_ON_ERROR))],
             json_decode($new, true, 32, JSON_THROW_ON_ERROR));
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewal_queued'")->fetchColumn());
-        $pdo->exec("UPDATE jobs SET status='completed' WHERE id=6");
+        $pdo->exec("UPDATE jobs SET status='completed' WHERE id=9");
         $seed->execute(['running', '{"certificate_id":"5"}']);
         $ssl->handleRenewalSweep([]);
-        test_assert_same(7, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        test_assert_same(10, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewal_queued'")->fetchColumn());
     },
     'A versioned renewal replays without using the issuer after a new validity record is saved' => static function (): void {
