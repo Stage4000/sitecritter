@@ -34,6 +34,18 @@ return [
             test_assert_same(['path' => 'fonts/' . $sha . '.woff2', 'style' => 'normal', 'weight_min' => 100.0, 'weight_max' => 900.0], $loaded['faces'][0]);
             test_assert_same($font, $loaded['files']['fonts/' . $sha . '.woff2']);
             test_assert_same($notice, $loaded['files']['fonts/' . hash('sha256', $notice) . '.txt']);
+            $extraEntries = [];
+            try {
+                for ($i = 0; $i < 128; $i++) {
+                    $extra = $dir . '/fixture-note-' . $i . '.txt';
+                    file_put_contents($extra, 'Fixture note');
+                    $extraEntries[] = $extra;
+                }
+                test_assert_throws(fn () => $reader->load('fixture-font'), RuntimeException::class, 'entry limit');
+            } finally {
+                foreach ($extraEntries as $extra) unlink($extra);
+            }
+            test_assert_same($loaded, $reader->load('fixture-font'));
             foreach (['file' => '../outside.woff2', 'css_style' => 'normal; background:red', 'bytes' => 2097153,
                       'weight_min' => '400', 'weight_max' => 1001, 'source_sha256' => './other'] as $key => $value) {
                 $bad = $manifest;
