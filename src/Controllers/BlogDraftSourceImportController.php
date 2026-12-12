@@ -52,7 +52,7 @@ final class BlogDraftSourceImportController
             } catch (BlogDraftValidation $error) {
                 $retry = is_string($destination) && strlen($destination) <= 150 && preg_match('/\A[a-z0-9-]*\z/D', $destination) === 1
                     ? $destination : '';
-                return $this->app->render('customer/article-source-import-error', [
+                return $this->app->renderBoundWorkspace('customer/article-source-import-error', [
                     'serviceId' => $service, 'destination' => $retry, 'notice' => $error->getMessage(),
                 ], 422)->withHeaders($private);
             }

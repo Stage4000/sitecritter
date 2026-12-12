@@ -1,3 +1,11 @@
+<?php
+// These routes pass a data bag; only the declared fields enter the view.
+if (isset($workspaceFields)) {
+    $notice = $workspaceFields['notice'] ?? null;
+    $serviceId = $workspaceFields['serviceId'] ?? null;
+    $destination = $workspaceFields['destination'] ?? null;
+}
+?>
 <div class="site-workspace">
     <h1>Open an article source</h1>
     <p role="alert"><?= e($notice) ?> Nothing was saved or published.</p>

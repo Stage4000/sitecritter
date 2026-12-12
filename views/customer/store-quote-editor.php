@@ -1,3 +1,47 @@
+<?php
+// These routes pass a data bag; only the declared fields enter the view.
+if (isset($workspaceFields)) {
+    $quantityInvalid = $workspaceFields['quantityInvalid'] ?? null;
+    $recovery = $workspaceFields['recovery'] ?? null;
+    $source = $workspaceFields['source'] ?? null;
+    $notice = $workspaceFields['notice'] ?? null;
+    $sourcePath = $workspaceFields['sourcePath'] ?? null;
+    $productListReturnPath = $workspaceFields['productListReturnPath'] ?? null;
+    $hasSelectedVariant = $workspaceFields['hasSelectedVariant'] ?? null;
+    $variantPickerPath = $workspaceFields['variantPickerPath'] ?? null;
+    $fromOlderChoices = $workspaceFields['fromOlderChoices'] ?? null;
+    $quotesPath = $workspaceFields['quotesPath'] ?? null;
+    $prefilledQuantity = $workspaceFields['prefilledQuantity'] ?? null;
+    $submittedQuantity = $workspaceFields['submittedQuantity'] ?? null;
+    $quotePath = $workspaceFields['quotePath'] ?? null;
+    $key = $workspaceFields['key'] ?? null;
+    $productRevision = $workspaceFields['productRevision'] ?? null;
+    $variantRevision = $workspaceFields['variantRevision'] ?? null;
+    $quantity = $workspaceFields['quantity'] ?? null;
+    $service = $workspaceFields['service'] ?? null;
+    $website = $workspaceFields['website'] ?? null;
+    $productsPath = $workspaceFields['productsPath'] ?? null;
+    $estimatesPath = $workspaceFields['estimatesPath'] ?? null;
+    $settingsPath = $workspaceFields['settingsPath'] ?? null;
+    $storeNavProductsUrl = $workspaceFields['storeNavProductsUrl'] ?? null;
+    $storeNavEstimatesUrl = $workspaceFields['storeNavEstimatesUrl'] ?? null;
+    $storeNavQuotesUrl = $workspaceFields['storeNavQuotesUrl'] ?? null;
+    $storeSettingsPath = $workspaceFields['storeSettingsPath'] ?? null;
+    $storeBackToWebsiteTools = $workspaceFields['storeBackToWebsiteTools'] ?? null;
+    $storePageDescription = $workspaceFields['storePageDescription'] ?? null;
+    $storeNavigationContext = $workspaceFields['storeNavigationContext'] ?? null;
+    $storeHideTabsForPrint = $workspaceFields['storeHideTabsForPrint'] ?? null;
+    $workspaceSection = $workspaceFields['workspaceSection'] ?? null;
+    $workspaceBuilderEditor = $workspaceFields['workspaceBuilderEditor'] ?? null;
+    $workspaceArticleIndex = $workspaceFields['workspaceArticleIndex'] ?? null;
+    $workspaceForumEditor = $workspaceFields['workspaceForumEditor'] ?? null;
+    $workspaceProductsIndex = $workspaceFields['workspaceProductsIndex'] ?? null;
+    $workspaceOfferIndex = $workspaceFields['workspaceOfferIndex'] ?? null;
+    $workspaceHasSiteRecord = $workspaceFields['workspaceHasSiteRecord'] ?? null;
+    $message = $workspaceFields['message'] ?? null;
+    $canEdit = $workspaceFields['canEdit'] ?? null;
+}
+?>
 <?php $showQuantityError = !empty($quantityInvalid) && !$recovery && $source !== null; ?>
 <div class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
     <?php

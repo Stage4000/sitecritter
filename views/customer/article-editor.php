@@ -1,4 +1,36 @@
 <?php
+// These routes pass a data bag; only the declared fields enter the view.
+if (isset($workspaceFields)) {
+    $article = $workspaceFields['article'] ?? null;
+    $service = $workspaceFields['service'] ?? null;
+    $recoveryRequired = $workspaceFields['recoveryRequired'] ?? null;
+    $articleDraftListContext = $workspaceFields['articleDraftListContext'] ?? null;
+    $values = $workspaceFields['values'] ?? null;
+    $website = $workspaceFields['website'] ?? null;
+    $articleListReturnPath = $workspaceFields['articleListReturnPath'] ?? null;
+    $articleSourcePreview = $workspaceFields['articleSourcePreview'] ?? null;
+    $articleSourcePhotosOmitted = $workspaceFields['articleSourcePhotosOmitted'] ?? null;
+    $draftCopySource = $workspaceFields['draftCopySource'] ?? null;
+    $notice = $workspaceFields['notice'] ?? null;
+    $unsaved = $workspaceFields['unsaved'] ?? null;
+    $draftIdentity = $workspaceFields['draftIdentity'] ?? null;
+    $revision = $workspaceFields['revision'] ?? null;
+    $assets = $workspaceFields['assets'] ?? null;
+    $savedTopics = $workspaceFields['savedTopics'] ?? null;
+    $savedTopicsLimited = $workspaceFields['savedTopicsLimited'] ?? null;
+    $revisions = $workspaceFields['revisions'] ?? null;
+    $versionsBefore = $workspaceFields['versionsBefore'] ?? null;
+    $versionHistoryOpen = $workspaceFields['versionHistoryOpen'] ?? null;
+    $workspaceSection = $workspaceFields['workspaceSection'] ?? null;
+    $workspaceBuilderEditor = $workspaceFields['workspaceBuilderEditor'] ?? null;
+    $workspaceArticleIndex = $workspaceFields['workspaceArticleIndex'] ?? null;
+    $workspaceForumEditor = $workspaceFields['workspaceForumEditor'] ?? null;
+    $workspaceProductsIndex = $workspaceFields['workspaceProductsIndex'] ?? null;
+    $workspaceOfferIndex = $workspaceFields['workspaceOfferIndex'] ?? null;
+    $workspaceHasSiteRecord = $workspaceFields['workspaceHasSiteRecord'] ?? null;
+    $message = $workspaceFields['message'] ?? null;
+    $canEdit = $workspaceFields['canEdit'] ?? null;
+}
 $articleId=isset($article['id'])?(int)$article['id']:null;
 $base='/services/'.(int)$service['id'].'/articles';
 $recoveryRequired=$recoveryRequired??false;

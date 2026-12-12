@@ -1,4 +1,29 @@
 <?php
+// These routes pass a data bag; only the declared fields enter the view.
+if (isset($workspaceFields)) {
+    $choiceSearch = $workspaceFields['choiceSearch'] ?? null;
+    $choiceSearchInvalid = $workspaceFields['choiceSearchInvalid'] ?? null;
+    $productListContext = $workspaceFields['productListContext'] ?? null;
+    $quotePrefillQuantity = $workspaceFields['quotePrefillQuantity'] ?? null;
+    $before = $workspaceFields['before'] ?? null;
+    $productPath = $workspaceFields['productPath'] ?? null;
+    $website = $workspaceFields['website'] ?? null;
+    $productListReturnPath = $workspaceFields['productListReturnPath'] ?? null;
+    $quotesPath = $workspaceFields['quotesPath'] ?? null;
+    $product = $workspaceFields['product'] ?? null;
+    $nextBefore = $workspaceFields['nextBefore'] ?? null;
+    $variants = $workspaceFields['variants'] ?? null;
+    $service = $workspaceFields['service'] ?? null;
+    $workspaceSection = $workspaceFields['workspaceSection'] ?? null;
+    $workspaceBuilderEditor = $workspaceFields['workspaceBuilderEditor'] ?? null;
+    $workspaceArticleIndex = $workspaceFields['workspaceArticleIndex'] ?? null;
+    $workspaceForumEditor = $workspaceFields['workspaceForumEditor'] ?? null;
+    $workspaceProductsIndex = $workspaceFields['workspaceProductsIndex'] ?? null;
+    $workspaceOfferIndex = $workspaceFields['workspaceOfferIndex'] ?? null;
+    $workspaceHasSiteRecord = $workspaceFields['workspaceHasSiteRecord'] ?? null;
+    $message = $workspaceFields['message'] ?? null;
+    $canEdit = $workspaceFields['canEdit'] ?? null;
+}
 $choiceSearch = $choiceSearch ?? '';
 $choiceSearchInvalid = $choiceSearchInvalid ?? false;
 $productListContext = $productListContext ?? [];

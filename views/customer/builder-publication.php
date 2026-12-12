@@ -1,4 +1,29 @@
 <?php
+// These routes pass a data bag; only the declared fields enter the view.
+if (isset($workspaceFields)) {
+    $submitted = $workspaceFields['submitted'] ?? null;
+    $redirect_state = $workspaceFields['redirect_state'] ?? null;
+    $candidate = $workspaceFields['candidate'] ?? null;
+    $suggestion_tokens = $workspaceFields['suggestion_tokens'] ?? null;
+    $selected_only_page_paths = $workspaceFields['selected_only_page_paths'] ?? null;
+    $service = $workspaceFields['service'] ?? null;
+    $website = $workspaceFields['website'] ?? null;
+    $publication_error = $workspaceFields['publication_error'] ?? null;
+    $publication_notice = $workspaceFields['publication_notice'] ?? null;
+    $selected_error = $workspaceFields['selected_error'] ?? null;
+    $selected_page_bindings = $workspaceFields['selected_page_bindings'] ?? null;
+    $report = $workspaceFields['report'] ?? null;
+    $release_error = $workspaceFields['release_error'] ?? null;
+    $suggestions = $workspaceFields['suggestions'] ?? null;
+    $releases = $workspaceFields['releases'] ?? null;
+    $workspaceBuilderEditor = $workspaceFields['workspaceBuilderEditor'] ?? null;
+    $workspaceArticleIndex = $workspaceFields['workspaceArticleIndex'] ?? null;
+    $workspaceForumEditor = $workspaceFields['workspaceForumEditor'] ?? null;
+    $workspaceProductsIndex = $workspaceFields['workspaceProductsIndex'] ?? null;
+    $workspaceOfferIndex = $workspaceFields['workspaceOfferIndex'] ?? null;
+    $workspaceHasSiteRecord = $workspaceFields['workspaceHasSiteRecord'] ?? null;
+    $message = $workspaceFields['message'] ?? null;
+}
 $omitted = $submitted['omitted'] ?? json_decode($redirect_state['omitted_json'], true);
 $reviewManifest = ($candidate ?? null) !== null ? json_decode($candidate['manifestJson'], true) : null;
 $reviewOrigin = is_array($reviewManifest) ? ($reviewManifest['site']['origin'] ?? null) : null;

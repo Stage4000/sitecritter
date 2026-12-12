@@ -219,7 +219,7 @@ final class StoreCheckoutController
                     $before = $before === null ? null : $this->identifier($before);
                     $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true, search: $choiceSearch);
                     if ($choiceSearchInvalid) { $choices = array_replace($choices, ['variants'=>[], 'nextBefore'=>null]); }
-                    return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
+                    return $this->app->renderBoundWorkspace('customer/store-quote-variant-picker', $choices + $links + [
                         'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
                         'quotePrefillQuantity' => $prefillQuantity, 'productListContext' => $productListContext,
                         'productListReturnPath' => $productListReturnPath,
