@@ -93,6 +93,11 @@ final class TrialEntitlement
             foreach (['trial_ends_at','period_ends_at','next_invoice_at'] as $key) { if (($row[$key]??null)!==$ends) { return false; } }
             $expected=$terms+['customer_id'=>$customerId,'actor_user_id'=>$actor,'accepted_paid_conversion'=>true,
                 'accepted_at'=>$starts,'trial_starts_at'=>$starts,'trial_ends_at'=>$ends,'paid_billing_starts_at'=>$ends];
+            // Preserve the canonical consent shape and compare its digest separately.
+            if (array_keys($accepted)!==array_keys($expected)
+                || !is_string($accepted['terms_sha256']??null)
+                || !hash_equals($terms['terms_sha256'],$accepted['terms_sha256'])) { return false; }
+            unset($accepted['terms_sha256'],$expected['terms_sha256']);
             return $accepted===$expected;
         } catch (\Throwable) { return false; }
     }
