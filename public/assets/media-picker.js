@@ -76,6 +76,40 @@
     });
     const library = document.querySelector('[data-media-library]');
     if (!library) return;
+    const upload = library.querySelector('.media-upload');
+    const uploadSummary = upload?.querySelector('summary');
+    const uploadForm = upload?.querySelector('[data-media-upload]');
+    // Keep the first upload and failed-upload recovery visible in the native form.
+    // On a populated library, move that same form into a modal when asked to upload.
+    if (upload && uploadSummary && uploadForm && !upload.open && typeof HTMLDialogElement !== 'undefined') {
+        let dialog;
+        uploadSummary.addEventListener('click', event => {
+            if (upload.open) return;
+            if (!dialog) {
+                dialog = document.createElement('dialog');
+                dialog.className = 'media-upload-dialog';
+                dialog.setAttribute('aria-labelledby', 'media-upload-dialog-title');
+                const header = document.createElement('div');
+                header.className = 'media-upload-dialog-header';
+                const title = document.createElement('h2');
+                title.id = 'media-upload-dialog-title';
+                title.textContent = 'Upload an image';
+                const close = document.createElement('button');
+                close.className = 'btn btn-outline-secondary';
+                close.type = 'button';
+                close.textContent = 'Close upload';
+                close.addEventListener('click', () => dialog.close());
+                header.append(title, close);
+                dialog.append(header, uploadForm);
+                upload.after(dialog);
+                dialog.addEventListener('close', () => uploadSummary.focus());
+            }
+            try { dialog.showModal(); }
+            catch (_) { upload.append(uploadForm); dialog.remove(); dialog = null; return; }
+            event.preventDefault();
+            uploadForm.querySelector('input[type="file"]')?.focus();
+        });
+    }
     // Copy only the displayed address after an explicit action; manual copying remains available.
     for (const address of library.querySelectorAll('.media-address')) {
         const input = address.querySelector('input[readonly]');

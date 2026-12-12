@@ -131,5 +131,5 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
         <a class="site-link" data-media-page-link href="<?= e($newestMedia) ?>">Newest images</a>
     </nav>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=media-reading-1">
-<script src="/assets/media-picker.js?v=3" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=upload-dialog-1">
+<script src="/assets/media-picker.js?v=4" defer></script>

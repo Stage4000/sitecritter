@@ -300,6 +300,74 @@ for (const width of [390, 1440]) {
     });
 }
 
+for (const width of [320, 390, 1440]) {
+    test(`a populated Media library opens an accessible upload dialog at ${width}px`, {timeout: 35000}, async t => {
+        const {page, control, origin} = await environment(t, {viewport: {width, height: 950}});
+        await control({op: 'seed', service: 10, name: 'Existing image.png'});
+        const before = await control({op: 'state'});
+        await page.goto(origin + '/services/10/media');
+        if (width === 320) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        const trigger = page.locator('.media-upload > summary');
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        await trigger.focus(); await trigger.press('Enter');
+        const dialog = page.getByRole('dialog', {name: 'Upload an image'});
+        await dialog.waitFor();
+        assert.ok((await dialog.getByRole('button', {name: 'Close upload'}).boundingBox()).height >= 44);
+        await fits(page);
+        if (process.env.MEDIA_SCREENSHOT_DIR) {
+            mkdirSync(process.env.MEDIA_SCREENSHOT_DIR, {recursive: true});
+            await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, `upload-dialog-light-${width}.png`), fullPage: true});
+            await page.emulateMedia({colorScheme: 'dark'});
+            await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, `upload-dialog-dark-${width}.png`), fullPage: true});
+            await page.emulateMedia({colorScheme: 'light'});
+        }
+        assert.equal(await dialog.getByLabel('Image file', {exact: true}).evaluate(el => el === document.activeElement), true);
+        await dialog.getByLabel('Image description (optional)', {exact: true}).fill('Keep this description while closing.');
+        await page.keyboard.press('Escape');
+        assert.equal(await dialog.isVisible(), false);
+        assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+        await trigger.press('Enter');
+        assert.equal(await dialog.getByLabel('Image description (optional)', {exact: true}).inputValue(), 'Keep this description while closing.');
+        await dialog.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Added photo.png', mimeType: 'image/png', buffer: png});
+        await dialog.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+        await page.getByRole('heading', {name: 'Added photo.png', exact: true}).waitFor();
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        assert.equal((await control({op: 'state'})).assets.length, before.assets.length + 1);
+        await fits(page);
+    });
+}
+
+test('a populated Media library keeps its native upload fallback without JavaScript', {timeout: 30000}, async t => {
+    const {page, control, origin} = await environment(t, {javaScriptEnabled: false});
+    await control({op: 'seed', service: 10});
+    await page.goto(origin + '/services/10/media');
+    const trigger = page.locator('.media-upload > summary');
+    await trigger.press('Enter');
+    assert.equal(await page.locator('.media-upload').evaluate(el => el.open), true);
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await page.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Native follow-up.png', mimeType: 'image/png', buffer: png});
+    await page.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+    await page.getByRole('heading', {name: 'Native follow-up.png', exact: true}).waitFor();
+    await fits(page);
+});
+
+test('a rejected dialog upload returns to a visible native form with its description', {timeout: 30000}, async t => {
+    const {page, control, origin} = await environment(t);
+    await control({op: 'seed', service: 10});
+    await page.goto(origin + '/services/10/media');
+    await page.locator('.media-upload > summary').press('Enter');
+    const dialog = page.getByRole('dialog', {name: 'Upload an image'});
+    await dialog.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid image bytes')});
+    await dialog.getByLabel('Image description (optional)', {exact: true}).fill('Description to keep');
+    const rejected = page.waitForResponse(response => response.request().method() === 'POST');
+    await dialog.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+    assert.equal((await rejected).status(), 422);
+    await page.getByRole('alert').waitFor();
+    assert.equal(await page.locator('.media-upload').evaluate(el => el.open), true);
+    assert.equal(await page.getByLabel('Image description (optional)', {exact: true}).inputValue(), 'Description to keep');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+});
+
 for (const width of [390, 1440]) {
     test(`article image selection retains edits and saves only on explicit submit at ${width}px`, {timeout: 40000}, async t => {
         const {page, context, control, origin} = await environment(t, {viewport: {width, height: 950}});
