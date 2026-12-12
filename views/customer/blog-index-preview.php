@@ -12,7 +12,7 @@ $chronicleLayout = $blogLayout['layout'] === 'chronicle';
     <h1><?= $topic === null ? 'Article list preview' : e($topic) . ' archive preview' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
     <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
-    <?php if ($chronicleLayout): ?><style><?= \App\Services\BlogChronicleLayout::styles() ?></style><?php endif; ?>
+    <?php if ($chronicleLayout): ?><style><?php readfile(dirname(__DIR__, 2) . '/public/assets/blog-chronicle.css'); ?></style><?php endif; ?>
     <p class="article-notice"><strong>Private preview.</strong> <?= $topic === null
         ? 'This list uses the saved drafts and layout for this website.'
         : 'This archive uses saved drafts with this topic and the saved layout for this website.' ?></p>

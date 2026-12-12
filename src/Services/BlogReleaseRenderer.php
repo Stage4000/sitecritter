@@ -91,7 +91,11 @@ final class BlogReleaseRenderer
         $footerHtml = '<footer>' . $this->e($footer) . '</footer>';
         $variantStyles = $magazine ? BlogMagazineLayout::styles() : '';
         if ($chronicle) {
-            $variantStyles .= 'main{--blog-accent:' . $accent . '}' . BlogChronicleLayout::styles();
+            $chronicleStyles = file_get_contents(dirname(__DIR__, 2) . '/public/assets/blog-chronicle.css');
+            if ($chronicleStyles === false || $chronicleStyles === '') {
+                throw new DomainException('Chronicle stylesheet is unavailable.');
+            }
+            $variantStyles .= 'main{--blog-accent:' . $accent . '}' . $chronicleStyles;
         }
         $renderPage = function (
             string $title, string $description, string $body, ?string $canonical,
@@ -199,7 +203,7 @@ final class BlogReleaseRenderer
         $topicLinks = '';
         foreach ($topics as $path => $topic) {
             $label = $this->e($topic['label']);
-            $topicLinks .= '<a href="' . $this->e($path) . '">' . $label . '</a>';
+            $topicLinks .= '<a href="/blog/topics/' . $this->e(substr($path, strlen('/blog/topics/'))) . '">' . $label . '</a>';
             $body = '<h1>' . $label . '</h1><p><a class="blog-all-articles" href="/blog/">All articles</a></p>'
                 . $this->articleList($archiveCards[$path], $layout['layout'] ?? null);
             $files[ltrim($path, '/') . 'index.html'] = $renderPage(

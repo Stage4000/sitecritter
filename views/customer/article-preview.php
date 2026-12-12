@@ -126,7 +126,7 @@ $servicePath = '/services/' . (int) $service['id'];
 
     <?php $magazineLayout = ($blogLayout['layout'] ?? 'reading') === 'magazine'; $chronicleLayout = ($blogLayout['layout'] ?? 'reading') === 'chronicle'; ?>
     <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
-    <?php if ($chronicleLayout): ?><style><?= \App\Services\BlogChronicleLayout::styles() ?></style><?php endif; ?>
+    <?php if ($chronicleLayout): ?><style><?php readfile(dirname(__DIR__, 2) . '/public/assets/blog-chronicle.css'); ?></style><?php endif; ?>
     <article class="article-draft-preview<?= $magazineLayout ? ' blog-article-magazine' : '' ?><?= $chronicleLayout ? ' blog-article-chronicle' : '' ?>" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
         <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?><?= $magazineLayout ? ' blog-magazine-intro' : '' ?><?= $chronicleLayout ? ' blog-chronicle-intro' : '' ?>">
             <div>
