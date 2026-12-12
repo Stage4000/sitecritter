@@ -105,6 +105,9 @@ try {
     test_assert_same(2,(int)$outside->query('SELECT COUNT(*) FROM website_statistics_pilot_page_days')->fetchColumn());
     test_assert_throws(fn()=>StatisticsRetentionPreview::inspect($outside,10,2,20,'UTC','2026-12-02',$retentionDate,true),DomainException::class);
     echo "PASS: reviewed page ranking matches finalized totals, refuses private or stale pages, and leaves totals intact.\n";
+    // The next check creates a temporary shadow table; end the read-only
+    // preview session before performing that deliberate fixture write.
+    $outside->exec('SET SESSION TRANSACTION READ WRITE');
     // The normal schema prevents duplicates. Shadow it only in this disposable
     // connection to test a restored database missing its uniqueness constraint.
     $outside->exec("CREATE TEMPORARY TABLE websites (id BIGINT PRIMARY KEY,service_id BIGINT);
