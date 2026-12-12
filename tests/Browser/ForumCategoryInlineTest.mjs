@@ -38,6 +38,8 @@ async function environment(t, { width = 1200, theme = 'light', javascript = true
         assert.equal(url.origin, origin, 'No external request');
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         if (url.pathname === '/assets/forum-category-save.js' && !enhancement) return route.abort();
+        if (url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/forum-home.css', import.meta.url)) });
+        if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (/^\/assets\/(app\.css|panel-product\.css|forum-editor\.js|forum-category-save\.js)$/.test(url.pathname)) return route.fulfill({ contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') + (url.pathname.endsWith('.css') ? '\nhtml {font-size:' + (textScale * 100) + '%;}' : '') });
         assert.ok(url.pathname === path || url.pathname === '/services/10/forum', url.pathname);
         if (req.isNavigationRequest()) controls.documents++;

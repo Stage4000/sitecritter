@@ -114,12 +114,16 @@ return [
             symlink('../../archive/other.invalid/fullchain2.pem', $path);
             test_assert_throws(static fn () => $service->renew('example.invalid', ['example.invalid']), RuntimeException::class, 'validity');
 
+            unlink($path);
+            test_assert_true(link($outside, $path), 'Could not create local hard-link fixture.');
+            test_assert_throws(static fn () => $service->renew('example.invalid', ['example.invalid']), RuntimeException::class, 'validity');
+
             $invalidRoot = new AcmeDnsCertificateService([
                 'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
             ], static fn (string $command): never => throw new LogicException('Must not invoke Certbot'), $root . '/%2e%2e');
             test_assert_throws(static fn () => $invalidRoot->issue('example.invalid', false), RuntimeException::class, 'directory');
         } finally {
-            if (is_link($path)) { unlink($path); }
+            if (is_link($path) || is_file($path)) { unlink($path); }
             unlink($legitimate);
             unlink($outside);
             foreach ([$live,$exactArchive,$otherArchive,$root . '/live',$root . '/archive',$root] as $path) {

@@ -53,7 +53,7 @@ final class ForumController
             );
             if ($preview) {
                 // No discussion, report or member data enters the sample view.
-                $context = array_intersect_key($context, array_flip(['service', 'website', 'forumAccent', 'canEdit']));
+                $context = array_intersect_key($context, array_flip(['service', 'website', 'forumAccent', 'forumFontPair', 'canEdit']));
                 return $this->app->render('customer/forum-appearance-preview', $context + [
                     'workspaceSection' => 'forum', 'workspaceForumEditor' => true,
                 ]);

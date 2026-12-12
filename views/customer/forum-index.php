@@ -13,11 +13,20 @@ $forumWorkspaceTools = [
 $clearSearch = \App\Services\ForumCategoryFilters::fromInput(null, $categoryFilters->status);
 $clearStatus = \App\Services\ForumCategoryFilters::fromInput($categoryFilters->search);
 ?>
-<div class="site-workspace forum-workspace"<?= isset($forumAccent) ? ' style="--accent:' . e($forumAccent) . '"' : '' ?>>
+<div class="site-workspace forum-workspace forum-home"<?= isset($forumAccent) ? ' style="--accent:' . e($forumAccent) . '"' : '' ?>>
+    <link rel="stylesheet" href="/assets/forum-home.css">
     <?php require __DIR__ . '/partials/forum-workspace.php'; ?>
 
-    <h2 class="h4">Categories</h2>
-    <p>Find a saved category by name or status. These records are private; no community content is published here.</p>
+    <div class="forum-home-section-heading">
+        <div>
+            <p class="site-module-eyebrow">Organize discussions</p>
+            <h2 class="h4">Categories</h2>
+            <p>Find a saved category by name or status. These records are private; no community content is published here.</p>
+        </div>
+        <?php if ($categoryFilters->errors === [] && $categories !== []): ?>
+            <p class="forum-home-page-count"><?= count($categories) ?> <?= count($categories) === 1 ? 'category' : 'categories' ?> on this page</p>
+        <?php endif; ?>
+    </div>
     <details class="site-module-help forum-filter-panel forum-category-filters"<?= $categoryFilters->active() || $before !== null || $categoryFilters->errors !== [] ? ' open' : '' ?>>
         <summary>Filter categories</summary>
         <?php if ($categoryFilters->errors !== []): ?>
@@ -58,10 +67,12 @@ $clearStatus = \App\Services\ForumCategoryFilters::fromInput($categoryFilters->s
         <div class="site-empty-state">
             <?php if ($categoryFilters->active()): ?>
                 <h3 class="h5"><?= $before === null ? 'No categories match your filters' : 'No older matching categories' ?></h3>
-                <p class="mb-0">Try a different name or status, or clear one filter to widen the results.</p>
+                <p>Try a different name or status, or clear one filter to widen the results.</p>
+                <a class="site-link" href="<?= e($forumPath) ?>">Show all categories</a>
             <?php elseif ($before === null): ?>
                 <h3 class="h5">No categories yet</h3>
-                <p class="mb-0">Start with a topic people may want to discuss, such as Introductions or General questions.</p>
+                <p>Start with a topic people may want to discuss, such as Introductions or General questions.</p>
+                <a class="site-link" href="<?= e($categoryFilters->categoryUrl((int) $service['id'], null)) ?>">Create first category</a>
             <?php else: ?>
                 <h3 class="h5 mb-0">No older categories</h3>
             <?php endif; ?>

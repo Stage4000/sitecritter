@@ -137,10 +137,10 @@ return [
         $blocks = BuilderBlockStack::parse('[{"type":"content","body":"An independent intro, without a hero."},{"type":"gallery","items":["https://images.example.test/a.png"]}]', [], 'https://platform.example.test');
         test_assert_true(BuilderBlockStack::hasPublicOnlyContent($blocks));
         test_assert_true(!BuilderBlockStack::hasPublicOnlyContent([$blocks[0]]));
-        test_assert_true(!$quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
-        test_assert_true($quality->evaluatePage([], ['version' => 2, 'sections' => []])['publish_blocked']);
+        test_assert_true(!$quality->evaluatePage(['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
+        test_assert_true($quality->evaluatePage(['version' => 2, 'sections' => []])['publish_blocked']);
         $blocks[0]['draft_only'] = true;
-        test_assert_true($quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
-        test_assert_true($quality->evaluatePage([], ['version' => 1, 'sections' => [$blocks[0]]])['publish_blocked']);
+        test_assert_true($quality->evaluatePage(['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
+        test_assert_true($quality->evaluatePage(['version' => 1, 'sections' => [$blocks[0]]])['publish_blocked']);
     },
 ];

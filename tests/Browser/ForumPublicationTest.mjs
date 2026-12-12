@@ -42,7 +42,7 @@ async function environment(t, width, javascript, theme) {
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         if (url.pathname.startsWith('/assets/')) return route.fulfill({ body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
             contentType: url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.js') ? 'text/javascript' : 'image/webp' });
-        assert.match(url.pathname, /^\/(?:services\/10\/forum\/publication(?:\/preview)?|community\/[a-f0-9]{32}(?:\/(?:categories|threads)\/[1-9][0-9]*)?)$/);
+        assert.match(url.pathname, /^\/(?:services\/10\/forum\/(?:publication(?:\/preview)?|appearance-preview)|community\/[a-f0-9]{32}(?:\/(?:categories|threads)\/[1-9][0-9]*)?)$/);
         if (request.method() === 'POST') posts.push(new URLSearchParams(request.postData()).get('action'));
         const result = await fixture({ method: request.method(), path: url.pathname + url.search,
             formEncoded: request.postData() || '', actor: url.pathname.startsWith('/community/') ? null : 1 });
@@ -226,8 +226,49 @@ test('Anonymous Forum paging retains category search without JavaScript at 320px
     await page.getByText('Page 2 of 3', { exact: true }).waitFor();
     assert.deepEqual(await page.locator('.thread-link').allTextContents(), second);
     await fits(page); await publicPrivacy(page);
+    await page.goto(origin + '/community/' + key);
+    for (const width of [320, 768, 1200]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await fits(page);
+        assert.equal(await page.getByRole('heading', { name: 'Explore topics', exact: true }).count(), 1);
+        assert.equal(await page.locator('.category-row').count() > 0, true);
+        const columns = await page.locator('.grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        assert.equal(columns, width >= 832 ? 2 : 1, 'The directory and discussions reflow at ' + width + 'px.');
+    }
     assert.deepEqual(responses.at(-1).publications, setup.publications);
     assert.deepEqual(responses.at(-1).audit, setup.audit);
+});
+
+test('private Forum appearance samples use saved typography and keyboard links between synthetic screens', { timeout: 30000 }, async t => {
+    const { page, fixture, responses } = await environment(t, 320, false, 'light');
+    await fixture({ fontPair: 'editorial' });
+    await page.goto(origin + '/services/10/forum/appearance-preview');
+    const samples = page.locator('iframe[sandbox="allow-top-navigation-by-user-activation"]');
+    assert.equal(await samples.count(), 3);
+    for (const width of [320, 768, 1200]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (let i = 0; i < 3; i++) {
+            const sample = samples.nth(i).contentFrame();
+            assert.equal(await sample.locator('html').evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            assert.equal(await sample.locator('script,form').count(), 0);
+        }
+    }
+    const index = samples.nth(0).contentFrame();
+    assert.equal(await index.getByRole('heading', { name: 'Community', exact: true }).count(), 1);
+    assert.match(await index.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
+    const categoryLink = index.getByRole('link', { name: 'Introductions', exact: true });
+    await categoryLink.focus(); await page.keyboard.press('Enter');
+    await page.waitForURL(/#sample-category$/);
+    const category = samples.nth(1).contentFrame();
+    assert.equal(await category.getByRole('heading', { name: 'Introductions', exact: true }).count(), 1);
+    const threadLink = category.getByRole('link', { name: 'Welcome to the community', exact: true });
+    await threadLink.focus(); await page.keyboard.press('Enter');
+    await page.waitForURL(/#sample-thread$/);
+    assert.equal(await samples.nth(2).contentFrame().getByRole('heading', { name: 'Welcome to the community', exact: true }).count(), 1);
+    assert.deepEqual(responses.at(-1).publications, []);
+    for (const privateText of ['PRIVATE HIDDEN REPLY', 'PRIVATE REPORT EVIDENCE', 'PRIVATE UNSELECTED TITLE']) {
+        assert.ok(!(await page.content()).includes(privateText));
+    }
 });
 
 test('stale and unknown outcomes retain selection and require a fresh explicit review', { timeout: 60000 }, async t => {

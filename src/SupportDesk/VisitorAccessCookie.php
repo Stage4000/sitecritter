@@ -45,6 +45,12 @@ final class VisitorAccessCookie
             . '; Max-Age=' . $remainingSeconds . self::ATTRIBUTES;
     }
 
+    /** Identifies the validated browser capability without returning the bearer. */
+    public static function fingerprint(string $capability): string
+    {
+        return hash('sha256', Actor::visitor($capability)->token);
+    }
+
     public static function clear(string $site): string
     {
         return self::name($site) . '=; Max-Age=0' . self::ATTRIBUTES;

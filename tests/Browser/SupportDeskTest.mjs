@@ -246,7 +246,8 @@ test('rejected message drafts can be corrected and a saved reply never clears ne
         let release,started;const sent=new Promise(r=>{started=r}),gate=new Promise(r=>{release=r});
         await context.route('**/support-api.php',async route=>{
             if(route.request().method()==='POST'&&route.request().postDataJSON()?.action===action){
-                const response=await route.fetch();started();await gate;return route.fulfill({response});
+                const response=await (action==='visitor-send'?forwardVisitorRoute(route):route.fetch());
+                started();await gate;return route.fulfill({response});
             }return route.continue();
         });
         await input.fill('Confirmed original '+action);await submit.click();await sent;

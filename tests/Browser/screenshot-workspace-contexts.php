@@ -64,6 +64,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
     if($view==='customer/article-editor'&&str_ends_with($route,'/new')){$data['article']=null;$data['revision']=0;}
     if(str_contains($view,'forum-')){
       $data['forumAccent']='#124a83';
+      $data['forumFontPair']='original';
       $data['workspaceSection']='forum';
       $data['values']=['name'=>$category['name'],'description'=>$category['description'],'title'=>$thread['title'],'body'=>$thread['body'],'threadRevision'=>'1','categoryRevision'=>'1','createKey'=>str_repeat('c',32),'key'=>str_repeat('d',32),'reason'=>$report['reason'],'revision'=>'0'];
       if(str_ends_with($route,'categories/new'))$data['category']=null;

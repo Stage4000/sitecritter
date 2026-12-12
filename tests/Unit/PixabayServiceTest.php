@@ -15,6 +15,41 @@ return [
         test_assert_same([], $result['results']);
         test_assert_true((string) $result['error'] !== '');
     },
+    'pixabay service does not send credentials to a non-provider endpoint' => static function (): void {
+        $endpoint = 'https://fixture.example.test/api/';
+        $transportCalls = 0;
+        $service = new PixabayService(
+            'fixture-key',
+            $endpoint,
+            static function () use (&$transportCalls): array {
+                ++$transportCalls;
+                return ['status' => 200, 'body' => '{"hits":[]}'];
+            }
+        );
+        test_assert_same(false, $service->enabled());
+        test_assert_same(false, PixabayService::fromConfig([
+            'api_key' => 'fixture-key',
+            'base_url' => $endpoint,
+        ])->enabled());
+        test_assert_same('Pixabay image search is unavailable.', $service->search('woods')['error']);
+        test_assert_same(0, $transportCalls);
+    },
+    'pixabay service sends a credential only to its canonical HTTPS API' => static function (): void {
+        $service = new PixabayService(
+            'fixture-key',
+            'https://pixabay.com/api',
+            static function (string $method, string $url): array {
+                test_assert_same('GET', $method);
+                test_assert_same(
+                    'https://pixabay.com/api/?key=fixture-key&q=red%20woods&image_type=photo&orientation=horizontal&safesearch=true&per_page=12',
+                    $url
+                );
+                return ['status' => 200, 'body' => '{"hits":[]}'];
+            }
+        );
+        test_assert_same(true, $service->enabled());
+        test_assert_same(null, $service->search('red woods')['error']);
+    },
     'pixabay service parses search hits from injected http client' => static function (): void {
         test_assert_true(class_exists(PixabayService::class), 'PixabayService class is missing.');
 

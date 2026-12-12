@@ -162,7 +162,7 @@ try {
                 support_string($input,'subject'),support_string($input,'body'),support_string($input,'recovery_hash'));
             if ($visitorBinding !== null) {
                 // A delayed acknowledgement must not reset a newer browser cookie.
-                $ticket['capability_hash'] = hash('sha256', $capability);
+                $ticket['capability_hash'] = VisitorAccessCookie::fingerprint($capability);
             }
             support_reply($ticket, 201);
         }

@@ -99,7 +99,7 @@ final class Desk
      */
     public function visitorCookieReceipt(string $siteKey, string $creationId, string $capability): array
     {
-        Actor::visitor($capability);
+        $fingerprint = VisitorAccessCookie::fingerprint($capability);
         $creationId = $this->key($creationId);
         $record = $this->one(
             'SELECT c.id, c.workspace_id, c.requester_expires, c.requester_hash
@@ -114,7 +114,6 @@ final class Desk
         if ($record['id'] === null) {
             return ['state' => 'pending', 'creation_id' => $creationId];
         }
-        $fingerprint = hash('sha256', $capability);
         if ((int) $record['requester_expires'] <= $this->now()
             || !hash_equals((string) $record['requester_hash'], $fingerprint)) {
             throw new SupportError('Conversation not found.', 404);

@@ -195,4 +195,14 @@ return [
             }
         }
     },
+    'Forum reading serializes safe hex accent tokens and falls back for invalid saved colors' => static function (): void {
+        $renderer = new \App\Services\ForumPublicRenderer();
+        foreach (['#0Af' => '#0af', '#00A0FF' => '#00a0ff', 'blue' => '#0d6efd', '#1234567' => '#0d6efd'] as $given => $expected) {
+            $html = $renderer->render(
+                ['site' => ['name' => 'Example Forum', 'accent' => $given], 'categories' => [], 'threads' => []],
+                static fn (string $kind, ?int $id): string => '/forum/'
+            );
+            test_assert_true(str_contains($html, '--accent:' . $expected . ';'), $given);
+        }
+    },
 ];

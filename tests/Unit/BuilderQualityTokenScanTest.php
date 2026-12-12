@@ -6,7 +6,7 @@ use App\Services\BuilderQualityPolicy;
 
 return [
     'builder quality blocks long subheading even after a headline warning' => static function (): void {
-        $report = (new BuilderQualityPolicy())->evaluatePage([], ['sections' => [
+        $report = (new BuilderQualityPolicy())->evaluatePage(['sections' => [
             ['type' => 'hero', 'heading' => str_repeat('A', 80), 'subheading' => str_repeat('B', 180), 'body' => 'Useful content'],
             ['type' => 'features', 'items' => ['Helpful service']],
         ]]);
@@ -41,7 +41,7 @@ return [
                         $sections[$section][$field] = str_repeat('X', $length);
                     }
                 }
-                $report = $policy->evaluatePage([], ['sections' => array_values($sections)]);
+                $report = $policy->evaluatePage(['sections' => array_values($sections)]);
                 test_assert_true($report['publish_blocked'], "Warning at $warningIndex hid error at $errorIndex.");
                 test_assert_true(in_array('Very long unbroken text was detected. Add spaces or shorter words to prevent mobile overflow.', $report['errors'], true));
             }
@@ -50,7 +50,7 @@ return [
     'builder token scan preserves thresholds and deduplicates warnings' => static function (): void {
         $policy = new BuilderQualityPolicy();
         foreach ([46, 47, 80, 81] as $length) {
-            $report = $policy->evaluatePage([], ['sections' => [
+            $report = $policy->evaluatePage(['sections' => [
                 ['type' => 'hero', 'heading' => 'Welcome', 'body' => str_repeat('X', $length)],
                 ['type' => 'content', 'body' => str_repeat('Y', $length)],
                 ['type' => 'features', 'items' => ['Useful service']],
