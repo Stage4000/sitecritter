@@ -9,6 +9,16 @@ use App\Application;
 /** @psalm-api Reached from the CLI worker through JobQueue::fail. */
 final class MailboxProvisioningFailureNotice
 {
+    // Apply the same registered authority at both queue and transport claim.
+    // These are nonlocking reads inside the existing attempt transactions.
+    public const SERVICE_AVAILABLE_SQL = " AND s.status='active' AND s.parent_hold_service_id IS NULL
+        AND TRIM(COALESCE(s.suspension_reason,''))=''
+        AND (s.parent_service_id IS NULL OR EXISTS (
+            SELECT 1 FROM services host WHERE host.id=s.parent_service_id AND host.customer_id=s.customer_id
+            AND host.service_type='website_hosting' AND host.status='active' AND host.parent_hold_service_id IS NULL
+            AND TRIM(COALESCE(host.suspension_reason,''))=''
+        ))";
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -33,8 +43,7 @@ final class MailboxProvisioningFailureNotice
             JOIN domains d ON d.id=m.domain_id AND d.customer_id=s.customer_id
                 AND d.service_id=COALESCE(s.parent_service_id,s.id)
             WHERE m.id=:mailbox AND m.status='failed' AND m.provisioned_at IS NULL AND m.service_hold=0
-              AND s.service_type='email_service' AND s.status='active' AND s.parent_hold_service_id IS NULL
-            LIMIT 1");
+              AND s.service_type='email_service'" . self::SERVICE_AVAILABLE_SQL . ' LIMIT 1');
         $lookup->execute(['mailbox' => $mailboxId]);
         $row = $lookup->fetch(\PDO::FETCH_ASSOC);
         if ($row === false) {

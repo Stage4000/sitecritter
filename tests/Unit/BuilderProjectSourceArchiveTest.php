@@ -33,4 +33,42 @@ return [
             ob_end_clean();
         }
     },
+    'Native Features archive keeps list positions and refuses altered or unsupported fields' => static function (): void {
+        $style=['layout'=>'split','tone'=>'tint','spacing'=>'roomy','animation'=>'rise'];
+        $features=['type'=>'features','heading'=>'Trail highlights','style'=>$style,'items'=>['River crossing','Marked trail','River crossing']];
+        $schema=['sections'=>[
+            ['type'=>'content','heading'=>'Before'],
+            $features,
+            ['type'=>'content','heading'=>'After'],
+            array_replace($features,['heading'=>'Another list','items'=>[]]),
+        ]];
+        $project=static function (array $saved): array {
+            return App\Services\BuilderProjectDraftProjection::project([
+                'website'=>20,'site'=>['name'=>'Synthetic archive','accent'=>'#345678','footer_text'=>'','seo_title'=>'','seo_description'=>''],
+                'pages'=>[['route'=>'/','title'=>'Welcome','seo_title'=>'','seo_description'=>'','schema'=>json_encode($saved,JSON_THROW_ON_ERROR)]],
+                'report'=>['pages'=>[],'protected_pages'=>0,'unavailable_pages'=>0,'eligible_homepage'=>true],
+            ],static fn (string $path): array => throw new RuntimeException('The text block cannot load any image.'));
+        };
+        $member=$project($schema)['members']['pages/page-1.json'];
+        $blocks=App\Services\BuilderProjectDraftPage::inspect($member,[],[]);
+        test_assert_same(['content','features','content','features'],array_column($blocks,'type'));
+        test_assert_same($features['items'],$blocks[1]['items']);
+        test_assert_same($style,$blocks[1]['style']);
+        test_assert_same([],$blocks[3]['items']);
+        foreach ([
+            ['items'=>array_fill(0,13,'Point')],
+            ['items'=>["Two\nitems"]],
+            ['items'=>[str_repeat('a',501)]],
+            ['items'=>['<em>Do not interpret as HTML</em>']],
+            ['items'=>[['name'=>'Unsupported nested object']]],
+            ['style'=>['layout'=>'unrecognized-layout']],
+            ['draft_only'=>true],
+        ] as $change) {
+            $bad=array_replace($features,$change);
+            $copy=$schema;$copy['sections'][1]=$bad;
+            test_assert_throws(static fn()=>$project($copy),DomainException::class);
+            $edited=json_encode(['version'=>1,'blocks'=>[$bad]],JSON_THROW_ON_ERROR);
+            test_assert_throws(static fn()=>App\Services\BuilderProjectDraftPage::inspect($edited,[],[]),DomainException::class);
+        }
+    },
 ];

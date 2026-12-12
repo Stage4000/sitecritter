@@ -31,20 +31,47 @@ return [
         $pdo = checkout_review_fixture();
         $writes = $pdo->query('SELECT total_changes()')->fetchColumn();
         $pdo->exec('PRAGMA query_only=ON');
-        test_assert_same([110=>true,107=>true,103=>true,101=>true], StripeCheckoutReview::forCustomer($pdo,1,300000));
-        test_assert_same([108=>true], StripeCheckoutReview::forCustomer($pdo,2,300000));
-        test_assert_same([], StripeCheckoutReview::forCustomer($pdo,3,300000));
-        test_assert_same([], StripeCheckoutReview::forCustomer($pdo,0,300000));
+        $selected = $pdo->query('SELECT id,status FROM invoices')->fetchAll(PDO::FETCH_ASSOC);
+        test_assert_same([110=>true,107=>true,103=>true,101=>true], StripeCheckoutReview::forInvoices($pdo,1,$selected,300000));
+        test_assert_same([108=>true], StripeCheckoutReview::forInvoices($pdo,2,$selected,300000));
+        test_assert_same([], StripeCheckoutReview::forInvoices($pdo,3,$selected,300000));
+        test_assert_same([], StripeCheckoutReview::forInvoices($pdo,0,$selected,300000));
         test_assert_same($writes,$pdo->query('SELECT total_changes()')->fetchColumn());
     },
     'The optional checkout review hint leaves invoice rows usable if attempt storage is unavailable' => static function (): void {
         $pdo = checkout_review_fixture();
         $pdo->exec('DROP TABLE invoice_stripe_checkout_attempts');
-        test_assert_same([], StripeCheckoutReview::display($pdo,1));
+        test_assert_same([], StripeCheckoutReview::display($pdo,1,[['id'=>101,'status'=>'unpaid']]));
         test_assert_same(9,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id=1')->fetchColumn());
     },
+    'Exact selected rows retain review evidence for older invoices across multiple batches' => static function (): void {
+        $pdo = checkout_review_fixture();
+        $insert = $pdo->prepare("INSERT INTO invoices VALUES(?,1,11,'unpaid',1)");
+        $selected = [];
+        for ($id = 1000; $id < 1300; ++$id) {
+            $insert->execute([$id]);
+            if ($id < 1130) { $selected[] = ['id'=>$id,'status'=>'unpaid']; }
+        }
+        $selected[] = ['id'=>'101','status'=>'unpaid'];
+        $selected[] = ['id'=>101,'status'=>'unpaid'];
+        $selected[] = ['id'=>108,'status'=>'unpaid'];
+        $selected[] = ['id'=>109,'status'=>'unpaid'];
+        $selected[] = ['id'=>104,'status'=>'unpaid'];
+        $selected[] = ['id'=>'0103','status'=>'overdue'];
+        $selected[] = ['id'=>103,'status'=>'paid'];
+        $pdo->exec('PRAGMA query_only=ON');
+        $writeCount = $pdo->query('SELECT total_changes()')->fetchColumn();
+        $result = StripeCheckoutReview::forInvoices($pdo,1,$selected,300000);
+        test_assert_same(131,count($result));
+        test_assert_true(isset($result[101],$result[1000],$result[1129]));
+        foreach ([103,104,108,109,1130,1299] as $excluded) { test_assert_true(!isset($result[$excluded])); }
+        test_assert_same([],StripeCheckoutReview::forInvoices($pdo,1,[],300000));
+        test_assert_same($writeCount,$pdo->query('SELECT total_changes()')->fetchColumn());
+    },
     'Staff see the exact customer invoice that needs review without a provider credential or payment control' => static function (): void {
-        $checkoutReview = StripeCheckoutReview::forCustomer(checkout_review_fixture(),1,300000);
+        $checkoutReview = StripeCheckoutReview::forInvoices(checkout_review_fixture(),1,[
+            ['id'=>101,'status'=>'unpaid'], ['id'=>102,'status'=>'unpaid'],
+        ],300000);
         $invoice = ['order_type'=>'renewal','status'=>'unpaid','total_amount'=>'19.00','currency'=>'USD','due_at'=>'2026-12-01'];
         $customer = ['id'=>1,'name'=>'Synthetic customer','billing_email'=>'owner@example.invalid',
             'services'=>[],'domains'=>[],'subscriptions'=>[],'invoices'=>[['id'=>101]+$invoice,['id'=>102]+$invoice]];

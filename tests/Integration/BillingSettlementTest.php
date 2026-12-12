@@ -403,6 +403,22 @@ try {
         'currency' => 'usd',
     ], $context);
 
+    $alertId = (int) $alert['id'];
+    $recorded = App\Services\StripeReconciliationEvidence::forAlert($pdo, $alertId);
+    test_assert_same($additional, $recorded['additional'] ?? null);
+    test_assert_same('cs_disposable_invoice_1', $recorded['settled'] ?? null);
+    $pdo->beginTransaction();
+    try {
+        $manual = $pdo->prepare("INSERT INTO payments(invoice_id,amount,gateway,reference,paid_at,created_at) VALUES(1,90.00,'manual',?,NOW(),NOW())");
+        $manual->execute([strtolower($additional)]);
+        test_assert_same($additional, App\Services\StripeReconciliationEvidence::forAlert($pdo, $alertId)['additional'] ?? null);
+        $manual->execute([$additional]);
+        test_assert_same(null, App\Services\StripeReconciliationEvidence::forAlert($pdo, $alertId));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Alert detail confirms exact local payment evidence and keeps case-distinct references separate\n";
+
     // A case-distinct provider ID is not collapsed by MariaDB's default collation.
     settlement_deliver($app, 1, 1, reference: 'cs_disposable_extra_payment_a');
     test_assert_same(2, $alertCount());
