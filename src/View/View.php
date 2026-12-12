@@ -22,13 +22,14 @@ class View
      */
     public function render(string $template, array $data = [], string $layout = 'layouts/app'): string
     {
+        // Page and layout inputs must not replace framework-owned context.
         $shared = [
             'app' => $this->app,
             'authUser' => $this->app->auth()->user(),
             'flashes' => FlashMessages::consume(),
         ];
 
-        $content = $this->renderFile($template, array_merge($shared, $data));
+        $content = $this->renderFile($template, array_merge($data, $shared));
 
         $layoutData = ['content' => $content];
         if ($layout === 'layouts/app') {
@@ -64,7 +65,7 @@ class View
             $layoutData['documentTitle'] = $pageLabel === '' ? $appLabel : $pageLabel . ' | ' . $appLabel;
         }
 
-        return $this->renderFile($layout, array_merge($shared, $data, $layoutData));
+        return $this->renderFile($layout, array_merge($data, $shared, $layoutData));
     }
 
     /** @param array<mixed> $data */
