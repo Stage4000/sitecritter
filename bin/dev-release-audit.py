@@ -353,10 +353,17 @@ class Audit:
                     self.issue('inconsistent', 'record_inventory_mismatch')
             if current.read('.release-version', 128).strip() != self.commit.encode():
                 self.issue('inconsistent', 'release_version_mismatch')
-            provenance = json_object(current.read('.dev-source-provenance.json', MAX_METADATA))
-            keys = ('commit', 'deployment_path', 'environment', 'native_runtime_activated', 'release_artifact', 'runtime_inventory', 'runtime_inventory_sha256')
-            if not isinstance(provenance, dict) or any(provenance.get(k) != record.get(k) for k in keys):
-                self.issue('inconsistent', 'provenance_binding_mismatch')
+            try:
+                provenance = json_object(current.read('.dev-source-provenance.json', MAX_METADATA))
+            except FileNotFoundError:
+                # An older release may lack this marker entirely. Keep the
+                # result inconsistent, but inspect its payload and running
+                # processes so the operator can see independent mismatches.
+                self.issue('inconsistent', 'provenance_missing')
+            else:
+                keys = ('commit', 'deployment_path', 'environment', 'native_runtime_activated', 'release_artifact', 'runtime_inventory', 'runtime_inventory_sha256')
+                if not isinstance(provenance, dict) or any(provenance.get(k) != record.get(k) for k in keys):
+                    self.issue('inconsistent', 'provenance_binding_mismatch')
             self.checks['metadata'] = sum(self.counts.values()) == metadata_before
             before_scheduler = None
             try:

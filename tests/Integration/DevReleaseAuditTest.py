@@ -187,6 +187,23 @@ class ReleaseAudit(unittest.TestCase):
             self.assert_finding(result, code)
         self.assertTrue(result['checks']['payload'], result)
 
+    def test_missing_provenance_still_checks_payload_and_worker_without_writing(self):
+        f = self.fixture
+        (f.release / '.dev-source-provenance.json').unlink()
+        before = f.state()
+        result = f.audit()
+        self.assert_finding(result, 'provenance_missing')
+        self.assertTrue(result['checks']['payload'], result)
+        self.assertTrue(result['checks']['worker'], result)
+        self.assertTrue(result['checks']['scheduler'], result)
+        self.assertTrue(result['checks']['stable'], result)
+        self.assertEqual(f.state(), before)
+
+        (f.release / 'docs/required-guide.md').unlink()
+        result = f.audit()
+        self.assert_finding(result, 'provenance_missing')
+        self.assert_finding(result, 'payload_missing')
+
     def test_self_consistent_wrong_metadata_cannot_override_the_operator_commit(self):
         f = self.fixture
         f.record['commit'] = 'a' * 40

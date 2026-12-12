@@ -33,6 +33,8 @@ bytes rather than trusting the deployment record's inventory. It also checks:
 - Current release path, root-owned protected files/directories and core metadata.
 - Artifact commit/digest/count, inventory hash, `.release-version` and provenance
   binding. Unrelated historical metadata need not be byte-identical.
+- A missing release provenance marker is reported as an inconsistency while
+  independent payload and process checks continue; it can never verify a release.
 - Exact shared environment/storage/upload symlink destinations, without opening
   or enumerating their private contents.
 - The fixed systemd worker's PID/start identity, actual CWD and every backend
