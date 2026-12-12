@@ -32,13 +32,7 @@ $forumWorkspaceTabs = [
         </div>
     <?php endif; ?>
 </header>
-<?php
-// Navigation is presentation only and must not replace a caller's draft values.
-(static function (array $forumWorkspaceContext): void {
-    extract($forumWorkspaceContext, EXTR_SKIP);
-    require __DIR__ . '/site-navigation.php';
-})(get_defined_vars());
-?>
+<?php require __DIR__ . '/site-navigation-isolated.php'; ?>
 <?php if (!empty($forumWorkspaceBack)): ?>
     <div class="forum-workspace-back"><a class="site-link" href="<?= e($forumWorkspaceBack['href']) ?>"><?= e($forumWorkspaceBack['label']) ?></a></div>
 <?php endif; ?>

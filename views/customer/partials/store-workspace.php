@@ -22,12 +22,7 @@ $storeWorkspaceTabs = [
         <a class="btn btn-primary" href="<?= e($storePageAction['href']) ?>"><?= e($storePageAction['label']) ?></a>
     <?php endif; ?>
 </header>
-<?php
-(static function (array $storeNavigationContext): void {
-    extract($storeNavigationContext, EXTR_SKIP);
-    require __DIR__ . '/site-navigation.php';
-})(get_defined_vars());
-?>
+<?php require __DIR__ . '/site-navigation-isolated.php'; ?>
 <nav class="site-module-tabs<?= !empty($storeHideTabsForPrint) ? ' store-quote-preview__screen-only' : '' ?>" aria-label="Store navigation">
     <?php foreach ($storeWorkspaceTabs as $storeTabSection => [$storeTabLabel, $storeTabUrl]): ?>
         <?php if ($storeTabSection !== 'products' && !$storeWorkspaceOwner) { continue; } ?>

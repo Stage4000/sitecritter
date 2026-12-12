@@ -7,7 +7,7 @@ $pmDescription = $pmDescription ?? '';
     <div><p class="site-module-eyebrow text-body-secondary mb-1">Paid access · <?= e((string) $pm['website']['name']) ?></p><h1><?= e($pmTitle) ?></h1>
     <?php if ($pmDescription !== ''): ?><p class="site-module-description text-body-secondary mb-0"><?= e($pmDescription) ?></p><?php endif; ?></div>
 </header>
-<?php (static function (array $pmNavigationContext): void { extract($pmNavigationContext, EXTR_SKIP); require __DIR__ . '/site-navigation.php'; })(get_defined_vars()); ?>
+<?php require __DIR__ . '/site-navigation-isolated.php'; ?>
 <nav class="site-module-tabs" aria-label="Paid access navigation">
     <a href="<?= e($pmBase) ?>/members" aria-current="page">Members</a>
     <a href="<?= e($pmBase) ?>/private-pages">Private pages</a>
