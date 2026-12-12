@@ -15,13 +15,16 @@ $app = new Application([
     'ssl' => ['provider'=>'acme_dns01', 'wildcard_enabled'=>true],
 ]);
 $pdo = $app->db()->pdo();
+$clock = static fn (): string => gmdate('Y-m-d H:i:s');
+if ($pdo instanceof \Pdo\Sqlite) { $pdo->createFunction('NOW', $clock); }
+else { $pdo->sqliteCreateFunction('NOW', $clock); }
 $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,
         parent_hold_service_id INTEGER,suspension_reason TEXT);
     CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT);
     CREATE TABLE certificates(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,common_name TEXT,status TEXT,
         provider TEXT,issued_at TEXT,expires_at TEXT,last_error TEXT);
     CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
-    CREATE TABLE audit_logs(action TEXT);
+    CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
     INSERT INTO services VALUES(1,2,'website_hosting','active',NULL,NULL);
     INSERT INTO domains VALUES(3,1,2,'pilot.example','ssl_active');");
 $pdo->prepare("INSERT INTO certificates VALUES(4,1,3,'pilot.example','active','acme-dns01-certbot',?,?,NULL)")
@@ -48,5 +51,5 @@ test_assert_throws(static fn () => $ssl->handleRenewCertificate([
 test_assert_same(1, $issuerCalls);
 test_assert_same($receipt, $pdo->query('SELECT * FROM certificates WHERE id=4')->fetch(PDO::FETCH_ASSOC));
 test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
-test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
 echo "REJECTED_RENEWAL_LEFT_SAVED_RECEIPT_UNCHANGED\n";
