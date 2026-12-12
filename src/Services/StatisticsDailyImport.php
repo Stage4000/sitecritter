@@ -49,9 +49,10 @@ final class StatisticsDailyImport
         foreach ($batch['days'] as $row) {
             $input = $row instanceof \stdClass ? get_object_vars($row) : [];
             if (count($input) !== 4 || !is_string($input['date'] ?? null)
-                || !is_int($input['views'] ?? null) || !is_int($input['visitor_days'] ?? null)
+                || !is_int($input['views'] ?? null) || !array_key_exists('visitor_days', $input)
+                || ($input['visitor_days'] !== null && !is_int($input['visitor_days']))
                 || !is_string($input['finalized_at_utc'] ?? null)) {
-                throw new DomainException('Each row must contain only one date, two counts and a UTC finalization time.');
+                throw new DomainException('Each row must contain a date, views, an integer or null visitor estimate and a UTC finalization time.');
             }
             $date = $input['date'];
             $stamp = $input['finalized_at_utc'];
@@ -62,7 +63,7 @@ final class StatisticsDailyImport
             if (!$boundary || $boundary->format('Y-m-d') !== $date || (int) $boundary->format('Y') < 2000
                 || !$finalized || $finalized->format('Y-m-d\TH:i:s\Z') !== $stamp || $finalized > $now
                 || $finalized < $boundary->modify('tomorrow') || $views < 0 || $views > 100000000
-                || $visitors < 0 || $visitors > $views || isset($days[$date])) {
+                || ($visitors !== null && ($visitors < 0 || $visitors > $views)) || isset($days[$date])) {
                 throw new DomainException('The batch contains duplicate, unfinished or invalid daily totals.');
             }
             $days[$date] = [$views, $visitors, $finalized->format('Y-m-d H:i:s')];
@@ -111,7 +112,8 @@ final class StatisticsDailyImport
                 $row = $read->fetch(PDO::FETCH_NUM);
                 $read->closeCursor();
                 if (is_array($row)) {
-                    if ((int) $row[0] !== $views || (int) $row[1] !== $visitors || $row[2] !== $stamp) {
+                    $savedVisitors = $row[1] === null ? null : (int) $row[1];
+                    if ((int) $row[0] !== $views || $savedVisitors !== $visitors || $row[2] !== $stamp) {
                         throw new DomainException('A finalized day already exists with different values; no days were imported.');
                     }
                     $unchanged++;

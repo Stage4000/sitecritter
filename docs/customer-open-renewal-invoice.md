@@ -12,3 +12,10 @@ the older settled record. Paid invoice links still require the exact last invoic
 A suspended or closed service gets explicit review guidance rather than a
 promise that payment will restore access. The link never changes amounts, status,
 service availability, or collection behavior.
+
+For an eligible raw-hosting renewal, the unpaid invoice can also show the exact
+frozen proposed period. This requires the owned invoice, single service, pending
+renewal order, line totals, current subscription edge and frozen period to
+agree. The section is hidden if a second open invoice or any payment record is
+present, the dates do not parse, or the optional ledger is unavailable. It
+does not indicate paid coverage, current availability or a new charge.

@@ -90,20 +90,25 @@ try {
     // Test the real customer route against the same fenced source fixture.
     $oldSession = $_SESSION ?? [];
     $download = static function (App\Application $destination, int $service, mixed $csrf = 'synthetic-project-csrf',
-        string $method = 'POST', array $query = []): array {
+        string $method = 'POST', array $query = [], string $action = 'project-download'): array {
         $router = (static fn () => (require dirname(__DIR__, 2).'/bootstrap/app.php')->router())();
         $body = $csrf === null ? [] : ['_csrf'=>$csrf];
-        $response = $router->dispatch(new App\Http\Request($method, '/services/'.$service.'/builder/project-download',
+        $response = $router->dispatch(new App\Http\Request($method, '/services/'.$service.'/builder/'.$action,
             $query, $body, '', []), $destination);
         return array_map(static fn (string $field): mixed => (new ReflectionProperty(App\Http\Response::class, $field))->getValue($response),
             ['status','headers','body']);
     };
+    $review = static fn (App\Application $portal, int $service): array =>
+        $download($portal,$service,null,'GET',[],'project-source-review');
     try {
         $_SESSION = ['auth_user_id'=>7,'_csrf_token'=>'synthetic-project-csrf'];
-        test_assert_same(404,$download($fixture->application('https://panel.example.invalid'),10)[0]);
+        $unconfigured = $fixture->application('https://panel.example.invalid');
+        test_assert_same(404,$download($unconfigured,10)[0]);
+        test_assert_same(404,$review($unconfigured,10)[0]);
         file_put_contents($fixture->root.'/project-export-pin','10');
         $portal = $fixture->application('https://panel.example.invalid');
         test_assert_same(404,$download($portal,11)[0]);
+        test_assert_same(404,$review($portal,11)[0]);
         test_assert_same(403,$download($portal,10,'wrong')[0]);
         test_assert_same(403,$download($portal,10,null,'POST',['_csrf'=>'synthetic-project-csrf'])[0]);
         test_assert_true($download($portal,10,null,'GET')[0] !== 200);
@@ -113,8 +118,21 @@ try {
             [$denied,$deniedHeaders] = $download($portal,10);
             test_assert_true(in_array($denied,[403,404],true), 'Unexpected denied status ' . $denied . ' for fixture case ' . json_encode($session));
             test_assert_true(!isset($deniedHeaders['Content-Disposition']));
+            $_SESSION = $session + ['_csrf_token'=>'synthetic-project-csrf'];
+            test_assert_true(in_array($review($portal,10)[0],[403,404],true),json_encode($session,JSON_THROW_ON_ERROR));
         }
         $_SESSION = ['auth_user_id'=>7,'_csrf_token'=>'synthetic-project-csrf'];
+        [$reviewCode,$reviewHeaders,$reviewHtml] = $review($portal,10);
+        test_assert_same(200,$reviewCode);
+        test_assert_same('private, no-store',$reviewHeaders['Cache-Control']);
+        test_assert_same('no-referrer',$reviewHeaders['Referrer-Policy']);
+        test_assert_true(!isset($reviewHeaders['Content-Disposition']));
+        test_assert_true(str_contains($reviewHtml,'Protected drafts excluded</dt><dd>1</dd>'));
+        test_assert_true(str_contains($reviewHtml,'Synthetic homepage'));
+        foreach (['private-schedule','Private member schedule','private class times','offer_id'] as $privateMarker) {
+            test_assert_true(!str_contains($reviewHtml,$privateMarker));
+        }
+        test_assert_same($before,$fixture->state());
         [$code,$headers,$delivered] = $download($portal,10);
         test_assert_same(200,$code);
         test_assert_same('application/zip',$headers['Content-Type']);
@@ -123,6 +141,21 @@ try {
         test_assert_same('no-referrer',$headers['Referrer-Policy']);
         test_assert_same((string)strlen($archiveBytes),$headers['Content-Length']);
         test_assert_same($archiveBytes,$delivered);
+        $current = $pdo->prepare('SELECT current_revision_id FROM website_pages WHERE id=?');
+        $current->execute([$home]);
+        $revision = (int) $current->fetchColumn();
+        $saved = $pdo->prepare('SELECT content_json FROM website_page_revisions WHERE id=?');
+        $saved->execute([$revision]);
+        $original = $saved->fetchColumn();
+        $change = $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
+        $change->execute(['{"version":2,"sections":{}}',$revision]);
+        try {
+            [$blockedCode,,$blockedHtml] = $review($portal,10);
+            test_assert_same(200,$blockedCode);
+            test_assert_true(str_contains($blockedHtml,'Drafts that could not be checked</dt><dd>1</dd>'));
+            test_assert_true(!str_contains($blockedHtml,'Download SiteCritter project</button>'));
+        } finally { $change->execute([$original,$revision]); }
+
     } finally { $_SESSION = $oldSession; }
     $path=tempnam($fixture->root,'project-proof-');
     test_assert_true(is_string($path));

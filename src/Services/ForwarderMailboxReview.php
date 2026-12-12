@@ -43,14 +43,18 @@ final class ForwarderMailboxReview
                 continue;
             }
             $seen[$address] = true;
-            $status = !empty($mailbox['service_hold']) || !empty($service['parent_hold_service_id'])
-                || ($service['status'] ?? null) === 'suspended' ? 'On hold' : match ($mailbox['status'] ?? null) {
+            $status = match (true) {
+                !empty($mailbox['service_hold']) => 'On hold',
+                MailboxStatusPolicy::serviceBlocksActivation($service) =>
+                    in_array($service['status'] ?? null, ['active','suspended','suspending'], true) ? 'On hold' : 'Email service not active',
+                default => match ($mailbox['status'] ?? null) {
                     'active' => 'Active on record',
                     'queued' => 'Queued for setup',
                     'failed' => 'Setup failed',
                     'suspended' => 'Suspended',
                     default => 'Status unavailable',
-                };
+                },
+            };
             $destinations[$address] = ['id' => $id, 'status' => $status];
         }
         return $destinations;

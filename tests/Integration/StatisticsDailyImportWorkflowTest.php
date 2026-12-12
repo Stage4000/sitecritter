@@ -20,7 +20,7 @@ $database = 'sitecritter_stats_tx_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE ' . $database);
 try {
     $pdo = new PDO($dsn . ';dbname=' . $database, $user, $pass, $options);
-    $pdo->exec("CREATE TABLE services(id BIGINT PRIMARY KEY,customer_id BIGINT NOT NULL,service_type VARCHAR(30),status VARCHAR(30)) ENGINE=InnoDB;
+    $pdo->exec("CREATE TABLE services(id BIGINT UNSIGNED PRIMARY KEY,customer_id BIGINT UNSIGNED NOT NULL,service_type VARCHAR(30),status VARCHAR(30)) ENGINE=InnoDB;
         CREATE TABLE websites(id BIGINT PRIMARY KEY,service_id BIGINT NOT NULL) ENGINE=InnoDB;
         CREATE TABLE website_statistics_pilot_days(
             service_id BIGINT NOT NULL,customer_id BIGINT NOT NULL,website_binding BIGINT NOT NULL,
@@ -64,6 +64,25 @@ try {
     test_assert_same($reviewed,StatisticsDailyImport::process($pdo,$corrected,10,'UTC',$now,$reviewed['batch_sha256']));
     test_assert_same(2,$count());
     echo "[PASS] A late immutable-day conflict rolls back the earlier insert; reviewed InnoDB import still works\n";
+    $pdo->exec("DROP TABLE website_statistics_pilot_days;
+        CREATE TABLE customers(id BIGINT UNSIGNED PRIMARY KEY) ENGINE=InnoDB;
+        INSERT INTO customers VALUES (1)");
+    foreach (['097_statistics_aggregate_pilot.sql','112_statistics_optional_visitor_estimates.sql'] as $migration) {
+        $sql = file_get_contents(dirname(__DIR__,2) . '/migrations/' . $migration);
+        if (!is_string($sql)) { throw new RuntimeException('Missing statistics migration.'); }
+        $pdo->exec($sql);
+        if (str_starts_with($migration,'097_')) {
+            $pdo->exec("INSERT INTO website_statistics_pilot_days VALUES(10,1,0,'UTC','2026-11-01',0,0,'2026-11-02 01:00:00')");
+        }
+    }
+    $viewsOnly = '{"service_id":10,"customer_id":1,"website_binding":0,"timezone":"UTC","days":[{"date":"2026-11-02","views":5,"visitor_days":null,"finalized_at_utc":"2026-11-03T01:00:00Z"}]}';
+    $proof = StatisticsDailyImport::process($pdo,$viewsOnly,10,'UTC',$now);
+    test_assert_same(1,$count());
+    test_assert_same($proof,StatisticsDailyImport::process($pdo,$viewsOnly,10,'UTC',$now,$proof['batch_sha256']));
+    test_assert_same([0,null],$pdo->query('SELECT visitor_days FROM website_statistics_pilot_days ORDER BY local_date')->fetchAll(PDO::FETCH_COLUMN));
+    test_assert_same(1,StatisticsDailyImport::process($pdo,$viewsOnly,10,'UTC',$now)['unchanged']);
+    test_assert_throws(static fn () => $pdo->exec("INSERT INTO website_statistics_pilot_days VALUES(10,1,0,'UTC','2026-11-03',100000001,NULL,'2026-11-04 01:00:00')"),PDOException::class);
+    echo "[PASS] Real migrations retain zero, allow unknown estimates and preserve the views constraint\n";
 } finally {
     $server->exec('DROP DATABASE ' . $database);
 }

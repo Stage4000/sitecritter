@@ -4,6 +4,7 @@
     <?php
     $visibleForwarders = $emailDirectory['forwarders'] ?? $service['mail_forwarders'];
     $savedForwarderDestinations = \App\Services\ForwarderMailboxReview::destinations($service);
+    $forwarderChangesBlocked = \App\Services\MailboxStatusPolicy::serviceBlocksActivation($service);
     $forwarderServiceId = \App\Services\CustomerSupportGrants::id($service['id'] ?? null);
     ?>
     <?php if (isset($emailDirectory, $service['id'])): ?>
@@ -56,7 +57,7 @@
                        aria-label="<?= e('Review destination inbox for ' . $forwarder['source_address']) ?>">Review destination inbox</a>
                 <?php endif; ?>
                 <?php if (!empty($canManageForwarders) && isset($service['id']) && ($forwarderState === 'active'
-                    || ($forwarderState === 'paused' && ($service['status'] ?? null) === 'active' && empty($service['parent_hold_service_id'])))): ?>
+                    || ($forwarderState === 'paused' && !$forwarderChangesBlocked))): ?>
                     <form class="mt-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/status">
                         <?= csrf_input() ?>
                         <?php if (isset($emailDirectory)) require __DIR__ . '/mailbox-return-fields.php'; ?>
@@ -66,7 +67,7 @@
                     </form>
                 <?php endif; ?>
                 <?php if (!empty($canManageForwarders) && isset($service['id'])
-                    && (int)($service['parent_service_id'] ?? 0) > 0 && ($service['status'] ?? null) === 'active'
+                    && (int)($service['parent_service_id'] ?? 0) > 0 && !$forwarderChangesBlocked
                     && in_array($forwarderState, ['active', 'paused'], true)): ?>
                     <details class="mt-2">
                         <summary class="py-2">Change destination</summary>

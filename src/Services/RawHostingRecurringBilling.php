@@ -75,7 +75,7 @@ final class RawHostingRecurringBilling
     /** @param array<mixed> $sub */
     private static function requirePreviousPaidCoverage(PDO $pdo, array $sub, DateTimeImmutable $end): void
     {
-        $prior = $pdo->prepare("SELECT c.starts_at_utc,c.amount_cents,c.currency,i.total_amount
+        $prior = $pdo->prepare("SELECT c.starts_at_utc,c.period_kind,c.amount_cents,c.currency,i.total_amount
             FROM raw_hosting_invoice_coverage c
             JOIN invoices i ON i.id=c.invoice_id
             JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
@@ -98,6 +98,28 @@ final class RawHostingRecurringBilling
         if (!is_array($row) || $row['currency'] !== 'USD' || $sub['currency'] !== 'USD'
             || self::date($row['starts_at_utc']) != self::date($sub['current_period_starts_at'])
             || (int) $row['amount_cents'] !== UsdAmount::minorUnits($row['total_amount'], $row['currency'])) {
+            throw new RuntimeException('Raw renewal requires the previous exact paid coverage.');
+        }
+
+        // Matching invoices alone cannot establish the prior period's calendar
+        // or prorated price. Recompute it from the original prepaid contract.
+        $start = self::date($row['starts_at_utc']);
+        try {
+            if ($row['period_kind'] === 'first') {
+                $monthly = UsdAmount::minorUnits($sub['current_amount'], $sub['currency']);
+                $matches = $start == self::date($sub['activated_at'])
+                    && RawHostingBillingCalendar::schedule($start, $monthly)['first_end'] == $end
+                    && (int) $row['amount_cents'] === $monthly;
+            } else {
+                $previous = self::period($pdo, $sub, $start);
+                $matches = $previous['kind'] === $row['period_kind']
+                    && $previous['ends_at'] === $end->format('Y-m-d H:i:s')
+                    && $previous['amount_cents'] === (int) $row['amount_cents'];
+            }
+        } catch (\InvalidArgumentException|RuntimeException $error) {
+            throw new RuntimeException('Raw renewal requires the previous exact paid coverage.', 0, $error);
+        }
+        if (!$matches) {
             throw new RuntimeException('Raw renewal requires the previous exact paid coverage.');
         }
     }

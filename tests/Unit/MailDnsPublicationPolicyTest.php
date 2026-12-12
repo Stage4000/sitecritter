@@ -36,9 +36,22 @@ function mail_dns_settings_fixture(string $mode, array $mail): array
     return [$db,new DnsService($app, new BindAuthoritativeDnsService(['runtime_mode'=>'simulated']))];
 }
 
+/** @return array{public:string,private:string} */
+function mail_dns_rsa_fixture(int $bits): array
+{
+    $synthetic = openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_key_bits'=>$bits]);
+    test_assert_true($synthetic instanceof OpenSSLAsymmetricKey);
+    $info = openssl_pkey_get_details($synthetic);
+    $private = '';
+    test_assert_true(openssl_pkey_export($synthetic, $private));
+    $public = preg_replace('/-----[A-Z ]+-----|\s+/', '', $info['key']);
+    $private = preg_replace('/-----[A-Z ]+-----|\s+/', '', $private);
+    return ['public'=>$public, 'private'=>$private];
+}
+
 return [
     'Authoritative mail DNS refuses sample and malformed settings without inventing a hostname or address' => static function (): void {
-        $key = base64_encode(str_repeat('x', 128));
+        $key = mail_dns_rsa_fixture(2048)['public'];
         foreach (['', 'mail.example.test', 'mail.fixture.invalid', 'https://smtp.office.internal', '1.2.3.4', 'bad_name.office.internal'] as $host) {
             test_assert_throws(static fn () => MailDnsPublicationPolicy::authoritativeSettings($host, '10.1.2.3', $key),
                 RuntimeException::class, 'MAIL_HOST');
@@ -54,6 +67,19 @@ return [
         test_assert_same(['smtp.office.internal','10.1.2.3',$key],
             MailDnsPublicationPolicy::authoritativeSettings(' SMTP.office.internal. ', ' 10.1.2.3 ', rtrim($key, '=')));
     },
+    'Authoritative DNS does not stage a non-key, weak RSA key, or private key as a DNS public record' => static function (): void {
+        $key = mail_dns_rsa_fixture(2048);
+        foreach ([base64_encode(str_repeat('x',128)), mail_dns_rsa_fixture(512)['public'], $key['private'],
+                  base64_encode(base64_decode($key['public'], true) . "\\0")] as $bad) {
+            [$db,$dns] = mail_dns_settings_fixture('bind', [
+                'host'=>'smtp.office.internal','ip'=>'10.1.2.3','dkim_public_key'=>$bad,
+            ]);
+            test_assert_throws(static fn () => $dns->provisionMailRecordsForDomain(1,5,8,'tenant.fixture.invalid'),
+                RuntimeException::class, 'MAIL_DKIM_PUBLIC_KEY');
+            test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM dns_zones')->fetchColumn());
+            test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM dns_records')->fetchColumn());
+        }
+    },
     'Invalid authoritative mail configuration leaves the zone and records absent' => static function (): void {
         [$db,$dns] = mail_dns_settings_fixture(' BIND ',[
             'host'=>'smtp.office.internal', 'ip'=>'203.0.113.25','dkim_public_key'=>base64_encode(str_repeat('x',128)),
@@ -63,8 +89,14 @@ return [
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM dns_zones')->fetchColumn());
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM dns_records')->fetchColumn());
     },
+    'Authoritative DNS accepts a complete PKCS#1 RSA public key without repackaging it' => static function (): void {
+        // Public part of a generated disposable, non-production test key.
+        $public = 'MIIBCgKCAQEAmUqAC8tpMARf5dyzz7xUUQRy+vQSjFnUTXXzu/Z+enU7ifE4F7kTV+kRLaL4WOmSYEhC3STnlk00c2XVUOr1IulNQJb1DgDGtwOqnK6NIX6I9fZtPLCSyPmzsPiD7EQem5twJnEIuBxfp5AJeL6sLc7Za1u/GQP4Gt7XvOETM/CixuHYkmgnPFncTEKXC1UNpBhOqKpPEKLma6Lkt8nP6CCgKVWJ+dL3iviCMjFF5pXuafQeu5FXnK7D9sv9FRCh0zlIPzvxTykDtrJTVBh2FnJ6Zx9B46mmM7nKj+Chh+pKTPV/wMzjz+t7yIVxEErKQa+XOpubTdr0A7VUTWcYQwIDAQAB';
+        test_assert_same(['smtp.office.internal','10.1.2.3',$public],
+            MailDnsPublicationPolicy::authoritativeSettings('smtp.office.internal','10.1.2.3',$public));
+    },
     'Valid authoritative mail stages exact address, host, and public text while simulation keeps its fixture defaults' => static function (): void {
-        $key = base64_encode(str_repeat('x',128));
+        $key = mail_dns_rsa_fixture(2048)['public'];
         [$db,$dns] = mail_dns_settings_fixture('bind', ['host'=>'smtp.office.internal','ip'=>'10.1.2.3','dkim_public_key'=>$key]);
         test_assert_same(1, $dns->provisionMailRecordsForDomain(1,5,8,'tenant.fixture.invalid'));
         test_assert_same('10.1.2.3', $db->query("SELECT value FROM dns_records WHERE type='A'")->fetchColumn());

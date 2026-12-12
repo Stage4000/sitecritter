@@ -362,6 +362,10 @@ class DomainService
         if ($expectedNameservers === []) {
             throw new RuntimeException('Nameserver verification is unavailable until expected nameservers are configured.');
         }
+        $before = self::delegationEvidence($pdo, $domainId, $serviceId, (int)$domain['customer_id'], (string)$domain['domain_name']);
+        if ($before === null) {
+            return;
+        }
         $observedNameservers = $this->lookupNameservers((string) $domain['domain_name']);
         $policy = new DomainDelegationPolicy();
         $delegated = $policy->matchesExpectedNameservers($observedNameservers, $expectedNameservers);
@@ -374,8 +378,11 @@ class DomainService
                 . $binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
             $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
             $current = $guard->fetch(\PDO::FETCH_ASSOC);
+            // A separate check may have committed while the resolver ran.
+            // Preserve the newer saved observation instead of publishing an earlier DNS answer.
             if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
-                || (int) $current['customer_id'] !== (int) $domain['customer_id']) {
+                || (int) $current['customer_id'] !== (int) $domain['customer_id']
+                || self::delegationEvidence($pdo, $domainId, $serviceId, (int)$current['customer_id'], (string)$current['domain_name']) !== $before) {
                 $pdo->commit();
                 return;
             }
@@ -722,9 +729,12 @@ class DomainService
     private function registrarSyncSnapshot(int $serviceId, int $domainId, bool $lock): ?array
     {
         $pdo = $this->app->db()->pdo();
+        // A successful refresh in the same second can leave every saved
+        // field unchanged. Its atomic event still invalidates in-flight replies.
         $sql = 'SELECT d.domain_name,d.customer_id,d.registrar_provider,d.registrar_domain_id,
                     d.registrar_status,d.registrar_auto_renew,d.registered_at,d.expires_at,
-                    d.registrar_last_synced_at,d.registrar_last_error
+                    d.registrar_last_synced_at,d.registrar_last_error,
+                    (SELECT MAX(e.id) FROM domain_registrar_events e WHERE e.domain_id=d.id) AS latest_registrar_event_id
                 FROM domains d JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
                 WHERE d.id=:id AND d.service_id=:service_id';
         $stmt = $pdo->prepare($sql . ($lock && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
@@ -776,6 +786,19 @@ class DomainService
         return (new DomainDelegationPolicy())->normalizeNameservers(
             $configuredNameservers
         );
+    }
+
+    /** @return array<mixed>|null */
+    private static function delegationEvidence(\PDO $pdo, int $domain, int $service, int $owner, string $hostname): ?array
+    {
+        // The indexed newest audit ID distinguishes two committed checks in the
+        // same second, including repeats that left the domain fields identical.
+        $query = $pdo->prepare("SELECT d.domain_name, (SELECT MAX(a.id) FROM audit_logs a WHERE a.entity_type='domain' AND a.entity_id=d.id
+                 AND a.action IN ('domain.delegation_verified','domain.delegation_pending')) AS check_version
+            FROM domains d WHERE d.id=? AND d.service_id=? AND d.customer_id=?");
+        $query->execute([$domain, $service, $owner]);
+        $row = $query->fetch(\PDO::FETCH_ASSOC);
+        return is_array($row) && $row['domain_name'] === $hostname ? $row : null;
     }
 
     /**
