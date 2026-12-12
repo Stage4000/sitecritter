@@ -14,6 +14,7 @@ use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
 use App\Services\CertificateExpiryQueue;
 use App\Services\DomainExpiryQueue;
+use App\Services\LocalBackupProof;
 use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
@@ -199,7 +200,10 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        $checkoutReview = \App\Services\StripeCheckoutReview::display($this->app->db()->pdo(), (int)$customer['id']);
+        $invoiceRows = is_array($customer['invoices'] ?? null) ? $customer['invoices'] : [];
+        $checkoutReview = \App\Services\StripeCheckoutReview::display(
+            $this->app->db()->pdo(), (int)$customer['id'], $invoiceRows
+        );
         return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingApprovalReceipt', 'rawHostingOfferState', 'invoiceServiceRecord', 'checkoutReview'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
@@ -581,9 +585,19 @@ class AdminController
         if ($offsiteReview !== null) {
             $backupReference = \App\Services\PlatformSuperAdmin::id($request->input('verify_saved_backup'));
             if ($backupReference !== null) {
-                $localBackupVerification = \App\Services\OffsiteBackupSource::reviewLocal(
-                    (string) $this->app->config('paths.backups', ''), $id, $backupReference, (array) ($service['backups'] ?? [])
-                );
+                try {
+                    $evidence = LocalBackupProof::inspect(
+                        $this->app->db()->pdo(), $id, $backupReference, (string) $this->app->config('paths.backups', '')
+                    );
+                    $status = match ($evidence) {
+                        'verified' => 'matched',
+                        'receipt_unavailable' => 'not_eligible',
+                        default => 'unverified',
+                    };
+                } catch (\DomainException | \PDOException) {
+                    $status = 'unverified';
+                }
+                $localBackupVerification = ['reference' => $backupReference, 'status' => $status];
             }
         }
         return $this->app->render('admin/service-detail', [

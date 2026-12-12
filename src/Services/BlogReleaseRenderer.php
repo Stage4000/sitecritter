@@ -104,10 +104,6 @@ final class BlogReleaseRenderer
         $archiveCards = [];
         $slugs=[];$files=[];$bindings=[];$index='';
         foreach ($articles as $article) {
-            if (!is_int($article['id'] ?? null) || !is_array($article['content'] ?? null)
-                || !is_string($article['content']['slug'] ?? null)) {
-                throw new DomainException('Invalid approved article identity.');
-            }
             $content = $article['content'];
             $slug = $content['slug'];
             if (isset($slugs[$slug]) || self::isReservedArticleSlug($slug) || ($prepared && $slug === 'media')) {
@@ -140,7 +136,11 @@ final class BlogReleaseRenderer
             $related = $topicPath === null || !isset($topics[$topicPath]) ? ''
                 : $this->moreInTopic($topics[$topicPath], $articles, $article['id']);
             $articleClass = $magazine ? ' class="blog-article-magazine"' : ($chronicle ? ' class="blog-article-chronicle"' : '');
-            $body = '<article' . $articleClass . '>' . $intro . $summary . '<div class="'.(is_array($content['body'])?'article-body-structured':'article-body').'">' . BlogArticleBody::html($content['body'],array_map(static fn(array $image):string=>$image['path'],$article['inline_media']),true)
+            $inlinePaths = [];
+            foreach ($article['inline_media'] as $assetId => $inlineImage) {
+                $inlinePaths[$assetId] = $inlineImage['path'];
+            }
+            $body = '<article' . $articleClass . '>' . $intro . $summary . '<div class="'.(is_array($content['body'])?'article-body-structured':'article-body').'">' . BlogArticleBody::html($content['body'], $inlinePaths, true)
                 . '</div></article>' . $related . '<p><a href="/blog/">All articles</a></p>';
             $files[$prefix . $slug . '/index.html'] = $this->page(
                 $name, $content['seo_title'] ?: $content['title'], $content['seo_description'] ?: $content['summary'],
@@ -180,7 +180,7 @@ final class BlogReleaseRenderer
                 . $this->articleList($archiveCards[$path], $layout['layout'] ?? null);
             $files[ltrim($path, '/') . 'index.html'] = $this->page(
                 $name, $topic['label'] . ' — ' . $name, 'Articles about ' . $topic['label'] . ' from ' . $name,
-                $body, $accent, $footer, $navigation, $origin . $path, true, false, $magazine, false, $chronicle
+                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . $path, true, false, $magazine, false, $chronicle
             );
         }
         $topicNav = $topicLinks === '' ? '' : '<nav aria-label="Topics">' . $topicLinks . '</nav>';
@@ -282,11 +282,27 @@ final class BlogReleaseRenderer
         };
         return '<div class="' . $class . '">' . $cards . '</div>';
     }
-    /** @return array<mixed> */
+    /**
+     * @return array{
+     *   id:int, revision:int,
+     *   content:array{title:string,slug:string,summary:string,author_name:string,category:string,alt_text:string,seo_title:string,seo_description:string,body:string|array{format:int,blocks:list<array<string,mixed>>}},
+     *   media:array{path:string,sha256:string}|null,
+     *   inline_media:array<int,array{path:string,sha256:string}>
+     * }
+     */
     private function article(mixed $input,int $website,int $service,bool $prepared):array
     {
-        $a=$this->map($input);$id=$this->id($a['id']??null);$revision=$this->id($a['revision']??null);if($this->id($a['website_id']??null)!==$website){throw new DomainException('Article belongs to another website.');}$inputContent=$this->map($a['content']??null);$content=[];
-        foreach(['title'=>200,'slug'=>150,'summary'=>500,'author_name'=>120,'category'=>80,'alt_text'=>255,'seo_title'=>200,'seo_description'=>500] as $field=>$limit){$content[$field]=$this->text($inputContent[$field]??'', $limit,in_array($field,['title','slug'],true));}
+        $a=$this->map($input);$id=$this->id($a['id']??null);$revision=$this->id($a['revision']??null);if($this->id($a['website_id']??null)!==$website){throw new DomainException('Article belongs to another website.');}$inputContent=$this->map($a['content']??null);
+        $content = [
+            'title' => $this->text($inputContent['title'] ?? '', 200, true),
+            'slug' => $this->text($inputContent['slug'] ?? '', 150, true),
+            'summary' => $this->text($inputContent['summary'] ?? '', 500),
+            'author_name' => $this->text($inputContent['author_name'] ?? '', 120),
+            'category' => $this->text($inputContent['category'] ?? '', 80),
+            'alt_text' => $this->text($inputContent['alt_text'] ?? '', 255),
+            'seo_title' => $this->text($inputContent['seo_title'] ?? '', 200),
+            'seo_description' => $this->text($inputContent['seo_description'] ?? '', 500),
+        ];
         if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$content['slug'])){throw new DomainException('Invalid article path.');}
         $content['body']=BlogArticleBody::normalize($inputContent['body']??'');
         if (!self::hasArticleBody($content['body'])) { throw new DomainException('An article body is required.'); }

@@ -9,6 +9,11 @@ use DomainException;
 /** Fixed, editable text-and-image draft subset; not a project importer. */
 final class BuilderProjectDraftProjection
 {
+    public static function canPrepare(bool $eligibleHomepage, int $unavailablePages, int $pageCount): bool
+    {
+        return $eligibleHomepage && $unavailablePages === 0 && $pageCount <= BuilderProjectManifest::MAX_PAGES;
+    }
+
     /**
      * @param array{website:int,site:array<string,mixed>,pages:list<array{route:string,title:string,seo_title:mixed,seo_description:mixed,schema:string}>,report:array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool}} $snapshot
      * @param callable(string):(array{status:'available',bytes:string,mime:string,alt:string}|array{status:'unsupported'|'unavailable'}) $readImage
@@ -16,8 +21,8 @@ final class BuilderProjectDraftProjection
      */
     public static function project(array $snapshot, callable $readImage): array
     {
-        if (!$snapshot['report']['eligible_homepage'] || $snapshot['report']['unavailable_pages'] > 0
-            || count($snapshot['pages']) > BuilderProjectManifest::MAX_PAGES) {
+        if (!self::canPrepare($snapshot['report']['eligible_homepage'], $snapshot['report']['unavailable_pages'],
+            count($snapshot['pages']))) {
             throw new DomainException('The project needs an eligible saved homepage, readable drafts and no more than 32 pages.');
         }
         $routes = array_fill_keys(array_column($snapshot['pages'], 'route'), true);
@@ -30,6 +35,16 @@ final class BuilderProjectDraftProjection
             if (!is_array($saved) || !is_array($saved['sections'] ?? null) || !array_is_list($saved['sections'])
                 || count($saved['sections']) > 64) {
                 throw new DomainException('A saved Builder page has unsupported or oversized structured content.');
+            }
+            // Features have no archive dependencies. Keep their exact positions
+            // while the remaining projections resolve media and page links.
+            $features = [];
+            /** @var mixed $source */
+            foreach ($saved['sections'] as $position=>$source) {
+                if (is_array($source) && ($source['type'] ?? null) === 'features') {
+                    $features[$position] = BuilderProjectFeaturesBlock::normalize($source,false);
+                    unset($saved['sections'][$position]);
+                }
             }
             $sections = $imageRefs = $routeRefs = [];
             /**
@@ -81,14 +96,14 @@ final class BuilderProjectDraftProjection
                     $sections[] = self::projectFacts($section);
                     continue;
                 }
-                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','faq'], true)) {
+                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','faq','gallery'], true)) {
                     throw new DomainException('A saved page contains a block that this editable project format does not support yet.');
                 }
                 $block = ['type'=>$section['type']];
                 $textFields = ['eyebrow','heading','subheading','body','caption'];
                 $linkLabels = ['cta_url'=>['cta_label'],'button_url'=>['button_label','button_text'],'link_url'=>[]];
                 $recognized = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_url','image_alt'],...array_values($linkLabels)),true);
-                if ($section['type'] === 'cards') {
+                if (in_array($section['type'], ['cards','gallery'], true)) {
                     $recognized = ['type'=>true,'heading'=>true,'style'=>true,'items'=>true];
                 } elseif ($section['type'] === 'faq') {
                     $recognized = ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true];
@@ -107,15 +122,17 @@ final class BuilderProjectDraftProjection
                     if (array_key_exists($field,$section)) { $block[$field] = BuilderProjectDraftPage::text($section[$field]); }
                 }
                 $style = $section['style'] ?? [];
-                if (!is_array($style) || array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true]) !== []) {
+                if (!is_array($style) || array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
                     throw new DomainException('A saved project block uses unsupported style settings.');
                 }
                 foreach ($style as $key=>$value) {
-                    if (!is_string($value) || preg_match('/\\A[a-z][a-z0-9-]{0,40}\\z/D',$value) !== 1) {
+                    if (!is_string($value) || preg_match('/\\A[a-z][a-z0-9-]{0,40}\\z/D',$value) !== 1
+                        || ($key === 'animation' && !in_array($value, ['soft-fade','rise'], true))) {
                         throw new DomainException('A saved project block uses unsupported style settings.');
                     }
                     $block['style'][$key] = $value;
                 }
+                BuilderProjectDraftPage::requireStylePreserved($style, $section['type']);
                 $button = $section['button'] ?? null;
                 if ($button !== null) {
                     if (!is_array($button) || array_diff_key($button,['label'=>true,'url'=>true]) !== []) {
@@ -138,6 +155,23 @@ final class BuilderProjectDraftProjection
                     }
                 }
                 $block = $projectImage($section,$block);
+                if ($section['type'] === 'gallery') {
+                    $items = $section['items'] ?? null;
+                    if (!is_array($items) || !array_is_list($items) || count($items) > BuilderBlockStack::MAX_ITEMS) {
+                        throw new DomainException('A saved Gallery needs an ordered list of up to twelve pictures.');
+                    }
+                    $block['items'] = [];
+                    foreach ($items as $path) {
+                        if (!is_string($path) || $path === '') {
+                            throw new DomainException('A saved Gallery contains an invalid picture; no partial archive was built.');
+                        }
+                        $image = $projectImage(['image_url'=>$path],[]);
+                        if (!is_string($image['image_asset'] ?? null)) {
+                            throw new DomainException('A saved Gallery picture could not be verified.');
+                        }
+                        $block['items'][] = $image['image_asset'];
+                    }
+                }
                 if ($section['type'] === 'cards') {
                     $items = $section['items'] ?? null;
                     if (!is_array($items) || !array_is_list($items) || count($items) > 6) {
@@ -175,6 +209,9 @@ final class BuilderProjectDraftProjection
                     }
                 }
                 $sections[] = $block;
+            }
+            foreach ($features as $position=>$feature) {
+                array_splice($sections,$position,0,[$feature]);
             }
             $bytes = json_encode(['version'=>1,'blocks'=>$sections], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             self::countBytes($total, strlen($bytes));

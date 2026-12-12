@@ -245,6 +245,16 @@ while (($line = fgets(STDIN)) !== false) {
             $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
                 'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
         }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['upcoming','upcoming-support','upcoming-uncertain'], true)) {
+            $data['showServiceInvoices'] = $query['coverage_fixture'] !== 'upcoming-support';
+            $data['rawPaidPosition'] = 'upcoming';
+            $data['rawPaidCoverage'] = ['invoiceId'=>125,'label'=>'Monthly period',
+                'startsAt'=>'2026-12-01 00:00:00 UTC','endsAt'=>'2027-01-01 00:00:00 UTC'];
+            if ($query['coverage_fixture'] !== 'upcoming-uncertain') {
+                $data['rawCurrentCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
+                    'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
+            }
+        }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
             $fixtureId = (int) basename($path);
@@ -322,9 +332,19 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'v=spf1 -all','ttl'=>3600];
             $data['service']=$service;
         }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'dmarc') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'_dmarc',
+                'value'=>'v=DMARC1; p=reject; t=y; rua=mailto:PRIVATE_REPORT@example.invalid','ttl'=>3600];
+            $data['service']=$service;
+        }
         if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'conflict') {
             $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'MX','host'=>'@',
                 'value'=>'.','ttl'=>600,'priority'=>0];
+            $data['service']=$service;
+        }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'dkim-conflict') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'CNAME',
+                'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
             $data['service']=$service;
         }
         if ($path === '/services/10' && ($input['dnsZones'] ?? false) === true) {
