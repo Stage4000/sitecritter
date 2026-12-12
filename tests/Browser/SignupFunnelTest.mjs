@@ -30,6 +30,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|account-doorway-v1|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
+  if(url.pathname === '/assets/dashboard-billing.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url)) });
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
