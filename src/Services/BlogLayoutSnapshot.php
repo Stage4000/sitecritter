@@ -5,7 +5,7 @@ namespace App\Services;
 
 final class BlogLayoutSnapshot
 {
-    public const LABELS = ['reading' => 'Reading', 'feature' => 'Photo feature', 'magazine' => 'Magazine'];
+    public const LABELS = ['reading' => 'Reading', 'feature' => 'Photo feature', 'magazine' => 'Magazine', 'chronicle' => 'Chronicle'];
 
     public static function supported(mixed $value): bool
     {

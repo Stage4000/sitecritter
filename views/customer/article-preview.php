@@ -124,10 +124,11 @@ $servicePath = '/services/' . (int) $service['id'];
         </details>
     <?php endif; ?>
 
-    <?php $magazineLayout = ($blogLayout['layout'] ?? 'reading') === 'magazine'; ?>
+    <?php $magazineLayout = ($blogLayout['layout'] ?? 'reading') === 'magazine'; $chronicleLayout = ($blogLayout['layout'] ?? 'reading') === 'chronicle'; ?>
     <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
-    <article class="article-draft-preview<?= $magazineLayout ? ' blog-article-magazine' : '' ?>" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
-        <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?><?= $magazineLayout ? ' blog-magazine-intro' : '' ?>">
+    <?php if ($chronicleLayout): ?><style><?php readfile(dirname(__DIR__, 2) . '/public/assets/blog-chronicle.css'); ?></style><?php endif; ?>
+    <article class="article-draft-preview<?= $magazineLayout ? ' blog-article-magazine' : '' ?><?= $chronicleLayout ? ' blog-article-chronicle' : '' ?>" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
+        <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?><?= $magazineLayout ? ' blog-magazine-intro' : '' ?><?= $chronicleLayout ? ' blog-chronicle-intro' : '' ?>">
             <div>
                 <h2><?= e((string) ($content['title'] ?? '')) ?></h2>
                 <?php if ($showDetails && ($content['author_name'] ?? '') !== ''): ?>
