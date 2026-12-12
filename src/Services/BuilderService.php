@@ -1648,7 +1648,7 @@ class BuilderService
                 $page = $candidate;
             }
             $urls[$id] = $base . '?page=' . $id;
-            $nav[] = ['slug' => $urls[$id], 'title' => (string) $candidate['title']];
+            $nav[] = ['previewPageId' => $id, 'title' => (string) $candidate['title']];
         }
         if ($page === null) {
             return null;
@@ -1711,7 +1711,9 @@ class BuilderService
             if (!is_array($navPage) || !BuilderPageNavigation::visible($navPage)) {
                 continue;
             }
-            $href = BuilderPageNavigation::href($navPage['slug'] ?? null);
+            $href = $sampleHome === ''
+                ? BuilderPageNavigation::href($navPage['slug'] ?? null)
+                : BuilderPageNavigation::previewHref($sampleHome, $navPage['previewPageId'] ?? null);
             if ($href === null) {
                 continue;
             }
