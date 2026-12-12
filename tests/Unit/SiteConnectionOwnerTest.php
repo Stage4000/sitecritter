@@ -98,6 +98,43 @@ return [
             test_assert_same(2,$fixture->observer->calls);
         } finally { $fixture->close(); }
     },
+    'Recorded address scope and changes never claim HTTPS coverage of every address' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path = '/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['addressCount'] = 2;
+            $older = (string) $fixture->check()['id'];
+            $fixture->advance(61);
+            $fixture->observer->result['addressCount'] = 3;
+            $fixture->check();
+            [$status, , $workspace] = $fixture->dispatch('GET', $path);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($workspace, 'Public DNS address count:</strong> 2 to 3'));
+            test_assert_true(str_contains($workspace, 'Public DNS returned 3 addresses.'));
+            test_assert_true(!str_contains($workspace, 'No result changed.'));
+            foreach (['review_check', 'summary_check'] as $view) {
+                [$status, $headers, $body] = $fixture->dispatch('GET', $path, [], [$view=>$older]);
+                test_assert_same(200, $status);
+                test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+                test_assert_true(str_contains($body, 'Public DNS returned 2 addresses.'));
+                test_assert_true(str_contains($body, 'This check selected one address for HTTPS; the others were not checked.'));
+                test_assert_true(!str_contains($body, 'Public DNS returned 3 addresses.'));
+            }
+            foreach ([0, 1, 9, '3', null] as $unknown) {
+                test_assert_same(null, App\Services\SiteConnectionSummary::addressCoverage([
+                    'dns'=>['state'=>'passed'], 'addressCount'=>$unknown]));
+            }
+            test_assert_same(null, App\Services\SiteConnectionSummary::addressCoverage([
+                'dns'=>['state'=>'unavailable'], 'addressCount'=>3]));
+            $fixture->actor = 2;
+            [$status, , $hidden] = $fixture->dispatch('GET', $path, [], ['review_check'=>$older]);
+            test_assert_same(404, $status);
+            test_assert_true(!str_contains($hidden, 'Public DNS returned'));
+            test_assert_same(2, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
     'Earlier saved check shows when its observed certificate has expired without borrowing replacement evidence' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {

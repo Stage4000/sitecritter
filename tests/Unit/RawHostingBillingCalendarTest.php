@@ -42,6 +42,23 @@ return [
             UPDATE orders SET status='paid',paid_at='2026-11-30' WHERE id=32");
         test_assert_same(['invoiceId'=>42,'label'=>'Prorated period to the next billing month','startsAt'=>'2026-11-30 12:00:00 UTC',
             'endsAt'=>'2026-12-01 00:00:00 UTC'],$show(1,11));
+        // Make the scheduled transition adjacent at an exact microsecond.
+        $db->exec("UPDATE raw_hosting_invoice_coverage SET starts_at_utc='2026-11-30 12:00:00.123456' WHERE id=2");
+        $billing = App\Services\RawHostingCoverageSummary::class;
+        $beforeNew = new DateTimeImmutable('2026-11-30T12:00:00.123455Z');
+        $boundary = new DateTimeImmutable('2026-11-30T12:00:00.123456Z');
+        $afterAll = new DateTimeImmutable('2026-12-01T00:00:00Z');
+        $latest = $show(1,11);
+        test_assert_same('upcoming',$billing::position($latest,$beforeNew));
+        test_assert_same('current',$billing::position($latest,$boundary));
+        test_assert_same('ended',$billing::position($latest,$afterAll));
+        test_assert_same(41,$billing::currentForWebsite($db,1,11,$beforeNew)['invoiceId']);
+        test_assert_same(42,$billing::currentForWebsite($db,1,11,$boundary)['invoiceId']);
+        test_assert_same(null,$billing::currentForWebsite($db,1,11,$afterAll));
+        test_assert_same(null,$billing::currentForWebsite($db,2,11,$boundary));
+        $db->exec("UPDATE raw_hosting_invoice_coverage SET ends_at_utc='2026-11-30 12:00:00.123457' WHERE id=1");
+        test_assert_same(null,$billing::currentForWebsite($db,1,11,$boundary));
+
         $db->exec("UPDATE payments SET amount='9.99' WHERE invoice_id=42");
         test_assert_same(null,$show(1,11)); // Do not substitute the earlier paid period.
         $db->exec("UPDATE payments SET amount='10.00' WHERE invoice_id=42;

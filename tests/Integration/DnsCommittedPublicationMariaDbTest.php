@@ -69,8 +69,13 @@ try {
     $pdo->commit();
     test_assert_same(1,$queueCount($witness));
     $payload = json_decode((string)$witness->query("SELECT payload_json FROM jobs WHERE type='dns.sync_zone'")->fetchColumn(),true,8,JSON_THROW_ON_ERROR);
+    $provider->confirm=false;
     $dns->handleZonePublication(['payload'=>$payload]);
-    test_assert_count(1,$provider->published);
+    test_assert_same(0,(int)$witness->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_authoritative_synced'")->fetchColumn());
+    test_assert_same(1,(int)$witness->query("SELECT COUNT(*) FROM audit_logs WHERE action='dns.authoritative_unconfirmed'")->fetchColumn());
+    $provider->confirm=true;
+    $dns->handleZonePublication(['payload'=>$payload]);
+    test_assert_count(2,$provider->published);
     test_assert_count(8,$provider->published[0]['records']);
     $rendered = (new App\Services\BindZoneRenderer())->render('owned.fixture.invalid',$provider->published[0]['records'],
         ['ns1.fixture.invalid','ns2.fixture.invalid'],3600,901);
@@ -83,7 +88,7 @@ try {
     $witness->exec('UPDATE domains SET service_id=22,customer_id=2 WHERE id=7');
     $dns->handleZonePublication(['payload'=>$payload]);
     $dns->handleReconciliationSweep([]);
-    test_assert_count(1,$provider->published);
+    test_assert_count(2,$provider->published);
     test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_authoritative_synced'")->fetchColumn());
     echo "[PASS] A stale queued zone does not publish after ownership moves to another site.\n";
 } finally {

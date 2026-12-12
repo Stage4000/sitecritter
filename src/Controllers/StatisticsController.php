@@ -187,10 +187,11 @@ final class StatisticsController
             }
             foreach ($rows as $index => $row) {
                 if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]
-                    || !is_int($row['visitors'] ?? null) || !is_int($row['views'] ?? null)) {
+                    || !array_key_exists('visitors', $row) || ($row['visitors'] !== null && !is_int($row['visitors']))
+                    || !is_int($row['views'] ?? null)) {
                     return null;
                 }
-                $csv[] = $prefix . implode(',', [$dates[$index], $period->timezone, $row['visitors'], $row['views']]);
+                $csv[] = $prefix . implode(',', [$dates[$index], $period->timezone, $row['visitors'] ?? '', $row['views']]);
             }
         }
         return implode("\r\n", $csv) . "\r\n";

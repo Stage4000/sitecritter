@@ -52,7 +52,7 @@ class AuditService
 
         $entries = $statement->fetchAll(PDO::FETCH_ASSOC);
         foreach ($entries as &$entry) {
-            if (($entry['action'] ?? null) !== 'dns.authoritative_synced') {
+            if (!in_array($entry['action'] ?? null, ['dns.authoritative_synced','dns.authoritative_unconfirmed'], true)) {
                 continue;
             }
             /** @var mixed $saved */

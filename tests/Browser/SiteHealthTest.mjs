@@ -352,6 +352,13 @@ for (const width of [390, 1280]) {
         await certificate.focus();
         await Promise.all([page.waitForURL('**/33#saved-certificate-1'),page.keyboard.press('Enter')]);
         await page.locator('#saved-certificate-1:focus').waitFor();
+        await page.goto('https://health.example.test/services/33?evidence_fixture=renewal_domain_pending#site-health');
+        const pendingDomainHttps = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^HTTPS/ }) });
+        assert.equal(await pendingDomainHttps.locator('.badge').innerText(), 'Expiring soon');
+        assert.match(await pendingDomainHttps.innerText(), /Review the primary domain setup before relying on automatic renewal/);
+        assert.doesNotMatch(await pendingDomainHttps.innerText(), /automatic renewal window/);
+        assert.equal(await pendingDomainHttps.getByRole('link', { name: 'Review certificate renewal' }).getAttribute('href'),
+            '/services/33#saved-certificate-1');
         await page.goto('https://health.example.test/services/33?evidence_fixture=renewal_hold#site-health');
         const heldHttps = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^HTTPS/ }) });
         assert.equal(await heldHttps.locator('.badge').innerText(), 'Expiring soon');

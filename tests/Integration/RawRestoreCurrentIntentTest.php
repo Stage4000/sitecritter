@@ -5,6 +5,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Services\RawCaptureReceiptLedger;
 use App\Services\RawRestoreCurrentIntent;
+use App\Services\RawSiteRestoreReview;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
@@ -21,9 +22,12 @@ $server->exec('CREATE DATABASE `' . $db . '`');
 $reader = 'restore_reader_' . bin2hex(random_bytes(6));
 try {
     $pdo = new PDO($dsn . ';dbname=' . $db, $user, $password, $options);
-    // All assertions use the same database clock, including decisions only one
-    // second in the future even when a busy CI runner crosses a real second.
-    $pdo->exec('SET timestamp=1797043200');
+    // The real CLI opens its own connection and sees the live database clock.
+    // Anchor this fixture to that clock, then freeze the fixture connections
+    // for the exact one-second admission boundaries below.
+    $fixtureEpoch = (int) $pdo->query('SELECT UNIX_TIMESTAMP()')->fetchColumn();
+    test_assert_true($fixtureEpoch > 0);
+    $pdo->exec('SET timestamp=' . $fixtureEpoch);
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $contents = file_get_contents($migration);
         if (!is_string($contents)) { throw new RuntimeException('Fixture migration unavailable.'); }
@@ -58,7 +62,13 @@ try {
         reviewed_sha256,approved_by_user_id,approved_at_utc,expires_at_utc,restore_job_id,restore_attempt_id,status)
         SELECT 81,1,11,20,30,?,12,intent_epoch,?,?,1,UTC_TIMESTAMP(),
                DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),21,31,'held' FROM hosting_admission_fences WHERE service_id=12");
-    $a = str_repeat('a',64); $b = str_repeat('b',64); $c = str_repeat('c',64);
+    $a = str_repeat('a',64); $b = str_repeat('b',64);
+    $c = RawSiteRestoreReview::fingerprint([
+        'backup'=>['customer_id'=>1,'service_id'=>11,'job_id'=>20,'attempt_id'=>30],
+        'backup_receipt_sha256'=>$a,
+        'destination'=>['customer_id'=>1,'service_id'=>12,'authority_sha256'=>$b],
+        'restore_request_id'=>81,
+    ]);
     $receipt = ['receipt_sha256'=>$a,'payload_sha256'=>str_repeat('d',64),'size_bytes'=>8192];
     (new RawCaptureReceiptLedger($pdo))->record(1,11,20,30,'capture-fixture-worker',$receipt);
     $pdo->exec("UPDATE jobs SET status='completed',completed_at=NOW(),reserved_by=NULL WHERE id=20;
@@ -119,6 +129,8 @@ try {
         "UPDATE native_raw_restore_intents SET approved_at_utc=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 SECOND)",
         "UPDATE native_raw_restore_intents SET approved_by_user_id=2",
         "UPDATE native_raw_restore_intents SET status='revoked'",
+        "UPDATE native_raw_restore_intents SET reviewed_sha256=REPEAT('f',64)",
+        "UPDATE native_raw_restore_intents SET destination_authority_sha256=REPEAT('e',64)",
         "UPDATE native_raw_restore_intents SET source_receipt_sha256=REPEAT('0',64)",
         "UPDATE native_raw_restore_intents SET destination_service_id=13",
         "UPDATE native_raw_restore_intents SET source_capture_attempt_id=31",
@@ -138,7 +150,7 @@ try {
         // A second connection must commit the change first. The reader uses
         // fresh primary state rather than an old surrounding transaction.
         $second = new PDO($dsn.';dbname='.$db,$user,$password,$options);
-        $second->exec('SET timestamp=1797043200');
+        $second->exec('SET timestamp=' . $fixtureEpoch);
         $second->exec($change);
         test_assert_throws(fn()=>$authority->read(21,31),RuntimeException::class,'could not be confirmed');
         // Exercise each denial without approximating the exact preflight state.
