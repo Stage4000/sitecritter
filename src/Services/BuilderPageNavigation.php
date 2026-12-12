@@ -20,6 +20,23 @@ final class BuilderPageNavigation
         return is_array($schema) && ($schema['hide_from_navigation'] ?? null) === true;
     }
 
+    /** Return only saved page paths approved for a site-local menu. */
+    public static function href(mixed $slug): ?string
+    {
+        // Validate the canonical form without changing the emitted trailing
+        // slash that the checked release renderer chooses for nested pages.
+        return is_string($slug) && BuilderLinkReview::pagePath($slug) !== null ? $slug : null;
+    }
+
+    /** Catalog previews build destinations from their own route and numeric page IDs. */
+    public static function previewHref(string $base, mixed $pageId): ?string
+    {
+        if (!is_int($pageId) || $pageId < 1 || preg_match('~\A/templates/[1-9][0-9]*/preview\z~D', $base) !== 1) {
+            return null;
+        }
+        return $base . '?page=' . $pageId;
+    }
+
     /** @param array<mixed> $page */
     public static function visible(array $page): bool
     {

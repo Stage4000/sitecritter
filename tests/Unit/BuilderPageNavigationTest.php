@@ -9,6 +9,20 @@ require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'public menus accept canonical local page addresses without rewriting release paths' => static function (): void {
+        foreach (['/', '/contact', '/resources/site-guide/', '/catalog/part_2'] as $path) {
+            test_assert_same($path, App\Services\BuilderPageNavigation::href($path));
+        }
+        foreach ([null, 17, '', 'contact', '/Contact', '/catalog//guide', '/contact?view=all', 'https://example.invalid/contact'] as $input) {
+            test_assert_same(null, App\Services\BuilderPageNavigation::href($input));
+        }
+    },
+    'catalog menu links stay on their own preview route' => static function (): void {
+        test_assert_same('/templates/12/preview?page=34', App\Services\BuilderPageNavigation::previewHref('/templates/12/preview', 34));
+        test_assert_same(null, App\Services\BuilderPageNavigation::previewHref('/templates/12/preview', '34'));
+        test_assert_same(null, App\Services\BuilderPageNavigation::previewHref('/templates/12/preview', 0));
+        test_assert_same(null, App\Services\BuilderPageNavigation::previewHref('/other-page', 34));
+    },
     'a customer can hide a draft landing page without changing its public output until publication' => static function (): void {
         with_builder_draft_controller(static function (BuilderDraftControllerApplication $app, BuilderSocialLinksFixture $fixture): void {
             $id = $fixture->contactPageId;

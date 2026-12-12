@@ -1640,15 +1640,18 @@ class BuilderService
         $nav = [];
         $urls = [];
         foreach ($pages as $candidate) {
-            $id = (int) $candidate['id'];
-            if ($id < 1) {
+            if (!is_array($candidate) || !is_string($candidate['title'] ?? null)) {
+                continue;
+            }
+            $id = filter_var($candidate['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!is_int($id)) {
                 continue;
             }
             if (($page === null && $pageId === null) || $id === $pageId) {
                 $page = $candidate;
             }
             $urls[$id] = $base . '?page=' . $id;
-            $nav[] = ['slug' => $urls[$id], 'title' => (string) $candidate['title']];
+            $nav[] = ['previewPageId' => $id, 'title' => $candidate['title']];
         }
         if ($page === null) {
             return null;
@@ -1711,7 +1714,12 @@ class BuilderService
             if (!is_array($navPage) || !BuilderPageNavigation::visible($navPage)) {
                 continue;
             }
-            $href = (string) $navPage['slug'];
+            $href = $sampleHome === ''
+                ? BuilderPageNavigation::href($navPage['slug'] ?? null)
+                : BuilderPageNavigation::previewHref($sampleHome, $navPage['previewPageId'] ?? null);
+            if ($href === null) {
+                continue;
+            }
             $navTitle = htmlspecialchars((string) $navPage['title'], ENT_QUOTES, 'UTF-8');
             $navHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
             $navHtml .= "<a href=\"{$navHref}\">{$navTitle}</a>";
