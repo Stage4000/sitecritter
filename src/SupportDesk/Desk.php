@@ -406,7 +406,7 @@ final class Desk
              ORDER BY e.id DESC LIMIT 7"
         );
         $query->execute([$actor->userId, $workspace]);
-        $items = array_values($query->fetchAll(PDO::FETCH_ASSOC));
+        $items = $query->fetchAll(PDO::FETCH_ASSOC);
         $hasMore = count($items) > 6;
         if ($hasMore) { array_pop($items); }
         return ['items' => $items, 'has_more' => $hasMore];
