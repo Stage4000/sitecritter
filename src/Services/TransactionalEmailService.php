@@ -139,13 +139,13 @@ final class TransactionalEmailService
         $chunk = '';
         foreach ($parts[0] as $character) {
             if (strlen($chunk) + strlen($character) > 45) {
-                $words[] = '=?UTF-8?B?' . base64_encode($chunk) . '?=';
+                $words[] = self::mimeWord($chunk);
                 $chunk = '';
             }
             $chunk .= $character;
         }
         if ($chunk !== '') {
-            $words[] = '=?UTF-8?B?' . base64_encode($chunk) . '?=';
+            $words[] = self::mimeWord($chunk);
         }
         $header = implode(' ', $words);
         // RFC 5322's 998-byte line limit includes the "Subject: " prefix.
@@ -156,6 +156,12 @@ final class TransactionalEmailService
         return $header;
     }
 
+    private static function mimeWord(string $chunk): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+        return '=?UTF-8?B?' . self::rebuildAscii(base64_encode($chunk), $alphabet) . '?=';
+    }
+
     /**
      * Rebuild the validated single mailbox using only printable ASCII. Do
      * not strip bytes or render a different mailbox than the one validated.
@@ -164,11 +170,16 @@ final class TransactionalEmailService
     {
         $alphabet = ' !"#$%&' . "'" . '()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_'
             . chr(96) . 'abcdefghijklmnopqrstuvwxyz{|}~';
+        return self::rebuildAscii($address, $alphabet);
+    }
+
+    private static function rebuildAscii(string $value, string $alphabet): string
+    {
         $result = '';
-        for ($i = 0, $length = strlen($address); $i < $length; $i++) {
-            $position = strpos($alphabet, $address[$i]);
+        for ($i = 0, $length = strlen($value); $i < $length; $i++) {
+            $position = strpos($alphabet, $value[$i]);
             if ($position === false) {
-                throw new NotificationTransportRefused('Transactional email requires a valid recipient address.');
+                throw new NotificationTransportRefused('Transactional email contains an invalid header byte.');
             }
             $result .= $alphabet[$position];
         }
