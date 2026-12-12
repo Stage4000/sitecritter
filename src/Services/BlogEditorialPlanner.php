@@ -185,7 +185,10 @@ final class BlogEditorialPlanner
             } catch (DomainException) {
                 throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::DraftOrTimeChanged);
             }
-            if (!hash_equals($review['hash'], $expectedHash)) throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::SelectionChanged);
+            // Reject malformed reviews before comparing the exact digest.
+            if (!is_string($review['hash'] ?? null) || !hash_equals($review['hash'], $expectedHash)) {
+                throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::SelectionChanged);
+            }
             $held = 0;
             foreach ($review['changes'] as $change) {
                 $parameters = ['local'=>$change['newLocal'], 'utc'=>str_replace('T', ' ', substr($change['newUtc'], 0, -1)),
