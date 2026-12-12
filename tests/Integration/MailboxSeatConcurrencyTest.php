@@ -451,7 +451,9 @@ try {
     $sent = [];
     $transport = new App\Services\TransactionalEmailService('mail', 'sender@fixture.example', 'Fixture', '',
         static function (string $recipient, string $subject) use (&$sent): bool {
-            $sent[] = [$recipient, $subject];
+            $decodedSubject = iconv_mime_decode($subject, ICONV_MIME_DECODE_STRICT, 'UTF-8');
+            test_assert_true(is_string($decodedSubject), 'Captured mail subject must decode as valid MIME.');
+            $sent[] = [$recipient, $decodedSubject];
             return true;
         });
     $deliver = new App\Services\NotificationService($fixture, $transport);
