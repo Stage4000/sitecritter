@@ -200,7 +200,7 @@ final class ForumPublicRenderer
         <div class="grid">
             <section class="panel" aria-labelledby="categories-heading"><div class="panel-heading"><h2 id="categories-heading">Explore topics</h2><span class="reading-count"><?= count($categories) ?> <?= count($categories) === 1 ? 'category' : 'categories' ?></span></div><ul class="categories reading-list">
             <?php foreach ($categories as $position => $entry): ?>
-                <li class="category-row"><span class="row-number" aria-hidden="true"><?= $escape(str_pad((string) ($position + 1), 2, '0', STR_PAD_LEFT)) ?></span><div class="category-detail"><a class="category-link" href="<?= $url('category', $entry['id']) ?>"><?= $escape($entry['name']) ?></a><?php if ($entry['description'] !== ''): ?><p><?= $escape($entry['description']) ?></p><?php endif; ?></div></li>
+                <li class="category-row"><span class="row-number" aria-hidden="true"><?= $escape(str_pad((string) ($position + 1), 2, '0', STR_PAD_LEFT)) ?></span><div class="category-detail"><a class="category-link" href="<?= $url('category', self::readingId($entry)) ?>"><?= $escape($entry['name']) ?></a><?php if ($entry['description'] !== ''): ?><p><?= $escape($entry['description']) ?></p><?php endif; ?></div></li>
             <?php endforeach; ?>
             </ul></section>
             <section class="panel" aria-labelledby="discussions-heading" id="discussion-results" tabindex="-1">
