@@ -25,6 +25,47 @@ use App\Services\NotificationService;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
+function assertDelegationOrdering(Application $first, Application $second, Closure $clock): void
+{
+    $job = ['payload'=>['service_id'=>10,'domain_id'=>21]];
+    $worker = new DomainService($first);
+    $newWorker = new DomainService($second);
+    $pdo = $first->db()->pdo();
+    $native = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $match = [['host'=>'customer.example.invalid','target'=>'ns1.example.invalid'],
+        ['host'=>'customer.example.invalid','target'=>'ns2.example.invalid']];
+    foreach ([[$match,[],false],[[],$match,false],[$match,[],true]] as [$stale,$newer,$unavailable]) {
+        $pdo->exec("UPDATE domains SET status='pending_dns',delegation_error=NULL,delegation_checked_at=NULL;
+            UPDATE dns_zones SET status='pending'; DELETE FROM service_events; DELETE FROM audit_logs;");
+        if ($native) { $pdo->exec("DELETE FROM jobs WHERE type='notification.deliver'; DELETE FROM notifications;"); }
+        $calls = 0;
+        $GLOBALS['fixtureNameservers'] = static function () use ($newWorker,$pdo,$job,$stale,$newer,$unavailable,&$calls): array|false {
+            test_assert_same(false, $pdo->inTransaction(), 'The resolver must not run while holding domain state locks.');
+            if (++$calls === 1) {
+                if ($unavailable) {
+                    test_assert_throws(fn()=>$newWorker->handleDelegationCheck($job),RuntimeException::class,'no delegation result');
+                } else {
+                    $newWorker->handleDelegationCheck($job);
+                }
+                return $stale;
+            }
+            return $unavailable ? false : $newer;
+        };
+        $worker->handleDelegationCheck($job);
+        test_assert_same(2, $calls);
+        $state = $pdo->query('SELECT status,delegation_error,delegation_checked_at FROM domains')->fetch(PDO::FETCH_ASSOC);
+        test_assert_same($newer === [] ? 'pending_dns' : 'dns_ready',$state['status']);
+        test_assert_same($newer === [] ? 'pending' : 'active',$pdo->query('SELECT status FROM dns_zones')->fetchColumn());
+        test_assert_same($unavailable ? 0 : 1,(int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+        test_assert_same($unavailable ? 0 : 1,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('domain.delegation_verified','domain.delegation_pending')")->fetchColumn());
+        if ($native) {
+            test_assert_same($newer === [] ? 0 : 1,(int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE event_type='domain.delegation_verified'")->fetchColumn());
+        }
+        test_assert_same($unavailable ? null : $clock(),$state['delegation_checked_at']);
+        test_assert_same(!$unavailable && $newer === [],is_string($state['delegation_error']));
+    }
+}
+
 $cases = [
     'observation' => static function (): void {
         $app = new class (['dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
@@ -70,6 +111,7 @@ $cases = [
             test_assert_same(DNS_NS, $type);
             return $answer;
         };
+        $pdo->exec('ALTER TABLE domains ADD COLUMN delegation_observation_token TEXT NULL');
         $domains = new DomainService($app);
         test_assert_throws(static fn () => $domains->handleDelegationCheck($job), RuntimeException::class, 'no delegation result');
         test_assert_same($initial, $read());
@@ -209,6 +251,7 @@ $cases = [
             INSERT INTO services VALUES(10,1);
             INSERT INTO domains VALUES(21,10,1,'customer.example.invalid','pending_dns',NULL,NULL,'2026-12-06 12:00:00');
             INSERT INTO dns_zones VALUES(21,10,1,'customer.example.invalid','pending','2026-12-06 12:00:00');");
+        $pdo->exec('ALTER TABLE domains ADD COLUMN delegation_observation_token TEXT NULL');
         $domains = new DomainService($app);
         $job = ['payload'=>['service_id'=>10,'domain_id'=>21]];
         $positive = [['target'=>'ns1.example.invalid'],['target'=>'ns2.example.invalid']];
@@ -229,6 +272,26 @@ $cases = [
             $error = $pdo->query('SELECT delegation_error FROM domains')->fetchColumn();
             test_assert_same($event === 'dns_ready', $error === null);
         }
+        assertDelegationOrdering($app,$app,static fn (): string => '2026-12-06 21:00:00');
+
+        // Overlap without either result being saved before the second lookup starts.
+        // When the older lookup returns first, it must not claim the result slot.
+        $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events;
+            UPDATE domains SET status='pending_dns', delegation_checked_at=NULL, delegation_error=NULL;
+            UPDATE dns_zones SET status='pending'");
+        $GLOBALS['fixtureNameservers'] = static function (): array {
+            return Fiber::suspend('lookup parked');
+        };
+        $olderCheck = new Fiber(static fn () => $domains->handleDelegationCheck($job));
+        $newerCheck = new Fiber(static fn () => $domains->handleDelegationCheck($job));
+        test_assert_same('lookup parked', $olderCheck->start());
+        test_assert_same('lookup parked', $newerCheck->start());
+        $olderCheck->resume($positive);
+        $newerCheck->resume([]);
+        test_assert_same(['delegation_pending'], $pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN),
+            'Only the newer nameserver lookup may publish, even if the older lookup returns first.');
+        test_assert_same('pending', $pdo->query('SELECT status FROM dns_zones')->fetchColumn());
+
         $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events; UPDATE domains SET status='dns_ready',
             delegation_checked_at='2026-12-06 21:00:00', delegation_error=NULL");
         $GLOBALS['fixtureNameservers'] = static function () use ($domains, $job, $positive): array {
@@ -239,6 +302,57 @@ $cases = [
         $domains->handleDelegationCheck($job);
         test_assert_same(null, $pdo->query('SELECT delegation_error FROM domains')->fetchColumn());
         test_assert_same(1, (int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    },
+    'reversed-completion-maria' => static function (): void {
+        $dsn=getenv('MIGRATION_TEST_DSN');
+        if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
+            || !str_starts_with($dsn,'mysql:') || preg_match('/(?:^|;)dbname\s*=/i',$dsn)) {
+            throw new RuntimeException('Explicit disposable MariaDB fixture configuration is required.');
+        }
+        $user=(string)getenv('MIGRATION_TEST_USER'); $pass=(string)getenv('MIGRATION_TEST_PASSWORD');
+        $opts=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false];
+        $server=new PDO($dsn,$user,$pass,$opts);
+        $database='sitecritter_delegation_test_'.bin2hex(random_bytes(8));
+        $server->exec('CREATE DATABASE `'.$database.'`');
+        try {
+            $config=['url'=>'https://fixture.invalid','dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
+                'db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>$user,'pass'=>$pass,'options'=>$opts],
+                'notifications'=>['email_transport'=>'log']];
+            $one=new Application($config); $two=new Application($config);
+            $pdo=$one->db()->pdo();
+            foreach (glob(dirname(__DIR__,2).'/migrations/*.sql') ?: [] as $migration) {
+                $bytes=file_get_contents($migration);
+                test_assert_true(is_string($bytes));
+                $pdo->exec($bytes);
+            }
+            $pdo->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES (1,'Synthetic','one@example.invalid',NOW(),NOW());
+                INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES (1,'Synthetic hosting','website_hosting',NOW(),NOW());
+                INSERT INTO plans(id,product_id,name,price_monthly,currency,created_at,updated_at) VALUES (1,1,'Synthetic plan',10,'USD',NOW(),NOW());
+                INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+                VALUES (10,1,1,'Synthetic site','website_hosting','active','current',NOW(),NOW());
+                INSERT INTO domains(id,service_id,customer_id,domain_name,status,created_at,updated_at)
+                VALUES(21,10,1,'customer.example.invalid','pending_dns',NOW(),NOW());
+                INSERT INTO dns_zones(domain_id,service_id,customer_id,zone_name,status,created_at,updated_at)
+                VALUES(21,10,1,'customer.example.invalid','pending',NOW(),NOW());");
+            // A fixed DB clock makes both observations have the same saved timestamp.
+            $pdo->exec('SET timestamp=1796590800');
+            $two->db()->pdo()->exec('SET timestamp=1796590800');
+            test_assert_true($pdo->query('SELECT CONNECTION_ID()')->fetchColumn() !== $two->db()->pdo()->query('SELECT CONNECTION_ID()')->fetchColumn());
+            assertDelegationOrdering($one,$two,static fn(): string=>(string)$pdo->query('SELECT NOW()')->fetchColumn());
+            $pdo->exec("UPDATE domains SET status='pending_dns',delegation_checked_at=NULL,delegation_error=NULL;
+                UPDATE dns_zones SET status='pending'; DELETE FROM service_events");
+            $GLOBALS['fixtureNameservers'] = static function (): array { return Fiber::suspend('resolver waiting'); };
+            $job = ['payload'=>['service_id'=>10,'domain_id'=>21]];
+            $older = new Fiber(static fn () => (new DomainService($one))->handleDelegationCheck($job));
+            $newer = new Fiber(static fn () => (new DomainService($two))->handleDelegationCheck($job));
+            test_assert_same('resolver waiting',$older->start()); test_assert_same('resolver waiting',$newer->start());
+            $older->resume([['target'=>'ns1.example.invalid'],['target'=>'ns2.example.invalid']]);
+            $newer->resume([]);
+            test_assert_same(['delegation_pending'],$pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN));
+
+        } finally {
+            $server->exec('DROP DATABASE `'.$database.'`');
+        }
     },
     'missing-config' => static function (): void {
         $app = new Application(['db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);

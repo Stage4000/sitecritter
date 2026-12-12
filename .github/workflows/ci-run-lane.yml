@@ -904,6 +904,7 @@ jobs:
         run: |
           php tests/Integration/BillingSettlementTest.php
           php tests/Integration/ManagedDnsPublicationGateTest.php
+          php tests/Fixtures/DomainDelegationObservation.php reversed-completion-maria
           php tests/Integration/RegistrarSyncBindingTest.php
           php tests/Integration/BillingSuspensionAdmissionTest.php
           php tests/Integration/CertificateRequestQueueTest.php

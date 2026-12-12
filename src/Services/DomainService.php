@@ -362,6 +362,24 @@ class DomainService
         if ($expectedNameservers === []) {
             throw new RuntimeException('Nameserver verification is unavailable until expected nameservers are configured.');
         }
+        $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true)
+            || $pdo->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION || $pdo->inTransaction()) {
+            throw new RuntimeException('Nameserver verification requires a fresh transactional database connection.');
+        }
+
+        // Reserve ordering before using the resolver, without changing the saved result.
+        // A newer attempt takes the slot even when its result is not yet available.
+        $token = bin2hex(random_bytes(16));
+        $reservation = $pdo->prepare('UPDATE domains SET delegation_observation_token = :token
+            WHERE id = :id AND service_id = :service AND customer_id = :owner AND domain_name = :hostname
+            AND EXISTS (SELECT 1 FROM services s WHERE s.id = domains.service_id AND s.customer_id = domains.customer_id)');
+        $reservation->execute(['token'=>$token, 'id'=>$domainId, 'service'=>$serviceId,
+            'owner'=>(int)$domain['customer_id'], 'hostname'=>(string)$domain['domain_name']]);
+        if ($reservation->rowCount() !== 1) {
+            return;
+        }
+
         $before = self::delegationEvidence($pdo, $domainId, $serviceId, (int)$domain['customer_id'], (string)$domain['domain_name']);
         if ($before === null) {
             return;
@@ -374,14 +392,20 @@ class DomainService
         // hostname and owner are still bound to the same service afterwards.
         $pdo->beginTransaction();
         try {
-            $guard = $pdo->prepare('SELECT d.domain_name, d.customer_id, d.status, d.delegation_checked_at, d.delegation_error'
-                . $binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+            if ($driver === 'sqlite') {
+                // Acquire the SQLite writer slot before reading verification state.
+                $lock = $pdo->prepare('UPDATE domains SET id = id WHERE id = :id AND service_id = :service');
+                $lock->execute(['id'=>$domainId, 'service'=>$serviceId]);
+            }
+            $guard = $pdo->prepare('SELECT d.domain_name, d.customer_id, d.status, d.delegation_checked_at, d.delegation_error,
+                d.delegation_observation_token' . $binding . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
             $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
             $current = $guard->fetch(\PDO::FETCH_ASSOC);
-            // A separate check may have committed while the resolver ran.
-            // Preserve the newer saved observation instead of publishing an earlier DNS answer.
+            // Keep the evidence fence for an older worker that does not yet reserve tokens.
             if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
                 || (int) $current['customer_id'] !== (int) $domain['customer_id']
+                || !is_string($current['delegation_observation_token'] ?? null)
+                || !hash_equals($token, $current['delegation_observation_token'])
                 || self::delegationEvidence($pdo, $domainId, $serviceId, (int)$current['customer_id'], (string)$current['domain_name']) !== $before) {
                 $pdo->commit();
                 return;
