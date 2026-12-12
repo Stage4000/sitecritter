@@ -340,10 +340,12 @@ class BindAuthoritativeDnsService
             $exitCode = proc_close($process);
             rewind($output);
             rewind($error);
+            $stdout = stream_get_contents($output, 65536);
+            $stderr = stream_get_contents($error, 65536);
             return [
                 'exit_code' => $exitCode,
-                'stdout' => stream_get_contents($output, 65536) ?: '',
-                'stderr' => stream_get_contents($error, 65536) ?: '',
+                'stdout' => $stdout === false ? '' : $stdout,
+                'stderr' => $stderr === false ? '' : $stderr,
             ];
         } finally {
             if (is_resource($output)) {
