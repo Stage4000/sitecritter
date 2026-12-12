@@ -13,6 +13,13 @@ function store_quote_fields(array $overrides = []): array
 }
 
 return [
+    'store quote retries only retain the canonical operation key' => static function (): void {
+        $key = str_repeat('a1', 32);
+        test_assert_same($key, App\Services\StoreCheckoutDrafts::validOperationKey($key));
+        foreach (['', strtoupper($key), substr($key, 1), str_repeat('g', 64), [$key], null] as $value) {
+            test_assert_same(null, App\Services\StoreCheckoutDrafts::validOperationKey($value));
+        }
+    },
     'Owners step back through filtered saved quote pages with stable cursors and scoped descending results' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $quotes='/services/10/store/quotes';

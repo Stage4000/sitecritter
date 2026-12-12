@@ -14,6 +14,8 @@ use App\Services\StoreWritePermissionChanged;
 use App\Services\StoreSettingsConflict;
 use App\Services\StoreSettingsSnapshot;
 use App\Services\WebsiteMedia;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use DomainException;
 use Throwable;
 
@@ -84,8 +86,8 @@ final class StoreProductsController
                 'Content-Type'=>'text/csv; charset=utf-8',
                 'Content-Disposition'=>'attachment; filename="sitecritter-product-drafts-' . $serviceId . '.csv"',
             ] + $headers);
-        } catch (\App\Services\StoreProductValidation $error) {
-            return $this->app->render('customer/store-products-unavailable', ['notice'=>$error->getMessage()], 422)->withHeaders($headers);
+        } catch (\App\Services\StoreProductValidation) {
+            return $this->app->render('customer/store-products-unavailable', [], 422)->withHeaders($headers);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
         } catch (Throwable) {
@@ -271,10 +273,10 @@ final class StoreProductsController
                 $revision = $expected;
                 $this->verifyForm($request);
                 $saved = $products->saveDraft($customerId, $serviceId, $productId, $revision, $raw, $actorId);
-                flash('success', 'Product draft saved.');
+                FlashMessages::add('success', 'Product draft saved.');
                 return $this->app->redirect($productsPath . '/' . $saved . $listSuffix);
-            } catch (StoreWritePermissionChanged $error) {
-                return $this->permissionChanged($error);
+            } catch (StoreWritePermissionChanged) {
+                return $this->permissionChanged();
             } catch (StoreProductConflict) {
                 $notice = $productId === null
                     ? 'The draft version could not be verified. Check your products before copying your edits.'
@@ -329,7 +331,7 @@ final class StoreProductsController
             return $reply(['ok' => false, 'message' => 'The saved product could not be opened. Keep your edits and compare a fresh copy.'], 503);
         }
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) return $reply(['ok' => false, 'message' => 'Your session needs refreshing. Keep your edits and compare a fresh copy.'], 419);
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) return $reply(['ok' => false, 'message' => 'Your session needs refreshing. Keep your edits and compare a fresh copy.'], 419);
         $version = $request->bodyInput('revision');
         if ($nonce === '' || !is_string($version) || !preg_match('/^[1-9][0-9]*$/D', $version)) {
             return $reply(['ok' => false, 'message' => 'The draft version could not be verified. Open a fresh saved copy.'], 409);
@@ -640,10 +642,10 @@ final class StoreProductsController
                 $revision = $expected;
                 $this->verifyForm($request);
                 $saved = $products->saveVariant($customerId, $serviceId, $productId, $variantId, $revision, $raw, $actorId);
-                flash('success', 'Variant draft saved.');
+                FlashMessages::add('success', 'Variant draft saved.');
                 return $this->app->redirect($variantsPath . '/' . $saved . $listSuffix);
-            } catch (StoreWritePermissionChanged $error) {
-                return $this->permissionChanged($error);
+            } catch (StoreWritePermissionChanged) {
+                return $this->permissionChanged();
             } catch (StoreProductConflict) {
                 $notice = $variantId === null
                     ? 'The draft version could not be verified. Check your saved variants before copying your edits.'
@@ -720,7 +722,7 @@ final class StoreProductsController
                 $expected = $this->number($rawRevision, 0);
                 $revision = $expected;
                 $token = $request->bodyInput('_csrf');
-                if (!is_string($token) || !verify_csrf($token)) {
+                if (!is_string($token) || !CsrfToken::verify($token)) {
                     if ($json) { return $this->settingsJson(['ok'=>false], 419); }
                     $recovery = true;
                     throw new DomainException('Your session needs refreshing. Keep this copy open while you compare fresh settings.');
@@ -737,10 +739,10 @@ final class StoreProductsController
                 $attempted = true;
                 $saved = $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId, (int) $context['website']['id'], $authorize);
                 if ($json) { return $this->settingsJson(['ok'=>true, 'snapshot'=>StoreSettingsSnapshot::receipt($identity, $saved, $value)]); }
-                flash('success', 'Store settings saved.');
+                FlashMessages::add('success', 'Store settings saved.');
                 return $this->app->redirect($settingsPath);
-            } catch (StoreWritePermissionChanged $error) {
-                return $json ? $this->settingsJson(['ok'=>false], 403) : $this->permissionChanged($error);
+            } catch (StoreWritePermissionChanged) {
+                return $json ? $this->settingsJson(['ok'=>false], 403) : $this->permissionChanged();
             } catch (StoreSettingsConflict $error) {
                 $current = StoreSettingsSnapshot::receipt($identity, $error->revision, $error->threshold);
                 if ($json) { return $this->settingsJson(['ok'=>false, 'current'=>$current], 409); }
@@ -779,9 +781,9 @@ final class StoreProductsController
             ['Content-Type'=>'application/json; charset=utf-8', 'Cache-Control'=>'no-store', 'Vary'=>'Accept']);
     }
 
-    private function permissionChanged(StoreWritePermissionChanged $error): Response
+    private function permissionChanged(): Response
     {
-        return $this->app->render('customer/store-products-unavailable', ['notice' => $error->getMessage()], 403);
+        return $this->app->render('customer/store-products-unavailable', [], 403);
     }
 
     /** @return array{int,int}|Response */
@@ -800,7 +802,7 @@ final class StoreProductsController
     private function verifyForm(Request $request): void
     {
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             throw new DomainException('Your session needs refreshing. Review your edits and save again.');
         }
     }

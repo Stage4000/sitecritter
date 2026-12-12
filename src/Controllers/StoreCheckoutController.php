@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Services\StoreCheckoutDrafts;
 use App\Services\StoreProductConflict;
 use App\Services\StoreQuoteQuantityValidation;
 use DomainException;
@@ -170,13 +172,12 @@ final class StoreCheckoutController
         if ($saving) {
             $input = $request->input('quantity');
             $quantity = is_string($input) && strlen($input) <= 10 ? $input : '';
-            $submittedKey = $request->input('operation_key');
-            $key = is_string($submittedKey) && strlen($submittedKey) === 64 ? $submittedKey : '';
+            $key = StoreCheckoutDrafts::validOperationKey($request->input('operation_key')) ?? '';
             try {
                 $expectedProduct = $this->identifier($request->input('product_revision'));
                 $expectedVariant = $variant === null ? null : $this->identifier($request->input('variant_revision'));
                 $csrf = $request->input('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     throw new DomainException('Your session needs refreshing. Review the estimate and save again.');
                 }
                 $id = $checkout->save($customer, $service, $actor, $product, $variant, $expectedProduct, $expectedVariant, $input, $key);
