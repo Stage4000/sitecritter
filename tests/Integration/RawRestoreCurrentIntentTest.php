@@ -22,9 +22,12 @@ $server->exec('CREATE DATABASE `' . $db . '`');
 $reader = 'restore_reader_' . bin2hex(random_bytes(6));
 try {
     $pdo = new PDO($dsn . ';dbname=' . $db, $user, $password, $options);
-    // All assertions use the same database clock, including decisions only one
-    // second in the future even when a busy CI runner crosses a real second.
-    $pdo->exec('SET timestamp=1797043200');
+    // The real CLI opens its own connection and sees the live database clock.
+    // Anchor this fixture to that clock, then freeze the fixture connections
+    // for the exact one-second admission boundaries below.
+    $fixtureEpoch = (int) $pdo->query('SELECT UNIX_TIMESTAMP()')->fetchColumn();
+    test_assert_true($fixtureEpoch > 0);
+    $pdo->exec('SET timestamp=' . $fixtureEpoch);
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $contents = file_get_contents($migration);
         if (!is_string($contents)) { throw new RuntimeException('Fixture migration unavailable.'); }
@@ -147,7 +150,7 @@ try {
         // A second connection must commit the change first. The reader uses
         // fresh primary state rather than an old surrounding transaction.
         $second = new PDO($dsn.';dbname='.$db,$user,$password,$options);
-        $second->exec('SET timestamp=1797043200');
+        $second->exec('SET timestamp=' . $fixtureEpoch);
         $second->exec($change);
         test_assert_throws(fn()=>$authority->read(21,31),RuntimeException::class,'could not be confirmed');
         // Exercise each denial without approximating the exact preflight state.
