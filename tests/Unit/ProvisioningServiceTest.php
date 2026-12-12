@@ -103,6 +103,26 @@ $tests['Provisioning rejects a symlinked service directory before creating data 
         test_assert_same('Other tenant', file_get_contents($root . '/service-2/public/index.html'));
     });
 };
+$tests['Provisioning creates the exact missing website directories and reuses them on retry'] = static function (): void {
+    provisioning_fixture(static function ($service, $public, $root): void {
+        $site = dirname($public);
+        rmdir($public);
+        rmdir($site);
+        mkdir($root . '/service-2', 0700);
+        $service->provisionWebsiteService(1);
+        $identity = [];
+        foreach ([$site, $public, $site . '/data', $site . '/backups'] as $path) {
+            test_assert_same($path, realpath($path));
+            test_assert_true(is_dir($path));
+            $identity[$path] = fileinode($path);
+        }
+        $service->provisionWebsiteService(1);
+        foreach ($identity as $path => $inode) {
+            test_assert_same($inode, fileinode($path));
+        }
+        test_assert_same(['.', '..'], scandir($root . '/service-2'));
+    });
+};
 $tests['Provisioning does not write to an existing read-only public directory'] = static function (): void {
     provisioning_fixture(static function ($service, $public, $root, $app): void {
         // Run the suite as a non-root user so filesystem permissions are enforced.
