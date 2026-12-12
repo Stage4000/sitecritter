@@ -34,7 +34,17 @@ async function environment(t,width=390,theme='light',javaScriptEnabled=false){
  return {directory,fixture,origin,context,page,fresh,responses,width,theme,errors:()=>errors};
 }
 async function keyboard(page,target){await target.scrollIntoViewIfNeeded();for(let n=0;n<120&&!await target.evaluate(el=>el===document.activeElement);n++)await page.keyboard.press('Tab');assert.ok(await target.evaluate(el=>el===document.activeElement),'native keyboard reaches intended control');assert.ok((await target.boundingBox()).height>=44,'44px action target');await page.keyboard.press('Enter');}
-async function capture(e,name){assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.PAID_MEMBER_SCREENSHOTS){mkdirSync(process.env.PAID_MEMBER_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.PAID_MEMBER_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});}}
+async function capture(e,name){
+ await e.page.waitForLoadState('load');
+ const layout=await e.page.evaluate(async()=>{
+  await document.fonts.ready;
+  const memberSheet=document.querySelector('link[rel="stylesheet"][href="/assets/member-access.css"]');
+  return {viewport:innerWidth,width:document.documentElement.scrollWidth,memberSheetLoaded:!!memberSheet?.sheet};
+ });
+ if(name.startsWith('visitor-'))assert.equal(layout.memberSheetLoaded,true,name+' has its local member stylesheet');
+ assert.ok(layout.width<=layout.viewport,name+' exceeds its viewport: '+layout.width+' > '+layout.viewport);
+ if(process.env.PAID_MEMBER_SCREENSHOTS){mkdirSync(process.env.PAID_MEMBER_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.PAID_MEMBER_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});}
+}
 async function add(e,name='Maya <member>'){await e.page.goto(e.origin+base);await e.page.locator('form[method="post"][action$="/members"]').getByLabel('Member name',{exact:true}).fill(name);await keyboard(e.page,e.page.getByRole('button',{name:'Add member',exact:true}));await e.page.waitForURL(new RegExp(base+'/[0-9]+$'));assert.equal(e.responses.at(-1).status,303);return new URL(e.page.url()).pathname;}
 async function choose(e,path,ids=['page:100:1','pdf:101']){await e.page.goto(e.origin+path+'/access');for(const id of ids)await e.page.locator(`input[name="picked[]"][value="${id}"]`).check();await keyboard(e.page,e.page.getByRole('button',{name:'Review changes',exact:true}));await e.page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();}
 async function confirm(e){await e.page.getByLabel(/I confirm these access changes/).check();await keyboard(e.page,e.page.getByRole('button',{name:'Confirm access changes',exact:true}));await e.page.getByRole('heading',{name:'Maya <member>',exact:true}).waitFor();assert.equal(e.responses.at(-1).status,303);}
