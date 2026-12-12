@@ -16,6 +16,19 @@ final class ForumPublicRenderer
         return $entry['id'];
     }
 
+    private static function accentColor(mixed $value): string
+    {
+        if (!is_string($value) || preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D', $value) !== 1) {
+            return '#0d6efd';
+        }
+
+        // Emit a new CSS token from a number, never the saved source string
+        // inside the style element. Keep the short form and leading zeros.
+        $rgb = intval(substr($value, 1), 16);
+
+        return strlen($value) === 4 ? sprintf('#%03x', $rgb) : sprintf('#%06x', $rgb);
+    }
+
     /** @param array<mixed> $snapshot
      * @param callable(string,?int):string $link
      * @param null|array{backUrl:string} $preview
@@ -57,8 +70,7 @@ final class ForumPublicRenderer
             $visibleThreads = array_slice($visibleThreads, ($pageNumber - 1) * ForumReadingSearch::PAGE_SIZE, ForumReadingSearch::PAGE_SIZE);
         }
         $title = $thread['title'] ?? $category['name'] ?? 'Community';
-        $accent = is_string($site['accent'] ?? null) && preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D', $site['accent']) === 1
-            ? $site['accent'] : '#0d6efd';
+        $accent = self::accentColor($site['accent'] ?? null);
         $fontPair = ($snapshot['schema'] ?? null) === 2 ? BuilderTypography::normalize($site['fontPair'] ?? null) : 'original';
         $typeStyles = BuilderTypography::styles($fontPair);
         $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
