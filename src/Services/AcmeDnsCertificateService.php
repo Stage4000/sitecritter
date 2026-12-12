@@ -389,13 +389,60 @@ class AcmeDnsCertificateService
             : null;
     }
 
+    /** Read only the regular file resolved for this lineage and reject a change during the read. */
+    private function readLocalPublicChain(string $fullchainPath): ?string
+    {
+        $maxBytes = 131072;
+        clearstatcache(true);
+        $path = $this->localPublicChain($fullchainPath);
+        $before = $path === null ? false : @lstat($path);
+        if ($path === null || $before === false || ($before['mode'] & 0170000) !== 0100000
+            || $before['nlink'] !== 1 || $before['size'] < 1 || $before['size'] > $maxBytes) {
+            return null;
+        }
+        $handle = @fopen($path, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+        try {
+            $start = fstat($handle);
+            if ($start === false || !self::sameChainFile($before, $start)) {
+                return null;
+            }
+            $bytes = @stream_get_contents($handle, $maxBytes + 1);
+            $end = fstat($handle);
+            clearstatcache(true);
+            $resolved = $this->localPublicChain($fullchainPath);
+            $after = $resolved === $path ? @lstat($path) : false;
+            if (!is_string($bytes) || strlen($bytes) !== $before['size'] || $end === false || $after === false
+                || !self::sameChainFile($before, $end) || !self::sameChainFile($before, $after)) {
+                return null;
+            }
+            return $bytes;
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @param array<mixed> $first
+     * @param array<mixed> $second
+     */
+    private static function sameChainFile(array $first, array $second): bool
+    {
+        foreach (['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime'] as $field) {
+            if ($first[$field] !== $second[$field]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** @return array{issued_at: string, expires_at: string} */
     private function certificateValidity(string $fullchainPath): array
     {
-        $maxBytes = 131072;
-        $path = $this->localPublicChain($fullchainPath);
-        $content = $path !== null && is_file($path) ? @file_get_contents($path, false, null, 0, $maxBytes + 1) : false;
-        if (!is_string($content) || strlen($content) > $maxBytes
+        $content = $this->readLocalPublicChain($fullchainPath);
+        if ($content === null
             || preg_match('/\A-----BEGIN CERTIFICATE-----\R[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----/', ltrim($content), $leaf) !== 1
             || !function_exists('openssl_x509_parse')) {
             throw new RuntimeException('Certbot certificate validity could not be verified.');
