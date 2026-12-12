@@ -97,7 +97,7 @@ final class RawRestoreCurrentIntent
                 )) {
                 self::refuse();
             }
-            return [
+            $intent = [
                 'restore_request_id'=>$request, 'job_id'=>$job, 'attempt_id'=>$attempt,
                 'customer_id'=>$customer,
                 'source_service_id'=>$source,
@@ -110,6 +110,21 @@ final class RawRestoreCurrentIntent
                 'reviewed_sha256'=>self::digest($row['reviewed_sha256'] ?? null),
                 'restore_authorized'=>false,
             ];
+            // A well-formed digest is not proof it describes this exact plan.
+            // Verify using the same canonical fingerprint as the private review CLI.
+            RawSiteRestoreReview::assertUnchanged([
+                'backup'=>[
+                    'customer_id'=>$customer, 'service_id'=>$source,
+                    'job_id'=>$intent['source_capture_job_id'], 'attempt_id'=>$intent['source_capture_attempt_id'],
+                ],
+                'backup_receipt_sha256'=>$intent['source_receipt_sha256'],
+                'destination'=>[
+                    'customer_id'=>$customer, 'service_id'=>$intent['destination_service_id'],
+                    'authority_sha256'=>$intent['destination_authority_sha256'],
+                ],
+                'restore_request_id'=>$request,
+            ], $intent['reviewed_sha256']);
+            return $intent;
         } catch (Throwable) {
             self::refuse();
         }

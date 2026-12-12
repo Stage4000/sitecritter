@@ -18,6 +18,26 @@ contains private file bytes and hashes, not a published backup result.
 Only a separate trusted store may encrypt and retain it. It should never
 be logged, passed to a browser or made available as a public file.
 
+## Size review before enrolling a test site
+
+A trusted worker can call `measure_files` with the same protected identity
+and quiesced directory descriptor. It returns logical source bytes, the
+entry count, directory depth, and whether the source bytes fit the 8 MiB
+capture ceiling. It reads metadata twice, not payload bytes; it emits no
+filenames, creates no archive, and proves neither content stability nor
+restore eligibility. It can count an over-limit photo tree up to 64 MiB
+while keeping the same entry and depth bounds as capture. Unsafe entries,
+a changing source or a larger tree refuse the review rather than
+returning partial totals.
+
+Size the eligible directory, not a compressed ZIP, and check SQL and
+serialized package limits separately. A passing size review, local
+checksum or successful small rehearsal is not proof that an existing site
+will be protected. The tests exercise the exact source byte limit, a
+one-byte excess, and a synthetic 48 MiB logical tree; copying verified
+component bytes to a separate fixture does not exercise the native
+restore worker or recover a database.
+
 This is not a command, runtime enablement, database capture, storage
 commit, customer backup promise or restore. Require a separately
 authorized and verified MariaDB export before recording full raw-site

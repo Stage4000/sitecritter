@@ -27,7 +27,7 @@ function registrar_sync_fixture(): Application
         CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, domain_name TEXT,
         registrar_provider TEXT, registrar_domain_id TEXT, registrar_status TEXT, registrar_auto_renew INTEGER,
         registered_at TEXT, expires_at TEXT, registrar_last_synced_at TEXT, registrar_last_error TEXT, updated_at TEXT);
-        CREATE TABLE domain_registrar_events(domain_id INTEGER,operation TEXT,status TEXT,provider TEXT,provider_reference TEXT,payload_json TEXT,error_message TEXT,created_at TEXT);
+        CREATE TABLE domain_registrar_events(id INTEGER PRIMARY KEY,domain_id INTEGER,operation TEXT,status TEXT,provider TEXT,provider_reference TEXT,payload_json TEXT,error_message TEXT,created_at TEXT);
         CREATE TABLE fixture_notices(service_id INTEGER,event_type TEXT);
         INSERT INTO services VALUES(10,1),(11,2);
         INSERT INTO domains VALUES (21,10,1,'first.example.invalid','simulated','one','active',0,
@@ -71,6 +71,22 @@ return [
         $worker->handleDomainSync(registrar_sync_job());
         test_assert_same('Prior exact state',$pdo->query('SELECT registrar_last_error FROM domains')->fetchColumn());
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM domain_registrar_events')->fetchColumn());
+    },
+    'An older refresh cannot undo a successful same-second refresh with unchanged fields' => static function():void {
+        $app=registrar_sync_fixture();$pdo=$app->db()->pdo();
+        $current=['status'=>'active','expires_at'=>'2099-01-01','provider'=>'simulated','auto_renew'=>false];
+        $later=registrar_sync_worker($app,static fn():array=>$current);
+        $later->handleDomainSync(registrar_sync_job());
+        $before=$pdo->query('SELECT * FROM domains')->fetch(PDO::FETCH_ASSOC);
+        $old=registrar_sync_worker($app,static function() use($pdo,$later,$before):array {
+            $later->handleDomainSync(registrar_sync_job());
+            test_assert_same($before,$pdo->query('SELECT * FROM domains')->fetch(PDO::FETCH_ASSOC));
+            return ['status'=>'expired','expires_at'=>'2020-01-01','provider'=>'simulated','auto_renew'=>false];
+        });
+        $old->handleDomainSync(registrar_sync_job());
+        test_assert_same($before,$pdo->query('SELECT * FROM domains')->fetch(PDO::FETCH_ASSOC));
+        test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM domain_registrar_events')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM fixture_notices')->fetchColumn());
     },
     'Expiry notification is atomic with the exact result and is sent only on entry into expired' => static function():void {
         $app=registrar_sync_fixture();$pdo=$app->db()->pdo();

@@ -252,12 +252,13 @@ class SslService
                 if ($domainId === null) {
                     throw new RuntimeException('The saved renewal domain is invalid.');
                 }
-                if ($this->hasQueuedRenewalJob($id, $serviceId, $domainId, $mysql)) {
+                $validity = self::renewalValidityVersion($current);
+                if ($this->hasQueuedRenewalJob($id, $serviceId, $domainId, $validity, $mysql)) {
                     return;
                 }
                 $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', [
                     'certificate_id' => $id, 'service_id' => $serviceId, 'domain_id' => $domainId,
-                    'saved_validity' => self::renewalValidityVersion($current),
+                    'saved_validity' => $validity,
                 ], null);
                 if ($jobId < 1) {
                     throw new RuntimeException('Certificate renewal could not be queued.');
@@ -409,6 +410,7 @@ class SslService
             throw new RuntimeException('Certificate publication could not start.');
         }
         $canRecordFailure = false;
+        $requiresServedReview = false;
         try {
             if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
                 // Reserve the writer before revalidating the target snapshot.
@@ -418,7 +420,11 @@ class SslService
             if ($renewal) {
                 $current = $this->renewalTarget($pdo, $certificateId, true);
                 if ($current === null || !$this->sameRenewalTarget($certificate, $current)) {
-                    throw new RuntimeException('The SSL target or saved certificate changed during renewal.');
+                    // A successful Certbot command can advance the live lineage
+                    // before the application rejects these saved dates.
+                    $requiresServedReview = $provider === 'acme-dns01-certbot';
+                    throw new RuntimeException('The SSL target or saved certificate changed during renewal.'
+                        . ($requiresServedReview ? ' Verify the served certificate before retrying.' : ''));
                 }
                 $canRecordFailure = true;
             } else {
@@ -481,6 +487,20 @@ class SslService
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            if ($requiresServedReview) {
+                // This is a platform audit entry, not an error on the newer
+                // certificate or a customer-facing service event.
+                try {
+                    $this->app->audit()->log(null, 'ssl.renewal_publication_rejected', 'certificate', $certificateId, [
+                        'service_id'=>(int) $certificate['service_id'],
+                        'domain_id'=>(int) $certificate['domain_id'],
+                        'reason'=>'renewal_target_changed',
+                        'served_state'=>'unverified',
+                    ]);
+                } catch (\Throwable) {
+                    throw new RuntimeException('SSL publication was rejected and its audit entry could not be recorded. Verify the served certificate.', 0, $throwable);
+                }
+            }
             if (!$canRecordFailure) {
                 throw $throwable;
             }
@@ -538,7 +558,7 @@ class SslService
         });
     }
 
-    private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, bool $mysql): bool
+    private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, string $validity, bool $mysql): bool
     {
         $certificate = "JSON_EXTRACT(payload_json, '$.certificate_id')";
         if ($mysql) { $certificate = "JSON_UNQUOTE($certificate)"; }
@@ -562,11 +582,17 @@ class SslService
                 if (!is_array($payload) || CustomerSupportGrants::id($payload['certificate_id'] ?? null) !== $certificateId) {
                     continue;
                 }
-                // Old certificate-only jobs still represent this target. A
-                // newer job must bind both current IDs, just like the worker.
-                if ((!array_key_exists('service_id', $payload) && !array_key_exists('domain_id', $payload))
-                    || (CustomerSupportGrants::id($payload['service_id'] ?? null) === $serviceId
-                        && CustomerSupportGrants::id($payload['domain_id'] ?? null) === $domainId)) {
+                $legacy = !array_key_exists('service_id', $payload) && !array_key_exists('domain_id', $payload);
+                $bound = CustomerSupportGrants::id($payload['service_id'] ?? null) === $serviceId
+                    && CustomerSupportGrants::id($payload['domain_id'] ?? null) === $domainId;
+                if (!array_key_exists('saved_validity', $payload)) {
+                    // Unversioned legacy jobs still pass the existing worker checks.
+                    if ($legacy || $bound) { return true; }
+                    continue;
+                }
+                // A versioned job must also match this saved issuance. Older
+                // jobs remain untouched and will be skipped by the worker.
+                if ($bound && is_string($payload['saved_validity']) && hash_equals($validity, $payload['saved_validity'])) {
                     return true;
                 }
             }

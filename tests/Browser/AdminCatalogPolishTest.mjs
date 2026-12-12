@@ -1,6 +1,6 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';
@@ -114,5 +114,63 @@ test('native invalid and canceled submits keep the leave guard armed; unconfirme
     await capture(page,'template-unconfirmed-phone');
     await retained.getByLabel('Template name',{exact:true}).press('Enter');assert.equal(responses.filter(r=>r.method==='POST').length,1);assert.deepEqual(responses.at(-1).state,before);
     await canceledLeave(page,page.getByRole('navigation',{name:'Catalog sections',exact:true}).getByRole('link',{name:'Products and plans',exact:true}));
+    await fits(page);
+});
+
+function renderCustomerDirectory(query={},empty=false) {
+    const source='require "tests/bootstrap.php"; require "tests/Unit/AdminCustomerSearchTest.php"; [$app]=admin_customer_search_fixture(); $_SESSION=[]; if($argv[2]==="empty")$app->db()->pdo()->exec("DELETE FROM customers"); $response=admin_customer_search_request($app,json_decode($argv[1],true,32,JSON_THROW_ON_ERROR)); echo json_encode(["status"=>admin_customer_search_result($response,"status"),"body"=>admin_customer_search_result($response,"body")],JSON_THROW_ON_ERROR);';
+    const result=spawnSync(process.env.PHP_BINARY||'php',['-r',source,JSON.stringify(query),empty?'empty':'full'],{cwd:fileURLToPath(new URL('../..',import.meta.url)),encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);assert.equal(result.stderr,'');return JSON.parse(result.stdout);
+}
+async function openCustomerDirectory(t,{width,theme,textScale=1,empty=false}) {
+    const origin='https://customer-directory.example.test';
+    const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:false});
+    t.after(()=>context.close());
+    await context.route('**/*',route=>{
+        const req=route.request(),url=new URL(req.url());assert.equal(req.method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,origin);
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':'image/webp'});
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        assert.equal(url.pathname,'/admin/customers');
+        const response=renderCustomerDirectory(Object.fromEntries(url.searchParams),empty||url.searchParams.has('empty'));
+        const html='<!doctype html><html data-bs-theme="'+theme+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"><style>html{font-size:'+(textScale*100)+'%}</style></head><body class="site-product-panel"><main id="sitecritter-app-main">'+response.body+'</main></body></html>';
+        return route.fulfill({status:response.status,contentType:'text/html',body:html});
+    });
+    const page=await context.newPage();await page.goto(origin+'/admin/customers'+(empty?'?empty=1':''));return page;
+}
+test('customer directory reads and searches saved accounts from phone to desktop', {timeout:20000},async t=>{
+    for(const options of [{width:320,theme:'dark'},{width:320,theme:'dark',textScale:2},{width:768,theme:'light'},{width:1200,theme:'dark'}]){
+        const page=await openCustomerDirectory(t,options);
+        const accounts=page.getByRole('list',{name:'Customer accounts'}).getByRole('listitem');
+        assert.equal(await accounts.count(),4);
+        assert.match(await accounts.first().innerText(),/AlphaXYZ Studio/);
+        assert.match(await accounts.nth(1).innerText(),/Other Shop[\s\S]*inactive/i);
+        const open=accounts.nth(2).getByRole('link',{name:'Open Alpha_%! Paper & Ink'});
+        assert.equal(await open.getAttribute('href'),'/admin/customers/2');
+        await open.focus();assert.equal(await open.evaluate(el=>el===document.activeElement),true);
+        assert.ok((await open.boundingBox()).height>=44);await fits(page);
+        if(process.env.ADMIN_CATALOG_SCREENSHOTS&&!options.textScale){
+            mkdirSync(process.env.ADMIN_CATALOG_SCREENSHOTS,{recursive:true});
+            await page.screenshot({path:resolve(process.env.ADMIN_CATALOG_SCREENSHOTS,'customer-directory-'+options.width+'-'+options.theme+'.png'),fullPage:true});
+        }
+        if(options.width===320&&!options.textScale){
+            const search=page.getByRole('searchbox',{name:'Search by name or billing email'});
+            await search.fill('Alpha_%!');
+            await Promise.all([page.waitForURL(url=>url.searchParams.get('q')==='Alpha_%!'),search.press('Enter')]);
+            assert.equal(await accounts.count(),1);
+            assert.match(await page.getByRole('status').innerText(),/1 matching customer/);
+            await fits(page);
+            await page.getByRole('link',{name:'Clear search'}).press('Enter');
+            await page.waitForURL('https://customer-directory.example.test/admin/customers');
+            assert.equal(await accounts.count(),4);
+        }
+        await page.context().close();
+    }
+});
+test('customer directory keeps management actions out of a read-only empty account list', {timeout:10000},async t=>{
+    const page=await openCustomerDirectory(t,{width:320,theme:'light',empty:true});
+    assert.equal(await page.getByRole('heading',{name:'No customers yet.'}).isVisible(),true);
+    assert.equal(await page.getByRole('link',{name:'Add customer'}).count(),0);
     await fits(page);
 });
