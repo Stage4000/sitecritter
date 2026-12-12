@@ -5,7 +5,7 @@ declare(strict_types=1);
 session_start();
 $app = require dirname(__DIR__).'/bootstrap/app.php';
 use App\Services\AdminSupportPolicy;
-use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery,RecoveryEnrollment,VisitorAccessCredential};
+use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery,RecoveryEnrollment};
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -61,7 +61,7 @@ try {
     if (in_array($action, $cookieActions, true)) {
         if ($method !== 'POST' || !$cookieMode) { throw new SupportError('Cookie transport POST required.', 405); }
         $site = support_string($input, 'site');
-        $binding = VisitorAccessCredential::read($site, $_COOKIE);
+        $binding = Actor::readVisitorCookie($site, $_COOKIE);
         if ($action === 'visitor-cookie-status') {
             if ($binding === null) { support_reply(['state' => 'unavailable']); }
             try {
@@ -77,7 +77,7 @@ try {
             throw new SupportError('Browser conversation changed. Reopen support before continuing.', 409);
         }
         if ($action === 'visitor-cookie-clear') {
-            header('Set-Cookie: ' . VisitorAccessCredential::clear($site), false);
+            header('Set-Cookie: ' . Actor::clearVisitorCookie($site), false);
             support_reply(['state' => 'cleared']);
         }
         if ($action === 'visitor-cookie-migrate') {
@@ -90,9 +90,9 @@ try {
         }
         $receipt = $desk->visitorCookieReceipt($site, $creation, $token);
         $ttl = $receipt['state'] === 'active'
-            ? min(VisitorAccessCredential::MAX_AGE, max(1, $receipt['access_expires'] - time()))
-            : VisitorAccessCredential::MAX_AGE;
-        header('Set-Cookie: ' . VisitorAccessCredential::set($site, $creation, $token, $ttl), false);
+            ? min(Actor::VISITOR_COOKIE_MAX_AGE, max(1, $receipt['access_expires'] - time()))
+            : Actor::VISITOR_COOKIE_MAX_AGE;
+        header('Set-Cookie: ' . Actor::setVisitorCookie($site, $creation, $token, $ttl), false);
         // An acknowledged response is not proof that the browser accepted the cookie.
         // The client must read visitor-cookie-status before sending or purging legacy access.
         support_reply($receipt);
@@ -104,7 +104,7 @@ try {
         if ($method !== 'POST') { throw new SupportError('POST required.', 405); }
         if (array_key_exists('capability', $input)) { throw new SupportError('Unexpected body credential.', 400); }
         $site = support_string($input, 'site');
-        $visitorBinding = VisitorAccessCredential::read($site, $_COOKIE);
+        $visitorBinding = Actor::readVisitorCookie($site, $_COOKIE);
         if ($visitorBinding === null) { throw new SupportError('Browser access cookie is unavailable.', 401); }
         $visitorReceipt = $desk->visitorCookieReceipt($site, $visitorBinding['creationId'], $visitorBinding['capability']);
         if ($action === 'start') {
@@ -144,8 +144,8 @@ try {
         $result=(new Recovery($db))->recover($site,$creation,support_string($input,'proof'),
             support_string($input,'operation_id'),$replacement,support_string($input,'replacement_proof'));
         if ($cookieMode) {
-            $ttl=min(VisitorAccessCredential::MAX_AGE, max(1, $result['access_expires'] - time()));
-            header('Set-Cookie: '.VisitorAccessCredential::set($site,$creation,$replacement,$ttl),false);
+            $ttl=min(Actor::VISITOR_COOKIE_MAX_AGE, max(1, $result['access_expires'] - time()));
+            header('Set-Cookie: '.Actor::setVisitorCookie($site,$creation,$replacement,$ttl),false);
         }
         support_reply($result);
     }
@@ -162,7 +162,7 @@ try {
                 support_string($input,'subject'),support_string($input,'body'),support_string($input,'recovery_hash'));
             if ($visitorBinding !== null) {
                 // A delayed acknowledgement must not reset a newer browser cookie.
-                $ticket['capability_hash'] = VisitorAccessCredential::fingerprint($capability);
+                $ticket['capability_hash'] = Actor::visitorFingerprint($capability);
             }
             support_reply($ticket, 201);
         }

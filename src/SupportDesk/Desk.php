@@ -99,7 +99,7 @@ final class Desk
      */
     public function visitorCookieReceipt(string $siteKey, string $creationId, string $capability): array
     {
-        $fingerprint = VisitorAccessCredential::fingerprint($capability);
+        $fingerprint = Actor::visitorFingerprint($capability);
         $creationId = $this->key($creationId);
         $record = $this->one(
             'SELECT c.id, c.workspace_id, c.requester_expires, c.requester_hash
