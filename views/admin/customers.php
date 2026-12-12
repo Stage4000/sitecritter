@@ -23,8 +23,8 @@ $canManageCustomers = \App\Services\AdminSupportPolicy::fullPanel($app, $authUse
     <section class="site-customer-panel card" aria-labelledby="site-customer-list-title">
         <form action="/admin/customers" method="get" class="site-customer-search" role="search" aria-label="Customers">
             <div class="site-customer-search-copy">
-                <label class="form-label fw-semibold" for="customer-search">Search by name or billing email</label>
-                <p id="customer-search-help">Searches saved customer names and billing contacts.</p>
+                <label class="form-label fw-semibold" for="customer-search">Search by name, billing email, or account ID</label>
+                <p id="customer-search-help">For an exact account, enter its ID with #, such as #123.</p>
             </div>
             <div class="site-customer-search-controls">
                 <input class="form-control" type="search" id="customer-search" name="q" maxlength="120"
@@ -35,7 +35,7 @@ $canManageCustomers = \App\Services\AdminSupportPolicy::fullPanel($app, $authUse
                 <?php endif; ?>
             </div>
             <?php if ($customerSearchInvalid): ?>
-                <p class="site-customer-search-error" id="customer-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or clear the search.</p>
+                <p class="site-customer-search-error" id="customer-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or use # followed by a valid account ID.</p>
             <?php endif; ?>
         </form>
 
@@ -58,7 +58,7 @@ $canManageCustomers = \App\Services\AdminSupportPolicy::fullPanel($app, $authUse
                 <span class="site-customer-empty-mark" aria-hidden="true">◇</span>
                 <?php if ($customerSearch !== ''): ?>
                     <h3>No matching customers.</h3>
-                    <p>Try another name or billing email, or clear the search to see every customer.</p>
+                    <p>Try another name, billing email, or account ID, or clear the search to see every customer.</p>
                     <a class="btn btn-outline-secondary" href="/admin/customers">Show all customers</a>
                 <?php else: ?>
                     <h3>No customers yet.</h3>
