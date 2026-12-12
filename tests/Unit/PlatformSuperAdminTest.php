@@ -127,7 +127,6 @@ return [
             test_assert_same('A & B Sites',$policy->configuredDisplayName());
             $credentials = new App\Services\PlatformIntegrationCredentials($app);
             $pixabayKey = new ReflectionProperty(App\Services\PixabayService::class, 'apiKey');
-            $endpoint = new ReflectionProperty(App\Services\PixabayService::class, 'endpoint');
             $resetClient = static function () use ($app): void {
                 (new ReflectionProperty(Application::class, 'pixabay'))->setValue($app, null);
             };
@@ -148,7 +147,8 @@ return [
             test_assert_true(!str_contains(json_encode($row,JSON_THROW_ON_ERROR),$params['replacement']));
             $resetClient();
             test_assert_true(hash_equals($params['replacement'],$pixabayKey->getValue($app->pixabay())));
-            test_assert_same('https://pixabay.com/api/',$endpoint->getValue($app->pixabay()));
+            test_assert_same('https://pixabay.com/api/', $credentials->pixabayConfig()['base_url']);
+            test_assert_true($app->pixabay()->enabled());
             $screen = $body($controller->index($request));
             test_assert_true(str_contains($screen,'Encrypted override configured'));
             test_assert_true(str_contains($screen,'action="/admin/platform-settings/save"'));
