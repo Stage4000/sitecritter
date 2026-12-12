@@ -38,3 +38,30 @@ test_assert_true(openssl_x509_check_private_key((string)file_get_contents($resul
     (string)file_get_contents($result['private_key_path'])));
 echo 'SITECRITTER_DNS01_',strtoupper($mode),"_WILDCARD_KEY_AND_DATES_VERIFIED\n";
 echo 'CERTIFICATE_SERIAL=', $leaf['serialNumberHex'], "\n";
+
+if ($mode === 'renew') {
+    $bin = getenv('SC_CERTBOT_BIN');
+    test_assert_true(is_string($bin) && $bin !== '');
+    $workspace = "$root/detached";
+    test_assert_true(mkdir($workspace, 0700));
+    $stable = (string) file_get_contents($result['certificate_path']);
+    $target = readlink($result['certificate_path']);
+    test_assert_true(is_string($target));
+    $detached = new App\Services\AcmeDnsCertificateService([
+        'certbot_bin' => $bin, 'acme_email' => 'operator@pilot.example',
+        'dns_credentials_file' => "$root/credentials.ini", 'acme_server' => 'https://127.0.0.1:15443/dir',
+        'dns_propagation_seconds' => 1,
+    ], null, "$root/config/live");
+    putenv("REQUESTS_CA_BUNDLE=$root/directory.crt");
+    $candidate = $detached->issueDetachedCandidate('pilot.example', true, $workspace);
+    test_assert_same('not_published', $candidate['publication']);
+    test_assert_same("$workspace/config/live/pilot.example/fullchain.pem", $candidate['fullchain_path']);
+    $leaf = (string) file_get_contents($candidate['certificate_path']);
+    $fingerprint = openssl_x509_fingerprint($leaf);
+    test_assert_true(is_string($fingerprint) && $fingerprint !== openssl_x509_fingerprint($stable));
+    test_assert_true(openssl_x509_check_private_key($leaf, (string) file_get_contents($candidate['private_key_path'])));
+    clearstatcache(true);
+    test_assert_same($target, readlink($result['certificate_path']));
+    test_assert_same($stable, file_get_contents($result['certificate_path']));
+    echo "DETACHED_CERTBOT_CANDIDATE_LEFT_ACTIVE_LINEAGE_UNCHANGED\n";
+}
