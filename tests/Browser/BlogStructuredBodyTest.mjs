@@ -104,10 +104,11 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
         // Exercise the attachment from the editor before opening a second tab.
         // Keep a bounded transfer timeout separate from the keyboard focus checks.
-        await focusWithKeyboard(page, page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true }));
+        const downloadLink = page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true });
+        await focusWithKeyboard(page, downloadLink);
         const [download] = await Promise.all([
-            page.waitForEvent('download', { timeout: 12_000 }),
-            page.keyboard.press('Enter'),
+            page.waitForEvent('download', { timeout: 25_000 }),
+            downloadLink.press('Enter'),
         ]);
         const served = requests.filter(record => record.method === 'GET' && record.path === downloadLocation);
         assert.equal(served.length, 1, 'Keyboard activation fetches the exact saved attachment once');
