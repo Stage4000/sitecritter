@@ -80,9 +80,9 @@ final class TrialEntitlement
                 'product_name'=>self::label($accepted['product_name']??null),'plan_name'=>self::label($accepted['plan_name']??null),
                 'trial_days'=>$days,'paid_amount'=>$amount,'currency'=>'USD','billing_interval'=>'month',
                 'interval_count'=>1,'conversion'=>'automatic_paid_billing'];
-            $terms['terms_sha256']=hash('sha256',json_encode($terms,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
-            if (!is_string($row['terms_sha256']??null) || !hash_equals($terms['terms_sha256'],$row['terms_sha256'])
-                || !is_string($claimedTermsHash) || !hash_equals($terms['terms_sha256'],$claimedTermsHash)) { return false; }
+            $termsHash=hash('sha256',json_encode($terms,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+            if (!is_string($row['terms_sha256']??null) || !hash_equals($termsHash,$row['terms_sha256'])
+                || !is_string($claimedTermsHash) || !hash_equals($termsHash,$claimedTermsHash)) { return false; }
             $actor=self::id($accepted['actor_user_id']??null);
             if (!array_key_exists('accepted_by',$row) || ($row['accepted_by']!==null && self::id($row['accepted_by'])!==$actor)) { return false; }
             $start=self::time($row['accepted_at']??null);$end=$start->modify('+'.$days.' days');
@@ -91,14 +91,14 @@ final class TrialEntitlement
             if ($queued<$start || $queued>=$end || $queued>$now || $now<$start || $now>=$end) { return false; }
             foreach (['trial_starts_at','period_starts_at'] as $key) { if (($row[$key]??null)!==$starts) { return false; } }
             foreach (['trial_ends_at','period_ends_at','next_invoice_at'] as $key) { if (($row[$key]??null)!==$ends) { return false; } }
-            $expected=$terms+['customer_id'=>$customerId,'actor_user_id'=>$actor,'accepted_paid_conversion'=>true,
+            $consent=['customer_id'=>$customerId,'actor_user_id'=>$actor,'accepted_paid_conversion'=>true,
                 'accepted_at'=>$starts,'trial_starts_at'=>$starts,'trial_ends_at'=>$ends,'paid_billing_starts_at'=>$ends];
             // Preserve the canonical consent shape and compare its digest separately.
-            if (array_keys($accepted)!==array_keys($expected)
+            if (array_keys($accepted)!==[...array_keys($terms),'terms_sha256',...array_keys($consent)]
                 || !is_string($accepted['terms_sha256']??null)
-                || !hash_equals($terms['terms_sha256'],$accepted['terms_sha256'])) { return false; }
-            unset($accepted['terms_sha256'],$expected['terms_sha256']);
-            return $accepted===$expected;
+                || !hash_equals($termsHash,$accepted['terms_sha256'])) { return false; }
+            unset($accepted['terms_sha256']);
+            return $accepted===($terms+$consent);
         } catch (\Throwable) { return false; }
     }
 
