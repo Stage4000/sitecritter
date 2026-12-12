@@ -31,6 +31,9 @@ test_assert_true(is_string($result['issued_at']) && is_string($result['expires_a
 test_assert_true(strtotime($result['issued_at']) <= time() && strtotime($result['expires_at']) > time());
 $leaf = openssl_x509_parse((string)file_get_contents($result['certificate_path']));
 test_assert_true(is_array($leaf));
+$phase = $mode === 'issue' ? 'save' : 'check';
+passthru('/bin/bash ' . escapeshellarg(__DIR__ . '/serve-generation.sh') . ' ' . escapeshellarg($phase), $serving);
+test_assert_same(0, $serving, 'The isolated serving-generation rehearsal did not confirm its evidence.');
 $actual = explode(', ', $leaf['extensions']['subjectAltName']);
 sort($actual);
 test_assert_same(['DNS:*.pilot.example','DNS:pilot.example'], $actual);
