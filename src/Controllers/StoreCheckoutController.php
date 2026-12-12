@@ -246,7 +246,7 @@ final class StoreCheckoutController
                 return $this->app->render('customer/store-products-unavailable', [], 503);
             }
         }
-        return $this->app->render('customer/store-quote-editor', $catalog + $links + $form, $status);
+        return $this->app->renderBoundWorkspace('customer/store-quote-editor', $catalog + $links + $form, $status);
     }
 
     /**

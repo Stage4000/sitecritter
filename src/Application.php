@@ -552,6 +552,16 @@ class Application
         };
     }
 
+    /** @param array<string, mixed> $data */
+    public function renderBoundWorkspace(string $template, array $data, int $status = 200): Response
+    {
+        return new Response(
+            $this->view()->renderBoundWorkspace($template, $data),
+            $status,
+            ['Content-Type' => 'text/html; charset=utf-8']
+        );
+    }
+
     /**
      * @param array<string, mixed> $data
      */

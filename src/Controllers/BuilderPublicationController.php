@@ -81,7 +81,7 @@ final class BuilderPublicationController
         }
         try { $review = $publication->review($customer, $service); $context = array_merge($context, $review); }
         catch (RuntimeException $exception) { $context['candidate'] = null; $context['release_error'] = $exception->getMessage(); }
-        return new Response($this->app->view()->render('customer/builder-publication', $context + [
+        return new Response($this->app->view()->renderBoundWorkspace('customer/builder-publication', $context + [
             'publication_error' => $error, 'publication_notice' => $notice, 'submitted' => $submitted,
         ]), $status, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
     }

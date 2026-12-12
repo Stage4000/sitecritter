@@ -59,7 +59,7 @@ final class BlogDraftSourceImportController
 
             /** @var array<string,mixed> $view */
             $view = array_filter($context, is_string(...), ARRAY_FILTER_USE_KEY);
-            return $this->app->render('customer/article-editor', array_merge($view, [
+            return $this->app->renderBoundWorkspace('customer/article-editor', array_merge($view, [
                 'values' => $prepared['values'], 'revision' => 0, 'notice' => '', 'unsaved' => true,
                 'articleSourcePhotosOmitted' => $prepared['photosOmitted'], 'articleSourcePreview' => true,
                 'workspaceSection' => 'articles', 'workspaceArticleIndex' => false, 'message' => null,
