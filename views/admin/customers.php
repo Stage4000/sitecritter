@@ -1,62 +1,95 @@
 <?php
 $customerSearch ??= '';
 $customerSearchInvalid ??= false;
+$canManageCustomers = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser);
 ?>
-<div class="container py-4 site-admin">
-    <div class="card table-card">
-        <div class="card-body">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <h1 class="h4 mb-0">Customers</h1>
-                <?php if (\App\Services\AdminSupportPolicy::fullPanel($app, $authUser)): ?>
-                <div class="d-flex flex-wrap gap-2">
-                    <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
+<div class="container py-4 site-admin site-customer-directory">
+    <link rel="stylesheet" href="/assets/customer-directory.css">
+    <header class="site-customer-hero">
+        <div class="site-customer-hero-copy">
+            <p class="site-module-eyebrow">Administration · Customer accounts</p>
+            <h1>Customers</h1>
+            <p>Find an organization and open its saved account to review services. Staff accounts are managed separately.</p>
+            <?php if ($canManageCustomers): ?>
+                <div class="site-customer-hero-actions">
                     <a class="btn btn-primary" href="/admin/customers/new">Add customer</a>
+                    <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
                 </div>
-                <?php endif; ?>
-            </div>
-            <form action="/admin/customers" method="get" class="mb-3" role="search" aria-label="Customers">
-                <label class="form-label fw-semibold" for="customer-search">Search by name or billing email</label>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <input class="form-control w-auto mw-100" type="search" id="customer-search" name="q"
-                           maxlength="120" value="<?= e($customerSearch) ?>" style="min-height:44px"<?= $customerSearchInvalid ? ' aria-invalid="true" aria-describedby="customer-search-error"' : '' ?>>
-                    <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Search</button>
-                    <?php if ($customerSearch !== '' || $customerSearchInvalid): ?>
-                        <a class="btn btn-outline-secondary" style="min-height:44px" href="/admin/customers">Clear search</a>
-                    <?php endif; ?>
-                </div>
-                <?php if ($customerSearchInvalid): ?>
-                    <p class="mb-0 mt-2" id="customer-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or clear the search.</p>
-                <?php endif; ?>
-            </form>
-
-            <?php if (!$customerSearchInvalid && $customers === []): ?>
-                <?php if ($customerSearch !== ''): ?>
-                    <p class="mb-0">No matching customers. Try another name or billing email, or clear the search.</p>
-                <?php else: ?>
-                    <p class="mb-0">No customers yet.</p>
-                <?php endif; ?>
-            <?php elseif (!$customerSearchInvalid): ?>
-            <?php if ($customerSearch !== ''): ?>
-                <p class="small" role="status"><?= count($customers) ?> matching <?= count($customers) === 1 ? 'customer' : 'customers' ?>.</p>
-            <?php endif; ?>
-            <div class="table-responsive" tabindex="0" role="region" aria-label="Customers table">
-                <table class="table align-middle mb-0">
-                    <thead><tr><th>ID</th><th>Name</th><th>Billing email</th><th>Status</th><th>Services</th><th></th></tr></thead>
-                    <tbody>
-                        <?php foreach ($customers as $customer): ?>
-                            <tr>
-                                <td><?= e((string) $customer['id']) ?></td>
-                                <td><?= e($customer['name']) ?></td>
-                                <td><?= e($customer['billing_email']) ?></td>
-                                <td><span class="<?= e(status_class($customer['status'])) ?>"><?= e($customer['status']) ?></span></td>
-                                <td><?= e((string) $customer['service_count']) ?></td>
-                                <td><a href="/admin/customers/<?= e((string) $customer['id']) ?>">Open</a></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
             <?php endif; ?>
         </div>
-    </div>
+        <img class="site-customer-guide" src="/assets/scenes/sitecritter-guide-red-v2-512.webp" width="192" height="192" alt="">
+    </header>
+
+    <section class="site-customer-panel card" aria-labelledby="site-customer-list-title">
+        <form action="/admin/customers" method="get" class="site-customer-search" role="search" aria-label="Customers">
+            <div class="site-customer-search-copy">
+                <label class="form-label fw-semibold" for="customer-search">Search by name or billing email</label>
+                <p id="customer-search-help">Searches saved customer names and billing contacts.</p>
+            </div>
+            <div class="site-customer-search-controls">
+                <input class="form-control" type="search" id="customer-search" name="q" maxlength="120"
+                       value="<?= e($customerSearch) ?>" aria-describedby="customer-search-help<?= $customerSearchInvalid ? ' customer-search-error' : '' ?>"<?= $customerSearchInvalid ? ' aria-invalid="true"' : '' ?>>
+                <button class="btn btn-primary" type="submit">Search</button>
+                <?php if ($customerSearch !== '' || $customerSearchInvalid): ?>
+                    <a class="btn btn-outline-secondary" href="/admin/customers">Clear search</a>
+                <?php endif; ?>
+            </div>
+            <?php if ($customerSearchInvalid): ?>
+                <p class="site-customer-search-error" id="customer-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or clear the search.</p>
+            <?php endif; ?>
+        </form>
+
+        <div class="site-customer-list-heading">
+            <div>
+                <p class="site-module-eyebrow">Directory</p>
+                <h2 id="site-customer-list-title">Customer accounts</h2>
+            </div>
+            <?php if (!$customerSearchInvalid): ?>
+                <?php if ($customerSearch !== ''): ?>
+                    <p role="status"><?= count($customers) ?> matching <?= count($customers) === 1 ? 'customer' : 'customers' ?>.</p>
+                <?php else: ?>
+                    <p><?= count($customers) ?> <?= count($customers) === 1 ? 'customer' : 'customers' ?></p>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+
+        <?php if (!$customerSearchInvalid && $customers === []): ?>
+            <div class="site-customer-empty">
+                <span class="site-customer-empty-mark" aria-hidden="true">◇</span>
+                <?php if ($customerSearch !== ''): ?>
+                    <h3>No matching customers.</h3>
+                    <p>Try another name or billing email, or clear the search to see every customer.</p>
+                    <a class="btn btn-outline-secondary" href="/admin/customers">Show all customers</a>
+                <?php else: ?>
+                    <h3>No customers yet.</h3>
+                    <p>Customer accounts will appear here after they are created.</p>
+                    <?php if ($canManageCustomers): ?><a class="btn btn-primary" href="/admin/customers/new">Add customer</a><?php endif; ?>
+                <?php endif; ?>
+            </div>
+        <?php elseif (!$customerSearchInvalid): ?>
+            <ul class="site-customer-list" aria-label="Customer accounts">
+                <?php foreach ($customers as $customer): ?>
+                    <li class="site-customer-item">
+                        <span class="site-customer-item-mark" aria-hidden="true">◇</span>
+                        <div class="site-customer-item-body">
+                            <div class="site-customer-item-heading">
+                                <div>
+                                    <h3><?= e($customer['name']) ?></h3>
+                                    <p><?= e($customer['billing_email']) ?></p>
+                                </div>
+                                <span class="<?= e(status_class($customer['status'])) ?>"><?= e($customer['status']) ?></span>
+                            </div>
+                            <div class="site-customer-item-footer">
+                                <dl>
+                                    <div><dt>Services</dt><dd><?= (int) $customer['service_count'] ?></dd></div>
+                                    <div><dt>Account ID</dt><dd>#<?= (int) $customer['id'] ?></dd></div>
+                                </dl>
+                                <a class="btn btn-outline-primary" href="/admin/customers/<?= (int) $customer['id'] ?>" aria-label="Open <?= e($customer['name']) ?>">Open</a>
+                            </div>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
 </div>
