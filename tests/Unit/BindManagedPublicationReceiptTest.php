@@ -16,7 +16,7 @@ return [
         $changed = $records;
         $changed[0]['ttl'] = 900;
         $config = ['runtime_mode'=>'bind','bind_zone_dir'=>$directory,
-            'bind_reload_command'=>'isolated-fixture','nameservers'=>['ns1.fixture.invalid','ns2.fixture.invalid']];
+            'bind_reload_command'=>'rndc reload','nameservers'=>['ns1.fixture.invalid','ns2.fixture.invalid']];
         $ok = true;
         $provider = new BindAuthoritativeDnsService($config, null, static function () use (&$ok): array {
             return ['exit_code'=>$ok ? 0 : 1,'stdout'=>'','stderr'=>$ok ? '' : 'synthetic reload refused'];
