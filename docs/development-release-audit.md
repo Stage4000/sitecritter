@@ -67,6 +67,10 @@ observations and bounded output. Real development-host execution must be reporte
 separately from these fixtures.
 
 
+The running PHP worker must also target the exact worker script under its actual
+working directory. A managed current symlink is allowed only when it resolves to
+that script. Unexpected arguments block verification and are never reported.
+
 ## Worker compatibility during rollback
 
 Do not use a code-only rollback while a newer producer can still insert work.
