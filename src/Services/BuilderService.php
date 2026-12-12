@@ -1084,21 +1084,7 @@ class BuilderService
         $html = $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason);
 
         foreach ($pages as $page) {
-            $slug = (string) $page['slug'];
-
-            if ($slug === '/') {
-                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
-                continue;
-            }
-
-            $relative = trim($slug, '/');
-            $dir = $sitePath . '/' . $relative;
-
-            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('Failed to create suspended page directory.');
-            }
-
-            BuilderPublishedPageFile::write($sitePath, $dir, $html);
+            BuilderPublishedPageFile::writeForSlug($sitePath, (string) $page['slug'], $html);
         }
     }
 
@@ -1625,21 +1611,7 @@ class BuilderService
                 false
             );
 
-            $slug = (string) $page['slug'];
-
-            if ($slug === '/') {
-                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
-                continue;
-            }
-
-            $relative = trim($slug, '/');
-            $dir = $sitePath . '/' . $relative;
-
-            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('Failed to create page publish directory.');
-            }
-
-            BuilderPublishedPageFile::write($sitePath, $dir, $html);
+            BuilderPublishedPageFile::writeForSlug($sitePath, (string) $page['slug'], $html);
         }
     }
 
