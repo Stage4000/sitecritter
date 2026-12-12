@@ -72,7 +72,7 @@
                     <?php if ($jobs === []): ?><tr role="row"><td role="cell" colspan="6" class="site-job-empty"><?= !empty($jobNotice) ? 'Correct the filter to see results.' : (!empty($jobReference) || !empty($jobStatus) ? 'No jobs match these filters.' : 'No background job records.') ?></td></tr><?php endif; ?>
                     <?php foreach ($jobs as $job): ?>
                         <tr role="row">
-                            <td role="cell" data-label="Job"><a href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a></td>
+                            <td role="cell" data-label="Job"><a class="text-nowrap" href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a></td>
                             <td role="cell" data-label="Type"><?= e($job['type']) ?></td>
                             <td role="cell" data-label="Status"><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
                             <td role="cell" data-label="Attempts"><?= e((string) $job['attempts']) ?>/<?= e((string) $job['max_attempts']) ?></td>
