@@ -134,7 +134,8 @@ final class RegistrarOperationLedger
                 $existing = $this->row('SELECT * FROM domain_registrar_operations WHERE job_id=:id', ['id' => $claim->jobId]);
                 if ($existing) {
                     $this->assertRecord($existing);
-                    if ($existing['context_json'] !== $json || $existing['context_sha256'] !== $digest
+                    if (!is_string($existing['context_json']) || !hash_equals($existing['context_json'], $json)
+                        || !is_string($existing['context_sha256']) || !hash_equals($existing['context_sha256'], $digest)
                         || $existing['state'] !== 'held' || $existing['dispatch_fenced_at'] !== null
                         || $existing['active_domain'] !== $context['domain_name']) {
                         throw new RuntimeException('Registrar operation requires reconciliation; automatic replay is blocked.');
@@ -153,7 +154,8 @@ final class RegistrarOperationLedger
                     $q = $this->pdo->prepare('INSERT INTO domain_registrar_operation_attempts(attempt_id,operation_id,attempt_number,worker_name,payload_sha256,created_at) VALUES(:attempt,:operation,:number,:worker,:payload,NOW())');
                     $q->execute(['attempt' => $claim->attemptId, 'operation' => $operationId, 'number' => (int) $current['attempts'], 'worker' => $current['reserved_by'], 'payload' => hash('sha256', (string) $current['payload_json'])]);
                 } elseif ((int) $recorded['operation_id'] !== $operationId || (int) $recorded['attempt_number'] !== (int) $current['attempts'] || $recorded['worker_name'] !== $current['reserved_by']
-                    || $recorded['payload_sha256'] !== hash('sha256', (string) $current['payload_json'])) {
+                    || !is_string($recorded['payload_sha256'])
+                    || !hash_equals($recorded['payload_sha256'], hash('sha256', (string) $current['payload_json']))) {
                     throw new RuntimeException('Registrar operation attempt changed.');
                 }
                 $q = $this->pdo->prepare('UPDATE domain_registrar_operations SET latest_attempt_id=:attempt,updated_at=NOW() WHERE id=:id');
@@ -223,7 +225,8 @@ final class RegistrarOperationLedger
             || ($payload['expected_customer_id'] ?? null) !== (int) $operation['customer_id']
             || ($payload['expected_provider'] ?? null) !== 'namesilo'
             || ($context['operation'] ?? null) !== ($job['type'] === 'domain.register' ? 'register' : 'renew')
-            || ($context['payload_sha256'] ?? null) !== hash('sha256', (string) $job['payload_json'])) {
+            || !is_string($context['payload_sha256'] ?? null)
+            || !hash_equals($context['payload_sha256'], hash('sha256', (string) $job['payload_json']))) {
             throw new RuntimeException('Registrar operation is no longer bound to this job.');
         }
     }
@@ -282,7 +285,8 @@ final class RegistrarOperationLedger
             || !is_string($context['payload_sha256']) || preg_match('/\A[0-9a-f]{64}\z/D', $context['payload_sha256']) !== 1
             || $context['job_id'] !== (int) $row['job_id'] || $context['service_id'] !== (int) $row['service_id']
             || $context['customer_id'] !== (int) $row['customer_id'] || $context['domain_name'] !== $row['domain_name']
-            || hash('sha256', $raw) !== $row['context_sha256'] || json_encode($context, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) !== $raw
+            || !is_string($row['context_sha256']) || !hash_equals($row['context_sha256'], hash('sha256', $raw))
+            || !hash_equals($raw, json_encode($context, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
             || (int) $row['revision'] < 1 || (int) $row['revision'] >= PHP_INT_MAX) {
             throw new RuntimeException('Registrar operation record is inconsistent; reconciliation is required.');
         }
