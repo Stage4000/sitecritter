@@ -60,6 +60,42 @@ function unreadCount(ticket){
  const unread=Number(ticket.unread);
  return Number.isSafeInteger(unread)&&unread>0?unread:0;
 }
+function clearUnreadActivity(){
+ $('unread-activity').hidden=true;
+ $('unread-activity-list').replaceChildren();
+ $('unread-activity-more').hidden=true;
+ $('unread-activity-empty').hidden=false;
+}
+function showUnreadActivity(activity){
+ if(!activity||!Array.isArray(activity.items)){clearUnreadActivity();return}
+ const panel=$('unread-activity'),list=$('unread-activity-list');
+ panel.hidden=false;
+ const previous=new Map([...list.children].map(row=>[row.dataset.eventId,row]));
+ const rows=[];
+ for(const item of activity.items){
+  const eventId=Number(item.event_id),ticketId=Number(item.conversation_id);
+  if(!Number.isSafeInteger(eventId)||eventId<1||!Number.isSafeInteger(ticketId)||ticketId<1||typeof item.subject!=='string')continue;
+  const key=String(eventId),row=previous.get(key)||document.createElement('li');
+  row.dataset.eventId=key;
+  if(!previous.has(key)){
+   const link=node('a','Ticket #'+ticketId+' · '+item.subject);
+   link.href=location.pathname+'?'+new URLSearchParams({workspace:String(workspace),ticket:String(ticketId)});
+   link.onclick=event=>{event.preventDefault();openTicket(ticketId)};
+   row.append(link);
+   const time=messageTime(item.created_at);if(time)row.append(time);
+  }
+  rows.push(row);
+ }
+ const focused=document.activeElement;
+ for(let index=0;index<rows.length;index++)if(list.children[index]!==rows[index])list.insertBefore(rows[index],list.children[index]||null);
+ for(const old of [...list.children])if(!rows.includes(old))old.remove();
+ if(!focused.isConnected)panel.querySelector('summary').focus({preventScroll:true});
+ $('unread-activity-empty').hidden=rows.length>0;
+ $('unread-activity-more').hidden=activity.has_more!==true;
+ const summary=panel.querySelector('summary');
+ const label='Unread messages · '+(rows.length===6&&activity.has_more?'6+':rows.length);
+ if(summary.textContent!==label)summary.textContent=label;
+}
 async function loadInbox(){
  const generation=epoch,result=await api('inbox',{...(inboxBefore||{}),...(inboxOrder?{order:inboxOrder}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
  if(generation!==epoch)return;
@@ -115,6 +151,7 @@ async function loadInbox(){
   known.set(ticket.id,ticket.unread);
  }
  showUnreadState(unreadTickets,newUnreadTickets);
+ showUnreadActivity(result.unread_activity);
  const byNumber=isTicketNumberSearch(inboxSearch);
  $('ticket-search-summary').textContent=inboxSearch?(byNumber?'Ticket number: ':'Subject contains: ')+inboxSearch+'.':'Showing all tickets matching the current filters.';
  $('clear-search').disabled=!inboxSearch;
@@ -321,7 +358,7 @@ $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
- stopNotifications();clearUnreadState();clearSavedQueueFilterView();
+ stopNotifications();clearUnreadState();clearUnreadActivity();clearSavedQueueFilterView();
  clearQuietHoursView();clearAlertAudience();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
@@ -406,7 +443,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading,forgetLink=true){
- stopNotifications();clearUnreadState();clearSavedQueueFilterView();
+ stopNotifications();clearUnreadState();clearUnreadActivity();clearSavedQueueFilterView();
  clearQuietHoursView();clearAlertAudience();
  batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();
