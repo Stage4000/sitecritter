@@ -179,7 +179,9 @@ jobs:
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
           python3 tests/Integration/ApacheDeniedAdapterTest.py
+          python3 -B tests/Integration/RawRestoreFileReviewTest.py
           python3 tests/Integration/RawRestoreTargetTest.py
+          python3 -B tests/Integration/RawSiteRecoveryFilesTest.py
           python3 tests/Integration/PinnedNativeModulesTest.py
           python3 tests/Integration/FrontendServingV2Test.py
           python3 tests/Integration/DefaultRoutePairTest.py
@@ -448,7 +450,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/StoreVariantBatchWorkflowTest.mjs
           node --test --test-concurrency=2 tests/Browser/MediaWorkspaceTest.mjs tests/Browser/BuilderProjectPreviewTest.mjs
-          node --test --test-concurrency=2 tests/Browser/BuilderProjectPrivateSaveTest.mjs tests/Browser/BuilderProjectTwoPageSaveTest.mjs tests/Browser/BuilderProjectCardsSaveTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderProjectPrivateSaveTest.mjs tests/Browser/BuilderProjectTwoPageSaveTest.mjs tests/Browser/BuilderProjectCardsSaveTest.mjs tests/Browser/BuilderProjectGallerySaveTest.mjs
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
@@ -710,7 +712,9 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           php tests/Integration/LifecycleConcurrencyTest.php
+          php tests/Integration/NativeMailboxRotationIntentTest.php
           php tests/Integration/MailboxSeatConcurrencyTest.php
+          php tests/Integration/MailboxStorageAuthorityTest.php
           php tests/Integration/OffsiteEnqueueConcurrencyTest.php
 
       - name: Run disposable MariaDB frontend activation contention regressions
@@ -898,6 +902,8 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           php tests/Integration/BillingSettlementTest.php
+          php tests/Integration/ManagedDnsPublicationGateTest.php
+          php tests/Fixtures/DomainDelegationObservation.php reversed-completion-maria
           php tests/Integration/RegistrarSyncBindingTest.php
           php tests/Integration/BillingSuspensionAdmissionTest.php
           php tests/Integration/CertificateRequestQueueTest.php
@@ -906,7 +912,6 @@ jobs:
           php tests/Integration/RawCaptureReceiptLedgerTest.php
           php tests/Integration/InitialInvoiceWaiverTest.php
           php tests/Integration/DomainAttachmentTransactionTest.php
-          php tests/Fixtures/DomainDelegationObservation.php reversed-completion-maria
 
       - name: Run account privacy and real authentication regressions
         if: inputs.lane == 'Backend'

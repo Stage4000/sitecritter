@@ -39,9 +39,9 @@ return [
     'Admin job details only project numeric references and fixed diagnostics without changing saved records' => static function (): void {
         $app = jobDiagnosticsFixture();
         $pdo = $app->db()->pdo();
-        $pdo->exec("CREATE TABLE provisioning_steps(id INTEGER PRIMARY KEY, job_id INTEGER, step_key TEXT, status TEXT, message TEXT,
+        $pdo->exec("CREATE TABLE provisioning_steps(id INTEGER PRIMARY KEY, job_id INTEGER, service_id INTEGER, step_key TEXT, status TEXT, message TEXT,
             context_json TEXT, started_at TEXT, completed_at TEXT)");
-        $pdo->exec("INSERT INTO provisioning_steps VALUES(1,1,'prepare_files','failed','PRIVATE_STEP_TEXT','PRIVATE_STEP_CONTEXT','2026-12-08',NULL)");
+        $pdo->exec("INSERT INTO provisioning_steps VALUES(1,1,17,'prepare_files','failed','PRIVATE_STEP_TEXT','PRIVATE_STEP_CONTEXT','2026-12-08',NULL)");
         $pdo->exec("INSERT INTO job_attempts VALUES(1,1,1,'failed','worker-fixture','PRIVATE_ATTEMPT_PAYLOAD',
               'PRIVATE_PROVIDER_ERROR','2026-12-08','2026-12-08'),(2,1,2,'failed','worker-fixture','PRIVATE_ATTEMPT_PAYLOAD',
               'A database operation failed while processing this job.','2026-12-08','2026-12-08')");
@@ -55,7 +55,8 @@ return [
         test_assert_same(['Service'=>17,'Backup'=>41], $job['saved_references']);
         test_assert_same('A database operation failed while processing this job.', $job['attempts_log'][0]['diagnostic']);
         test_assert_same('This attempt recorded an error. Private details are withheld.', $job['attempts_log'][1]['diagnostic']);
-        test_assert_same('prepare_files', $job['provisioning_steps'][0]['step_key']);
+        test_assert_same('Other provisioning step', $job['provisioning_steps'][0]['label']);
+        test_assert_true(!array_key_exists('step_key', $job['provisioning_steps'][0]));
         test_assert_true(!str_contains(json_encode($job, JSON_THROW_ON_ERROR), 'PRIVATE_'));
         ob_start();
         try { require dirname(__DIR__, 2) . '/views/admin/job-detail.php'; $view = (string) ob_get_contents(); }
@@ -98,8 +99,16 @@ return [
                 $app = jobDiagnosticsFixture();
                 $pdo = $app->db()->pdo();
                 $pdo->exec('UPDATE jobs SET max_attempts = 1');
+                if (in_array('--unsupported-fixture', $argv, true)) {
+                    $pdo->exec("UPDATE jobs SET type = 'PRIVATE_JOB_TYPE_NOT_SUPPORTED'");
+                    $app->queue()->dispatch('service.provision', ['private_value' => 'LATER_PRIVATE_PAYLOAD']);
+                }
                 if (in_array('--invalid-fixture-payload', $argv, true)) {
                     $pdo->exec("UPDATE jobs SET payload_json = 'SYNTHETIC_INVALID_PAYLOAD_SECRET'");
+                }
+                if (in_array('--fail-fixture-claim', $argv, true)) {
+                    $pdo->exec("CREATE TRIGGER deny_claim BEFORE INSERT ON job_attempts
+                        BEGIN SELECT RAISE(ABORT, 'SYNTHETIC_CLAIM_SECRET'); END");
                 }
                 register_shutdown_function(static function () use ($pdo): void {
                     file_put_contents(dirname(__DIR__) . '/result.json', json_encode([
@@ -146,11 +155,46 @@ return [
             fclose($pipes[1]);
             fclose($pipes[2]);
             test_assert_same(1, proc_close($process));
+            test_assert_same('', $errors);
+            test_assert_same(['Processing job #1 (attempt #1)', 'Failed job #1 (attempt #1).'], preg_split('/\R/', trim($output)));
+            $raw = (string) file_get_contents($root . '/result.json');
+            test_assert_true(!str_contains($raw, 'SYNTHETIC_INVALID_PAYLOAD_SECRET'));
+            [$job, $attempt, $alert] = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
+            $message = 'The saved job payload could not be read. No handler was run.';
+            test_assert_same(['status' => 'failed', 'last_error' => $message], $job);
+            test_assert_same(['status' => 'failed', 'error_message' => $message], $attempt);
+            test_assert_same($message, $alert['message']);
+
+            $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root, $root . '/bin/worker.php',
+                '--once', '--fail-fixture-claim'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+            test_assert_true(is_resource($process));
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            test_assert_same(1, proc_close($process));
             test_assert_same('', $output);
             test_assert_same('Could not confirm a job claim. Review the queue before restarting the worker.', trim($errors));
             [$job, $attempt, $alert] = json_decode((string) file_get_contents($root . '/result.json'), true, 16, JSON_THROW_ON_ERROR);
-            test_assert_same(['status' => 'running', 'last_error' => null], $job);
-            test_assert_same(['status' => 'running', 'error_message' => null], $attempt);
+            test_assert_same(['status' => 'queued', 'last_error' => null], $job);
+            test_assert_same(false, $attempt);
+            test_assert_same(false, $alert);
+
+            $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root, $root . '/bin/worker.php',
+                '--once', '--unsupported-fixture'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+            test_assert_true(is_resource($process));
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            test_assert_same(78, proc_close($process));
+            test_assert_same('', $output);
+            test_assert_same('Job #1 requires a compatible worker. No attempt was claimed.', trim($errors));
+            [$job, $attempt, $alert] = json_decode((string) file_get_contents($root . '/result.json'), true, 16, JSON_THROW_ON_ERROR);
+            test_assert_same(['status' => 'queued', 'last_error' => null], $job);
+            test_assert_same(false, $attempt);
             test_assert_same(false, $alert);
         } finally {
             foreach (['/bootstrap/app.php', '/bin/worker.php', '/result.json'] as $file) {

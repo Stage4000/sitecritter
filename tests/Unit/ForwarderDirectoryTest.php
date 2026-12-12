@@ -20,6 +20,24 @@ return [
         test_assert_true(str_contains($html, '&lt;owner&gt;@example.test'));
         test_assert_true(!str_contains($html, '<form') && !str_contains($html, 'mailto:'));
     },
+    'A saved email-service hold prevents destination changes and resume, but still allows pausing' => static function (): void {
+        $service = ['id'=>38,'service_type'=>'email_service','status'=>'active','parent_service_id'=>12,
+            'suspension_reason'=>'Private provider detail','mailboxes'=>[
+            ['id'=>27,'service_id'=>38,'email_address'=>'staff@example.invalid','status'=>'active','service_hold'=>0],
+        ], 'mail_forwarders'=>[
+            ['id'=>70,'service_id'=>38,'source_address'=>'paused@example.invalid','destination_address'=>'staff@example.invalid','status'=>'paused'],
+            ['id'=>71,'service_id'=>38,'source_address'=>'active@example.invalid','destination_address'=>'staff@example.invalid','status'=>'active'],
+        ]];
+        $canManageForwarders = true;
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/customer/partials/forwarder-directory.php';
+        $html = (string) ob_get_clean();
+        test_assert_true(str_contains($html,'Saved inbox status: On hold.'));
+        test_assert_true(str_contains($html,'Pause forwarding'));
+        foreach (['Resume forwarding','Change destination','Private provider detail'] as $absent) {
+            test_assert_true(!str_contains($html,$absent),$absent);
+        }
+    },
     'destination review is exact, service scoped and represents saved hold evidence only' => static function (): void {
         $service = ['id'=>38,'service_type'=>'email_service','status'=>'active','mailboxes'=>[
             ['id'=>27,'service_id'=>38,'email_address'=>'staff@example.invalid','status'=>'active','service_hold'=>1],

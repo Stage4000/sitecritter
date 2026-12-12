@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {browser,environment,png} from './media-workspace-environment.mjs';
 
 test('one checked draft Save is private and the exact image is public only after explicit publication',{timeout:45000},async t=>{
@@ -47,6 +48,33 @@ test('one checked draft Save is private and the exact image is public only after
     assert.deepEqual(drafted.site_state.published,before.site_state.published);
     assert.deepEqual(await control({op:'project-assets'}),{pictures:1,receipts:1});
     assert.equal((await control({op:'project-public',path:publicImage})).status,404);
+    assert.equal((await control({op:'project-public',path:'/'})).status,404);
+
+    // The synthetic author gets the native package only when this exact source is pinned.
+    await page.goto(root);
+    await page.locator('#builder-tools').press('Enter');
+    assert.equal(await page.getByRole('link',{name:'Review project contents',exact:true}).count(),0);
+    assert.equal((await context.request.get(root+'/project-source-review')).status(),404);
+    await control({op:'project-export-pin',service:13});
+    await page.goto(root);
+    await page.locator('#builder-tools').press('Enter');
+    const [review]=await Promise.all([page.waitForResponse(r=>r.url()===root+'/project-source-review'),
+        page.getByRole('link',{name:'Review project contents',exact:true}).press('Enter')]);
+    assert.equal(review.status(),200);
+    assert.equal(review.headers()['cache-control'],'private, no-store');
+    await page.getByRole('heading',{name:'Review project contents',exact:true}).waitFor();
+    assert.match(await page.locator('dl').innerText(),/Drafts eligible for further checking\s+1/);
+    assert.deepEqual(await control({op:'project-target-state'}),drafted);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const exportButton=page.getByRole('button',{name:'Download SiteCritter project',exact:true});
+    const [attachment]=await Promise.all([page.waitForEvent('download',{timeout:12_000}),exportButton.press('Enter')]);
+    assert.equal(attachment.suggestedFilename(),'sitecritter-project.sitecritter');
+    const exported=readFileSync(await attachment.path());
+    assert.equal(exported.subarray(0,4).toString('hex'),'504b0304');
+    assert.ok(exported.includes(Buffer.from('project.json')));
+    assert.ok(exported.includes(Buffer.from('media/image-1.png')));
+    assert.ok(!exported.includes(Buffer.from('.html')));
+    assert.deepEqual(await control({op:'project-target-state'}),drafted);
     assert.equal((await control({op:'project-public',path:'/'})).status,404);
 
     assert.equal((await page.goto(origin+editor+'/preview')).status(),200);
@@ -113,4 +141,43 @@ test('one checked draft Save is private and the exact image is public only after
     assert.equal((await context.request.get(privateUrl.href)).status(),404);
     await login('other-media-owner@example.test');
     assert.equal((await context.request.get(privateUrl.href)).status(),404);
+});
+
+test('checking a replacement project revokes the previous save confirmation for that website',{timeout:45000},async t=>{
+    const {page,context,control,origin}=await environment(t,{viewport:{width:320,height:920},javaScriptEnabled:false});
+    const project=Buffer.from(await control({op:'project-setup'}),'base64');
+    await control({op:'project-checked'});
+    const root=origin+'/services/13/builder',preview=root+'/project-preview',save=root+'/project-draft';
+    const packageFile={name:'checked.sitecritter',mimeType:'application/zip',buffer:project};
+    const rejectedFile={name:'replacement.sitecritter',mimeType:'application/zip',buffer:Buffer.from('Not a project archive')};
+    const check=async()=>{
+        assert.equal((await page.goto(preview)).status(),200);
+        const form=page.locator('form[action$="/project-preview"]');
+        const target=await form.locator('[name=target]').inputValue();
+        await page.getByLabel('SiteCritter project file',{exact:true}).setInputFiles(packageFile);
+        await page.getByRole('button',{name:'Check project',exact:true}).press('Enter');
+        const saveForm=page.locator('form[action$="/project-draft"]');
+        return {target,_csrf:await saveForm.locator('[name=_csrf]').inputValue(),receipt:await saveForm.locator('[name=receipt]').inputValue()};
+    };
+    const checked=await check();
+    const previous={_csrf:checked._csrf,receipt:checked.receipt,project:packageFile};
+    const before=await control({op:'project-target-state'});
+    const csrfError=await context.request.post(preview,{multipart:{_csrf:'incorrect',target:checked.target,project:rejectedFile}});
+    assert.equal(csrfError.status(),403);
+    const alive=await context.request.post(save,{multipart:{...previous,project:rejectedFile},maxRedirects:0});
+    assert.equal(alive.status(),409);
+    assert.match(await alive.text(),/not a readable SiteCritter project archive/);
+    const failed=await context.request.post(preview,{multipart:{_csrf:checked._csrf,target:checked.target,project:rejectedFile}});
+    assert.equal(failed.status(),400);
+    assert.doesNotMatch(await failed.text(),/name="receipt"/);
+    const stale=await context.request.post(save,{multipart:previous,maxRedirects:0});
+    assert.equal(stale.status(),409);
+    assert.match(await stale.text(),/preview expired or changed/);
+    assert.deepEqual(await control({op:'project-target-state'}),before);
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:0,receipts:0});
+    const fresh=await check();
+    assert.notEqual(fresh.receipt,checked.receipt);
+    const resumed=await context.request.post(save,{multipart:{_csrf:fresh._csrf,receipt:fresh.receipt,project:packageFile},maxRedirects:0});
+    assert.equal(resumed.status(),303);
+    assert.deepEqual(await control({op:'project-assets'}),{pictures:1,receipts:1});
 });

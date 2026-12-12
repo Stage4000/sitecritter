@@ -13,7 +13,7 @@ final class OffsiteBackupCopyProof
 {
     private const MAX_BYTES = 64 * 1024 * 1024;
 
-    /** @return 'verified'|'receipt_unavailable'|'missing_local_copy'|'unreadable_copy'|'size_mismatch'|'checksum_mismatch' */
+    /** @return 'verified'|'receipt_unavailable'|'receipt_changed'|'missing_local_copy'|'unreadable_copy'|'size_mismatch'|'checksum_mismatch' */
     public static function inspect(PDO $pdo, int $service, int $backup, int $replication, string $staging): string
     {
         if ($service < 1 || $backup < 1 || $replication < 1 || !str_starts_with($staging, '/') || str_contains($staging, "\0")) {
@@ -24,6 +24,9 @@ final class OffsiteBackupCopyProof
             throw new DomainException('The dedicated staging directory is unavailable.');
         }
 
+        // An ambient transaction can pin a stale database snapshot across
+        // both reads. The operator proof requires two fresh observations.
+        if ($pdo->inTransaction()) { return 'receipt_unavailable'; }
         $receipt = self::savedReceipt($pdo, $service, $backup, $replication);
         if ($receipt === null) { return 'receipt_unavailable'; }
         ['name'=>$name, 'size'=>$size, 'checksum'=>$checksum] = $receipt;
@@ -55,21 +58,44 @@ final class OffsiteBackupCopyProof
             // Read at most one byte beyond the expected size. A file that grows
             // during verification must not cause an unbounded read.
             $read = hash_update_stream($hash, $copy, $size + 1);
-            $after = fstat($copy);
-            clearstatcache(true, $file);
-            $named = @lstat($file);
-            if ($after === false || $named === false
-                || $after['size'] !== $opened['size'] || $after['mtime'] !== $opened['mtime'] || $after['ctime'] !== $opened['ctime']
-                || $after['dev'] !== $named['dev'] || $after['ino'] !== $named['ino']) {
+            if (!self::isCurrentCopy($copy, $file, $opened)) {
                 return 'unreadable_copy';
             }
             if ($read !== $size || !feof($copy)) {
                 return 'size_mismatch';
             }
-            return hash_equals($checksum, hash_final($hash)) ? 'verified' : 'checksum_mismatch';
+            if (!hash_equals($checksum, hash_final($hash))) {
+                return 'checksum_mismatch';
+            }
+            // Refresh the receipt while this handle is still open. A copy
+            // replaced during the database read is not the copy we checked.
+            if (self::savedReceipt($pdo, $service, $backup, $replication) !== $receipt) {
+                return 'receipt_changed';
+            }
+            return self::isCurrentCopy($copy, $file, $opened) ? 'verified' : 'unreadable_copy';
         } finally {
             fclose($copy);
         }
+    }
+
+    /**
+     * @param resource $copy
+     * @param array<int|string,int> $opened
+     */
+    private static function isCurrentCopy($copy, string $file, array $opened): bool
+    {
+        $current = fstat($copy);
+        clearstatcache(true, $file);
+        $named = @lstat($file);
+        if ($current === false || $named === false) {
+            return false;
+        }
+        foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            if ($current[$field] !== $opened[$field] || $named[$field] !== $current[$field]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -97,7 +123,9 @@ final class OffsiteBackupCopyProof
         $checksum = is_array($record) ? $record['checksum_sha256'] : null;
         if (!is_string($destination) || !str_starts_with($destination, '/') || $size === false
             || !is_string($checksum) || preg_match('/\A[a-f0-9]{64}\z/D', $checksum) !== 1
-            || preg_match('~/service-' . $service . '/[0-9]{4}/[0-9]{2}/[0-9]{2}/' . preg_quote($name, '~') . '\z~D', $destination) !== 1) {
+            || preg_match('~/service-' . $service
+                . '/([0-9]{4})/([0-9]{2})/([0-9]{2})/' . preg_quote($name, '~') . '\z~D', $destination, $date) !== 1
+            || !checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
             return null;
         }
 

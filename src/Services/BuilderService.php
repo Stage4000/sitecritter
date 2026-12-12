@@ -564,18 +564,8 @@ class BuilderService
                 /** @var mixed $section */
                 foreach ((array) ($page['published_content']['sections'] ?? []) as $section) {
                     if (!is_array($section)) { continue; }
-                    $placements = [$section];
-                    if (($section['type'] ?? null) === 'cards' && is_array($section['items'] ?? null)) {
-                        /** @var mixed $item */
-                        foreach ($section['items'] as $item) {
-                            if (is_array($item)) { $placements[] = $item; }
-                        }
-                    }
-                    foreach ($placements as $placement) {
-                        if (is_string($placement['image_url'] ?? null)
-                            && BuilderPrivateProjectMedia::privatePath($placement['image_url'])) {
-                            throw new RuntimeException('Private project pictures require checked publication. Restore the checked release binding.');
-                        }
+                    if (BuilderPrivateProjectMedia::placements($section) !== []) {
+                        throw new RuntimeException('Private project pictures require checked publication. Restore the checked release binding.');
                     }
                 }
                 $export[] = $page;
@@ -1082,8 +1072,9 @@ class BuilderService
         $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason)
             );
 
@@ -1097,7 +1088,7 @@ class BuilderService
             $slug = (string) $page['slug'];
 
             if ($slug === '/') {
-                $this->writePublishedHtml($sitePath . '/index.html', $html);
+                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
                 continue;
             }
 
@@ -1108,10 +1099,11 @@ class BuilderService
                 throw new RuntimeException('Failed to create suspended page directory.');
             }
 
-            $this->writePublishedHtml($dir . '/index.html', $html);
+            BuilderPublishedPageFile::write($sitePath, $dir, $html);
         }
     }
 
+    /** @psalm-api Service reactivation worker boundary in ServiceOperationsService. */
     public function restorePublishedSiteForService(int $serviceId): void
     {
         $context = $this->websiteContextForService($serviceId);
@@ -1129,8 +1121,9 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1163,8 +1156,9 @@ class BuilderService
         $website = $context['website'];
 
         if ((string) ($website['publish_status'] ?? 'draft') !== 'published') {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1174,8 +1168,9 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1359,14 +1354,7 @@ class BuilderService
             $service = (int) ($website['service_id'] ?? 0);
             $websiteId = (int) ($website['id'] ?? 0);
             foreach ($blocks ?? [] as $currentBlock) {
-                $placements = [$currentBlock];
-                if (($currentBlock['type'] ?? null)==='cards' && is_array($currentBlock['items'] ?? null)) {
-                    /** @var mixed $card */
-                    foreach ($currentBlock['items'] as $card) { if (is_array($card)) { $placements[]=$card; } }
-                }
-                foreach ($placements as $placement) {
-                    $path = $placement['image_url'] ?? null;
-                    if (!is_string($path) || !BuilderPrivateProjectMedia::privatePath($path)) { continue; }
+                foreach (BuilderPrivateProjectMedia::placements($currentBlock) as $path) {
                     try {
                         $id = BuilderPrivateProjectMedia::idAt($path,$service);
                         (new BuilderPrivateProjectMedia($this->app))->read($websiteId,$id);
@@ -1641,7 +1629,7 @@ class BuilderService
             $slug = (string) $page['slug'];
 
             if ($slug === '/') {
-                $this->writePublishedHtml($sitePath . '/index.html', $html);
+                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
                 continue;
             }
 
@@ -1652,7 +1640,7 @@ class BuilderService
                 throw new RuntimeException('Failed to create page publish directory.');
             }
 
-            $this->writePublishedHtml($dir . '/index.html', $html);
+            BuilderPublishedPageFile::write($sitePath, $dir, $html);
         }
     }
 
@@ -1700,13 +1688,6 @@ class BuilderService
             ['title' => $title, 'seo_title' => $title . ' | Template preview', 'slug' => '/'],
             $schema, $nav, true, '', '', $base
         );
-    }
-
-    private function writePublishedHtml(string $path, string $html): void
-    {
-        if (@file_put_contents($path, $html) !== strlen($html)) {
-            throw new RuntimeException('Failed to write website output.');
-        }
     }
 
     /**
@@ -2840,17 +2821,16 @@ HTML;
     }
 
     /**
-     * @return array<mixed>
+     * @return array{service:array<mixed>,website:array<mixed>}|null
      */
     private function websiteContextForService(int $serviceId): ?array
     {
         $service = $this->app->services()->forAdmin($serviceId);
 
-        if (!$service || !$service['website']) {
+        $website = $service['website'] ?? null;
+        if (!is_array($service) || !is_array($website) || $website === []) {
             return null;
         }
-
-        $website = $service['website'];
 
         return [
             'service' => $service,

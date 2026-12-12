@@ -12,6 +12,7 @@ use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\RawHostingCoverageSummary;
+use App\Services\StripeCheckoutReview;
 use PDO;
 use RuntimeException;
 
@@ -55,13 +56,16 @@ class CustomerController
             }
             unset($service);
 
+            $invoices = $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [];
+
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
                 'invoiceFilterInput' => $request->input('invoice_status'),
                 'support_ordering_enabled' => $supportOrdering,
                 'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
-                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
+                'invoices' => $invoices,
+                'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
                 'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
@@ -106,6 +110,8 @@ class CustomerController
         }
         unset($service);
 
+        $invoices = $this->customerInvoices((int) $user['customer_id']);
+
         return $this->app->render('customer/dashboard', [
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
@@ -118,7 +124,8 @@ class CustomerController
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'websiteStatus' => DashboardWebsiteFilter::query($request->input('website_status')),
             'services' => $services,
-            'invoices' => $this->customerInvoices((int) $user['customer_id']),
+            'invoices' => $invoices,
+            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
@@ -531,8 +538,7 @@ class CustomerController
         $service['connection_workspace_available'] = !$this->app->auth()->inCustomerSupport()
             && SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
-        if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
-            && ($service['status'] ?? null) === 'active') {
+        if ($service['connection_workspace_available'] && \App\Services\SiteConnectionService::mayOfferCheck($service)) {
             try {
                 $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
                     ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
@@ -563,6 +569,9 @@ class CustomerController
 
         $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
         $rawPaidCoverage = null;
+        $rawPaidPosition = null;
+        $rawCurrentCoverage = null;
+        $pendingRawInvoice = null;
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
             && !$this->app->auth()->hasRole('admin')
             && $service['service_type'] === 'website_hosting') {
@@ -571,6 +580,25 @@ class CustomerController
             if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                if ($rawPaidCoverage !== null) {
+                    $now = new \DateTimeImmutable('now');
+                    $rawPaidPosition = RawHostingCoverageSummary::position($rawPaidCoverage, $now);
+                    if ($rawPaidPosition === 'upcoming') {
+                        $current = RawHostingCoverageSummary::currentForWebsite(
+                            $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id'], $now
+                        );
+                        // Canonical strings may omit zero microseconds. Compare
+                        // actual instants, rather than sorting the formatted output.
+                        if ($current !== null && $current['invoiceId'] !== $rawPaidCoverage['invoiceId']
+                            && new \DateTimeImmutable($current['endsAt']) <= new \DateTimeImmutable($rawPaidCoverage['startsAt'])) {
+                            $rawCurrentCoverage = $current;
+                        }
+                    }
+                }
+                if ($rawPaidCoverage === null) {
+                    $pendingRawInvoice = RawHostingCoverageSummary::pendingInitialInvoiceForWebsite(
+                        $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                }
             }
         }
 
@@ -587,6 +615,9 @@ class CustomerController
         $response = $this->app->render('customer/service-detail', [
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
+            'rawPaidPosition' => $rawPaidPosition,
+            'rawCurrentCoverage' => $rawCurrentCoverage,
+            'pendingRawInvoice' => $pendingRawInvoice,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
@@ -594,7 +625,7 @@ class CustomerController
             'savedConnectionObservation' => $savedConnectionObservation,
             'savedMailboxStorage' => $savedMailboxStorage,
             'managedRenewalWindow' => $managedRenewalWindow,
-            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
+            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host'), $request->input('dns_zone')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
             'domainSearch' => $domainSearch,
@@ -612,7 +643,7 @@ class CustomerController
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
-        return $rawPaidCoverage === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
+        return $rawPaidCoverage === null && $pendingRawInvoice === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
             'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }
@@ -889,7 +920,7 @@ class CustomerController
             }
 
             $verifiedDomainId = $domainId;
-            $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id']);
+            $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id'], (int) $user['customer_id']);
         } catch (RuntimeException $exception) {
             if ($verifiedDomainId !== null) {
                 return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $verifiedDomainId, 'danger', 'The DNS check could not be queued. Please try again.');
@@ -993,7 +1024,7 @@ class CustomerController
             $this->app->email()->createMailbox(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
-                $request->all(),
+                array_replace($request->all(), ['password'=>$request->bodyInput('password')]),
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
@@ -1075,7 +1106,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
@@ -1084,9 +1116,16 @@ class CustomerController
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->route('mailboxId'),
-                $request->all(),
+                [
+                    'responder_enabled'=>$request->bodyInput('responder_enabled'),
+                    'responder_subject'=>$request->bodyInput('responder_subject'),
+                    'responder_message'=>$request->bodyInput('responder_message'),
+                ],
                 (int) $user['id']
             );
+        } catch (\PDOException) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger',
+                'The autoresponder save could not be confirmed. Review the saved settings before saving again.');
         } catch (RuntimeException $exception) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }

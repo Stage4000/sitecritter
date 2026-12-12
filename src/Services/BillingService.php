@@ -401,7 +401,10 @@ class BillingService
             if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
                 return $observed['url'];
             }
-            if ($observed['status'] === 'complete' && $observed['payment'] === 'unpaid') {
+            // A Stripe-paid session can arrive before the signed webhook has
+            // settled SiteCritter's invoice. Neither complete state authorizes
+            // a replacement attempt or lets this customer request settle it.
+            if ($observed['status'] === 'complete' && in_array($observed['payment'], ['unpaid', 'paid'], true)) {
                 throw new StripeCheckoutPending($invoiceId);
             }
             if ($observed['status'] !== 'expired' || $observed['payment'] !== 'unpaid') {
@@ -537,7 +540,8 @@ class BillingService
         }
         $eventType = (string) ($event['type'] ?? '');
 
-        if (!in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
+        $isFailure = $eventType === 'checkout.session.async_payment_failed';
+        if (!$isFailure && !in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
             return;
         }
         $session = $event['data']['object'] ?? null;
@@ -557,14 +561,57 @@ class BillingService
         $customerId = $this->stripeMetadataId($metadata['customer_id'] ?? null);
         $reference = $session['id'] ?? null;
         if (($session['object'] ?? null) !== 'checkout.session' || ($session['mode'] ?? null) !== 'payment'
-            || ($session['status'] ?? null) !== 'complete' || ($session['payment_status'] ?? null) !== 'paid'
+            || ($session['status'] ?? null) !== 'complete' || ($session['payment_status'] ?? null) !== ($isFailure ? 'unpaid' : 'paid')
             || !is_string($reference) || !preg_match('/\Acs_[A-Za-z0-9_]{1,240}\z/D', $reference)
             || !is_int($session['amount_total'] ?? null) || $session['amount_total'] < 1
             || !is_string($session['currency'] ?? null) || !preg_match('/\A[a-z]{3}\z/D', $session['currency'])
             || (isset($session['client_reference_id']) && $session['client_reference_id'] !== (string) $invoiceId)) {
             throw new RuntimeException('Stripe payment confirmation is invalid.');
         }
+        if ($isFailure) {
+            $this->recordStripeCheckoutFailure($invoiceId, $customerId, $reference, $session['amount_total'], $session['currency']);
+            return;
+        }
         $this->payInvoiceInternal($invoiceId, null, $customerId, 'stripe', $reference, $session);
+    }
+
+    private function recordStripeCheckoutFailure(int $invoiceId, int $customerId, string $reference, int $amount, string $currency): void
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Stripe failure evidence could not be recorded.');
+        }
+        try {
+            // Serialize against settlement and checkout rotation using the same invoice lock.
+            $query = $pdo->prepare('SELECT i.status, i.currency, i.total_amount, o.currency AS order_currency,
+                       o.total_amount AS order_total_amount
+                FROM invoices i INNER JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                WHERE i.id=? AND i.customer_id=? FOR UPDATE');
+            $query->execute([$invoiceId, $customerId]);
+            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+            if (is_array($invoice) && in_array($invoice['status'], ['unpaid','overdue'], true)
+                && $amount === $this->invoiceMinorUnits($invoice, $this->stripe())
+                && $currency === $this->stripe()->normalizeCurrency((string) $invoice['currency'])) {
+                $change = $pdo->prepare('INSERT INTO invoice_stripe_failure_receipts
+                    (invoice_id, customer_id, session_id, recorded_at)
+                    SELECT a.invoice_id, a.customer_id, a.session_id, UTC_TIMESTAMP()
+                    FROM invoice_stripe_checkout_attempts a
+                    LEFT JOIN invoice_stripe_failure_receipts r ON r.session_id=a.session_id
+                    WHERE a.invoice_id=? AND a.customer_id=? AND a.session_id=? AND r.session_id IS NULL');
+                $change->execute([$invoiceId, $customerId, $reference]);
+                if ($change->rowCount() === 1) {
+                    $this->app->audit()->log(null, 'billing.stripe_checkout_failed', 'invoice', $invoiceId, [
+                        'invoice_id'=>$invoiceId, 'customer_id'=>$customerId,
+                    ]);
+                }
+            }
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Stripe failure evidence could not be recorded.');
+            }
+        } catch (\Throwable $error) {
+            self::rollBackIfOpen($pdo);
+            throw $error;
+        }
     }
 
     private function stripeMetadataId(mixed $value): int
@@ -638,31 +685,69 @@ class BillingService
                 }
             } catch (\Throwable $error) { $trialFailure = $error; $trialFailureCount++; }
         }
-        $statement = $this->app->db()->query(self::STANDARD_RENEWALS);
-        $subscriptions = $statement->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($subscriptions as $subscription) {
-            $this->createRenewalInvoice($subscription);
-        }
-        if ($this->app->config('billing.raw_hosting_recurring_enabled', false) === true) {
-            $this->sweepRawHostingRenewals();
-        }
+        $problems = [];
+        $firstFailure = $trialFailure;
         if ($trialFailure !== null) {
-            throw new RuntimeException($trialFailureCount.' signup trial conversions failed; completed billing work remains committed.',0,$trialFailure);
+            $problems[] = $trialFailureCount . ' signup trial conversions failed';
+        }
+        // Each customer transaction is independent. A bad standard row must
+        // not starve other customers or the separately enabled raw lane.
+        foreach (['standard', 'raw hosting'] as $lane) {
+            if ($lane === 'raw hosting' && $this->app->config('billing.raw_hosting_recurring_enabled', false) !== true) {
+                continue;
+            }
+            try {
+                [$failed, $first, $service] = $lane === 'standard'
+                    ? $this->sweepStandardRenewals() : $this->sweepRawHostingRenewals();
+                if ($failed > 0) {
+                    $firstFailure ??= $first;
+                    $problems[] = $lane . ' renewals require review: ' . $failed
+                        . ($service !== null && $service > 0 ? ' (first service #' . $service . ')' : '');
+                }
+            } catch (\Throwable $error) {
+                $firstFailure ??= $error;
+                $problems[] = $lane . ' renewal selection failed';
+            }
+        }
+        if ($problems !== []) {
+            throw new RuntimeException(implode('; ', $problems) . '; completed billing work remains committed.', 0, $firstFailure);
         }
     }
 
-    /** Protected opt-in sweep. Every raw subscription is rechecked under its service lock. */
-    private function sweepRawHostingRenewals(): void
+    /** @return array{int, ?\Throwable, ?int} Failed count, first error and first service. */
+    private function sweepStandardRenewals(): array
+    {
+        $statement = $this->app->db()->query(self::STANDARD_RENEWALS . ' ORDER BY sub.next_invoice_at, sub.service_id');
+        $failure = null;
+        $firstService = null;
+        $count = 0;
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $subscription) {
+            try {
+                $this->createRenewalInvoice($subscription);
+            } catch (\Throwable $error) {
+                $failure ??= $error;
+                $firstService ??= (int) $subscription['service_id'];
+                ++$count;
+            }
+        }
+        return [$count, $failure, $firstService];
+    }
+
+    /** Protected opt-in sweep. Every raw subscription is rechecked under its service lock.
+     * @return array{int, ?\Throwable, ?int} Failed count, first error and first service.
+     */
+    private function sweepRawHostingRenewals(): array
     {
         $pdo = $this->app->db()->pdo();
         $ids = $pdo->query("SELECT sub.service_id FROM subscriptions sub JOIN services s ON s.id=sub.service_id
             WHERE sub.status='active' AND sub.next_invoice_at<=UTC_TIMESTAMP() AND s.status='active'
             AND EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage c WHERE c.subscription_id=sub.id AND c.period_kind='first')
             ORDER BY sub.next_invoice_at,sub.service_id");
+        if ($ids === false) { throw new RuntimeException('Raw hosting renewals could not be listed.'); }
         $failure = null;
+        $firstService = null;
         $count = 0;
-        foreach ($ids === false ? [] : $ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        foreach ($ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
             try {
                 ServiceLifecycleTransaction::run($pdo, (int) $id, function (array $service) use ($pdo): void {
                     if ($service['status'] !== 'active' || $service['service_type'] !== 'website_hosting'
@@ -682,10 +767,11 @@ class BillingService
                 });
             } catch (\Throwable $error) {
                 $failure ??= $error;
+                $firstService ??= (int) $id;
                 ++$count;
             }
         }
-        if ($failure !== null) throw new RuntimeException($count.' raw hosting renewals require review; other renewal work remains committed.', 0, $failure);
+        return [$count, $failure, $firstService];
     }
 
     /** Convert an admitted, expired trial once. Pending/held/canceled trials never generate a bill. */

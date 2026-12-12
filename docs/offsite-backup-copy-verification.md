@@ -28,7 +28,12 @@ file with the saved basename, for example `backup-5-replication-8.enc.json`.
 `php bin/offsite-backup-copy-verify.php 1 5 8`
 
 The checker rejects an absent or incomplete receipt, missing file, nonregular
-file, length mismatch and same-length checksum mismatch. It reads at most
+file, length mismatch and same-length checksum mismatch. It checks the exact
+saved receipt again after a byte match; a replaced or revoked receipt reports
+`receipt_changed`, not verified. A database transaction that could retain an
+old snapshot is not accepted. If the staged file is moved, replaced or changed
+while the receipt is refreshed, the checker reports `unreadable_copy`, not
+verified. The checker reads at most
 64 MiB plus one byte, reports only the result and replication number, and
 does not upload, download, decrypt, restore, retry or record changes.
 
@@ -53,8 +58,12 @@ To explicitly allow one operator check in that environment:
     SITECRITTER_PRIVATE_OFFSITE_REMOTE_VERIFY=1 php bin/offsite-backup-remote-verify.php SERVICE_ID BACKUP_ID REPLICATION_ID
 
 A match proves only that the encrypted bytes read back match the saved receipt.
-It does not establish a restore, ongoing remote availability, or a recovery
-time. An unverified result leaves the saved receipt and provider untouched.
+Before reporting a match, the operator tool reads the exact receipt again. If
+it was replaced, withdrawn, or is no longer eligible, the result is
+`receipt_changed`; review the current receipt before checking again. No
+database lock is held during the remote transfer and the tool does not retry.
+A match does not establish a restore, ongoing remote availability, or a
+recovery time. An unverified result leaves the saved receipt and provider untouched.
 
 ## Require read-back before a new upload is marked complete
 

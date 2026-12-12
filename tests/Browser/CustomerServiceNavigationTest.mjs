@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture=''}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -41,6 +41,25 @@ async function openPanelMenu(page){
     const menu=page.locator('[data-panel-menu]');
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
+
+test('checkout review stays on the exact overdue invoice and leaves other payment options alone',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1#invoice-42');
+    const review=page.locator('#invoice-42');
+    const notice=review.getByRole('status');
+    assert.equal(await notice.count(),1);
+    assert.match(await notice.innerText(),/Checkout needs review[\s\S]*invoice #42/);
+    assert.equal(await review.locator('form[action="/billing/checkout"]').count(),0);
+    assert.equal(await page.locator('#invoice-41').getByRole('button',{name:'Pay with Stripe'}).count(),1);
+    assert.equal(await page.locator('#invoice-43').getByText('Checkout needs review.',{exact:true}).count(),0);
+    assert.equal(await page.locator('#invoice-44').getByRole('button',{name:'Pay with Stripe'}).count(),0);
+    await fits(page);
+    await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1&checkout_invoice=42&payment=success#invoice-42');
+    assert.match(await review.innerText(),/Payment has not been confirmed yet[\s\S]*confirmation for support/);
+    assert.doesNotMatch(await review.innerText(),/refresh this page before trying again/);
+    assert.equal(await review.locator('form[action="/billing/checkout"]').count(),0);
+    await fits(page);
+});
 
 test('subscription opens its exact saved invoice and billed service without checkout',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
@@ -85,6 +104,20 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/11');
     assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
 });
+test('a pending registrar state does not promote a prior expiry as an actionable renewal',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/services/17?registrar_pending_fixture=1#domains');
+    const warning=page.getByRole('region',{name:'Domain dates to review',exact:true});
+    assert.equal(await warning.getByRole('link',{name:'first.example.invalid',exact:true}).count(),0);
+    const active=warning.getByRole('link',{name:'second.example.invalid',exact:true});
+    assert.equal(await active.getAttribute('href'),'/services/17#connected-domain-22');
+    const pending=page.locator('#connected-domain-21');
+    assert.match(await pending.innerText(),/Previous saved registrar expiry.*registrar status doesn’t confirm this expiry date/s);
+    await fits(page);
+    await follow(page,active,origin+'/services/17#connected-domain-22');
+    assert.equal(await page.locator('#connected-domain-22').evaluate(el=>el===document.activeElement),true);
+});
+
 test('saved domain expiry notices stay visible through domain search without taking a registrar action',async t=>{
     const {page}=await environment(t,{width:390,javascript:false});
     await page.goto(origin+'/services/17?domain_search=FIRST&renewal_fixture=1#domains');
@@ -194,9 +227,9 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
         const mailbox=page.getByRole('region',{name:address,exact:true});assert.equal(await mailbox.count(),1);
         await mailbox.getByRole('heading',{level:3,name:address,exact:true}).waitFor();
         const input=mailbox.getByLabel('New password',{exact:true});await input.focus();
-        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id);
+        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id+' mailbox-password-hint-'+id);
         const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
-        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address);await cdp.detach();
+        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address+' Use 10 to 72 bytes. Some characters use more than one byte.');await cdp.detach();
         for(const name of ['Update password for '+address,access+' mailbox '+address,'Save autoresponder for '+address]) {
             const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
             assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
@@ -303,6 +336,8 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
         const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
         assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
     }
+    assert.equal(await page.locator('#new-mailbox-password').getAttribute('aria-describedby'),'new-mailbox-password-hint');
+    assert.match(await page.locator('#new-mailbox-password-hint').innerText(), /10 to 72 bytes/);
     const mailboxName = page.locator('#new-mailbox-name');
     assert.equal(await mailboxName.getAttribute('maxlength'), '64');
     assert.equal(await mailboxName.getAttribute('aria-describedby'), 'email-mailbox-name-format');
@@ -664,6 +699,31 @@ test('saved DNS copy copies the exact filtered value and offers a keyboard fallb
     await fits(page);
 });
 
+test('saved DNS zone selection keeps same-host records and both downloads scoped without JavaScript',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false,dnsZones:true});
+    await page.goto(origin+'/services/10#dns-records');
+    const dns=page.locator('#dns-records');
+    const zone=dns.getByLabel('DNS zone',{exact:true});
+    await zone.selectOption('second.example.invalid');
+    await dns.getByLabel('DNS record type',{exact:true}).selectOption('TXT');
+    await dns.getByRole('searchbox',{name:'Host contains'}).fill('selector');
+    await dns.getByRole('button',{name:'Filter records'}).press('Enter');
+    await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid#dns-records');
+    assert.equal(await zone.inputValue(),'second.example.invalid');
+    const records=dns.getByRole('list',{name:'Saved DNS records'});
+    assert.equal(await records.getByRole('listitem').count(),1);
+    assert.match(await records.textContent(),/SECOND-ZONE-TXT/);
+    assert.equal(await dns.getByRole('link',{name:'Download shown DNS records (.csv)'}).getAttribute('href'),
+        '/services/10?download_dns=1&dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid');
+    assert.equal(await dns.getByRole('link',{name:'Download shown DNS records (.json)'}).getAttribute('href'),
+        '/services/10?download_dns=1&dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid&dns_format=json');
+    await fits(page);
+    await page.goto(origin+'/services/10?dns_zone=removed.example.invalid#dns-records');
+    assert.equal(await records.getByRole('listitem').count(),0);
+    assert.match(await dns.getByRole('alert').textContent(),/zone is not available/);
+    assert.equal(await dns.getByRole('link',{name:/Download shown DNS/}).count(),0);
+});
+
 test('saved DNS host search combines with type and keeps raw record values private to the owned service',async t=>{
     const {page}=await environment(t,{width:390,theme:'light',javascript:false});
     await page.goto(origin+'/services/10#dns-records');
@@ -713,6 +773,43 @@ test('an owned raw hosting period opens the exact older invoice without JavaScri
     assert.match(await receipt.innerText(),/Monthly period.*2027-01-01 00:00:00 UTC/s);
     await page.goto(service+'?coverage_fixture=support');
     assert.equal(await coverage.count(),0);
+});
+
+test('scheduled paid hosting and current billing coverage keep their own invoice links',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    const service=origin+'/services/10';
+    const coverage=page.getByRole('region',{name:'Latest paid hosting period',exact:true});
+    await page.goto(service+'?coverage_fixture=upcoming');
+    assert.match(await coverage.innerText(),/This paid period has not started yet/);
+    assert.equal(await coverage.getByRole('link',{name:'View invoice #125',exact:true}).getAttribute('href'),'/billing/invoices/125');
+    assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),1);
+    assert.equal(await coverage.locator('form,button').count(),0);
+    await fits(page);
+    await follow(page,coverage.getByRole('link',{name:'View current-period invoice #101',exact:true}),origin+'/billing/invoices/101');
+    assert.equal(await page.getByRole('heading',{name:'Invoice #101',exact:true}).count(),1);
+    await page.goto(service+'?coverage_fixture=upcoming-uncertain');
+    assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),0);
+    assert.equal(await coverage.getByRole('link',{name:/current-period invoice/}).count(),0);
+    await page.goto(service+'?coverage_fixture=upcoming-support');
+    assert.equal(await coverage.count(),0);
+});
+
+test('upfront paid raw hosting does not ask customers to pay again before coverage begins at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    const url=origin+'/services/10';
+    await page.goto(url+'?prepaid_fixture=owned');
+    const note=page.getByRole('region',{name:'First hosting period hasn’t started',exact:true});
+    assert.match(await note.innerText(),/Your upfront invoice is paid.*starts once SiteCritter confirms public access/s);
+    assert.equal(await note.locator('form,button').count(),0);
+    const link=note.getByRole('link',{name:'View paid invoice #130',exact:true});
+    assert.equal(await link.getAttribute('href'),'/billing/invoices/130');
+    await link.focus();
+    assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await link.boundingBox()).height>=44);
+    assert.equal(await page.getByRole('region',{name:'Latest paid hosting period',exact:true}).count(),0);
+    await fits(page);
+    await page.goto(url+'?prepaid_fixture=support');
+    assert.equal(await note.count(),0);
 });
 
 test('invoice group counts lead to the exact section by keyboard without JavaScript',async t=>{
@@ -1148,6 +1245,20 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     await fits(page);
 });
 
+test('saved DKIM conflicts are visible without displaying keys or contacting DNS',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dkim-conflict#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Review conflicting saved DKIM entries: a selector has both a key and a delegation',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/signing-target|v=DKIM1/);
+    const review=guide.getByRole('link',{name:'Review all saved DNS records',exact:true});
+    await fits(page);
+    assert.equal(await review.getAttribute('href'),'/services/10#dns-records');
+    await follow(page,review,'**/services/10#dns-records');
+    assert.ok(await page.locator('#dns-records').isVisible());
+});
+
 test('saved email DNS conflict opens the owning website’s MX records without running a DNS check',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_dns_fixture=conflict#mail-connection');
@@ -1500,6 +1611,23 @@ test('paid renewal keeps invoice and service restoration separate at 320px witho
 });
 
 
+test('held renewals show paid and due invoices without exposing private hold details or opening checkout',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    for(const [invoice,serviceId,heading] of [[132,10,'Service on this invoice'],[131,11,'Service after renewal']]){
+        await page.goto(origin+'/billing/invoices/'+invoice+'?invoice_fixture=held');
+        const service=page.getByRole('region',{name:heading,exact:true});
+        assert.match(await service.innerText(),/service hold is (still )?recorded/i);
+        if(invoice===131) assert.match(await service.innerText(),/The invoice is paid/);
+        else assert.match(await service.innerText(),/Payment has not been recorded/);
+        assert.doesNotMatch(await page.locator('main').innerText(),/PRIVATE_INVOICE_HOLD_NOTE|active and up to date/);
+        assert.equal(await page.locator('main form, a[href="/services/900"]').count(),0);
+        const link=service.getByRole('link',{name:'Open service #'+serviceId,exact:true});
+        assert.equal(await link.getAttribute('href'),'/services/'+serviceId);
+        await fits(page);
+        await follow(page,link,origin+'/services/'+serviceId);
+    }
+});
+
 test('unverified registrar records lead to the exact owned domain without submitting a renewal',async t=>{
     const {page}=await environment(t,{width:320,javascript:false});
     await page.goto(origin+'/services/17?registrar_record_fixture=1&domain_search=first#domains');
@@ -1527,5 +1655,31 @@ test('a completed but unpaid checkout points to the saved invoice without assert
     assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
     await page.goto(origin + '/dashboard?checkout_invoice=999&payment=pending#invoice-999');
     assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
+    await fits(page);
+});
+
+
+test('Customer hold notice links to the service and never exposes the staff note',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false});
+    for (const mode of ['with-note','without-note']) {
+        await page.goto(origin+'/services/10?hold_notice_fixture='+mode);
+        const hold=page.locator('#service-hold');
+        assert.match(await hold.innerText(),/This service has a hold on record/);
+        assert.doesNotMatch(await page.locator('main').innerText(),/Internal hold fixture|customer-record/);
+        const link=page.getByRole('link',{name:'Review the service hold',exact:true});
+        await Promise.all([page.waitForURL('**#service-hold'),link.press('Enter')]);
+        assert.equal(await hold.isVisible(),true);
+    }
+});
+
+test('saved email DNS checklist labels DMARC policy and testing without exposing reports',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dmarc#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Saved policy: reject requested; testing mode requested',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/PRIVATE_REPORT/);
+    assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
+    assert.equal(await guide.locator('form').count(),0);
     await fits(page);
 });

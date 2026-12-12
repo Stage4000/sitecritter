@@ -16,13 +16,20 @@ final class OffsiteSftpReadback
 {
     /**
      * @param callable(string,callable(string):int):bool $fetch Verified SFTP GET transport.
-     * @return 'verified'|'receipt_unavailable'|'transfer_unverified'|'size_mismatch'|'checksum_mismatch'
+     * @return 'verified'|'receipt_unavailable'|'receipt_changed'|'transfer_unverified'|'size_mismatch'|'checksum_mismatch'
      */
     public static function verify(PDO $pdo, int $service, int $backup, int $replication, string $root, callable $fetch): string
     {
         $receipt = OffsiteBackupCopyProof::savedReceipt($pdo, $service, $backup, $replication);
         if ($receipt === null) { return 'receipt_unavailable'; }
-        return self::verifyReceipt($receipt, $root, $service, $fetch);
+        $result = self::verifyReceipt($receipt, $root, $service, $fetch);
+        if ($result !== 'verified') { return $result; }
+
+        // Never hold a database lock during transport. A matching stream only
+        // proves the original snapshot until its exact receipt is read again.
+        // A status transition between eligible states is not byte identity drift.
+        $current = OffsiteBackupCopyProof::savedReceipt($pdo, $service, $backup, $replication);
+        return $current === $receipt ? 'verified' : 'receipt_changed';
     }
 
     /**

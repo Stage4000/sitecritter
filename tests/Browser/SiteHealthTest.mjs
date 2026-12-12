@@ -13,6 +13,8 @@ const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
 const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
 const panelCss = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 
+await import("./site-health-held-delivery-cases.mjs");
+
 for (const width of [390, 1280]) {
     test(`Health overview preserves context and keyboard links at ${width}px`, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
@@ -90,8 +92,8 @@ for (const width of [390, 1280]) {
         assert.equal(await essential.isVisible(), true);
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
         assert.equal(requests, 1);
-        assert.match(await panel.innerText(), /Latest completion:/);
-        assert.match(await panel.innerText(), /Latest completion: 1 hour ago \([^\n]+ UTC\)/);
+        assert.match(await panel.innerText(), /Backup completion:/);
+        assert.match(await panel.innerText(), /Backup completion: 1 hour ago \([^\n]+ UTC\)/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
         const manual = panel.getByText('Check your site before sharing it', { exact: true });
         await manual.focus();
@@ -181,6 +183,7 @@ for (const width of [390, 1280]) {
         await page.goto('https://health.example.test/services/39');
         await openLaunchChecklist();
         assert.match(await failedBackup.innerText(), /incomplete storage, website coverage or checksum details/);
+        assert.match(await failedBackup.innerText(), /Backup completion: 2 hours ago/);
         assert.equal(await failedBackup.getByRole('link',{name:'Review backup #2',exact:true}).count(),1);
         const earlierVerifiedRecord=failedBackup.getByRole('link',{name:'Review earlier completed backup #1',exact:true});
         await earlierVerifiedRecord.focus();
@@ -274,6 +277,16 @@ for (const width of [390, 1280]) {
                 assert.ok(await history.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
             }
         }
+        await page.goto('https://health.example.test/services/41?evidence_fixture=recorded-hold');
+        await openLaunchChecklist();
+        assert.match(await panel.innerText(), /New connection checks are paused/);
+        assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(), 0);
+        assert.equal(await panel.getByRole('region', {name:'Last saved connection check'}).count(), 0);
+        const heldHistory = panel.getByRole('link', {name:'Review connection history', exact:true});
+        assert.equal(await heldHistory.getAttribute('href'), '/services/41/connection?history=1');
+        await heldHistory.focus();
+        assert.ok(await heldHistory.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+
         await page.goto('https://health.example.test/services/21');
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
@@ -338,6 +351,23 @@ for (const width of [390, 1280]) {
         assert.equal(await certificate.getAttribute('href'),'/services/33#saved-certificate-1');
         await certificate.focus();
         await Promise.all([page.waitForURL('**/33#saved-certificate-1'),page.keyboard.press('Enter')]);
+        await page.locator('#saved-certificate-1:focus').waitFor();
+        await page.goto('https://health.example.test/services/33?evidence_fixture=renewal_domain_pending#site-health');
+        const pendingDomainHttps = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^HTTPS/ }) });
+        assert.equal(await pendingDomainHttps.locator('.badge').innerText(), 'Expiring soon');
+        assert.match(await pendingDomainHttps.innerText(), /Review the primary domain setup before relying on automatic renewal/);
+        assert.doesNotMatch(await pendingDomainHttps.innerText(), /automatic renewal window/);
+        assert.equal(await pendingDomainHttps.getByRole('link', { name: 'Review certificate renewal' }).getAttribute('href'),
+            '/services/33#saved-certificate-1');
+        await page.goto('https://health.example.test/services/33?evidence_fixture=renewal_hold#site-health');
+        const heldHttps = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^HTTPS/ }) });
+        assert.equal(await heldHttps.locator('.badge').innerText(), 'Expiring soon');
+        assert.match(await heldHttps.innerText(), /Website delivery is on hold/);
+        assert.doesNotMatch(await heldHttps.innerText(), /automatic renewal window|PRIVATE_RENEWAL_HOLD/);
+        const heldRenewal = heldHttps.getByRole('link', { name: 'Review certificate renewal' });
+        assert.equal(await heldRenewal.getAttribute('href'), '/services/33#saved-certificate-1');
+        await heldRenewal.focus();
+        await Promise.all([page.waitForURL('**/33#saved-certificate-1'), page.keyboard.press('Enter')]);
         await page.locator('#saved-certificate-1:focus').waitFor();
         {
             const addressCases = width === 390 ? [[24, true], [25, false], [26, false], [27, false], [37, false], [38, false]] : [[37, false], [38, false]];
@@ -660,5 +690,48 @@ for (const width of [390, 1280]) {
         assert.equal(await match.isVisible(), true);
         assert.match(await match.innerText(), /Failed/);
         assert.match(await page.getByRole('status').filter({hasText:'Showing restore request #73 on backup #1'}).innerText(), /#73 on backup #1/);
+    });
+}
+
+for (const width of [390, 1280]) {
+    test('Incomplete certificate dates do not count as HTTPS evidence at ' + width + 'px', async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: false });
+        const scenarios = ['cert-missing-issued', 'cert-future-issued', 'cert-inverted-dates'];
+        let scenario;
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, 'https://health.example.test');
+            assert.equal(route.request().method(), 'GET');
+            if (url.pathname.startsWith('/assets/')) { return route.abort(); }
+            assert.equal(url.pathname, '/services/24');
+            assert.ok(scenarios.includes(scenario));
+            const result = spawnSync(process.env.PHP_BINARY || 'php',
+                [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), '24', '', scenario],
+                {encoding: 'utf8'});
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            await route.fulfill({ contentType:'text/html',
+                body:result.stdout.replace('</body>', '<style>' + css + '\n' + appCss + '\n' + panelCss + '</style></body>') });
+        });
+        for (scenario of scenarios) {
+            await page.goto('https://health.example.test/services/24?fixture=' + scenario + '#site-health');
+            const panel = page.locator('#site-health');
+            const https = panel.locator('li').filter({has: page.getByRole('heading', {name:/^HTTPS/})});
+            assert.equal(await https.locator('.badge').innerText(), 'Unknown');
+            assert.match(await https.innerText(), /saved certificate dates need review/);
+            assert.doesNotMatch(await https.innerText(), /Certificate issued:|has expired/);
+            await panel.getByText('Check your site before sharing it', {exact:true}).press('Enter');
+            assert.equal(await panel.getByRole('link', {name:'open in a new tab',exact:true}).count(),0);
+            const review = https.getByRole('link', {name:'Review SSL details'});
+            assert.equal(await review.getAttribute('href'), '/services/24#saved-certificate-1');
+            const navigation = page.waitForURL('**/24#saved-certificate-1');
+            await review.press('Enter');
+            await navigation;
+            const exactCertificate = page.locator('#saved-certificate-1');
+            assert.ok(await exactCertificate.getByText('Dates need review',{exact:true}).isVisible());
+            assert.doesNotMatch(await exactCertificate.innerText(), /Recorded active|Expired on record|Issued:/);
+        }
     });
 }

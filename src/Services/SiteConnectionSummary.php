@@ -11,11 +11,13 @@ final class SiteConnectionSummary
 {
     /**
      * @param array<string,mixed> $observation
-     * @return array{hostname:string,recorded:string,prior:bool,stale:bool,certificateExpiry:?array{dateTime:string,label:string},steps:list<array{label:string,status:string,next:?string,anchor:string}>}
+     * @return array{hostname:string,recorded:string,prior:bool,stale:bool,addressCoverage:?string,certificateExpiry:?array{dateTime:string,label:string},observedCertificateExpired:bool,steps:list<array{label:string,status:string,next:?string,anchor:string}>}
      */
     public static function details(array $observation): array
     {
         $hostname = is_string($observation['hostname'] ?? null) ? $observation['hostname'] : '';
+        $certificateExpiry = self::certificateExpiry($observation);
+        $certificateExpired = $certificateExpiry !== null && ($observation['observedCertificateExpired'] ?? false) === true;
         $steps = [];
         foreach ([
             'dns' => ['Public DNS', 'Review the primary domain setup and nameservers.', '#domains'],
@@ -29,12 +31,13 @@ final class SiteConnectionSummary
             $steps[] = [
                 'label' => $label,
                 'status' => match ($state) {
-                    'passed' => 'Passed',
+                    'passed' => $kind === 'tls' && $certificateExpired ? 'Passed at check time; observed certificate has expired' : 'Passed',
                     'failed' => 'Needs attention',
                     'not_checked' => 'Not checked',
                     default => 'Unavailable',
                 },
-                'next' => $state !== 'passed' ? $next : null,
+                'next' => $kind === 'tls' && $certificateExpired ? 'Review HTTPS details for this website.'
+                    : ($state !== 'passed' ? $next : null),
                 'anchor' => $anchor,
             ];
         }
@@ -43,9 +46,27 @@ final class SiteConnectionSummary
             'recorded' => self::time($observation['completedAt'] ?? null),
             'prior' => ($observation['matchesCurrentTarget'] ?? false) !== true,
             'stale' => ($observation['isStale'] ?? false) === true,
-            'certificateExpiry' => self::certificateExpiry($observation),
+            'addressCoverage' => self::addressCoverage($observation),
+            'certificateExpiry' => $certificateExpiry,
+            'observedCertificateExpired' => $certificateExpired,
             'steps' => $steps,
         ];
+    }
+
+    /**
+     * No network addresses are displayed. The probe samples one address only;
+     * finding more addresses does not verify their HTTPS or content.
+     * @param array<string,mixed> $observation
+     * @psalm-api Called from the customer connection workspace.
+     */
+    public static function addressCoverage(array $observation): ?string
+    {
+        $count = $observation['addressCount'] ?? null;
+        if (self::stepState($observation['dns'] ?? null) !== 'passed'
+            || !is_int($count) || $count < 2 || $count > 8) {
+            return null;
+        }
+        return 'Public DNS returned ' . $count . ' addresses. This check selected one address for HTTPS; the others were not checked.';
     }
 
     /** @param array<string,mixed> $observation */
@@ -64,8 +85,14 @@ final class SiteConnectionSummary
         if ($summary['stale']) {
             $lines[] = 'This observation is over 15 minutes old. Check again when ready.';
         }
+        if ($summary['addressCoverage'] !== null) {
+            $lines[] = $summary['addressCoverage'];
+        }
         if ($summary['certificateExpiry'] !== null) {
             $lines[] = 'Certificate expiry at this check: ' . $summary['certificateExpiry']['label'];
+            if ($summary['observedCertificateExpired']) {
+                $lines[] = 'The observed certificate has since expired. This does not tell you which certificate visitors get now.';
+            }
         }
         $lines[] = '';
         foreach ($summary['steps'] as $step) {

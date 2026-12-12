@@ -13,6 +13,8 @@ class AcmeDnsCertificateService
      */
     private $commandRunner;
 
+    private ?string $candidateWorkspace = null;
+
     /**
      * @param array<string, mixed> $config
      */
@@ -64,6 +66,61 @@ class AcmeDnsCertificateService
         return $this->runCertbot($commonName, $domains, true);
     }
 
+    /**
+     * Issue candidate material into an operator-owned, fresh private directory.
+     * This never changes the serving lineage or records a successful publication.
+     *
+     * @param non-empty-string $workspace
+     * @return array<mixed>
+     * @psalm-api Used by the private native ACME rehearsal.
+     */
+    public function issueDetachedCandidate(string $domainName, bool $includeWildcard, string $workspace): array
+    {
+        // Validate the exact input before reserving filesystem state.
+        $commonName = $this->normalizeDomain($domainName);
+        if (!$this->validLineageName($commonName)) {
+            throw new RuntimeException('The certificate name is not a valid DNS hostname.');
+        }
+        if (!is_string($this->config['acme_server'] ?? null) || trim($this->config['acme_server']) === '') {
+            throw new RuntimeException('Detached certificate issuance requires an explicit ACME directory.');
+        }
+        clearstatcache(true);
+        $serving = rtrim($this->certificateRoot, '/');
+        $servingState = basename($serving) === 'live' ? dirname($serving) : $serving;
+        $resolvedServing = realpath($servingState);
+        $servingState = $resolvedServing === false ? $servingState : $resolvedServing;
+        if ($workspace === $servingState || str_starts_with($workspace, $servingState . '/')
+            || $workspace === '/etc/letsencrypt' || str_starts_with($workspace, '/etc/letsencrypt/')) {
+            throw new RuntimeException('A candidate cannot use the serving certificate workspace.');
+        }
+        $mode = @fileperms($workspace);
+        if (preg_match('~\A/(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\z~D', $workspace) !== 1
+            || realpath($workspace) !== $workspace || !is_dir($workspace)
+            || $mode === false || ($mode & 0777) !== 0700 || !is_writable($workspace)
+            || !function_exists('posix_geteuid') || @fileowner($workspace) !== posix_geteuid()
+            || @scandir($workspace) !== ['.', '..']) {
+            throw new RuntimeException('Supply an empty, canonical private certificate candidate directory.');
+        }
+        // Exclusive creation makes retry after a partial or uncertain attempt
+        // fail closed. The operator retains the directory for reconciliation.
+        $config = @fopen($workspace . '/empty.ini', 'x');
+        if ($config === false) {
+            throw new RuntimeException('The candidate directory could not be reserved.');
+        }
+        fclose($config);
+        foreach (['config', 'work', 'logs'] as $name) {
+            if (!@mkdir($workspace . '/' . $name, 0700)) {
+                throw new RuntimeException('The candidate directory could not be prepared.');
+            }
+        }
+        $candidate = new self($this->config, $this->commandRunner, $workspace . '/config/live');
+        $candidate->candidateWorkspace = $workspace;
+        $material = $candidate->issue($commonName, $includeWildcard);
+        unset($material['command']);
+        $material['publication'] = 'not_published';
+        return $material;
+    }
+
     private function wildcardEnabled(): bool
     {
         $value = $this->config['wildcard_enabled'] ?? true;
@@ -110,6 +167,18 @@ class AcmeDnsCertificateService
             '--email',
             $email,
         ];
+
+        if ($this->candidateWorkspace !== null) {
+            $args[] = '--config';
+            $args[] = $this->candidateWorkspace . '/empty.ini';
+            $args[] = '--config-dir';
+            $args[] = $this->candidateWorkspace . '/config';
+            $args[] = '--work-dir';
+            $args[] = $this->candidateWorkspace . '/work';
+            $args[] = '--logs-dir';
+            $args[] = $this->candidateWorkspace . '/logs';
+            $args[] = '--no-directory-hooks';
+        }
 
         $acmeServer = trim((string) ($this->config['acme_server'] ?? ''));
         if ($acmeServer !== '') {
@@ -208,11 +277,48 @@ class AcmeDnsCertificateService
             throw new RuntimeException('Failed to execute ACME command.');
         }
 
-        $stdout = stream_get_contents($pipes[1]) ?: '';
-        fclose($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]) ?: '';
-        fclose($pipes[2]);
-        $exitCode = proc_close($process);
+        // A child can fill stderr before closing stdout (or the reverse).
+        // Drain both pipes without keeping arbitrarily long provider output.
+        $output = [1 => '', 2 => ''];
+        $open = $pipes;
+        foreach ($open as $pipe) {
+            stream_set_blocking($pipe, false);
+        }
+
+        try {
+            while ($open !== []) {
+                $read = $open;
+                $write = null;
+                $except = null;
+                $ready = @stream_select($read, $write, $except, 1);
+                if ($ready === false) {
+                    // An interrupted wait may be retried; non-blocking reads
+                    // also allow progress if the selector is unavailable.
+                    $read = $open;
+                    usleep(20000);
+                }
+                foreach ($read as $channel => $pipe) {
+                    $chunk = fread($pipe, 8192);
+                    if ($chunk === false) {
+                        throw new RuntimeException('Could not read the ACME command result.');
+                    }
+                    if ($chunk !== '') {
+                        $output[$channel] = substr($output[$channel] . $chunk, -4096);
+                    }
+                    if (feof($pipe)) {
+                        fclose($pipe);
+                        unset($open[$channel]);
+                    }
+                }
+            }
+        } finally {
+            foreach ($open as $pipe) {
+                fclose($pipe);
+            }
+            $exitCode = proc_close($process);
+        }
+        $stdout = $output[1];
+        $stderr = $output[2];
 
         return [
             'exit_code' => $exitCode,
@@ -222,11 +328,16 @@ class AcmeDnsCertificateService
         ];
     }
 
+    private function validLineageName(string $commonName): bool
+    {
+        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+        return strlen($commonName) <= 253 && preg_match('/^' . $label . '(?:\.' . $label . ')+$/D', $commonName) === 1;
+    }
+
     /** @return array{certificate_path: string, fullchain_path: string, private_key_path: string} */
     private function certificatePaths(string $commonName): array
     {
-        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-        if (strlen($commonName) > 253 || preg_match('/^' . $label . '(?:\.' . $label . ')+$/D', $commonName) !== 1) {
+        if (!$this->validLineageName($commonName)) {
             throw new RuntimeException('The certificate name is not a valid DNS hostname.');
         }
         // --cert-name is fixed above. Never use a file path printed in command output.

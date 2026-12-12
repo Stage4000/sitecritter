@@ -229,11 +229,17 @@ test('Store product sheet checks exact rows and conflicts without saving or expo
     assert.equal(await result.getByText('This SKU appears more than once in the sheet.',{exact:false}).count(),2);
     assert.match(await result.innerText(),/valid USD price/);
     assert.equal(await csv.inputValue(),sheet);
-    await csv.fill(['name,sku,price_usd,description','Clean mug,CLEAN,12.5,'].join(String.fromCharCode(10)));
+    const multiline = ['name,sku,price_usd,description','Clean mug,CLEAN,12.5,"Handmade mug',
+        'Wash by hand."','Clean tray,CLEAN-TRAY,4.25,Made locally'].join(String.fromCharCode(10));
+    await csv.fill(multiline);
     const [clean]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),button.press('Enter')]);
     assert.equal(clean.status(),200);
     assert.match(await result.innerText(),/No products were saved or published/);
     assert.match(await result.innerText(),/12\.50 USD/);
+    assert.equal(await result.getByRole('heading',{name:'Line 2: Clean mug',exact:true}).count(),1);
+    assert.equal(await result.getByRole('heading',{name:'Line 4: Clean tray',exact:true}).count(),1);
+    assert.match(await result.innerText(),/Handmade mug\nWash by hand\./);
+    assert.equal(await csv.inputValue(),multiline);
     const csrfFailure=await context.request.post(origin+'/services/10/store/products/sheet-preview',{form:{sheet}});
     assert.equal(csrfFailure.status(),419);
     const denied=await context.request.get(origin+'/services/999/store/products/sheet-preview');

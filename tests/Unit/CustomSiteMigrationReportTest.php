@@ -285,4 +285,45 @@ return [
                 && !str_contains($message, $root));
         });
     },
+    'Reviewed migration checkpoint rejects compatible profile drift without rejecting the expected artifact staging' => static function (): void {
+        with_migration_fixture_copy(static function (string $root): void {
+            $source=$root.'/source';
+            $target=$root.'/target';
+            $profile=static fn(string $php): string=>json_encode([
+                'php_version'=>$php,'database_engine'=>'sqlite','fixture_id'=>'harbor-notes-demo',
+            ],JSON_THROW_ON_ERROR);
+            file_put_contents($source.'/fixture.json',$profile('8.2'));
+            file_put_contents($target.'/fixture.json',$profile('8.5'));
+            [$status,$plan]=run_migration_dry_run($source,$target);
+            test_assert_same(0,$status);
+            $plan=json_decode($plan,true,32,JSON_THROW_ON_ERROR);
+            $checkpoint=$plan['review_checkpoint_sha256'];
+            $verify=static fn(): array=>run_custom_site_migration_cli(['--verify-checkpoint',$source,$target,$checkpoint]);
+            [$incomplete,$json]=$verify();
+            test_assert_same(2,$incomplete);
+            test_assert_same(true,json_decode($json,true,32,JSON_THROW_ON_ERROR)['review_checkpoint_matches']);
+            foreach (['public/status.php'=>'public/health.php','public/harbor.css'=>'public/harbor.css','database/notes.json'=>'database/notes.json'] as $from=>$to) {
+                test_assert_true(copy($source.'/'.$from,$target.'/'.$to));
+            }
+            file_put_contents($target.'/fixture.json','{ "fixture_id":"harbor-notes-demo", "database_engine":"sqlite", "php_version":"8.5" }');
+            [$ready,$json]=$verify();
+            test_assert_same(0,$ready);
+            test_assert_same('synthetic_reviewed_profile_verification',json_decode($json,true,32,JSON_THROW_ON_ERROR)['scope']);
+            foreach ([[$source,'8.3','8.2'],[$target,'8.4','8.5']] as [$rootToChange,$changed,$original]) {
+                file_put_contents($rootToChange.'/fixture.json',$profile($changed));
+                $before=migration_fixture_digests($root);
+                [$blocked,$json,$error]=$verify();
+                test_assert_same(2,$blocked);
+                test_assert_same('',$error);
+                $report=json_decode($json,true,32,JSON_THROW_ON_ERROR);
+                test_assert_same(false,$report['review_checkpoint_matches']);
+                test_assert_same(['review_checkpoint_changed'],array_keys($report['blockers']));
+                test_assert_same(['matched','matched','matched','matched'],array_column($report['mapping'],'comparison'));
+                test_assert_same(0,run_custom_site_migration_cli(['--verify-candidate',$source,$target,$plan['source']['snapshot_sha256']])[0]);
+                test_assert_same($before,migration_fixture_digests($root));
+                test_assert_true(!str_contains($json,$root));
+                file_put_contents($rootToChange.'/fixture.json',$profile($original));
+            }
+        });
+    },
 ];

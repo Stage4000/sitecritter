@@ -7,10 +7,16 @@
     <p>This saved observation does not confirm current availability or launch readiness.</p>
     <?php if ($recordSummary['prior']): ?><p>This check belongs to an earlier target or verification file.</p><?php endif; ?>
     <?php if ($recordSummary['stale']): ?><p>This observation is over 15 minutes old.</p><?php endif; ?>
+    <?php if (($recordSummary['addressCoverage'] ?? null) !== null): ?>
+        <p><?= e($recordSummary['addressCoverage']) ?></p>
+    <?php endif; ?>
     <?php if (($recordSummary['certificateExpiry'] ?? null) !== null): ?>
         <p><strong>Certificate expiry at this check:</strong>
             <time datetime="<?= e($recordSummary['certificateExpiry']['dateTime']) ?>"><?= e($recordSummary['certificateExpiry']['label']) ?></time>.
             This does not verify which certificate the site serves now.</p>
+        <?php if ($recordSummary['observedCertificateExpired']): ?>
+            <p><strong>The observed certificate has since expired.</strong> This does not tell you which certificate visitors get now.</p>
+        <?php endif; ?>
     <?php endif; ?>
     <section class="card p-3 mb-3" aria-labelledby="saved-connection-steps">
         <h2 class="h5" id="saved-connection-steps">Recorded results</h2>

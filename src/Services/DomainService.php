@@ -94,19 +94,6 @@ class DomainService
                 throw new RuntimeException('The new domain reference could not be confirmed.');
             }
 
-            // This is a newly inserted domain under the customer lock. No
-            // other transaction can enqueue a check for this uncommitted ID.
-            // Save the first check before any authoritative DNS adapter is called.
-            try {
-                $job = $this->app->queue()->dispatch('domain.verify_delegation',
-                    ['domain_id'=>$domainId, 'service_id'=>$serviceId], $actorUserId);
-                if ($job < 1) {
-                    throw new RuntimeException('Unable to confirm the new DNS job.');
-                }
-            } catch (RuntimeException $error) {
-                throw new RuntimeException('The initial DNS check could not be queued. No domain was attached.', 0, $error);
-            }
-
             $this->app->dns()->provisionZoneForDomain(
                 $customerId,
                 $serviceId,
@@ -122,6 +109,20 @@ class DomainService
                     $domainId,
                     $domainName
                 );
+            }
+
+            // Managed DNS queues publication inside this same transaction. Give
+            // that job the earlier claim order, then save the first delegation
+            // check for the exact new domain. Claim order is not proof that
+            // publication succeeded or that the public zone serves these records.
+            try {
+                $job = $this->app->queue()->dispatch('domain.verify_delegation',
+                    ['domain_id'=>$domainId, 'service_id'=>$serviceId], $actorUserId);
+                if ($job < 1) {
+                    throw new RuntimeException('Unable to confirm the new DNS job.');
+                }
+            } catch (RuntimeException $error) {
+                throw new RuntimeException('The initial DNS check could not be queued. No domain was attached.', 0, $error);
             }
 
             $event = $pdo->prepare(
@@ -290,9 +291,10 @@ class DomainService
         return $this->app->queue()->dispatch('domain.delegation_sweep', [], $actorUserId);
     }
 
-    public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId): int
+    /** @psalm-api Customer DNS check entry point registered through the router. */
+    public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId, ?int $expectedCustomerId = null): int
     {
-        $id = DomainDelegationReservation::reserve($this->app, $serviceId, $domainId, $actorUserId);
+        $id = DomainDelegationReservation::reserve($this->app, $serviceId, $domainId, $actorUserId, $expectedCustomerId);
         if ($id === null) {
             throw new RuntimeException('Domain not found for delegation verification.');
         }
@@ -325,6 +327,9 @@ class DomainService
     public function handleDelegationCheck(array $job): void
     {
         $payload = $job['payload'] ?? [];
+        if (!is_array($payload)) {
+            throw new RuntimeException('Delegation check job is missing a valid service or domain reference.');
+        }
         $serviceId = (int) ($payload['service_id'] ?? 0);
         $domainId = (int) ($payload['domain_id'] ?? 0);
 
@@ -332,97 +337,95 @@ class DomainService
             throw new RuntimeException('Delegation check job is missing a valid service or domain reference.');
         }
 
+        $pdo = $this->app->db()->pdo();
+        $binding = ' FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
+                     WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
+        $statement = $pdo->prepare('SELECT d.domain_name, d.customer_id' . $binding);
+        $statement->execute([
+            'id' => $domainId,
+            'service_id' => $serviceId,
+        ]);
+        $domain = $statement->fetch(\PDO::FETCH_ASSOC);
+
+        if (array_key_exists('expected_customer_id', $payload)) {
+            $expectedCustomer = CustomerSupportGrants::id($payload['expected_customer_id']);
+            if ($expectedCustomer === null || !is_array($domain) || (int)$domain['customer_id'] !== $expectedCustomer) {
+                // A removed or reassigned domain is not this request's authority.
+                return;
+            }
+        }
+        if (!$domain) {
+            throw new RuntimeException('Domain not found for delegation verification.');
+        }
+
         $expectedNameservers = $this->expectedNameservers();
         if ($expectedNameservers === []) {
             throw new RuntimeException('Nameserver verification is unavailable until expected nameservers are configured.');
         }
-
-        $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true)
             || $pdo->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION || $pdo->inTransaction()) {
             throw new RuntimeException('Nameserver verification requires a fresh transactional database connection.');
         }
-        $binding = 'SELECT d.domain_name, d.customer_id, d.delegation_observation_token
-                    FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
-                    WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
-        $ids = ['id' => $domainId, 'service_id' => $serviceId];
-        $token = bin2hex(random_bytes(16));
 
-        // Advance private ordering without changing the saved verdict or its timestamp.
-        // A later lookup supersedes this one even if its resolver ends up unavailable.
-        self::beginDelegationObservation($pdo);
-        try {
-            $reserve = $pdo->prepare('UPDATE domains SET delegation_observation_token = :token
-                WHERE id = :id AND service_id = :service_id
-                AND EXISTS (SELECT 1 FROM services s WHERE s.id=domains.service_id AND s.customer_id=domains.customer_id)');
-            $reserve->execute(['token'=>$token] + $ids);
-            if ($reserve->rowCount() !== 1) {
-                throw new RuntimeException('Domain not found for delegation verification.');
-            }
-            $start = $pdo->prepare($binding . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
-            $start->execute($ids);
-            $domain = $start->fetch(\PDO::FETCH_ASSOC);
-            if (!is_array($domain) || $domain['delegation_observation_token'] !== $token) {
-                throw new RuntimeException('Cannot confirm the reserved nameserver observation.');
-            }
-            self::commitDelegationObservation($pdo);
-        } catch (\Throwable $error) {
-            self::rollbackDelegationObservation($pdo);
-            throw $error;
+        // Reserve ordering before using the resolver, without changing the saved result.
+        // A newer attempt takes the slot even when its result is not yet available.
+        $token = bin2hex(random_bytes(16));
+        $reservation = $pdo->prepare('UPDATE domains SET delegation_observation_token = :token
+            WHERE id = :id AND service_id = :service AND customer_id = :owner AND domain_name = :hostname
+            AND EXISTS (SELECT 1 FROM services s WHERE s.id = domains.service_id AND s.customer_id = domains.customer_id)');
+        $reservation->execute(['token'=>$token, 'id'=>$domainId, 'service'=>$serviceId,
+            'owner'=>(int)$domain['customer_id'], 'hostname'=>(string)$domain['domain_name']]);
+        if ($reservation->rowCount() !== 1) {
+            return;
         }
 
+        $before = self::delegationEvidence($pdo, $domainId, $serviceId, (int)$domain['customer_id'], (string)$domain['domain_name']);
+        if ($before === null) {
+            return;
+        }
         $observedNameservers = $this->lookupNameservers((string) $domain['domain_name']);
         $policy = new DomainDelegationPolicy();
         $delegated = $policy->matchesExpectedNameservers($observedNameservers, $expectedNameservers);
 
-        // The resolver runs without database locks. Reacquire the exact domain
-        // identity and observation slot before publishing any result or notice.
-        self::beginDelegationObservation($pdo);
+        // The resolver runs without database locks. Publish only if the exact
+        // hostname and owner are still bound to the same service afterwards.
+        $pdo->beginTransaction();
         try {
             if ($driver === 'sqlite') {
-                // Take the SQLite writer reservation before the read/modify steps.
-                $lock = $pdo->prepare('UPDATE domains SET id=id WHERE id=:id AND service_id=:service_id');
-                $lock->execute($ids);
+                // Acquire the SQLite writer slot before reading verification state.
+                $lock = $pdo->prepare('UPDATE domains SET id = id WHERE id = :id AND service_id = :service');
+                $lock->execute(['id'=>$domainId, 'service'=>$serviceId]);
             }
-            $guard = $pdo->prepare($binding . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
-            $guard->execute($ids);
+            $guard = $pdo->prepare('SELECT d.domain_name, d.customer_id, d.status, d.delegation_checked_at, d.delegation_error,
+                d.delegation_observation_token' . $binding . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
+            $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
             $current = $guard->fetch(\PDO::FETCH_ASSOC);
+            // Keep the evidence fence for an older worker that does not yet reserve tokens.
             if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
                 || (int) $current['customer_id'] !== (int) $domain['customer_id']
-                || $current['delegation_observation_token'] !== $token) {
-                $pdo->rollBack();
+                || !is_string($current['delegation_observation_token'] ?? null)
+                || !hash_equals($token, $current['delegation_observation_token'])
+                || self::delegationEvidence($pdo, $domainId, $serviceId, (int)$current['customer_id'], (string)$current['domain_name']) !== $before) {
+                $pdo->commit();
                 return;
             }
             if ($delegated) {
-                $this->markDelegationReady($serviceId, $domainId, (int) $current['customer_id'], (string) $current['domain_name'], $expectedNameservers);
+                // Use the locked current row, not the stale snapshot from
+                // before resolution. Another worker may already have announced it.
+                $alreadyConfirmed = in_array($current['status'], ['dns_ready', 'ssl_active', 'active'], true)
+                    && \App\Support\SavedTimestamp::parse($current['delegation_checked_at']) !== null
+                    && !DomainDelegationPolicy::savedCheckFailed($current['delegation_error']);
+                $this->markDelegationReady($serviceId, $domainId, (int) $current['customer_id'], (string) $current['domain_name'],
+                    $expectedNameservers, !$alreadyConfirmed);
             } else {
                 $this->markDelegationPending($serviceId, $domainId, $expectedNameservers, $observedNameservers);
             }
-            self::commitDelegationObservation($pdo);
-        } catch (\Throwable $error) {
-            self::rollbackDelegationObservation($pdo);
-            throw $error;
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
         }
-    }
-
-    private static function beginDelegationObservation(\PDO $pdo): void
-    {
-        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
-            throw new RuntimeException('Cannot start a nameserver observation transaction.');
-        }
-    }
-
-    private static function commitDelegationObservation(\PDO $pdo): void
-    {
-        if (!$pdo->commit()) {
-            throw new RuntimeException('Cannot confirm the nameserver observation.');
-        }
-    }
-
-    private static function rollbackDelegationObservation(\PDO $pdo): void
-    {
-        if ($pdo->inTransaction()) { $pdo->rollBack(); }
     }
 
     /**
@@ -750,9 +753,12 @@ class DomainService
     private function registrarSyncSnapshot(int $serviceId, int $domainId, bool $lock): ?array
     {
         $pdo = $this->app->db()->pdo();
+        // A successful refresh in the same second can leave every saved
+        // field unchanged. Its atomic event still invalidates in-flight replies.
         $sql = 'SELECT d.domain_name,d.customer_id,d.registrar_provider,d.registrar_domain_id,
                     d.registrar_status,d.registrar_auto_renew,d.registered_at,d.expires_at,
-                    d.registrar_last_synced_at,d.registrar_last_error
+                    d.registrar_last_synced_at,d.registrar_last_error,
+                    (SELECT MAX(e.id) FROM domain_registrar_events e WHERE e.domain_id=d.id) AS latest_registrar_event_id
                 FROM domains d JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
                 WHERE d.id=:id AND d.service_id=:service_id';
         $stmt = $pdo->prepare($sql . ($lock && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
@@ -806,6 +812,19 @@ class DomainService
         );
     }
 
+    /** @return array<mixed>|null */
+    private static function delegationEvidence(\PDO $pdo, int $domain, int $service, int $owner, string $hostname): ?array
+    {
+        // The indexed newest audit ID distinguishes two committed checks in the
+        // same second, including repeats that left the domain fields identical.
+        $query = $pdo->prepare("SELECT d.domain_name, (SELECT MAX(a.id) FROM audit_logs a WHERE a.entity_type='domain' AND a.entity_id=d.id
+                 AND a.action IN ('domain.delegation_verified','domain.delegation_pending')) AS check_version
+            FROM domains d WHERE d.id=? AND d.service_id=? AND d.customer_id=?");
+        $query->execute([$domain, $service, $owner]);
+        $row = $query->fetch(\PDO::FETCH_ASSOC);
+        return is_array($row) && $row['domain_name'] === $hostname ? $row : null;
+    }
+
     /**
      * @return list<string>
      */
@@ -841,9 +860,17 @@ class DomainService
     /**
      * @param list<string> $expectedNameservers
      */
-    private function markDelegationReady(int $serviceId, int $domainId, int $customerId, string $hostname, array $expectedNameservers): void
+    private function markDelegationReady(int $serviceId, int $domainId, int $customerId, string $hostname, array $expectedNameservers, bool $announce): void
     {
         $pdo = $this->app->db()->pdo();
+        if (!$this->app->dns()->managedRecordsPublished($serviceId,$domainId,$hostname)) {
+            // An NS match is useful evidence, but it does not speak for the
+            // platform's managed zone or unlock DNS-ready actions by itself.
+            $pending = $pdo->prepare('UPDATE domains SET delegation_checked_at=NOW(), delegation_error=NULL, updated_at=NOW()
+                WHERE id=? AND service_id=? AND customer_id=? AND domain_name=?');
+            $pending->execute([$domainId,$serviceId,$customerId,$hostname]);
+            return;
+        }
 
         $zoneUpdate = $pdo->prepare(
             'UPDATE dns_zones SET status = :status, updated_at = NOW()
@@ -871,23 +898,25 @@ class DomainService
             'id' => $domainId,
         ]);
 
-        $event = $pdo->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'dns_ready',
-            'message' => 'The DNS lookup returned the expected nameservers: ' . implode(', ', $expectedNameservers) . '. This does not confirm your registrar settings, every nameserver, or public HTTPS.',
-        ]);
+        if ($announce) {
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'dns_ready',
+                'message' => 'The DNS lookup returned the expected nameservers: ' . implode(', ', $expectedNameservers) . '. This does not confirm your registrar settings, every nameserver, or public HTTPS.',
+            ]);
 
-        $this->app->notifications()->notifyService(
-            $serviceId,
-            'domain.delegation_verified',
-            'Expected nameservers found',
-            'A DNS lookup returned the expected nameservers. You can review SSL setup in SiteCritter. The lookup does not confirm your registrar settings, every nameserver, or public HTTPS.',
-            ['domain_id' => $domainId]
-        );
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'domain.delegation_verified',
+                'Expected nameservers found',
+                'A DNS lookup returned the expected nameservers. You can review SSL setup in SiteCritter. The lookup does not confirm your registrar settings, every nameserver, or public HTTPS.',
+                ['domain_id' => $domainId]
+            );
+        }
 
         $this->app->audit()->log(null, 'domain.delegation_verified', 'domain', $domainId, [
             'service_id' => $serviceId,

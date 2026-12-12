@@ -61,8 +61,42 @@ final class CertificateExpiryQueue
         [$domainType, $domain] = $fields['domain_id'];
         [, $certificate] = $fields['certificate_id'];
 
-        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND "
-            . "(($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)) ELSE 0 END";
+        $versionPath = '$.saved_validity';
+        $versionExtract = "JSON_EXTRACT(j.payload_json, '$versionPath')";
+        $versionValue = $mysql ? "JSON_UNQUOTE($versionExtract)" : $versionExtract;
+        $versionType = $mysql ? "LOWER(JSON_TYPE($versionExtract))" : "JSON_TYPE(j.payload_json, '$versionPath')";
+        $versionText = $mysql ? 'string' : 'text';
+        $validity = self::validityExpression($pdo, $mysql);
+        // Certificate-only and previously bound legacy jobs have no version.
+        // Explicit null or a stale/malformed version is not legacy evidence.
+        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND (
+            ($versionType IS NULL AND (($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)))
+            OR ($service AND $domain AND $versionType='$versionText' AND HEX($versionValue)=HEX($validity))
+        ) ELSE 0 END";
+    }
+
+    private static function validityExpression(PDO $pdo, bool $mysql): string
+    {
+        // These are the same two ASCII date strings/nulls that the renewal
+        // worker hashes as a compact JSON array, not a provider certificate ID.
+        if ($mysql) {
+            return "SHA2(CONCAT('[',COALESCE(JSON_QUOTE(CAST(c.issued_at AS CHAR)),'null'),',',
+                COALESCE(JSON_QUOTE(CAST(c.expires_at AS CHAR)),'null'),']'),256)";
+        }
+        $digest = static fn (?string $issued, ?string $expires): string =>
+            hash('sha256', json_encode([$issued, $expires], JSON_THROW_ON_ERROR));
+        if ($pdo instanceof \Pdo\Sqlite) {
+            $available = $pdo->createFunction('sitecritter_certificate_validity', $digest, 2);
+        } elseif (PHP_VERSION_ID < 80400) {
+            // The dynamic PDO SQLite API is only used on PHP versions that
+            // predate the driver-specific class.
+            $legacy = [$pdo, 'sqliteCreateFunction'];
+            $available = $legacy('sitecritter_certificate_validity', $digest, 2) === true;
+        } else {
+            $available = false;
+        }
+        if (!$available) { throw new RuntimeException('The saved certificate version could not be verified.'); }
+        return 'sitecritter_certificate_validity(CAST(c.issued_at AS TEXT),CAST(c.expires_at AS TEXT))';
     }
 
     /** @var string */
@@ -93,7 +127,7 @@ final class CertificateExpiryQueue
     }
 
     /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter
-     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:?string,expired:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
+     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:?string,expired:bool,deliveryHeld:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
     public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all'): array
     {
         $total = self::count($pdo, $now, $filter);
@@ -101,7 +135,7 @@ final class CertificateExpiryQueue
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
         $matches = self::matchingTarget($pdo);
-        $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at,
+        $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at, s.suspension_reason,
                 latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status,
                 pending.id AS pending_renewal_job_id, pending.status AS pending_renewal_status '
             . self::FROM . self::renewal($matches) . self::pendingRenewal($matches) . self::FILTER
@@ -134,6 +168,7 @@ final class CertificateExpiryQueue
             };
             $records[] = ['id'=>(int) ($row['id'] ?? 0), 'serviceId'=>(int) ($row['service_id'] ?? 0),
                 'domain'=>$row['domain_name'], 'expiresAt'=>$expiry, 'expired'=>$expiry !== null && $expiry <= $utc,
+                'deliveryHeld'=>is_string($row['suspension_reason'] ?? null) && trim($row['suspension_reason']) !== '',
                 'renewalJobId'=>$failed ? (int) $row['renewal_job_id'] : null,
                 'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null,
                 'pendingRenewalJobId'=>$pending === null ? null : (int) $row['pending_renewal_job_id'],

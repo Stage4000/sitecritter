@@ -40,9 +40,22 @@ final class BuilderProjectDraftPage
         foreach ($page['blocks'] as $rawBlock) {
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
+            if (($source['type'] ?? null) === 'features') {
+                $blocks[] = BuilderProjectFeaturesBlock::normalize($source,true);
+                continue;
+            }
+            if (($source['type'] ?? null) === 'facts') {
+                $blocks[] = self::factsBlock($source);
+                continue;
+            }
             $isCards = ($source['type'] ?? null) === 'cards';
-            $fields = $isCards ? ['type'=>true,'heading'=>true,'style'=>true,'items'=>true] : $known;
-            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards'],true)) {
+            $isGallery = ($source['type'] ?? null) === 'gallery';
+            $fields = match ($source['type'] ?? null) {
+                'cards', 'gallery' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true],
+                'faq' => ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true],
+                default => $known,
+            };
+            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards','faq','gallery'],true)) {
                 throw new DomainException('This editable Builder project contains unsupported fields or blocks.');
             }
             $block = ['type'=>$source['type']];
@@ -52,15 +65,17 @@ final class BuilderProjectDraftPage
             if (array_key_exists('style',$source)) {
                 if (!$source['style'] instanceof stdClass) { throw new DomainException('Invalid editable Builder styles.'); }
                 $style = get_object_vars($source['style']);
-                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true]) !== []) {
+                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
                     throw new DomainException('Invalid editable Builder styles.');
                 }
                 foreach ($style as $key=>$value) {
-                    if (!is_string($value) || preg_match('/\A[a-z][a-z0-9-]{0,40}\z/D',$value) !== 1) {
+                    if (!is_string($value) || preg_match('/\A[a-z][a-z0-9-]{0,40}\z/D',$value) !== 1
+                        || ($key === 'animation' && !in_array($value, ['soft-fade','rise'], true))) {
                         throw new DomainException('Invalid editable Builder styles.');
                     }
                     $block['style'][$key] = $value;
                 }
+                self::requireStylePreserved($style, $source['type']);
             }
             $hasImage = array_key_exists('image_asset',$source);
             if ($hasImage !== array_key_exists('image_alt',$source)) {
@@ -95,6 +110,19 @@ final class BuilderProjectDraftPage
                 $route = self::reference($button['route'] ?? null,$declaredRoutes);
                 $routes[$route] = true;
                 $block['button'] = ['label'=>self::text($button['label'] ?? null),'route'=>$route];
+            }
+            if ($isGallery) {
+                $items = $source['items'] ?? null;
+                if (!is_array($items) || !array_is_list($items) || count($items) > BuilderBlockStack::MAX_ITEMS) {
+                    throw new DomainException('An editable Gallery needs an ordered list of up to twelve pictures.');
+                }
+                $block['items'] = [];
+                /** @var mixed $entry */
+                foreach ($items as $entry) {
+                    $picture = self::reference($entry,$declaredAssets);
+                    $assets[$picture] = true;
+                    $block['items'][] = $picture;
+                }
             }
             if ($isCards) {
                 $items = $source['items'] ?? null;
@@ -132,6 +160,14 @@ final class BuilderProjectDraftPage
                     $block['items'][]=$card;
                 }
             }
+            if ($source['type'] === 'faq') {
+                $entries = $source['entries'] ?? null;
+                if (!is_array($entries) || !array_is_list($entries)) {
+                    throw new DomainException('An editable FAQ needs an ordered list of entries.');
+                }
+                $block['entries'] = self::faqEntries(array_map(static fn (mixed $entry): mixed =>
+                    $entry instanceof stdClass ? get_object_vars($entry) : null, $entries));
+            }
             $blocks[] = $block;
         }
         if (array_diff($declaredAssets,array_keys($assets)) !== [] || array_diff($declaredRoutes,array_keys($routes)) !== []) {
@@ -149,6 +185,28 @@ final class BuilderProjectDraftPage
         return $reference;
     }
 
+    /** @return list<array{question:string,answer:string}> */
+    public static function faqEntries(mixed $entries): array
+    {
+        if (!is_array($entries) || !array_is_list($entries) || count($entries) > 8) {
+            throw new DomainException('An editable FAQ needs an ordered list of up to eight entries.');
+        }
+        $result = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry) || array_diff_key($entry,['question'=>true,'answer'=>true]) !== []) {
+                throw new DomainException('An editable FAQ entry has fields that cannot be preserved.');
+            }
+            $question = self::text($entry['question'] ?? null);
+            $answer = self::text($entry['answer'] ?? null);
+            if (mb_strlen($question,'UTF-8') > 240 || mb_strlen($answer,'UTF-8') > 6000
+                || trim($question) !== $question || trim($answer) !== $answer) {
+                throw new DomainException('An editable FAQ entry exceeds the native editor limits or would lose text.');
+            }
+            $result[] = ['question'=>$question,'answer'=>$answer];
+        }
+        return $result;
+    }
+
     public static function text(mixed $value): string
     {
         if (!is_string($value) || strlen($value) > 65536 || !mb_check_encoding($value,'UTF-8')
@@ -157,5 +215,75 @@ final class BuilderProjectDraftPage
             throw new DomainException('A saved Builder text field is unsupported or oversized; no code or markup was packaged.');
         }
         return $value;
+    }
+
+    /** @param array<mixed> $style */
+    public static function requireStylePreserved(array $style, mixed $type): void
+    {
+        if (!is_string($type)) { throw new DomainException('The editable Builder block type is invalid.'); }
+        if ($style === []) { return; }
+        $native = BuilderBlockStack::options($style, $type);
+        foreach ($style as $key=>$value) {
+            if (!is_string($value) || ($native[$key] ?? null) !== $value) {
+                throw new DomainException('An editable Builder style would change in the native editor.');
+            }
+        }
+    }
+
+    /** @param array<array-key,mixed> $source
+     * @return array<string,mixed>
+     */
+    private static function factsBlock(array $source): array
+    {
+        if (array_diff_key($source,['type'=>true,'heading'=>true,'style'=>true,'facts'=>true]) !== []) {
+            throw new DomainException('An editable Quick Facts block contains unsupported fields.');
+        }
+        $items = $source['facts'] ?? null;
+        if (!is_array($items) || !array_is_list($items)) {
+            throw new DomainException('An editable Quick Facts block needs an ordered list of facts.');
+        }
+        $block = ['type'=>'facts','facts'=>self::facts(array_map(static fn(mixed $item): mixed =>
+            $item instanceof stdClass ? get_object_vars($item) : null, $items))];
+        if (array_key_exists('heading',$source)) {
+            $heading = self::text($source['heading']);
+            if (mb_strlen($heading,'UTF-8') > 300 || trim($heading) !== $heading) {
+                throw new DomainException('An editable Quick Facts heading would lose text in the native editor.');
+            }
+            $block['heading'] = $heading;
+        }
+        if (array_key_exists('style',$source)) {
+            if (!$source['style'] instanceof stdClass) { throw new DomainException('Invalid editable Builder styles.'); }
+            $style = get_object_vars($source['style']);
+            $nativeStyles = BuilderBlockStack::options($style, 'facts');
+            foreach ($style as $key=>$value) {
+                if (!is_string($value) || ($nativeStyles[$key] ?? null) !== $value) {
+                    throw new DomainException('A Quick Facts style would change in the native editor.');
+                }
+                $block['style'][$key] = $value;
+            }
+        }
+        return $block;
+    }
+
+    /** @return list<array{value:string,label:string}> */
+    public static function facts(mixed $facts): array
+    {
+        if (!is_array($facts) || !array_is_list($facts) || count($facts) > 6) {
+            throw new DomainException('An editable Quick Facts block needs up to six ordered facts.');
+        }
+        $result = [];
+        foreach ($facts as $item) {
+            if (!is_array($item) || array_diff_key($item,['value'=>true,'label'=>true]) !== []) {
+                throw new DomainException('An editable quick fact contains unsupported fields.');
+            }
+            $value = self::text($item['value'] ?? null);
+            $label = self::text($item['label'] ?? null);
+            if (mb_strlen($value,'UTF-8') > 120 || mb_strlen($label,'UTF-8') > 240
+                || trim($value) !== $value || trim($label) !== $label) {
+                throw new DomainException('An editable quick fact would lose text in the native editor.');
+            }
+            $result[] = ['value'=>$value,'label'=>$label];
+        }
+        return $result;
     }
 }

@@ -19,6 +19,28 @@ function recovery_bundle_fixture(callable $test): void
 }
 
 $tests = [
+    'Recovery refuses unknown or insufficient destination space without starting a copy' => static function(): void {
+        recovery_bundle_fixture(static function($unused,$root,$from,$target): void {
+            $required = 1048576;
+            foreach (RecoveryBundle::FILES as $file) { $required += (int) filesize($root.'/staging/'.$file); }
+            foreach ([false, NAN, (float) ($required - 1), (float) $required] as $index => $available) {
+                $bundle = new class($available) extends RecoveryBundle {
+                    public function __construct(private readonly float|false $available) {}
+                    protected function destinationFreeBytes(string $parent): float|false { return $this->available; }
+                };
+                $destination = $root.'/space-'.$index;
+                if ($available === (float) $required) {
+                    test_assert_same('integrity_verified', $bundle->create($root.'/staging',$destination,$from,$target)['state']);
+                    continue;
+                }
+                $before = hash_file('sha256', $root.'/staging/database.sql');
+                test_assert_throws(static fn() => $bundle->create($root.'/staging',$destination,$from,$target),
+                    RuntimeException::class, 'verified free space');
+                test_assert_true(!file_exists($destination));
+                test_assert_same($before, hash_file('sha256', $root.'/staging/database.sql'));
+            }
+        });
+    },
     'Recovery creation issues no digest when an artifact, manifest or directory cannot sync' => static function(): void {
         recovery_bundle_fixture(static function($unused,$root,$from,$target): void {
             $before = hash_file('sha256', $root.'/staging/database.sql');

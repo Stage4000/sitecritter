@@ -39,6 +39,25 @@ return [
             test_assert_same([['once', 'USD', 1990, json_encode([$fixture->homePageId])],
                 ['monthly', 'USD', 101, json_encode([$fixture->contactPageId])]], array_map('array_values', $snapshots));
             test_assert_true(str_contains($send('GET', $base)['body'], 'Monthly subscription'));
+            $state = (int)$db->query('SELECT total_changes()')->fetchColumn();
+            $changed = $send('GET',$base . '/1/review');
+            test_assert_same('private, no-store',$changed['headers']['Cache-Control'] ?? null);
+            foreach (['Compare with saved version 1','Saved version 2','19.90 USD','1.01 USD','Added pages','Removed pages','Contact','Home'] as $label) {
+                test_assert_true(str_contains($changed['body'],$label),'Missing comparison label ' . $label);
+            }
+            $db->prepare('UPDATE website_pages SET website_id=21, title=? WHERE id=?')
+                ->execute(['FOREIGN TITLE',$fixture->homePageId]);
+            $moved = $send('GET',$base . '/1/review');
+            test_assert_true(str_contains($moved['body'],'Unavailable page'));
+            test_assert_true(!str_contains($moved['body'],'FOREIGN TITLE'));
+            test_assert_same($state+1,(int)$db->query('SELECT total_changes()')->fetchColumn());
+            $db->prepare('UPDATE paid_access_offer_revisions SET page_ids_json=? WHERE revision=1')->execute(['bad ledger']);
+            $corrupt = $send('GET',$base . '/1/review');
+            test_assert_same(200,$corrupt['status']);
+            test_assert_true(str_contains($corrupt['body'],'The previous saved version is unavailable for comparison.'));
+            test_assert_true(!str_contains($corrupt['body'],'bad ledger'));
+
+
         });
     },
     'Copying an owned offer opens a no-write editor and skips pages no longer on the same site' => static function (): void {

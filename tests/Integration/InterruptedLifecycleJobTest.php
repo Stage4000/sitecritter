@@ -73,7 +73,105 @@ try {
     test_assert_same('failed', $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true));
     test_assert_same('queued', $pdo->query('SELECT status FROM jobs WHERE id=' . $new)->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT attempts FROM jobs WHERE id=' . $id)->fetchColumn());
-    echo "[PASS] Superseded stopped intent closes without replay or budget reset\nPassed: 2; Failed: 0\n";
+    echo "[PASS] Superseded stopped intent closes without replay or budget reset\n";
+
+    $pending = $app->queue()->claimNext('synthetic-fixture-drain');
+    test_assert_same($new, (int) ($pending['id'] ?? 0));
+    test_assert_same(true, $app->queue()->complete($new, (int) $pending['attempt_id']));
+
+    // This sweep needs only an empty local table. It has no destinations to contact.
+    $pdo->exec('CREATE TABLE domains(id BIGINT PRIMARY KEY, service_id BIGINT, status VARCHAR(40)) ENGINE=InnoDB');
+    $pdo->exec('CREATE TABLE operator_alerts(id BIGINT AUTO_INCREMENT PRIMARY KEY, severity VARCHAR(20),
+        status VARCHAR(20), source VARCHAR(100), title VARCHAR(255), message TEXT, job_id BIGINT,
+        context_json LONGTEXT, created_at DATETIME) ENGINE=InnoDB');
+    $malformed = $app->queue()->dispatch('domain.delegation_sweep', []);
+    $scalar = $app->queue()->dispatch('domain.delegation_sweep', []);
+    $healthy = $app->queue()->dispatch('domain.delegation_sweep', []);
+    $replacePayload = $pdo->prepare('UPDATE jobs SET payload_json = ? WHERE id = ?');
+    $replacePayload->execute(['{"fixture":"private-queue-value"', $malformed]);
+    $replacePayload->execute(['"private-queue-value"', $scalar]);
+
+    $worker = proc_open([PHP_BINARY, dirname(__DIR__, 2) . '/bin/worker.php'],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
+        ['DB_DSN' => $fixtureDsn, 'DB_USER' => $user, 'DB_PASS' => $password]);
+    test_assert_true(is_resource($worker));
+    fclose($pipes[0]);
+    $output = '';
+    try {
+        stream_set_timeout($pipes[1], 8);
+        for ($i = 0; $i < 6; ++$i) {
+            $line = fgets($pipes[1]);
+            test_assert_true(is_string($line), 'The same worker must continue to the healthy job.');
+            $output .= $line;
+        }
+        test_assert_true(str_contains($output, 'Failed job #' . $malformed . ' (attempt #'));
+        test_assert_true(str_contains($output, 'Failed job #' . $scalar . ' (attempt #'));
+        test_assert_true(str_contains($output, 'Completed job #' . $healthy . ' (attempt #'));
+        test_assert_true(!str_contains($output, 'private-queue-value'));
+    } finally {
+        proc_terminate($worker);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($worker);
+    }
+    $query = $pdo->prepare('SELECT j.status, j.attempts, j.last_error, j.reserved_at, j.reserved_by,
+        a.status AS attempt_status, a.error_message, a.finished_at
+        FROM jobs j JOIN job_attempts a ON a.job_id = j.id WHERE j.id = ?');
+    foreach ([$malformed, $scalar, $healthy] as $jobId) {
+        $query->execute([$jobId]);
+        $results = $query->fetchAll(PDO::FETCH_ASSOC);
+        test_assert_same(1, count($results));
+        $result = $results[0];
+        $state = $jobId === $healthy ? 'completed' : 'failed';
+        $reason = $jobId === $healthy ? null : 'The saved job payload could not be read. No handler was run.';
+        test_assert_same($state, $result['status']);
+        test_assert_same($state, $result['attempt_status']);
+        test_assert_same(1, (int) $result['attempts']);
+        test_assert_same($reason, $result['last_error']);
+        test_assert_same($reason, $result['error_message']);
+        test_assert_same(null, $result['reserved_at']);
+        test_assert_same(null, $result['reserved_by']);
+        test_assert_true($result['finished_at'] !== null);
+    }
+    $alerts = $pdo->query('SELECT source, status, job_id, message, context_json FROM operator_alerts ORDER BY id')
+        ->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same([$malformed, $scalar], array_map('intval', array_column($alerts, 'job_id')));
+    foreach ($alerts as $alert) {
+        test_assert_same('job_queue', $alert['source']);
+        test_assert_same('open', $alert['status']);
+        test_assert_same('The saved job payload could not be read. No handler was run.', $alert['message']);
+        test_assert_true(!str_contains($alert['context_json'], 'private-queue-value'));
+    }
+    echo "[PASS] Malformed and scalar payloads fail once; the same worker completes the next job\n";
+
+    $oldQueue = $app->queue();
+    $peer = interrupted_app($fixtureDsn, $user, $password);
+    $newQueue = $peer->queue();
+
+    // Model a newer producer and a rolled-back consumer, both using the claim fence.
+    $publication = $newQueue->dispatch('dns.sync_zone', ['synthetic' => 'publication']);
+    $following = $newQueue->dispatch('domain.verify_delegation', ['synthetic' => 'follow-up']);
+    $attemptCount = (int) $pdo->query('SELECT COUNT(*) FROM job_attempts')->fetchColumn();
+    $before = $pdo->query("SELECT * FROM jobs WHERE id IN ($publication, $following) ORDER BY id")->fetchAll();
+    for ($retry = 0; $retry < 2; ++$retry) {
+        try {
+            $oldQueue->claimNext('synthetic-rollback-worker', ['domain.verify_delegation']);
+            throw new LogicException('An incompatible worker must not reserve or skip the publication.');
+        } catch (App\Services\UnsupportedWorkerJob $blocked) {
+            test_assert_same($publication, $blocked->jobId());
+        }
+        test_assert_same(false, $pdo->inTransaction());
+        test_assert_same($before, $pdo->query("SELECT * FROM jobs WHERE id IN ($publication, $following) ORDER BY id")->fetchAll());
+        test_assert_same($attemptCount, (int) $pdo->query('SELECT COUNT(*) FROM job_attempts')->fetchColumn());
+    }
+    $publicationClaim = $newQueue->claimNext('synthetic-matching-worker', ['dns.sync_zone', 'domain.verify_delegation']);
+    test_assert_same($publication, (int) $publicationClaim['id']);
+    test_assert_same(1, $publicationClaim['attempts']);
+    test_assert_same(true, $newQueue->complete($publication, (int) $publicationClaim['attempt_id']));
+    $followingClaim = $oldQueue->claimNext('synthetic-rollback-worker', ['domain.verify_delegation']);
+    test_assert_same($following, (int) $followingClaim['id']);
+    test_assert_same(1, $followingClaim['attempts']);
+    echo "[PASS] An incompatible worker preserves both jobs; a matching worker claims publication first\nPassed: 4; Failed: 0\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

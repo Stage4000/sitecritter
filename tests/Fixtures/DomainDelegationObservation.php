@@ -70,16 +70,18 @@ $cases = [
     'observation' => static function (): void {
         $app = new class (['dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
             'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]) extends Application {
+            public int $notices = 0;
             public function notifications(): NotificationService
             {
-                return new class extends NotificationService {
-                    public function __construct() {}
+                return new class (function (): void { $this->notices++; }) extends NotificationService {
+                    public function __construct(private readonly \Closure $notice) {}
                     public function notifyService(int $serviceId, string $type, string $title, string $message, array $payload = [], string $channel = 'email'): int
                     {
                         test_assert_same(10, $serviceId);
                         test_assert_same('domain.delegation_verified', $type);
                         test_assert_same('Expected nameservers found', $title);
                         test_assert_same(['domain_id' => 21], $payload);
+                        ($this->notice)();
                         test_assert_true(str_contains($message, 'returned the expected nameservers'));
                         test_assert_true(str_contains($message, 'does not confirm your registrar settings, every nameserver, or public HTTPS'));
                         return 1;
@@ -91,13 +93,12 @@ $cases = [
         $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-06 21:00:00', 0);
         $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
             CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,
-            delegation_checked_at TEXT,delegation_error TEXT,updated_at TEXT,delegation_observation_token TEXT DEFAULT NULL);
+            delegation_checked_at TEXT,delegation_error TEXT,updated_at TEXT);
             CREATE TABLE dns_zones(domain_id INTEGER,service_id INTEGER,customer_id INTEGER,zone_name TEXT,status TEXT,updated_at TEXT);
             CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
-            CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
+            CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
             INSERT INTO services VALUES(10,1),(11,2);
-            INSERT INTO domains(id,service_id,customer_id,domain_name,status,delegation_checked_at,delegation_error,updated_at)
-            VALUES(21,10,1,'customer.example.invalid','ssl_active','2026-12-06 12:00:00',NULL,'2026-12-06 12:00:00');
+            INSERT INTO domains VALUES(21,10,1,'customer.example.invalid','ssl_active','2026-12-06 12:00:00',NULL,'2026-12-06 12:00:00');
             INSERT INTO dns_zones VALUES(21,10,1,'customer.example.invalid','active','2026-12-06 12:00:00'),
                 (21,11,2,'customer.example.invalid','pending','2026-12-06 12:00:00'),
                 (21,10,1,'stale.example.invalid','pending','2026-12-06 12:00:00');");
@@ -110,6 +111,7 @@ $cases = [
             test_assert_same(DNS_NS, $type);
             return $answer;
         };
+        $pdo->exec('ALTER TABLE domains ADD COLUMN delegation_observation_token TEXT NULL');
         $domains = new DomainService($app);
         test_assert_throws(static fn () => $domains->handleDelegationCheck($job), RuntimeException::class, 'no delegation result');
         test_assert_same($initial, $read());
@@ -162,6 +164,25 @@ $cases = [
         test_assert_same('pending', $pdo->query('SELECT status FROM dns_zones WHERE customer_id=2')->fetchColumn());
         test_assert_same('pending', $pdo->query("SELECT status FROM dns_zones WHERE zone_name='stale.example.invalid'")->fetchColumn());
 
+        test_assert_same(2, $app->notices, 'First readiness and recovering a failed observation each earn a notice.');
+        $pdo->exec("UPDATE domains SET delegation_checked_at='2026-12-06 12:01:00'");
+        $domains->handleDelegationCheck($job);
+        test_assert_same('2026-12-06 21:00:00', $read()['delegation_checked_at']);
+        test_assert_same(2, $app->notices, 'Refreshing the same result must not tell the customer again.');
+        test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_ready'")->fetchColumn());
+        test_assert_same(3, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='domain.delegation_verified'")->fetchColumn());
+
+        // Simulate another completed observation committed during this worker's lookup.
+        $pdo->exec("UPDATE domains SET status='pending_dns', delegation_checked_at=NULL");
+        $GLOBALS['fixtureNameservers'] = static function () use ($pdo, $answer): array {
+            test_assert_same(false, $pdo->inTransaction());
+            $pdo->exec("UPDATE domains SET status='dns_ready', delegation_checked_at='2026-12-06 20:00:00'");
+            return $answer;
+        };
+        $domains->handleDelegationCheck($job);
+        test_assert_same(2, $app->notices, 'The post-lookup lock sees the already confirmed observation.');
+        test_assert_same('2026-12-06 21:00:00', $read()['delegation_checked_at']);
+
         $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs; UPDATE domains SET status='pending_dns';
             UPDATE dns_zones SET status='pending' WHERE customer_id=1;");
         $before = $read();
@@ -208,7 +229,7 @@ $cases = [
         $domains->handleDelegationCheck($job);
         test_assert_same('delegation_pending', $pdo->query('SELECT event_type FROM service_events')->fetchColumn());
     },
-    'reversed-completion' => static function (): void {
+    'late-observation' => static function (): void {
         $app = new class (['dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
             'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]) extends Application {
             public function notifications(): NotificationService
@@ -223,14 +244,64 @@ $cases = [
         $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-06 21:00:00', 0);
         $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
             CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,
-            delegation_checked_at TEXT,delegation_error TEXT,updated_at TEXT,delegation_observation_token TEXT DEFAULT NULL);
+            delegation_checked_at TEXT,delegation_error TEXT,updated_at TEXT);
             CREATE TABLE dns_zones(domain_id INTEGER,service_id INTEGER,customer_id INTEGER,zone_name TEXT,status TEXT,updated_at TEXT);
             CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
-            CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
+            CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
             INSERT INTO services VALUES(10,1);
-            INSERT INTO domains(id,service_id,customer_id,domain_name,status) VALUES(21,10,1,'customer.example.invalid','pending_dns');
-            INSERT INTO dns_zones VALUES(21,10,1,'customer.example.invalid','pending',NULL);");
-        assertDelegationOrdering($app,$app,static fn(): string=>'2026-12-06 21:00:00');
+            INSERT INTO domains VALUES(21,10,1,'customer.example.invalid','pending_dns',NULL,NULL,'2026-12-06 12:00:00');
+            INSERT INTO dns_zones VALUES(21,10,1,'customer.example.invalid','pending','2026-12-06 12:00:00');");
+        $pdo->exec('ALTER TABLE domains ADD COLUMN delegation_observation_token TEXT NULL');
+        $domains = new DomainService($app);
+        $job = ['payload'=>['service_id'=>10,'domain_id'=>21]];
+        $positive = [['target'=>'ns1.example.invalid'],['target'=>'ns2.example.invalid']];
+        foreach ([[[], $positive, 'dns_ready'], [$positive, [], 'delegation_pending']] as [$older, $fresh, $event]) {
+            $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events;
+                UPDATE domains SET status='pending_dns', delegation_checked_at=NULL, delegation_error=NULL;
+                UPDATE dns_zones SET status='pending'");
+            $GLOBALS['fixtureNameservers'] = static function () use ($pdo, $domains, $job, $older, $fresh): array {
+                test_assert_same(false, $pdo->inTransaction(), 'The first lookup must hold no locks.');
+                $GLOBALS['fixtureNameservers'] = static fn (): array => $fresh;
+                $domains->handleDelegationCheck($job);
+                return $older;
+            };
+            $domains->handleDelegationCheck($job);
+            test_assert_same([$event], $pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+            test_assert_same($event === 'dns_ready' ? 'active' : 'pending', $pdo->query('SELECT status FROM dns_zones')->fetchColumn());
+            $error = $pdo->query('SELECT delegation_error FROM domains')->fetchColumn();
+            test_assert_same($event === 'dns_ready', $error === null);
+        }
+        assertDelegationOrdering($app,$app,static fn (): string => '2026-12-06 21:00:00');
+
+        // Overlap without either result being saved before the second lookup starts.
+        // When the older lookup returns first, it must not claim the result slot.
+        $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events;
+            UPDATE domains SET status='pending_dns', delegation_checked_at=NULL, delegation_error=NULL;
+            UPDATE dns_zones SET status='pending'");
+        $GLOBALS['fixtureNameservers'] = static function (): array {
+            return Fiber::suspend('lookup parked');
+        };
+        $olderCheck = new Fiber(static fn () => $domains->handleDelegationCheck($job));
+        $newerCheck = new Fiber(static fn () => $domains->handleDelegationCheck($job));
+        test_assert_same('lookup parked', $olderCheck->start());
+        test_assert_same('lookup parked', $newerCheck->start());
+        $olderCheck->resume($positive);
+        $newerCheck->resume([]);
+        test_assert_same(['delegation_pending'], $pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN),
+            'Only the newer nameserver lookup may publish, even if the older lookup returns first.');
+        test_assert_same('pending', $pdo->query('SELECT status FROM dns_zones')->fetchColumn());
+
+        $pdo->exec("DELETE FROM audit_logs; DELETE FROM service_events; UPDATE domains SET status='dns_ready',
+            delegation_checked_at='2026-12-06 21:00:00', delegation_error=NULL");
+        $GLOBALS['fixtureNameservers'] = static function () use ($domains, $job, $positive): array {
+            $GLOBALS['fixtureNameservers'] = static fn (): array => $positive;
+            $domains->handleDelegationCheck($job);
+            return [];
+        };
+        $domains->handleDelegationCheck($job);
+        test_assert_same(null, $pdo->query('SELECT delegation_error FROM domains')->fetchColumn());
+        test_assert_same(1, (int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
     },
     'reversed-completion-maria' => static function (): void {
         $dsn=getenv('MIGRATION_TEST_DSN');
@@ -268,6 +339,17 @@ $cases = [
             $two->db()->pdo()->exec('SET timestamp=1796590800');
             test_assert_true($pdo->query('SELECT CONNECTION_ID()')->fetchColumn() !== $two->db()->pdo()->query('SELECT CONNECTION_ID()')->fetchColumn());
             assertDelegationOrdering($one,$two,static fn(): string=>(string)$pdo->query('SELECT NOW()')->fetchColumn());
+            $pdo->exec("UPDATE domains SET status='pending_dns',delegation_checked_at=NULL,delegation_error=NULL;
+                UPDATE dns_zones SET status='pending'; DELETE FROM service_events");
+            $GLOBALS['fixtureNameservers'] = static function (): array { return Fiber::suspend('resolver waiting'); };
+            $job = ['payload'=>['service_id'=>10,'domain_id'=>21]];
+            $older = new Fiber(static fn () => (new DomainService($one))->handleDelegationCheck($job));
+            $newer = new Fiber(static fn () => (new DomainService($two))->handleDelegationCheck($job));
+            test_assert_same('resolver waiting',$older->start()); test_assert_same('resolver waiting',$newer->start());
+            $older->resume([['target'=>'ns1.example.invalid'],['target'=>'ns2.example.invalid']]);
+            $newer->resume([]);
+            test_assert_same(['delegation_pending'],$pdo->query('SELECT event_type FROM service_events')->fetchAll(PDO::FETCH_COLUMN));
+
         } finally {
             $server->exec('DROP DATABASE `'.$database.'`');
         }
@@ -276,9 +358,9 @@ $cases = [
         $app = new Application(['db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);
         $pdo = $app->db()->pdo();
         $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
-            CREATE TABLE domains(id INTEGER,service_id INTEGER,customer_id INTEGER,domain_name TEXT);
+            CREATE TABLE domains(id INTEGER,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,delegation_checked_at TEXT,delegation_error TEXT);
             INSERT INTO services VALUES(10,1);
-            INSERT INTO domains VALUES(21,10,1,'customer.example.invalid');");
+            INSERT INTO domains(id,service_id,customer_id,domain_name) VALUES(21,10,1,'customer.example.invalid');");
         $calls = 0;
         $GLOBALS['fixtureNameservers'] = static function () use (&$calls): array { $calls++; return []; };
         $domains = new DomainService($app);

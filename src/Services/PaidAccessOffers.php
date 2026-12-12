@@ -20,12 +20,13 @@ final class PaidAccessOffers
     {
     }
 
-    /** @return array{service:array{id:int},website:array<mixed>,canEdit:bool,offer:array<mixed>|null,offers:list<array<mixed>>,pages:list<array<mixed>>,before:?int,nextBefore:?int,canAcceptPayments:bool} */
-    public function workspace(int $customerId, int $serviceId, ?int $offerId, ?int $before, bool $list): array
+    /** @return array{service:array{id:int},website:array<mixed>,canEdit:bool,offer:array<mixed>|null,offers:list<array<mixed>>,pages:list<array<mixed>>,before:?int,nextBefore:?int,canAcceptPayments:bool,previousOffer:array{revision:int,name:string,term:string,amount_minor:int,pages:list<int>}|null} */
+    public function workspace(int $customerId, int $serviceId, ?int $offerId, ?int $before, bool $list, bool $compare = false): array
     {
         $site = $this->ownedSite($customerId, $serviceId);
         $websiteId = (int) $site['id'];
         $offer = null;
+        $previousOffer = null;
         $offers = [];
         $pages = [];
         $nextBefore = null;
@@ -50,6 +51,9 @@ final class PaidAccessOffers
                     throw new DomainException('Offer draft unavailable.');
                 }
                 $offer['pages'] = $this->pageIds(json_decode((string) $offer['page_ids_json'], true, 512, JSON_THROW_ON_ERROR));
+                if ($compare && (int) $offer['revision'] > 1) {
+                    $previousOffer = $this->previousOffer($websiteId, $offerId, (int) $offer['revision'] - 1);
+                }
             }
             $pages = $this->rows('SELECT id, title FROM website_pages WHERE website_id = :website ORDER BY title, id', ['website' => $websiteId]);
         }
@@ -57,8 +61,30 @@ final class PaidAccessOffers
         return [
             'service' => ['id' => $serviceId], 'website' => $site, 'canEdit' => true,
             'offer' => $offer, 'offers' => $offers, 'pages' => $pages, 'before' => $before, 'nextBefore' => $nextBefore,
-            'canAcceptPayments' => $this->checkout->isAvailable(),
+            'canAcceptPayments' => $this->checkout->isAvailable(), 'previousOffer' => $previousOffer,
         ];
+    }
+
+    /** @return array{revision:int,name:string,term:string,amount_minor:int,pages:list<int>}|null */
+    private function previousOffer(int $website, int $offer, int $revision): ?array
+    {
+        $prior = $this->rows('SELECT name,term,currency,amount_minor,page_ids_json
+            FROM paid_access_offer_revisions WHERE website_id=:website AND offer_id=:offer AND revision=:revision',
+            ['website'=>$website, 'offer'=>$offer, 'revision'=>$revision])[0] ?? null;
+        if ($prior === null || !is_string($prior['name'] ?? null) || !is_string($prior['term'] ?? null)
+            || !isset(self::TERMS[$prior['term']]) || ($prior['currency'] ?? null) !== 'USD'
+            || !is_string($prior['page_ids_json'] ?? null)) {
+            return null;
+        }
+        $amount = filter_var($prior['amount_minor'] ?? null, FILTER_VALIDATE_INT,
+            ['options'=>['min_range'=>1,'max_range'=>99_999_999]]);
+        if ($amount === false) { return null; }
+        try {
+            $pages = $this->pageIds(json_decode($prior['page_ids_json'], true, 512, JSON_THROW_ON_ERROR));
+        } catch (\JsonException|DomainException) {
+            return null;
+        }
+        return ['revision'=>$revision, 'name'=>$prior['name'], 'term'=>$prior['term'], 'amount_minor'=>$amount, 'pages'=>$pages];
     }
 
     /** @param array<mixed> $input */

@@ -14,7 +14,7 @@
  const attach=()=>{
   if(fallback&&!fallback.isConnected)document.body.append(fallback);
   const dialog=document.createElement('dialog');if(typeof dialog.showModal!=='function')return;
-  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=new URL('/support/embed.css',base).href;
+  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=new URL('/support/embed.css?v=visitor-polish-2',base).href;
   stylesheet.onload=()=>mount(dialog);
   // If scripts, styling, or dialog support are unavailable, the ordinary link remains usable.
   document.head.append(stylesheet);
@@ -28,7 +28,7 @@
    document.body.append(button);
   }
   const heading=document.createElement('h2');heading.id=id+'-title';heading.textContent='Support conversation';dialog.setAttribute('aria-labelledby',heading.id);
-  const close=document.createElement('button');close.type='button';close.textContent='Close support';
+  const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Close support');
   const header=document.createElement('div');header.className='sitecritter-support-heading';header.append(heading,close);
   const frame=document.createElement('iframe');frame.title='Support conversation';frame.loading='lazy';frame.referrerPolicy='no-referrer';
   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads');

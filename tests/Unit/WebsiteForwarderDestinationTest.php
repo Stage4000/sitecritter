@@ -8,15 +8,15 @@ function linked_forwarder_destination_db(): PDO
 {
     $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     $db->sqliteCreateFunction('NOW', static fn (): string => '2026-12-07 00:00:00');
-    $db->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER, service_type TEXT, status TEXT, parent_service_id INTEGER, parent_hold_service_id INTEGER);
+    $db->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER, service_type TEXT, status TEXT, parent_service_id INTEGER, parent_hold_service_id INTEGER,suspension_reason TEXT);
         CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, domain_name TEXT, status TEXT);
         CREATE TABLE mailboxes(id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER, email_address TEXT UNIQUE,local_part TEXT,
             status TEXT, service_hold INTEGER, provisioned_at TEXT, mailbox_path TEXT, quota_mb INTEGER);
         CREATE TABLE mail_forwarders(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,source_address TEXT UNIQUE,
             destination_address TEXT,status TEXT,created_at TEXT,updated_at TEXT);
         INSERT INTO services VALUES
-          (10,1,'website_hosting','active',NULL,NULL),(11,1,'email_service','active',10,NULL),(12,1,'email_service','active',10,NULL),
-          (20,2,'website_hosting','active',NULL,NULL),(21,2,'email_service','active',20,NULL);
+          (10,1,'website_hosting','active',NULL,NULL,NULL),(11,1,'email_service','active',10,NULL,NULL),(12,1,'email_service','active',10,NULL,NULL),
+          (20,2,'website_hosting','active',NULL,NULL,NULL),(21,2,'email_service','active',20,NULL,NULL);
         INSERT INTO domains VALUES(30,10,1,'one.example.test','active'),(31,10,1,'two.example.test','dns_ready'),(32,20,2,'other.example.test','active');
         INSERT INTO mailboxes VALUES
           (50,11,30,'front@one.example.test','front','active',0,'2026-12-01','/synthetic',512),
@@ -25,6 +25,9 @@ function linked_forwarder_destination_db(): PDO
           (53,21,32,'other@other.example.test','other','active',0,'2026-12-01','/synthetic',512),
           (54,11,30,'held@one.example.test','held','active',1,'2026-12-01','/synthetic',512),
           (55,11,30,'pending@one.example.test','pending','active',0,NULL,NULL,512);");
+    $cols=array_column($db->query('PRAGMA table_info(services)')->fetchAll(PDO::FETCH_ASSOC),'name');
+    if (!in_array('suspension_reason',$cols,true)) { $db->exec('ALTER TABLE services ADD COLUMN suspension_reason TEXT NULL'); }
+    $db->exec("CREATE TABLE customers(id INTEGER PRIMARY KEY,status TEXT); INSERT INTO customers VALUES(1,'active'),(2,'active')");
     return $db;
 }
 
@@ -46,12 +49,14 @@ return [
         }
         foreach (["UPDATE services SET parent_hold_service_id=10 WHERE id=11",
             "UPDATE services SET status='suspended' WHERE id=10",
+            "UPDATE services SET suspension_reason='separate saved hold' WHERE id=10",
+            "UPDATE services SET suspension_reason='separate saved hold' WHERE id=11",
             "UPDATE domains SET status='pending_dns' WHERE id=30",
             "UPDATE domains SET status='pending_dns' WHERE id=31",
             "UPDATE mailboxes SET local_part='corrupt' WHERE id=51"] as $fault) {
             $db->exec($fault);
             test_assert_throws(static fn () => $save($source,$target), DomainException::class);
-            $db->exec("UPDATE services SET status='active',parent_hold_service_id=NULL;
+            $db->exec("UPDATE services SET status='active',parent_hold_service_id=NULL,suspension_reason=NULL;
                 UPDATE domains SET status='active'; UPDATE mailboxes SET local_part='sales' WHERE id=51");
         }
         test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM mail_forwarders')->fetchColumn());
@@ -75,6 +80,13 @@ return [
         test_assert_same(['front@one.example.test','sales@two.example.test'], WebsiteForwarderDestination::savedOptions($service));
         $service['mail_forwarders'] = [['status'=>'active','source_address'=>'front@one.example.test']];
         test_assert_same(['sales@two.example.test'], WebsiteForwarderDestination::savedOptions($service));
+        $service['suspension_reason'] = 'synthetic hold';
+        test_assert_same([],WebsiteForwarderDestination::savedOptions($service));
+        $service['suspension_reason'] = '  ';
+        test_assert_same(['sales@two.example.test'],WebsiteForwarderDestination::savedOptions($service));
+        $service['parent_service']['suspension_reason'] = 'synthetic hold';
+        test_assert_same([],WebsiteForwarderDestination::savedOptions($service));
+        $service['parent_service']['suspension_reason'] = null;
         $service['parent_service']['status'] = 'suspended';
         test_assert_same([],WebsiteForwarderDestination::savedOptions($service));
     },

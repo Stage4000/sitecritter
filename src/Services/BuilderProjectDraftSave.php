@@ -230,17 +230,38 @@ final class BuilderProjectDraftSave
      */
     private static function section(array $block,array $media): array
     {
+        if (($block['type'] ?? null) === 'features') {
+            return BuilderProjectFeaturesBlock::normalize($block,false);
+        }
         $type = $block['type'] ?? null;
-        if (!in_array($type,['hero','content','cards'],true)) {
+        if ($type === 'facts') {
+            return self::factsSection($block);
+        }
+        if (!in_array($type,['hero','content','cards','faq','gallery'],true)) {
             throw new DomainException('This preview-valid package contains a block not yet supported by draft Save. Nothing was saved.');
         }
         $fields = ['type','heading','body','style','image_asset','image_alt'];
         if ($type === 'hero') { $fields = array_merge($fields,['subheading','button']); }
-        if ($type === 'cards') { $fields = ['type','heading','style','items']; }
+        if ($type === 'cards' || $type === 'gallery') { $fields = ['type','heading','style','items']; }
+        if ($type === 'faq') { $fields = ['type','heading','style','entries']; }
         if (array_diff_key($block,array_fill_keys($fields,true)) !== []) {
             throw new DomainException('This preview-valid package has settings that draft Save cannot yet preserve. Nothing was saved.');
         }
         $section = array_intersect_key($block,array_fill_keys(['type','heading','subheading','body','style'],true));
+        if ($type === 'gallery') {
+            $items = $block['items'] ?? null;
+            if (!is_array($items) || !array_is_list($items) || count($items) > BuilderBlockStack::MAX_ITEMS) {
+                throw new DomainException('The ordered Gallery pictures could not be prepared.');
+            }
+            $section['items'] = [];
+            /** @var mixed $id */
+            foreach ($items as $id) {
+                $path = is_string($id) ? ($media[$id] ?? null) : null;
+                if ($path === null) { throw new DomainException('A project Gallery picture could not be matched.'); }
+                $section['items'][] = $path;
+            }
+            return $section;
+        }
         if ($type === 'cards') {
             $items = $block['items'] ?? null;
             if (!is_array($items) || !array_is_list($items) || count($items)>6) {
@@ -254,6 +275,10 @@ final class BuilderProjectDraftSave
                 }
                 $section['items'][] = self::placement($item,['heading'=>$item['heading'],'body'=>$item['body']],$media);
             }
+            return $section;
+        }
+        if ($type === 'faq') {
+            $section['entries'] = BuilderProjectDraftPage::faqEntries($block['entries'] ?? null);
             return $section;
         }
         return self::placement($block,$section,$media);
@@ -281,5 +306,18 @@ final class BuilderProjectDraftSave
     private static function rollbackOpen(PDO $pdo): void
     {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
+    }
+
+    /** @param array<string,mixed> $block
+     * @return array<string,mixed>
+     */
+    private static function factsSection(array $block): array
+    {
+        $section = array_intersect_key($block,['type'=>true,'heading'=>true,'style'=>true,'facts'=>true]);
+        if (count($section) !== count($block)) {
+            throw new DomainException('A preview-valid Quick Facts block has settings that draft Save cannot preserve.');
+        }
+        $section['facts'] = BuilderProjectDraftPage::facts($block['facts'] ?? null);
+        return $section;
     }
 }

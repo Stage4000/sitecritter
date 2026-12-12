@@ -27,7 +27,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   const request=route.request(),url=new URL(request.url());
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin,'No external traffic');
-  if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+  if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|account-doorway-v1|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -72,17 +72,46 @@ async function contrast(page) {
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
  const {page,responses,requests}=await environment(t,{width,theme});await page.goto(origin);
  assert.equal(await page.getByRole('heading',{level:1}).count(),1);await noOverflow(page);await contrast(page);
+ const hero=page.locator('.site-home-scene');
+ await hero.waitFor();
+ assert.equal(await hero.getAttribute('alt'),'');
+ await page.waitForFunction(()=>document.querySelector('.site-home-scene')?.naturalWidth>0);
+ assert.match(await hero.evaluate(el=>el.currentSrc),/sitecritter-breakthrough-red-v1-(?:512|1024|1536)\.webp$/);
  assert.equal(await page.locator('.site-home-plan').count(),2);
  assert.equal(await page.getByText('Included vertical slice',{exact:true}).count(),0);
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR){mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`home-${width}-${theme}.png`),fullPage:true});}
  await page.getByRole('link',{name:'Explore website plans'}).click();await page.getByRole('link',{name:'Choose Starter',exact:true}).click();
  await page.waitForURL(origin+'/register?plan=22');assert.equal(await page.locator('.site-auth-plan').textContent().then(s=>s.includes('$12.00')),true);
  assert.equal(await page.locator('[name=plan]').inputValue(),'22');await noOverflow(page);
+ const accountScene=page.locator('.site-auth-story img');
+ assert.equal(await accountScene.isVisible(),width>=1024);
+ if(width>=1024){await accountScene.evaluate(img=>img.decode());assert.equal(await accountScene.evaluate(img=>img.naturalWidth>=512),true);}
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`register-${width}-${theme}.png`),fullPage:true});
  await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');assert.equal(await page.locator('#plan-22 [name=plan_id]').inputValue(),'22');
  assert.equal(responses.at(-1).state.users,2);assert.equal(requests.filter(r=>r.method==='POST').length,1);await noOverflow(page);
 
+});
+
+test('desktop sign-in keeps its form first in keyboard order beside the optional scene',async t=>{
+ const {page}=await environment(t,{width:1440,theme:'dark',javascript:false});
+ await page.goto(origin+'/login');await noOverflow(page);
+ const scene=page.locator('.site-auth-story img');await scene.evaluate(img=>img.decode());
+ assert.equal(await scene.isVisible(),true);
+ assert.equal(await scene.evaluate(img=>img.naturalWidth>=512),true);
+ await page.getByLabel('Email',{exact:true}).focus();
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'login-email');
+ await page.keyboard.press('Tab');
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'login-password');
+});
+
+for(const width of [320,768,1024])test(`account entry reflows without overflow at ${width}px`,async t=>{
+ const {page}=await environment(t,{width,theme:'dark'});
+ await page.goto(origin+'/register');await noOverflow(page);
+ const scene=page.locator('.site-auth-story img');
+ assert.equal(await scene.isVisible(),width>=1024);
+ if(width>=1024){await scene.evaluate(img=>img.decode());assert.equal(await scene.evaluate(img=>img.naturalWidth>=512),true);}
+ assert.equal(await page.getByRole('button',{name:'Create account',exact:true}).isVisible(),true);
 });
 
 for(const entry of ['header','inline'])test(`${entry} existing-customer sign-in and wrong-password retry retain plan without another account or automatic order`,async t=>{

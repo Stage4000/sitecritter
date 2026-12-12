@@ -16,13 +16,33 @@ workdir=$(mktemp -d /tmp/sc-native-acme.XXXXXX)
 cd "$workdir"
 n=''
 p=''
+tls=''
 cleanup() {
+    stop_tls
     test -z "$n" || kill "$n" 2>/dev/null || :
     test -z "$p" || kill "$p" 2>/dev/null || :
     if test -n "$n"; then wait "$n" 2>/dev/null || :; fi
     if test -n "$p"; then wait "$p" 2>/dev/null || :; fi
     cd /tmp
     if [[ $workdir == /tmp/sc-native-acme.* ]]; then rm -rf -- "$workdir"; fi
+}
+stop_tls() {
+    if [[ -n $tls ]]; then kill "$tls" 2>/dev/null || :; wait "$tls" 2>/dev/null || :; tls=''; fi
+}
+leaf_fingerprint() { openssl x509 -noout -fingerprint -sha256 -in config/live/pilot.example/cert.pem; }
+served_fingerprint() {
+    timeout 2 openssl s_client -connect 127.0.0.1:15555 -servername pilot.example </dev/null 2>/dev/null \
+      | openssl x509 -noout -fingerprint -sha256 2>/dev/null
+}
+start_tls() {
+    openssl s_server -quiet -www -accept 127.0.0.1:15555 \
+      -cert config/live/pilot.example/fullchain.pem -key config/live/pilot.example/privkey.pem >tls.log 2>&1 &
+    tls=$!
+    for _ in $(seq 1 30); do
+        if served_fingerprint >/dev/null; then return; fi
+        sleep .1
+    done
+    printf 'Isolated HTTPS listener did not start.\n' >&2; return 1
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -88,9 +108,35 @@ test "$(dig @127.0.0.1 -p 15355 +time=1 +tries=1 +short pilot.example A)" = 127.
 ./fixture-certbot plugins >plugins.txt 2>&1; grep -F 'dns-rfc2136' plugins.txt
 php "$source_dir/exercise.php" "$app_root" issue | tee issue.log
 test -z "$(dig @127.0.0.1 -p 15355 +time=1 +tries=1 +short _acme-challenge.pilot.example TXT)"
+issue_leaf=$(leaf_fingerprint)
+start_tls
+test "$(served_fingerprint)" = "$issue_leaf"
 php "$source_dir/exercise.php" "$app_root" renew | tee renew.log
 test -z "$(dig @127.0.0.1 -p 15355 +time=1 +tries=1 +short _acme-challenge.pilot.example TXT)"
 test "$(grep '^CERTIFICATE_SERIAL=' issue.log)" != "$(grep '^CERTIFICATE_SERIAL=' renew.log)"
+renewed_leaf=$(leaf_fingerprint)
+test "$renewed_leaf" != "$issue_leaf"
+test "$(served_fingerprint)" = "$issue_leaf"
+stop_tls
+start_tls
+test "$(served_fingerprint)" = "$renewed_leaf"
+lineage_before=$(readlink config/live/pilot.example/cert.pem)
+php "$source_dir/reject-renewal.php" "$app_root"
+lineage_after=$(readlink config/live/pilot.example/cert.pem)
+rejected_leaf=$(leaf_fingerprint)
+test -z "$(dig @127.0.0.1 -p 15355 +time=1 +tries=1 +short _acme-challenge.pilot.example TXT)"
+test "$(served_fingerprint)" = "$renewed_leaf"
+stop_tls
+start_tls
+if [[ $lineage_before != "$lineage_after" && $rejected_leaf != "$renewed_leaf" ]]; then
+    test "$(served_fingerprint)" = "$rejected_leaf"
+    printf 'REJECTED_RENEWAL_LINEAGE_ADVANCED_AND_RESTART_SERVED_UNCOMMITTED_LEAF\n'
+else
+    test "$lineage_before" = "$lineage_after"
+    test "$rejected_leaf" = "$renewed_leaf"
+    test "$(served_fingerprint)" = "$renewed_leaf"
+    printf 'REJECTED_RENEWAL_LINEAGE_AND_RESTART_PRESERVED_APPROVED_LEAF\n'
+fi
 php "$source_dir/exercise.php" "$app_root" denied
 test -z "$(dig @127.0.0.1 -p 15355 +time=1 +tries=1 +short _acme-challenge.other.pilot.example TXT)"
 test "$(dig @127.0.0.1 -p 15355 +time=1 +tries=1 +short sentinel.pilot.example TXT)" = '"untouched"'

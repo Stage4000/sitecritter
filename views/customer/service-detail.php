@@ -111,10 +111,26 @@
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
+    <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
+        <section class="card card-body mb-4" aria-labelledby="raw-paid-awaiting-coverage">
+            <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
+            <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="/billing/invoices/<?= (int) $pendingRawInvoice ?>">View paid invoice #<?= (int) $pendingRawInvoice ?></a></div>
+        </section>
+    <?php endif; ?>
+
     <?php if (isset($rawPaidCoverage) && !empty($showServiceInvoices)): ?>
         <section class="card card-body mb-4" aria-labelledby="raw-paid-coverage">
             <h2 id="raw-paid-coverage" class="h5 mb-2">Latest paid hosting period</h2>
             <p class="mb-2"><?= e($rawPaidCoverage['label']) ?></p>
+            <?php $periodNote = match ($rawPaidPosition ?? null) {
+                'upcoming' => 'This paid period has not started yet.',
+                'current' => 'The date now falls within this paid period.',
+                'ended' => 'This recorded paid period has ended.',
+                default => null,
+            }; ?>
+            <?php if ($periodNote !== null): ?><p class="mb-2"><?= e($periodNote) ?></p><?php endif; ?>
             <dl class="mb-2">
                 <dt>Coverage starts</dt><dd><?= e($rawPaidCoverage['startsAt']) ?></dd>
                 <dt>Coverage ends (exclusive)</dt><dd><?= e($rawPaidCoverage['endsAt']) ?></dd>
@@ -122,14 +138,23 @@
             <p class="small text-muted mb-2">These dates come from the paid invoice. They do not confirm that your site is online or predict your next charge.</p>
             <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                href="/billing/invoices/<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
+            <?php if (isset($rawCurrentCoverage) && ($rawPaidPosition ?? null) === 'upcoming'): ?>
+                <h3 class="h6 mt-3 mb-2">Current recorded paid period</h3>
+                <dl class="mb-2">
+                    <dt>Coverage starts</dt><dd><?= e($rawCurrentCoverage['startsAt']) ?></dd>
+                    <dt>Coverage ends (exclusive)</dt><dd><?= e($rawCurrentCoverage['endsAt']) ?></dd>
+                </dl>
+                <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+                    href="/billing/invoices/<?= (int) $rawCurrentCoverage['invoiceId'] ?>">View current-period invoice #<?= (int) $rawCurrentCoverage['invoiceId'] ?></a></div>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
 
-    <?php if ($service['suspension_reason']): ?>
+    <?php if (!empty($service['suspension_reason']) || in_array($service['status'] ?? null, ['suspended', 'suspending'], true)): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
                 <div class="fw-semibold">Service hold</div>
-                <div><?= e($service['suspension_reason']) ?></div>
+                <div>This service has a hold on record. Contact SiteCritter support if you need help with next steps.</div>
                 <?php if ($service['suspended_at']): ?>
                     <div class="small mt-1">Started <?= e((string) $service['suspended_at']) ?></div>
                 <?php endif; ?>
@@ -436,11 +461,17 @@
                                 <?php if (!empty($domain['registrar_provider'])): ?>
                                     <div class="small text-muted mt-1">Registrar: <?= e((string) $domain['registrar_provider']) ?> / status <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
                                 <?php endif; ?>
-                                <?php $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null); ?>
+                                <?php
+                                $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null);
+                                $resolvedRegistrarStatus = \App\Services\DomainRenewalNotice::hasResolvedStatus($domain['registrar_status'] ?? null);
+                                ?>
                                 <?php if (!empty($domain['registrar_provider']) && $savedRegistrarExpiry !== null): ?>
-                                    <div class="small text-muted mt-1"><?= empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
+                                    <div class="small text-muted mt-1"><?= $resolvedRegistrarStatus && empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
                                         <time datetime="<?= e($savedRegistrarExpiry) ?>"><?= e($savedRegistrarExpiry) ?></time>
                                     </div>
+                                    <?php if (!$resolvedRegistrarStatus && empty($domain['registrar_last_error'])): ?>
+                                        <p class="small mb-1">The saved registrar status doesn’t confirm this expiry date. Ask support to check before trying to renew.</p>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if (!empty($domain['delegation_error'])): ?>
                                     <div class="small text-muted mt-2"><?= e((string) $domain['delegation_error']) ?></div>
@@ -581,7 +612,8 @@
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-password">Password</label>
-                                        <input class="form-control" id="new-mailbox-password" type="password" name="password" autocomplete="new-password" required>
+                                        <input class="form-control" id="new-mailbox-password" type="password" name="password" autocomplete="new-password" aria-describedby="new-mailbox-password-hint" required>
+                                        <small id="new-mailbox-password-hint" class="form-text">Use 10 to 72 bytes. Some characters use more than one byte.</small>
                                     </div>
                                     <?php if (($service['purchased_mailbox_slots'] ?? null) !== null): ?>
                                         <div class="col-md-4">
@@ -733,7 +765,8 @@
                                                 <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
-                                                <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" required>
+                                                <input class="form-control" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?> mailbox-password-hint-<?= (int) $mailbox['id'] ?>" required>
+                                                <small id="mailbox-password-hint-<?= (int) $mailbox['id'] ?>" class="form-text d-block mb-3">Use 10 to 72 bytes. Some characters use more than one byte.</small>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Update password for ' . $mailbox['email_address']) ?>">Update password</button>
                                             </form>
                                         </div>

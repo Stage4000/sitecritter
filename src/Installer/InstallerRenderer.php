@@ -139,6 +139,7 @@ WorkingDirectory={$values['release_path']}
 Environment=HOME=/var/lib/{$values['system_user']}
 ExecStart={$phpBinary} {$values['release_path']}/bin/worker.php
 Restart=always
+RestartPreventExitStatus=78
 RestartSec=5
 
 [Install]

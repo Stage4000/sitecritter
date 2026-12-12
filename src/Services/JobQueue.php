@@ -47,9 +47,11 @@ class JobQueue
     }
 
     /**
+     * @psalm-api Invoked by the standalone worker CLI.
+     * @param list<string>|null $supportedTypes Exact registry of the consuming worker.
      * @return array<mixed>
      */
-    public function claimNext(string $workerName): ?array
+    public function claimNext(string $workerName, ?array $supportedTypes = null): ?array
     {
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
@@ -70,6 +72,11 @@ class JobQueue
                 $pdo->commit();
 
                 return null;
+            }
+
+            // Do not skip an older eligible job: later jobs can depend on it.
+            if ($supportedTypes !== null && !in_array($job['type'], $supportedTypes, true)) {
+                throw new UnsupportedWorkerJob((int) $job['id']);
             }
 
             $update = $pdo->prepare(
@@ -115,7 +122,12 @@ class JobQueue
         $job['reserved_by'] = $workerName;
         $job['attempts'] = (int) $job['attempts'] + 1;
         $job['attempt_id'] = $attemptId;
-        $job['payload'] = json_decode((string) $job['payload_json'], true, 512, JSON_THROW_ON_ERROR);
+        // A corrupt payload is still attached to a confirmed claim. Return it
+        // as invalid so the worker can finish that exact attempt without
+        // executing a handler or mistaking it for an uncertain database claim.
+        /** @var mixed $payload */
+        $payload = json_decode((string) $job['payload_json'], true);
+        $job['payload'] = is_array($payload) ? $payload : null;
 
         return $job;
     }
@@ -129,7 +141,10 @@ class JobQueue
     {
         // Exception prose can carry database values, user input, or provider secrets.
         $description = match (true) {
+            $errorMessage instanceof InvalidJobPayload => InvalidJobPayload::DESCRIPTION,
             $errorMessage instanceof SslInitialDelegationHeld => SslInitialDelegationHeld::DESCRIPTION,
+            $errorMessage instanceof SslInitialHostingHeld => $errorMessage->getMessage() === SslInitialHostingHeld::AFTER_ISSUER
+                ? SslInitialHostingHeld::AFTER_ISSUER : SslInitialHostingHeld::BEFORE_ISSUER,
             $errorMessage instanceof RegistrarOperationHeld => RegistrarOperationHeld::DESCRIPTION,
             $errorMessage instanceof HostingIntentChanged => 'The job no longer matches the current hosting request.',
             $errorMessage instanceof FormDeliveryConflict => 'Form delivery state changed and needs review.',
@@ -138,6 +153,9 @@ class JobQueue
             $errorMessage instanceof Error => 'An application error stopped this job.',
             default => 'An unexpected error stopped this job.',
         };
+        if ($errorMessage instanceof SslInitialHostingHeld && $errorMessage->getMessage() === SslInitialHostingHeld::AFTER_ISSUER) {
+            $retryable = false;
+        }
         return $this->finishAttempt($jobId, $attemptId, $description, $retryable, $errorMessage instanceof RestoreExecutionDeferred);
     }
 
@@ -252,7 +270,7 @@ class JobQueue
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
         try {
-            $sslResolution = $error === SslInitialDelegationHeld::DESCRIPTION ? new SslInitialDelegationResolution() : null;
+            $sslResolution = SslInitialDelegationResolution::isBeforeIssuer($error) ? new SslInitialDelegationResolution() : null;
             $sslTarget = $sslResolution?->lockServiceForJob($pdo, $jobId);
             $restoreClaims = $error === null ? null : new RestoreExecutionClaims($this->app);
             $restoreContext = $restoreClaims?->lockJobFailure($jobId, $restoreDeferred);

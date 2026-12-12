@@ -10,7 +10,7 @@ final class BuilderBlockStack
 {
     public const VERSION = 2;
     public const MAX_BLOCKS = 30;
-    private const MAX_ITEMS = 12;
+    public const MAX_ITEMS = 12;
     private const MAX_FAQ_ENTRIES = 8;
     private const MAX_FACTS = 6;
     private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts', 'cards', 'process', 'testimonials', 'pricing'];

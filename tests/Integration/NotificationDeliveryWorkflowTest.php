@@ -266,6 +266,28 @@ try {
     $second->exec("UPDATE domains SET customer_id=2 WHERE id=71");
     $id = $mailboxNotice($binding); $assertSuperseded($id,$noticeJob());
     $pdo->exec("UPDATE domains SET customer_id=1 WHERE id=71");
+    // The exact inbox is still failed, but a current hold on either service
+    // stops both admission of a failure email and its later transport claim.
+    $pdo->exec("INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        SELECT 72,customer_id,plan_id,'Fixture parent','website_hosting','active',billing_status,NOW(),NOW() FROM services WHERE id=1;
+        UPDATE services SET parent_service_id=72 WHERE id=1;
+        UPDATE domains SET service_id=72 WHERE id=71");
+    $queueFailure = new App\Services\MailboxProvisioningFailureNotice($app);
+    $failedNotices = static fn (): int => (int)$pdo->query(
+        "SELECT COUNT(*) FROM notifications WHERE event_type='email.mailbox_failed'")->fetchColumn();
+    foreach ([1,72] as $heldService) {
+        $id = $mailboxNotice($binding); $job = $noticeJob();
+        $second->exec("UPDATE services SET suspension_reason=' PRIVATE FIXTURE HOLD ' WHERE id=" . $heldService);
+        $assertSuperseded($id,$job);
+        $before = $failedNotices();
+        $queueFailure->queueForFailedJob(json_encode(['mailbox_id'=>91],JSON_THROW_ON_ERROR));
+        test_assert_same($before,$failedNotices());
+        $second->exec("UPDATE services SET suspension_reason=NULL WHERE id=" . $heldService);
+    }
+    $id = $mailboxNotice($binding); $job = $noticeJob();
+    $second->exec("UPDATE services SET status='suspended' WHERE id=72");
+    $assertSuperseded($id,$job);
+    $second->exec("UPDATE services SET status='active' WHERE id=72");
     $id = $mailboxNotice($binding); $job = $noticeJob(); $start = $calls;
     $service->handleDelivery($job); $secondService->handleDelivery($job);
     test_assert_same($start+1,$calls);

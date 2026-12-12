@@ -35,12 +35,13 @@ return [
                 CREATE TABLE invoices (id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
                 CREATE TABLE invoice_items (id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
                 CREATE TABLE order_items (id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER);
-                CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT);
+                CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT,
+                    parent_hold_service_id INTEGER,suspension_reason TEXT);
                 CREATE TABLE subscriptions (id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,last_invoice_id INTEGER);
                 INSERT INTO orders VALUES (101,1,'initial'),(102,2,'renewal'),(103,1,'initial'),(104,1,'initial'),
                     (105,1,'renewal'),(106,1,'renewal'),(107,1,'renewal'),(108,1,'renewal'),(109,1,'renewal');
                 INSERT INTO order_items VALUES(1,105,17),(2,106,18),(3,107,19),(4,108,17),(5,108,20),(6,109,20);
-                INSERT INTO services VALUES(17,1,'reactivating','current'),(18,2,'active','current'),
+                INSERT INTO services(id,customer_id,status,billing_status) VALUES(17,1,'reactivating','current'),(18,2,'active','current'),
                     (19,1,'suspended','current'),(20,1,'active','current');
                 INSERT INTO subscriptions VALUES(1,1,17,206),(2,2,18,207),(3,1,19,123),(4,1,20,210);
                 INSERT INTO invoices VALUES
@@ -123,6 +124,13 @@ return [
                 test_assert_true(str_contains($openRenewal,$expected));
             }
             test_assert_true(!str_contains($openRenewal,'<form'));
+            $pdo->exec("UPDATE services SET parent_hold_service_id=900,suspension_reason='PRIVATE_HOLD_NOTE' WHERE id=20");
+            [,,$openHeld] = $send('/billing/invoices/210');
+            test_assert_true(str_contains($openHeld, 'A service hold is recorded. Review the service’s current status before paying.'));
+            test_assert_true(str_contains($openHeld, 'Payment has not been recorded'));
+            test_assert_true(!str_contains($openHeld, 'PRIVATE_HOLD_NOTE') && !str_contains($openHeld, 'services/900'));
+            test_assert_true(!str_contains($openHeld, '<form'));
+            $pdo->exec('UPDATE services SET parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=20');
             $pdo->exec("UPDATE invoices SET status='unpaid' WHERE id IN (207,210);
                 UPDATE services SET status='suspended' WHERE id=20");
             [,,$unpaidRenewal] = $send('/billing/invoices/210');
@@ -143,12 +151,101 @@ return [
             $pdo->exec("UPDATE services SET status='active' WHERE id=17");
             [,,$active] = $send('/billing/invoices/206');
             test_assert_true(str_contains($active, 'This is not a live availability check.'));
-            $pdo->exec("UPDATE services SET status='suspended' WHERE id=17");
+            foreach (["parent_hold_service_id=900", "suspension_reason='PRIVATE_HOLD_NOTE'", "status='on_hold'"] as $hold) {
+                $pdo->exec("UPDATE services SET status='active',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=17");
+                $pdo->exec("UPDATE services SET $hold WHERE id=17");
+                [,,$paidHeld] = $send('/billing/invoices/206');
+                test_assert_true(str_contains($paidHeld, 'The invoice is paid, but a service hold is still recorded.'));
+                test_assert_true(str_contains($paidHeld, 'href="/services/17"'));
+                test_assert_true(!str_contains($paidHeld, 'active and up to date'));
+                test_assert_true(!str_contains($paidHeld, 'PRIVATE_HOLD_NOTE') && !str_contains($paidHeld, 'services/900'));
+                test_assert_true(!str_contains($paidHeld, '<form'));
+            }
+            $pdo->exec("UPDATE services SET status='suspended',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=17");
             [,,$held] = $send('/billing/invoices/206');
             test_assert_true(str_contains($held, 'still has a suspension recorded'));
             $pdo->exec('UPDATE subscriptions SET last_invoice_id=123 WHERE service_id=17');
             [,,$superseded] = $send('/billing/invoices/206');
             test_assert_true(!str_contains($superseded, 'Service after renewal'));
+            $pdo->exec("ALTER TABLE orders ADD COLUMN paid_at TEXT;
+                ALTER TABLE services ADD COLUMN service_type TEXT DEFAULT 'website_hosting';
+                ALTER TABLE services ADD COLUMN parent_service_id INTEGER;
+                UPDATE services SET service_type='email_service',status='queued',parent_service_id=19 WHERE id=17;
+                UPDATE orders SET status='paid',paid_at='2026-12-02' WHERE id=104;
+                INSERT INTO order_items VALUES(8,104,17)");
+            [,,$initial]=$send('/billing/invoices/205');
+            test_assert_true(str_contains($initial,'Service after first payment'));
+            test_assert_true(str_contains($initial,'access is not confirmed yet'));
+            test_assert_true(str_contains($initial,'href="/services/17"')&&!str_contains($initial,'<form'));
+            $pdo->exec('UPDATE services SET parent_service_id=18 WHERE id=17');
+            [,,$foreignParent]=$send('/billing/invoices/205');
+            test_assert_true(!str_contains($foreignParent,'Service after first payment'));
+            $pdo->exec('UPDATE services SET parent_service_id=19 WHERE id=17');
+            foreach ([["INSERT INTO order_items VALUES(9,104,20)","DELETE FROM order_items WHERE id=9"],
+                ["UPDATE orders SET paid_at=NULL WHERE id=104","UPDATE orders SET paid_at='2026-12-02' WHERE id=104"],
+                ["UPDATE invoices SET paid_at=NULL WHERE id=205","UPDATE invoices SET paid_at='2026-12-02' WHERE id=205"],
+                ["INSERT INTO invoices VALUES(212,1,104,'paid','39.00','USD','2026-12-10','2026-12-02')",
+                 "DELETE FROM invoices WHERE id=212"]] as [$invalidate,$reverse]) {
+                $pdo->exec($invalidate);
+                [$stillVisible,,$unknownService]=$send('/billing/invoices/205');
+                test_assert_same(200,$stillVisible);
+                test_assert_true(!str_contains($unknownService,'Service after first payment'));
+                $pdo->exec($reverse);
+            }
+            $pdo->exec("UPDATE services SET status='active' WHERE id=17");
+            [,,$activeInitial]=$send('/billing/invoices/205');
+            test_assert_true(str_contains($activeInitial,'This is not a live availability check.'));
+            $pdo->exec(<<<'SQL'
+                ALTER TABLE orders ADD COLUMN currency TEXT DEFAULT 'USD';
+                ALTER TABLE orders ADD COLUMN total_amount TEXT DEFAULT '39.00';
+                ALTER TABLE order_items ADD COLUMN quantity INTEGER DEFAULT 1;
+                ALTER TABLE order_items ADD COLUMN unit_amount TEXT DEFAULT '39.00';
+                ALTER TABLE order_items ADD COLUMN total_amount TEXT DEFAULT '39.00';
+                ALTER TABLE subscriptions ADD COLUMN currency TEXT DEFAULT 'USD';
+                ALTER TABLE subscriptions ADD COLUMN billing_interval TEXT DEFAULT 'month';
+                ALTER TABLE subscriptions ADD COLUMN interval_count INTEGER DEFAULT 1;
+                ALTER TABLE subscriptions ADD COLUMN activated_at TEXT DEFAULT '2026-11-20 15:00:00';
+                ALTER TABLE subscriptions ADD COLUMN current_period_ends_at TEXT DEFAULT '2026-12-20 15:00:00';
+                ALTER TABLE subscriptions ADD COLUMN next_invoice_at TEXT DEFAULT '2026-12-20 15:00:00';
+                CREATE TABLE raw_hosting_invoice_coverage (id INTEGER PRIMARY KEY,subscription_id INTEGER,invoice_id INTEGER,
+                    period_kind TEXT,starts_at_utc TEXT,ends_at_utc TEXT,amount_cents INTEGER,currency TEXT);
+                CREATE TABLE service_events (service_id INTEGER,event_type TEXT);
+                CREATE TABLE payments (invoice_id INTEGER);
+                INSERT INTO service_events VALUES (20,'raw_hosting_prepaid');
+                INSERT INTO raw_hosting_invoice_coverage VALUES
+                    (1,4,210,'bridge','2026-12-20 15:00:00.000000','2027-01-01 00:00:00.000000',3900,'USD');
+                UPDATE invoices SET status='paid' WHERE id=211;
+                SQL);
+            $coverageBefore = $pdo->query('SELECT * FROM raw_hosting_invoice_coverage')->fetchAll(PDO::FETCH_ASSOC);
+            [$quotedStatus,$quotedHeaders,$quoted]=$send('/billing/invoices/210');
+            test_assert_same(200,$quotedStatus);
+            test_assert_same('private, no-store, max-age=0',$quotedHeaders['Cache-Control']);
+            foreach (['Proposed hosting period','Prorated renewal','2026-12-20 15:00:00 UTC','2027-01-01 00:00:00 UTC',
+                'not a record of payment','Unpaid'] as $expected) {
+                test_assert_true(str_contains($quoted,$expected), $expected);
+            }
+            test_assert_true(!str_contains($quoted,'Paid hosting period')&&!str_contains($quoted,'<form'));
+            test_assert_same($coverageBefore, $pdo->query('SELECT * FROM raw_hosting_invoice_coverage')->fetchAll(PDO::FETCH_ASSOC));
+            foreach ([
+                ["UPDATE raw_hosting_invoice_coverage SET amount_cents=3899", "UPDATE raw_hosting_invoice_coverage SET amount_cents=3900"],
+                ["UPDATE raw_hosting_invoice_coverage SET ends_at_utc='2027-02-30 00:00:00'", "UPDATE raw_hosting_invoice_coverage SET ends_at_utc='2027-01-01 00:00:00.000000'"],
+                ["UPDATE subscriptions SET next_invoice_at='2026-12-22 15:00:00' WHERE id=4", "UPDATE subscriptions SET next_invoice_at='2026-12-20 15:00:00' WHERE id=4"],
+                ["UPDATE invoices SET status='overdue' WHERE id=211", "UPDATE invoices SET status='paid' WHERE id=211"],
+                ["INSERT INTO payments VALUES(210)", "DELETE FROM payments WHERE invoice_id=210"],
+                ["UPDATE raw_hosting_invoice_coverage SET subscription_id=2", "UPDATE raw_hosting_invoice_coverage SET subscription_id=4"],
+            ] as [$invalidate,$reverse]) {
+                $pdo->exec($invalidate);
+                [$visible,,$withoutQuote]=$send('/billing/invoices/210');
+                test_assert_same(200,$visible);
+                test_assert_true(!str_contains($withoutQuote,'Proposed hosting period'));
+                $pdo->exec($reverse);
+            }
+            $pdo->exec("UPDATE raw_hosting_invoice_coverage SET period_kind='monthly',ends_at_utc='2027-01-20 15:00:00'; UPDATE invoices SET status='overdue' WHERE id=210");
+            [,,$monthly]=$send('/billing/invoices/210');
+            test_assert_true(str_contains($monthly,'Monthly renewal') && str_contains($monthly,'Overdue'));
+            $app->actor = ['id'=>8,'customer_id'=>2,'roles'=>['customer']];
+            test_assert_same(404,$send('/billing/invoices/210')[0]);
+            $app->actor = ['id'=>7,'customer_id'=>1,'roles'=>['customer']];
             $app->support = true;
             test_assert_same(403, $send('/billing/invoices/201')[0]);
             $app->support = false;

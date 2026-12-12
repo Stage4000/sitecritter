@@ -30,6 +30,18 @@ return [
         test_assert_true(!str_contains($render(false, 'paused', 'suspended'), 'raw-hosting-access-heading'));
         test_assert_true(!str_contains($render(null, 'configured', 'active'), 'raw-hosting-access-heading'));
         test_assert_true(str_contains($render(true, 'unknown', 'active'), 'Offer availability could not be verified.'));
+        foreach ([
+            'plan_inactive_or_missing'=>'selected plan or its product is missing or inactive',
+            'plan_not_eligible'=>'not a paid custom hosting pilot plan without Builder',
+            'unsupported_price'=>'price or billing terms cannot be used',
+            'runtime_recovery_unavailable'=>'File or database recovery is not available',
+            'runtime_operations_unavailable'=>'cannot yet provision, suspend and reactivate',
+        ] as $blocker=>$expected) {
+            $blocked = $render(true, $blocker, 'active');
+            test_assert_true(str_contains($blocked, $expected));
+            test_assert_true(!str_contains($blocked, $blocker));
+            test_assert_true(!str_contains($blocked, 'The pilot offer is configured.'));
+        }
     },
     'Raw hosting approvals default off, commute with retries, respect direct admin scope and do not affect services' => static function (): void {
         $savedSession = $_SESSION ?? [];

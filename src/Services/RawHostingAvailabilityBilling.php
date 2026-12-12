@@ -69,14 +69,15 @@ final class RawHostingAvailabilityBilling
             || $sub['billing_interval'] !== 'month' || (int) $sub['interval_count'] !== 1) {
             throw new RuntimeException('Raw hosting requires one monthly subscription.');
         }
-        $first = $pdo->prepare("SELECT starts_at_utc FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND period_kind='first'");
+        $first = $pdo->prepare("SELECT starts_at_utc,ends_at_utc,amount_cents,currency
+            FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND period_kind='first' LIMIT 2");
         $first->execute([$sub['id']]);
-        $prior = $first->fetchAll(PDO::FETCH_COLUMN);
+        $prior = $first->fetchAll(PDO::FETCH_ASSOC);
         if ($prior !== []) {
-            if (count($prior) !== 1 || !is_string($sub['activated_at'])
-                || substr((string) $prior[0], 0, 19) !== $sub['activated_at']) {
+            if (count($prior) !== 1) {
                 throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
             }
+            self::assertExactFirstPeriod($sub['activated_at'] ?? null, $prior[0]);
             return; // Never reset coverage, even after later renewals.
         }
         $paid = $this->pendingPaidInvoice($pdo, $service, $sub, $customer);
@@ -106,6 +107,25 @@ final class RawHostingAvailabilityBilling
         $event = $pdo->prepare("INSERT INTO service_events(service_id,event_type,message,created_at)
             VALUES (?,'raw_hosting_coverage_started',?,NOW())");
         $event->execute([$serviceId, 'First prepaid period anchored to verified frontend activation #' . $activation . '.']);
+    }
+
+    /** @param array<mixed> $coverage */
+    private static function assertExactFirstPeriod(mixed $activatedAt, array $coverage): void
+    {
+        $start = is_string($activatedAt)
+            ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $activatedAt, new DateTimeZone('UTC'))
+            : false;
+        $amount = filter_var($coverage['amount_cents'] ?? null, FILTER_VALIDATE_INT,
+            ['options'=>['min_range'=>RawHostingPurchasePolicy::MIN_CARD_CENTS, 'max_range'=>99999999]]);
+        if ($start === false || $start->format('Y-m-d H:i:s') !== $activatedAt || $amount === false
+            || ($coverage['currency'] ?? null) !== 'USD'
+            || ($coverage['starts_at_utc'] ?? null) !== $start->format('Y-m-d H:i:s.u')) {
+            throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
+        }
+        $end = RawHostingBillingCalendar::schedule($start, $amount)['first_end'];
+        if (($coverage['ends_at_utc'] ?? null) !== $end->format('Y-m-d H:i:s.u')) {
+            throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
+        }
     }
 
     /**
@@ -161,11 +181,18 @@ final class RawHostingAvailabilityBilling
         $invoice = (int) $sub['last_invoice_id'];
         $amount = (string) $sub['current_amount'];
         $currency = (string) $sub['currency'];
-        if (!preg_match('/\A([0-9]{1,8})\.([0-9]{2})\z/D', $amount, $money) || !preg_match('/\A[A-Z]{3}\z/D', $currency)) {
-            throw new RuntimeException('Raw hosting prepayment has invalid money fields.');
+        // Enforce the same dollar and card limits as the protected offer.
+        // Matching ledger rows cannot make unsupported terms eligible.
+        if ($currency !== 'USD' || preg_match('/\A(?:0|[1-9][0-9]{0,7})\.[0-9]{2}\z/D',$amount)!==1) {
+            throw new RuntimeException('Raw hosting prepayment must use a supported USD card amount.');
         }
-        $cents = (int) $money[1] * 100 + (int) $money[2];
-        if ($cents <= 0) throw new RuntimeException('Raw hosting prepayment must be positive.');
+        try { $cents = UsdAmount::minorUnits($amount,$currency); }
+        catch (RuntimeException $error) {
+            throw new RuntimeException('Raw hosting prepayment must use a supported USD card amount.',0,$error);
+        }
+        if ($cents < RawHostingPurchasePolicy::MIN_CARD_CENTS) {
+            throw new RuntimeException('Raw hosting prepayment must use a supported USD card amount.');
+        }
         $payment = $pdo->prepare("SELECT i.id FROM invoices i JOIN orders o ON o.id=i.order_id
             JOIN order_items oi ON oi.order_id=o.id JOIN payments p ON p.invoice_id=i.id
             WHERE i.id=? AND i.customer_id=? AND o.customer_id=? AND oi.service_id=?
