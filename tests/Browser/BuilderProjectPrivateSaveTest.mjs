@@ -53,10 +53,19 @@ test('one checked draft Save is private and the exact image is public only after
     // The synthetic author gets the native package only when this exact source is pinned.
     await page.goto(root);
     await page.locator('#builder-tools').press('Enter');
-    assert.equal(await page.getByRole('button',{name:'Download SiteCritter project',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Review project contents',exact:true}).count(),0);
+    assert.equal((await context.request.get(root+'/project-source-review')).status(),404);
     await control({op:'project-export-pin',service:13});
     await page.goto(root);
     await page.locator('#builder-tools').press('Enter');
+    const [review]=await Promise.all([page.waitForResponse(r=>r.url()===root+'/project-source-review'),
+        page.getByRole('link',{name:'Review project contents',exact:true}).press('Enter')]);
+    assert.equal(review.status(),200);
+    assert.equal(review.headers()['cache-control'],'private, no-store');
+    await page.getByRole('heading',{name:'Review project contents',exact:true}).waitFor();
+    assert.match(await page.locator('dl').innerText(),/Drafts eligible for further checking\s+1/);
+    assert.deepEqual(await control({op:'project-target-state'}),drafted);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const exportButton=page.getByRole('button',{name:'Download SiteCritter project',exact:true});
     const [attachment]=await Promise.all([page.waitForEvent('download',{timeout:12_000}),exportButton.press('Enter')]);
     assert.equal(attachment.suggestedFilename(),'sitecritter-project.sitecritter');

@@ -108,6 +108,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 .stats-grid > .stats-card{min-width:0}
+.stats th .stats-note{white-space:normal;overflow-wrap:anywhere}
 :is(#statistics-paired-days,#statistics-visitor-comparison) table{table-layout:fixed}
 :is(#statistics-paired-days,#statistics-visitor-comparison) :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
 
@@ -306,7 +307,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         </nav>
     <?php endif; ?>
     <section class="stats-cards" aria-label="Traffic summaries">
-        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
+        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><?php if ($savedPilot && $report['views'] !== null && $report['visitors'] === null): ?><p>The saved source did not supply visitor estimates for every selected day. Page views are still available.</p><?php else: ?><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php endif; ?><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>
     </section>
     <div class="stats-grid">

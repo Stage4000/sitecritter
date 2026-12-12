@@ -13,7 +13,7 @@ function site_health_restore_fixture(): array
         'website' => ['builder_enrolled' => 1, 'publish_status' => 'published'],
         'backups' => [
             ['id' => 8, 'status' => 'completed', 'completed_at' => '2026-12-09 21:00:00',
-                'storage_path' => '/synthetic/backup', 'content_summary' => [
+                'storage_path' => '/synthetic/backup', 'size_bytes'=>'123', 'content_summary' => [
                     'has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true),
                     'integrity' => ['sha256' => str_repeat('a', 64), 'size_bytes' => 123],
                 ]],
@@ -32,6 +32,20 @@ function site_health_restore_result(array $service): array
 }
 
 return [
+    'Conflicting or missing saved backup byte counts cannot take the place of an earlier usable copy' => static function (): void {
+        $service = site_health_restore_fixture();
+        foreach ([null, 0, 124, '123.0', true] as $badSize) {
+            $service['backups'][1] = $service['backups'][0];
+            $service['backups'][0] = array_replace($service['backups'][1], ['id'=>9, 'size_bytes'=>$badSize]);
+            $check = site_health_restore_result($service);
+            test_assert_same('unknown', $check['state']);
+            test_assert_same('/services/31?backup_reference=9#backup-record-9', $check['action_url']);
+            test_assert_same('/services/31?backup_reference=8#backup-record-8', $check['earlier_copy_url']);
+            test_assert_same('', $check['verified_at']);
+            $service = site_health_restore_fixture();
+        }
+        test_assert_same('healthy', site_health_restore_result($service)['state']);
+    },
     'Launch checklist uses the latest restore for the exact backup on the current website service' => static function (): void {
         $service = site_health_restore_fixture();
         $service['backup_restores'] = [

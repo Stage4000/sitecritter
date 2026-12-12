@@ -220,7 +220,11 @@ try {
         VALUES('ssl.renew_certificate','queued',?,0,5,NOW(),NOW(),NOW())");
     $stale->execute([$wrongTarget]);
     $staleJob = (int) $pdo->lastInsertId();
-    $currentRenewals = " FROM jobs WHERE type='ssl.renew_certificate' AND id<>" . $staleJob;
+    $staleVersion = json_encode(['certificate_id'=>$certificateId,'service_id'=>1,'domain_id'=>1,
+        'saved_validity'=>hash('sha256',json_encode(['2024-10-01 00:00:00','2024-11-01 00:00:00'],JSON_THROW_ON_ERROR))],JSON_THROW_ON_ERROR);
+    $stale->execute([$staleVersion]);
+    $staleVersionJob = (int) $pdo->lastInsertId();
+    $currentRenewals = " FROM jobs WHERE type='ssl.renew_certificate' AND id NOT IN (" . $staleJob . ',' . $staleVersionJob . ')';
     $locker->beginTransaction();
     $locker->query('SELECT id FROM services WHERE id=1 FOR UPDATE')->fetchColumn();
     for ($i = 0; $i < 4; ++$i) {
@@ -258,7 +262,7 @@ try {
     $locker->exec("UPDATE services SET suspension_reason='independent fixture hold' WHERE id=1");
     test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
     $queuedState = $pdo->prepare("UPDATE jobs SET status=? WHERE type='ssl.renew_certificate'
-        AND JSON_EXTRACT(payload_json,'$.domain_id')=1");
+        AND JSON_EXTRACT(payload_json,'$.domain_id')=1 AND id<>" . $staleVersionJob);
     $queuedState->execute(['completed']);
     $app->ssl()->handleRenewalSweep([]);
     test_assert_same([1,1,1],$counts());
@@ -268,7 +272,9 @@ try {
     test_assert_same([1,1,1],$counts());
     $savedStale = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleJob)->fetch();
     test_assert_same(['status' => 'queued', 'payload_json' => $wrongTarget], $savedStale);
-    echo "[PASS] Four concurrent sweeps enqueue one exact renewal despite a stale job bound to another service; the stale receipt is unchanged.\n";
+    $savedVersion = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleVersionJob)->fetch();
+    test_assert_same(['status'=>'queued','payload_json'=>$staleVersion],$savedVersion);
+    echo "[PASS] Four concurrent sweeps enqueue one current-validity renewal; stale target and validity receipts are unchanged.\n";
 
     $pdo->exec("UPDATE services SET status='active' WHERE id=2;
         CREATE TRIGGER reject_renewal_audit BEFORE INSERT ON audit_logs FOR EACH ROW
@@ -307,30 +313,44 @@ try {
         $insertJob->execute(['running', json_encode($otherTarget, JSON_THROW_ON_ERROR)]);
         $insertAttempt->execute([(int) $pdo->lastInsertId(), 'completed']);
     }
-    $currentDates = $pdo->query('SELECT issued_at,expires_at FROM certificates WHERE id='.$certificate)->fetch(PDO::FETCH_NUM);
-    $currentPin = hash('sha256',json_encode($currentDates,JSON_THROW_ON_ERROR));
-    $identifiers = ['certificate_id'=>$certificate,'service_id'=>1,'domain_id'=>1];
-    $insertJob->execute(['failed',json_encode($identifiers+['saved_validity'=>$currentPin],JSON_THROW_ON_ERROR)]);
-    $currentFailed = (int)$pdo->lastInsertId();
-    $insertAttempt->execute([$currentFailed,'failed']);
-    $insertJob->execute(['queued',json_encode($identifiers+['saved_validity'=>$currentPin],JSON_THROW_ON_ERROR)]);
-    $currentPending = (int)$pdo->lastInsertId();
-    foreach ([str_repeat('a',64),null] as $unconfirmed) {
-        $insertJob->execute(['running',json_encode($identifiers+['saved_validity'=>$unconfirmed],JSON_THROW_ON_ERROR)]);
-        $insertAttempt->execute([(int)$pdo->lastInsertId(),'completed']);
-    }
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     $pdo->exec('START TRANSACTION READ ONLY');
     try {
         $listing = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'renewal-failed');
         test_assert_same(1, $listing['total']);
         test_assert_same([$certificate], array_column($listing['records'], 'id'));
-        test_assert_same([$currentFailed], array_column($listing['records'], 'renewalJobId'));
-        test_assert_same([$currentPending], array_column($listing['records'], 'pendingRenewalJobId'));
+        test_assert_same([$failedJob], array_column($listing['records'], 'renewalJobId'));
+        test_assert_same([$correctJob], array_column($listing['records'], 'pendingRenewalJobId'));
     } finally {
         $pdo->rollBack();
     }
     echo "[PASS] Read-only MariaDB certificate review includes runtime-ready hosting and attributes only exact or legacy renewal jobs.\n";
+    $savedDates = $pdo->query('SELECT issued_at,expires_at FROM certificates WHERE id='.$certificate)->fetch(PDO::FETCH_NUM);
+    test_assert_true(is_array($savedDates));
+    $savedVersion = hash('sha256',json_encode($savedDates,JSON_THROW_ON_ERROR));
+    $savedTarget = ['certificate_id'=>$certificate,'service_id'=>1,'domain_id'=>1];
+    $insertJob->execute(['failed',json_encode($savedTarget+['saved_validity'=>$savedVersion],JSON_THROW_ON_ERROR)]);
+    $validFailed = (int)$pdo->lastInsertId();
+    $insertAttempt->execute([$validFailed,'failed']);
+    $insertJob->execute(['queued',json_encode($savedTarget+['saved_validity'=>$savedVersion],JSON_THROW_ON_ERROR)]);
+    $validPending = (int)$pdo->lastInsertId();
+    $oldVersion = hash('sha256',json_encode(['2024-10-01 00:00:00','2024-11-01 00:00:00'],JSON_THROW_ON_ERROR));
+    $insertJob->execute(['completed',json_encode($savedTarget+['saved_validity'=>$oldVersion],JSON_THROW_ON_ERROR)]);
+    $insertAttempt->execute([(int)$pdo->lastInsertId(),'completed']);
+    $insertJob->execute(['running',json_encode($savedTarget+['saved_validity'=>$oldVersion],JSON_THROW_ON_ERROR)]);
+    $insertJob->execute(['running',json_encode($savedTarget+['saved_validity'=>null],JSON_THROW_ON_ERROR)]);
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $matched = App\Services\CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        test_assert_same(1,$matched['total']);
+        test_assert_same([$validFailed],array_column($matched['records'],'renewalJobId'));
+        test_assert_same([$validPending],array_column($matched['records'],'pendingRenewalJobId'));
+        test_assert_true(!str_contains(json_encode($matched,JSON_THROW_ON_ERROR),$savedVersion));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Native MariaDB matches the PHP worker certificate fingerprint and excludes stale and explicit-null versions.\n";
+
     $pdo->exec('UPDATE certificates SET issued_at=NULL,expires_at=NULL WHERE id='.$certificate);
     $pdo->exec('START TRANSACTION READ ONLY');
     try {
@@ -407,6 +427,12 @@ try {
     $renewal->handleRenewCertificate($staleVersion);
     test_assert_same('first.example.invalid', $pdo->query("SELECT domain_name FROM domains WHERE id=1")->fetchColumn());
     test_assert_same($before, $pdo->query('SELECT * FROM certificates WHERE domain_id=1')->fetch(PDO::FETCH_ASSOC));
+    $rejected = $pdo->query("SELECT context_json FROM audit_logs WHERE action='ssl.renewal_publication_rejected' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+    test_assert_count(3, $rejected);
+    foreach ($rejected as $evidence) {
+        test_assert_same(['service_id'=>1,'domain_id'=>1,'reason'=>'renewal_target_changed','served_state'=>'unverified'],
+            json_decode((string) $evidence, true, 512, JSON_THROW_ON_ERROR));
+    }
     echo "[PASS] A queued older validity version does not reach the issuer after the newer record is saved.\n";
     echo "[PASS] Actual MariaDB retains a newer certificate and rejects stale results for a domain moved by another connection.\n";
 

@@ -47,9 +47,11 @@ class JobQueue
     }
 
     /**
+     * @psalm-api Invoked by the standalone worker CLI.
+     * @param list<string>|null $supportedTypes Exact registry of the consuming worker.
      * @return array<mixed>
      */
-    public function claimNext(string $workerName): ?array
+    public function claimNext(string $workerName, ?array $supportedTypes = null): ?array
     {
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
@@ -70,6 +72,11 @@ class JobQueue
                 $pdo->commit();
 
                 return null;
+            }
+
+            // Do not skip an older eligible job: later jobs can depend on it.
+            if ($supportedTypes !== null && !in_array($job['type'], $supportedTypes, true)) {
+                throw new UnsupportedWorkerJob((int) $job['id']);
             }
 
             $update = $pdo->prepare(

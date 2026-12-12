@@ -35,7 +35,7 @@ return [
             INSERT INTO domains VALUES (30,10,1,'owned.example.test'),(31,20,2,'neighbor.example.test'),(32,31,1,'legacy.example.test');");
         $seed = $pdo->prepare("INSERT INTO mailboxes VALUES(:id,:service,:domain,'hello',:address,:hash,'2026-12-08','suspended',1)");
         $original = 'original fixture password';
-        $replacement = 'replacement fixture password';
+        $replacement = str_repeat('é',36); // Exactly 72 bytes, not 72 glyphs.
         $oldHash = password_hash($original, PASSWORD_DEFAULT);
         foreach ([[40,11,30,'hello@owned.example.test'],[41,21,31,'hello@neighbor.example.test'],[42,31,32,'hello@legacy.example.test']] as [$id,$service,$domain,$address]) {
             $seed->execute(compact('id','service','domain','address') + ['hash'=>$oldHash]);
@@ -54,6 +54,21 @@ return [
         try {
             $_SESSION = ['_csrf_token'=>str_repeat('a', 64)];
             $valid = ['_csrf'=>$_SESSION['_csrf_token'],'password'=>$replacement,'mailbox_search'=>'hello','mailbox_page'=>'2'];
+            foreach ([str_repeat('x',73), str_repeat('é',37), "fixture\0password", 'short'] as $invalid) {
+                $post(11,40,array_replace($valid,['password'=>$invalid]));
+                test_assert_same('danger',$_SESSION['customer_mail_feedback']['type']);
+                test_assert_true(str_contains($_SESSION['customer_mail_feedback']['message'],'between 10 and 72 bytes'));
+                test_assert_same([$oldHash,$oldHash,$oldHash],$hashes());
+                test_assert_same([],$events());
+                test_assert_same([],$audits());
+            }
+            $app->router()->add('POST', '/services/{id}/mailboxes', [CustomerController::class,'createMailbox']);
+            foreach ([[],['password'=>str_repeat('x',73)],['password'=>['not a password']]] as $input) {
+                $app->router()->dispatch(new Request('POST','/services/11/mailboxes',['password'=>$replacement],
+                    ['_csrf'=>$valid['_csrf']] + $input,'',[]), $app);
+                test_assert_same('danger',$_SESSION['customer_mail_feedback']['type']);
+                test_assert_true(str_contains($_SESSION['customer_mail_feedback']['message'],'between 10 and 72 bytes'));
+            }
             $post(11, 40, array_replace($valid, ['_csrf'=>'wrong']));
             test_assert_same('danger', $_SESSION['customer_mail_feedback']['type']);
             $post(11, 40, ['_csrf'=>$valid['_csrf']], ['password'=>$replacement]);

@@ -85,19 +85,41 @@ final class RawSiteBackupStore
      */
     public function read(array $expected, string $ledgerReceiptSha): string
     {
+        $bytes = $this->readCommitted($expected, $ledgerReceiptSha, true)['bytes'];
+        self::encryptedShape($bytes);
+        return $bytes;
+    }
+
+    /**
+     * Hash the exact stored ciphertext, but do not return, buffer or decrypt it.
+     * Trusted callers must supply the independent ledger receipt digest.
+     * @param array<mixed> $expected
+     * @return array{receipt_sha256:string,payload_sha256:string,size_bytes:int}
+     */
+    public function verifyStored(array $expected, string $ledgerReceiptSha): array
+    {
+        $record = $this->readCommitted($expected, $ledgerReceiptSha, false);
+        return ['receipt_sha256'=>$ledgerReceiptSha,'payload_sha256'=>$record['sha256'],'size_bytes'=>$record['size']];
+    }
+
+    /**
+     * @param array<mixed> $expected
+     * @return array{size:int,sha256:string,bytes:string}
+     */
+    private function readCommitted(array $expected, string $ledgerReceiptSha, bool $keepBytes): array
+    {
         $ids = self::binding($expected);
         $parent = $this->directory($this->root);
         $path = $this->path($ids);
         $directory = $this->directory($path);
         if ($directory[0] !== $parent[0]) { self::refuse(); }
         $record = $this->savedReceipt($path, $ids, $ledgerReceiptSha);
-        $bytes = $this->verifyPayload($path . '/' . self::PAYLOAD, $record['size'], $record['sha256'], true);
+        $bytes = $this->verifyPayload($path . '/' . self::PAYLOAD, $record['size'], $record['sha256'], $keepBytes);
         if ($this->savedReceipt($path, $ids, $ledgerReceiptSha) !== $record
             || $this->directory($path) !== $directory || $this->directory($this->root) !== $parent) {
             self::refuse();
         }
-        self::encryptedShape($bytes);
-        return $bytes;
+        return $record + ['bytes'=>$bytes];
     }
 
     /** @param array<string,int> $ids */
@@ -153,6 +175,8 @@ final class RawSiteBackupStore
     {
         $handle = $this->openPrivate($path, $size);
         try {
+            $before = fstat($handle);
+            if ($before === false) { self::refuse(); }
             $digest = hash_init('sha256');
             $seen = 0;
             $bytes = '';
@@ -167,6 +191,13 @@ final class RawSiteBackupStore
                 if ($returnContents) { $bytes .= $part; }
             }
             if ($seen !== $size || !hash_equals($expected, hash_final($digest))) { self::refuse(); }
+            clearstatcache(true, $path);
+            $openAfter = fstat($handle);
+            $pathAfter = @lstat($path);
+            if ($openAfter === false || $pathAfter === false) { self::refuse(); }
+            foreach (['dev','ino','mode','uid','nlink','size','mtime','ctime'] as $field) {
+                if ($openAfter[$field] !== $before[$field] || $pathAfter[$field] !== $before[$field]) { self::refuse(); }
+            }
             return $bytes;
         } finally {
             fclose($handle);

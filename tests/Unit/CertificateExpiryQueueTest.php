@@ -4,10 +4,9 @@ declare(strict_types=1);
 use App\Services\CertificateExpiryQueue;
 
 $fixture = static function (): PDO {
-    $options = [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION];
     $pdo = class_exists(\Pdo\Sqlite::class)
-        ? new \Pdo\Sqlite('sqlite::memory:', null, null, $options)
-        : new PDO('sqlite::memory:', null, null, $options);
+        ? new \Pdo\Sqlite('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION])
+        : new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INT, service_type TEXT, status TEXT, parent_hold_service_id INT, suspension_reason TEXT);
         CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INT, customer_id INT, domain_name TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY, service_id INT, domain_id INT, common_name TEXT, status TEXT,
@@ -23,43 +22,6 @@ $fixture = static function (): PDO {
 };
 
 return [
-    'Staff renewal evidence ignores old certificate validity but retains current and legacy jobs' => static function () use ($fixture): void {
-        $pdo=$fixture();
-        $pdo->exec("INSERT INTO certificates VALUES
-            (1,1,11,'right.example','active','acme-dns01-certbot','2026-11-10 00:00:00','2026-12-09 00:00:00',NULL)");
-        $pin = static fn (string $issue, string $expiry): string => hash('sha256',json_encode([$issue,$expiry],JSON_THROW_ON_ERROR));
-        $current = $pin('2026-11-10 00:00:00','2026-12-09 00:00:00');
-        $prior = $pin('2026-11-01 00:00:00','2026-12-08 00:00:00');
-        $job = $pdo->prepare("INSERT INTO jobs VALUES (?,'ssl.renew_certificate',?,?)");
-        $attempt = $pdo->prepare("INSERT INTO job_attempts VALUES (?,?,?,'2026-12-07 21:00:00','private detail')");
-        $bound=['certificate_id'=>1,'service_id'=>'1','domain_id'=>11];
-        foreach ([
-            [1,$bound+['saved_validity'=>$current],'failed'],
-            [2,$bound+['saved_validity'=>$current],'queued'],
-            [3,$bound+['saved_validity'=>$prior],'completed'],
-            [4,$bound+['saved_validity'=>$prior],'running'],
-            [5,$bound+['saved_validity'=>null],'running'],
-            [6,['certificate_id'=>1,'saved_validity'=>$current],'running'],
-            [7,$bound+['saved_validity'=>strtoupper($current)],'running'],
-        ] as [$id,$payload,$status]) {
-            $job->execute([$id,json_encode($payload,JSON_THROW_ON_ERROR),$status]);
-            if ($status === 'failed' || $status === 'completed') { $attempt->execute([$id,$id,$status]); }
-        }
-        $clock = new DateTimeImmutable('2026-12-07T22:00:00Z');
-        $pdo->exec('PRAGMA query_only=ON');
-        $listing=CertificateExpiryQueue::listing($pdo,$clock,1,'renewal-failed');
-        test_assert_same(1,$listing['total']);
-        test_assert_same([1,2],[$listing['records'][0]['renewalJobId'],$listing['records'][0]['pendingRenewalJobId']]);
-        test_assert_true(!str_contains(json_encode($listing,JSON_THROW_ON_ERROR),'private detail'));
-        $pdo->exec('PRAGMA query_only=OFF');
-        $pdo->exec("UPDATE certificates SET expires_at='2026-12-10 00:00:00'");
-        test_assert_same(0,CertificateExpiryQueue::count($pdo,$clock,'renewal-failed'));
-        $record=CertificateExpiryQueue::listing($pdo,$clock,1)['records'][0];
-        test_assert_same([null,null],[$record['renewalJobId'],$record['pendingRenewalJobId']]);
-        $job->execute([8,'{"certificate_id":1}','queued']);
-        test_assert_same(8,CertificateExpiryQueue::listing($pdo,$clock,1)['records'][0]['pendingRenewalJobId']);
-    },
-
     'saved expiry review includes exact UTC boundaries and excludes simulated or stale scope' => static function () use ($fixture): void {
         $pdo=$fixture();
         $pdo->exec("INSERT INTO certificates VALUES
@@ -188,6 +150,49 @@ return [
         $failed = CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
         test_assert_same([1],array_column($failed['records'],'id'));
         test_assert_same([2],array_column($failed['records'],'pendingRenewalJobId'));
+    },
+    'Versioned renewal review attributes only the current saved certificate dates' => static function () use ($fixture): void {
+        $pdo = $fixture();
+        $pdo->exec("INSERT INTO certificates VALUES
+            (1,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL)");
+        $current = hash('sha256',json_encode(['2026-11-01 00:00:00','2026-12-10 00:00:00'],JSON_THROW_ON_ERROR));
+        $old = hash('sha256',json_encode(['2026-10-01 00:00:00','2026-12-08 00:00:00'],JSON_THROW_ON_ERROR));
+        $bound = ['certificate_id'=>1,'service_id'=>1,'domain_id'=>11];
+        $seed = $pdo->prepare("INSERT INTO jobs VALUES (?,'ssl.renew_certificate',?,?)");
+        foreach ([
+            [1,$bound+['saved_validity'=>$current],'failed'],
+            [2,$bound+['saved_validity'=>$current],'queued'],
+            [3,$bound+['saved_validity'=>$old],'running'],
+            [4,$bound+['saved_validity'=>$old],'completed'],
+            [5,$bound+['saved_validity'=>null],'running'],
+            [6,['certificate_id'=>1,'saved_validity'=>$current],'running'],
+            [7,$bound+['saved_validity'=>strtoupper($current)],'running'],
+        ] as [$id,$args,$status]) { $seed->execute([$id,json_encode($args,JSON_THROW_ON_ERROR),$status]); }
+        $pdo->exec("INSERT INTO job_attempts VALUES
+            (1,1,'failed','2026-12-07 20:01:00','private failure'),
+            (2,4,'completed','2026-12-07 20:02:00',NULL)");
+        $now = new DateTimeImmutable('2026-12-07T22:00:00Z');
+        $pdo->exec('PRAGMA query_only=ON');
+        $view = CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        test_assert_same(1,$view['total']);
+        test_assert_same(1,$view['records'][0]['renewalJobId']);
+        test_assert_same(2,$view['records'][0]['pendingRenewalJobId']);
+        test_assert_same('queued',$view['records'][0]['pendingRenewalStatus']);
+        test_assert_true(!str_contains(json_encode($view,JSON_THROW_ON_ERROR),$current));
+        $pdo->exec('PRAGMA query_only=OFF');
+        $pdo->exec("UPDATE certificates SET expires_at='2026-12-12 00:00:00' WHERE id=1");
+        $pdo->exec('PRAGMA query_only=ON');
+        $new = CertificateExpiryQueue::listing($pdo,$now,1);
+        test_assert_same(null,$new['records'][0]['pendingRenewalJobId']);
+        test_assert_same(null,$new['records'][0]['renewalJobId']);
+        test_assert_same(0,CertificateExpiryQueue::count($pdo,$now,'renewal-failed'));
+        // Legacy certificate-only jobs remain visible after the saved version changes.
+        $pdo->exec('PRAGMA query_only=OFF');
+        $seed->execute([8,'{"certificate_id":1}','queued']);
+        $pdo->exec('PRAGMA query_only=ON');
+        $legacy = CertificateExpiryQueue::listing($pdo,$now,1)['records'][0];
+        test_assert_same(8,$legacy['pendingRenewalJobId']);
+        test_assert_same(null,$legacy['renewalJobId']);
     },
     'Staff review includes a ready runtime and ignores a renewal bound to another service or domain' => static function () use ($fixture): void {
         $pdo = $fixture();

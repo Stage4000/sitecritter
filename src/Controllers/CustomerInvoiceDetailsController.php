@@ -76,6 +76,8 @@ final class CustomerInvoiceDetailsController
             return $this->app->render('customer/invoice-details', [
                 'hostingCoverage'=>$header['status'] === 'paid'
                     ? RawHostingCoverageSummary::forInvoice($this->app->db()->pdo(), $customer, $invoice) : null,
+                'quotedHostingCoverage'=>$linkedRenewal !== null && in_array($header['status'], ['unpaid','overdue'], true)
+                    ? RawHostingCoverageSummary::openRenewalForInvoice($this->app->db()->pdo(), $customer, $invoice, $linkedRenewal['id']) : null,
                 'invoiceNumber'=>$invoice,
                 'invoiceStatus'=>$header['status'],
                 'invoiceTotal'=>(string) $header['total_amount'],

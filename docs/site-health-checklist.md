@@ -45,8 +45,10 @@ exposing its reason. DNS, certificate and backup histories remain visible.
   urgent saved certificate condition applies. A matching active primary-domain
   certificate expiring within 30 days shows its saved UTC expiry and exact
   record. For active certificates managed by the configured ACME provider,
-  that notice explains whether the configured renewal window has opened.
-  Routine expiry information is not a launch blocker. A saved failure, expired
+  that notice explains whether the configured renewal window has opened only
+  when the saved hosting and primary domain states qualify for the renewal
+  sweep. Otherwise the expiry remains actionable; verify domain setup before
+  relying on automatic renewal. Routine expiry information is not a launch blocker. A saved failure, expired
   record, or at most one day remaining still warrants review. If automatic
   management cannot be established from configuration, the early reminder
   remains. This does not establish a running worker, successful renewal, or
@@ -60,7 +62,10 @@ exposing its reason. DNS, certificate and backup histories remain visible.
   with a current matching certificate record. The address is not a live test.
   When a fresh saved check for that exact primary domain reports a DNS or HTTPS
   failure, the guide links to the saved check instead of offering the address.
-  Old checks and verification-file-only failures do not suppress the manual URL.
+  A recent HTTPS check can also suppress the address if the observed certificate
+  has since expired. That does not mean the site still serves the same certificate.
+  Old checks, upcoming expiry, and verification-file-only failures do not suppress
+  the manual URL.
 - A healthy **backup record** requires a completion within 48 hours, a stored
   path, declared website content with Builder metadata coverage, and the checksum
   and byte count metadata required by restore. Missing or invalid evidence stays

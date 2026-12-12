@@ -24,6 +24,34 @@ final class BuilderPrivateProjectMedia
         return preg_match('~\A/services/[0-9]+/builder/project-media(?:/|\z)~D',$path) === 1;
     }
 
+    /**
+     * Enumerate private placements without treating arbitrary text as a path.
+     * @psalm-api Shared Builder editor and legacy publisher boundary.
+     * @param array<mixed> $block
+     * @return list<string>
+     */
+    public static function placements(array $block): array
+    {
+        $paths = [];
+        if (is_string($block['image_url'] ?? null) && self::privatePath($block['image_url'])) {
+            $paths[$block['image_url']] = true;
+        }
+        /** @var mixed $items */
+        $items = $block['items'] ?? null;
+        if (is_array($items)) {
+            /** @var mixed $item */
+            foreach ($items as $item) {
+                if (($block['type'] ?? null) === 'gallery' && is_string($item) && self::privatePath($item)) {
+                    $paths[$item] = true;
+                } elseif (($block['type'] ?? null) === 'cards' && is_array($item)
+                    && is_string($item['image_url'] ?? null) && self::privatePath($item['image_url'])) {
+                    $paths[$item['image_url']] = true;
+                }
+            }
+        }
+        return array_keys($paths);
+    }
+
     public static function idAt(string $path, int $service): string
     {
         if (preg_match('~\A/services/' . $service . '/builder/project-media/([a-f0-9]{32})\z~D',$path,$parts) !== 1) {

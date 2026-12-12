@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $id = filter_var($argv[1] ?? null, FILTER_VALIDATE_INT);
-if (!in_array($id,[30,31,40,41,42,43,44],true)) { exit(1); }
+if (!in_array($id,[30,31,40,41,42,43,44,45,46,47],true)) { exit(1); }
 $host = 'custom.example.test';
 $service = [
     'id'=>$id,'service_type'=>'website_hosting','product_name'=>'Hosting','name'=>'Synthetic connection website',
@@ -23,11 +23,13 @@ $service = [
 ];
 $savedConnectionObservation = [
     'id'=>900+$id,'domainId'=>$id === 43 ? 3 : 2,'hostname'=>$id === 41 ? 'former.example.test' : $host,
-    'completedAt'=>gmdate('Y-m-d\TH:i:s\Z',time()-($id === 31 ? 1200 : 60)), 'stale'=>$id === 31,
+    'completedAt'=>gmdate('Y-m-d\TH:i:s\Z',time()-(in_array($id,[31,46],true) ? 1200 : 60)), 'stale'=>in_array($id,[31,46],true),
     'dns'=>in_array($id,[30,31],true) ? 'failed' : 'passed',
-    'tls'=>match($id) { 30,31 => 'not_checked', 42 => 'passed', default => 'failed' },
+    'tls'=>match($id) { 30,31 => 'not_checked', 42,45,46,47 => 'passed', default => 'failed' },
     'content'=>$id === 42 ? 'failed' : 'not_checked',
     'verificationExpired'=>$id === 44,
+    'observedCertificateExpired'=>in_array($id,[45,46],true),
+    'tlsExpiryAttention'=>in_array($id,[45,47],true),
 ];
 $_SESSION = ['_csrf_token'=>'synthetic-health-evidence'];
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);

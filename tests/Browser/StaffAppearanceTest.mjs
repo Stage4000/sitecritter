@@ -1,8 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const directory = process.env.STAFF_APPEARANCE_HTML_DIR;
 assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
@@ -31,7 +32,7 @@ after(async () => {
 async function open(t, entry, { width = 360, theme = 'light', javascript = true, textScale = 1, forcedColors = false, invoiceDestination = null } = {}) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, javaScriptEnabled: javascript, colorScheme: javascript ? (theme === 'dark' ? 'light' : 'dark') : theme, forcedColors: forcedColors ? 'active' : 'none' });
     t.after(() => context.close()); await context.addInitScript(theme => localStorage.setItem('sitecritter:appearance', theme), theme);
-    const html = readFileSync(resolve(directory, entry.file), 'utf8');
+    const html = entry.html ?? readFileSync(resolve(directory, entry.file), 'utf8');
     await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Appearance checks never submit staff actions');
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
@@ -39,6 +40,7 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
+        if(url.pathname==='/assets/admin-audit.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/admin-audit.css',import.meta.url))});
         if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
         if (invoiceDestination && url.pathname === '/admin/customers/1' && url.searchParams.get('invoice_service') === '10')
             return route.fulfill({contentType:'text/html',body:readFileSync(resolve(directory,invoiceDestination.file),'utf8')});
@@ -387,4 +389,51 @@ test('Certificate review filters are named same-site GET links reachable by keyb
     assert.equal(await incomplete.evaluate(el=>el===document.activeElement),true);
     assert.ok((await incomplete.boundingBox()).height>=44);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('Audit log reads exact synthetic events without hiding details or overflowing on a phone', async t => {
+    const rows = [
+        {id:57, actor_name:'Owner <script>', action:'dns.authoritative_synced', entity_type:'service', entity_id:11,
+            context_json:'{"zone":"example.invalid","note":"<script>not executable</script>"}', created_at:'2026-12-12 00:00:00'},
+        {id:56, actor_name:null, action:'mailbox_password_updated', entity_type:'mailbox', entity_id:null,
+            context_json:'{}', created_at:'2026-12-11 23:50:00'},
+    ];
+    const rendered = execFileSync('php', ['-r',
+        'require "tests/bootstrap.php"; $entries=json_decode((string) getenv("AUDIT_ROWS"), true, 512, JSON_THROW_ON_ERROR); require "views/admin/audit.php";'],
+    {cwd:fileURLToPath(new URL('../..',import.meta.url)),env:{...process.env,AUDIT_ROWS:JSON.stringify(rows)}}).toString();
+    for (const options of [{width:320,theme:'dark',javascript:false},{width:320,theme:'dark',javascript:false,textScale:2},{width:768,theme:'light'},{width:1200,theme:'dark'}]) {
+        const html = `<!doctype html><html data-bs-theme="${options.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"></head><body class="site-product-panel"><main id="sitecritter-app-main">${rendered}</main></body></html>`;
+        const page = await open(t,{file:'populated-audit.html',html},options);
+        const events = page.locator('.site-audit-event');
+        assert.equal(await events.count(),2);
+        assert.match(await events.first().innerText(),/Authoritative synced/);
+        assert.match(await events.nth(1).innerText(),/System/);
+        assert.equal(await events.nth(1).getByText('Mailbox #',{exact:false}).count(),0);
+        const detail = events.first().locator('details');
+        assert.equal(await detail.evaluate(el=>el.open),false);
+        const summary = detail.locator('summary');
+        await summary.focus(); await summary.press('Enter');
+        assert.equal(await detail.evaluate(el=>el.open),true);
+        assert.equal(await detail.getByText('dns.authoritative_synced',{exact:true}).isVisible(),true);
+        assert.match(await detail.locator('pre').innerText(),/<script>not executable<\/script>/);
+        assert.equal(await page.locator('script').count(),0);
+        assert.deepEqual(await audit(page,options.theme),[]);
+        if (process.env.STAFF_APPEARANCE_SCREENSHOTS && !options.textScale) {
+            mkdirSync(process.env.STAFF_APPEARANCE_SCREENSHOTS,{recursive:true});
+            await page.screenshot({path:resolve(process.env.STAFF_APPEARANCE_SCREENSHOTS,`audit-populated-${options.width}-${options.theme}.png`),fullPage:true});
+        }
+        await page.context().close();
+    }
+});
+
+test('Audit log has a truthful empty state without JavaScript', async t => {
+    const rendered = execFileSync('php', ['-r',
+        'require "tests/bootstrap.php"; $entries=[]; require "views/admin/audit.php";'],
+    {cwd:fileURLToPath(new URL('../..',import.meta.url))}).toString();
+    const html = `<!doctype html><html data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"></head><body class="site-product-panel"><main id="sitecritter-app-main">${rendered}</main></body></html>`;
+    const page = await open(t,{file:'empty-audit.html',html},{width:320,theme:'light',javascript:false});
+    assert.equal(await page.locator('.site-audit-event').count(),0);
+    assert.equal(await page.getByRole('heading',{name:'No events recorded yet'}).isVisible(),true);
+    assert.match(await page.locator('.site-audit-empty').innerText(),/does not confirm that every operation succeeded/);
+    assert.deepEqual(await audit(page,'light'),[]);
 });
