@@ -24,15 +24,31 @@ final class BuilderRedirectPublication
     }
 
 
-    /** @return array<mixed> */
+    /**
+     * @return array{
+     *     service:array<mixed>,website:array<mixed>,support_widget_enabled:bool,
+     *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
+     *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
+     *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
+     *     selected_only_page_paths:list<string>
+     * }
+     */
     public function context(int $customer, int $service): array
     {
-        $context = $this->app->builder()->websiteForCustomerService($customer, $service);
+        $websiteContext = $this->app->builder()->websiteForCustomerService($customer, $service);
+        if (!is_array($websiteContext['website'] ?? null) || !is_array($websiteContext['service'] ?? null)) {
+            throw new RuntimeException('The website release workspace could not be read.');
+        }
+        $context = [
+            'website' => $websiteContext['website'],
+            'service' => $websiteContext['service'],
+            'support_widget_enabled' => ($websiteContext['support_widget_enabled'] ?? false) === true,
+        ];
         $site = (int) $context['website']['id'];
-        $q = $this->app->db()->prepare('SELECT * FROM website_redirect_drafts WHERE website_id = :site');
+        $q = $this->app->db()->prepare('SELECT revision, rules_text, omitted_json, selected_release_id FROM website_redirect_drafts WHERE website_id = :site');
         $q->execute(['site' => $site]);
-        $state = $q->fetch(PDO::FETCH_ASSOC);
-        $context['redirect_state'] = $state ?: ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null];
+        $state = self::redirectState($q->fetch(PDO::FETCH_ASSOC));
+        $context['redirect_state'] = $state;
         $q = $this->app->db()->prepare('SELECT id, created_at FROM website_builder_releases WHERE website_id = :site ORDER BY created_at DESC, id');
         $q->execute(['site' => $site]);
         $context['releases'] = $q->fetchAll(PDO::FETCH_ASSOC);
@@ -41,9 +57,9 @@ final class BuilderRedirectPublication
         $context['selected_error'] = null;
         $context['selected_page_bindings'] = null;
         $context['selected_only_page_paths'] = [];
-        if ($context['redirect_state']['selected_release_id'] !== null) {
+        if ($state['selected_release_id'] !== null) {
             try {
-                $selected = $this->release($site, (string) $context['redirect_state']['selected_release_id']);
+                $selected = $this->release($site, $state['selected_release_id']);
                 /** @var array{pages:list<array{page_id:int,revision_id:int,path:string}>} $manifest */
                 $manifest = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
                 /** @var array{pages:list<array{id:int|string,slug:string,current_revision_id?:int|string|null}>} $website */
@@ -81,6 +97,24 @@ final class BuilderRedirectPublication
         return $context;
     }
 
+    /** @return array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string} */
+    private static function redirectState(mixed $row): array
+    {
+        if ($row === false) {
+            return ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null];
+        }
+        if (!is_array($row) || !is_string($row['rules_text'] ?? null) || !is_string($row['omitted_json'] ?? null)
+            || !array_key_exists('selected_release_id', $row)) {
+            throw new RuntimeException('The saved redirect draft could not be read.');
+        }
+        $revision = filter_var($row['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($revision === false || ($row['selected_release_id'] !== null && !is_string($row['selected_release_id']))) {
+            throw new RuntimeException('The saved redirect draft could not be read.');
+        }
+        return ['revision' => $revision, 'rules_text' => $row['rules_text'], 'omitted_json' => $row['omitted_json'],
+            'selected_release_id' => $row['selected_release_id']];
+    }
+
     /**
      * Prepare an explicit checked-site suggestion for the form without changing saved state.
      *
@@ -95,10 +129,9 @@ final class BuilderRedirectPublication
             throw new RuntimeException('Choose a listed address change and keep the redirect text within 8 KiB.');
         }
         $context=$this->context($customer,$service);
-        $state=$context['redirect_state'] ?? null;
-        $options=$context['suggestion_tokens'] ?? null;
-        if (!is_array($state) || (int)($state['revision'] ?? -1) !== $revision
-            || !is_array($options) || !is_string($options[$choice] ?? null)) {
+        $state=$context['redirect_state'];
+        $options=$context['suggestion_tokens'];
+        if ($state['revision'] !== $revision || !isset($options[$choice])) {
             throw new RuntimeException('The selected release, saved pages or redirect draft changed. Reopen the review to choose a current suggestion.');
         }
         $line=$options[$choice];
@@ -220,7 +253,7 @@ final class BuilderRedirectPublication
         $context = $this->context($customer, $service);
         $id = $context['redirect_state']['selected_release_id'];
         if ($id === null) { return null; }
-        $artifact = $this->release((int) $context['website']['id'], (string) $id);
+        $artifact = $this->release((int) $context['website']['id'], $id);
         $this->assertBinding($artifact, $context);
         return $artifact;
     }
@@ -433,7 +466,7 @@ final class BuilderRedirectPublication
             $q = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = :site ORDER BY id' . $lock);
             $q->execute(['site' => $site]); $q->fetchAll();
             $context = $this->context($customer, $service);
-            if ((int) $context['redirect_state']['revision'] !== $revision) { throw new RuntimeException('These redirect settings changed. Reopen and compare your edits.'); }
+            if ($context['redirect_state']['revision'] !== $revision) { throw new RuntimeException('These redirect settings changed. Reopen and compare your edits.'); }
             $q = $pdo->prepare('SELECT website_id FROM website_redirect_drafts WHERE website_id = :site');
             $q->execute(['site' => $site]);
             if ($q->fetchColumn() === false) {
