@@ -14,6 +14,15 @@ class Response
         private readonly int $status = 200,
         private readonly array $headers = []
     ) {
+        // Validate the whole block before send() can emit any part of it.
+        foreach ($this->headers as $name => $value) {
+            if (!is_string($name) || preg_match("/\A[!#$%&'*+.^_\x60|~0-9A-Za-z-]+\z/D", $name) !== 1) {
+                throw new \InvalidArgumentException('Invalid HTTP response field name.');
+            }
+            if (!is_string($value) || preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $value) !== 0) {
+                throw new \InvalidArgumentException('Invalid HTTP response field value.');
+            }
+        }
     }
 
     /** @param array<string,string> $headers */
