@@ -12,6 +12,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from uuid import uuid4
 import sys
 import zlib
 
@@ -23,7 +24,16 @@ BOOTSTRAP = SOURCE / 'install/ubuntu-24.04/bootstrap.sh'
 SPEC = importlib.util.spec_from_file_location('release_artifact', TOOL)
 ARTIFACT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ARTIFACT)
-SECRET = 'SYNTHETIC-SECRET-EXCLUDED-FROM-RELEASE'
+# This unique marker is ordinary fixture content, never a credential.
+FIXTURE_CANARY = 'fixture-canary-' + uuid4().hex
+
+
+def write_excluded_sample(path):
+    # Create private fixture files with their final mode, not a write-then-chmod.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+        stream.write(FIXTURE_CANARY)
+    assert path.stat().st_mode & 0o777 == 0o600
 
 
 class ReleaseAcceptance(unittest.TestCase):
@@ -44,7 +54,7 @@ class ReleaseAcceptance(unittest.TestCase):
         for name in ['.env', 'storage/backups/customer.sql', 'public/uploads/image.png', 'config/credentials.php', 'config/private.key', 'unrelated/customer.txt']:
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(SECRET)
+            write_excluded_sample(path)
         (self.repo / '.env.example').write_text('DB_PASS=\n')
         (self.repo / 'src').mkdir(exist_ok=True)
         (self.repo / 'src/Example.php').write_bytes(b'<?php\r\n// Exact original bytes\r\n')
@@ -84,13 +94,13 @@ class ReleaseAcceptance(unittest.TestCase):
 
     def test_reproducible_exact_git_objects_ignore_worktree_and_runtime_secrets(self):
         (self.repo / 'src/Example.php').write_text('UNCOMMITTED DIFFERENT SOURCE')
-        (self.repo / 'src/Untracked.php').write_text(SECRET)
+        write_excluded_sample(self.repo / 'src/Untracked.php')
         another = self.root / 'another-name.tar.gz'
         self.assertEqual(self.digest, ARTIFACT.pack(self.repo, self.commit, another))
         self.assertEqual(self.archive.read_bytes(), another.read_bytes())
         entries = dict(self.entries())
         self.assertEqual(entries['sitecritter/src/Example.php'], b'<?php\r\n// Exact original bytes\r\n')
-        self.assertNotIn(SECRET.encode(), gzip.decompress(self.archive.read_bytes()))
+        self.assertNotIn(FIXTURE_CANARY.encode(), gzip.decompress(self.archive.read_bytes()))
         self.assertNotIn('sitecritter/src/Untracked.php', entries)
         self.assertTrue(all(ARTIFACT.included(name[len('sitecritter/'):]) for name in entries if name != ARTIFACT.MANIFEST))
 
@@ -237,7 +247,7 @@ class ReleaseAcceptance(unittest.TestCase):
         self.assertTrue(json.loads(result.stdout)['verified'])
         broken = subprocess.run(['python3', str(TOOL), 'verify', '--archive', str(self.archive), '--commit', self.commit, '--sha256', 'a' * 64], capture_output=True, text=True, timeout=10)
         self.assertNotEqual(broken.returncode, 0)
-        self.assertNotIn(SECRET, broken.stdout + broken.stderr)
+        self.assertNotIn(FIXTURE_CANARY, broken.stdout + broken.stderr)
         self.assertNotIn(str(self.root), broken.stderr)
 
     def test_bootstrap_script_pair_must_match_selected_commit(self):
@@ -371,7 +381,7 @@ quick_main "$@"
             ARTIFACT.verified_payload(self.archive, self.commit, '0' * 64)
 
     def test_archive_resolution_loop_is_redacted_by_reader_and_cli(self):
-        loop = self.root / SECRET
+        loop = self.root / FIXTURE_CANARY
         loop.symlink_to(loop)
         with self.assertRaises((OSError, ValueError)):
             ARTIFACT.verified_payload(loop, self.commit, self.digest)
@@ -379,7 +389,7 @@ quick_main "$@"
                               '--archive', str(loop), '--commit', self.commit, '--sha256', self.digest],
                              capture_output=True, text=True, timeout=5)
         self.assertEqual(run.returncode, 1)
-        self.assertNotIn(SECRET, run.stdout + run.stderr)
+        self.assertNotIn(FIXTURE_CANARY, run.stdout + run.stderr)
         self.assertNotIn('Traceback', run.stderr)
 
     @unittest.skipUnless(os.environ.get('RELEASE_TEST_CURRENT_SOURCE') == '1', 'CI additionally requires an artifact of the exact tracked repository commit')
