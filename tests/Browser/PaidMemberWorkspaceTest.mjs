@@ -81,7 +81,8 @@ for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guid
  const memberAssets=()=>member.locator('link[rel="stylesheet"]').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
  assert.deepEqual(await memberAssets(),['/assets/member-access.css']);
  assert.equal(await member.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),
-  theme==='dark'?'rgb(16, 39, 41)':'rgb(240, 245, 244)');
+  theme==='dark'?'rgb(21, 27, 36)':'rgb(247, 245, 246)');
+ assert.equal(await member.locator('.member-guide').evaluate(el=>el.complete&&el.naturalWidth>0),true,'local guide art loads');
  assert.doesNotMatch(await member.locator('body').innerText(),/Published drawing lesson|Standalone practice guide|PRIVATE CURRENT LESSON/);
  await capture({...e,page:member,width:memberWidth},'visitor-sign-in');
  const before=(await memberContext.cookies()).find(c=>c.name==='PHPSESSID').value;
@@ -92,12 +93,22 @@ for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guid
  const after=(await memberContext.cookies()).find(c=>c.name==='PHPSESSID').value;
  assert.notEqual(after,before,'native PHP session rotated on real sign-in');
  await capture({...e,page:member,width:memberWidth},'visitor-library');
+ for(const responsiveWidth of [768,1200]){
+  await member.setViewportSize({width:responsiveWidth,height:950});
+  assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`member library fits ${responsiveWidth}px`);
+  if(responsiveWidth===768)await capture({...e,page:member,width:responsiveWidth},'visitor-library-tablet');
+ }
+ await member.setViewportSize({width:memberWidth,height:950});
  await keyboard(member,privatePage);
  await member.getByRole('heading',{name:'Published drawing lesson',exact:true}).waitFor();
  assert.deepEqual(await memberAssets(),['/assets/member-access.css']);
  await member.getByRole('link',{name:'Download Lesson worksheet (PDF)',exact:true}).waitFor();
  await member.evaluate(()=>{document.documentElement.style.fontSize='200%'});
- assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ for(const responsiveWidth of [320,768,1200]){
+  await member.setViewportSize({width:responsiveWidth,height:950});
+  assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`enlarged private page fits ${responsiveWidth}px`);
+ }
+ await member.setViewportSize({width:memberWidth,height:950});
  await capture({...e,page:member,width:memberWidth},'visitor-private-page');
  await keyboard(member,member.getByRole('link',{name:'Back to My access',exact:true}));
  await member.getByRole('heading',{name:'My access',exact:true}).waitFor();

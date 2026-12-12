@@ -64,7 +64,7 @@ return [
             test_assert_true($result['enabled'] === true);
             test_assert_same($zoneFile, $result['zone_file']);
             test_assert_true(is_file($zoneFile), 'Expected bind zone file to be written.');
-            test_assert_same('rndc reload example.com', $capturedCommand);
+            test_assert_same('/usr/sbin/rndc reload example.com', $capturedCommand);
         } finally {
             $zoneFile = $zoneDir . DIRECTORY_SEPARATOR . 'example.com.zone';
             foreach ([$zoneFile,$zoneFile.'.publication',$zoneFile.'.serial-attempt'] as $fixture) {
@@ -88,7 +88,7 @@ return [
         chmod($zone,0640);
         try {
             $bind = new BindAuthoritativeDnsService([
-                'runtime_mode'=>'bind', 'bind_zone_dir'=>$dir, 'bind_reload_command'=>'synthetic reload only',
+                'runtime_mode'=>'bind', 'bind_zone_dir'=>$dir, 'bind_reload_command'=>'rndc reload',
                 'nameservers'=>['ns1.fixture.invalid','ns2.fixture.invalid'],
             ], null, static function () use (&$calls,$zone): array {
                 $calls++;
@@ -205,6 +205,42 @@ return [
             unlink($zone);
             rmdir($existing);
             rmdir($parent);
+        }
+    },
+    'invalid BIND reload policy fails before fetching records or mutating publication state' => static function (): void {
+        $directory = sys_get_temp_dir() . '/sc-bind-reload-policy-' . bin2hex(random_bytes(8));
+        mkdir($directory, 0700);
+        $zone = $directory . '/pilot.invalid.zone';
+        $receipt = $zone . '.publication';
+        file_put_contents($zone, 'existing bytes');
+        file_put_contents($receipt, 'existing receipt');
+        try {
+            foreach ([
+                'arbitrary reload command',
+                '/opt/example/rndc reload',
+                'rndc reload other.invalid',
+                "rndc\nreload",
+                'rndc reload -unexpected',
+                'rndc reload pilot.invalid extra',
+            ] as $configured) {
+                $service = new BindAuthoritativeDnsService([
+                    'runtime_mode' => 'bind',
+                    'bind_zone_dir' => $directory,
+                    'bind_reload_command' => $configured,
+                ], null, static function (): never {
+                    throw new LogicException('Unexpected reload.');
+                });
+                test_assert_throws(static fn () => $service->syncCurrentZone('pilot.invalid', static function (): never {
+                    throw new LogicException('Unexpected record fetch.');
+                }), RuntimeException::class);
+                test_assert_same('existing bytes', file_get_contents($zone));
+                test_assert_same('existing receipt', file_get_contents($receipt));
+                test_assert_same(false, file_exists($zone . '.serial-attempt'));
+            }
+        } finally {
+            unlink($receipt);
+            unlink($zone);
+            rmdir($directory);
         }
     },
     'bind authoritative dns service noops when runtime mode is simulated' => static function (): void {

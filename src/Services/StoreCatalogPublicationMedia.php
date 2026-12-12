@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
-use InvalidArgumentException;
-use RuntimeException;
 
 /** Copies only verified owned raster bytes; public URLs never refer to the mutable upload store. */
 final class StoreCatalogPublicationMedia
 {
     public const MAX_BYTES = 2097152;
     public const MAX_TOTAL_BYTES = 16777216;
+
+    private const MAX_UPLOAD_ENTRIES = 16384;
+
+    /** @var array{directory:string,dev:int,ino:int,paths:array<string,string>}|null */
+    private ?array $directoryIndex = null;
 
     public function __construct(private readonly Application $app) {}
 
@@ -33,12 +36,16 @@ final class StoreCatalogPublicationMedia
         $root = $configured === '' ? false : realpath($configured);
         if ($root === false || $root === DIRECTORY_SEPARATOR) { throw new StoreCatalogPublicationValidation($unavailable); }
         $directory = $root . '/service-' . $service;
-        $disk = $directory . '/' . $parts[1];
-        $rootStat = @lstat($root); $directoryStat = @lstat($directory); $leafStat = @lstat($disk);
-        if ($rootStat === false || $directoryStat === false || $leafStat === false
+        $rootStat = @lstat($root); $directoryStat = @lstat($directory);
+        if ($rootStat === false || $directoryStat === false
             || ($rootStat['mode'] & 0170000) !== 0040000 || ($directoryStat['mode'] & 0170000) !== 0040000
-            || ($leafStat['mode'] & 0170000) !== 0100000 || realpath($root) !== $root
-            || realpath($directory) !== $directory || realpath($disk) !== $disk
+            || realpath($root) !== $root || realpath($directory) !== $directory) {
+            throw new StoreCatalogPublicationValidation($unavailable);
+        }
+        $disk = $this->ownedDiskEntry($directory, $directoryStat['dev'], $directoryStat['ino'], $parts[1]);
+        $leafStat = $disk === null ? false : @lstat($disk);
+        if ($disk === null || $leafStat === false || ($leafStat['mode'] & 0170000) !== 0100000
+            || $leafStat['nlink'] !== 1 || realpath($disk) !== $disk
             || $leafStat['size'] < 1 || $leafStat['size'] > self::MAX_BYTES) {
             throw new StoreCatalogPublicationValidation($unavailable);
         }
@@ -47,7 +54,7 @@ final class StoreCatalogPublicationMedia
         try {
             $opened = fstat($handle);
             if ($opened === false || ($opened['mode'] & 0170000) !== 0100000) { throw new StoreCatalogPublicationValidation($unavailable); }
-            foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            foreach (['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime'] as $field) {
                 if ($opened[$field] !== $leafStat[$field]) { throw new StoreCatalogPublicationValidation($unavailable); }
             }
             $bytes = @stream_get_contents($handle, self::MAX_BYTES + 1);
@@ -65,7 +72,7 @@ final class StoreCatalogPublicationMedia
                     throw new StoreCatalogPublicationValidation($unavailable);
                 }
             }
-            foreach (['dev', 'ino', 'mode', 'size', 'mtime', 'ctime'] as $field) {
+            foreach (['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime'] as $field) {
                 if ($finished[$field] !== $leafStat[$field] || $leafAfter[$field] !== $leafStat[$field]) {
                     throw new StoreCatalogPublicationValidation($unavailable);
                 }
@@ -79,6 +86,35 @@ final class StoreCatalogPublicationMedia
             throw new StoreCatalogPublicationValidation('Choose a supported product photo within the size and image-dimension limits.');
         }
         return ['sha256' => $sha, 'extension' => $extension, 'mime' => $mime, 'bytes' => $bytes];
+    }
+
+    private function ownedDiskEntry(string $directory, int $device, int $inode, string $name): ?string
+    {
+        $index = $this->directoryIndex;
+        if ($index === null || $index['directory'] !== $directory || $index['dev'] !== $device || $index['ino'] !== $inode) {
+            $paths = [];
+            $examined = 0;
+            try {
+                $entries = new \FilesystemIterator($directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO);
+                /** @var \SplFileInfo $entry */
+                foreach ($entries as $entry) {
+                    if (++$examined > self::MAX_UPLOAD_ENTRIES) {
+                        return null;
+                    }
+                    $entryName = $entry->getFilename();
+                    if (preg_match('/\A[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/iD', $entryName) === 1) {
+                        $paths[$entryName] = $entry->getPathname();
+                    }
+                }
+            } catch (\UnexpectedValueException) {
+                return null;
+            }
+            $index = ['directory' => $directory, 'dev' => $device, 'ino' => $inode, 'paths' => $paths];
+            $this->directoryIndex = $index;
+        }
+
+        // Saved asset names select existing entries rather than forming paths.
+        return $index['paths'][$name] ?? null;
     }
 
     public static function mime(string $extension): ?string
