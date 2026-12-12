@@ -104,7 +104,10 @@ return [
             foreach ([
                 ['suspension_reason'=>' PRIVATE_RENEWAL_HOLD '],
                 ['parent_hold_service_id'=>10],
+                ['status'=>'suspending'],
                 ['status'=>'suspended'],
+                ['status'=>'on_hold'],
+                ['status'=>'reactivating'],
             ] as $change) {
                 $https = $policy->checks(array_replace($service, $change), $now, $window)[1];
                 test_assert_same('expiring soon', $https['state']);
