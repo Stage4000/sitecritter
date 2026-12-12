@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\BuilderPageSubmission;
 use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
@@ -73,7 +75,7 @@ class BuilderController
         try {
             $context = $this->app->builder()->websiteForCustomerService((int) $user['customer_id'], (int) $request->route('id'));
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -96,8 +98,8 @@ class BuilderController
 
         if ($reviewLinks) {
             $csrf = $request->bodyInput('_csrf');
-            if (!is_string($csrf) || !verify_csrf($csrf)) {
-                flash('danger', 'Your session needs refreshing. Open Builder and check the links again.');
+            if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+                FlashMessages::add('danger', 'Your session needs refreshing. Open Builder and check the links again.');
                 return $this->app->redirect('/services/' . $request->route('id') . '/builder#link-review');
             }
             $redirects = $request->bodyInput('redirects') ?? '';
@@ -122,8 +124,8 @@ class BuilderController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
@@ -147,7 +149,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        flash('success', 'Import source uploaded and queued for processing.');
+        FlashMessages::add('success', 'Import source uploaded and queued for processing.');
 
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
     }
@@ -175,7 +177,7 @@ class BuilderController
                 );
             }
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -206,7 +208,7 @@ class BuilderController
                 (int) $request->route('pageId')
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
@@ -281,9 +283,9 @@ class BuilderController
         $pageId = (int) $request->route('pageId');
         $editorUrl = '/services/' . $serviceId . '/builder/pages/' . $pageId;
         $csrf = $request->input('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Your session expired. Keep your edits and open a fresh saved copy.'], 419, $requestId);
-            flash('danger', 'Your session expired. Please try again.');
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
             return $this->app->redirect($mode === 'create' ? '/services/' . $serviceId . '/builder' : $editorUrl);
         }
         if ($json && $requestId === '') return $this->draftJson(['ok' => false, 'message' => 'This save request could not be verified. Keep your edits and open a fresh saved copy.'], 400, $requestId);
@@ -295,7 +297,7 @@ class BuilderController
                 : $this->app->builder()->pageForCustomerService((int) $user['customer_id'], $serviceId, $pageId);
         } catch (RuntimeException) {
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'This website editor is unavailable. Keep your edits and open a fresh saved copy.'], 404, $requestId);
-            flash('danger', 'Unable to open this builder page.');
+            FlashMessages::add('danger', 'Unable to open this builder page.');
             return $this->app->redirect('/services/' . $serviceId . '/builder');
         }
         $context['mode'] = $mode;
@@ -325,7 +327,7 @@ class BuilderController
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Saving could not be confirmed. Keep this copy open and compare the saved page before retrying.'], 503, $requestId);
             return $this->pageSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Your submitted edits are below. Check the saved page before trying again.'], 503);
         }
-        flash('success', $mode === 'create' ? 'Page created. Open it to start editing content.' : 'Draft saved.');
+        FlashMessages::add('success', $mode === 'create' ? 'Page created. Open it to start editing content.' : 'Draft saved.');
         return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId);
     }
 
@@ -457,14 +459,14 @@ class BuilderController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
         if ((string) $request->input('confirm_replace') !== '1') {
-            flash('danger', 'Confirm full page replacement before applying a site template.');
+            FlashMessages::add('danger', 'Confirm full page replacement before applying a site template.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
@@ -477,12 +479,12 @@ class BuilderController
                 $this->editorActor($user)
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        flash('success', 'Template applied. Review the pages before publishing.');
+        FlashMessages::add('success', 'Template applied. Review the pages before publishing.');
 
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
     }
@@ -497,16 +499,16 @@ class BuilderController
         if (!in_array('customer', (array) ($user['roles'] ?? []), true) || empty($user['customer_id'])) return $this->settingsJson(['ok'=>false, 'message'=>'Website settings access is unavailable.'], 403);
         $serviceId = (int) $request->route('id');
         $csrf = $request->input('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
             if ($json) return $this->settingsJson(['ok'=>false, 'message'=>'Your session expired. Keep your edits and reopen this website.'], 419);
-            flash('danger', 'Your session expired. Please try again.');
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
             return $this->app->redirect('/services/' . $serviceId . '/builder');
         }
         try {
             $context = $this->app->builder()->websiteForCustomerService((int) $user['customer_id'], $serviceId);
         } catch (RuntimeException) {
             if ($json) return $this->settingsJson(['ok'=>false, 'message'=>'These website settings are unavailable. Reopen this website.'], 404);
-            flash('danger', 'Unable to open these website settings.');
+            FlashMessages::add('danger', 'Unable to open these website settings.');
             return $this->app->redirect('/services/' . $serviceId);
         }
         $snapshot = \App\Services\BuilderSettingsSnapshot::forWebsite($context['website'], $serviceId);
@@ -548,7 +550,7 @@ class BuilderController
             return $json ? $this->settingsJson(['ok'=>false, 'message'=>'Saving could not be confirmed. Your edits remain on this page. Review the saved settings before retrying.'], 503)
                 : $this->settingsSubmissionFailure($context, $submission['values'], ['_form'=>'The save could not be confirmed. Review the saved settings before trying again.'], 503);
         }
-        flash('success', 'Website settings updated.');
+        FlashMessages::add('success', 'Website settings updated.');
         return $this->app->redirect('/services/' . $serviceId . '/builder');
     }
 
@@ -577,7 +579,7 @@ class BuilderController
                 (string) $this->app->config('support_public_origin', ''));
             if ($request->method() === 'POST') {
                 $token = $request->bodyInput('_csrf');
-                if ($request->header('Origin') !== rtrim((string) $this->app->config('url'), '/') || !is_string($token) || !verify_csrf($token)) {
+                if ($request->header('Origin') !== rtrim((string) $this->app->config('url'), '/') || !is_string($token) || !CsrfToken::verify($token)) {
                     throw new \App\SupportDesk\SupportError('Session verification failed. Reload Builder before saving.', 403);
                 }
                 if (!str_starts_with(strtolower((string) $request->header('Content-Type')), 'application/json') || strlen($request->rawBody()) > 16384) {
@@ -621,8 +623,8 @@ class BuilderController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
@@ -630,12 +632,12 @@ class BuilderController
         try {
             $this->app->builder()->publishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        flash('success', 'Website published to the hosting environment.');
+        FlashMessages::add('success', 'Website published to the hosting environment.');
 
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
     }
@@ -647,14 +649,14 @@ class BuilderController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
         if ($request->bodyInput('confirm_unpublish') !== '1') {
-            flash('danger', 'Confirm that you want visitors to see the unpublished notice on the Builder homepage.');
+            FlashMessages::add('danger', 'Confirm that you want visitors to see the unpublished notice on the Builder homepage.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder#unpublish-homepage');
         }
@@ -662,12 +664,12 @@ class BuilderController
         try {
             $this->app->builder()->unpublishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        flash('success', 'Website unpublished.');
+        FlashMessages::add('success', 'Website unpublished.');
 
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
     }
@@ -700,7 +702,7 @@ class BuilderController
         $user = $this->app->auth()->user();
 
         if (!$user) {
-            flash('warning', 'Sign in to continue.');
+            FlashMessages::add('warning', 'Sign in to continue.');
 
             return $this->app->redirect('/login');
         }

@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\BuilderEnrollmentService;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
@@ -187,8 +189,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/catalog');
         }
@@ -215,7 +217,7 @@ class CustomerController
                     ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
                     : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity));
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/catalog');
         }
@@ -236,7 +238,7 @@ class CustomerController
             return $user;
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return new Response('Invalid session token.', 403);
         }
         $actor = $this->purchaseActor($user);
@@ -250,13 +252,13 @@ class CustomerController
         try {
             $service = (new \App\Services\FreeWebsiteSignup($this->app))->start((int) $user['customer_id'], (int) $plan, $actor);
         } catch (\PDOException) {
-            flash('danger', 'Free signup could not be confirmed. Reload the catalog before retrying.');
+            FlashMessages::add('danger', 'Free signup could not be confirmed. Reload the catalog before retrying.');
             return $this->app->redirect('/catalog', 303);
         } catch (RuntimeException $error) {
-            flash('danger', $error->getMessage());
+            FlashMessages::add('danger', $error->getMessage());
             return $this->app->redirect('/catalog', 303);
         }
-        flash('success', 'Your free website plan is in your workspace. No payment is due.');
+        FlashMessages::add('success', 'Your free website plan is in your workspace. No payment is due.');
         return $this->app->redirect('/services/' . $service . '#website', 303);
     }
 
@@ -381,8 +383,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/dashboard');
         }
@@ -408,7 +410,7 @@ class CustomerController
 
             return $this->app->redirect('/dashboard', 303);
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/dashboard');
         }
@@ -511,14 +513,14 @@ class CustomerController
         $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
         if (!$service) {
-            flash('danger', 'Service not found.');
+            FlashMessages::add('danger', 'Service not found.');
 
             return $this->app->redirect('/dashboard');
         }
 
         $mailFeedback = $this->takeMailFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']);
         if ($mailFeedback !== null && $service['service_type'] !== 'email_service') {
-            flash($mailFeedback['type'], $mailFeedback['message']);
+            FlashMessages::add($mailFeedback['type'], $mailFeedback['message']);
             $mailFeedback = null;
         }
 
@@ -682,14 +684,14 @@ class CustomerController
 
         $destination = '/services/' . $request->route('id');
         $token = $request->input('_csrf');
-        if (!is_string($token) || $token === '' || !verify_csrf($token)) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!is_string($token) || $token === '' || !CsrfToken::verify($token)) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect($destination);
         }
 
         if ($request->input('confirm_builder_enrollment') !== '1') {
-            flash('danger', 'Confirm that you want to enroll this empty website in the builder.');
+            FlashMessages::add('danger', 'Confirm that you want to enroll this empty website in the builder.');
 
             return $this->app->redirect($destination);
         }
@@ -701,12 +703,12 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect($destination);
         }
 
-        flash('success', 'Website builder enrollment is complete. You can now open the builder.');
+        FlashMessages::add('success', 'Website builder enrollment is complete. You can now open the builder.');
 
         return $this->app->redirect($destination);
     }
@@ -718,8 +720,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -732,12 +734,12 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        flash('success', 'Primary domain attached. DNS guidance is now available on the service page.');
+        FlashMessages::add('success', 'Primary domain attached. DNS guidance is now available on the service page.');
 
         return $this->app->redirect('/services/' . $request->route('id'));
     }
@@ -749,8 +751,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -763,13 +765,13 @@ class CustomerController
             );
 
             if (!empty($result['already_attached_to_service'])) {
-                flash('warning', 'That domain is already attached to this service.');
+                FlashMessages::add('warning', 'That domain is already attached to this service.');
 
                 return $this->app->redirect('/services/' . $request->route('id'));
             }
 
             if (!empty($result['already_attached'])) {
-                flash('danger', 'That domain is already attached in this platform.');
+                FlashMessages::add('danger', 'That domain is already attached in this platform.');
 
                 return $this->app->redirect('/services/' . $request->route('id'));
             }
@@ -777,12 +779,12 @@ class CustomerController
             if (!empty($result['available'])) {
                 $price = format_money((float) ($result['registration_price'] ?? 0));
                 $suffix = !empty($result['premium']) ? ' (premium pricing tier).' : '.';
-                flash('success', 'Domain available: ' . $result['domain_name'] . ' with an observed registration price of ' . $price . $suffix . ' Availability and pricing must be rechecked before an authorized purchase.');
+                FlashMessages::add('success', 'Domain available: ' . (string) $result['domain_name'] . ' with an observed registration price of ' . (string) $price . $suffix . ' Availability and pricing must be rechecked before an authorized purchase.');
             } else {
-                flash('warning', 'Domain is currently unavailable at the configured registrar.');
+                FlashMessages::add('warning', 'Domain is currently unavailable at the configured registrar.');
             }
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
         }
 
         return $this->app->redirect('/services/' . $request->route('id'));
@@ -795,8 +797,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -810,12 +812,12 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        flash('success', 'Domain registration has been queued.');
+        FlashMessages::add('success', 'Domain registration has been queued.');
 
         return $this->app->redirect('/services/' . $request->route('id'));
     }
@@ -827,8 +829,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -842,12 +844,12 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        flash('success', 'Domain renewal has been queued.');
+        FlashMessages::add('success', 'Domain renewal has been queued.');
 
         return $this->app->redirect('/services/' . $request->route('id'));
     }
@@ -859,8 +861,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -873,12 +875,12 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        flash('success', 'Registrar domain sync has been queued.');
+        FlashMessages::add('success', 'Registrar domain sync has been queued.');
 
         return $this->app->redirect('/services/' . $request->route('id'));
     }
@@ -891,8 +893,8 @@ class CustomerController
         }
 
         $returnPath = '/services/' . (int) $request->route('id');
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect($returnPath);
         }
@@ -925,7 +927,7 @@ class CustomerController
             if ($verifiedDomainId !== null) {
                 return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $verifiedDomainId, 'danger', 'The DNS check could not be queued. Please try again.');
             }
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect($returnPath);
         }
@@ -940,8 +942,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+            FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
@@ -959,12 +961,12 @@ class CustomerController
 
             $this->app->ssl()->queueCertificateRequest((int) $service['id'], $domainId, (int) $user['id']);
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
+            FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        flash('success', 'SSL issuance has been queued.');
+        FlashMessages::add('success', 'SSL issuance has been queued.');
 
         return $this->app->redirect('/services/' . $request->route('id'));
     }
@@ -978,29 +980,29 @@ class CustomerController
         $serviceId = (is_string($rawId) || is_int($rawId))
             ? filter_var($rawId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
         if ($serviceId === false) {
-            flash('danger', 'Service not found.');
+            FlashMessages::add('danger', 'Service not found.');
             return $this->app->redirect('/dashboard');
         }
         $destination = '/services/' . $serviceId . '#backups';
         $token = $request->input('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
-            flash('danger', 'Your session expired. Refresh this page before requesting a backup.');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
+            FlashMessages::add('danger', 'Your session expired. Refresh this page before requesting a backup.');
             return $this->app->redirect($destination);
         }
         try {
             $receipt = $this->app->backups()->requestManualBackupForCustomer((int) ($user['customer_id'] ?? 0), $serviceId, (int) $user['id']);
             $reference = $receipt['backup_id'];
         } catch (\App\Services\ManualBackupPending $pending) {
-            flash('info', 'A manual backup is already queued or running. Check its status below.');
+            FlashMessages::add('info', 'A manual backup is already queued or running. Check its status below.');
             return $this->app->redirect('/services/' . $serviceId . '?backup_reference=' . $pending->getCode() . '#backup-record-' . $pending->getCode());
         } catch (\DomainException) {
-            flash('danger', 'This service is unavailable. No backup was requested.');
+            FlashMessages::add('danger', 'This service is unavailable. No backup was requested.');
             return $this->app->redirect('/dashboard');
         } catch (\Throwable) {
-            flash('warning', 'We could not confirm the backup request. Check the backup list before trying again.');
+            FlashMessages::add('warning', 'We could not confirm the backup request. Check the backup list before trying again.');
             return $this->app->redirect($destination);
         }
-        flash('success', 'Backup requested. It is queued, not finished. Check its status below.');
+        FlashMessages::add('success', 'Backup requested. It is queued, not finished. Check its status below.');
         return $this->app->redirect('/services/' . $serviceId . '?backup_reference=' . $reference . '#backup-record-' . $reference);
     }
 
@@ -1076,7 +1078,7 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
@@ -1325,7 +1327,7 @@ class CustomerController
         $user = $this->app->auth()->user();
 
         if (!$user) {
-            flash('warning', 'Sign in to continue.');
+            FlashMessages::add('warning', 'Sign in to continue.');
 
             return $this->app->redirect('/login');
         }
@@ -1335,7 +1337,7 @@ class CustomerController
         }
 
         if (!$this->app->auth()->hasRole('customer') || empty($user['customer_id'])) {
-            flash('warning', 'Sign in with a customer account to continue.');
+            FlashMessages::add('warning', 'Sign in with a customer account to continue.');
 
             return $this->app->redirect('/login');
         }
