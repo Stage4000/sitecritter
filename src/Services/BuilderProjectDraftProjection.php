@@ -9,6 +9,11 @@ use DomainException;
 /** Fixed, editable text-and-image draft subset; not a project importer. */
 final class BuilderProjectDraftProjection
 {
+    public static function canPrepare(bool $eligibleHomepage, int $unavailablePages, int $pageCount): bool
+    {
+        return $eligibleHomepage && $unavailablePages === 0 && $pageCount <= BuilderProjectManifest::MAX_PAGES;
+    }
+
     /**
      * @param array{website:int,site:array<string,mixed>,pages:list<array{route:string,title:string,seo_title:mixed,seo_description:mixed,schema:string}>,report:array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool}} $snapshot
      * @param callable(string):(array{status:'available',bytes:string,mime:string,alt:string}|array{status:'unsupported'|'unavailable'}) $readImage
@@ -16,8 +21,8 @@ final class BuilderProjectDraftProjection
      */
     public static function project(array $snapshot, callable $readImage): array
     {
-        if (!$snapshot['report']['eligible_homepage'] || $snapshot['report']['unavailable_pages'] > 0
-            || count($snapshot['pages']) > BuilderProjectManifest::MAX_PAGES) {
+        if (!self::canPrepare($snapshot['report']['eligible_homepage'], $snapshot['report']['unavailable_pages'],
+            count($snapshot['pages']))) {
             throw new DomainException('The project needs an eligible saved homepage, readable drafts and no more than 32 pages.');
         }
         $routes = array_fill_keys(array_column($snapshot['pages'], 'route'), true);
