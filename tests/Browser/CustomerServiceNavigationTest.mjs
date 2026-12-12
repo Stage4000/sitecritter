@@ -227,9 +227,9 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
         const mailbox=page.getByRole('region',{name:address,exact:true});assert.equal(await mailbox.count(),1);
         await mailbox.getByRole('heading',{level:3,name:address,exact:true}).waitFor();
         const input=mailbox.getByLabel('New password',{exact:true});await input.focus();
-        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id);
+        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id+' mailbox-password-hint-'+id);
         const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
-        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address);await cdp.detach();
+        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address+' Use 10 to 72 bytes. Some characters use more than one byte.');await cdp.detach();
         for(const name of ['Update password for '+address,access+' mailbox '+address,'Save autoresponder for '+address]) {
             const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
             assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
@@ -336,6 +336,8 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
         const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
         assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
     }
+    assert.equal(await page.locator('#new-mailbox-password').getAttribute('aria-describedby'),'new-mailbox-password-hint');
+    assert.match(await page.locator('#new-mailbox-password-hint').innerText(), /10 to 72 bytes/);
     const mailboxName = page.locator('#new-mailbox-name');
     assert.equal(await mailboxName.getAttribute('maxlength'), '64');
     assert.equal(await mailboxName.getAttribute('aria-describedby'), 'email-mailbox-name-format');
@@ -770,6 +772,25 @@ test('an owned raw hosting period opens the exact older invoice without JavaScri
     await page.goto(origin+'/billing/invoices/125');
     assert.match(await receipt.innerText(),/Monthly period.*2027-01-01 00:00:00 UTC/s);
     await page.goto(service+'?coverage_fixture=support');
+    assert.equal(await coverage.count(),0);
+});
+
+test('scheduled paid hosting and current billing coverage keep their own invoice links',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    const service=origin+'/services/10';
+    const coverage=page.getByRole('region',{name:'Latest paid hosting period',exact:true});
+    await page.goto(service+'?coverage_fixture=upcoming');
+    assert.match(await coverage.innerText(),/This paid period has not started yet/);
+    assert.equal(await coverage.getByRole('link',{name:'View invoice #125',exact:true}).getAttribute('href'),'/billing/invoices/125');
+    assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),1);
+    assert.equal(await coverage.locator('form,button').count(),0);
+    await fits(page);
+    await follow(page,coverage.getByRole('link',{name:'View current-period invoice #101',exact:true}),origin+'/billing/invoices/101');
+    assert.equal(await page.getByRole('heading',{name:'Invoice #101',exact:true}).count(),1);
+    await page.goto(service+'?coverage_fixture=upcoming-uncertain');
+    assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),0);
+    assert.equal(await coverage.getByRole('link',{name:/current-period invoice/}).count(),0);
+    await page.goto(service+'?coverage_fixture=upcoming-support');
     assert.equal(await coverage.count(),0);
 });
 
@@ -1224,6 +1245,20 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     await fits(page);
 });
 
+test('saved DKIM conflicts are visible without displaying keys or contacting DNS',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dkim-conflict#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Review conflicting saved DKIM entries: a selector has both a key and a delegation',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/signing-target|v=DKIM1/);
+    const review=guide.getByRole('link',{name:'Review all saved DNS records',exact:true});
+    await fits(page);
+    assert.equal(await review.getAttribute('href'),'/services/10#dns-records');
+    await follow(page,review,'**/services/10#dns-records');
+    assert.ok(await page.locator('#dns-records').isVisible());
+});
+
 test('saved email DNS conflict opens the owning website’s MX records without running a DNS check',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_dns_fixture=conflict#mail-connection');
@@ -1635,4 +1670,16 @@ test('Customer hold notice links to the service and never exposes the staff note
         await Promise.all([page.waitForURL('**#service-hold'),link.press('Enter')]);
         assert.equal(await hold.isVisible(),true);
     }
+});
+
+test('saved email DNS checklist labels DMARC policy and testing without exposing reports',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=dmarc#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Saved policy: reject requested; testing mode requested',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/PRIVATE_REPORT/);
+    assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
+    assert.equal(await guide.locator('form').count(),0);
+    await fits(page);
 });

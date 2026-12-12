@@ -163,7 +163,12 @@ test('native filtered Edit keeps both reviewed counts and original baselines whe
     const e=await environment(t);await enter(e);
     await e.fixture({control:'drift',id:1,quantity:0});await e.fixture({control:'drift',id:2,quantity:0});
     await e.page.getByLabel('Stock status',{exact:true}).selectOption('out');
-    await keyboard(e.page,e.page.getByRole('button',{name:'Find options',exact:true}));
+    // The old and filtered documents use the same heading. Wait for the
+    // filter's navigation, not a heading that is already on screen.
+    await Promise.all([
+        e.page.waitForURL(url=>url.pathname===base && url.searchParams.get('stock')==='out'),
+        keyboard(e.page,e.page.getByRole('button',{name:'Find options',exact:true})),
+    ]);
     await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();
     assert.equal(new URL(e.page.url()).searchParams.get('stock'),'out');
     await review(e,{1:'2',2:'4'});

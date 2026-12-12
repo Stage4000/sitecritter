@@ -54,6 +54,55 @@ return [
             test_assert_same(false,str_contains(file_get_contents($path.'/sealed.json'),'private fake'));
         });
     },
+    'Private verifier reads a large ciphertext under a small memory limit and exposes only its saved proof' => static function (): void {
+        raw_store_temp(static function (string $root): void {
+            [$ids,$sealed] = raw_store_fixture(str_repeat('x', 5 * 1024 * 1024));
+            $store = new RawSiteBackupStore($root);
+            $receipt = $store->commit($ids, $sealed, hash('sha256', $sealed));
+            unset($sealed);
+            test_assert_true($receipt['size_bytes'] > 8 * 1024 * 1024);
+            test_assert_same($receipt, $store->verifyStored($ids, $receipt['receipt_sha256']));
+            $invoke = static function (array $args, bool $enabled = true) use ($root): array {
+                $cmd = [PHP_BINARY, '-d', 'memory_limit=8M', dirname(__DIR__, 2) . '/bin/raw-site-backup-verify.php', ...$args];
+                $process = proc_open($cmd, [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']], $pipes, null, [
+                    'SITECRITTER_PRIVATE_RAW_BACKUP_VERIFY'=>$enabled ? '1' : '0',
+                    'SITECRITTER_RAW_BACKUP_VERIFY_ROOT'=>$root,
+                ]);
+                test_assert_true(is_resource($process));
+                fclose($pipes[0]);
+                $out = (string) stream_get_contents($pipes[1]); fclose($pipes[1]);
+                $err = (string) stream_get_contents($pipes[2]); fclose($pipes[2]);
+                return [proc_close($process),$out,$err];
+            };
+            $args = ['7','13','21','34',$receipt['receipt_sha256']];
+            [$exit,$out,$err] = $invoke($args);
+            test_assert_same(0,$exit,$err);
+            test_assert_same('', $err);
+            test_assert_same(['mode'=>'stored_ciphertext_only','restore_authorized'=>false] + $receipt,
+                json_decode($out,true,8,JSON_THROW_ON_ERROR));
+            foreach ([
+                [78,$args,false], [64,['07','13','21','34',$args[4]],true],
+                [65,['7','13','21','35',$args[4]],true], [65,['7','13','21','34',str_repeat('f',64)],true],
+            ] as [$code,$arguments,$enabled]) {
+                [$exit,$out,$err] = $invoke($arguments,$enabled);
+                test_assert_same($code,$exit,$err);
+                test_assert_same('', $out);
+                test_assert_true(!str_contains($err,$root) && !str_contains($err,$args[4]));
+            }
+            $path = raw_store_subpath($root);
+            file_put_contents($path.'/receipt.pending','partial operation');
+            test_assert_same(65, $invoke($args)[0]);
+            unlink($path.'/receipt.pending');
+            $file = fopen($path.'/sealed.json','r+b');
+            if (!is_resource($file)) { throw new RuntimeException('Fixture not readable.'); }
+            fwrite($file,'x');
+            fclose($file);
+            [$exit,$out,$err] = $invoke($args);
+            test_assert_same(65,$exit,$err);
+            test_assert_same('', $out);
+            test_assert_same(['.','..','receipt.json','sealed.json'],scandir($path));
+        });
+    },
     'Complete or interrupted reservations cannot be overwritten or replayed' => static function (): void {
         raw_store_temp(static function(string $root):void {
             [$ids,$sealed]=raw_store_fixture();$store=new RawSiteBackupStore($root);
