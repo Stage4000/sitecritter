@@ -40,6 +40,41 @@ function platform_journal_cleanup(string $root, string $file): void
 }
 
 return [
+    'saved reference pages follow journal order and reject stale or unreadable cursors' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            $snapshot='';
+            for ($id=1; $id<=52; ++$id) {
+                $snapshot.=json_encode(['version'=>1,'reference'=>sprintf('%024x',$id),
+                    'time'=>'2026-12-07T08:00:00Z','source'=>'platform_request',
+                    'category'=>$id%2===0?'database':'application'],JSON_THROW_ON_ERROR)."\n";
+            }
+            file_put_contents($file,$snapshot);
+            $first=$journal->page();
+            test_assert_same('available',$first['status']);
+            test_assert_count(25,$first['records']);
+            test_assert_same(sprintf('%024x',52),$first['records'][0]['reference']);
+            test_assert_same(sprintf('%024x',28),$first['nextBefore']);
+            $second=$journal->page($first['nextBefore']);
+            test_assert_count(25,$second['records']);
+            test_assert_same(sprintf('%024x',27),$second['records'][0]['reference']);
+            test_assert_same(sprintf('%024x',3),$second['nextBefore']);
+            $last=$journal->page($second['nextBefore']);
+            test_assert_same([sprintf('%024x',2),sprintf('%024x',1)],array_column($last['records'],'reference'));
+            test_assert_same(null,$last['nextBefore']);
+            test_assert_same('invalid',$journal->page('../bad')['status']);
+            test_assert_same('stale',$journal->page(str_repeat('f',24))['status']);
+            test_assert_same([],$journal->page(str_repeat('f',24))['records']);
+            $locked=fopen($file,'r+b');
+            test_assert_true(flock($locked,LOCK_EX|LOCK_NB));
+            test_assert_same('unavailable',$journal->page()['status']);
+            fclose($locked);
+            file_put_contents($file,$snapshot.'{"private":"never show"}' . "\n");
+            test_assert_same('unavailable',$journal->page()['status']);
+            test_assert_same([], $journal->page()['records']);
+            test_assert_same($snapshot.'{"private":"never show"}' . "\n",file_get_contents($file));
+        } finally {platform_journal_cleanup($root,$file);}
+    },
     'summary groups only retained events, warns near capacity and fails closed without changing the file' => static function (): void {
         [$root,$file,$journal]=platform_journal_fixture();
         try {

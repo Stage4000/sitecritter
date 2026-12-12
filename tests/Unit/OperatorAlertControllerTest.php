@@ -30,6 +30,65 @@ function alert_controller_state(OperatorAlertQueueFixture $f): array
 }
 
 return [
+    'direct owners browse only redacted saved error references without changing journal or queue' => static function (): void {
+        $journal=OperatorAlertQueueFixture::referenceFixture();
+        $f=new OperatorAlertQueueFixture(requestJournalRoot:$journal['root']);
+        try {
+            $row=static fn(int $id):string=>json_encode(['version'=>1,'reference'=>sprintf('%024x',$id),
+                'time'=>'2026-12-07T08:00:00Z','source'=>'platform_request','category'=>'application'],JSON_THROW_ON_ERROR)."\n";
+            $saved=file_get_contents($journal['file']);
+            for ($id=1; $id<=26; ++$id) {$saved.=$row($id);}
+            file_put_contents($journal['file'],$saved);
+            $before=alert_controller_state($f);
+            $route='/admin/alerts';
+            $browse=['request_ref'=>'','browse_error_refs'=>'1'];
+            [$status,$headers,$html]=$f->dispatch('GET',$route,[],$browse);
+            test_assert_same(200,$status);
+            test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+            test_assert_same('no-referrer',$headers['Referrer-Policy']);
+            test_assert_true(str_contains($html,'Saved error references'));
+            test_assert_true(str_contains($html,sprintf('%024x',26)));
+            test_assert_true(!str_contains($html,$journal['reference']));
+            test_assert_true(str_contains($html,'Older saved references'));
+            test_assert_true(!str_contains($html,'PRIVATE_')&&!str_contains($html,'requests.jsonl'));
+            [$status,,$older]=$f->dispatch('GET',$route,[],$browse+['before_ref'=>sprintf('%024x',2)]);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($older,sprintf('%024x',1)));
+            test_assert_true(str_contains($older,$journal['reference']));
+            test_assert_true(!str_contains($older,sprintf('%024x',26)));
+            [$status,,$stale]=$f->dispatch('GET',$route,[],$browse+['before_ref'=>str_repeat('f',24)]);
+            test_assert_same(409,$status);
+            test_assert_true(str_contains($stale,'saved log changed'));
+            test_assert_true(!str_contains($stale,$journal['reference']));
+            [$status]=$f->dispatch('GET',$route,[],$browse+['before_ref'=>'../../secret']);
+            test_assert_same(422,$status);
+            foreach ([['browse_error_refs'=>'1'],
+                ['request_ref'=>'','browse_error_refs'=>['1']],
+                ['request_ref'=>$journal['reference'],'browse_error_refs'=>'1'],
+                $browse+['download_error_summary'=>'1']] as $invalid) {
+                [$status,,$denied]=$f->dispatch('GET',$route,[],$invalid);
+                test_assert_same(422,$status);
+                test_assert_true(!str_contains($denied,$journal['reference']));
+            }
+            foreach ([3,4,5,6] as $actor) {
+                $f->actor=$actor;
+                [$status,,$denied]=$f->dispatch('GET',$route,[],$browse);
+                test_assert_same(403,$status);
+                test_assert_true(!str_contains($denied,$journal['reference']));
+            }
+            $f->actor=1;
+            test_assert_same($saved,file_get_contents($journal['file']));
+            test_assert_same($before,alert_controller_state($f));
+        } finally {
+            $f->close();
+            OperatorAlertQueueFixture::closeReferenceFixture($journal['root'],$journal['file']);
+        }
+        $disabled=new OperatorAlertQueueFixture();
+        try {
+            [$status]=$disabled->dispatch('GET','/admin/alerts',[],['request_ref'=>'','browse_error_refs'=>'1']);
+            test_assert_same(404,$status);
+        } finally {$disabled->close();}
+    },
     'Stripe reconciliation shows only exact saved evidence to a direct super admin without writing' => static function (): void {
         $f = new OperatorAlertQueueFixture();
         try {

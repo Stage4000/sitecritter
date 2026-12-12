@@ -47,3 +47,13 @@ Future-timestamped records remain in retained totals so operators can account
 for the file, but never become the latest saved error or count toward
 recent history. An explicit warning asks the operator to check the clock.
 No record is changed, deleted, or exported in this review.
+
+A direct Super Admin can also browse the latest 25 fixed-field references in
+the current journal and page backward in saved order. This makes a saved error
+findable when its reference was not copied from the 500 page. The browser shows
+only each opaque reference, UTC time and predefined category, and the existing
+lookup opens one record. It does not read raw exception content, identify a
+tenant or prove collection coverage. If the journal rotates and an older-page
+cursor disappears, the page refuses to show a partial or misleading result;
+start again from the latest saved references. The aggregate JSON download
+continues to omit all references.

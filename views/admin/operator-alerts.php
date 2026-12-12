@@ -20,6 +20,8 @@
             <?php if ($requestFailureSummary['status'] === 'available'): ?>
                 <p><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
                     href="/admin/alerts?request_ref=&amp;download_error_summary=1">Download saved error counts (.json)</a></p>
+                <p><a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px"
+                    href="/admin/alerts?request_ref=&amp;browse_error_refs=1">Browse saved error references</a></p>
                 <p class="small text-muted">The download contains aggregate counts only, with no error references or request details. It uses the latest readable saved log when you download it.</p>
             <?php endif; ?>
             <?php if ($requestFailureSummary['status'] === 'unavailable'): ?>
@@ -73,6 +75,38 @@
                     <p class="mb-0">The private error log is nearly full. Ask an operator to rotate it using the approved retention procedure. New errors may not be saved once it fills.</p>
                 <?php endif; ?>
             <?php endif; ?>
+        </section>
+    <?php endif; ?>
+    <?php if (isset($requestFailurePage)): ?>
+        <section class="card card-body mt-3" aria-labelledby="saved-error-references">
+            <h2 class="h5" id="saved-error-references">Saved error references</h2>
+            <p>These are saved SiteCritter request errors in the current private log, newest saved first. They do not include worker jobs or customer websites. A missing record does not mean every request succeeded.</p>
+            <?php if ($requestFailurePage['status'] === 'available'): ?>
+                <?php if ($requestFailurePage['records'] === []): ?>
+                    <p><?= $requestFailurePageOlder ? 'No older saved references remain in this log.' : 'No errors are in the current saved log.' ?></p>
+                <?php else: ?>
+                    <ol class="list-unstyled mb-2" aria-label="Saved request error references">
+                        <?php foreach ($requestFailurePage['records'] as $saved): ?>
+                            <li class="border-top py-3">
+                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>">Reference <?= e($saved['reference']) ?></a>
+                                <span class="d-block small text-muted"><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time> · <?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                <?php endif; ?>
+                <?php if ($requestFailurePage['nextBefore'] !== null): ?>
+                    <nav aria-label="Saved error reference pages"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;before_ref=<?= e($requestFailurePage['nextBefore']) ?>">Older saved references</a></nav>
+                <?php elseif ($requestFailurePageOlder): ?>
+                    <p class="small mb-2">You have reached the oldest saved references in this log.</p>
+                <?php endif; ?>
+            <?php elseif ($requestFailurePage['status'] === 'stale'): ?>
+                <p>The saved log changed, so that older page is no longer available. Start again from the latest references.</p>
+            <?php elseif ($requestFailurePage['status'] === 'invalid'): ?>
+                <p>That page link is invalid. Start again from the latest references.</p>
+            <?php else: ?>
+                <p>The saved error log is unavailable. Try again shortly. No saved records were changed.</p>
+            <?php endif; ?>
+            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1">Latest references</a><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=">Back to saved error counts</a></div>
         </section>
     <?php endif; ?>
     <?php if ($requestReferenceLookup['status'] === 'found' && $requestReferenceLookup['record'] !== null): ?>
