@@ -28,6 +28,7 @@ function public_receipt_response(string|RuntimeException $outcome): array
 return [
     'Every public form receipt refuses storage and suppresses referrer and indexing' => static function (): void {
         foreach (['Thanks.', new App\Services\FormRequestLimitReached(24),
+            new RuntimeException(App\Services\FormService::ATTEMPT_COLLISION_ERROR),
             new RuntimeException(App\Services\FormService::TARGET_CHANGED_ERROR),
             new RuntimeException('Name, email, and message are required.'),
             new RuntimeException('SYNTHETIC_PRIVATE_PROVIDER_DETAIL')] as $outcome) {
@@ -63,6 +64,20 @@ return [
         test_assert_same(409, $response['status']);
         test_assert_true(str_contains($response['body'], 'Your message was not saved. Reopen the website'));
         test_assert_true(!str_contains($response['body'], 'PRIVATE-USER-TEXT'));
+    },
+    'Receipt headings distinguish saved, correctable, changed and unconfirmed outcomes' => static function (): void {
+        $cases = [
+            ['Thanks.', 200, 'receipt--saved', 'Saved response'],
+            [new RuntimeException('Enter a valid email address.'), 422, 'receipt--correction', 'Needs correction'],
+            [new RuntimeException(App\Services\FormService::ATTEMPT_COLLISION_ERROR), 409, 'receipt--collision', 'Changes not saved'],
+            [new RuntimeException(App\Services\FormService::TARGET_CHANGED_ERROR), 409, 'receipt--changed', 'Not saved'],
+            [new RuntimeException('SYNTHETIC_PRIVATE_PROVIDER_DETAIL'), 503, 'receipt--unconfirmed', 'Unconfirmed'],
+        ];
+        foreach ($cases as [$outcome, $status, $class, $label]) {
+            $response = public_receipt_response($outcome);
+            test_assert_same($status, $response['status']);
+            test_assert_true(str_contains($response['body'], $class) && str_contains($response['body'], $label));
+        }
     },
     'Operational receipt failures do not leak errors or claim no write occurred or encourage duplicate retry' => static function(): void {
         foreach([new PDOException('SQLSTATE PRIVATE-DB-CREDENTIAL'),new RuntimeException('Form target page was not found.'),new RuntimeException('audit failed after durable INSERT PRIVATE-AUDIT')] as $error) {

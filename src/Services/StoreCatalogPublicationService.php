@@ -467,6 +467,7 @@ final class StoreCatalogPublicationService
         $rows = $this->sourceRows($site, $ids, $lock);
         if (array_map('intval', array_column($rows, 'id')) !== $ids) { throw new DomainException('A selected product is not available on this website.', 404); }
         $products = []; $versions = []; $media = []; $mediaBytes = 0; $optionTotal = 0;
+        $mediaReader = new StoreCatalogPublicationMedia($this->app);
         foreach ($rows as $row) {
             if ((int) $row['available'] !== 1) { throw new StoreCatalogPublicationValidation('Choose available saved products before reviewing a public catalog.'); }
             $id = (int) $row['id'];
@@ -491,7 +492,7 @@ final class StoreCatalogPublicationService
                 $path = $this->query('SELECT public_path FROM website_assets WHERE id=:asset AND website_id=:website' . $lock,
                     ['asset' => $asset, 'website' => (int) $site['id']])->fetchColumn();
                 if (!is_string($path)) { throw new StoreCatalogPublicationValidation('Choose a photo owned by this website before reviewing.'); }
-                $image = (new StoreCatalogPublicationMedia($this->app))->snapshot($asset, (int) $site['id'], $service, $lock);
+                $image = $mediaReader->snapshot($asset, (int) $site['id'], $service, $lock);
                 $key = $image['sha256'] . '.' . $image['extension'];
                 if (!isset($media[$key])) { $mediaBytes += strlen($image['bytes']); $media[$key] = $image; }
                 if ($mediaBytes > StoreCatalogPublicationMedia::MAX_TOTAL_BYTES) { throw new StoreCatalogPublicationValidation('Choose photos with at most 16 MiB of distinct image bytes in total.'); }
