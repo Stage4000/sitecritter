@@ -87,6 +87,7 @@ final class CertificateExpiryQueue
         if ($pdo instanceof \Pdo\Sqlite) {
             $ready = $pdo->createFunction($name, $digest, 2);
         } else {
+            /** @psalm-suppress DeprecatedMethod PHP 8.3 has no driver-specific SQLite PDO class. */
             $ready = $pdo->sqliteCreateFunction($name, $digest, 2);
         }
         if (!$ready) {

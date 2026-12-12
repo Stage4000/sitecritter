@@ -4,7 +4,10 @@ declare(strict_types=1);
 use App\Services\CertificateExpiryQueue;
 
 $fixture = static function (): PDO {
-    $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $options = [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION];
+    $pdo = class_exists(\Pdo\Sqlite::class)
+        ? new \Pdo\Sqlite('sqlite::memory:', null, null, $options)
+        : new PDO('sqlite::memory:', null, null, $options);
     $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INT, service_type TEXT, status TEXT, parent_hold_service_id INT, suspension_reason TEXT);
         CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INT, customer_id INT, domain_name TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY, service_id INT, domain_id INT, common_name TEXT, status TEXT,
