@@ -347,8 +347,11 @@ frame until the visitor explicitly retries the same request identity.
 `client-a.test`, `client-b.test`, `in-house.test` and `support.test` origins, mapped
 only inside Chromium to loopback. The fixture uses disposable SQLite and explicit
 synthetic identities; it does not prove the platform login implementation. Its
-self-signed certificate is accepted only by that test browser, without DNS changes
-or a trust-store modification. The matrix covers 320/390/1280px, light/dark styling,
+short-lived fixture CA is trusted only in the test browser's disposable profile and
+in the fixture Node HTTPS client. No system trust or DNS settings change, and
+the client checks hostnames. Running this Linux fixture requires OpenSSL and NSS
+`certutil` (Ubuntu: `libnss3-tools`; override the binary with `CERTUTIL_BIN`).
+The matrix covers 320/390/1280px, light/dark styling,
 branding/history/agent separation, denied visitor and foreign-agent reads, quota
 separation, host/ancestor CSP, no CORS relaxation, keyboard/draft behavior, recovery
 downloads, forged messages, offline/lost-response retry and unavailable resources.

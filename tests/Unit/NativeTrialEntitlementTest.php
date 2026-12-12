@@ -54,6 +54,22 @@ return [
         test_assert_same(false,TrialEntitlement::allows($raw,5,2,19,str_repeat('b',64)));
         test_assert_same(false,TrialEntitlement::allows($raw,5,2,20,$row['terms_sha256']));
     },
+    'native trial grant matches the embedded digest and preserves canonical consent shape' => static function()use($fixture,$allows):void{
+        $row=$fixture();
+        $accepted=json_decode($row['accepted_terms'],true,512,JSON_THROW_ON_ERROR);
+        test_assert_true($allows($row));
+        $digest=$accepted['terms_sha256'];
+        $last=substr($digest,-1)==='a' ? 'b' : 'a';
+        $reordered=$accepted;
+        unset($reordered['terms_sha256']);
+        $cases=[$reordered,$reordered+['terms_sha256'=>$digest]];
+        foreach ([null,42,substr($digest,0,-1).$last,substr($digest,0,-1)] as $wrong) {
+            $cases[]=array_replace($accepted,['terms_sha256'=>$wrong]);
+        }
+        foreach ($cases as $terms) {
+            test_assert_same(false,$allows(array_replace($row,['accepted_terms'=>json_encode($terms,JSON_THROW_ON_ERROR)])));
+        }
+    },
     'native trial grant never repairs implicit consent unknown terms oversized input or unsafe scalar types' => static function()use($fixture,$allows):void{
         $row=$fixture();$accepted=json_decode($row['accepted_terms'],true,512,JSON_THROW_ON_ERROR);
         foreach(['accepted_paid_conversion'=>false,'conversion'=>'free_forever','schema_version'=>2,'actor_user_id'=>4,'extra'=>'unexpected'] as $key=>$value){

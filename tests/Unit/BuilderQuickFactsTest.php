@@ -29,13 +29,12 @@ return [
     },
     'quick facts quality recognizes valid pairs and warns only for partly filled entries' => static function (): void {
         $policy = new BuilderQualityPolicy();
-        $page = ['title' => 'Home'];
         $schema = ['version' => 2, 'sections' => [['type' => 'facts', 'heading' => 'Quick facts', 'facts' => [['value' => '', 'label' => '']]]]];
-        $blank = $policy->evaluatePage($page, $schema);
+        $blank = $policy->evaluatePage($schema);
         test_assert_same(true, $blank['publish_blocked']);
         test_assert_same([], $blank['warnings']);
         $schema['sections'][0]['facts'] = [['value' => '0', 'label' => 'Hidden fees'], ['value' => 'Not ready', 'label' => '']];
-        $report = $policy->evaluatePage($page, $schema);
+        $report = $policy->evaluatePage($schema);
         test_assert_same(false, $report['publish_blocked']);
         test_assert_same(['Block 1: quick facts need both a value and a label to appear.'], $report['warnings']);
     },

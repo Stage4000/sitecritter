@@ -220,7 +220,13 @@ completed local days; extra fields (including URLs or visitor identifiers),
 unfinished dates, repeated JSON fields (including escaped aliases), non-list
 day collections, wrong site/timezone, and conflicting replays abort the whole
 batch. An exact repeat reports unchanged and never replaces saved totals. A true
-zero remains zero; an absent date is still unknown. Stop and reconcile any
+zero remains zero; an absent date is still unknown. A views-only source must
+send the required field `visitor_days: null` explicitly after migration 112.
+That day still counts toward page-view coverage, but the period visitor total
+is unavailable if any estimate is missing. CSV leaves those estimate cells
+blank, not zero. Never invent or backfill an estimate by replaying a finalized
+day. An older reader cannot use views-only rows; do not begin importing them
+until the updated reader is available with the updated importer. Stop and reconcile any
 uncertain run before retrying or repurposing the site. Tool output contains only the byte checksum and
 the counts of new and unchanged days, not the batch. The approved source,
 actual host collection, attribution, privacy notices/consent and retention
@@ -262,9 +268,25 @@ example, with fixture customer 1 and no Builder row:
 
 `php bin/statistics-retention-preview.php 2026-11-01 1 0`
 
+After migration 109, operators can append `--include-page-breakdown` and
+grant the same dedicated account column-level `SELECT` on `service_id`,
+`customer_id`, `website_binding`, `reporting_zone` and `local_date` in the
+page-day table. No permission on `page_counts_json` is needed. The preview
+counts stored page breakdowns for the exact eligible and retained daily rows. Omit the flag for the
+daily-only preview and its original permissions.
+
 No delete or apply mode exists. Historical rows for previous customers and
 data held by backups or the upstream source are outside this inventory.
 Retention duration, deletion, backup expiry, notices/consent and production
 operation still require separate acceptance.
 
 The private aggregate import verifies that the service, website and aggregate tables use transactional InnoDB on MySQL/MariaDB. It refuses preview and apply if their engines cannot be confirmed. A late immutable-day conflict must roll back every new day in the batch. This check does not enable any traffic collector.
+
+### Reconciling popular pages to saved views
+
+When every selected day has a complete, reconciled breakdown of still-approved
+public revisions, the report separates views of the listed top pages, other
+eligible public-page views, and views not assigned to an approved public page.
+The three counts reconcile to the saved daily view total. Missing or withdrawn
+breakdowns withhold all three counts, preserving the independent site totals.
+No new collection, URL, page path, or visitor data is exposed.

@@ -97,7 +97,8 @@ INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_
 def grants(delivery=False):
     # Column-level reader for the exact production lookup only.
     for table, fields in (
-        ('services','id,parent_service_id,customer_id,service_type,status,parent_hold_service_id'),
+        ('customers','id,status'),
+        ('services','id,parent_service_id,customer_id,service_type,status,parent_hold_service_id,suspension_reason'),
         ('domains','id,service_id,customer_id,domain_name,status'),
         ('mailboxes','id,email_address,local_part,quota_mb,password_hash,service_id,domain_id,status,service_hold,provisioned_at,mailbox_path'),
     ):
@@ -337,6 +338,15 @@ passdb lua {{
         expect(ADDRESS,original,b'D')
         sql('UPDATE mailboxes SET service_hold=0 WHERE id=11',DB)
         expect(ADDRESS,original,b'A')
+        for block,release in (
+            ("UPDATE services SET suspension_reason='synthetic site hold' WHERE id=11","UPDATE services SET suspension_reason=NULL WHERE id=11"),
+            ("UPDATE services SET suspension_reason='synthetic mail hold' WHERE id=12","UPDATE services SET suspension_reason=NULL WHERE id=12"),
+            ("UPDATE customers SET status='inactive' WHERE id=1","UPDATE customers SET status='active' WHERE id=1"),
+        ):
+            sql(block,DB)
+            expect(ADDRESS,original,b'D')
+            sql(release,DB)
+            expect(ADDRESS,original,b'A')
         sql(f"UPDATE mailboxes SET password_hash='{hash_password(rotated)}' WHERE id=11",DB)
         expect(ADDRESS,original,b'D')
         expect(ADDRESS,rotated,b'A')

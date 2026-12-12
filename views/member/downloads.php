@@ -9,10 +9,15 @@
 <body class="member-access">
 <main class="member-shell">
     <header class="member-intro">
-        <p class="member-kicker">Private member area</p>
-        <h1>My access</h1>
-        <?php if ($website !== null): ?><p class="member-site"><?= e($website) ?></p><?php endif; ?>
-        <?php if ($admitted): ?><p class="member-quiet">Open the pages or files this website has shared with you.</p><?php endif; ?>
+        <div class="member-intro-copy">
+            <p class="member-kicker">Private member area</p>
+            <h1>My access</h1>
+            <?php if ($website !== null): ?><p class="member-site"><?= e($website) ?></p><?php endif; ?>
+            <?php if ($admitted): ?><p class="member-quiet">Open the pages or files this website has shared with you.</p><?php else: ?><p class="member-quiet">Your private pages and downloads are one sign-in away.</p><?php endif; ?>
+        </div>
+        <img class="member-guide" src="/assets/scenes/sitecritter-guide-red-v2-512.webp"
+             srcset="/assets/scenes/sitecritter-guide-red-v2-512.webp 512w, /assets/scenes/sitecritter-guide-red-v2-1024.webp 1024w"
+             sizes="(min-width: 760px) 280px, 180px" width="512" height="340" alt="" aria-hidden="true" decoding="async">
     </header>
     <?php if ($notice !== ''): ?><p class="member-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($website !== null && !$admitted): ?>

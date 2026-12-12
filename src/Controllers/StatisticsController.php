@@ -39,10 +39,14 @@ final class StatisticsController
             $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
             $customer = (int) ($user['customer_id'] ?? 0);
             if ($service === false || $customer < 1) { throw new DomainException(); }
-            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.name,s.service_type,p.builder_enabled,w.builder_enrolled,w.id AS website_id,w.name AS website_name FROM services s LEFT JOIN websites w ON w.service_id=s.id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting' LIMIT 1");
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.name,s.service_type,p.builder_enabled,w.builder_enrolled,w.id AS website_id,w.name AS website_name FROM services s LEFT JOIN websites w ON w.service_id=s.id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting' LIMIT 2");
             $query->execute(['service'=>$service,'customer'=>$customer]);
             $site = $query->fetch(PDO::FETCH_ASSOC);
             if (!$site) { throw new DomainException(); }
+            // Do not choose an arbitrary record for the same owned service.
+            if ($query->fetch(PDO::FETCH_ASSOC) !== false) {
+                return $this->app->render('customer/statistics-error', ['status'=>503], 503)->withHeaders(self::PRIVATE_REPORT);
+            }
         } catch (DomainException) {
             return $this->app->render('customer/statistics-error', ['status'=>404], 404)->withHeaders(self::PRIVATE_REPORT);
         } catch (\Throwable) {
@@ -100,11 +104,12 @@ final class StatisticsController
         if ($download === null && $pilot && $canDownload && $status === 200
             && in_array($report['state'] ?? null,['ready','stale'],true) && is_array($report['daily'] ?? null)) {
             try {
-                $ranking=StatisticsSavedPages::ranking($this->app->db()->pdo(),$service,$customer,
+                $breakdown=StatisticsSavedPages::breakdown($this->app->db()->pdo(),$service,$customer,
                     (int)$site['website_id'],$period,$report['daily']);
-                if ($ranking!==null) {
+                if ($breakdown!==null) {
                     $report['pageBreakdownAvailable']=true;
-                    $report['pages']=$ranking;
+                    $report['pages']=$breakdown['pages'];
+                    $report['pageViewCoverage']=$breakdown;
                 }
             } catch (\Throwable) {
                 // No page ranking from incomplete, unavailable, or replaced records.
@@ -182,10 +187,11 @@ final class StatisticsController
             }
             foreach ($rows as $index => $row) {
                 if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]
-                    || !is_int($row['visitors'] ?? null) || !is_int($row['views'] ?? null)) {
+                    || !array_key_exists('visitors', $row) || ($row['visitors'] !== null && !is_int($row['visitors']))
+                    || !is_int($row['views'] ?? null)) {
                     return null;
                 }
-                $csv[] = $prefix . implode(',', [$dates[$index], $period->timezone, $row['visitors'], $row['views']]);
+                $csv[] = $prefix . implode(',', [$dates[$index], $period->timezone, $row['visitors'] ?? '', $row['views']]);
             }
         }
         return implode("\r\n", $csv) . "\r\n";

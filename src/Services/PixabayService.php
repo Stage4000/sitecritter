@@ -32,7 +32,9 @@ class PixabayService
 
     public function enabled(): bool
     {
-        return $this->apiKey !== '';
+        // The configured address is a policy check, not a request destination.
+        return $this->apiKey !== ''
+            && ($this->endpoint === 'https://pixabay.com/api/' || $this->endpoint === 'https://pixabay.com/api');
     }
 
     /**
@@ -81,7 +83,7 @@ class PixabayService
             'safesearch' => 'true',
             'per_page' => (string) $perPage,
         ];
-        $url = rtrim($this->endpoint, '/') . '/?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        $url = 'https://pixabay.com/api/?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
         try {
             $response = $this->request('GET', $url, [], '');

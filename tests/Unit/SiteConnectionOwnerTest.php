@@ -98,6 +98,74 @@ return [
             test_assert_same(2,$fixture->observer->calls);
         } finally { $fixture->close(); }
     },
+    'Recorded address scope and changes never claim HTTPS coverage of every address' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path = '/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['addressCount'] = 2;
+            $older = (string) $fixture->check()['id'];
+            $fixture->advance(61);
+            $fixture->observer->result['addressCount'] = 3;
+            $fixture->check();
+            [$status, , $workspace] = $fixture->dispatch('GET', $path);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($workspace, 'Public DNS address count:</strong> 2 to 3'));
+            test_assert_true(str_contains($workspace, 'Public DNS returned 3 addresses.'));
+            test_assert_true(!str_contains($workspace, 'No result changed.'));
+            foreach (['review_check', 'summary_check'] as $view) {
+                [$status, $headers, $body] = $fixture->dispatch('GET', $path, [], [$view=>$older]);
+                test_assert_same(200, $status);
+                test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+                test_assert_true(str_contains($body, 'Public DNS returned 2 addresses.'));
+                test_assert_true(str_contains($body, 'This check selected one address for HTTPS; the others were not checked.'));
+                test_assert_true(!str_contains($body, 'Public DNS returned 3 addresses.'));
+            }
+            foreach ([0, 1, 9, '3', null] as $unknown) {
+                test_assert_same(null, App\Services\SiteConnectionSummary::addressCoverage([
+                    'dns'=>['state'=>'passed'], 'addressCount'=>$unknown]));
+            }
+            test_assert_same(null, App\Services\SiteConnectionSummary::addressCoverage([
+                'dns'=>['state'=>'unavailable'], 'addressCount'=>3]));
+            $fixture->actor = 2;
+            [$status, , $hidden] = $fixture->dispatch('GET', $path, [], ['review_check'=>$older]);
+            test_assert_same(404, $status);
+            test_assert_true(!str_contains($hidden, 'Public DNS returned'));
+            test_assert_same(2, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
+    'Earlier saved check shows when its observed certificate has expired without borrowing replacement evidence' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path='/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['tlsExpiresAt']='2030-04-10T10:02:00Z';
+            $older=(string)$fixture->check()['id'];
+            $fixture->advance(61);
+            $fixture->observer->result['tlsExpiresAt']='2030-08-15T00:00:00Z';
+            $newer=(string)$fixture->check()['id'];
+            [$before,,$first]=$fixture->dispatch('GET',$path,[],['summary_check'=>$older]);
+            test_assert_same(200,$before);
+            test_assert_true(!str_contains($first,'has since expired'));
+            $fixture->advance(59);
+            foreach (['review_check','summary_check'] as $kind) {
+                [$status,$headers,$body]=$fixture->dispatch('GET',$path,[],[$kind=>$older]);
+                test_assert_same(200,$status);
+                test_assert_true(str_contains($headers['Cache-Control'],'no-store'));
+                test_assert_true(str_contains($body,'The observed certificate has since expired.'));
+                test_assert_true(str_contains($body,'Passed at check time; observed certificate has expired'));
+                test_assert_true(!str_contains($body,'2030-08-15'));
+                test_assert_true(str_contains($body,'Review HTTPS details for this website.'));
+                if ($kind==='review_check') { test_assert_true(str_contains($body,'href="/services/10#ssl"')); }
+            }
+            [$status,,$replacement]=$fixture->dispatch('GET',$path,[],['summary_check'=>$newer]);
+            test_assert_same(200,$status);
+            test_assert_true(!str_contains($replacement,'has since expired'));
+            test_assert_same(2,$fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
     'saved connection guidance follows exact failure codes and never echoes private diagnostic data' => static function (): void {
         $summary = App\Services\SiteConnectionSummary::class;
         $source = [

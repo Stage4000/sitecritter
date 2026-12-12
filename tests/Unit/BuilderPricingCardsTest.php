@@ -51,17 +51,17 @@ return [
     },
     'Pricing quality reports incomplete packages incomplete links and overflowing authored words' => static function() use($pricingParse):void {
         $policy=new BuilderQualityPolicy();$block=BuilderPricingExample::block();
-        $quality=$policy->evaluatePage([],['version'=>2,'sections'=>$pricingParse([$block])]);
+        $quality=$policy->evaluatePage(['version'=>2,'sections'=>$pricingParse([$block])]);
         test_assert_same(false,$quality['publish_blocked']);test_assert_true(str_contains(implode(' ',$quality['warnings']),'complete its name and price'));
-        $block['plans'][0]['button']['url']='';$quality=$policy->evaluatePage([],['version'=>2,'sections'=>$pricingParse([$block])]);
+        $block['plans'][0]['button']['url']='';$quality=$policy->evaluatePage(['version'=>2,'sections'=>$pricingParse([$block])]);
         test_assert_true(str_contains(implode(' ',$quality['warnings']),'link label and destination'));
         $block['plans'][0]['features']=[str_repeat('x',81)];
-        test_assert_same(true,$policy->evaluatePage([],['version'=>2,'sections'=>$pricingParse([$block])])['publish_blocked']);
+        test_assert_same(true,$policy->evaluatePage(['version'=>2,'sections'=>$pricingParse([$block])])['publish_blocked']);
         test_assert_same(true,BuilderBlockStack::hasPublicOnlyContent($pricingParse([BuilderPricingExample::block()])));
         $block=BuilderPricingExample::block();foreach($block['plans'] as &$plan)$plan['button']=['label'=>'','url'=>''];unset($plan);
         test_assert_same(false,BuilderBlockStack::hasPublicOnlyContent($pricingParse([$block])));
         $empty=['type'=>'pricing','heading'=>'Packages','body'=>'An introduction without any complete offer.','plans'=>[['heading'=>'Unfinished package']]];
-        test_assert_same(true,$policy->evaluatePage([],['version'=>2,'sections'=>$pricingParse([$empty])])['publish_blocked']);
+        test_assert_same(true,$policy->evaluatePage(['version'=>2,'sections'=>$pricingParse([$empty])])['publish_blocked']);
         $f=new BuilderPublicationFixture();try {
             $f->app->builder()->saveDraft(1,10,$f->source->homePageId,['title'=>'Packages','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode([$empty],JSON_THROW_ON_ERROR)],null);
             test_assert_same(false,str_contains($f->app->builder()->previewHtml(1,10,$f->source->homePageId),'<section class="builder-pricing"'));

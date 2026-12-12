@@ -37,6 +37,24 @@ class DnsService
         return $zoneId;
     }
 
+    public function managedRecordsPublished(int $serviceId, int $domainId, string $domainName): bool
+    {
+        $authority = $this->authoritativeDns();
+        if (!$authority->isEnabled()) {
+            return true; // External or simulated DNS keeps its existing behavior.
+        }
+        $query = $this->app->db()->pdo()->prepare(
+            'SELECT z.id FROM dns_zones z
+             JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id AND d.customer_id=z.customer_id
+             JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+             WHERE d.id=? AND d.service_id=? AND d.domain_name=? AND z.zone_name=? LIMIT 2'
+        );
+        $query->execute([$domainId,$serviceId,$domainName,$domainName]);
+        $rows = $query->fetchAll(\PDO::FETCH_COLUMN);
+        $zoneId = count($rows) === 1 ? CustomerSupportGrants::id($rows[0]) : null;
+        return $zoneId !== null && $authority->hasPublishedRecords($domainName,$this->existingRecords($zoneId));
+    }
+
     public function queueReconciliationSweep(?int $actorUserId): int
     {
         return $this->app->queue()->dispatch('dns.reconcile_sweep', [], $actorUserId);
@@ -290,7 +308,7 @@ class DnsService
     private function existingRecords(int $zoneId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT type, host, value, priority
+            'SELECT type, host, value, priority, ttl
              FROM dns_records
              WHERE zone_id = :zone_id'
         );
@@ -339,6 +357,20 @@ class DnsService
         return $this->authoritativeDns;
     }
 
+    private function recheckAfterManagedPublication(int $serviceId,int $domainId,string $domainName): void
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) {
+            return; // The attachment's first check already shares its commit.
+        }
+        $query = $pdo->prepare("SELECT id FROM domains WHERE id=? AND service_id=? AND domain_name=?
+            AND status='pending_dns' AND delegation_checked_at IS NOT NULL AND delegation_error IS NULL");
+        $query->execute([$domainId,$serviceId,$domainName]);
+        if ($query->fetchColumn() !== false && $this->managedRecordsPublished($serviceId,$domainId,$domainName)) {
+            $this->app->domains()->queueDelegationCheck($serviceId,$domainId,null);
+        }
+    }
+
     private function syncAuthoritativeZone(
         int $zoneId,
         int $serviceId,
@@ -369,10 +401,16 @@ class DnsService
             return;
         }
         $zoneName = $domainName;
-        $result = $this->authoritativeDns()->syncZone($zoneName, $this->existingRecords($zoneId));
+        $result = $this->authoritativeDns()->syncCurrentZone($zoneName,
+            fn (): ?array => $this->committedPublicationRecords($pdo,$zoneId,$serviceId,$domainId,$zoneName));
 
-        if (!($result['enabled'] ?? false)) {
+        if ($result === null || !($result['enabled'] ?? false)) {
             return;
+        }
+
+        $confirmed = ($result['publication_confirmed'] ?? false) === true;
+        if ($confirmed) {
+            $this->recheckAfterManagedPublication($serviceId,$domainId,$domainName);
         }
 
         if (!$emitEvent) {
@@ -385,11 +423,12 @@ class DnsService
         );
         $event->execute([
             'service_id' => $serviceId,
-            'event_type' => 'dns_authoritative_synced',
-            'message' => 'Authoritative DNS zone synced for ' . $domainName . '.',
+            'event_type' => $confirmed ? 'dns_authoritative_synced' : 'dns_authoritative_unconfirmed',
+            'message' => $confirmed ? 'Authoritative DNS zone synced for ' . $domainName . '.'
+                : 'Authoritative DNS publication could not be confirmed for ' . $domainName . '.',
         ]);
 
-        $this->app->audit()->log(null, 'dns.authoritative_synced', 'domain', $domainId, [
+        $this->app->audit()->log(null, $confirmed ? 'dns.authoritative_synced' : 'dns.authoritative_unconfirmed', 'domain', $domainId, [
             'service_id' => $serviceId,
             'zone' => $zoneName,
         ]);
@@ -414,6 +453,37 @@ class DnsService
             throw new RuntimeException('The DNS publication job has an invalid zone binding.');
         }
         $this->syncAuthoritativeZone($payload['zone_id'],$payload['service_id'],$payload['domain_id'],$payload['domain_name'],true);
+    }
+
+    /** @return list<array<string,mixed>>|null */
+    private function committedPublicationRecords(PDO $pdo, int $zoneId, int $serviceId, int $domainId, string $domainName): ?array
+    {
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Authoritative DNS publication requires an independent committed read.');
+        }
+        // One consistent statement binds the names and owner to the same record snapshot.
+        // It does not retain row locks while BIND reloads.
+        $query = $pdo->prepare("SELECT z.zone_name,d.domain_name,r.type,r.host,r.value,r.priority,r.ttl
+            FROM dns_zones z
+            JOIN domains d ON d.id=z.domain_id AND d.service_id=z.service_id AND d.customer_id=z.customer_id
+            JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+            LEFT JOIN dns_records r ON r.zone_id=z.id
+            WHERE z.id=? AND z.service_id=? AND z.domain_id=?
+              AND d.status IN ('pending_dns','dns_ready','ssl_active')");
+        $query->execute([$zoneId,$serviceId,$domainId]);
+        /** @var list<array<string,mixed>> $rows */
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $first = $rows[0] ?? null;
+        if ($first === null || $first['zone_name'] !== $domainName || $first['domain_name'] !== $domainName) {
+            return null;
+        }
+        $records = [];
+        foreach ($rows as $row) {
+            if ($row['type'] === null) { continue; }
+            unset($row['zone_name'],$row['domain_name']);
+            $records[] = $row;
+        }
+        return $records;
     }
 
     private function matchesAuthoritativeTarget(PDO $pdo, int $zoneId, int $serviceId, int $domainId, string $domainName): bool

@@ -36,6 +36,8 @@ return [
             $query = ['version'=>$version, 'qty'=>[100=>'2',101=>'1',102=>'99'], 'choice'=>[100=>'200']];
             [$status,$headers,$body] = $f->dispatch('GET',$path,[],$query);
             test_assert_same(200,$status);
+            test_assert_true(str_contains($body, 'alt="Authored &lt;bowl&gt; photo"'));
+            test_assert_true(str_contains($body, 'class="product-photo" src="' . '/store/' . $publication['key'] . '/media/'));
             foreach (['Option &lt;200&gt;', 'Quantity: 2', 'Merchandise subtotal: 9900000023.69 USD', '12.34 USD each for any listed option',
                 '0.00 USD', 'No payment is taken', 'value="99"'] as $text) {
                 test_assert_true(str_contains($body,$text), 'Expected shopping list text ' . $text);

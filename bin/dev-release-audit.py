@@ -36,7 +36,7 @@ class ObservationError(Exception):
              'observation_changed', 'inventory_limit', 'invalid_arguments',
              'unsupported_environment', 'current_not_a_symlink',
              'release_outside_managed_layout', 'worker_unavailable',
-             'worker_changed', 'worker_outside_managed_layout'}
+             'worker_changed', 'worker_outside_managed_layout', 'scheduler_unavailable'}
 
     def __init__(self, code):
         self.code = code if code in self.CODES else 'observation_unavailable_or_changed'
@@ -123,8 +123,35 @@ class Snapshot:
         return True
 
 
+class WorkerEntrypointError(ObservationError):
+    CODES = {'worker_entrypoint_unverified'}
+
+
+def verified_worker_cwd(process):
+    cwd = (process / 'cwd').resolve(strict=True)
+    with (process / 'cmdline').open('rb') as arguments:
+        raw = arguments.read(4097)
+    # Installer emits one of these PHP paths and an absolute worker script.
+    # Never report raw argv, which may contain private options on a misconfigured host.
+    fields = raw.split(b'\0')
+    if (len(raw) > 4096 or len(fields) != 3 or fields[2] or
+            fields[0] not in (b'/usr/bin/php', b'/usr/bin/php8.5')):
+        raise WorkerEntrypointError('worker_entrypoint_unverified')
+    script = Path(os.fsdecode(fields[1]))
+    expected = cwd / 'bin' / 'worker.php'
+    managed = cwd.parent.parent / 'current' / 'bin' / 'worker.php'
+    if script not in (expected, managed):
+        raise WorkerEntrypointError('worker_entrypoint_unverified')
+    try:
+        if script.resolve(strict=True) != expected:
+            raise WorkerEntrypointError('worker_entrypoint_unverified')
+    except (OSError, ValueError, RuntimeError):
+        raise WorkerEntrypointError('worker_entrypoint_unverified') from None
+    return cwd
+
+
 def worker_snapshot():
-    """Read one fixed systemd unit and kernel identity; no command-line data."""
+    """Verify the fixed unit and script without returning process arguments."""
     run = subprocess.run(
         ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'],
         cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
@@ -137,22 +164,70 @@ def worker_snapshot():
     def started():
         # comm may contain spaces or parentheses; fields after it start at 3.
         text = (process / 'stat').read_text()
-        return int(text[text.rfind(')') + 1:].split()[19])
+        end = text.rfind(')')
+        fields = text[end + 1:].split()
+        if end < 0 or len(fields) <= 19 or not re.fullmatch(r'[0-9]+', fields[19]):
+            raise ObservationError('worker_unavailable')
+        return int(fields[19])
+
     before = started()
-    cwd = (process / 'cwd').resolve(strict=True)
+    cwd = verified_worker_cwd(process)
     if before != started():
         raise ObservationError('worker_changed')
     return {'pid': pid, 'started_ticks': before, 'cwd': str(cwd)}
 
 
+SCHEDULER_SERVICE = 'unified-hosting-scheduler.service'
+SCHEDULER_TIMER = 'unified-hosting-scheduler.timer'
+EXEC_START = re.compile(
+    r"\{ path=(/usr/bin/php(?:8\.[45])?) ; argv\[\]=\1 (/[-A-Za-z0-9_./]+/bin/schedule\.php) ; ignore_errors=no ; [^{}]* \}"
+)
+
+
+def unit_properties(unit, fields):
+    result = subprocess.run(
+        ['/usr/bin/systemctl', 'show', '--all', unit, *['--property=' + field for field in sorted(fields)]],
+        cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
+        capture_output=True, timeout=5, check=True,
+    )
+    if len(result.stdout) > 16 * 1024:
+        raise ObservationError('scheduler_unavailable')
+    values = {}
+    for line in result.stdout.decode('utf-8', errors='strict').splitlines():
+        key, sep, value = line.partition('=')
+        if not sep or key not in fields or key in values:
+            raise ObservationError('scheduler_unavailable')
+        values[key] = value
+    if fields != values.keys():
+        raise ObservationError('scheduler_unavailable')
+    return values
+
+
+def scheduler_snapshot():
+    """Read only the loaded timer linkage and the scheduler's effective release."""
+    common = {'Id', 'LoadState', 'NeedDaemonReload'}
+    timer = unit_properties(SCHEDULER_TIMER, common | {'ActiveState', 'SubState', 'Unit'})
+    service = unit_properties(SCHEDULER_SERVICE, common | {'Type', 'WorkingDirectory', 'ExecStart'})
+    if (timer['Id'] != SCHEDULER_TIMER or service['Id'] != SCHEDULER_SERVICE or
+            timer['LoadState'] != 'loaded' or service['LoadState'] != 'loaded' or
+            timer['NeedDaemonReload'] != 'no' or service['NeedDaemonReload'] != 'no'):
+        raise ObservationError('scheduler_unavailable')
+    command = EXEC_START.fullmatch(service['ExecStart'])
+    if command is None or service['Type'] != 'oneshot':
+        raise ObservationError('scheduler_unavailable')
+    return {'active': timer['ActiveState'] == 'active' and timer['SubState'] in ('waiting', 'running'),
+            'linked': timer['Unit'] == SCHEDULER_SERVICE,
+            'cwd': service['WorkingDirectory'], 'script': command[2]}
+
+
 class Audit:
-    def __init__(self, root, commit, archive, digest, *, owner_uid=0, worker=worker_snapshot):
+    def __init__(self, root, commit, archive, digest, *, owner_uid=0, worker=worker_snapshot, scheduler=scheduler_snapshot):
         self.root, self.commit, self.archive, self.digest = Path(root), commit, archive, digest
-        self.owner, self.worker = owner_uid, worker
+        self.owner, self.worker, self.scheduler = owner_uid, worker, scheduler
         self.findings, self.counts = [], {'inconsistent': 0, 'unverified': 0}
         self.codes = {}
         self.expected = {}
-        self.checks = dict.fromkeys(['archive', 'metadata', 'payload', 'shared_links', 'worker', 'stable'], False)
+        self.checks = dict.fromkeys(['archive', 'metadata', 'payload', 'shared_links', 'worker', 'scheduler', 'stable'], False)
         self.observations = {}
         self.started_at = None
 
@@ -283,6 +358,22 @@ class Audit:
             if not isinstance(provenance, dict) or any(provenance.get(k) != record.get(k) for k in keys):
                 self.issue('inconsistent', 'provenance_binding_mismatch')
             self.checks['metadata'] = sum(self.counts.values()) == metadata_before
+            before_scheduler = None
+            try:
+                before_scheduler = self.scheduler()
+                allowed = (release, self.root / 'current')
+                paired = any(before_scheduler['cwd'] == str(path) and
+                             before_scheduler['script'] == str(path / 'bin/schedule.php') for path in allowed)
+                if not before_scheduler['active'] or not before_scheduler['linked']:
+                    self.issue('inconsistent', 'scheduler_timer_not_ready')
+                if not paired:
+                    self.issue('inconsistent', 'scheduler_release_mismatch')
+                if self.checks['archive'] and 'bin/schedule.php' not in self.expected:
+                    self.issue('inconsistent', 'scheduler_script_missing_from_archive')
+                self.checks['scheduler'] = 'bin/schedule.php' in self.expected and paired and (
+                    before_scheduler['active'] is True and before_scheduler['linked'] is True)
+            except (OSError, ValueError, TypeError, KeyError, ObservationError, subprocess.SubprocessError):
+                self.issue('unverified', 'scheduler_unavailable')
             before_worker = None
             try:
                 before_worker = self.worker()
@@ -312,6 +403,8 @@ class Audit:
                             self.issue('inconsistent', 'worker_backend_unavailable', name)
                 self.observations.update(worker_pid=before_worker['pid'], worker_release=str(cwd), backend_files_checked=checked)
                 self.checks['worker'] = self.checks['archive'] and cwd == release and sum(self.counts.values()) == before_backend
+            except WorkerEntrypointError as error:
+                self.issue('unverified', error.code)
             except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
                 self.issue('unverified', 'worker_unavailable')
             if self.checks['archive']:
@@ -326,6 +419,13 @@ class Audit:
                 except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
                     self.issue('unverified', 'worker_changed')
                     self.checks['worker'] = False
+            if before_scheduler is not None:
+                try:
+                    if self.scheduler() != before_scheduler:
+                        raise ObservationError('scheduler_unavailable')
+                except (OSError, ValueError, TypeError, KeyError, ObservationError, subprocess.SubprocessError):
+                    self.issue('unverified', 'scheduler_changed')
+                    self.checks['scheduler'] = False
             if (signature((self.root / 'current').lstat()) != link_info or os.readlink(self.root / 'current') != link or
                     (self.root / 'current').resolve(strict=True) != release or not all(s.stable() for s in snapshots)):
                 raise ObservationError('observation_changed')

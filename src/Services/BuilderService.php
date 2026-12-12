@@ -35,15 +35,15 @@ class BuilderService
             throw new RuntimeException('This plan does not include the website builder, or this website has not explicitly enrolled.');
         }
 
-        if (!$service['website']) {
+        $website = $service['website'] ?? null;
+        if (!is_array($website) || $website === []) {
             throw new RuntimeException('This service does not have a website yet.');
         }
 
-        $website = $service['website'];
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
-        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']));
+        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']), $serviceId);
         $website['quality_summary'] = $this->summarizePageQuality($website['pages']);
         $website['template_page_options'] = $this->app->templates()->activeTemplatePageOptions();
         $website['available_templates'] = $this->attachTemplatePageOptions(
@@ -83,9 +83,8 @@ class BuilderService
             ? json_decode((string) $page['published_content_json'], true)
             : null;
         $qualityReport = $this->quality()->evaluatePage(
-            $page,
             (array) $page['current_content'],
-            (string) $this->app->config('paths.uploads')
+            (string) $this->app->config('paths.uploads'), $serviceId
         );
         $page['quality_report'] = $qualityReport;
 
@@ -564,18 +563,8 @@ class BuilderService
                 /** @var mixed $section */
                 foreach ((array) ($page['published_content']['sections'] ?? []) as $section) {
                     if (!is_array($section)) { continue; }
-                    $placements = [$section];
-                    if (($section['type'] ?? null) === 'cards' && is_array($section['items'] ?? null)) {
-                        /** @var mixed $item */
-                        foreach ($section['items'] as $item) {
-                            if (is_array($item)) { $placements[] = $item; }
-                        }
-                    }
-                    foreach ($placements as $placement) {
-                        if (is_string($placement['image_url'] ?? null)
-                            && BuilderPrivateProjectMedia::privatePath($placement['image_url'])) {
-                            throw new RuntimeException('Private project pictures require checked publication. Restore the checked release binding.');
-                        }
+                    if (BuilderPrivateProjectMedia::placements($section) !== []) {
+                        throw new RuntimeException('Private project pictures require checked publication. Restore the checked release binding.');
                     }
                 }
                 $export[] = $page;
@@ -1082,8 +1071,9 @@ class BuilderService
         $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason)
             );
 
@@ -1094,24 +1084,15 @@ class BuilderService
         $html = $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason);
 
         foreach ($pages as $page) {
-            $slug = (string) $page['slug'];
-
-            if ($slug === '/') {
-                $this->writePublishedHtml($sitePath . '/index.html', $html);
-                continue;
+            $slug = is_array($page) ? ($page['slug'] ?? null) : null;
+            if (!is_string($slug)) {
+                throw new RuntimeException('Website output requires a saved Builder page address.');
             }
-
-            $relative = trim($slug, '/');
-            $dir = $sitePath . '/' . $relative;
-
-            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('Failed to create suspended page directory.');
-            }
-
-            $this->writePublishedHtml($dir . '/index.html', $html);
+            BuilderPublishedPageFile::writeForSlug($sitePath, $slug, $html);
         }
     }
 
+    /** @psalm-api Service reactivation worker boundary in ServiceOperationsService. */
     public function restorePublishedSiteForService(int $serviceId): void
     {
         $context = $this->websiteContextForService($serviceId);
@@ -1129,8 +1110,9 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1163,8 +1145,9 @@ class BuilderService
         $website = $context['website'];
 
         if ((string) ($website['publish_status'] ?? 'draft') !== 'published') {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1174,8 +1157,9 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1359,14 +1343,7 @@ class BuilderService
             $service = (int) ($website['service_id'] ?? 0);
             $websiteId = (int) ($website['id'] ?? 0);
             foreach ($blocks ?? [] as $currentBlock) {
-                $placements = [$currentBlock];
-                if (($currentBlock['type'] ?? null)==='cards' && is_array($currentBlock['items'] ?? null)) {
-                    /** @var mixed $card */
-                    foreach ($currentBlock['items'] as $card) { if (is_array($card)) { $placements[]=$card; } }
-                }
-                foreach ($placements as $placement) {
-                    $path = $placement['image_url'] ?? null;
-                    if (!is_string($path) || !BuilderPrivateProjectMedia::privatePath($path)) { continue; }
+                foreach (BuilderPrivateProjectMedia::placements($currentBlock) as $path) {
                     try {
                         $id = BuilderPrivateProjectMedia::idAt($path,$service);
                         (new BuilderPrivateProjectMedia($this->app))->read($websiteId,$id);
@@ -1638,21 +1615,11 @@ class BuilderService
                 false
             );
 
-            $slug = (string) $page['slug'];
-
-            if ($slug === '/') {
-                $this->writePublishedHtml($sitePath . '/index.html', $html);
-                continue;
+            $slug = $page['slug'] ?? null;
+            if (!is_string($slug)) {
+                throw new RuntimeException('Website output requires a saved Builder page address.');
             }
-
-            $relative = trim($slug, '/');
-            $dir = $sitePath . '/' . $relative;
-
-            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('Failed to create page publish directory.');
-            }
-
-            $this->writePublishedHtml($dir . '/index.html', $html);
+            BuilderPublishedPageFile::writeForSlug($sitePath, $slug, $html);
         }
     }
 
@@ -1700,13 +1667,6 @@ class BuilderService
             ['title' => $title, 'seo_title' => $title . ' | Template preview', 'slug' => '/'],
             $schema, $nav, true, '', '', $base
         );
-    }
-
-    private function writePublishedHtml(string $path, string $html): void
-    {
-        if (@file_put_contents($path, $html) !== strlen($html)) {
-            throw new RuntimeException('Failed to write website output.');
-        }
     }
 
     /**
@@ -2617,8 +2577,9 @@ CSS;
      * @param array<mixed> $pages
      * @return array<mixed>
      */
-    private function attachPageQualityReports(array $pages): array
+    private function attachPageQualityReports(array $pages, int $serviceId): array
     {
+        $policy = $this->quality();
         foreach ($pages as &$page) {
             if (!is_array($page)) {
                 continue;
@@ -2627,10 +2588,9 @@ CSS;
             $schema = $page['current_content_json']
                 ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
                 : $this->blankSchema((string) ($page['title'] ?? 'Page'));
-            $report = $this->quality()->evaluatePage(
-                $page,
+            $report = $policy->evaluatePage(
                 (array) $schema,
-                (string) $this->app->config('paths.uploads')
+                (string) $this->app->config('paths.uploads'), $serviceId
             );
 
             $page['quality_report'] = $report;
@@ -2691,11 +2651,8 @@ CSS;
             $schema = $page['current_content_json']
                 ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
                 : $this->blankSchema((string) ($page['title'] ?? 'Page'));
-            $report = $this->quality()->evaluatePage(
-                $page,
-                (array) $schema,
-                (string) $this->app->config('paths.uploads')
-            );
+            // Publication consumes blocking text/structure errors, not optional image warnings.
+            $report = $this->quality()->evaluatePage((array) $schema);
 
             $errors = $report['errors'];
             if ($errors === []) {
@@ -2840,17 +2797,16 @@ HTML;
     }
 
     /**
-     * @return array<mixed>
+     * @return array{service:array<mixed>,website:array<mixed>}|null
      */
     private function websiteContextForService(int $serviceId): ?array
     {
         $service = $this->app->services()->forAdmin($serviceId);
 
-        if (!$service || !$service['website']) {
+        $website = $service['website'] ?? null;
+        if (!is_array($service) || !is_array($website) || $website === []) {
             return null;
         }
-
-        $website = $service['website'];
 
         return [
             'service' => $service,

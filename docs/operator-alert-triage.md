@@ -2,7 +2,7 @@
 
 The administration alert queue at /admin/alerts lists existing operator-alert records beyond the eight recent records on the overview. The default unresolved view includes open and acknowledged records. Filters cover review state, severity, recorded source, alert or job number, and recent recording windows. Filters apply before the fixed 25-record descending-ID page limit, and detail/back/pagination links preserve their canonical context.
 
-This is recorded-alert triage, not a new error collector or the whole central error-capture workstream. It does not activate platform or hosted-site ingestion, browser collectors, cross-page recurrence aggregation, exports, retention changes, external delivery, automatic remediation or provider actions.
+This is recorded-alert triage, not a new error collector or the whole central error-capture workstream. It does not activate platform or hosted-site ingestion, browser collectors, cross-page recurrence aggregation, raw exports, retention changes, external delivery, automatic remediation or provider actions.
 
 Every read and decision requires a direct session, a current active administrator role, and owner or delegated full-panel authority. Mutations repeat those checks under transaction locks. Ordinary administrators without that authority, support sessions, customer previews, customers, inactive users and revoked delegates cannot read the queue or record decisions.
 
@@ -39,5 +39,23 @@ the current journal for today so far and the previous six UTC dates, split
 into application, database and application-type errors. A zero means the
 journal contains no retained errors for that date and category, not that every
 request succeeded. Future-dated entries do not count toward the daily history.
+The capacity warning distinguishes nearly full, room for only some error
+categories, and no room for another error record. It uses the saved log
+size and actual record format, not a write attempt. Existing counts and
+reference lookup remain available if the full journal is still readable.
 The table does not display error references, raw request data, worker jobs or
 customer-site events, and does not change capture or retention.
+
+## Download retained request-error counts
+
+The private request-reference summary offers JSON with the current bounded
+aggregation, not the raw journal. The report supplies the exact 24-hour UTC
+window, daily retained totals, latest non-future error time, future-dated count,
+and storage warning. It includes no request references, event rows, messages,
+paths, tenant records, headers, addresses or credentials. Results can change
+between preview and download if new records arrive.
+
+Each download rechecks direct full-panel administrator authority and the
+existing capture flag. A busy, corrupt or otherwise unavailable journal
+returns an error instead of an empty file. No changes to logs, collection,
+retention, alerts or external delivery occur.

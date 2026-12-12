@@ -4,7 +4,7 @@ $healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRe
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
 $reviewFirst = null;
-$reviewPriority = ['failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
+$reviewPriority = ['on hold' => 6, 'failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
 $highest = 0;
 foreach ($healthChecks as $check) {
     $rank = $reviewPriority[$check['state']] ?? 0;
@@ -15,10 +15,10 @@ foreach ($healthChecks as $check) {
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
 $canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
-$hasSavedSuspension = $healthPolicy->hasSavedSuspension($service);
-$connectionHeld = $hasSavedSuspension || !empty($service['parent_hold_service_id'])
-    || in_array($service['status'] ?? null, ['suspended', 'on_hold'], true);
-$canCheckConnection = $canOpenConnection && !$connectionHeld && ($service['status'] ?? null) === 'active';
+$checkEligible = \App\Services\SiteConnectionService::mayOfferCheck($service);
+$connectionHeld = !$checkEligible
+    && in_array($service['status'] ?? null, ['active', 'suspending', 'suspended', 'on_hold', 'reactivating'], true);
+$canCheckConnection = $canOpenConnection && $checkEligible;
 if (!$canCheckConnection) {
     // Do not carry an actionable result into a read-only or restricted view.
     $savedConnectionObservation = null;
@@ -66,7 +66,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
+        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. On hold means the service has not returned to active delivery. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <?php if ($canCheckConnection): ?>
                 <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
@@ -128,9 +128,8 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <?php endforeach; ?>
             </ul>
         </nav>
-        <?php if ($hasSavedSuspension): ?>
-            <p>The saved hosting record is on hold. Review your hosting setup before opening or sharing your site. This does not check whether the site is currently reachable.</p>
-            <p><a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review hosting setup before sharing</a></p>
+        <?php if ($healthPolicy->deliveryHeld($service)): ?>
+            <p>Wait for this website’s hold to clear before sharing its address. <a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review website status</a>.</p>
         <?php else: ?>
         <details class="border rounded p-3 mb-4">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
@@ -138,7 +137,11 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <ol class="mb-0">
                 <li class="mb-2">
                     <?php if ($savedAddressBlocked): ?>
-                        <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <?php if ($observedCertificateExpired && ($savedConnectionObservation['tls'] ?? null) === 'passed' && ($savedConnectionObservation['dns'] ?? null) !== 'failed'): ?>
+                            <p class="mb-0">The certificate seen during the recent check has since expired. Review the saved check and verify what the site serves now before sharing it.</p>
+                        <?php else: ?>
+                            <p class="mb-0">A recent check of this address found a DNS or HTTPS problem. Review the result before opening or sharing the site.</p>
+                        <?php endif; ?>
                         <a class="health-manual-next" href="<?= e($connectionRecordUrl ?? $connectionUrl) ?>">Review the connection check</a>
                     <?php else: ?>
                         Open your public website address in a private browser window. Make sure the address is the one you expect
@@ -156,7 +159,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 </li>
                 <li class="mb-2">
                     <?php if ($savedAddressBlocked): ?>
-                        After resolving the connection problem, check the website on your phone.
+                        After reviewing the connection and confirming it works, check the website on your phone.
                     <?php else: ?>
                         On your phone, open the home page and a few important pages, such as Contact.
                     <?php endif; ?>

@@ -141,6 +141,8 @@ final class WebsiteMediaFixture
             'forms_delivery' => ['enabled' => false],
             'builder_project_draft_save_service' => is_file($root.'/project-draft-save-pin')
                 ? (int) file_get_contents($root.'/project-draft-save-pin') : 0,
+            'builder_project_export_service' => is_file($root.'/project-export-pin')
+                ? (int) file_get_contents($root.'/project-export-pin') : 0,
             'builder' => ['release_bindings' => is_file($root.'/checked-project-fixture') ? [
                 13=>['website_id'=>23,'customer_id'=>1,'origin'=>'https://fresh-project.example.invalid'],
             ] : []],

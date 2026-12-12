@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
+use DateTimeImmutable;
+use DateTimeZone;
 use RuntimeException;
 
 /** Backup coverage is explicit for each supported snapshot format. */
@@ -89,7 +92,7 @@ final class BackupRecoveryScope
     }
 
     /** @param array<mixed> $service The already authorized service record. */
-    public static function savedRecordNote(array $service, int $reference): ?string
+    public static function savedRecordNote(array $service, int $reference, ?DateTimeImmutable $now = null): ?string
     {
         $entries = is_array($service['backups'] ?? null) ? $service['backups'] : [];
         foreach ($entries as $entry) {
@@ -104,9 +107,9 @@ final class BackupRecoveryScope
                 default => 'Unavailable',
             };
             $lines = ['SiteCritter saved backup summary', 'Backup reference #' . $reference, 'Status: ' . $status];
-            $recorded = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+            $recorded = self::recordedInstant($entry['created_at'] ?? null, $now ?? new DateTimeImmutable('now'));
             if ($recorded !== null) {
-                $lines[] = 'Recorded: ' . $recorded->format('Y-m-d H:i:s') . ' UTC';
+                $lines[] = 'Recorded: ' . self::utc($recorded);
             }
             if ($status === 'Completed on record') {
                 $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($entry['content_summary'] ?? null);
@@ -152,16 +155,16 @@ final class BackupRecoveryScope
     }
 
     /** @param array<mixed> $entry An already authorized saved restore record. */
-    public static function savedExecutionTime(array $entry): ?string
+    public static function savedExecutionTime(array $entry, ?DateTimeImmutable $now = null): ?string
     {
         if (($entry['status'] ?? null) !== 'completed') {
             return null;
         }
-        $requested = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
-        $started = \App\Support\SavedTimestamp::parse($entry['started_at'] ?? null);
-        $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
-        if ($started === null || $completed === null || $completed < $started
-            || ($requested !== null && $started < $requested)) {
+        $now ??= new DateTimeImmutable('now');
+        $requested = self::recordedInstant($entry['created_at'] ?? null, $now);
+        $started = self::recordedInstant($entry['started_at'] ?? null, $now);
+        $completed = self::recordedInstant($entry['completed_at'] ?? null, $now);
+        if ($requested === null || $started === null || $completed === null || $started < $requested || $completed < $started) {
             return null;
         }
 
@@ -183,7 +186,7 @@ final class BackupRecoveryScope
     }
 
     /** @param array<mixed> $service The already authorized service record. */
-    public static function savedRestoreNote(array $service, int $reference): ?string
+    public static function savedRestoreNote(array $service, int $reference, ?DateTimeImmutable $now = null): ?string
     {
         $restores = is_array($service['backup_restores'] ?? null) ? $service['backup_restores'] : [];
         foreach ($restores as $entry) {
@@ -216,15 +219,20 @@ final class BackupRecoveryScope
             };
             $lines = ['SiteCritter saved restore request summary', 'Restore request #' . $reference,
                 'Backup reference #' . $backup, 'Status: ' . $status];
-            $requested = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+            $now ??= new DateTimeImmutable('now');
+            $requested = self::recordedInstant($entry['created_at'] ?? null, $now);
             if ($requested !== null) {
-                $lines[] = 'Requested: ' . $requested->format('Y-m-d H:i:s') . ' UTC';
+                $lines[] = 'Requested: ' . self::utc($requested);
             }
-            $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
-            if (in_array($status, ['Completed on record', 'Failed', 'Withdrawn'], true) && $completed !== null) {
-                $lines[] = 'Outcome recorded: ' . $completed->format('Y-m-d H:i:s') . ' UTC';
+            $completed = self::recordedInstant($entry['completed_at'] ?? null, $now);
+            $started = self::recordedInstant($entry['started_at'] ?? null, $now);
+            $startRecorded = ($entry['started_at'] ?? null) !== null;
+            if (in_array($status, ['Completed on record', 'Failed', 'Withdrawn'], true)
+                && $requested !== null && $completed !== null && $completed >= $requested
+                && (!$startRecorded || ($started !== null && $started >= $requested && $completed >= $started))) {
+                $lines[] = 'Outcome recorded: ' . self::utc($completed);
             }
-            $elapsed = self::savedExecutionTime($entry);
+            $elapsed = self::savedExecutionTime($entry, $now);
             if ($elapsed !== null) {
                 $lines[] = 'Recorded execution time: ' . $elapsed . ' (not website downtime).';
             }
@@ -241,6 +249,17 @@ final class BackupRecoveryScope
             return implode("\n", $lines) . "\n";
         }
         return null;
+    }
+
+    private static function recordedInstant(mixed $value, DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        $time = SavedTimestamp::parse($value);
+        return $time !== null && $time <= $now ? $time : null;
+    }
+
+    private static function utc(DateTimeImmutable $time): string
+    {
+        return $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ' UTC';
     }
 
     /** @return array<string, bool|string> */

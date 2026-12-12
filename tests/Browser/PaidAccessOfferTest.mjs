@@ -183,3 +183,26 @@ test('a mobile keyboard can copy offer pricing into a separate private draft', {
     assert.deepEqual(state.revisions[0], original.state.revisions[0]);
     assert.deepEqual(state.publication, original.state.publication);
 });
+
+
+test('private previous offer comparison is keyboard readable without changing saved data', {timeout:30000}, async t=>{
+    const {page,fixture,ready}=await environment(t,320,false);
+    const baseForm={_csrf:'paid-access-fixture',name:'Intro class',price:'3.50',term:'once',pages:[String(ready.home)]};
+    assert.equal((await fixture({method:'POST',path:base+'/new',form:{...baseForm,revision:'0',create_key:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}})).status,302);
+    const first=await page.goto(origin+base+'/1/review');
+    assert.equal(first.status(),200);
+    assert.equal(await page.getByText('Compare with saved version 1',{exact:true}).count(),0);
+    assert.equal((await fixture({method:'POST',path:base+'/1',form:{...baseForm,revision:'1',term:'monthly',price:'5.00',pages:[String(ready.contact)]}})).status,302);
+    const before=await fixture({path:base+'/1/review'});
+    await page.goto(origin+base+'/1/review');
+    const compare=page.getByText('Compare with saved version 1',{exact:true});
+    assert.ok((await compare.boundingBox()).height>=44);
+    await keyboard(page,compare);
+    await page.getByText('Before: 3.50 USD',{exact:false}).waitFor();
+    await page.getByRole('heading',{name:'Added pages',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Removed pages',exact:true}).waitFor();
+    await page.getByText('Saved version 2',{exact:true}).waitFor();
+    await fits(page);
+    const after=await fixture({path:base+'/1/review'});
+    assert.deepEqual(after.state,before.state);
+});

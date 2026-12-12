@@ -37,7 +37,11 @@ bytes rather than trusting the deployment record's inventory. It also checks:
   or enumerating their private contents.
 - The fixed systemd worker's PID/start identity, actual CWD and every backend
   file. An older CWD fails even if its backend bytes happen to match.
-- Unchanged source file/directory identities, metadata, current link and worker
+- The loaded scheduler timer is active and linked to the fixed oneshot. Its
+  effective working directory and script must select this same release (directly
+  or through the checked current symlink), and the manager must not need a reload.
+  This does not prove that a timer invocation or scheduled job succeeded.
+- Unchanged source file/directory identities, metadata, current link, scheduler and worker
   across the observation. Reads are descriptor-relative and do not follow payload
   symlinks. Unknown entries and hidden copies are not silently ignored.
 
@@ -61,3 +65,22 @@ metadata, missing-file and old-worker regressions, private-content exclusion,
 symlink/FIFO/size/ownership failures, malformed metadata, redaction, changing
 observations and bounded output. Real development-host execution must be reported
 separately from these fixtures.
+
+
+The running PHP worker must also target the exact worker script under its actual
+working directory. A managed current symlink is allowed only when it resolves to
+that script. Unexpected arguments block verification and are never reported.
+
+## Worker compatibility during rollback
+
+Do not use a code-only rollback while a newer producer can still insert work.
+Stop producers and workers, verify their actual release identities, and reconcile
+running attempts and pending types before authorizing either side to resume.
+A worker with the claim fence exits with code 78 if its oldest eligible job
+requires a handler absent from its own dispatch. It does not reserve, skip,
+retry, or decrement the job. The current installer configures systemd not to
+restart the worker repeatedly on this exit. Older workers without the claim
+fence and existing installations with an older unit are not retroactively
+protected. This gate checks handler names, not compatibility of a changed
+payload or database schema. It is not a rollback authorization or a substitute
+for deployment and queue reconciliation.

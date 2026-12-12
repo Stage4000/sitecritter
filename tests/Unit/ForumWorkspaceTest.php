@@ -154,10 +154,14 @@ return [
         (new ForumReplyService($app))->add(1,10,1,1,1,1,'PRIVATE-HIDDEN-REPLY',str_repeat('2',32));
         (new App\Services\ForumReplyModeration($app))->decide(1,10,1,1,1,0,1,1,true,'PRIVATE-MODERATION-REASON');
         $app->forumReports()->flag(1,10,1,1,1,1,'PRIVATE-REPORT-REASON',str_repeat('3',32));
-        $pdo->prepare('UPDATE websites SET name=?,theme_json=? WHERE id=20')->execute(['Site <script>','{"accent":"#F0A","smtp_password":"PRIVATE-THEME-DETAIL"}']);
+        $pdo->prepare('UPDATE websites SET name=?,theme_json=? WHERE id=20')->execute(['Site <script>','{"accent":"#F0A","font_pair":"editorial","smtp_password":"PRIVATE-THEME-DETAIL"}']);
         $before=$pdo->query('SELECT total_changes()')->fetchColumn();$send=forum_fixture_dispatch($app);
         [$status,,$body]=$send('GET','/services/10/forum/appearance-preview');test_assert_same(200,$status);
         foreach(['Forum appearance preview','Sample forum index','Sample category','Sample thread','--accent:#f0a','Site &lt;script&gt;','/services/10/builder','Manage community'] as $text){test_assert_true(str_contains($body,$text),$text);}
+        test_assert_same(3, substr_count($body, 'sandbox="allow-top-navigation-by-user-activation"'), 'Each sample permits only user-activated sample navigation.');
+        test_assert_same(3, substr_count($body, '&lt;base target=&quot;_parent&quot;&gt;'), 'Each sample link targets its parent sample screen.');
+        test_assert_same(3, substr_count($body, 'class=&quot;reading-intro&quot;'), 'Each sample uses the public renderer.');
+        test_assert_same(3, substr_count($body, 'data-builder-typography=&quot;forum&quot;'), 'The saved font pair reaches each sample.');
         foreach(['PRIVATE-CATEGORY','PRIVATE-DESCRIPTION','PRIVATE-THREAD','PRIVATE-OPENING','PRIVATE-HIDDEN-REPLY','PRIVATE-MODERATION-REASON','PRIVATE-REPORT-REASON','PRIVATE-THEME-DETAIL','Site <script>'] as $text){test_assert_true(!str_contains($body,$text),$text);}
         test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
         test_assert_same(404,$send('POST','/services/10/forum/appearance-preview')[0]);

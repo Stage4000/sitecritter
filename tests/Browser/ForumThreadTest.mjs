@@ -57,6 +57,8 @@ async function environment(t, width, javaScriptEnabled = true, theme = 'light') 
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/forum-home.css', import.meta.url)) });
+        if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-reply.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-reply.js', import.meta.url), 'utf8') });
@@ -440,22 +442,30 @@ for (const [width, javascript] of [[390, true], [1280, true], [390, false]]) {
         assert.equal(await page.locator('.forum-appearance-preview form, .forum-appearance-preview input, .forum-appearance-preview textarea').count(), 0);
         assert.equal(await page.getByRole('link', { name: 'Edit design in Builder (new tab)', exact: true }).getAttribute('href'), '/services/10/builder');
         assert.equal(await page.getByRole('link', { name: 'Edit design in Builder (new tab)', exact: true }).getAttribute('target'), '_blank');
-        // Sample components never link to records whose IDs might collide with samples.
-        for (const href of await page.locator('.forum-categories a, .forum-threads a').evaluateAll(links => links.map(a => a.getAttribute('href')))) assert.ok(href.startsWith('#sample-'));
+        // Samples use the actual public rendering in isolated frames, not the removed inline mockup.
+        const index = page.frameLocator('#sample-index iframe');
+        const category = page.frameLocator('#sample-category iframe');
+        const thread = page.frameLocator('#sample-thread iframe');
+        for (const frame of [index, category, thread]) {
+            await frame.locator('main').waitFor();
+            const links = await frame.locator('main a[href]').evaluateAll(items => items.map(a => a.getAttribute('href')));
+            assert.ok(links.length > 0, 'The public sample must provide real navigation');
+            for (const href of links) assert.match(href, /^#sample-(?:index|category|thread)$/);
+        }
         for (let cycle = 0; cycle < 2; cycle++) {
-            await keyboard(page, page.getByRole('link', { name: 'View threads in Introductions', exact: true }));
+            await keyboard(page, index.getByRole('link', { name: 'Introductions', exact: true }));
             await page.waitForURL(origin + previewPath + '#sample-category');
-            await keyboard(page, page.getByRole('link', { name: 'Welcome to the community', exact: true }));
+            await keyboard(page, category.getByRole('link', { name: 'Welcome to the community', exact: true }));
             await page.waitForURL(origin + previewPath + '#sample-thread');
             await page.goBack(); await page.waitForURL(origin + previewPath + '#sample-category');
             await page.goForward(); await page.waitForURL(origin + previewPath + '#sample-thread');
-            await keyboard(page, page.getByRole('link', { name: 'Back to sample category', exact: true }));
+            await keyboard(page, thread.getByRole('navigation', { name: 'Discussion navigation' }).getByRole('link', { name: 'Introductions', exact: true }));
             await page.waitForURL(origin + previewPath + '#sample-category');
         }
         for (const [theme, border] of [['{"accent":"#fff"}', 'rgb(255, 255, 255)'], ['{"accent":"#000"}', 'rgb(0, 0, 0)'], ['{"accent":"#fff; color:red"}', 'rgb(13, 110, 253)']]) {
             await fixture({ path: previewPath, theme });
             await page.goto(origin + previewPath);
-            assert.deepEqual(await page.locator('.forum-category').first().evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }), ['rgb(36, 33, 38)', 'rgb(255, 255, 255)', border]);
+            assert.equal(await index.locator('.reading-kicker').evaluate(el => getComputedStyle(el, '::before').backgroundColor), border);
             await fits(page);
         }
         if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `appearance-${width}-${javascript}.png`), fullPage: true });

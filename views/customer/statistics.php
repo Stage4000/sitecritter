@@ -108,8 +108,115 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 .stats-grid > .stats-card{min-width:0}
+.stats th .stats-note{white-space:normal;overflow-wrap:anywhere}
 :is(#statistics-paired-days,#statistics-visitor-comparison) table{table-layout:fixed}
 :is(#statistics-paired-days,#statistics-visitor-comparison) :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
+
+/* Keep Statistics in the same red, warm-neutral product family as the site panel. */
+.stats {
+    --stats-ink: #292329;
+    --stats-muted: #605760;
+    --stats-line: #d9cdd3;
+    --stats-surface: #fff;
+    --stats-wash: #f7f2f4;
+    --stats-canvas: #fbf9fa;
+    --stats-accent: #a51d2e;
+    --stats-accent-soft: #fff0f1;
+    --stats-prior: #62556c;
+    max-width: 1180px;
+    color: var(--stats-ink);
+    background: var(--stats-canvas);
+}
+.stats :is(a,summary) { color: var(--stats-accent); text-underline-offset: .2em; }
+.stats :is(a,input,select,button,summary):focus-visible { outline-color: var(--stats-accent); }
+.stats .stats-head { position: relative; padding-block: 1.25rem 1.75rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--stats-line); }
+.stats .stats-head::before { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 3.5rem; block-size: .3rem; background: var(--stats-accent); border-radius: .2rem; }
+.stats .stats-head h1 { font-size: clamp(2.2rem, 5vw, 3.5rem); font-weight: 760; line-height: 1.08; }
+.stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption) { color: var(--stats-muted); }
+.stats .stats-kicker { color: var(--stats-accent); }
+.stats .stats-state { border-color: var(--stats-line); border-inline-start: 5px solid var(--stats-accent); background: var(--stats-accent-soft); border-radius: .85rem; }
+.stats .stats-state a { color: var(--stats-accent); }
+.stats .stats-filters { background: var(--stats-wash); border-color: var(--stats-line); border-radius: 1rem; }
+.stats .stats-filters :is(input,select) { background: var(--stats-surface); border-color: #817680; color: var(--stats-ink); }
+.stats .stats-filters button { background: var(--stats-accent); border-color: var(--stats-accent); color: #fff; font-weight: 700; border-radius: .55rem; cursor: pointer; }
+.stats .stats-filters button:hover { background: #851626; border-color: #851626; }
+.stats .stats-card { position: relative; background: var(--stats-surface); border-color: var(--stats-line); border-radius: 1rem; box-shadow: 0 10px 28px rgb(43 21 34 / .045); }
+.stats .stats-cards > .stats-card { border-block-start: .3rem solid var(--stats-accent); }
+.stats .stats-card .stats-value { color: var(--stats-ink); font-variant-numeric: tabular-nums; }
+.stats :is(th,td,.stats-method,.stats-chart,.stats-estimate-chart) { border-color: var(--stats-line); }
+.stats .stats-bar { background: var(--stats-accent); }
+.stats .stats-chart-prior .stats-bar { background: var(--stats-prior); }
+.stats .stats-estimate-bar { background: var(--stats-accent); }
+.stats .stats-missing { border-color: var(--stats-line); background: repeating-linear-gradient(135deg,var(--stats-wash),var(--stats-wash) 6px,var(--stats-line) 6px,var(--stats-line) 7px); }
+.stats .stats-empty-chart { border-color: var(--stats-line); background: var(--stats-wash); color: var(--stats-ink); }
+.stats .stats-empty-chart :is(strong,p) { color: var(--stats-ink); }
+.stats .stats-page { align-items: baseline; padding: .3rem 0; }
+.stats .stats-page strong { color: var(--stats-accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats .stats-periods a { font-weight: 650; }
+.stats .site-navigation { --site-link-ink: var(--stats-accent); --site-link-paper: var(--stats-surface); --site-link-current: var(--stats-accent-soft); --dash-muted: var(--stats-muted); --dash-subtle: var(--stats-wash); }
+@media (min-width: 768px) {
+    .stats .site-navigation .site-navigation-wide { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: 1rem; }
+    .stats .site-navigation-group { padding: 1rem; border: 1px solid var(--stats-line); border-radius: .85rem; background: var(--stats-surface); }
+    .stats .site-navigation .site-navigation-group-links { flex-direction: row; flex-wrap: wrap; gap: .25rem; }
+    .stats .site-navigation .site-link { width: auto; padding: .4rem .65rem; font-size: .9rem; }
+    .stats .site-navigation .site-link[aria-current] { background: var(--stats-accent-soft); }
+}
+@media (max-width: 700px) {
+    .stats .stats-head { display: grid; gap: .5rem; }
+    .stats .stats-filters { gap: .8rem; padding: 1rem; }
+    .stats .stats-filters label { flex-basis: min(100%, 11rem); }
+    .stats .stats-card { padding: 1.2rem; }
+}
+@media (max-width: 540px) {
+    .stats .stats-filters button { width: 100%; }
+    .stats .stats-page { flex-wrap: wrap; }
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) .stats {
+        --stats-ink: #f6f1f3; --stats-muted: #d1c5cd; --stats-line: #6e606a;
+        --stats-surface: #29252b; --stats-wash: #302a31; --stats-canvas: #1b181c;
+        --stats-accent: #ff9baa; --stats-accent-soft: #3c282f; --stats-prior: #c8b4d1;
+    }
+}
+:root[data-bs-theme="dark"] .stats {
+    --stats-ink: #f6f1f3; --stats-muted: #d1c5cd; --stats-line: #6e606a;
+    --stats-surface: #29252b; --stats-wash: #302a31; --stats-canvas: #1b181c;
+    --stats-accent: #ff9baa; --stats-accent-soft: #3c282f; --stats-prior: #c8b4d1;
+}
+:root[data-bs-theme="dark"] .stats { background: var(--stats-canvas); }
+:root[data-bs-theme="dark"] .stats .site-navigation { --site-link-ink: var(--stats-accent); --site-link-paper: var(--stats-surface); --site-link-current: var(--stats-accent-soft); --dash-muted: var(--stats-muted); --dash-subtle: var(--stats-wash); }
+:root[data-bs-theme="dark"] .stats,
+:root[data-bs-theme="dark"] .stats :is(.stats-head a,.stats-state a,.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption,.stats-card,.stats-value,.stats-empty-chart,.stats-empty-chart strong,.stats-empty-chart p) { color: var(--stats-ink); }
+:root[data-bs-theme="dark"] .stats :is(.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption) { color: var(--stats-muted); }
+:root[data-bs-theme="dark"] .stats :is(.stats-head a,.stats-state a,.stats-kicker) { color: var(--stats-accent); }
+:root[data-bs-theme="dark"] .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart) { border-color: var(--stats-line); }
+:root[data-bs-theme="dark"] .stats .stats-state { border-inline-start-color: var(--stats-accent); background: var(--stats-accent-soft); }
+:root[data-bs-theme="dark"] .stats .stats-filters { background: var(--stats-wash); }
+:root[data-bs-theme="dark"] .stats :is(.stats-card,.stats-empty-chart) { background: var(--stats-surface); }
+:root[data-bs-theme="dark"] .stats .stats-filters button { color: #32151d; background: var(--stats-accent); border-color: var(--stats-accent); }
+:root[data-bs-theme="dark"] .stats :is(.stats-bar,.stats-estimate-bar) { background: var(--stats-accent); }
+:root[data-bs-theme="dark"] .stats .stats-chart-prior .stats-bar { background: var(--stats-prior); }
+:root[data-bs-theme="dark"] .stats .stats-missing { border-color: var(--stats-line); background: repeating-linear-gradient(135deg,var(--stats-wash),var(--stats-wash) 6px,var(--stats-line) 6px,var(--stats-line) 7px); }
+:root[data-bs-theme="dark"] .stats .stats-filters :is(input,select) { color: var(--stats-ink); background: #221e23; border-color: #a498a2; }
+:root[data-bs-theme="dark"] .stats .stats-filters button:hover { background: #ffbdc6; border-color: #ffbdc6; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) .stats,
+    :root:not([data-bs-theme]) .stats :is(.stats-head a,.stats-state a,.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption,.stats-card,.stats-value,.stats-empty-chart,.stats-empty-chart strong,.stats-empty-chart p) { color: var(--stats-ink); }
+    :root:not([data-bs-theme]) .stats { background: var(--stats-canvas); }
+    :root:not([data-bs-theme]) .stats .site-navigation { --site-link-ink: var(--stats-accent); --site-link-paper: var(--stats-surface); --site-link-current: var(--stats-accent-soft); --dash-muted: var(--stats-muted); --dash-subtle: var(--stats-wash); }
+    :root:not([data-bs-theme]) .stats :is(.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption) { color: var(--stats-muted); }
+    :root:not([data-bs-theme]) .stats :is(.stats-head a,.stats-state a,.stats-kicker) { color: var(--stats-accent); }
+    :root:not([data-bs-theme]) .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart) { border-color: var(--stats-line); }
+    :root:not([data-bs-theme]) .stats .stats-state { border-inline-start-color: var(--stats-accent); background: var(--stats-accent-soft); }
+    :root:not([data-bs-theme]) .stats .stats-filters { background: var(--stats-wash); }
+    :root:not([data-bs-theme]) .stats :is(.stats-card,.stats-empty-chart) { background: var(--stats-surface); }
+    :root:not([data-bs-theme]) .stats .stats-filters button { color: #32151d; background: var(--stats-accent); border-color: var(--stats-accent); }
+    :root:not([data-bs-theme]) .stats :is(.stats-bar,.stats-estimate-bar) { background: var(--stats-accent); }
+    :root:not([data-bs-theme]) .stats .stats-chart-prior .stats-bar { background: var(--stats-prior); }
+    :root:not([data-bs-theme]) .stats .stats-missing { border-color: var(--stats-line); background: repeating-linear-gradient(135deg,var(--stats-wash),var(--stats-wash) 6px,var(--stats-line) 6px,var(--stats-line) 7px); }
+    :root:not([data-bs-theme]) .stats .stats-filters :is(input,select) { color: var(--stats-ink); background: #221e23; border-color: #a498a2; }
+    :root:not([data-bs-theme]) .stats .stats-filters button:hover { background: #ffbdc6; border-color: #ffbdc6; }
+}
 
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
@@ -200,7 +307,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         </nav>
     <?php endif; ?>
     <section class="stats-cards" aria-label="Traffic summaries">
-        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
+        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><?php if ($savedPilot && $report['views'] !== null && $report['visitors'] === null): ?><p>The saved source did not supply visitor estimates for every selected day. Page views are still available.</p><?php else: ?><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php endif; ?><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>
     </section>
     <div class="stats-grid">
@@ -263,8 +370,26 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 </details>
             <?php endif; ?>
         </section>
-        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
+        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?><?php if ($savedPilot && !empty($report['pageBreakdownAvailable']) && is_int($report['views'])):
+            $rankedViews = array_sum(array_column($report['pages'], 'views'));
+            $otherViews = $report['views'] - $rankedViews;
+            if ($report['views'] > 0 && $otherViews >= 0): ?>
+            <p class="stats-note" id="statistics-rank-coverage"><?= $number($rankedViews) ?> of <?= $number($report['views']) ?> page views are shown in this ranking.<?php if ($otherViews > 0): ?>
+                The other <?= $number($otherViews) ?> are included in the site total, not in this list.<?php endif; ?></p>
+            <?php endif; ?>
+        <?php endif; ?></section>
     </div>
+    <?php if (isset($report['pageViewCoverage'])): ?>
+        <details class="stats-note">
+            <summary>Where the selected period’s page views went</summary>
+            <dl>
+                <dt>Views of pages listed above</dt><dd><?= $number($report['pageViewCoverage']['listedViews']) ?></dd>
+                <dt>Views of other eligible public pages</dt><dd><?= $number($report['pageViewCoverage']['otherPublicViews']) ?></dd>
+                <dt>Views not assigned to an approved public page</dt><dd><?= $number($report['pageViewCoverage']['unassignedViews']) ?></dd>
+            </dl>
+            <p>These counts add up to the selected period’s saved page views. Unassigned views do not reveal the page or the visitor.</p>
+        </details>
+    <?php endif; ?>
     <?php if ($daysWithVisitorEstimates !== []): ?>
         <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">
             <h2 id="statistics-estimated-visitors-title">Estimated visitors by day</h2>

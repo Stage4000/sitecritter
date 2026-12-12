@@ -27,6 +27,12 @@ async function fixture(t, width) {
         const url = new URL(request.url());
         assert.equal(url.origin, 'http://forum.test');
         assert.equal(request.method(), 'GET');
+        if (url.pathname === '/assets/forum-home.css') return route.fulfill({
+            contentType: 'text/css', body: readFileSync(new URL('../../public/assets/forum-home.css', import.meta.url))
+        });
+        if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({
+            contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))
+        });
         requests.push(url.pathname + url.search);
         return route.fulfill({ contentType: 'text/html', body: html });
     });
@@ -59,6 +65,13 @@ for (const width of [320, 768, 1280]) {
         for (const link of await page.locator('.forum-category a').all()) {
             const box = await link.boundingBox();
             assert.ok(box.width >= 44 && box.height >= 44);
+        }
+        if (width === 320) {
+            await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            const overflow = await page.evaluate(() => ({scroll: document.documentElement.scrollWidth, viewport: innerWidth,
+                elements: [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1)
+                    .slice(0, 5).map(el => ({tag: el.tagName, className: el.className, right: Math.round(el.getBoundingClientRect().right)}))}));
+            assert.ok(overflow.scroll <= overflow.viewport, 'Forum cards and hero fit at 200% text: ' + JSON.stringify(overflow));
         }
         assert.deepEqual(requests, ['/services/10/forum']);
     });
@@ -122,6 +135,8 @@ async function directory(t,{width=390,javascript=false,theme='light'}={}){
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
         assert.equal(url.origin,origin,'Only isolated Forum fixture requests');
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname==='/assets/scenes/sitecritter-forum-conversations-v1-1536.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        if(url.pathname==='/assets/forum-home.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(/^\/assets\/(?:app\.css|panel-product\.css|forum-editor\.js|forum-category-save\.js)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         assert.match(url.pathname,/^\/services\/10\/forum(?:\/categories\/(?:new|[1-9][0-9]*))?$/);
         const result=await send({method:req.method(),path:url.pathname+url.search,form:Object.fromEntries(new URLSearchParams(req.postData()||'')),headers:{HTTP_ACCEPT:req.headers().accept||''}});

@@ -11,6 +11,19 @@ use Throwable;
 /** Explicit owner-only, bounded read observations. Never changes hosting or saved DNS/TLS state. */
 final class SiteConnectionService
 {
+    /** Whether a saved service is eligible to offer a new connection check.
+     * @param array<mixed> $service
+     */
+    public static function mayOfferCheck(array $service): bool
+    {
+        /** @var mixed $reason */
+        $reason = $service['suspension_reason'] ?? null;
+        return ($service['service_type'] ?? null) === 'website_hosting'
+            && ($service['status'] ?? null) === 'active'
+            && empty($service['parent_hold_service_id'])
+            && ($reason === null || (is_string($reason) && trim($reason) === ''));
+    }
+
     private readonly SiteConnectionObserver $observer;
 
     public function __construct(private readonly Application $app, ?SiteConnectionObserver $observer = null,
@@ -186,7 +199,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string}} */
+    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int}} */
     public function selectedComparison(int $customer,int $service,int $actor,int $latest,int $earlier):array
     {
         if ($earlier < 1 || $latest <= $earlier) { throw new SiteConnectionNotFound(); }
@@ -317,7 +330,9 @@ final class SiteConnectionService
         $roles=$this->query('SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=?'.($lock===''?'':' LOCK IN SHARE MODE'),[$actor])->fetchAll(PDO::FETCH_COLUMN);
         if(array_intersect($roles,['admin','support','support_agent'])!==[]) {throw new SiteConnectionAccessDenied();}
         if($this->row('SELECT id FROM customers WHERE id=?'.$lock,[$customer])===null) {throw new SiteConnectionNotFound();}
-        $saved=$this->row('SELECT id,name,status,service_type,parent_hold_service_id FROM services WHERE id=? AND customer_id=?'.$lock,[$service,$customer]);
+        $saved=$this->row("SELECT id,name,status,service_type,parent_hold_service_id,
+            CASE WHEN suspension_reason IS NOT NULL AND TRIM(suspension_reason) <> '' THEN 1 ELSE 0 END AS recorded_delivery_hold
+            FROM services WHERE id=? AND customer_id=?".$lock,[$service,$customer]);
         if($saved===null || $saved['service_type']!=='website_hosting') {throw new SiteConnectionNotFound();}
         $domains=$this->query('SELECT id,customer_id,domain_name FROM domains WHERE service_id=? AND is_primary=1 ORDER BY id'.$lock,[$service])->fetchAll(PDO::FETCH_ASSOC);
         $sites=$this->query('SELECT id,name FROM websites WHERE service_id=? ORDER BY id'.$lock,[$service])->fetchAll(PDO::FETCH_ASSOC);
@@ -332,7 +347,8 @@ final class SiteConnectionService
         }
         $binding=$this->fingerprint([$customer,$service,$target['domainId']??null,$target['hostname']??null,$website['id']??null]);
         if($blocked===null && $saved['status']!=='active') {$blocked='service_inactive';}
-        if($blocked===null && $saved['parent_hold_service_id']!==null) {$blocked='service_held';}
+        if($blocked===null && ($saved['parent_hold_service_id']!==null || (int)$saved['recorded_delivery_hold']===1)) {$blocked='service_held';}
+        unset($saved['recorded_delivery_hold']);
         return ['service'=>$saved,'website'=>$website,'target'=>$target,'binding'=>$binding,'blocked'=>$blocked];
     }
 
@@ -428,6 +444,11 @@ final class SiteConnectionService
             $observation=SiteConnectionObservation::unavailable();
             $state=$row['state']==='checking' && $row['requested_at']<$this->offset(-20)?'uncertain':$row['state'];
         }
+        $observedExpiry = $observation['tlsExpiresAt'] ?? null;
+        if ($observation['tls']['state'] === 'passed' && is_string($observedExpiry)
+            && $completed !== null && $observedExpiry > $completed && $observedExpiry <= $this->utc($this->now())) {
+            $observation['observedCertificateExpired'] = true;
+        }
         foreach(['dns','tls','content'] as $part) {$observation[$part]['observedAt']=$row['observation_json']!==null && $observation[$part]['state']!=='not_checked'?$completed:null;}
         return ['id'=>(int)$row['id'],'hostname'=>$row['hostname'],'state'=>$state,
             'requestedAt'=>$this->utc($row['requested_at']),'completedAt'=>$completed,
@@ -438,7 +459,7 @@ final class SiteConnectionService
      * @param array<mixed> $latest
      * @param array<mixed> $previous
      * @param array<mixed>|null $head
-     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string}}|null
+     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int}}|null
      */
     private function compareFinishedChecks(array $latest, array $previous, string $binding, ?array $head, string $now): ?array
     {
@@ -463,8 +484,12 @@ final class SiteConnectionService
         $latestExpiry = is_string($after['tlsExpiresAt'] ?? null) ? $after['tlsExpiresAt'] : null;
         $expiryChange = $earlierExpiry !== null && $latestExpiry !== null && $earlierExpiry !== $latestExpiry
             ? ['from'=>$earlierExpiry,'to'=>$latestExpiry] : null;
+        $oldCount = is_int($before['addressCount'] ?? null) ? $before['addressCount'] : null;
+        $newCount = is_int($after['addressCount'] ?? null) ? $after['addressCount'] : null;
+        $addressCountChange = is_int($oldCount) && is_int($newCount) && $oldCount > 0 && $newCount > 0
+            && $oldCount !== $newCount ? ['from'=>$oldCount,'to'=>$newCount] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
-            'certificateExpiryChange'=>$expiryChange];
+            'certificateExpiryChange'=>$expiryChange,'addressCountChange'=>$addressCountChange];
     }
 
     /** @param array<mixed> $value */

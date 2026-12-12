@@ -10,6 +10,8 @@ use DateTimeZone;
 /** Read-only interpretation of the already tenant-scoped service detail. No probes or writes. */
 final class SiteHealthChecklist
 {
+    private const DELIVERY_HOLD_STATUSES = ['suspending', 'suspended', 'on_hold', 'reactivating'];
+
     /** @param array<mixed> $service
      * @return list<array<string, string|null>>
      */
@@ -70,6 +72,7 @@ final class SiteHealthChecklist
         $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $issued = $issuer === 'issued' ? $this->time($certificate['issued_at'] ?? null, $now) : null;
         $expires = $issuer === 'issued' ? SavedTimestamp::parse($certificate['expires_at'] ?? null) : null;
+        $usableDates = CertificateEvidence::hasUsableDateRange($issued, $expires, $now);
         $sslState = 'unknown';
         $sslAction = 'Review SSL details';
         $sslText = $ambiguousPrimary
@@ -78,7 +81,7 @@ final class SiteHealthChecklist
         if ($mismatchedHostname) {
             $sslText = 'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.';
             $issued = null;
-        } elseif (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
+        } elseif (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($usableDates && $expires !== null && $expires <= $now)) {
             $sslState = 'failed';
             $sslText = 'The certificate record reports a failure or an expired certificate. Review SSL details before relying on HTTPS.';
         } elseif (($certificate['status'] ?? '') === 'pending') {
@@ -88,13 +91,20 @@ final class SiteHealthChecklist
             $sslText = 'Only a simulated certificate is on record. This is not evidence of real issuance or live HTTPS.';
         } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'unknown') {
             $sslText = 'The saved record does not identify a supported certificate issuer. Live HTTPS has not been verified.';
+        } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active' && !$usableDates) {
+            $sslText = 'The saved certificate dates need review. This record does not verify live HTTPS.';
+            $issued = null;
         } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
-            && $issued !== null && $expires !== null && $expires > $issued
+            && $expires !== null && $usableDates
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
-            $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active'
-                && empty($service['parent_hold_service_id']) && !$this->hasSavedSuspension($service);
+            $held = $this->deliveryHeld($service);
+            // The renewal sweep requires both a prepared hosting service and a ready domain.
+            $candidate = $managedRenewalWindow !== null && ($service['service_type'] ?? null) === 'website_hosting'
+                && in_array($service['status'] ?? null, ['active', 'runtime_ready'], true) && !$held;
+            $domainReady = in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active'], true);
+            $managed = $candidate && $domainReady;
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
             if ($managed && !$lastDay) {
                 $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
@@ -106,9 +116,12 @@ final class SiteHealthChecklist
             } else {
                 $sslState = 'expiring soon';
                 $sslAction = 'Review certificate renewal';
-                $sslText .= $managed
-                    ? 'One day or less remains on the saved certificate. Check its renewal or ask support for help.'
-                    : 'Review its renewal before sharing the site.';
+                $sslText .= match (true) {
+                    $managed => 'One day or less remains on the saved certificate. Check its renewal or ask support for help.',
+                    $held => 'Website delivery is on hold. Review this certificate before relying on automatic renewal.',
+                    $candidate && !$domainReady => 'Review the primary domain setup before relying on automatic renewal.',
+                    default => 'Review its renewal before sharing the site.',
+                };
             }
             $sslText .= ' This does not verify the certificate currently served to visitors.';
         } elseif ($issued !== null) {
@@ -122,13 +135,16 @@ final class SiteHealthChecklist
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
         $builderOwnsWebsite = $this->builderOwnsWebsite($website);
-        $preparedRawHosting = false;
-        if ($exactWebsiteRecord && !$builderOwnsWebsite && ($service['status'] ?? null) === 'runtime_ready') {
-            $preparedRawHosting = ServiceActivity::hasRawPrepayment($service);
-        }
+        $recordedRawHosting = $exactWebsiteRecord && !$builderOwnsWebsite
+            && ServiceActivity::hasRawPrepayment($service);
+        $preparedRawHosting = $recordedRawHosting && ($service['status'] ?? null) === 'runtime_ready';
         $customHosting = $exactWebsiteRecord && !$builderOwnsWebsite
-            && ($website !== [] || ($service['status'] ?? null) === 'active' || $preparedRawHosting);
-        if ($preparedRawHosting) {
+            && ($website !== [] || ($service['status'] ?? null) === 'active' || $recordedRawHosting);
+        if ($this->deliveryHeld($service)) {
+            $checks[] = $this->check($now, 'Website delivery', 'on hold',
+                'This website is on hold or still returning from a hold. Earlier publication or HTTPS records do not confirm it is available now.',
+                null, 'Review website status', $base . '#website');
+        } elseif ($preparedRawHosting) {
             $checks[] = $this->check($now, 'Website delivery', 'pending',
                 'The saved hosting setup is prepared, but the website is not public yet. SiteCritter still needs to verify public access. You do not need to publish in Builder.',
                 null, 'Review hosting setup', $base . '#website');
@@ -181,7 +197,10 @@ final class SiteHealthChecklist
         $recordedCoverage = null;
         $lastUsableId = null;
         $lastUsableAt = null;
-        foreach ($backups as $backup) {
+        $latestIsUsable = false;
+        $latestCompletedAt = ($latest['status'] ?? null) === 'completed'
+            ? $this->time($latest['completed_at'] ?? null, $now) : null;
+        foreach ($backups as $index => $backup) {
             if (!is_array($backup) || ($backup['status'] ?? '') !== 'completed') { continue; }
             $at = $this->time($backup['completed_at'] ?? null, $now);
             if ($at === null) { continue; }
@@ -191,18 +210,28 @@ final class SiteHealthChecklist
             /** @var mixed $summary */
             $summary = $backup['content_summary'] ?? [];
             $coverageOnRecord = BackupRecoveryScope::recordedCoverage($summary);
+            /** @var mixed $integrity */
+            $integrity = is_array($summary) ? ($summary['integrity'] ?? null) : null;
+            /** @var mixed $size */
+            $size = $backup['size_bytes'] ?? null;
+            // The database count and the digest receipt must describe the same
+            // nonempty file. Either alone is only an incomplete saved record.
             $hasMetadata = is_string($path) && trim($path) !== '' && is_array($summary)
                 && ($coverageOnRecord === 'checked' || ($coverageOnRecord === 'builder'
-                    && ($summary['has_website'] ?? false) === true
-                    && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
-            if ($completed === null || $at > $completed) {
+                    && ($summary['has_website'] ?? false) === true))
+                && BackupSnapshotIntegrity::isVerifiable($integrity) && $integrity['size_bytes'] > 0
+                && (is_int($size) || is_string($size)) && (string) $size === (string) $integrity['size_bytes'];
+            // A completed newest request owns its own status, scope and link,
+            // even when an older request finished later after a retry.
+            if ($index === 0 || ($latestCompletedAt === null && ($completed === null || $at > $completed))) {
                 $completed = $at;
                 $completedBackupId = $id;
                 $recordedCoverage = $coverageOnRecord;
                 $metadataRecorded = $hasMetadata;
             }
             if ($id !== null && $hasMetadata && empty($backup['last_error'])
-                && ($lastUsableAt === null || $at > $lastUsableAt)) {
+                && ($index === 0 || (!$latestIsUsable && ($lastUsableAt === null || $at > $lastUsableAt)))) {
+                $latestIsUsable = $index === 0;
                 $lastUsableId = $id;
                 $lastUsableAt = $at;
             }
@@ -229,12 +258,12 @@ final class SiteHealthChecklist
             $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
             $backupText = 'The latest backup outcome is unavailable. Review backups and any earlier completed copy.';
-        } elseif ($this->time($latest['completed_at'] ?? null, $now) === null) {
+        } elseif ($latestCompletedAt === null) {
             $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
             $backupText = 'The latest backup is marked completed, but its completion time is unavailable. Review it before relying on it.';
         } elseif ($backupState === 'stale') {
-            $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
+            $backupText = 'The newest backup request completed over 48 hours ago. Review backup coverage and age.';
         }
         $coverage = match ($recordedCoverage) {
             'checked' => BackupRecoveryScope::CHECKED_DESCRIPTION,
@@ -256,7 +285,7 @@ final class SiteHealthChecklist
             'Review backup #' . $backupReference,
             $base . '?backup_reference=' . $backupReference . '#backup-record-' . $backupReference,
         ] : ['Review backups', $base . '#backups'];
-        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, 'Latest completion');
+        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, $latestCompletedAt !== null ? 'Backup completion' : 'Latest completion');
         if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null && $lastUsableId !== $backupReference
             && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
             $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $lastUsableId;
@@ -318,24 +347,28 @@ final class SiteHealthChecklist
             is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
     }
 
-    /** @param array<mixed> $service */
-    public function hasSavedSuspension(array $service): bool
+    /**
+     * A lifecycle hold takes precedence over older publication or certificate evidence.
+     * @param array<mixed> $service
+     * @psalm-api Used by the read-only Site Health template.
+     */
+    public function deliveryHeld(array $service): bool
     {
-        /** @var mixed $reason */
         $reason = $service['suspension_reason'] ?? null;
+        // Match the persisted connection check: SQL TRIM removes ordinary spaces only.
+        $reasonRecorded = is_string($reason) ? trim($reason, ' ') !== '' : $reason !== null;
         return ($service['service_type'] ?? null) === 'website_hosting'
-            && is_string($reason) && trim($reason, ' ') !== '';
+            && (in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
+                || !empty($service['parent_hold_service_id'])
+                || $reasonRecorded);
     }
 
     /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
-        if ($this->hasSavedSuspension($service)) {
-            return null;
-        }
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
-            || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
+            || $this->deliveryHeld($service) || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }
 
@@ -364,12 +397,13 @@ final class SiteHealthChecklist
             if (!is_array($certificate) || (int) ($certificate['domain_id'] ?? 0) !== $id) {
                 continue;
             }
+            $issued = SavedTimestamp::parse($certificate['issued_at'] ?? null);
             $expiration = SavedTimestamp::parse($certificate['expires_at'] ?? null);
             if (($certificate['status'] ?? null) === 'active' && empty($certificate['last_error'])
                 && ($certificate['common_name'] ?? null) === $host
                 && CertificateEvidence::issuer($certificate['provider'] ?? null) === 'issued'
-                && $this->time($certificate['issued_at'] ?? null, $now) !== null
-                && $expiration !== null && $expiration > $now) {
+                && $expiration !== null && $expiration > $now
+                && CertificateEvidence::hasUsableDateRange($issued, $expiration, $now)) {
                 // The first same-domain record is the most recent. This
                 // indicates saved evidence, not that public HTTPS is working.
                 return 'https://' . $host . '/';
@@ -380,7 +414,7 @@ final class SiteHealthChecklist
     }
 
     /**
-     * A recent failed connection check overrides the manual visit shortcut only for the same primary domain.
+     * A recent failure or observed certificate expiry overrides the manual visit shortcut only for the same primary domain.
      * @psalm-api Launch checklist view entry point.
      * @param array<mixed> $service
      * @param array<string,mixed>|null $observation
@@ -389,7 +423,8 @@ final class SiteHealthChecklist
     {
         if ($observation === null || ($observation['stale'] ?? null) !== false
             || ($observation['verificationExpired'] ?? false) === true
-            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed')) {
+            || (($observation['dns'] ?? null) !== 'failed' && ($observation['tls'] ?? null) !== 'failed'
+                && !(($observation['tls'] ?? null) === 'passed' && ($observation['observedCertificateExpired'] ?? false) === true))) {
             return false;
         }
         $domains = $this->primaryDomains((array) ($service['domains'] ?? []));

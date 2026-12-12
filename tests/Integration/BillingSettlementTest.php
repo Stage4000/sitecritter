@@ -165,7 +165,8 @@ function settlement_request(int $invoiceId, int $customerId, int $amount = 9000,
 {
     $payload = json_encode(['type' => $type, 'data' => ['object' => [
         'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
-        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
+        'status' => 'complete', 'payment_status' => $type === 'checkout.session.async_payment_failed' ? 'unpaid' : 'paid',
+        'amount_total' => $amount, 'currency' => $currency,
         'client_reference_id' => (string) $invoiceId,
         'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
     ]]], JSON_THROW_ON_ERROR);
@@ -225,6 +226,34 @@ try {
             INSERT INTO subscriptions(customer_id,service_id,status,billing_interval,interval_count,current_amount,currency,current_period_ends_at,created_at,updated_at) VALUES($id,$id,'past_due','month',1,90,'USD','2099-01-01 00:00:00',NOW(),NOW())");
     }
     $pdo->exec("UPDATE services SET service_type='email_service',status='suspended',suspension_reason='Automatic billing suspension for overdue invoice #1.' WHERE id=1");
+    $failedType = 'checkout.session.async_payment_failed';
+    $expectedSession = 'cs_disposable_invoice_1';
+    $pdo->exec("INSERT INTO invoice_stripe_checkout_attempts
+        (invoice_id,customer_id,attempt_key,fingerprint,started_epoch,session_id)
+        VALUES (1,1,REPEAT('a',32),REPEAT('b',64),UNIX_TIMESTAMP(),'cs_disposable_invoice_1')");
+    $failureReceipts = static fn (): int => (int) $pdo->query('SELECT COUNT(*) FROM invoice_stripe_failure_receipts')->fetchColumn();
+    $failureAudits = static fn (): int => (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.stripe_checkout_failed'")->fetchColumn();
+    test_assert_throws(static fn () => settlement_deliver($app,1,1,type:$failedType,validSignature:false), RuntimeException::class);
+    settlement_deliver($app, 1, 2, reference:$expectedSession, type:$failedType);
+    settlement_deliver($app, 1, 1, amount:8999, reference:$expectedSession, type:$failedType);
+    settlement_deliver($app, 1, 1, reference:'cs_Disposable_invoice_1', type:$failedType);
+    test_assert_same(0, $failureReceipts());
+    $pdo->exec("CREATE TRIGGER reject_failure_audit BEFORE INSERT ON audit_logs
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit storage failure'");
+    try {
+        test_assert_throws(static fn () => settlement_deliver($app,1,1,type:$failedType), PDOException::class);
+        test_assert_same(0, $failureReceipts());
+    } finally {
+        $pdo->exec('DROP TRIGGER reject_failure_audit');
+    }
+    settlement_deliver($app,1,1,type:$failedType);
+    settlement_deliver($app,1,1,type:$failedType);
+    test_assert_same(1, $failureReceipts());
+    test_assert_same(1, $failureAudits());
+    test_assert_same('overdue', $pdo->query('SELECT status FROM invoices WHERE id=1')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same(0, count(settlement_reactivation_jobs($pdo, 1)));
+    echo "[PASS] Signed delayed failures bind exact attempts, roll back with audit errors, and never settle\n";
     $locker = new PDO($fixtureDsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $locker->beginTransaction();
     $locker->query('SELECT id FROM invoices WHERE id=1 FOR UPDATE')->fetchColumn();
@@ -233,6 +262,14 @@ try {
     test_assert_same('overdue', $pdo->query('SELECT status FROM invoices WHERE id=1')->fetchColumn());
     $locker->rollBack();
     echo "[PASS] Held invoice excludes settlement while another tenant settles independently\n";
+    $pdo->exec("INSERT INTO invoice_stripe_checkout_attempts
+        (invoice_id,customer_id,attempt_key,fingerprint,started_epoch,session_id)
+        VALUES (2,2,REPEAT('c',32),REPEAT('d',64),UNIX_TIMESTAMP(),'cs_disposable_invoice_2')");
+    settlement_deliver($app,2,2,type:$failedType);
+    test_assert_same(1, $failureReceipts());
+    test_assert_same(1, $failureAudits());
+    test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=2')->fetchColumn());
+
 
     // Park both actual signed deliveries at the locked invoice, then release
     // them together. A pre-transaction paid-status read would let both fulfill.
@@ -365,6 +402,22 @@ try {
         'amount_minor' => 9000,
         'currency' => 'usd',
     ], $context);
+
+    $alertId = (int) $alert['id'];
+    $recorded = App\Services\StripeReconciliationEvidence::forAlert($pdo, $alertId);
+    test_assert_same($additional, $recorded['additional'] ?? null);
+    test_assert_same('cs_disposable_invoice_1', $recorded['settled'] ?? null);
+    $pdo->beginTransaction();
+    try {
+        $manual = $pdo->prepare("INSERT INTO payments(invoice_id,amount,gateway,reference,paid_at,created_at) VALUES(1,90.00,'manual',?,NOW(),NOW())");
+        $manual->execute([strtolower($additional)]);
+        test_assert_same($additional, App\Services\StripeReconciliationEvidence::forAlert($pdo, $alertId)['additional'] ?? null);
+        $manual->execute([$additional]);
+        test_assert_same(null, App\Services\StripeReconciliationEvidence::forAlert($pdo, $alertId));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Alert detail confirms exact local payment evidence and keeps case-distinct references separate\n";
 
     // A case-distinct provider ID is not collapsed by MariaDB's default collation.
     settlement_deliver($app, 1, 1, reference: 'cs_disposable_extra_payment_a');
@@ -632,7 +685,17 @@ try {
     test_assert_same($first,$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null));
     test_assert_count(2,$post);
     $states['cs_synthetic_rotation_1'] = 'complete';
-    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'may already be completed');
+    $savedAttemptQuery = "SELECT session_id, attempt_key FROM invoice_stripe_checkout_attempts WHERE invoice_id=$checkoutInvoice";
+    $savedAttempt = $pdo->query($savedAttemptQuery)->fetch();
+    try {
+        $checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null);
+        throw new LogicException('Complete/paid Checkout must remain pending until signed settlement.');
+    } catch (App\Services\StripeCheckoutPending $pending) {
+        test_assert_same($checkoutInvoice, $pending->invoiceId());
+    }
+    test_assert_same($savedAttempt,$pdo->query($savedAttemptQuery)->fetch());
+    test_assert_same('overdue',$pdo->query("SELECT status FROM invoices WHERE id=$checkoutInvoice")->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$checkoutInvoice")->fetchColumn());
     test_assert_count(2,$post);
     $states['cs_synthetic_rotation_1'] = 'expired';
     $wrongCustomer = true;

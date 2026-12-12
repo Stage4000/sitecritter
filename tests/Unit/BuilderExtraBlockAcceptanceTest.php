@@ -56,10 +56,10 @@ return [
         test_assert_true(BuilderBlockStack::hasPublicOnlyContent($blocks));
         test_assert_true(!BuilderBlockStack::hasPublicOnlyContent([$blocks[0]]));
         $quality = new BuilderQualityPolicy();
-        test_assert_true(!$quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
-        test_assert_true(!$quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[1]]])['publish_blocked']);
+        test_assert_true(!$quality->evaluatePage(['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
+        test_assert_true(!$quality->evaluatePage(['version' => 2, 'sections' => [$blocks[1]]])['publish_blocked']);
         $incomplete = BuilderBlockStack::parse('[{"type":"faq","entries":[{"question":"One","answer":""}]}]', [], 'https://platform.example.test');
-        test_assert_true($quality->evaluatePage([], ['version' => 2, 'sections' => $incomplete])['publish_blocked']);
+        test_assert_true($quality->evaluatePage(['version' => 2, 'sections' => $incomplete])['publish_blocked']);
         $recovery = (new BuilderPageSubmission())->restore(['page' => [], 'editor' => []], ['content_mode' => 'blocks', 'block_stack_json' => $raw], ['slug' => 'Conflict']);
         test_assert_same('Keep this', $recovery['block_stack'][0]['entries'][0]['answer']);
         test_assert_same('/contact', $recovery['block_stack'][1]['button']['url']);

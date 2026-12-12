@@ -27,19 +27,21 @@ $app = new class(['name' => 'SiteCritter', 'panel_maintenance'=>$notice,'paths' 
 };
 $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $invoiceRouter = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
-$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT,status TEXT,paid_at TEXT);
+$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT,status TEXT,paid_at TEXT,currency TEXT,total_amount TEXT);
     CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
     CREATE TABLE invoice_items(id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
-    CREATE TABLE order_items(id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER);
+    CREATE TABLE order_items(id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER,quantity INTEGER,unit_amount TEXT,total_amount TEXT);
     CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT,service_type TEXT);
     CREATE TABLE subscriptions(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,last_invoice_id INTEGER);
     CREATE TABLE raw_hosting_invoice_coverage(id INTEGER PRIMARY KEY,subscription_id INTEGER,invoice_id INTEGER,
         period_kind TEXT,starts_at_utc TEXT,ends_at_utc TEXT,amount_cents INTEGER,currency TEXT);
     CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
     CREATE TABLE payments(invoice_id INTEGER,gateway TEXT,paid_at TEXT,amount NUMERIC);
-    INSERT INTO orders VALUES(99,1,'initial','unpaid',NULL),(100,1,'renewal','paid','2026-12-08'),
-        (101,1,'renewal','paid','2026-11-30'),(125,1,'renewal','paid','2026-12-01'),(132,1,'renewal','pending',NULL);
-    INSERT INTO order_items VALUES(1,100,11),(2,101,10),(3,125,10),(4,132,10);
+    INSERT INTO orders VALUES(99,1,'initial','unpaid',NULL,'USD','19.00'),(100,1,'renewal','paid','2026-12-08','USD','9.00'),
+        (101,1,'renewal','paid','2026-11-30','USD','6.46'),(125,1,'renewal','paid','2026-12-01','USD','12.50'),
+        (132,1,'renewal','pending',NULL,'USD','12.50');
+    INSERT INTO order_items VALUES(1,100,11,1,'9.00','9.00'),(2,101,10,1,'6.46','6.46'),
+        (3,125,10,1,'12.50','12.50'),(4,132,10,1,'12.50','12.50');
     INSERT INTO services VALUES(11,1,'reactivating','current','email_service'),(10,1,'active','paid','website_hosting');
     INSERT INTO subscriptions VALUES(1,1,11,131),(2,1,10,125);
     INSERT INTO service_events VALUES(10,'raw_hosting_prepaid');
@@ -53,6 +55,10 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
         (125,1,125,'paid','12.50','USD','2026-12-01','2026-12-01'),
         (132,1,132,'overdue','12.50','USD','2026-12-10',NULL);
     INSERT INTO invoice_items VALUES(1,130,'Website hosting <North>','10.00'),(2,130,'Business email (2 inboxes)','9.00');");
+
+// Keep the routed invoice fixture's services schema aligned with the saved hold projection.
+$app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
+    ALTER TABLE services ADD COLUMN suspension_reason TEXT;");
 
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
@@ -96,8 +102,13 @@ while (($line = fgets(STDIN)) !== false) {
     $path = parse_url($uri, PHP_URL_PATH);
     if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
+        parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
+        if (in_array($path, ['/billing/invoices/131', '/billing/invoices/132'], true)) {
+            $hold = ($invoiceQuery['invoice_fixture'] ?? '') === 'held';
+            $app->db()->pdo()->prepare('UPDATE services SET parent_hold_service_id=?, suspension_reason=? WHERE id IN (10,11)')
+                ->execute([$hold ? 900 : null, $hold ? 'PRIVATE_INVOICE_HOLD_NOTE' : null]);
+        }
         if ($path === '/billing/invoices/130') {
-            parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
             $amount = ($invoiceQuery['invoice_fixture'] ?? '') === 'difference' ? '8.99' : '9.00';
             $app->db()->pdo()->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);
         }
@@ -148,6 +159,11 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 44, 'status' => 'waived'] + $invoice,
             ];
         }
+        if (($query['checkout_review_fixture'] ?? null) === '1') {
+            $data['checkoutReview'] = [42=>true,43=>true];
+            $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
+            $data['stripe_checkout_enabled'] = true;
+        }
         if (($input['invoiceHistory'] ?? false) === true) {
             $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'currency'=>'USD','paid_at'=>'2026-12-01',
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
@@ -183,6 +199,10 @@ while (($line = fgets(STDIN)) !== false) {
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? $website : $email;
+        if ($path === '/services/10' && in_array($query['hold_notice_fixture'] ?? null, ['with-note', 'without-note'], true)) {
+            $service['status'] = 'suspended';
+            $service['suspension_reason'] = $query['hold_notice_fixture'] === 'with-note' ? 'Internal hold fixture: /private/hold/customer-record' : null;
+        }
         $mailboxFixture = $path === '/services/11' ? ($query['mailbox_fixture'] ?? null) : null;
         if (in_array($mailboxFixture, ['queued', 'failed', 'held', 'missing'], true)) {
             $service['mailboxes'][0]['status'] = match ($mailboxFixture) {
@@ -216,10 +236,24 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/24') {
             $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
         }
+        if ($path === '/services/10' && in_array($query['prepaid_fixture'] ?? null, ['owned','support'], true)) {
+            $data['showServiceInvoices'] = $query['prepaid_fixture'] === 'owned';
+            $data['pendingRawInvoice'] = 130;
+        }
         if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
             $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
             $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
                 'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
+        }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['upcoming','upcoming-support','upcoming-uncertain'], true)) {
+            $data['showServiceInvoices'] = $query['coverage_fixture'] !== 'upcoming-support';
+            $data['rawPaidPosition'] = 'upcoming';
+            $data['rawPaidCoverage'] = ['invoiceId'=>125,'label'=>'Monthly period',
+                'startsAt'=>'2026-12-01 00:00:00 UTC','endsAt'=>'2027-01-01 00:00:00 UTC'];
+            if ($query['coverage_fixture'] !== 'upcoming-uncertain') {
+                $data['rawCurrentCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
+                    'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
+            }
         }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
@@ -261,7 +295,17 @@ while (($line = fgets(STDIN)) !== false) {
             $service['domains'][0]['expires_at'] = gmdate('Y-m-d 00:00:00', time() - 86400);
             $service['domains'][1] = array_replace($service['domains'][1], [
                 'expires_at' => gmdate('Y-m-d 00:00:00', time() + 5 * 86400),
-                'registrar_provider' => 'namesilo', 'registrar_status' => 'registered', 'registrar_last_error' => null,
+                'registrar_provider' => 'namesilo', 'registrar_status' => 'active', 'registrar_last_error' => null,
+            ]);
+        }
+        if ($path === '/services/17' && ($query['registrar_pending_fixture'] ?? null) === '1') {
+            $service['domains'][0] = array_replace($service['domains'][0], [
+                'expires_at'=>gmdate('Y-m-d 00:00:00',time()+3*86400),'registrar_provider'=>'namesilo',
+                'registrar_status'=>'pending','registrar_last_error'=>null,
+            ]);
+            $service['domains'][1] = array_replace($service['domains'][1], [
+                'expires_at'=>gmdate('Y-m-d 00:00:00',time()+5*86400),'registrar_provider'=>'namesilo',
+                'registrar_status'=>'active','registrar_last_error'=>null,
             ]);
         }
         $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
@@ -288,12 +332,27 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'v=spf1 -all','ttl'=>3600];
             $data['service']=$service;
         }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'dmarc') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'_dmarc',
+                'value'=>'v=DMARC1; p=reject; t=y; rua=mailto:PRIVATE_REPORT@example.invalid','ttl'=>3600];
+            $data['service']=$service;
+        }
         if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'conflict') {
             $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'MX','host'=>'@',
                 'value'=>'.','ttl'=>600,'priority'=>0];
             $data['service']=$service;
         }
-        $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'dkim-conflict') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'CNAME',
+                'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
+            $data['service']=$service;
+        }
+        if ($path === '/services/10' && ($input['dnsZones'] ?? false) === true) {
+            $service['dns_records'][] = ['zone_name'=>'second.example.invalid','type'=>'TXT','host'=>'selector._domainkey',
+                'value'=>'SECOND-ZONE-TXT','ttl'=>3600];
+            $data['service']=$service;
+        }
+        $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null, $query['dns_zone'] ?? null);
         if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
             $service['domains'] = [
                 array_replace($domain, ['id' => 22, 'domain_name' => 'second.example.invalid',

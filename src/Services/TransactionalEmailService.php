@@ -6,7 +6,7 @@ namespace App\Services;
 
 use RuntimeException;
 
-class TransactionalEmailService
+final class TransactionalEmailService
 {
     public function __construct(
         private readonly string $transport,
@@ -41,11 +41,11 @@ class TransactionalEmailService
      */
     public function send(string $toEmail, string $subject, string $message): array
     {
-        $toEmail = strtolower(trim($toEmail));
+        $toEmail = filter_var(strtolower(trim($toEmail)), FILTER_VALIDATE_EMAIL);
         $subject = trim($subject);
         $message = trim($message);
 
-        if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        if (!is_string($toEmail)) {
             throw new NotificationTransportRefused('Transactional email requires a valid recipient address.');
         }
 
@@ -65,17 +65,24 @@ class TransactionalEmailService
      */
     private function sendViaMail(string $toEmail, string $subject, string $message): array
     {
+        $headerSubject = self::mimeSubject($subject);
+        $toEmail = self::printableRecipient($toEmail);
+        // Allocate the opaque reference before submitting to avoid ambiguous delivery.
+        $reference = 'mail-' . bin2hex(random_bytes(20));
         $headers = [
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'From: ' . $this->formatFromHeader(),
+            'MIME-Version' => '1.0',
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'From' => $this->formatFromHeader(),
         ];
-        $headerString = implode("\r\n", $headers);
 
         if ($this->mailSender !== null) {
-            $sent = (bool) ($this->mailSender)($toEmail, $subject, $message, $headerString);
+            $lines = [];
+            foreach ($headers as $name => $value) {
+                $lines[] = $name . ': ' . $value;
+            }
+            $sent = (bool) ($this->mailSender)($toEmail, $headerSubject, $message, implode("\r\n", $lines));
         } else {
-            $sent = mail($toEmail, $subject, $message, $headerString);
+            $sent = mail($toEmail, $headerSubject, $message, $headers);
         }
 
         if (!$sent) {
@@ -84,7 +91,7 @@ class TransactionalEmailService
 
         return [
             'provider' => 'php-mail',
-            'reference' => 'mail-' . sha1($toEmail . '|' . $subject . '|' . microtime(true)),
+            'reference' => $reference,
         ];
     }
 
@@ -114,14 +121,82 @@ class TransactionalEmailService
 
         return [
             'provider' => 'log',
-            'reference' => 'log-' . sha1($entry),
+            'reference' => 'log-' . substr(hash('sha256', $entry), 0, 40),
         ];
+    }
+
+    /**
+     * mail() receives a single, bounded ASCII header line. Encode each
+     * UTF-8 word separately without splitting any multibyte character.
+     */
+    private static function mimeSubject(string $subject): string
+    {
+        if (strlen($subject) > 700 || preg_match('/[\x00-\x1f\x7f]/', $subject) !== 0
+            || preg_match_all('/./us', $subject, $parts) === false) {
+            throw new NotificationTransportRefused('Transactional email requires a valid single-line subject.');
+        }
+        $words = [];
+        $chunk = '';
+        foreach ($parts[0] as $character) {
+            if (strlen($chunk) + strlen($character) > 45) {
+                $words[] = self::mimeWord($chunk);
+                $chunk = '';
+            }
+            $chunk .= $character;
+        }
+        if ($chunk !== '') {
+            $words[] = self::mimeWord($chunk);
+        }
+        $header = implode(' ', $words);
+        // RFC 5322's 998-byte line limit includes the "Subject: " prefix.
+        if ($header === '' || strlen($header) > 989) {
+            throw new NotificationTransportRefused('Transactional email subject is too long.');
+        }
+
+        return $header;
+    }
+
+    private static function mimeWord(string $chunk): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+        return '=?UTF-8?B?' . self::rebuildAscii(base64_encode($chunk), $alphabet) . '?=';
+    }
+
+    /**
+     * Rebuild the validated single mailbox using only printable ASCII. Do
+     * not strip bytes or render a different mailbox than the one validated.
+     */
+    private static function printableRecipient(string $address): string
+    {
+        $alphabet = ' !"#$%&' . "'" . '()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_'
+            . chr(96) . 'abcdefghijklmnopqrstuvwxyz{|}~';
+        return self::rebuildAscii($address, $alphabet);
+    }
+
+    private static function rebuildAscii(string $value, string $alphabet): string
+    {
+        $result = '';
+        for ($i = 0, $length = strlen($value); $i < $length; $i++) {
+            $position = strpos($alphabet, $value[$i]);
+            if ($position === false) {
+                throw new NotificationTransportRefused('Transactional email contains an invalid header byte.');
+            }
+            $result .= $alphabet[$position];
+        }
+
+        return $result;
     }
 
     private function formatFromHeader(): string
     {
-        $name = str_replace(['"', "\r", "\n"], '', $this->fromName);
+        $address = filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL);
+        $headerName = preg_replace('/[\x00-\x1f\x7f]/', '', $this->fromName);
+        if (!is_string($address) || preg_match('/[\x00-\x1f\x7f]/', $address) !== 0
+            || $headerName === null || $headerName !== $this->fromName) {
+            throw new NotificationTransportRefused('Transactional email requires a valid single-line sender.');
+        }
+        $name = addcslashes($headerName, '\"');
 
-        return '"' . $name . '" <' . $this->fromAddress . '>';
+        return '"' . $name . '" <' . $address . '>';
     }
 }

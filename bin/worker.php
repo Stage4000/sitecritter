@@ -10,9 +10,24 @@ $args = $_SERVER['argv'] ?? $argv ?? [];
 $once = in_array('--once', $args, true);
 $workerName = php_uname('n') . '-worker';
 
+// Use the same literal dispatch that the rollback preflight inspects.
+try {
+    $source = @file_get_contents(__FILE__, false, null, 0, 262145);
+    if (!is_string($source) || strlen($source) > 262144) {
+        throw new RuntimeException('Worker dispatch could not be read.');
+    }
+    $jobTypes = App\Services\WorkerQueueCompatibility::jobTypes($source);
+} catch (Throwable) {
+    fwrite(STDERR, 'Worker dispatch could not be verified. No attempt was claimed.' . PHP_EOL);
+    exit(78);
+}
+
 do {
     try {
-        $job = $app->queue()->claimNext($workerName);
+        $job = $app->queue()->claimNext($workerName, $jobTypes);
+    } catch (App\Services\UnsupportedWorkerJob $blocked) {
+        fwrite(STDERR, 'Job #' . $blocked->jobId() . ' requires a compatible worker. No attempt was claimed.' . PHP_EOL);
+        exit(78);
     } catch (Throwable) {
         fwrite(STDERR, 'Could not confirm a job claim. Review the queue before restarting the worker.' . PHP_EOL);
         exit(1);
@@ -34,6 +49,10 @@ do {
     echo 'Processing ' . $reference . PHP_EOL;
 
     try {
+        if (!is_array($job['payload'])) {
+            throw new App\Services\InvalidJobPayload();
+        }
+
         switch ($job['type']) {
             case 'service.provision':
                 $app->provisioning()->handle($job);
@@ -118,7 +137,8 @@ do {
         $accepted = $app->queue()->complete($jobId, $attemptId);
         echo ($accepted ? 'Completed ' : 'Stale completion ignored for ') . $reference . PHP_EOL;
     } catch (Throwable $throwable) {
-        $retryable = ((int) $job['attempts']) < ((int) $job['max_attempts']);
+        $retryable = !($throwable instanceof App\Services\InvalidJobPayload)
+            && ((int) $job['attempts']) < ((int) $job['max_attempts']);
         try {
             $accepted = $app->queue()->fail($jobId, $throwable, $retryable, $attemptId);
         } catch (Throwable) {

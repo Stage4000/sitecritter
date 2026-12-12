@@ -14,6 +14,7 @@ use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
 use App\Services\CertificateExpiryQueue;
 use App\Services\DomainExpiryQueue;
+use App\Services\LocalBackupProof;
 use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
@@ -199,7 +200,11 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingApprovalReceipt', 'rawHostingOfferState', 'invoiceServiceRecord'))
+        $invoiceRows = is_array($customer['invoices'] ?? null) ? $customer['invoices'] : [];
+        $checkoutReview = \App\Services\StripeCheckoutReview::display(
+            $this->app->db()->pdo(), (int)$customer['id'], $invoiceRows
+        );
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingApprovalReceipt', 'rawHostingOfferState', 'invoiceServiceRecord', 'checkoutReview'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
@@ -435,8 +440,13 @@ class AdminController
             'failed' => "s.status IN ('failed', 'provisioning_failed', 'activation_failed')",
             default => '',
         };
+        /** @var mixed $rawBefore */
+        $rawBefore = $request->input('before', '');
+        $before = \App\Services\CustomerSupportGrants::id($rawBefore);
+        $invalidCursor = $rawBefore !== '' && $before === null;
         $services = [];
-        if (!$invalidSearch && !$invalidLaunch) {
+        $nextBefore = null;
+        if (!$invalidSearch && !$invalidLaunch && !$invalidCursor) {
             $conditions = [];
             $params = [];
             if ($search !== '') {
@@ -455,18 +465,27 @@ class AdminController
                 $conditions[] = "s.service_type = 'website_hosting'";
                 $conditions[] = $launchPredicate;
             }
+            if ($before !== null) {
+                $conditions[] = 's.id < :service_before';
+                $params['service_before'] = $before;
+            }
             $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
             $statement = $this->app->db()->pdo()->prepare(
-                "SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
+                "SELECT s.id, s.name, s.status, s.suspension_reason, s.billing_status, s.updated_at,
+                        c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                  FROM services s
                  INNER JOIN customers c ON c.id = s.customer_id
                  INNER JOIN plans pl ON pl.id = s.plan_id
                  INNER JOIN products p ON p.id = pl.product_id
                  $where
-                 ORDER BY s.id DESC"
+                 ORDER BY s.id DESC LIMIT 51"
             );
             $statement->execute($params);
             $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+            if (count($services) > 50) {
+                array_pop($services);
+                $nextBefore = \App\Services\CustomerSupportGrants::id($services[49]['id'] ?? null);
+            }
         }
 
         return $this->app->render('admin/services', [
@@ -476,7 +495,10 @@ class AdminController
             'websiteLaunchStage' => $launch,
             'websiteLaunchStageInvalid' => $invalidLaunch,
             'websiteLaunchStages' => $launchLabels,
-        ], ($invalidSearch || $invalidLaunch) ? 422 : 200)->withHeaders([
+            'serviceBefore' => $before,
+            'serviceNextBefore' => $nextBefore,
+            'serviceCursorInvalid' => $invalidCursor,
+        ], ($invalidSearch || $invalidLaunch || $invalidCursor) ? 422 : 200)->withHeaders([
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
         ]);
@@ -563,9 +585,19 @@ class AdminController
         if ($offsiteReview !== null) {
             $backupReference = \App\Services\PlatformSuperAdmin::id($request->input('verify_saved_backup'));
             if ($backupReference !== null) {
-                $localBackupVerification = \App\Services\OffsiteBackupSource::reviewLocal(
-                    (string) $this->app->config('paths.backups', ''), $id, $backupReference, (array) ($service['backups'] ?? [])
-                );
+                try {
+                    $evidence = LocalBackupProof::inspect(
+                        $this->app->db()->pdo(), $id, $backupReference, (string) $this->app->config('paths.backups', '')
+                    );
+                    $status = match ($evidence) {
+                        'verified' => 'matched',
+                        'receipt_unavailable' => 'not_eligible',
+                        default => 'unverified',
+                    };
+                } catch (\DomainException | \PDOException) {
+                    $status = 'unverified';
+                }
+                $localBackupVerification = ['reference' => $backupReference, 'status' => $status];
             }
         }
         return $this->app->render('admin/service-detail', [
@@ -925,9 +957,10 @@ class AdminController
      */
     public function jobDetail(Request $request): Response
     {
+        $private = ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer'];
         $guard = $this->requireAdmin();
         if ($guard instanceof Response) {
-            return $guard;
+            return $guard->withHeaders($private);
         }
 
         $job = $this->app->services()->jobDetail((int) $request->route('id'));
@@ -935,7 +968,7 @@ class AdminController
         if (!$job) {
             flash('danger', 'Job not found.');
 
-            return $this->app->redirect('/admin/jobs');
+            return $this->app->redirect('/admin/jobs')->withHeaders($private);
         }
 
         $withdrawal = null;
@@ -952,7 +985,7 @@ class AdminController
             'job' => $job,
             'restoreWithdrawal' => $withdrawal,
             'registrarIntent' => (new RegistrarOperationLedger($this->app->db()->pdo()))->summaryForJob((int) $job['id']),
-        ]);
+        ])->withHeaders($private);
     }
 
     /**
@@ -961,27 +994,28 @@ class AdminController
      */
     public function withdrawBackupRestore(Request $request): Response
     {
+        $private = ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer'];
         $this->app->auth()->refreshUser();
         $user = $this->app->auth()->user();
         if ($user === null) {
             \App\Support\FlashMessages::add('warning', 'Sign in as an admin to continue.');
-            return $this->app->redirect('/login');
+            return $this->app->redirect('/login')->withHeaders($private);
         }
         if (!$this->app->auth()->hasRole('admin')) {
             \App\Support\FlashMessages::add('danger', 'You do not have access to that area.');
-            return $this->app->redirect('/dashboard');
+            return $this->app->redirect('/dashboard')->withHeaders($private);
         }
-        if (!PlatformSuperAdmin::isDirectSession()) { return new Response('Staff session required.', 403); }
+        if (!PlatformSuperAdmin::isDirectSession()) { return new Response('Staff session required.', 403, $private); }
         $jobId = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         $actor = filter_var($user['id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-        if ($jobId === false || $actor === false) { return $this->app->redirect('/admin/jobs', 303); }
+        if ($jobId === false || $actor === false) { return $this->app->redirect('/admin/jobs', 303)->withHeaders($private); }
         $destination = '/admin/jobs/' . $jobId;
         $csrf = $request->bodyInput('_csrf');
         $receipt = $request->bodyInput('receipt');
         if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf) || $request->bodyInput('confirm') !== 'withdraw'
             || !is_string($receipt) || preg_match('/\A[0-9a-f]{64}\z/D', $receipt) !== 1) {
             \App\Support\FlashMessages::add('danger', 'Review the current job and explicitly confirm the withdrawal.');
-            return $this->app->redirect($destination, 303);
+            return $this->app->redirect($destination, 303)->withHeaders($private);
         }
         try {
             QueuedRestoreWithdrawal::withdraw($this->app->db()->pdo(), $jobId, $actor, $receipt);
@@ -991,7 +1025,7 @@ class AdminController
         } catch (\Throwable) {
             \App\Support\FlashMessages::add('danger', 'The withdrawal could not be confirmed. Reload the job before trying again.');
         }
-        return $this->app->redirect($destination, 303);
+        return $this->app->redirect($destination, 303)->withHeaders($private);
     }
 
     public function reviewRegistrarOperation(Request $request): Response
