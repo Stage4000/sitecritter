@@ -11,11 +11,11 @@ class BuilderQualityPolicy
      * @param array<mixed> $schema
      * @return array{errors: list<string>, warnings: list<string>, publish_blocked: bool}
      */
-    public function evaluatePage(array $page, array $schema, string $uploadsRoot = ''): array
+    public function evaluatePage(array $page, array $schema, string $uploadsRoot = '', ?int $serviceId = null): array
     {
         $blocks = BuilderBlockStack::stored($schema);
         if ($blocks !== null) {
-            return $this->evaluateBlocks($blocks, $uploadsRoot);
+            return $this->evaluateBlocks($blocks, $uploadsRoot, $serviceId);
         }
 
         $errors = [];
@@ -113,10 +113,10 @@ class BuilderQualityPolicy
             $errors[] = 'Page needs meaningful content beyond headings before publishing.';
         }
 
-        $this->evaluateImageQuality($hero['image_url'] ?? null, 'Hero image', $warnings, $uploadsRoot, true);
+        $this->evaluateImageQuality($hero['image_url'] ?? null, 'Hero image', $warnings, $uploadsRoot, $serviceId, true);
 
         foreach ($galleryItems as $galleryImage) {
-            $this->evaluateImageQuality($galleryImage, 'Gallery image', $warnings, $uploadsRoot, false);
+            $this->evaluateImageQuality($galleryImage, 'Gallery image', $warnings, $uploadsRoot, $serviceId, false);
         }
 
         return [
@@ -130,7 +130,7 @@ class BuilderQualityPolicy
      * @param list<array<string, mixed>> $blocks
      * @return array{errors: list<string>, warnings: list<string>, publish_blocked: bool}
      */
-    private function evaluateBlocks(array $blocks, string $uploadsRoot): array
+    private function evaluateBlocks(array $blocks, string $uploadsRoot, ?int $serviceId): array
     {
         $errors = [];
         $warnings = [];
@@ -225,7 +225,7 @@ class BuilderQualityPolicy
                     }
                     if ($nestedImage !== '') {
                         $imageWarnings = [];
-                        $this->evaluateImageQuality($nestedImage, $entryLabel . ' image', $imageWarnings, $uploadsRoot, false);
+                        $this->evaluateImageQuality($nestedImage, $entryLabel . ' image', $imageWarnings, $uploadsRoot, $serviceId, false);
                         foreach ($imageWarnings as $warning) {
                             $warnings[] = str_replace('A gallery image', $entryLabel . ' image', $warning);
                         }
@@ -256,11 +256,11 @@ class BuilderQualityPolicy
                 }
             }
             if ($image !== '') {
-                $this->evaluateImageQuality($image, $label . ' image', $warnings, $uploadsRoot, $type === 'hero');
+                $this->evaluateImageQuality($image, $label . ' image', $warnings, $uploadsRoot, $serviceId, $type === 'hero');
             }
             if ($type === 'gallery') {
                 foreach ($items as $imagePath) {
-                    $this->evaluateImageQuality($imagePath, $label . ' gallery image', $warnings, $uploadsRoot, false);
+                    $this->evaluateImageQuality($imagePath, $label . ' gallery image', $warnings, $uploadsRoot, $serviceId, false);
                 }
             }
         }
@@ -298,6 +298,7 @@ class BuilderQualityPolicy
         string $label,
         array &$warnings,
         string $uploadsRoot,
+        ?int $serviceId,
         bool $heroImage
     ): void {
         $path = trim((string) $value);
@@ -305,17 +306,17 @@ class BuilderQualityPolicy
             return;
         }
 
-        $localPath = $this->resolveLocalUploadPath($path, $uploadsRoot);
+        $localPath = $this->resolveLocalUploadPath($path, $uploadsRoot, $serviceId);
         if ($localPath === null) {
             return;
         }
 
-        if (!is_file($localPath)) {
+        if (@lstat($localPath) === false) {
             $warnings[] = $label . ' points to a missing upload path.';
             return;
         }
 
-        $dimensions = @getimagesize($localPath);
+        $dimensions = self::readLocalDimensions($localPath);
         if ($dimensions === false) {
             $warnings[] = $label . ' could not be inspected. Use JPG/PNG/WebP images for predictable rendering.';
             return;
@@ -348,24 +349,80 @@ class BuilderQualityPolicy
         }
     }
 
-    private function resolveLocalUploadPath(string $path, string $uploadsRoot): ?string
+    private function resolveLocalUploadPath(string $path, string $uploadsRoot, ?int $serviceId): ?string
     {
-        if ($uploadsRoot === '' || preg_match('#^https?://#i', $path) === 1) {
+        if ($serviceId === null || $serviceId < 1 || $uploadsRoot === '') {
             return null;
         }
-
-        $normalized = ltrim(str_replace('\\', '/', trim($path)), '/');
-        if (!str_starts_with($normalized, 'uploads/')) {
+        $prefix = '/uploads/service-' . $serviceId . '/';
+        if (!str_starts_with($path, $prefix)) {
             return null;
         }
-
-        $relative = substr($normalized, strlen('uploads/'));
-
-        if ($relative === '' || str_contains($relative, '..')) {
+        $name = substr($path, strlen($prefix));
+        if (preg_match('/\A[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/iD', $name) !== 1) {
             return null;
         }
+        clearstatcache(true);
+        $root = realpath($uploadsRoot);
+        if ($root === false || $root === DIRECTORY_SEPARATOR || !is_dir($root)) {
+            return null;
+        }
+        $directory = $root . '/service-' . $serviceId;
+        if (is_link($directory) || (file_exists($directory) && realpath($directory) !== $directory)) {
+            return null;
+        }
+        return $directory . '/' . $name;
+    }
 
-        return rtrim($uploadsRoot, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+    /** @return array{int,int}|false */
+    private static function readLocalDimensions(string $path): array|false
+    {
+        // Quality reporting only needs image headers, not the entire upload.
+        $limit = 512 * 1024;
+        clearstatcache(true);
+        $entry = @lstat($path);
+        if ($entry === false || ($entry['mode'] & 0170000) !== 0100000 || $entry['nlink'] !== 1
+            || $entry['size'] < 1 || realpath($path) !== $path) {
+            return false;
+        }
+        $file = @fopen($path, 'rb');
+        if ($file === false) {
+            return false;
+        }
+        try {
+            $opened = fstat($file);
+            if ($opened === false || !self::sameInspectionFile($entry, $opened)) {
+                return false;
+            }
+            $length = min($limit, $entry['size']);
+            $bytes = @stream_get_contents($file, $length);
+            $finished = fstat($file);
+            clearstatcache(true);
+            $current = @lstat($path);
+            if (!is_string($bytes) || strlen($bytes) !== $length || $finished === false || $current === false
+                || realpath($path) !== $path || !self::sameInspectionFile($entry, $finished)
+                || !self::sameInspectionFile($entry, $current)) {
+                return false;
+            }
+        } finally {
+            fclose($file);
+        }
+        $dimensions = @getimagesizefromstring($bytes);
+        return $dimensions === false ? false : [$dimensions[0], $dimensions[1]];
+    }
+
+    /**
+     * @param array<mixed> $first
+     * @param array<mixed> $second
+     */
+    private static function sameInspectionFile(array $first, array $second): bool
+    {
+        foreach (['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime'] as $key) {
+            if ($first[$key] !== $second[$key]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

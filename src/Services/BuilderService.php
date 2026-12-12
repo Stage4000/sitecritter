@@ -43,7 +43,7 @@ class BuilderService
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
-        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']));
+        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']), $serviceId);
         $website['quality_summary'] = $this->summarizePageQuality($website['pages']);
         $website['template_page_options'] = $this->app->templates()->activeTemplatePageOptions();
         $website['available_templates'] = $this->attachTemplatePageOptions(
@@ -85,7 +85,7 @@ class BuilderService
         $qualityReport = $this->quality()->evaluatePage(
             $page,
             (array) $page['current_content'],
-            (string) $this->app->config('paths.uploads')
+            (string) $this->app->config('paths.uploads'), $serviceId
         );
         $page['quality_report'] = $qualityReport;
 
@@ -570,7 +570,7 @@ class BuilderService
                 }
                 $export[] = $page;
             }
-            $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
+            $publishBlockingIssues = $this->collectPublishBlockingIssues($pages, $serviceId);
             if ($publishBlockingIssues !== []) {
                 throw new RuntimeException('Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues));
             }
@@ -1038,7 +1038,7 @@ class BuilderService
         $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $website['id'], $canonicalOrigin);
         $name = $this->renderSiteName($website, $context['service']);
         $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
-        $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
+        $blockingIssues = $this->collectPublishBlockingIssues($website['pages'], $serviceId);
         if ($blockingIssues !== []) {
             throw new RuntimeException('Release blocked by responsive quality guardrails. ' . implode(' ', $blockingIssues));
         }
@@ -2598,7 +2598,7 @@ CSS;
      * @param array<mixed> $pages
      * @return array<mixed>
      */
-    private function attachPageQualityReports(array $pages): array
+    private function attachPageQualityReports(array $pages, int $serviceId): array
     {
         foreach ($pages as &$page) {
             if (!is_array($page)) {
@@ -2611,7 +2611,7 @@ CSS;
             $report = $this->quality()->evaluatePage(
                 $page,
                 (array) $schema,
-                (string) $this->app->config('paths.uploads')
+                (string) $this->app->config('paths.uploads'), $serviceId
             );
 
             $page['quality_report'] = $report;
@@ -2660,7 +2660,7 @@ CSS;
      * @param array<mixed> $pages
      * @return list<string>
      */
-    private function collectPublishBlockingIssues(array $pages): array
+    private function collectPublishBlockingIssues(array $pages, int $serviceId): array
     {
         $messages = [];
 
@@ -2675,7 +2675,7 @@ CSS;
             $report = $this->quality()->evaluatePage(
                 $page,
                 (array) $schema,
-                (string) $this->app->config('paths.uploads')
+                (string) $this->app->config('paths.uploads'), $serviceId
             );
 
             $errors = $report['errors'];
