@@ -408,7 +408,8 @@ class DnsService
             return;
         }
 
-        if (($result['publication_confirmed'] ?? false) === true) {
+        $confirmed = ($result['publication_confirmed'] ?? false) === true;
+        if ($confirmed) {
             $this->recheckAfterManagedPublication($serviceId,$domainId,$domainName);
         }
 
@@ -422,11 +423,12 @@ class DnsService
         );
         $event->execute([
             'service_id' => $serviceId,
-            'event_type' => 'dns_authoritative_synced',
-            'message' => 'Authoritative DNS zone synced for ' . $domainName . '.',
+            'event_type' => $confirmed ? 'dns_authoritative_synced' : 'dns_authoritative_unconfirmed',
+            'message' => $confirmed ? 'Authoritative DNS zone synced for ' . $domainName . '.'
+                : 'Authoritative DNS publication could not be confirmed for ' . $domainName . '.',
         ]);
 
-        $this->app->audit()->log(null, 'dns.authoritative_synced', 'domain', $domainId, [
+        $this->app->audit()->log(null, $confirmed ? 'dns.authoritative_synced' : 'dns.authoritative_unconfirmed', 'domain', $domainId, [
             'service_id' => $serviceId,
             'zone' => $zoneName,
         ]);

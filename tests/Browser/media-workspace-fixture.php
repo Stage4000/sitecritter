@@ -139,6 +139,21 @@ try {
                     $manifest['assets'][]=['id'=>'media-two','file'=>'media/media-two.png','mime'=>'image/png','bytes'=>strlen($second),'sha256'=>hash('sha256',$second)];
                 }
                 $result = base64_encode(App\Services\BuilderProjectDraftPackageWriter::write(json_encode($manifest,JSON_THROW_ON_ERROR),$members)); break;
+            case 'project-native-features-package':
+                $builder=$fixture->source->builder();
+                $builder->saveDraft(1,10,$fixture->builder->homePageId,
+                    ['title'=>'Native highlights home','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks',
+                    'block_stack_json'=>json_encode([
+                        ['type'=>'content','heading'=>'A day outside','body'=>'Open trail guide.'],
+                        ['type'=>'features','heading'=>'Trail highlights','style'=>['layout'=>'split','tone'=>'tint','spacing'=>'roomy','animation'=>'rise'],
+                            'items'=>['River crossing','Marked trail','River crossing']],
+                        ['type'=>'content','heading'=>'Find the trail','body'=>'Start at the park entrance.'],
+                    ],JSON_THROW_ON_ERROR)],7);
+                $builder->saveDraft(1,10,$fixture->builder->contactPageId,
+                    ['title'=>'Reach our team','slug'=>'/reach','content_mode'=>'blocks',
+                    'block_stack_json'=>json_encode([['type'=>'content','heading'=>'Reach our team','body'=>'Native contact.']],JSON_THROW_ON_ERROR)],7);
+                $result=base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
+                break;
             case 'project-other-format':
                 $path = tempnam($fixture->root,'source-format-');
                 $zip = new ZipArchive();
@@ -157,13 +172,13 @@ try {
                 $builder=$fixture->source->builder();
                 $homepage = ['title'=>'Native source home','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks'];
                 $contact = ['title'=>'Native reach page','slug'=>'/reach','content_mode'=>'blocks'];
-                $cards = ['type'=>'cards','heading'=>'Walk highlights','style'=>['tone'=>'light','spacing'=>'normal'],'items'=>[
+                $cards = ['type'=>'cards','heading'=>'Walk highlights','style'=>['tone'=>'light','spacing'=>'normal','animation'=>'rise'],'items'=>[
                     ['heading'=>'West bridge','body'=>'Cross beside the water.','image_url'=>$asset,'image_alt'=>'',
                         'button'=>['label'=>'Open overlook','url'=>'/reach']],
                     ['heading'=>'East gate','body'=>'Continue past the cedar.','image_url'=>$asset,'image_alt'=>'Cedar gate close-up'],
                 ]];
                 $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards,[
-                    'type'=>'faq','heading'=>'Trail questions','style'=>['tone'=>'light','spacing'=>'normal'],'entries'=>[
+                    'type'=>'faq','heading'=>'Trail questions','style'=>['tone'=>'light','spacing'=>'normal','animation'=>'soft-fade'],'entries'=>[
                         ['question'=>'When does the trail open?','answer'=>'The gate opens at dawn.'],
                         ['question'=>'Can I bring a dog?','answer'=>'Yes, please use a leash.'],
                     ],

@@ -102,11 +102,21 @@ return [
             new \App\Http\Request('GET','/admin/customers/1',$query,[],'',[],[],['id'=>'1'])
         );
         $responseField = static fn (\App\Http\Response $response,string $field): mixed => (new ReflectionProperty($response,$field))->getValue($response);
+        // Later invoices are tied to another service. Their review count
+        // must not hide the exact old invoice in this filtered staff view.
+        $pdo = $app->db()->pdo();
+        $pdo->exec("ALTER TABLE invoices ADD COLUMN stripe_checkout_exposure INTEGER NOT NULL DEFAULT 0;
+            UPDATE invoices SET stripe_checkout_exposure=1 WHERE id=201;
+            CREATE TABLE invoice_stripe_checkout_attempts(invoice_id INTEGER PRIMARY KEY,
+                customer_id INTEGER, started_epoch INTEGER, session_id TEXT);");
+        $insert = $pdo->prepare("INSERT INTO invoices VALUES(?,1,102,'unpaid','1.00','2026-12-13',NULL,'USD',1)");
+        for ($id=1000; $id<1300; ++$id) { $insert->execute([$id]); }
         $before=(int)$app->db()->pdo()->query('SELECT total_changes()')->fetchColumn();
         $valid=$send(['invoice_service'=>'10']);
         test_assert_same(200,$responseField($valid,'status'));
         test_assert_true(str_contains($responseField($valid,'body'),'Studio &lt;North&gt; (service #10)'));
         test_assert_true(str_contains($responseField($valid,'body'),'#201') && !str_contains($responseField($valid,'body'),'#203'));
+        test_assert_true(str_contains($responseField($valid,'body'),'Checkout needs review.'));
         $wrong=$send(['invoice_service'=>'20']);
         test_assert_same(404,$responseField($wrong,'status'));
         test_assert_same('Service invoices unavailable.',$responseField($wrong,'body'));

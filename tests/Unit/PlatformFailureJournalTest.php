@@ -44,7 +44,7 @@ return [
         [$root,$file,$journal]=platform_journal_fixture();
         try {
             $empty=['application'=>0,'database'=>0,'type'=>0];
-            test_assert_same(['status'=>'available','counts'=>$empty,'recentCounts'=>$empty,'dailyCounts'=>[],'latest'=>null,'nearCapacity'=>false,'futureCount'=>0],$journal->summary());
+            test_assert_same(['status'=>'available','counts'=>$empty,'recentCounts'=>$empty,'dailyCounts'=>[],'latest'=>null,'nearCapacity'=>false,'capacityState'=>'room','futureCount'=>0],$journal->summary());
             $ids=[];
             foreach ([new PDOException('PRIVATE_DATABASE'),new TypeError('PRIVATE_TYPE'),new RuntimeException('PRIVATE_APP')] as $error) {
                 $ids[]=$journal->record($error);
@@ -70,7 +70,7 @@ return [
             test_assert_same([
                 'status'=>'available','counts'=>['application'=>$i,'database'=>0,'type'=>0],
                 'recentCounts'=>['application'=>1,'database'=>0,'type'=>0],
-                'latest'=>'2026-12-07T08:00:00Z','nearCapacity'=>true,'futureCount'=>0,
+                'latest'=>'2026-12-07T08:00:00Z','nearCapacity'=>true,'capacityState'=>'near','futureCount'=>0,
             ],$saved);
             test_assert_count(7,$daily);
             test_assert_same(['date'=>'2026-12-08','application'=>0,'database'=>0,'type'=>0],$daily[0]);
@@ -79,7 +79,7 @@ return [
             test_assert_same($snapshot,file_get_contents($file));
             $blocked=fopen($file,'r+b');
             test_assert_true(flock($blocked,LOCK_EX|LOCK_NB));
-            $unavailable=['status'=>'unavailable','counts'=>$empty,'recentCounts'=>$empty,'dailyCounts'=>[],'latest'=>null,'nearCapacity'=>false,'futureCount'=>0];
+            $unavailable=['status'=>'unavailable','counts'=>$empty,'recentCounts'=>$empty,'dailyCounts'=>[],'latest'=>null,'nearCapacity'=>false,'capacityState'=>'unknown','futureCount'=>0];
             test_assert_same($unavailable,$journal->summary());
             fclose($blocked);
             foreach ([rtrim($snapshot), $snapshot.strtok($snapshot,"\n")."\n",

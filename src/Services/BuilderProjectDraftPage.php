@@ -40,6 +40,10 @@ final class BuilderProjectDraftPage
         foreach ($page['blocks'] as $rawBlock) {
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
+            if (($source['type'] ?? null) === 'features') {
+                $blocks[] = BuilderProjectFeaturesBlock::normalize($source,true);
+                continue;
+            }
             if (($source['type'] ?? null) === 'facts') {
                 $blocks[] = self::factsBlock($source);
                 continue;
@@ -61,15 +65,17 @@ final class BuilderProjectDraftPage
             if (array_key_exists('style',$source)) {
                 if (!$source['style'] instanceof stdClass) { throw new DomainException('Invalid editable Builder styles.'); }
                 $style = get_object_vars($source['style']);
-                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true]) !== []) {
+                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
                     throw new DomainException('Invalid editable Builder styles.');
                 }
                 foreach ($style as $key=>$value) {
-                    if (!is_string($value) || preg_match('/\A[a-z][a-z0-9-]{0,40}\z/D',$value) !== 1) {
+                    if (!is_string($value) || preg_match('/\A[a-z][a-z0-9-]{0,40}\z/D',$value) !== 1
+                        || ($key === 'animation' && !in_array($value, ['soft-fade','rise'], true))) {
                         throw new DomainException('Invalid editable Builder styles.');
                     }
                     $block['style'][$key] = $value;
                 }
+                self::requireStylePreserved($style, $source['type']);
             }
             $hasImage = array_key_exists('image_asset',$source);
             if ($hasImage !== array_key_exists('image_alt',$source)) {
@@ -209,6 +215,19 @@ final class BuilderProjectDraftPage
             throw new DomainException('A saved Builder text field is unsupported or oversized; no code or markup was packaged.');
         }
         return $value;
+    }
+
+    /** @param array<mixed> $style */
+    public static function requireStylePreserved(array $style, mixed $type): void
+    {
+        if (!is_string($type)) { throw new DomainException('The editable Builder block type is invalid.'); }
+        if ($style === []) { return; }
+        $native = BuilderBlockStack::options($style, $type);
+        foreach ($style as $key=>$value) {
+            if (!is_string($value) || ($native[$key] ?? null) !== $value) {
+                throw new DomainException('An editable Builder style would change in the native editor.');
+            }
+        }
     }
 
     /** @param array<array-key,mixed> $source

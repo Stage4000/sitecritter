@@ -24,6 +24,17 @@ $statusLabel = match ($invoiceStatus) {
         </dl>
         <?php if ($invoiceStatus === 'waived'): ?><p class="mb-0">No payment was collected for this invoice.</p><?php endif; ?>
     </section>
+    <?php if (isset($quotedHostingCoverage)): ?>
+    <section class="card card-body mb-3" aria-labelledby="invoice-quoted-hosting-period">
+        <h2 class="h5" id="invoice-quoted-hosting-period">Proposed hosting period</h2>
+        <p><?= e($quotedHostingCoverage['label']) ?></p>
+        <dl class="mb-2">
+            <dt>Period starts</dt><dd><?= e($quotedHostingCoverage['startsAt']) ?></dd>
+            <dt>Period ends (exclusive)</dt><dd><?= e($quotedHostingCoverage['endsAt']) ?></dd>
+        </dl>
+        <p class="mb-0">This is the period on the unpaid invoice, not a record of payment or a promise that hosting is available.</p>
+    </section>
+    <?php endif; ?>
     <?php if (isset($hostingCoverage)): ?>
     <section class="card card-body mb-3" aria-labelledby="invoice-hosting-period">
         <h2 class="h5" id="invoice-hosting-period">Paid hosting period</h2>

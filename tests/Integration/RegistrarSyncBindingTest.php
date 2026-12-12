@@ -79,6 +79,25 @@ try {
     test_assert_same('expired',$row()['registrar_status']);
     test_assert_same('Registrar status could not be verified.',$row()['registrar_last_error']);
     test_assert_same(1,$notify()); test_assert_same(3,$events());
+    // Freeze the database clock and use a second connection. The later
+    // refresh changes only its atomic registrar event, not the saved row.
+    $pdo->exec('SET timestamp=1797000000');
+    $otherApp=new Application($configuration);
+    $otherApp->db()->pdo()->exec('SET timestamp=1797000000');
+    $pdo->exec("UPDATE domains SET registrar_status='active',expires_at='2100-01-01',
+        registrar_auto_renew=0,registrar_last_error=NULL WHERE id=21");
+    $current=['status'=>'active','expires_at'=>'2100-01-01 00:00:00','provider'=>'simulated','auto_renew'=>false];
+    $fresh=registrar_sync_worker($otherApp,static fn():array=>$current);
+    $fresh->handleDomainSync(registrar_sync_job());
+    $beforeSameSecond=$row();
+    $old=registrar_sync_worker($app,static function() use($fresh,$row,$beforeSameSecond,$result):array {
+        $fresh->handleDomainSync(registrar_sync_job());
+        test_assert_same($beforeSameSecond,$row());
+        return $result;
+    });
+    $old->handleDomainSync(registrar_sync_job());
+    test_assert_same($beforeSameSecond,$row());
+    test_assert_same(1,$notify()); test_assert_same(5,$events());
     echo "PASS: owner and provider state are rechecked, stale results discarded, exact expiry recorded and notified once.\n";
 } finally {
     $server->exec('DROP DATABASE `'.$name.'`');
