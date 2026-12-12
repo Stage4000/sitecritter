@@ -653,6 +653,38 @@ body:has(> #sitecritter-app-main > .site-auth) {
     box-shadow: 0 16px 44px var(--auth-shadow);
 }
 
+.site-auth-story { display: none; }
+@media (min-width: 64rem) {
+    .site-auth {
+        max-inline-size: 78rem;
+        margin-inline: auto;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 32rem);
+        align-items: start;
+        gap: clamp(1.5rem, 4vw, 4rem);
+    }
+    .site-auth-card { grid-column: 2; grid-row: 1; }
+    .site-auth-story {
+        display: block;
+        grid-column: 1;
+        grid-row: 1;
+        min-inline-size: 0;
+        margin-block-start: 2rem;
+        padding: 1.25rem;
+        border: 1px solid var(--auth-edge);
+        border-radius: 1.5rem;
+        background: linear-gradient(145deg, var(--auth-wash), var(--auth-surface));
+    }
+    .site-auth-story-art {
+        overflow: hidden;
+        border-radius: 1rem;
+        background: radial-gradient(circle at 50% 15%, var(--auth-surface), var(--auth-wash));
+    }
+    .site-auth-story-art img { display: block; inline-size: 100%; block-size: auto; }
+    .site-auth-story-copy { padding: 1rem .75rem .5rem; }
+    .site-auth-story-copy h2 { max-inline-size: 20ch; margin: 0 0 .75rem; font-size: clamp(1.5rem, 2.5vw, 2.35rem); font-weight: 750; line-height: 1.14; letter-spacing: -.035em; }
+    .site-auth-story-copy > p:last-child { max-inline-size: 38ch; margin: 0; color: var(--auth-muted); }
+}
+
 .site-auth h1 {
     margin-block: 0 .5rem;
     font-size: clamp(1.75rem, 4vw, 2.375rem);

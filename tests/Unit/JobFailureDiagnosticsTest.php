@@ -98,6 +98,10 @@ return [
                 $app = jobDiagnosticsFixture();
                 $pdo = $app->db()->pdo();
                 $pdo->exec('UPDATE jobs SET max_attempts = 1');
+                if (in_array('--unsupported-fixture', $argv, true)) {
+                    $pdo->exec("UPDATE jobs SET type = 'PRIVATE_JOB_TYPE_NOT_SUPPORTED'");
+                    $app->queue()->dispatch('service.provision', ['private_value' => 'LATER_PRIVATE_PAYLOAD']);
+                }
                 if (in_array('--invalid-fixture-payload', $argv, true)) {
                     $pdo->exec("UPDATE jobs SET payload_json = 'SYNTHETIC_INVALID_PAYLOAD_SECRET'");
                 }
@@ -171,6 +175,22 @@ return [
             test_assert_same(1, proc_close($process));
             test_assert_same('', $output);
             test_assert_same('Could not confirm a job claim. Review the queue before restarting the worker.', trim($errors));
+            [$job, $attempt, $alert] = json_decode((string) file_get_contents($root . '/result.json'), true, 16, JSON_THROW_ON_ERROR);
+            test_assert_same(['status' => 'queued', 'last_error' => null], $job);
+            test_assert_same(false, $attempt);
+            test_assert_same(false, $alert);
+
+            $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root, $root . '/bin/worker.php',
+                '--once', '--unsupported-fixture'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+            test_assert_true(is_resource($process));
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            test_assert_same(78, proc_close($process));
+            test_assert_same('', $output);
+            test_assert_same('Job #1 requires a compatible worker. No attempt was claimed.', trim($errors));
             [$job, $attempt, $alert] = json_decode((string) file_get_contents($root . '/result.json'), true, 16, JSON_THROW_ON_ERROR);
             test_assert_same(['status' => 'queued', 'last_error' => null], $job);
             test_assert_same(false, $attempt);

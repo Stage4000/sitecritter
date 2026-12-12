@@ -249,4 +249,36 @@ return [
             $_SESSION = $previous;
         }
     },
+    'Offsite review does not show a completed copy when its timestamp cannot support completion' => static function (): void {
+        $previous = $_SESSION ?? [];
+        $_SESSION = [];
+        try {
+            [$pdo, $review] = offsite_review_fixture();
+            $pdo->exec("INSERT INTO backups VALUES(14,5,'completed')");
+            $insert = $pdo->prepare("INSERT INTO backup_offsite_replications VALUES(?,5,14,'completed',?,?,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM')");
+            $insert->execute([49,'2026-12-07 02:00:00','2026-12-07 02:00:00']);
+            foreach ([
+                [50,'2026-12-07 02:00:00',null],
+                [51,'2026-12-07 02:00:00','2099-01-01 00:00:00'],
+                [52,'2026-12-07 02:00:00','2026-12-07 01:59:59'],
+                [53,'unknown','2026-12-07 02:00:00'],
+                [54,'2026-12-07 02:00:00','2026-02-30 02:00:00'],
+            ] as [$id,$created,$completed]) {
+                $insert->execute([$id,$created,$completed]);
+                $result = $review->forService(5);
+                test_assert_same(['backup_id'=>14,'copy_id'=>$id,'label'=>'Copy completion unconfirmed','completed_at'=>null], $result['latest']);
+                $row = $result['rows'][array_search($id, array_column($result['rows'], 'id'), true)];
+                test_assert_same('Copy completion unconfirmed', $row['label']);
+                test_assert_same(true, $row['attention']);
+                test_assert_same(null, $row['completed_at']);
+            }
+            $html = offsite_review_html($review->forService(5), [14=>true]);
+            test_assert_true(str_contains($html, 'Copy completion unconfirmed (#54).'));
+            test_assert_true(str_contains($html, 'Copy recorded'));
+            test_assert_true(!str_contains($html, '2099-01-01'));
+            test_assert_true(!str_contains($html, '/private/remote'));
+        } finally {
+            $_SESSION = $previous;
+        }
+    },
 ];
