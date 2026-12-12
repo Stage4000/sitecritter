@@ -73,6 +73,7 @@ $nextAction += [
     'optional' => !empty($fallbackStep['optional']),
 ];
 ?>
+<link rel="stylesheet" href="/assets/dashboard-billing.css">
 <div class="container site-dashboard py-3<?= $isNewWorkspace ? ' site-dashboard-is-new' : '' ?>">
     <header class="site-dashboard-intro site-page-header">
         <div>
@@ -123,7 +124,7 @@ $nextAction += [
     <?php endif; ?>
 
     <div class="row g-4">
-        <div class="<?= $canOrder && !$isNewWorkspace ? 'col-xl-8' : 'col-12' ?>">
+        <div class="col-12">
             <div class="card table-card site-dashboard-services-card">
                 <div class="card-body">
                     <div class="site-dashboard-service-head mb-3">
@@ -275,18 +276,22 @@ $nextAction += [
             </div>
         </div>
         <?php if ($canOrder): ?>
-        <div class="<?= $isNewWorkspace ? 'col-12' : 'col-xl-4' ?> site-dashboard-billing">
+        <div class="col-12 site-dashboard-billing<?= $inCustomerSupport ? '' : ' site-dashboard-billing-owner' ?>">
             <?php if ($isNewWorkspace): ?><details class="site-dashboard-account-records"><summary>Billing and account activity</summary><?php endif; ?>
             <div class="card table-card">
                 <div class="card-body">
                     <?php if (!$inCustomerSupport): ?>
-                    <h2 class="h5 mb-3" id="subscriptions" tabindex="-1">Subscriptions</h2>
-                    <div class="vstack gap-3 mb-4">
+                    <section class="site-billing-subscriptions" aria-labelledby="subscriptions">
+                    <div class="site-billing-section-heading">
+                        <p class="site-billing-eyebrow">Your plans</p>
+                        <h2 class="h5 mb-0" id="subscriptions" tabindex="-1">Subscriptions</h2>
+                    </div>
+                    <div class="vstack gap-3">
                         <?php if (empty($subscriptions)): ?>
                             <p class="text-muted mb-0">No subscriptions yet.</p>
                         <?php endif; ?>
                         <?php foreach (($subscriptions ?? []) as $subscription): ?>
-                            <div class="border rounded p-3 site-dashboard-record">
+                            <div class="border rounded p-3 site-dashboard-record site-billing-subscription">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($subscription['product_name']) ?></div>
@@ -299,9 +304,12 @@ $nextAction += [
                             </div>
                         <?php endforeach; ?>
                     </div>
+                    </section>
 
                     <?php endif; ?>
+                    <section class="site-billing-invoices" aria-labelledby="invoices">
                     <div class="site-invoice-intro">
+                        <p class="site-billing-eyebrow">Payment records</p>
                         <h2 class="h5 mb-1" id="invoices" tabindex="-1">Invoices</h2>
                         <?php if (!$inCustomerSupport): ?>
                             <p class="small text-muted mb-0">See what needs payment and download summaries of paid or waived invoices.</p>
@@ -330,7 +338,7 @@ $nextAction += [
                     };
                     ?>
                     <?php if ($invoices !== [] || $invoiceParams !== [] || $invoiceFilter['notice'] !== ''): ?>
-                        <form method="get" action="/dashboard#invoices" class="mb-3" aria-label="Filter invoices">
+                        <form method="get" action="/dashboard#invoices" class="site-billing-filters mb-3" aria-label="Filter invoices">
                             <?php foreach ($serviceParams as $name => $value): ?><input type="hidden" name="<?= e($name) ?>" value="<?= e($value) ?>"><?php endforeach; ?>
                             <?php if (!$inCustomerSupport): ?>
                                 <?php if ($invoiceFilter['service'] !== ''): ?>
@@ -409,7 +417,7 @@ $nextAction += [
                                 <div class="vstack gap-3">
                                     <?php foreach ($group === 'history' && $historyPage !== null ? $historyPage['rows'] : $groupInvoices as $invoice): ?>
                                         <?php $checkoutNeedsReview = $group === 'payment' && !empty($checkoutReview[(int)$invoice['id']]); ?>
-                                        <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
+                                        <div class="border rounded p-3 site-dashboard-record site-billing-invoice" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
                                             <div class="site-invoice-heading">
                                                 <div>
                                                     <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
@@ -514,6 +522,7 @@ $nextAction += [
                         <?php endforeach; ?>
                     </div>
                     <?php endif; ?>
+                    </section>
                 </div>
             </div>
 
