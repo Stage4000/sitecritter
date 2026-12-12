@@ -292,9 +292,11 @@ The envelope is temporary browser state, not a forward-secrecy guarantee: posses
 of both the old code and a copied envelope reveals its replacement keys. Clearing the
 local envelope cannot erase copies already taken. Browser/extension compromise while
 entering a code is outside this factor-separation guarantee. Treat both code and retry
-envelope as private, and exclude recovery/setup request bodies from telemetry. Normal
-visitor browser keys remain in localStorage for their bounded lifetime; administrator
-conversation/draft contents and passwords are not persisted in those stores.
+envelope as private, and exclude recovery/setup request bodies from telemetry. New visitor
+bearer credentials stay in site-scoped Secure, HttpOnly cookies, partitioned by the embedding
+site on supported browsers. An existing localStorage credential is removed after the cookie
+handoff is verified. If cookies are blocked, new access stays in memory until the tab closes.
+Administrator conversation contents, drafts and passwords are not persisted in those stores.
 
 The original installation adds six sidecar tables through the explicit, repeatable
 `php bin/support-install.php --install-schema` command after a database backup:

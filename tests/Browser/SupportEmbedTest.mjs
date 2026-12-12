@@ -57,7 +57,7 @@ after(async()=>{
 function command(args){const r=spawnSync('php',args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout}
 async function freePort(){const s=net.createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const port=s.address().port;await new Promise(r=>s.close(r));return port}
 
-async function environment(t,width=390,colorScheme='light'){
+async function environment(t,width=390,colorScheme='light',{blockVisitorCookie=false}={}){
  const directory=mkdtempSync(join(tmpdir(),'sc-support-embed-'));
  writeFileSync(join(directory,'.support-browser-fixture'),'synthetic\n');mkdirSync(join(directory,'bootstrap'));mkdirSync(join(directory,'public'));
  cpSync(join(root,'src/SupportDesk'),join(directory,'src/SupportDesk'),{recursive:true});cpSync(join(root,'public/support'),join(directory,'public/support'),{recursive:true});
@@ -90,7 +90,9 @@ async function environment(t,width=390,colorScheme='light'){
   const drop=loseStart&&action==='start';if(drop)loseStart=false;
   const upstream=http.request({hostname:'127.0.0.1',port:backend,path:req.url,method:req.method,headers:req.headers},reply=>{
    Object.assign(record,{responseStatus:reply.statusCode,csp:reply.headers['content-security-policy'],allowOrigin:reply.headers['access-control-allow-origin']});
-   const parts=[];reply.on('data',part=>parts.push(part));reply.on('end',()=>{if(drop){res.destroy();lostStartResolve?.();return}res.writeHead(reply.statusCode,reply.headers);res.end(Buffer.concat(parts))});
+   const parts=[];reply.on('data',part=>parts.push(part));reply.on('end',()=>{if(drop){res.destroy();lostStartResolve?.();return}const headers={...reply.headers};
+   if(blockVisitorCookie&&Array.isArray(headers['set-cookie']))headers['set-cookie']=headers['set-cookie'].filter(v=>!v.startsWith('__Host-sc-visitor-'));
+   res.writeHead(reply.statusCode,headers);res.end(Buffer.concat(parts))});
   });upstream.on('error',()=>{res.writeHead(503);res.end()});upstream.end(body);
  });proxy.listen(port,'127.0.0.1');await once(proxy,'listening');
  const contexts=[];const failures=[];
@@ -138,7 +140,13 @@ for(const [width,color] of [[320,'light'],[390,'dark'],[1280,'light']]){
    assert.ok(contrast(composerColors.foreground,composerColors.background)>=4.5,'the saved brand action remains readable');
    await frame.getByLabel('Topic',{exact:true}).fill('Site '+i+' unique ticket');await frame.getByLabel('Message',{exact:true}).fill('Visitor '+i+' <script>bad()</script>');
    await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.getByText('You: Visitor '+i+' <script>bad()</script>',{exact:true}).waitFor();
-   saved.push(await frame.locator('body').evaluate((_,key)=>JSON.parse(localStorage.getItem('sc-support:'+key)),'embed-site-00000'+(i+1)));
+   saved.push(await frame.locator('body').evaluate(async(_,site)=>{
+    const r=await fetch('/support-api.php',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({site,action:'visitor-cookie-status',visitor_transport:'cookie-v1'})});
+    return {...await r.json(), site, legacy:localStorage.getItem('sc-support:'+site), scriptCookies:document.cookie};
+   },'embed-site-00000'+(i+1)));
+   assert.equal(saved[i].state,'active');assert.equal(saved[i].legacy,null);
+   assert.ok(!saved[i].scriptCookies.includes('__Host-sc-visitor-'));
    const agent=await e.context(i+1),inbox=await agent.newPage();await inbox.goto(e.support+'/support/?workspace='+(i+1));
    const ticket=inbox.getByRole('button',{name:new RegExp('Site '+i+' unique ticket')});await ticket.waitFor();
    const options=await inbox.getByLabel('Support workspace',{exact:true}).locator('option').allTextContents();assert.deepEqual(options,['Choose a support workspace',['Synthetic client','Other tenant','In-house workspace'][i]]);
@@ -159,12 +167,14 @@ for(const [width,color] of [[320,'light'],[390,'dark'],[1280,'light']]){
   for(let i=0;i<3;i++){
    const frame=frames[i],text=await frame.locator('body').innerText();assert.doesNotMatch(text,/PRIVATE/);
    for(let j=0;j<3;j++)if(i!==j){assert.ok(!text.includes('Only site '+j));const status=await frame.locator('body').evaluate(async(_,d)=>{
-    const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'visitor-history',workspace:d.target.workspace,conversation:d.target.conversation,capability:d.own.capability})});return r.status;
+    const r=await fetch('/support-api.php',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({site:d.own.site,action:'visitor-history',visitor_transport:'cookie-v1',workspace:d.target.workspace_id,
+      conversation:d.target.conversation_id,creation_id:d.own.creation_id,access_fingerprint:d.own.capability_hash})});return r.status;
    },{target:saved[j],own:saved[i]});assert.equal(status,404)}
    assert.equal(await frame.locator('body').evaluate(async()=>{const r=await fetch('/support-api.php?action=workspaces',{credentials:'omit'});return r.status}),401);
   }
   assert.deepEqual(JSON.parse(e.fixture('counts')).conversations.map(x=>[Number(x.workspace_id),Number(x.total)]),[[1,1],[2,1],[3,1]]);
-  for(const request of e.traffic.filter(x=>['start','visitor-history','visitor-send','recover'].includes(x.action)))assert.equal(request.hasCookie,false);
+  for(const request of e.traffic.filter(x=>['start','visitor-history','visitor-send'].includes(x.action)))assert.equal(request.hasCookie,true);
   for(const request of e.traffic.filter(x=>x.path==='/support-api.php'))assert.equal(request.allowOrigin,undefined);
   for(let i=0;i<3;i++)assert.ok(e.traffic.find(x=>x.site==='embed-site-00000'+(i+1)).csp.endsWith('frame-ancestors '+e.origins[i]));
   if(process.env.SUPPORT_SCREENSHOT_DIR){mkdirSync(process.env.SUPPORT_SCREENSHOT_DIR,{recursive:true});await pages[0].screenshot({path:join(process.env.SUPPORT_SCREENSHOT_DIR,'embed-'+width+'-'+color+'.png'),fullPage:true})}
@@ -199,6 +209,7 @@ test('embedded recovery download works inside the restricted frame and messages 
  const e=await environment(t),{page}=await e.client();
  await page.addInitScript(()=>{window.__supportMessages=[];window.addEventListener('message',e=>window.__supportMessages.push(e.data))});await page.reload();
  const frame=await e.open(page);await frame.getByText('Save or use a recovery code',{exact:true}).click();await frame.getByRole('button',{name:'Prepare a recovery code before the first message'}).click();
+ await frame.getByLabel('Private recovery code',{exact:true}).waitFor();
  const kit=JSON.parse(await frame.getByLabel('Private recovery code',{exact:true}).inputValue());
  const download=page.waitForEvent('download');await frame.getByRole('button',{name:'Download recovery code',exact:true}).click();
  assert.deepEqual(JSON.parse(readFileSync(await (await download).path(),'utf8')),kit);
@@ -392,4 +403,61 @@ test('page support link respects host cancellation and unavailable enhancement f
  await external.getByLabel('Topic',{exact:true}).waitFor();await external.close();
  assert.equal(await blocked.page.locator('dialog').count(),0);assert.equal(await blocked.page.locator('iframe').count(),0);
  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+});
+
+test('partitioned visitor access cookie persists in the embed without becoming script-readable or top-level access',async t=>{
+ const e=await environment(t),{context,page}=await e.client(0);
+ const frame=await e.open(page),site='embed-site-000001',creation='fixture-chips-creation';
+ const send=async(target,action,data={})=>target.evaluate(async(_,{site,action,data})=>{
+  const r=await fetch('/support-api.php',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({site,action,visitor_transport:'cookie-v1',...data})});
+  return {status:r.status,body:await r.json()};
+ },{site,action,data});
+ const body=frame.locator('body');
+ assert.deepEqual((await send(body,'visitor-cookie-status')).body,{state:'unavailable'});
+ assert.equal((await send(body,'visitor-cookie-init',{creation_id:creation})).status,200);
+ assert.equal((await send(body,'visitor-cookie-status')).body.state,'pending');
+ assert.ok(!(await body.evaluate(()=>document.cookie)).includes('__Host-sc-visitor-'));
+ const start=await send(body,'start',{client_id:creation,subject:'Cookie fixture',body:'Synthetic embed'});
+ assert.equal(start.status,201);
+ const top=await context.newPage();await top.goto(e.support+'/support-widget.php?site='+site);
+ assert.deepEqual((await send(top.locator('body'),'visitor-cookie-status')).body,{state:'unavailable'});
+ await page.reload();const again=await e.open(page);
+ const saved=await send(again.locator('body'),'visitor-cookie-status');
+ assert.equal(saved.body.state,'active');assert.equal(saved.body.conversation_id,start.body.id);
+ assert.equal((await send(again.locator('body'),'visitor-history',{
+  workspace:start.body.workspace_id,conversation:start.body.id,creation_id:creation,access_fingerprint:saved.body.capability_hash
+ })).body.messages[0].body,'Synthetic embed');
+});
+
+test('widget migrates a saved legacy conversation only after verifying the browser cookie',async t=>{
+ const e=await environment(t),{page}=await e.client(0),frame=await e.open(page);
+ const site='embed-site-000001',legacy='a'.repeat(64);
+ await frame.locator('body').evaluate(async(_,{site,legacy})=>{
+  const creationId='legacy-fixture-creation';
+  const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({action:'start',site,client_id:creationId,capability:legacy,subject:'Old stored ticket',body:'Previously saved'})});
+  if(!r.ok)throw Error('Fixture could not create old access.');
+  const ticket=await r.json();
+  localStorage.setItem('sc-support:'+site,JSON.stringify({creationId,capability:legacy,workspace:ticket.workspace_id,
+   conversation:ticket.id,expires:ticket.access_expires*1000}));
+ },{site,legacy});
+ await page.reload();const reopened=await e.open(page);
+ await reopened.getByText('You: Previously saved',{exact:true}).waitFor();
+ const storage=await reopened.locator('body').evaluate((_,site)=>localStorage.getItem('sc-support:'+site),site);
+ assert.equal(storage,null);
+ assert.equal(JSON.parse(e.fixture('counts')).messages,1);
+});
+
+test('widget never persists a new bearer if browser cookies are unavailable',async t=>{
+ const e=await environment(t,390,'light',{blockVisitorCookie:true}),{page}=await e.client(0),frame=await e.open(page);
+ await frame.getByLabel('Topic',{exact:true}).fill('Memory-only ticket');
+ await frame.getByLabel('Message',{exact:true}).fill('Still sent safely');
+ await frame.getByRole('button',{name:'Send message',exact:true}).click();
+ await frame.locator('#status').filter({hasText:'keep this page open to retain access'}).waitFor();
+ await frame.getByText('You: Still sent safely',{exact:true}).waitFor();
+ assert.equal(await frame.locator('body').evaluate(()=>localStorage.getItem('sc-support:embed-site-000001')),null);
+ await page.reload();const reopened=await e.open(page);
+ assert.equal(await reopened.getByText('You: Still sent safely',{exact:true}).isVisible(),false);
+ assert.equal(JSON.parse(e.fixture('counts')).messages,1);
 });

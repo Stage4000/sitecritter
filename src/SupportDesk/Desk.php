@@ -90,6 +90,42 @@ final class Desk
         return $c;
     }
 
+    /**
+     * Read the browser receipt without returning the bearer or messages.
+     * The two cookie components remain bound to one enabled support site.
+     *
+     * @return array{state:'pending',creation_id:string}|array{
+     *     state:'active',creation_id:string,workspace_id:int,conversation_id:int,access_expires:int,capability_hash:string}
+     */
+    public function visitorCookieReceipt(string $siteKey, string $creationId, string $capability): array
+    {
+        $fingerprint = Actor::visitorFingerprint($capability);
+        $creationId = $this->key($creationId);
+        $record = $this->one(
+            'SELECT c.id, c.workspace_id, c.requester_expires, c.requester_hash
+             FROM support_sites s JOIN support_workspaces w ON w.id=s.workspace_id
+             LEFT JOIN support_conversations c ON c.site_id=s.id AND c.workspace_id=w.id AND c.creation_key=?
+             WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1',
+            [$creationId, $siteKey]
+        );
+        if ($record === null) {
+            throw new SupportError('Support unavailable.', 404);
+        }
+        if ($record['id'] === null) {
+            return ['state' => 'pending', 'creation_id' => $creationId];
+        }
+        if ((int) $record['requester_expires'] <= $this->now()
+            || !hash_equals((string) $record['requester_hash'], $fingerprint)) {
+            throw new SupportError('Conversation not found.', 404);
+        }
+
+        return [
+            'state' => 'active', 'creation_id' => $creationId, 'workspace_id' => (int) $record['workspace_id'],
+            'conversation_id' => (int) $record['id'], 'access_expires' => (int) $record['requester_expires'],
+            'capability_hash' => $fingerprint,
+        ];
+    }
+
     /** First slice requires a 256-bit client-created capability retained before sending.
      * Retries with the same creation ID/capability return the original ticket.
      * Origin checking belongs in the HTTP adapter; this secret, not Origin, authorizes history. */

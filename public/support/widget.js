@@ -28,16 +28,126 @@ syncBrowserConnection();
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
 const sha=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
-let saved=null,pending=null,cursor=0,busy=false,storage=true,generation=0,rendered=new Set(),kit=null,kitConfirmed=false,kitReplacement=false;
-try{const raw=localStorage.getItem(storageKey);saved=raw?JSON.parse(raw):null}catch{storage=false}
-if(saved&&(!/^[a-f0-9]{64}$/.test(saved.capability)||!/^[A-Za-z0-9_-]{16,64}$/.test(saved.creationId)||saved.expires<=Date.now())){saved=null;try{localStorage.removeItem(storageKey)}catch{}}
-function persist(){try{localStorage.setItem(storageKey,JSON.stringify(saved))}catch{storage=false}}
-function ensureSaved(){if(!saved){saved={capability:secret(),creationId:crypto.randomUUID(),expires:Date.now()+86400000};persist()}}
-async function api(action,extra={}){
+const draftKey='sc-support-prepared:'+site;
+let saved=null,pending=null,cursor=0,busy=false,generation=0,rendered=new Set(),kit=null,kitConfirmed=false,kitReplacement=false;
+let staleCreation=null,opening=null;
+const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{16,64}$/.test(value);
+const validHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+const legacyAccess=()=>{
+ try{
+  const prior=JSON.parse(localStorage.getItem(storageKey)||'null');
+  if(prior&&validId(prior.creationId)&&validHash(prior.capability)&&prior.expires>Date.now())return {...prior,transport:'legacy'};
+ }catch{}
+ return null;
+};
+const discardLegacy=()=>{try{localStorage.removeItem(storageKey)}catch{}};
+function persist(){
+ try{
+  if(!saved?.conversation&&validHash(saved?.recoveryHash))localStorage.setItem(draftKey,
+   JSON.stringify({creationId:saved.creationId,recoveryHash:saved.recoveryHash}));
+  else localStorage.removeItem(draftKey);
+ }catch{}
+}
+function draftProof(creationId){
+ try{
+  const draft=JSON.parse(localStorage.getItem(draftKey)||'null');
+  if(draft?.creationId===creationId&&validHash(draft.recoveryHash))return draft.recoveryHash;
+ }catch{}
+ return '';
+}
+async function callSupport(data,credentials){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect, then retry your unchanged message.');
- const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({action,site,capability:saved?.capability||'',workspace:saved?.workspace||0,conversation:saved?.conversation||0,...extra})});
+ const r=await fetch('/support-api.php',{method:'POST',credentials,cache:'no-store',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({site,...data})});
  const value=await r.json();if(!r.ok){const e=Error(value.error||'Support unavailable');e.status=r.status;throw e}return value;
+}
+function cookieCall(action,extra={}){
+ return callSupport({action,visitor_transport:'cookie-v1',...extra},'same-origin');
+}
+function cookieAccess(receipt){
+ if(!validId(receipt?.creation_id))return null;
+ const creationId=receipt.creation_id;
+ if(receipt.state==='pending')return {transport:'cookie',creationId,recoveryHash:draftProof(creationId)};
+ if(receipt.state==='active'&&Number.isSafeInteger(receipt.workspace_id)&&receipt.workspace_id>0
+  &&Number.isSafeInteger(receipt.conversation_id)&&receipt.conversation_id>0&&Number.isSafeInteger(receipt.access_expires)
+  &&receipt.access_expires*1000>Date.now()&&validHash(receipt.capability_hash)){
+  return {transport:'cookie',creationId,workspace:receipt.workspace_id,conversation:receipt.conversation_id,
+   expires:receipt.access_expires*1000,capabilityHash:receipt.capability_hash};
+ }
+ return null;
+}
+function sameLegacy(prior,access){
+ return prior?.creationId===access?.creationId
+  &&(!prior.conversation||(prior.conversation===access.conversation&&prior.workspace===access.workspace));
+}
+async function initializeAccess(){
+ const prior=legacyAccess();
+ let receipt;
+ try{
+  receipt=await cookieCall('visitor-cookie-status');
+  const current=cookieAccess(receipt);
+  if(current){
+   saved=current;
+   if(sameLegacy(prior,current)){
+    if(!current.conversation&&validHash(prior.recoveryHash)){current.recoveryHash=prior.recoveryHash;persist()}
+    discardLegacy();
+   }
+   return;
+  }
+  if(receipt?.state==='stale'&&validId(receipt.creation_id)){
+   staleCreation=receipt.creation_id;
+   say('This browser can no longer open that conversation. Use a saved recovery code or start a different conversation.',true);
+   return;
+  }
+  if(prior&&receipt?.state==='unavailable'){
+   await cookieCall('visitor-cookie-migrate',{creation_id:prior.creationId,capability:prior.capability});
+   const confirmed=cookieAccess(await cookieCall('visitor-cookie-status'));
+   if(sameLegacy(prior,confirmed)){
+    saved=confirmed;
+    if(!confirmed.conversation&&validHash(prior.recoveryHash)){confirmed.recoveryHash=prior.recoveryHash;persist()}
+    discardLegacy();return;
+   }
+  }
+ }catch{}
+ if(prior)saved=prior;
+ else if(receipt?.state==='unavailable')discardLegacy();
+}
+async function ensureSaved(){
+ if(saved)return;
+ if(staleCreation)throw Error('Use a saved recovery code or start a different conversation to clear expired access.');
+ if(opening)return opening;
+ opening=(async()=>{
+  const existing=await cookieCall('visitor-cookie-status');
+  const current=cookieAccess(existing);
+  if(current){
+   saved=current;
+   if(current.conversation){
+    $('subject-label').hidden=true;$('subject').required=false;syncFactors();
+    throw Error('A saved conversation is available. Review it before sending this draft.');
+   }
+   return;
+  }
+  if(existing?.state==='stale'&&validId(existing.creation_id)){
+   staleCreation=existing.creation_id;throw Error('Use a saved recovery code or start a different conversation to clear expired access.');
+  }
+  if(existing?.state!=='unavailable')throw Error('Browser access could not be confirmed.');
+  const creationId=crypto.randomUUID();
+  await cookieCall('visitor-cookie-init',{creation_id:creationId});
+  const receipt=await cookieCall('visitor-cookie-status'),confirmed=cookieAccess(receipt);
+  if(confirmed?.creationId===creationId){saved=confirmed;return}
+  if(receipt?.state==='unavailable'){
+   saved={transport:'memory',capability:secret(),creationId,expires:Date.now()+86400000};return;
+  }
+  throw Error('Browser conversation changed. Reopen support before continuing.');
+ })();
+ try{await opening}finally{opening=null}
+}
+function accessHash(access){return access.transport==='cookie'?Promise.resolve(access.capabilityHash):sha(access.capability)}
+function api(action,extra={}){
+ const fields={workspace:saved?.workspace||0,conversation:saved?.conversation||0,...extra};
+ if(saved?.transport==='cookie')return cookieCall(action,{...fields,
+  creation_id:saved.creationId,access_fingerprint:saved.capabilityHash||''});
+ return callSupport({action,capability:saved?.capability||'',...fields},'omit');
 }
 function clearConversationIndicators(){
  $('visitor-ticket-state').textContent='';$('visitor-ticket-state').hidden=true;
@@ -87,6 +197,8 @@ async function refresh(){
 }
 $('message-form').onsubmit=async e=>{
  e.preventDefault();
+ await accessReady;
+ if(saved?.conversation===undefined&&opening)return;
  if(factorBusy){say('Wait for the recovery request to finish before sending. Your draft stays here.',true);return}
  const body=$('body').value,subject=$('subject').value,draft={body,subject};
  if(!body.trim()||new TextEncoder().encode(body.trim()).length>12000){say('Enter a message of at most 12,000 UTF-8 bytes.',true);return}
@@ -95,18 +207,25 @@ $('message-form').onsubmit=async e=>{
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){say('Retry the unchanged message before composing another.',true);return}
  if(connectionNotice)connectionNotice.textContent='';
  const retrying=pending!==null;
- ensureSaved();pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};
- const operation=pending,access=saved,sendGeneration=generation,button=e.submitter;
+ const button=e.submitter;
+ if(button.disabled)return;
+ button.disabled=true;
+ try{await ensureSaved()}catch(error){button.disabled=false;say(error.message+' Your draft stays here.',true);if(saved?.conversation)refresh();return}
+ pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};
+ const operation=pending,access=saved,sendGeneration=generation;
  const owns=()=>pending===operation&&saved===access&&generation===sendGeneration;
- button.disabled=true;syncFactors();
+ syncFactors();
  try{
   if(!access.conversation){
    const c=await api('start',{subject,body,client_id:operation.id,recovery_hash:access.recoveryHash||''});
    if(!owns())return;
-   access.conversation=Number(c.id);access.workspace=Number(c.workspace_id);access.expires=Number(c.access_expires)*1000;persist();$('subject-label').hidden=true;$('subject').required=false;
+   if(access.transport==='cookie'&&!validHash(c.capability_hash))throw Error('Browser access could not be confirmed.');
+   access.conversation=Number(c.id);access.workspace=Number(c.workspace_id);access.expires=Number(c.access_expires)*1000;
+   if(access.transport==='cookie')access.capabilityHash=c.capability_hash;
+   persist();$('subject-label').hidden=true;$('subject').required=false;
   }else await api('visitor-send',{body,client_id:operation.id});
   if(!owns())return;
-  pending=null;if($('body').value===body)$('body').value='';say(storage?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');await refresh();
+  pending=null;if($('body').value===body)$('body').value='';say(access.transport!=='memory'?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');await refresh();
  }catch(error){if(!owns())return;if(!retrying&&[400,422].includes(error.status))pending=null;say(error.message+' Your message remains here. Retry keeps its original ID.',true)}finally{
   if(generation===sendGeneration&&saved===access&&(pending===operation||pending===null)){button.disabled=false;syncFactors()}
  }
@@ -153,7 +272,7 @@ function readEnrollment(){
 function syncFactors(){
  if(!$('enrollment-section'))return;
  const unresolved=enrollmentPending(),access=!!saved?.conversation,older=olderRecoveryPending();
- $('enrollment-section').hidden=!access&&!unresolved;
+ $('enrollment-section').hidden=!access&&!unresolved&&!older;
  if(older&&!factorBusy&&!unresolved){enrollmentOlderWarning=true;enrollmentSay(older==='kit'?'Finish saving the current recovery code above, then choose I saved the recovery code before preparing another code.':'A saved-code recovery retry is pending. Re-enter its old code below to finish, or explicitly discard that recovery retry before preparing another code.',true)}
  else if(enrollmentOlderWarning&&!older&&!factorBusy&&!unresolved){enrollmentOlderWarning=false;enrollmentSay('The earlier recovery step is complete. Check the available options before preparing another code.');}
  $('enrollment-options').hidden=unresolved;$('enrollment-options').disabled=!!factorBusy||!!pending||!access||!!older;
@@ -185,7 +304,7 @@ function resetEnrollmentView(){
 }
 function enrollmentOwns(access,g){return saved===access&&generation===g}
 async function enrollmentAuthority(receipt){
- return !!saved?.conversation&&saved.conversation===receipt.conversation&&saved.workspace===receipt.workspace&&saved.creationId===receipt.creation&&await sha(saved.capability)===receipt.capabilityHash;
+ return !!saved?.conversation&&saved.conversation===receipt.conversation&&saved.workspace===receipt.workspace&&saved.creationId===receipt.creation&&await accessHash(saved)===receipt.capabilityHash;
 }
 async function activateEnrollment(receipt){
  if(factorBusy||pending)return;
@@ -237,7 +356,7 @@ if($('enrollment-section')){
   if(factorBusy||pending||olderRecoveryPending()||enrollmentPending()||!enrollmentCandidate||!enrollmentDownloaded||!enrollmentInfo||!saved?.conversation
    ||(enrollmentCandidate.action==='replaced'&&!$('enrollment-replace-confirm').checked))return;
   const access=saved,g=generation,candidate=enrollmentCandidate,info=enrollmentInfo;
-  const hash=await sha(candidate.code.proof),capabilityHash=await sha(access.capability);
+  const hash=await sha(candidate.code.proof),capabilityHash=await accessHash(access);
   if(!enrollmentOwns(access,g)||candidate!==enrollmentCandidate||factorBusy||pending||olderRecoveryPending()||enrollmentPending())return;
   const receipt={v:1,site,conversation:access.conversation,workspace:access.workspace,creation:info.creation_id,operation:crypto.randomUUID(),expected:info.state_token,hash,capabilityHash,action:candidate.action,expires:info.recovery_expires};
   try{if(localStorage.getItem(enrollmentKey)!==null){readEnrollment();syncFactors();enrollmentSay('An existing activation retry must be reviewed before preparing another operation.',true);return}localStorage.setItem(enrollmentKey,JSON.stringify(receipt))}catch{enrollmentSay('Retry metadata could not be saved. No activation was sent. Keep the downloaded code and this page open.',true);return}
@@ -262,10 +381,14 @@ if($('enrollment-section')){
 
 if($('recover-form')){
  $('prepare-kit').onclick=async()=>{
-  if(factorBusy||enrollmentPending())return;
+  await accessReady;
+  if(factorBusy||opening||enrollmentPending())return;
   if(saved?.conversation){$('enrollment-section').hidden=false;$('enrollment-section').scrollIntoView({block:'nearest'});enrollmentSay('Use Protect this conversation to prepare a code for this existing ticket.');return}
   if(pending||saved?.recoveryHash){say('Recovery codes must be prepared before the first message. Keep your saved code, or start a different conversation.',true);return}
-  ensureSaved();const proof=secret();saved.recoveryHash=await sha(proof);persist();showKit({v:1,site,creation_id:saved.creationId,proof},true,false);
+  try{await ensureSaved()}catch(error){say(error.message,true);return}
+  const access=saved,g=generation,proof=secret(),digest=await sha(proof);
+  if(!enrollmentOwns(access,g)||access.conversation||access.recoveryHash||pending)return;
+  access.recoveryHash=digest;persist();showKit({v:1,site,creation_id:saved.creationId,proof},true,false);
   say('Save this private code separately before sending your first message. It is not kept in browser storage.');
  };
  $('save-kit').onclick=()=>{if(!kit)return;const url=URL.createObjectURL(new Blob([JSON.stringify(kit)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='sitecritter-recovery.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
@@ -276,29 +399,47 @@ if($('recover-form')){
  };
  $('discard-recovery').onclick=()=>{if(confirm('Recovery may already have replaced your old code. Keep the replacement code before discarding this local retry. Continue?')){try{localStorage.removeItem(retryKey);hideKit();say('Pending recovery retry discarded. Use a valid saved code for a new recovery.')}catch{say('Recovery retry storage is unavailable.',true)}}};
  $('recover-form').onsubmit=async e=>{
-  e.preventDefault();if(factorBusy||enrollmentPending())return;if(pending||$('body').value.trim()){say('Send or clear your message draft before recovering a conversation.',true);return}
+  e.preventDefault();await accessReady;if(factorBusy||opening||enrollmentPending())return;if(pending||$('body').value.trim()){say('Send or clear your message draft before recovering a conversation.',true);return}
   const text=$('old-kit').value;$('old-kit').value='';factorBusy='recover';syncFactors();e.submitter.disabled=true;
   try{
    const old=parseKit(text),keys=await pendingRecovery(old),replacement={v:1,site,creation_id:old.creation_id,proof:keys.proof};
    showKit(replacement,false,true);
-   const ack=await api('recover',{creation_id:old.creation_id,proof:old.proof,operation_id:keys.operation,replacement_capability:keys.capability,replacement_proof:keys.proof});
+   const ack=await cookieCall('recover',{creation_id:old.creation_id,proof:old.proof,operation_id:keys.operation,replacement_capability:keys.capability,replacement_proof:keys.proof});
    if(Number(ack.access_expires)*1000<=Date.now()){
     showKit(replacement,true,true);say('Recovery confirmed. Save the replacement recovery code, then use it to renew browser access.');return;
    }
-   generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();$('subject').value='';clearConversationIndicators();$('subject-label').hidden=true;$('subject').required=false;
-   showKit(replacement,true,true);say('Conversation recovered. Save the replacement recovery code; the previous code is now replaced.');await refresh();
+   const fingerprint=await sha(keys.capability);
+   let confirmed=null;
+   try{confirmed=cookieAccess(await cookieCall('visitor-cookie-status'))}catch{}
+   const recovered=confirmed?.creationId===old.creation_id&&confirmed.conversation===Number(ack.conversation_id)
+    &&confirmed.workspace===Number(ack.workspace_id)&&confirmed.capabilityHash===fingerprint?confirmed:
+    {transport:'memory',capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),
+     workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000};
+   generation++;staleCreation=null;saved=recovered;discardLegacy();persist();cursor=0;rendered.clear();$('messages').replaceChildren();$('subject').value='';clearConversationIndicators();$('subject-label').hidden=true;$('subject').required=false;
+   showKit(replacement,true,true);say('Conversation recovered. Save the replacement recovery code; the previous code is now replaced.'
+    +(saved.transport==='memory'?' Keep this page open to retain browser access.':''));await refresh();
   }catch(error){say(error.message+' Recovery was not confirmed. Keep your original code and encrypted retry; re-enter the same code to retry. A prepared replacement becomes valid only if recovery was saved.',true)}finally{factorBusy=false;e.submitter.disabled=false;resetEnrollmentView();syncFactors()}
  };
 }
-$('new').onclick=()=>{
- if(factorBusy||enrollmentPending())return;
+$('new').onclick=async()=>{
+ await accessReady;
+ if(factorBusy||opening||enrollmentPending())return;
  const warning=pending?' A message awaiting confirmation may already be saved. Starting again abandons its retry.':'';
  if(!confirm('Start a different conversation? Your topic and message drafts will be cleared. This browser will stop retaining access to this one. Keep any saved recovery code separately.'+warning))return;
- clearConversationContext(); generation++;saved=null;pending=null;cursor=0;rendered.clear();try{localStorage.removeItem(storageKey)}catch{}
+ const creationId=saved?.transport==='cookie'?saved.creationId:staleCreation;
+ if(creationId){
+  factorBusy='clear';syncFactors();
+  try{await cookieCall('visitor-cookie-clear',{creation_id:creationId})}
+  catch(error){say(error.message+' This conversation was not cleared.',true);return}
+  finally{factorBusy=false;syncFactors()}
+ }
+ clearConversationContext();generation++;saved=null;staleCreation=null;pending=null;cursor=0;rendered.clear();discardLegacy();persist();
  hideKit();resetEnrollmentView();if($('old-kit'))$('old-kit').value='';$('messages').replaceChildren();$('subject-label').hidden=false;$('subject').required=true;say('Ready for a new conversation.');
 };
-readEnrollment();syncFactors();
-if(saved?.conversation){$('subject-label').hidden=true;$('subject').required=false;refresh()}
+const accessReady=initializeAccess().then(()=>{
+ readEnrollment();syncFactors();
+ if(saved?.conversation){$('subject-label').hidden=true;$('subject').required=false;refresh()}
+});
 window.addEventListener('pagehide',()=>{clearConversationContext();hideKit();enrollmentCandidate=null;if($('enrollment-code'))$('enrollment-code').value='';if($('enrollment-retry-code'))$('enrollment-retry-code').value='';if($('old-kit'))$('old-kit').value='';$('body').value='';$('messages').replaceChildren()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(refresh,5000);
