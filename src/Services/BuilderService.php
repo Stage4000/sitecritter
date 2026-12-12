@@ -1640,15 +1640,18 @@ class BuilderService
         $nav = [];
         $urls = [];
         foreach ($pages as $candidate) {
-            $id = (int) $candidate['id'];
-            if ($id < 1) {
+            if (!is_array($candidate) || !is_string($candidate['title'] ?? null)) {
+                continue;
+            }
+            $id = filter_var($candidate['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!is_int($id)) {
                 continue;
             }
             if (($page === null && $pageId === null) || $id === $pageId) {
                 $page = $candidate;
             }
             $urls[$id] = $base . '?page=' . $id;
-            $nav[] = ['previewPageId' => $id, 'title' => (string) $candidate['title']];
+            $nav[] = ['previewPageId' => $id, 'title' => $candidate['title']];
         }
         if ($page === null) {
             return null;
