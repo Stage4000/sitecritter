@@ -42,6 +42,10 @@ $previewArticle = $articles[0] ?? null;
                 <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="layout" value="magazine"<?= $blogLayout['layout'] === 'magazine' ? ' checked' : '' ?>>
                 <span><strong class="d-block">Magazine</strong>Give the first article extra space, followed by a compact grid. Use a wider photo and headline for each story.</span>
             </label>
+            <label class="blog-layout-option card d-flex flex-row gap-3 align-items-start p-3 mb-3">
+                <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="layout" value="chronicle"<?= $blogLayout['layout'] === 'chronicle' ? ' checked' : '' ?>>
+                <span><strong class="d-block">Chronicle</strong>Present stories as a numbered editorial sequence, with the headline and summary leading and an optional cover alongside.</span>
+            </label>
             <label class="d-flex gap-3 align-items-center py-2 blog-layout-details">
                 <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="show_details" value="1"<?= $blogLayout['showDetails'] ? ' checked' : '' ?>>
                 Show author and topic
@@ -69,7 +73,7 @@ $previewArticle = $articles[0] ?? null;
         <?php endif; ?>
     </div>
     <script type="application/json" data-blog-snapshot><?= json_encode($layoutSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/blog-layout-save.js?v=2" defer></script>
+    <script src="/assets/blog-layout-save.js?v=3" defer></script>
 </section>
 <style>
 .site-blog-layout { overflow-wrap: anywhere; }

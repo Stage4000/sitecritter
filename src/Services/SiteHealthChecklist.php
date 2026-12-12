@@ -354,13 +354,13 @@ final class SiteHealthChecklist
      */
     public function deliveryHeld(array $service): bool
     {
-        $reason = $service['suspension_reason'] ?? null;
         // Match the persisted connection check: SQL TRIM removes ordinary spaces only.
-        $reasonRecorded = is_string($reason) ? trim($reason, ' ') !== '' : $reason !== null;
         return ($service['service_type'] ?? null) === 'website_hosting'
             && (in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
                 || !empty($service['parent_hold_service_id'])
-                || $reasonRecorded);
+                || (is_string($service['suspension_reason'] ?? null)
+                    ? trim($service['suspension_reason'], ' ') !== ''
+                    : ($service['suspension_reason'] ?? null) !== null));
     }
 
     /** @param array<mixed> $service */
