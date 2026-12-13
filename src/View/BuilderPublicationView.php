@@ -52,6 +52,22 @@ final class BuilderPublicationView
         $releases = self::releases($context['releases'] ?? null);
         $report = self::report($context['report'] ?? null);
         $releaseIssues = $report['issues'] ?? [];
+        $canSelect = $candidateId !== null && !$stagedRedirectText;
+        $pageCount = count($reviewPageBindings);
+        $redirectCount = count($nextRedirects);
+        // Compare only verified manifests. An unchecked draft is not an empty replacement.
+        $comparePages = $candidateId !== null && $selected_page_bindings !== null;
+        $added = $updated = $removed = 0;
+        if ($comparePages) {
+            $removed = count(array_diff_key($selected_page_bindings, $reviewPageBindings));
+            foreach ($reviewPageBindings as $pageId => $binding) {
+                if (!isset($selected_page_bindings[$pageId])) {
+                    ++$added;
+                } elseif ($selected_page_bindings[$pageId] !== $binding) {
+                    ++$updated;
+                }
+            }
+        }
 
         ob_start();
         try {
@@ -79,6 +95,27 @@ final class BuilderPublicationView
         .release-review-pages li{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--bs-border-color,#d2dce7)}
         .release-review-pages p{margin:.25rem 0}
         .release-review-pages a{display:inline-flex;align-items:center;min-height:44px}
+        .release-page-actions{display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:flex-end}
+        .release-page-actions a{max-width:100%}
+        .publication-workspace .release-next{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between}
+        .publication-workspace .release-next h2{margin:0}
+        .publication-workspace .site-builder-release-summary .release-next a{font-weight:650;padding:.5rem 1rem;border-radius:.65rem;background:var(--dash-action,#b42332);color:var(--dash-on-action,#fff);text-decoration:none}
+        .publication-workspace .release-next a:hover{text-decoration:underline}
+        .publication-workspace .release-review-status{background:var(--builder-stage-surface);padding:1rem;gap:.75rem}
+        .publication-workspace .release-review-status dd span{min-height:0}
+        .publication-workspace .release-review-status small{color:var(--dash-muted)}
+        .publication-workspace .release-steps{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;font-size:.9rem}
+        .publication-workspace .release-steps ol{gap:.25rem 1.75rem}
+        .release-steps li::marker{font-weight:700}
+        .release-steps>a{font-size:.85rem}
+        .publication-workspace .release-counts{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin-block:.75rem;list-style:none;padding:0}
+        .release-counts strong{font-variant-numeric:tabular-nums;color:var(--builder-stage-accent)}
+        .publication-workspace #release-saved-pages{scroll-margin-top:1rem}
+        @media(max-width:600px){
+            .release-page-actions{justify-content:flex-start}
+            .publication-workspace .release-steps ol{display:grid;gap:0;width:100%}
+            .publication-workspace .release-next a{width:100%;justify-content:center}
+        }
         .release-review-select{padding:1.25rem;border:2px solid var(--bs-primary,#176bd1);border-radius:16px}
         .release-review-advanced{margin-block:1.5rem;padding:1rem;border:1px solid var(--bs-border-color,#d2dce7);border-radius:12px}
         .release-review-advanced>summary{font-size:1.125rem;font-weight:600;min-height:44px;cursor:pointer}
@@ -88,30 +125,61 @@ final class BuilderPublicationView
     </style>
     <?= SiteNavigationView::render($serviceId, $serviceType, $actor, 'redirects', true, false, false, false, false, false, null, false) ?>
     <header class="site-module-header site-builder-release-header release-review-heading">
-        <div><p class="site-module-eyebrow">Builder · Redirects and publish review</p><a href="/services/<?= self::escape((string) $serviceId) ?>/builder">Back to Builder</a><h1>Review saved website</h1><p><?= self::escape($websiteName) ?> · Preview your saved pages, check the release, then choose whether to select it.</p></div>
+        <div><p class="site-module-eyebrow">Builder · Publish review</p><a href="/services/<?= self::escape((string) $serviceId) ?>/builder">Back to Builder</a><h1>Review saved website</h1><p><?= self::escape($websiteName) ?> · Only saved changes appear here. Selecting a release does not activate hosting.</p></div>
         <img src="/assets/scenes/sitecritter-release-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy">
     </header>
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?> Your submitted edits are below when they could be retained safely. Compare them with the saved draft before retrying.</div><?php endif; ?>
     <?php if ($publication_notice !== null): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
     <section class="site-builder-release-summary" aria-labelledby="builder-release-state">
-        <h2 id="builder-release-state">Release on record</h2>
-        <p>Selected release: <code><?= self::escape(substr(($selectedId ?? 'None'), 0, 12)) ?></code></p>
-        <p>Saving a draft never changes selected routes. Production activation remains held.</p>
+        <div class="release-next">
+            <?php if ($selected_error !== null): ?>
+                <h2 id="builder-release-state">Check your release history</h2>
+                <a href="#release-history">See recovery options</a>
+            <?php elseif ($submitted !== null): ?>
+                <h2 id="builder-release-state">Your redirect edits are unsaved</h2>
+                <a href="#redirect-draft">Return to your edits</a>
+            <?php elseif ($savedPages === []): ?>
+                <h2 id="builder-release-state">Start with a homepage</h2>
+                <a href="/services/<?= $serviceId ?>/builder/pages/create">Create your first page</a>
+            <?php elseif ($candidateId === null || $release_error !== null): ?>
+                <h2 id="builder-release-state">Review needs attention</h2>
+                <a href="#saved-link-checks">See what needs fixing</a>
+            <?php elseif ($releaseIssues !== []): ?>
+                <h2 id="builder-release-state">Check the flagged links</h2>
+                <a href="#saved-link-checks">Inspect links</a>
+            <?php elseif ($candidateId === $selectedId): ?>
+                <h2 id="builder-release-state">This version is already selected</h2>
+                <a href="#release-saved-pages">Inspect saved pages</a>
+            <?php else: ?>
+                <h2 id="builder-release-state">Ready for your review</h2>
+                <a href="#release-saved-pages">Preview pages first</a>
+            <?php endif; ?>
+        </div>
+        <?php if ($candidateId !== null): ?>
+            <ul class="release-counts" aria-label="Checked release contents">
+                <li><strong><?= $pageCount ?></strong> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</li>
+                <li><strong><?= $redirectCount ?></strong> <?= $redirectCount === 1 ? 'redirect' : 'redirects' ?></li>
+                <?php if ($comparePages): ?>
+                    <li>Page changes vs. selection · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
+                <?php endif; ?>
+            </ul>
+        <?php endif; ?>
     <dl class="release-review-status" aria-label="Website release status">
-        <div><dt>Bound destination</dt><dd><span><?= $reviewOrigin !== null ? self::escape($reviewOrigin) : 'Unavailable until the saved release passes review' ?></span><small>The configured destination is checked with this website’s ownership. No external site is fetched.</small></dd></div>
-        <div><dt>Current selection</dt><dd><span><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : ($candidateId === null ? 'A saved release is selected' : ($candidateId !== $selectedId ? 'A different saved release is selected' : 'The reviewed release is selected'))) ?></span><small>Host activation and production deployment remain held. This review does not verify a live site.</small></dd></div>
+        <div><dt>Website address</dt><dd><span><?= $reviewOrigin !== null ? self::escape($reviewOrigin) : 'Available after checks pass' ?></span><small>This review does not check the live site.</small></dd></div>
+        <div><dt>Current selection</dt><dd><span><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : ($candidateId === null ? 'A saved release is selected' : ($candidateId !== $selectedId ? 'A different saved release is selected' : 'The reviewed release is selected'))) ?></span><small>Hosting and deployment remain on hold.</small></dd></div>
     </dl>
-        <nav aria-label="Publishing steps">
+        <nav class="release-steps" aria-label="Publishing steps">
             <ol>
-                <li><a href="#redirect-draft">Edit redirect draft</a></li>
+                <li><a href="#release-saved-pages">Saved pages</a></li>
                 <li><a href="#saved-link-checks">Jump to saved link checks</a></li>
                 <li><?php if ($stagedRedirectText): ?><a href="#redirect-draft">Save or discard unsaved redirects</a><?php elseif ($candidateId !== null): ?><a href="#checked-release-confirmation">Review checked release</a><?php else: ?><span>No checked release ready</span><?php endif; ?></li>
             </ol>
+            <a href="#redirect-draft">Edit redirect draft</a>
         </nav>
     </section>
     <section aria-labelledby="release-saved-pages">
-        <h2 id="release-saved-pages">Saved pages in this review</h2>
+        <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
         <p>Open a saved preview before selecting. Saving another edit will require a fresh release review.</p>
         <?php if (isset($selected_page_bindings)): ?><p>The selected release is shown separately from the next review. This does not check what a public server is serving.</p><?php endif; ?>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
@@ -139,9 +207,12 @@ final class BuilderPublicationView
                         </p>
                     <?php endif; ?>
                 </div>
+                <div class="release-page-actions">
                 <?php if ($previewRevision > 0): ?>
                     <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>/preview?reviewed_revision=<?= $previewRevision ?>" target="_blank" rel="noopener noreferrer">Preview saved <?= self::escape($page['title']) ?><span class="visually-hidden"> (new tab)</span></a>
                 <?php else: ?><p>No saved revision to preview.</p><?php endif; ?>
+                    <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>" target="_blank" rel="noopener noreferrer">Edit page<span class="visually-hidden"> <?= self::escape($page['title']) ?> (new tab)</span></a>
+                </div>
             </li>
             <?php endforeach; ?>
         </ul><?php endif; ?>
@@ -189,8 +260,18 @@ final class BuilderPublicationView
         <?php endif; ?>
         <?php if ($release_error !== null): ?><p role="alert" class="alert alert-warning"><?= self::escape($release_error) ?></p><?php endif; ?>
     </section>
-    <?php if ($candidateId !== null && !$stagedRedirectText): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= self::escape((string) $serviceId) ?>/builder/releases">
+    <?php if ($canSelect): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= self::escape((string) $serviceId) ?>/builder/releases">
         <h2 id="checked-release-confirmation" tabindex="-1">Select this saved website release</h2><p>Only the saved pages listed above and the saved redirect draft are included. Unsaved editor changes are not included. This preserves the reviewed files and selects them together; it does not activate hosting or deploy a live site.</p>
+        <?php if ($nextRedirects !== []): ?>
+            <details class="release-review-advanced">
+                <summary>Check address changes (<?= $redirectCount ?>)</summary>
+                <ul>
+                    <?php foreach ($nextRedirects as $from => $to): ?>
+                        <li><code><?= self::escape($from) ?></code> redirects to <code><?= self::escape($to) ?></code></li>
+                    <?php endforeach; ?>
+                </ul>
+            </details>
+        <?php endif; ?>
         <?= CsrfToken::input() ?><input type="hidden" name="revision" value="<?= self::escape((string) $draftRevision) ?>"><input type="hidden" name="candidate" value="<?= self::escape($candidateId) ?>">
         <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this reviewed release.</label>
         <button type="submit" name="action" value="publish" class="btn btn-primary">Publish checked release</button>
