@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\BuilderBlockStack;
+use App\Services\BuilderPageDesigns;
+use Tests\Support\BuilderPublicationFixture;
+
+require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
+
+return [
+    'Each design is an editable, self-contained homepage through checked release' => static function (): void {
+        $seen = [];
+        foreach (BuilderPageDesigns::directory() as $key => $design) {
+            $fixture = new BuilderPublicationFixture();
+            try {
+                $db = $fixture->app->db()->pdo();
+                $db->exec('DELETE FROM website_page_revisions; DELETE FROM website_pages');
+                $builder = $fixture->app->builder();
+                $preview = $builder->previewPageDesign(1, 10, $key);
+                $draft = $builder->createPageDraftForCustomerService(1, 10, null, $key);
+                test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+                test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+                test_assert_same(null, $fixture->publication->selected(1, 10));
+                test_assert_same('/', $draft['page']['slug']);
+                test_assert_same(1, $draft['page']['is_homepage']);
+                test_assert_same($design['accent'], $draft['editor']['accent_color']);
+                test_assert_same($design['title'], $draft['page']['title']);
+                $stack = $draft['block_stack'];
+                test_assert_same($stack, BuilderBlockStack::parse(json_encode($stack, JSON_THROW_ON_ERROR), [], ''));
+                test_assert_same('#contact', $stack[0]['button']['url']);
+                test_assert_same(1, substr_count($preview, 'id="contact"'));
+                test_assert_same(false, str_contains($preview, '<form '));
+                test_assert_true(str_contains($preview, 'Sending is off in preview.'));
+                foreach ($stack as $block) {
+                    $layout = $block['style']['layout'];
+                    test_assert_true(!in_array($layout, ['stacked', 'split'], true));
+                    test_assert_true(!in_array($layout, $seen, true));
+                    $seen[] = $layout;
+                    test_assert_true(str_contains($preview, 'data-layout="' . $layout . '"'));
+                }
+                $still = dirname(__DIR__, 2) . '/public/assets/builder-demos/start-' . $key . '.webp';
+                test_assert_same([800, 500, IMAGETYPE_WEBP], array_slice(getimagesize($still), 0, 3));
+                $stack[0]['heading'] = 'An edited heading for ' . $key;
+                $pageId = $builder->createPage(1, 10, [
+                    'title' => $design['title'], 'slug' => '/', 'is_homepage' => 1,
+                    'accent_color' => $design['accent'], 'content_mode' => 'blocks',
+                    'block_stack_json' => json_encode($stack, JSON_THROW_ON_ERROR),
+                ], 1);
+                test_assert_same($stack, $builder->pageForCustomerService(1, 10, $pageId)['block_stack']);
+                $review = $builder->reviewSavedLinks($builder->websiteForCustomerService(1, 10), '');
+                test_assert_same(true, $review['complete']);
+                test_assert_same([], $review['errors']);
+                test_assert_same([], $review['issues']);
+                test_assert_same(null, $fixture->publication->selected(1, 10));
+                $revision = $fixture->publish();
+                $selected = $fixture->publication->selected(1, 10);
+                test_assert_same($revision, $selected['id']);
+                $files = $selected['files'];
+                $html = $files['index.html'];
+                test_assert_true(str_contains($html, $stack[0]['heading']));
+                test_assert_true(str_contains($html, 'href="#contact"'));
+                test_assert_true(str_contains($html, '/forms/submit/20/' . $pageId . '"'));
+                test_assert_same(1, substr_count($html, '<form '));
+                test_assert_same(false, str_contains($html, '/assets/builder-demos/'));
+                foreach ($stack as $block) {
+                    test_assert_true(str_contains($html, 'data-layout="' . $block['style']['layout'] . '"'));
+                    if (isset($block['image_url'])) {
+                        $bytes = file_get_contents(dirname(__DIR__, 2) . '/public' . $block['image_url']);
+                        $media = 'media/' . hash('sha256', $bytes) . '.webp';
+                        test_assert_same($bytes, $files[$media] ?? null);
+                        test_assert_true(str_contains($html, $media));
+                    }
+                }
+            } finally {
+                $fixture->cleanup();
+            }
+        }
+        test_assert_same(22, count($seen));
+    },
+    'An existing website keeps its homepage, access boundary and releases when exploring designs' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $fixture->rename('/studio');
+            $revision = $fixture->publish();
+            $builder = $fixture->app->builder();
+            $before = $builder->websiteForCustomerService(1, 10)['website']['pages'];
+            $draft = $builder->createPageDraftForCustomerService(1, 10, null, 'studio');
+            test_assert_same(0, $draft['page']['is_homepage']);
+            test_assert_same('/studio-2', $draft['page']['slug']);
+            test_assert_throws(fn () => $builder->previewPageDesign(2, 10, 'studio'), RuntimeException::class);
+            test_assert_throws(fn () => $builder->createPageDraftForCustomerService(2, 10, null, 'studio'), RuntimeException::class);
+            test_assert_throws(fn () => $builder->createPageDraftForCustomerService(1, 10, 1, 'studio'), RuntimeException::class);
+            foreach (['', '../studio', 'Studio', 'studio/', 'missing'] as $key) {
+                test_assert_throws(fn () => $builder->previewPageDesign(1, 10, $key), RuntimeException::class);
+                test_assert_throws(fn () => $builder->createPageDraftForCustomerService(1, 10, null, $key), RuntimeException::class);
+            }
+            test_assert_same($before, $builder->websiteForCustomerService(1, 10)['website']['pages']);
+            test_assert_same($revision, $fixture->publication->selected(1, 10)['id']);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
+];

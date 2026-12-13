@@ -57,6 +57,12 @@ try {
             continue;
         }
         $auth->customer=array_key_exists('customer',$input)?$input['customer']:1;
+        if ($service === 10 && ($input['selectInitialFixtureRelease'] ?? false) === true) {
+            $fixture->publish();
+        }
+        if ($service === 10 && ($input['saveNewContactSlug'] ?? false) === true) {
+            $fixture->rename();
+        }
         if ($service === 10 && in_array($input['fixtureHomepageMarker'] ?? null, ['duplicate','normal'], true)) {
             $flag = $input['fixtureHomepageMarker'] === 'duplicate' ? 1 : 0;
             $app->db()->pdo()->prepare('UPDATE website_pages SET is_homepage=? WHERE id=? AND website_id=20')

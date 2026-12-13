@@ -81,6 +81,7 @@ class BuilderController
         }
 
         $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
+        $context['builderChangesOnly'] = $request->input('page_changes') === '1';
         /** @var mixed $pageQuality */
         $pageQuality = $request->input('page_quality');
         $context['builderPageQuality'] = is_string($pageQuality) && in_array($pageQuality, ['blocked','warnings','ready'], true)
@@ -161,8 +162,31 @@ class BuilderController
             return $user;
         }
 
-        $templatePageId = (int) $request->input('template_page_id', 0);
+        $design = $request->input('design');
+        $preview = $request->input('design_preview');
         $copyPageId = $request->input('copy_page_id');
+        if ($design !== null || $preview !== null) {
+            $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
+                'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
+                    . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"];
+            if (!is_string($design) || !isset(\App\Services\BuilderPageDesigns::directory()[$design])
+                || $copyPageId !== null || $request->input('template_page_id') !== null
+                || ($preview !== null && $preview !== '1')) {
+                return new Response('Page design unavailable.', 404, $headers);
+            }
+            if ($preview === '1') {
+                try {
+                    $html = $this->app->builder()->previewPageDesign(
+                        (int) $user['customer_id'], (int) $request->route('id'), $design
+                    );
+                    return new Response($html, 200, $headers);
+                } catch (RuntimeException) {
+                    return new Response('Page design unavailable.', 404, $headers);
+                }
+            }
+        }
+        $templatePageId = (int) $request->input('template_page_id', 0);
 
         try {
             if (is_string($copyPageId) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $copyPageId) === 1 && $templatePageId === 0) {
@@ -173,7 +197,8 @@ class BuilderController
                 $context = $this->app->builder()->createPageDraftForCustomerService(
                     (int) $user['customer_id'],
                     (int) $request->route('id'),
-                    $templatePageId > 0 ? $templatePageId : null
+                    $templatePageId > 0 ? $templatePageId : null,
+                    $design
                 );
             }
         } catch (RuntimeException $exception) {
