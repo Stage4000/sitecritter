@@ -267,3 +267,151 @@ test('the native template library shows every saved record and preview without s
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await fits(page);
 });
+
+for (const width of [320, 390, 768, 1200, 1440]) test(`saved plan terms and limits fit at ${width}px`, async t => {
+    const {page, fixture, responses} = await environment(t, width);
+    const before = (await fixture({control:'plan-directory'})).state;
+    await page.goto(origin + '/admin/products');
+    const list = page.getByRole('list', {name:'Existing plans'});
+    assert.equal(await list.getByRole('listitem').count(), before.plans.length);
+    for (const [name, pricing, features] of [
+        ['Nonprofit', /\$0\.00\s+Free by approval/, /5 GB storage\s+0 email accounts/],
+        ['Team inbox', /\$4\.75\s+per inbox \/ month/, /Up to 20 inboxes per order/],
+        ['Mail essentials', /\$12\.00\s+Legacy flat \/ month/, /3 mailbox slots/],
+        ['Standard domain', /\$16\.50\s+per year/, /Catalog only/],
+        ['Professional', /\$32\.00\s+per month/, /50 GB storage\s+5 email accounts\s+Builder included/],
+    ]) {
+        const row = list.getByRole('listitem').filter({has: page.getByRole('heading', {name, exact:true})});
+        const text = await row.innerText();
+        assert.match(text, pricing);
+        assert.match(text, features);
+        if (name === 'Standard domain') assert.doesNotMatch(text, /GB storage|email accounts/);
+        assert.ok((await row.locator('.staff-plan-editor > summary').boundingBox()).height >= 44);
+    }
+    await fits(page);
+    await capture(page, 'plans-' + width);
+    if (width === 1440) {
+        await page.locator('[data-site-appearance]').selectOption('dark');
+        await capture(page, 'plans-dark-1440');
+    }
+    if (width === 320 || width === 768) {
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await fits(page);
+        await keyboard(list.locator('.staff-plan-editor > summary').first());
+        await fits(page);
+        await keyboard(page.getByRole('link', {name:'Add product', exact:true}));
+        await fits(page);
+    }
+    assert.ok(responses.every(r => r.method === 'GET'));
+});
+
+test('plan filters use saved values, preserve open drafts and reach the shared removal confirmation', async t => {
+    const {page, fixture, responses} = await environment(t, 390);
+    const before = (await fixture({control:'plan-directory'})).state;
+    await page.goto(origin + '/admin/products');
+    const list = page.getByRole('list', {name:'Existing plans'});
+    const query = page.getByRole('searchbox', {name:'Find a plan'});
+    const service = page.getByLabel('Service', {exact:true});
+    const billing = page.getByLabel('Billing', {exact:true});
+    const clear = page.getByRole('button', {name:'Clear filters'});
+    await service.selectOption('email_service');
+    assert.equal(await list.getByRole('listitem').count(), 2);
+    await billing.selectOption('inbox');
+    await query.fill('CAFE team');
+    assert.match(await list.innerText(), /Team inbox/);
+    assert.equal(await list.getByRole('listitem').count(), 1);
+    await query.fill('<script>');
+    assert.ok(await page.getByRole('heading', {name:'No matching plans'}).isVisible());
+    await keyboard(clear);
+    assert.ok(await query.evaluate(el => el === document.activeElement));
+    await query.fill('#1');
+    assert.equal(await list.getByRole('listitem').count(), 1, '#1 must not match #10');
+    await keyboard(list.locator('.staff-plan-editor > summary:visible'));
+    const name = list.getByRole('textbox', {name:'Plan name', exact:true});
+    await name.fill('Unsaved revision');
+    await query.fill('Unsaved revision');
+    assert.ok(await page.getByText(/Filters are hiding an open editor/).isVisible());
+    await query.fill('Professional');
+    await keyboard(list.locator('.staff-plan-editor > summary:visible'));
+    await keyboard(list.getByRole('link', {name:'Remove Studio hosting from sale'}));
+    const remove = list.locator('form[action="/admin/products/1/remove-from-sale"]');
+    await remove.waitFor({state:'visible'});
+    assert.equal(await list.getByRole('listitem').count(), before.plans.length);
+    assert.equal(await list.locator('form[action="/admin/products/1/edit"] [name=plan_name]').inputValue(), 'Unsaved revision');
+    assert.equal(await remove.getByRole('checkbox').isChecked(), false);
+    await keyboard(remove.getByRole('button', {name:'Remove from sale'}));
+    assert.ok(responses.every(r => r.method === 'GET'));
+    assert.deepEqual((await fixture({})).state, before);
+    await fits(page);
+});
+
+for (const javascript of [false, true]) test(`native service selection keeps draft values and isolated rates, scripts ${javascript}`, async t => {
+    const {page, fixture, responses} = await environment(t, 320, javascript);
+    const before = (await fixture({actor:3})).state;
+    await page.goto(origin + '/admin/products');
+    assert.equal(await page.locator('.staff-plan-editor, #hosting-free-signup, a[href="/admin/trial-offers"]').count(), 0);
+    await keyboard(page.getByRole('link', {name:'Add product', exact:true}));
+    const hosting = page.getByRole('radio', {name:/Website hosting/});
+    const email = page.getByRole('radio', {name:/Business email/});
+    const domain = page.getByRole('radio', {name:/Domain service/});
+    await hosting.press('ArrowRight');
+    assert.ok(await email.isChecked());
+    const form = page.getByRole('form', {name:'Create Business email plan'});
+    await form.getByLabel('Product name').fill('Studio mail');
+    await form.getByLabel('Plan name').fill('Dedicated inbox');
+    await form.getByLabel('Price per inbox per month (USD)').fill('1e2');
+    await form.getByLabel('Maximum inboxes per order').fill('17');
+    await email.press('ArrowRight');
+    assert.ok(await domain.isChecked());
+    assert.equal(await page.getByLabel('Annual domain rate (USD)').inputValue(), '');
+    await domain.press('ArrowLeft');
+    const submit = form.getByRole('button', {name:'Create business email plan'});
+    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.status() === 422), keyboard(submit)]);
+    await page.getByText('Your entered product is not confirmed saved.', {exact:true}).waitFor();
+    await focusedRecovery(page);
+    assert.ok(await email.isChecked());
+    assert.equal(await form.getByLabel('Price per inbox per month (USD)').inputValue(), '1e2');
+    assert.equal(await form.getByLabel('Maximum inboxes per order').inputValue(), '17');
+    assert.deepEqual(responses.at(-1).state, before);
+    await form.getByLabel('Price per inbox per month (USD)').fill('3.25');
+    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.status() === 200), keyboard(submit)]);
+    await page.getByRole('heading', {name:'Dedicated inbox'}).waitFor();
+    const saved = (await fixture({})).state.plans.at(-1);
+    assert.equal(saved.billing_model, 'email_per_inbox_month');
+    assert.equal(saved.billing_unit_amount, '3.25');
+    assert.equal(saved.email_accounts, 17);
+    assert.equal(saved.price_monthly, '0.00');
+    assert.equal(await page.locator('.staff-plan-tools').isVisible(), javascript);
+    await fits(page);
+    await keyboard(page.getByRole('link', {name:'Add product', exact:true}));
+    await domain.check();
+    const annual = page.getByRole('form', {name:'Create Domain service plan'});
+    await annual.getByLabel('Product name').fill('Domains');
+    await annual.getByLabel('Plan name').fill('Catalog domain');
+    await annual.getByLabel('Annual domain rate (USD)').fill('21.00');
+    await keyboard(annual.getByRole('button', {name:'Create domain service plan'}));
+    await page.getByRole('heading', {name:'Catalog domain'}).waitFor();
+    const savedDomain = (await fixture({})).state.plans.at(-1);
+    assert.equal(savedDomain.billing_model, 'domain_annual');
+    assert.equal(savedDomain.billing_unit_amount, '21.00');
+    assert.equal(savedDomain.email_accounts, 0);
+    assert.equal(responses.filter(r => r.method === 'POST').length, 3);
+});
+
+test('a stale plan reopens with a copyable draft and no submit action', async t => {
+    const {page, fixture, responses} = await environment(t, 768);
+    const before = (await fixture({control:'plan-directory', fault:'stale'})).state;
+    await page.goto(origin + '/admin/products#edit-product-11');
+    const edit = page.locator('form[action="/admin/products/11/edit"]');
+    await edit.getByLabel('Price per inbox per month (USD)').fill('6.25');
+    await Promise.all([page.waitForResponse(r => r.status() === 409), keyboard(edit.getByRole('button', {name:'Save changes'}))]);
+    await page.getByText('Your edits are not confirmed saved.', {exact:true}).waitFor();
+    await focusedRecovery(page);
+    const retained = page.getByRole('group', {name:'Retained product edit'});
+    assert.equal(await retained.getByLabel('Price per inbox per month (USD)').inputValue(), '6.25');
+    assert.equal(await retained.locator('button[type="submit"]').count(), 0);
+    assert.equal(await edit.count(), 0);
+    assert.equal(responses.filter(r => r.method === 'POST').length, 1);
+    assert.deepEqual((await fixture({})).state, before);
+    await fits(page);
+});
