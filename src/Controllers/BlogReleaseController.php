@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\BlogCheckedPublication;
 use App\Services\BlogConflict;
 use DomainException;
@@ -80,7 +82,7 @@ final class BlogReleaseController
             $action = $request->bodyInput('release_action') ?? 'select';
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     throw new BlogConflict('Your session changed. Open a fresh review before confirming.');
                 }
                 $nonce = $request->bodyInput('approval');
@@ -108,13 +110,13 @@ final class BlogReleaseController
                     }
                     $release->schedule($customer, $service, $actor, $article, $revision, $approval['generation'],
                         $approval['id'], $approval['plan']);
-                    flash('success', 'Blog release scheduled.');
+                    FlashMessages::add('success', 'Blog release scheduled.');
                 } elseif ($approval['rollback']) {
                     $release->rollback($customer, $service, $actor, $approval['generation'], $approval['id']);
-                    flash('success', 'Previous Blog release selected. Your editor drafts are unchanged.');
+                    FlashMessages::add('success', 'Previous Blog release selected. Your editor drafts are unchanged.');
                 } else {
                     $release->select($customer, $service, $actor, $article, $revision, $approval['generation'], $approval['id']);
-                    flash('success', 'Checked Blog release selected.');
+                    FlashMessages::add('success', 'Checked Blog release selected.');
                 }
                 return new Response('', 303, ['Location' => $path, 'Cache-Control' => 'private, no-store']);
             } catch (BlogConflict|DomainException $error) {
