@@ -2392,7 +2392,7 @@ HTML;
         $body = nl2br(HtmlText::escape(trim((string) ($section['body'] ?? ''))));
         $button = $this->publicButton($section['button'] ?? null);
         $label = HtmlText::escape($button['label']);
-        $url = e($button['url']);
+        $url = HtmlText::escape($button['url']);
         $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
         $bodyHtml = $body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . $body . '</div>';
         $buttonHtml = $label === '' || $url === '' ? '' : '<a class="button builder-cta-button" href="' . $url . '">' . $label . '</a>';
