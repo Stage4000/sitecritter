@@ -19,6 +19,8 @@ use App\Support\FlashMessages;
 use App\View\StoreWorksheetRecoveryView;
 use DomainException;
 use Throwable;
+use App\View\DefaultLayout;
+use App\View\StoreProductSheetView;
 
 final class StoreProductsController
 {
@@ -57,10 +59,12 @@ final class StoreProductsController
             $result = $this->app->storeProducts()->draftSheetPreview($customer, $service, $raw);
             $hasIssues = $result['notice'] !== '' || array_filter($result['rows'], static fn (array $row): bool => $row['issue'] !== null) !== [];
             $retain = is_string($raw) && strlen($raw) <= \App\Services\StoreProductDraftSheet::MAX_BYTES && mb_check_encoding($raw, 'UTF-8');
-            return $this->app->render('customer/store-product-sheet', $result + [
-                'productsPath'=>'/services/' . $service . '/store/products', 'sheetText'=>$retain ? $raw : '',
-                'previewing'=>$previewing, 'hasIssues'=>$hasIssues,
-            ], $hasIssues ? 422 : 200)->withHeaders($headers);
+            $siteName = $result['site']['name'] ?? null;
+            if (!is_string($siteName)) throw new DomainException('Product sheet preview is unavailable.');
+            $body = StoreProductSheetView::body($siteName, '/services/' . $service . '/store/products',
+                $retain ? $raw : '', $previewing, $hasIssues, $result['notice'], $result['rows']);
+            return new Response(DefaultLayout::renderContent($this->app, $body), $hasIssues ? 422 : 200,
+                ['Content-Type'=>'text/html; charset=utf-8'] + $headers);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
         } catch (Throwable) {
