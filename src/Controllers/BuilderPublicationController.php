@@ -6,6 +6,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\View\BuilderPublicationView;
+use App\View\DefaultLayout;
 use App\Services\BuilderRedirectPublication;
 use App\Support\CsrfToken;
 use DomainException;
@@ -85,8 +87,12 @@ final class BuilderPublicationController
             $context['candidate'] = null;
             $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
         }
-        return new Response($this->app->view()->render('customer/builder-publication', $context + [
-            'publication_error' => $error, 'publication_notice' => $notice, 'submitted' => $submitted,
-        ]), $status, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+        $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store'];
+        try {
+            $body = BuilderPublicationView::body($context, $user, $error, $notice, $submitted);
+        } catch (RuntimeException) {
+            return new Response('The saved release workspace could not be displayed. Reopen it to check the saved state.', 503, $headers);
+        }
+        return new Response(DefaultLayout::renderContent($this->app, $body), $status, $headers);
     }
 }
