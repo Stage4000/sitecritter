@@ -682,7 +682,12 @@ class CustomerController
             return $user;
         }
 
-        $destination = '/services/' . $request->route('id');
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+
+        $destination = '/services/' . $serviceId;
         $token = $request->input('_csrf');
         if (!is_string($token) || $token === '' || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
@@ -699,7 +704,7 @@ class CustomerController
         try {
             (new BuilderEnrollmentService($this->app))->enrollForCustomer(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
+                $serviceId,
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
@@ -720,28 +725,34 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         try {
             $this->app->domains()->attachPrimaryDomain(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
+                $serviceId,
                 (string) $request->input('domain_name'),
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         FlashMessages::add('success', 'Primary domain attached. DNS guidance is now available on the service page.');
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect('/services/' . $serviceId);
     }
 
     public function searchDomain(Request $request): Response
@@ -751,29 +762,35 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         try {
             $result = $this->app->domains()->searchAvailability(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
+                $serviceId,
                 (string) $request->input('domain_name')
             );
 
             if (!empty($result['already_attached_to_service'])) {
                 FlashMessages::add('warning', 'That domain is already attached to this service.');
 
-                return $this->app->redirect('/services/' . $request->route('id'));
+                return $this->app->redirect('/services/' . $serviceId);
             }
 
             if (!empty($result['already_attached'])) {
                 FlashMessages::add('danger', 'That domain is already attached in this platform.');
 
-                return $this->app->redirect('/services/' . $request->route('id'));
+                return $this->app->redirect('/services/' . $serviceId);
             }
 
             if (!empty($result['available'])) {
@@ -787,7 +804,7 @@ class CustomerController
             FlashMessages::add('danger', $exception->getMessage());
         }
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect('/services/' . $serviceId);
     }
 
     public function registerDomain(Request $request): Response
@@ -797,16 +814,22 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         try {
             $this->app->domains()->queueRegistration(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
+                $serviceId,
                 (string) $request->input('domain_name'),
                 (int) $request->input('registration_years', 1),
                 (int) $user['id']
@@ -814,12 +837,12 @@ class CustomerController
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         FlashMessages::add('success', 'Domain registration has been queued.');
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect('/services/' . $serviceId);
     }
 
     public function renewDomain(Request $request): Response
@@ -829,29 +852,39 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+        $domainId = CustomerSupportGrants::id($request->route('domainId'));
+        if ($domainId === null) {
+            return new Response('Domain not found.', 404);
+        }
+
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         try {
             $this->app->domains()->queueRenewal(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
-                (int) $request->route('domainId'),
+                $serviceId,
+                $domainId,
                 (int) $request->input('years', 1),
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         FlashMessages::add('success', 'Domain renewal has been queued.');
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect('/services/' . $serviceId);
     }
 
     public function syncDomain(Request $request): Response
@@ -861,28 +894,38 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+        $domainId = CustomerSupportGrants::id($request->route('domainId'));
+        if ($domainId === null) {
+            return new Response('Domain not found.', 404);
+        }
+
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         try {
             $this->app->domains()->queueSync(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
-                (int) $request->route('domainId'),
+                $serviceId,
+                $domainId,
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         FlashMessages::add('success', 'Registrar domain sync has been queued.');
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect('/services/' . $serviceId);
     }
 
     public function verifyDomain(Request $request): Response
@@ -892,8 +935,18 @@ class CustomerController
             return $user;
         }
 
-        $returnPath = '/services/' . (int) $request->route('id');
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+        $domainId = CustomerSupportGrants::id($request->route('domainId'));
+        if ($domainId === null) {
+            return new Response('Domain not found.', 404);
+        }
+
+        $returnPath = '/services/' . $serviceId;
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect($returnPath);
@@ -901,23 +954,21 @@ class CustomerController
 
         $verifiedDomainId = null;
         try {
-            $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
+            $service = $this->app->services()->forCustomer((int) $user['customer_id'], $serviceId);
 
-            if (!$service || ($service['service_type'] ?? null) !== 'website_hosting') {
+            if ($service === null || ($service['service_type'] ?? null) !== 'website_hosting') {
                 throw new RuntimeException('Service not found.');
             }
 
-            $domainId = (int) $request->route('domainId');
-            $domain = null;
-
-            foreach ($service['domains'] as $item) {
-                if ((int) $item['id'] === $domainId) {
-                    $domain = $item;
+            $domains = array_filter(is_array($service['domains'] ?? null) ? $service['domains'] : [], 'is_array');
+            $ownedDomain = false;
+            foreach ($domains as $item) {
+                if (CustomerSupportGrants::id($item['id'] ?? null) === $domainId) {
+                    $ownedDomain = true;
                     break;
                 }
             }
-
-            if (!$domain) {
+            if (!$ownedDomain) {
                 throw new RuntimeException('Domain not found.');
             }
 
@@ -925,14 +976,14 @@ class CustomerController
             $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id'], (int) $user['customer_id']);
         } catch (RuntimeException $exception) {
             if ($verifiedDomainId !== null) {
-                return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $verifiedDomainId, 'danger', 'The DNS check could not be queued. Please try again.');
+                return $this->domainCheckFeedbackRedirect($user, $serviceId, $verifiedDomainId, 'danger', 'The DNS check could not be queued. Please try again.');
             }
             FlashMessages::add('danger', $exception->getMessage());
 
             return $this->app->redirect($returnPath);
         }
 
-        return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $domainId, 'success', 'DNS check queued. The last recorded result stays visible until the new check finishes.');
+        return $this->domainCheckFeedbackRedirect($user, $serviceId, $domainId, 'success', 'DNS check queued. The last recorded result stays visible until the new check finishes.');
     }
 
     public function requestSsl(Request $request): Response
@@ -942,14 +993,20 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($serviceId === null) {
+            return new Response('Service not found.', 404);
+        }
+
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         try {
-            $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
+            $service = $this->app->services()->forCustomer((int) $user['customer_id'], $serviceId);
 
             if ($service === null) {
                 throw new RuntimeException('Service not found.');
@@ -963,12 +1020,12 @@ class CustomerController
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . $serviceId);
         }
 
         FlashMessages::add('success', 'SSL issuance has been queued.');
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect('/services/' . $serviceId);
     }
 
     public function createBackup(Request $request): Response
