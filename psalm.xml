@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <psalm xmlns="https://getpsalm.org/schema/config" errorLevel="1" findUnusedCode="true">
     <projectFiles>
+        <file name="bin/seed-catalog.php"/>
         <directory name="src"/>
         <file name="public/index.php"/>
         <file name="bin/worker.php"/>
