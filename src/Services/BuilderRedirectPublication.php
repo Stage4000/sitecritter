@@ -60,13 +60,12 @@ final class BuilderRedirectPublication
         if ($state['selected_release_id'] !== null) {
             try {
                 $selected = $this->release($site, $state['selected_release_id']);
-                /** @var array{pages:list<array{page_id:int,revision_id:int,path:string}>} $manifest */
-                $manifest = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+                $manifest = self::selectedPages($selected['manifestJson']);
                 /** @var array{pages:list<array{id:int|string,slug:string,current_revision_id?:int|string|null}>} $website */
                 $website = $context['website'];
                 /** @var array<int,array{path:string,revision:int}> $selectedPages */
                 $selectedPages = [];
-                foreach ($manifest['pages'] as $published) {
+                foreach ($manifest as $published) {
                     $selectedPages[$published['page_id']] = [
                         'path' => $published['path'], 'revision' => $published['revision_id'],
                     ];
@@ -184,7 +183,7 @@ final class BuilderRedirectPublication
     {
         $context = $this->context($customer, $service);
         $state = $context['redirect_state'];
-        $omitted = json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR);
+        $omitted = self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
         $report = $this->validateDraft($context, $state['rules_text'], $omitted);
         $context['report'] = $report;
         $context['candidate'] = null;
@@ -204,7 +203,7 @@ final class BuilderRedirectPublication
     {
         return $this->write($customer, $service, $actor, $revision, 'publish', function (array $context) use ($expected, $actor): string {
             $state = $context['redirect_state'];
-            $report = $this->validateDraft($context, $state['rules_text'], json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
+            $report = $this->validateDraft($context, $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
             if (!$report['complete'] || $report['errors'] !== [] || $this->broken($report)) {
                 throw new RuntimeException('Repair the listed internal links before publishing.');
             }
@@ -220,7 +219,7 @@ final class BuilderRedirectPublication
                 $encoded['files'] = array_map('base64_encode', $artifact['files']);
                 $q = $this->app->db()->prepare('INSERT INTO website_builder_releases (id, website_id, payload_json, draft_json, actor_user_id, created_at) VALUES (:id, :site, :payload, :draft, :actor, NOW())');
                 $q->execute(['id' => $artifact['id'], 'site' => $site, 'payload' => json_encode($encoded, JSON_THROW_ON_ERROR),
-                    'draft' => json_encode(['rules' => $state['rules_text'], 'omitted' => json_decode($state['omitted_json'], true)], JSON_THROW_ON_ERROR), 'actor' => $actor]);
+                    'draft' => json_encode(['rules' => $state['rules_text'], 'omitted' => self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR))], JSON_THROW_ON_ERROR), 'actor' => $actor]);
             }
             // Read back and verify immutable bytes before selecting. Selection and audit commit together.
             $this->release($site, $artifact['id']);
@@ -400,7 +399,7 @@ final class BuilderRedirectPublication
     {
         $state = $context['redirect_state'];
         $artifact = $this->app->builder()->buildWebsiteRelease((int) $context['service']['customer_id'], (int) $context['service']['id'],
-            $this->origin($context), $state['rules_text'], json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
+            $this->origin($context), $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
         return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context);
     }
 
@@ -475,9 +474,14 @@ final class BuilderRedirectPublication
             $result = $operation($context);
             $q = $pdo->prepare('SELECT revision, selected_release_id FROM website_redirect_drafts WHERE website_id = :site');$q->execute(['site' => $site]);$after = $q->fetch(PDO::FETCH_ASSOC);
             if ($after === false) { throw new RuntimeException('Redirect settings are unavailable. Reopen and try again.'); }
+            $afterRevision = filter_var($after['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($afterRevision === false || !array_key_exists('selected_release_id', $after)
+                || ($after['selected_release_id'] !== null && !is_string($after['selected_release_id']))) {
+                throw new RuntimeException('Redirect settings are unavailable. Reopen and try again.');
+            }
             $this->app->audit()->log($actor, 'builder.release_' . $operationName, 'website', (int) $site, ['service_id' => $service,
                 'previous_release' => $context['redirect_state']['selected_release_id'], 'selected_release' => $after['selected_release_id'],
-                'previous_revision' => $revision, 'revision' => (int) $after['revision']]);
+                'previous_revision' => $revision, 'revision' => $afterRevision]);
             return $result;
         });
     }
@@ -492,7 +496,7 @@ final class BuilderRedirectPublication
     private function select(int $site, ?string $id): void
     {
         $pdo = $this->app->db()->pdo();
-        $pages = $id === null ? [] : json_decode($this->release($site, $id)['manifestJson'], true, 512, JSON_THROW_ON_ERROR)['pages'];
+        $pages = $id === null ? [] : self::selectedPages($this->release($site, $id)['manifestJson']);
         $q = $pdo->prepare('UPDATE website_pages SET is_published = 0 WHERE website_id = :site');$q->execute(['site' => $site]);
         foreach ($pages as $page) {
             $q = $pdo->prepare('SELECT id FROM website_page_revisions WHERE id = :revision AND page_id = :page');$q->execute(['revision' => $page['revision_id'], 'page' => $page['page_id']]);
@@ -512,7 +516,47 @@ final class BuilderRedirectPublication
         $q = $this->app->db()->prepare('SELECT draft_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
         $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
         if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
-        return json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        /** @var mixed $draft */
+        $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($draft) || !is_string($draft['rules'] ?? null)) {
+            throw new RuntimeException('The saved release redirect draft is invalid.');
+        }
+        return ['rules' => $draft['rules'], 'omitted' => self::omittedPageIds($draft['omitted'] ?? null)];
+    }
+
+    /** @return list<int> */
+    private static function omittedPageIds(mixed $decoded): array
+    {
+        if (!is_array($decoded) || !array_is_list($decoded)) {
+            throw new RuntimeException('The saved release page choices are invalid.');
+        }
+        $ids = [];
+        foreach ($decoded as $id) {
+            if (!is_int($id) || $id < 1) {
+                throw new RuntimeException('The saved release page choices are invalid.');
+            }
+            $ids[] = $id;
+        }
+        return $ids;
+    }
+
+    /** @return list<array{page_id:int,revision_id:int,path:string}> */
+    private static function selectedPages(string $encoded): array
+    {
+        /** @var mixed $manifest */
+        $manifest = json_decode($encoded, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest) || !is_array($manifest['pages'] ?? null) || !array_is_list($manifest['pages'])) {
+            throw new RuntimeException('Checked release page metadata is invalid.');
+        }
+        $pages = [];
+        foreach ($manifest['pages'] as $page) {
+            if (!is_array($page) || !is_int($page['page_id'] ?? null) || $page['page_id'] < 1
+                || !is_int($page['revision_id'] ?? null) || $page['revision_id'] < 1 || !is_string($page['path'] ?? null)) {
+                throw new RuntimeException('Checked release page metadata is invalid.');
+            }
+            $pages[] = ['page_id' => $page['page_id'], 'revision_id' => $page['revision_id'], 'path' => $page['path']];
+        }
+        return $pages;
     }
 
     /** @return array{id:string,manifestJson:string,files:array<string,string>} */

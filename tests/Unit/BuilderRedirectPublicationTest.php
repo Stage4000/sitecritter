@@ -4,6 +4,24 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 $with = static function(callable $test): void {$f=new BuilderPublicationFixture();try {$test($f);}finally{$f->cleanup();}};
 return [
+    'invalid stored release choices preserve redirect draft and audit history' => static function () use ($with): void {
+        $with(static function ($f): void {
+            $id = $f->publish();
+            $pdo = $f->app->db()->pdo();
+            $set = $pdo->prepare('UPDATE website_builder_releases SET draft_json = :draft WHERE id = :id');
+            $set->execute(['draft' => '{"rules":"","omitted":["1"]}', 'id' => $id]);
+            $before = $pdo->query('SELECT * FROM website_redirect_drafts')->fetchAll(PDO::FETCH_ASSOC);
+            $audits = (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+            test_assert_throws(
+                fn () => $f->publication->revert(1, 10, 1, $f->revision()),
+                RuntimeException::class,
+                'saved release page choices are invalid'
+            );
+            test_assert_same($before, $pdo->query('SELECT * FROM website_redirect_drafts')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($audits, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        });
+    },
+
     'a lost redirect draft rolls back its mutation and audit instead of reporting success' => static function() use($with): void {
         $with(static function($f): void {
             $pdo=$f->app->db()->pdo();
