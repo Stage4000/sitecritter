@@ -57,6 +57,8 @@ foreach ($websiteServices as $websiteService) {
 $activeWebsiteCount = $websiteCounts['active'];
 $attentionWebsiteCount = $websiteCounts['attention'];
 $settingUpWebsiteCount = $websiteCounts['setup'];
+$invoicesNeedingPayment = count(array_filter($invoices, static fn (mixed $invoice): bool => is_array($invoice)
+    && in_array($invoice['status'] ?? null, ['unpaid', 'overdue'], true)));
 $isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] && empty($subscriptions) && empty($notifications);
 $fallbackService = null;
 foreach ($services as $candidateService) {
@@ -113,6 +115,12 @@ $nextAction += [
                          sizes="(min-width: 64rem) 24rem, calc(100vw - 4rem)" width="1536" height="1024" alt="" decoding="async">
                 </figure>
             <?php endif; ?>
+        </section>
+    <?php endif; ?>
+    <?php if (!$inCustomerSupport && $invoicesNeedingPayment > 0): ?>
+        <section class="site-dashboard-payment-reminder" aria-label="Payment reminder">
+            <p><strong><?= $invoicesNeedingPayment ?> <?= $invoicesNeedingPayment === 1 ? 'invoice needs' : 'invoices need' ?> payment.</strong> Review the saved charges and due dates.</p>
+            <a class="site-link" href="/dashboard#invoices-payment-heading">Review invoices</a>
         </section>
     <?php endif; ?>
     <?php if ($canNavigate && !$isNewWorkspace): ?>
