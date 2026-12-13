@@ -472,6 +472,11 @@ final class SiteConnectionService
      */
     private function observation(array $row,string $binding,mixed $challengeId):array
     {
+        $observedBinding = $row['target_binding'] ?? null;
+        $observedChallenge = $row['challenge_id'] ?? null;
+        if (!is_string($observedBinding) || !is_string($observedChallenge)) {
+            throw new SiteConnectionUnavailable();
+        }
         if(!in_array($row['state'],['checking','completed','superseded'],true) || !$this->storedTime($row['requested_at'])
             || ($row['completed_at']!==null && !$this->storedTime($row['completed_at']))) {throw new SiteConnectionUnavailable();}
         $completed=$row['completed_at']===null?null:$this->utc($row['completed_at']);
@@ -493,7 +498,7 @@ final class SiteConnectionService
         foreach(['dns','tls','content'] as $part) {$observation[$part]['observedAt']=$row['observation_json']!==null && $observation[$part]['state']!=='not_checked'?$completed:null;}
         return ['id'=>(int)$row['id'],'hostname'=>$row['hostname'],'state'=>$state,
             'requestedAt'=>$this->utc($row['requested_at']),'completedAt'=>$completed,
-            'matchesCurrentTarget'=>hash_equals($row['target_binding'],$binding) && is_string($challengeId) && hash_equals($row['challenge_id'],$challengeId),
+            'matchesCurrentTarget'=>hash_equals($observedBinding,$binding) && is_string($challengeId) && hash_equals($observedChallenge,$challengeId),
             'isStale'=>$row['observation_json']!==null && $row['completed_at']<$this->offset(-900)]+$observation;
     }
     /**
