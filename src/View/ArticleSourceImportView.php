@@ -9,6 +9,51 @@ use App\Support\CsrfToken;
 
 final class ArticleSourceImportView
 {
+    /**
+     * Produce only the data the unsaved preview needs. A workspace-wide record
+     * must not select a saved draft, a recovery mode, or renderer context.
+     *
+     * @param array<mixed> $workspace
+     * @param array{values:array<string,mixed>,photosOmitted:int} $prepared
+     * @return array<string,mixed>
+     */
+    public static function previewData(int $serviceId, array $workspace, array $prepared): array
+    {
+        $site = $workspace['website'] ?? null;
+        if (!is_array($site) || !is_string($site['name'] ?? null)) {
+            throw new \RuntimeException('The article preview workspace is unavailable.');
+        }
+        $assetRows = is_array($workspace['assets'] ?? null) ? $workspace['assets'] : [];
+        $assets = array_values(array_filter(array_map(
+            static function (mixed $asset): ?array {
+                if (!is_array($asset) || !is_int($asset['id'] ?? null) || !is_string($asset['original_name'] ?? null)) {
+                    return null;
+                }
+                return ['id' => $asset['id'], 'original_name' => $asset['original_name']];
+            },
+            $assetRows,
+        ), is_array(...)));
+        $topics = is_array($workspace['savedTopics'] ?? null) ? $workspace['savedTopics'] : [];
+
+        return [
+            'service' => ['id' => $serviceId],
+            'website' => ['name' => $site['name']],
+            'assets' => $assets,
+            'savedTopics' => array_values(array_filter($topics, is_string(...))),
+            'savedTopicsLimited' => ($workspace['savedTopicsLimited'] ?? false) === true,
+            'canEdit' => ($workspace['canEdit'] ?? false) === true,
+            'values' => $prepared['values'],
+            'revision' => 0,
+            'notice' => '',
+            'unsaved' => true,
+            'articleSourcePhotosOmitted' => $prepared['photosOmitted'],
+            'articleSourcePreview' => true,
+            'workspaceSection' => 'articles',
+            'workspaceArticleIndex' => false,
+            'message' => null,
+        ];
+    }
+
     public static function rejection(Application $app, int $serviceId, string $destination, string $notice): string
     {
         return DefaultLayout::renderContent($app, self::rejectionBody($serviceId, $destination, $notice));
