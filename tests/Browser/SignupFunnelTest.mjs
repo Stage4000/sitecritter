@@ -1,3 +1,4 @@
+import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -13,6 +14,9 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
+
+registerPlanChoiceCases({ environment, origin });
+
 async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
