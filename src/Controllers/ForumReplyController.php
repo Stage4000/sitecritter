@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\ForumReplyService;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumWritePermissionChanged;
@@ -52,14 +54,14 @@ final class ForumReplyController
         if ($posted && $available) {
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     $notice = 'Your session changed. Open a fresh copy and compare your reply before trying again.';
                     $status = 403; $paused = true;
                 } else {
                     $replies->add($customer, $service, $this->id($user['id'] ?? null), $thread,
                         $this->id($request->bodyInput('thread_revision')), $this->id($request->bodyInput('category_revision')),
                         $request->bodyInput('body'), $request->bodyInput('create_key'));
-                    flash('success', 'Private reply saved. Nothing was published.');
+                    FlashMessages::add('success', 'Private reply saved. Nothing was published.');
                     return new Response('', 303, ['Location' => $path, 'Cache-Control' => 'private, no-store']);
                 }
             } catch (ForumWritePermissionChanged) {

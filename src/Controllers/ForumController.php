@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\ForumCategoryConflict;
 use App\Services\ForumCategoryValidationNotice;
 use App\Services\ForumCategoryFilters;
@@ -121,7 +123,7 @@ final class ForumController
 
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     if ($json) { return $this->categoryJson(['ok' => false], 419); }
                     return $this->app->render('customer/forum-category', $context + [
                         'workspaceSection' => 'forum', 'workspaceForumEditor' => true, 'values' => $values, 'revision' => $revision,
@@ -146,12 +148,12 @@ final class ForumController
                         $request->bodyInput('description') ?? ''
                     );
                     if ($json) { return $this->categoryJson(['ok' => true, 'snapshot' => $this->categorySnapshot($identity, $saved)]); }
-                    flash('success', $categoryId === null ? 'Category added.' : 'Category saved.');
+                    FlashMessages::add('success', $categoryId === null ? 'Category added.' : 'Category saved.');
                 } elseif ($categoryId !== null && in_array($action, ['archive', 'restore'], true)) {
                     $archived = $action === 'archive';
                     $this->app->forumCategories()->setArchived($customerId, $serviceId, $actorId, $categoryId,
                         $this->revision($request->bodyInput('revision')), $archived);
-                    flash('success', $archived ? 'Category archived.' : 'Category restored.');
+                    FlashMessages::add('success', $archived ? 'Category archived.' : 'Category restored.');
                 } else {
                     throw new InvalidArgumentException('Choose an action on this page.');
                 }
