@@ -28,17 +28,17 @@ final readonly class BlogTopicQuery
         if ($topic !== null) $topic = self::savedLabel($topic);
         $unclassified = $input['unclassified'] ?? null;
         if (!in_array($unclassified, [null, '0', '1'], true)) {
-            throw new DomainException('Choose whether to show drafts without a topic.');
+            throw new BlogTopicRejected(BlogTopicRejection::NoTopicChoice);
         }
         if ($topic !== null && $unclassified === '1') {
-            throw new DomainException('Choose a named topic or drafts without a topic.');
+            throw new BlogTopicRejected(BlogTopicRejection::ConflictingFilters);
         }
         $title = BlogService::titleSearch($input['q'] ?? '');
-        if ($title === null) throw new DomainException('Use a single-line title search of up to 80 characters.');
+        if ($title === null) throw new BlogTopicRejected(BlogTopicRejection::TitleSearch);
         $before = $input['before'] ?? null;
         if ($before !== null) {
             $before = PlatformSuperAdmin::id($before);
-            if ($before === null) throw new DomainException('Reopen the newest draft page.');
+            if ($before === null) throw new BlogTopicRejected(BlogTopicRejection::DraftPage);
         }
         $after = $input['topic_after'] ?? null;
         if ($after === '') $after = null;
@@ -50,7 +50,7 @@ final readonly class BlogTopicQuery
     {
         if (!is_string($value) || $value === '' || $value !== trim($value) || strlen($value) > 80
             || preg_match('//u', $value) !== 1 || preg_match('/[\x00-\x1F\x7F]/', $value)) {
-            throw new DomainException('Enter an exact topic of up to 80 bytes, without surrounding spaces or line breaks.');
+            throw new BlogTopicRejected(BlogTopicRejection::TopicLabel);
         }
         return $value;
     }
@@ -62,7 +62,7 @@ final readonly class BlogTopicQuery
     {
         if (!is_string($value) || $value === '' || $value !== trim($value) || strlen($value) > 80
             || preg_match('//u', $value) !== 1 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
-            throw new DomainException('Reopen the first topic page.');
+            throw new BlogTopicRejected(BlogTopicRejection::TopicPage);
         }
         return $value;
     }
@@ -71,11 +71,11 @@ final readonly class BlogTopicQuery
     {
         if ($action === 'clear') {
             if ($value !== null && $value !== '') {
-                throw new DomainException('Leave the new topic empty when removing topics.');
+                throw new BlogTopicRejected(BlogTopicRejection::ClearDestination);
             }
             return '';
         }
-        if ($action !== 'assign') throw new DomainException('Choose to assign or remove a topic.');
+        if ($action !== 'assign') throw new BlogTopicRejected(BlogTopicRejection::TopicAction);
         return self::label($value);
     }
 
@@ -84,13 +84,13 @@ final readonly class BlogTopicQuery
     public static function selection(array $input): array
     {
         if ($input === [] || count($input) > self::BATCH_LIMIT) {
-            throw new DomainException('Choose between 1 and 20 saved drafts.');
+            throw new BlogTopicRejected(BlogTopicRejection::BatchSize);
         }
         $ids = [];
         foreach ($input as $value) {
             $id = PlatformSuperAdmin::id($value);
             if ($id === null || in_array($id, $ids, true)) {
-                throw new DomainException('Choose each saved draft once.');
+                throw new BlogTopicRejected(BlogTopicRejection::DuplicateSelection);
             }
             $ids[] = $id;
         }
@@ -106,12 +106,12 @@ final readonly class BlogTopicQuery
     public static function decodeTopicCursor(mixed $cursor): string
     {
         if (!is_string($cursor) || preg_match('/\A(?:[0-9A-F]{2}){1,80}\z/D', $cursor) !== 1) {
-            throw new DomainException('Reopen the first topic page.');
+            throw new BlogTopicRejected(BlogTopicRejection::TopicPage);
         }
         $label = hex2bin($cursor);
-        if ($label === false) throw new DomainException('Reopen the first topic page.');
+        if ($label === false) throw new BlogTopicRejected(BlogTopicRejection::TopicPage);
         try { self::savedLabel($label); }
-        catch (DomainException) { throw new DomainException('Reopen the first topic page.'); }
+        catch (DomainException) { throw new BlogTopicRejected(BlogTopicRejection::TopicPage); }
         return $label;
     }
 

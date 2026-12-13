@@ -704,6 +704,7 @@
                                 </nav>
                             <?php endif; ?>
                             <?php $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy(); ?>
+                            <?php require __DIR__ . '/partials/mailbox-action-style.php'; ?>
                             <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>
                                 <?php
                                 $mailboxTarget = $mailbox['status'] === 'suspended' ? 'active' : 'suspended';
@@ -765,8 +766,9 @@
                                         </div>
                                     <?php endif; ?>
                                     <div class="site-mailbox-tools">
-                                        <div>
-                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/password" class="border rounded p-3 h-100">
+                                        <details class="site-mailbox-action">
+                                            <summary aria-label="Change password for <?= e($mailbox['email_address']) ?>">Change password</summary>
+                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/password">
                                                 <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
@@ -774,16 +776,19 @@
                                                 <small id="mailbox-password-hint-<?= (int) $mailbox['id'] ?>" class="form-text d-block mb-3">Use 10 to 72 bytes. Some characters use more than one byte.</small>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Update password for ' . $mailbox['email_address']) ?>">Update password</button>
                                             </form>
-                                        </div>
+                                        </details>
                                         <div>
                                             <?php if ($mailboxBlockReason === null): ?>
-                                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status" class="border rounded p-3 h-100">
+                                                <details class="site-mailbox-action">
+                                                    <summary aria-label="<?= e(($mailboxTarget === 'active' ? 'Reactivate' : 'Suspend') . ' ' . $mailbox['email_address']) ?>"><?= $mailboxTarget === 'active' ? 'Reactivate' : 'Suspend' ?> mailbox</summary>
+                                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status">
                                                     <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                     <input type="hidden" name="status" value="<?= e($mailboxTarget) ?>">
                                                     <div class="small text-muted mb-3">Temporarily disable or restore mailbox access.</div>
                                                     <button class="btn btn-outline-secondary btn-sm w-100" type="submit" aria-label="<?= e(($mailboxTarget === 'active' ? 'Reactivate mailbox ' : 'Suspend mailbox ') . $mailbox['email_address']) ?>"><?= $mailboxTarget === 'active' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
                                                 </form>
+                                                </details>
                                             <?php else: ?>
                                                 <div class="border rounded p-3 h-100">
                                                     <h4 class="h6">Mailbox access</h4>
@@ -793,8 +798,9 @@
                                                 </div>
                                             <?php endif; ?>
                                         </div>
-                                        <div>
-                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder" class="border rounded p-3 h-100">
+                                        <details class="site-mailbox-action">
+                                            <summary aria-label="Autoresponder for <?= e($mailbox['email_address']) ?>">Autoresponder</summary>
+                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder">
                                                 <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <div class="form-check mb-2">
@@ -807,7 +813,7 @@
                                                 <textarea class="form-control form-control-sm mb-3" id="mail-message-<?= (int) $mailbox['id'] ?>" name="responder_message" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" rows="3"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Save autoresponder for ' . $mailbox['email_address']) ?>">Save autoresponder</button>
                                             </form>
-                                        </div>
+                                        </details>
                                     </div>
                                 </section>
                             <?php endforeach; ?>

@@ -95,7 +95,7 @@ final class ForumThreadService
     public function create(int $customerId, int $serviceId, int $actorId, int $categoryId, int $categoryRevision, mixed $title, mixed $body, mixed $createKey): int
     {
         if (!is_string($createKey) || preg_match('/^[a-f0-9]{32}$/D', $createKey) !== 1) {
-            throw new ForumThreadConflict('Open a fresh copy of the form before creating a thread.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::CreateThreadFormStale);
         }
         $content = $this->content($title, $body);
         $pdo = $this->app->db()->pdo();
@@ -114,14 +114,14 @@ final class ForumThreadService
                 $id=(int)$pdo->lastInsertId();
                 $history=new ForumThreadHistory($this->app);
                 $state=$history->current($customerId,$serviceId,$id,true);
-                if($state['category_revision']!==$params['category_revision']) {throw new ForumThreadConflict('The category changed. Open a fresh copy.');}
+                if($state['category_revision']!==$params['category_revision']) {throw new ForumThreadConflict(ForumThreadConflictReason::CreateThreadCategoryChanged);}
                 $history->capture($state,$actorId,'created');
                 return $id;
             }, withThread: true, withHistory: true);
         } catch (PDOException $error) {
             $code = (int) ($error->errorInfo[1] ?? 0);
             if ($code === 1062 || ($code === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed: forum_threads.create_key'))) {
-                throw new ForumThreadConflict('This form has already been used. Check the thread list before starting another thread.');
+                throw new ForumThreadConflict(ForumThreadConflictReason::CreateThreadFormAlreadyUsed);
             }
             throw $error;
         }
@@ -142,7 +142,7 @@ final class ForumThreadService
         int $categoryRevision, int $followupRevision, bool $done): void
     {
         if ($revision < 1 || $categoryRevision < 1 || $followupRevision < 0 || $followupRevision >= self::MAX_REVISION) {
-            throw new ForumThreadConflict('Open a fresh thread before changing its follow-up state.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::FollowupThreadStale);
         }
         $params=['service'=>$service,'customer'=>$customer,'thread'=>$thread,'revision'=>$revision,
             'category_revision'=>$categoryRevision,'followup_revision'=>$followupRevision];
@@ -154,7 +154,7 @@ final class ForumThreadService
                 . ' AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS . '
                     INNER JOIN forum_categories c ON c.website_id=w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
                     AND c.id=forum_threads.category_id AND c.revision=:category_revision AND c.is_archived=0)', $params)->rowCount();
-            if ($rows !== 1) { throw new ForumThreadConflict('The thread or its follow-up state changed. Open a fresh copy.'); }
+            if ($rows !== 1) { throw new ForumThreadConflict(ForumThreadConflictReason::FollowupStateChanged); }
             $this->app->audit()->log($actor,$done ? 'forum.thread_followup_completed' : 'forum.thread_followup_reopened',
                 'forum_thread',$thread,['service_id'=>$service,'followup_revision'=>$params['followup_revision']+1]);
         }, withThread:true, withAudit:true);
@@ -173,7 +173,7 @@ final class ForumThreadService
     private function update(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, string $fields, array $extra, string $categoryCondition = ' AND c.is_archived = 0'): void
     {
         if ($revision < 1 || $revision >= self::MAX_REVISION || $categoryRevision < 1) {
-            throw new ForumThreadConflict('Open the thread again before making a change.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::ThreadChangeStale);
         }
         $params = $extra + ['service' => $serviceId, 'customer' => $customerId, 'thread' => $threadId, 'revision' => $revision, 'category_revision' => $categoryRevision];
         ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($fields, $categoryCondition, $params, $customerId, $serviceId, $threadId, $actorId): void {
@@ -195,7 +195,7 @@ final class ForumThreadService
     private function checkChanged(int $changed): void
     {
         if ($changed !== 1) {
-            throw new ForumThreadConflict('The thread or its category changed. Open a fresh copy before trying again.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::ThreadOrCategoryChanged);
         }
     }
 

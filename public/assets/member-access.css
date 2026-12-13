@@ -53,14 +53,17 @@ a { color: var(--accent); text-underline-offset: .23em; }
 .member-link { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; min-height: 44px; font-weight: 700; }
 .member-list .member-link::after { content: ""; width: .48rem; height: .48rem; border-block-start: 2px solid currentColor; border-inline-end: 2px solid currentColor; transform: rotate(45deg); margin-inline-start: .2rem; }
 .member-link:hover { color: var(--accent-strong); }
-.member-link:focus-visible, .member-button:focus-visible, .member-code:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.member-link:focus-visible, .member-button:focus-visible, .member-code:focus-visible, .member-code-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .member-button, .member-code { min-height: 48px; font: inherit; border: 1px solid var(--accent); border-radius: .7rem; padding: .65rem 1rem; }
 .member-button { color: #fff; background: var(--accent); font-weight: 750; cursor: pointer; box-shadow: 0 8px 20px rgb(162 14 45 / .15); }
 .member-button:hover { background: var(--accent-strong); }
 .member-button.secondary { background: var(--card); color: var(--accent); box-shadow: none; }
 .member-button.secondary:hover { background: var(--soft); }
 .member-label { display: block; margin: 1.2rem 0 .4rem; font-weight: 700; }
-.member-code { display: block; width: min(100%, 29rem); background: var(--card); color: var(--ink); margin: 0 0 1rem; }
+.member-code-entry { display: flex; flex-wrap: wrap; align-items: stretch; gap: .65rem; margin: 0 0 1rem; }
+.member-code { display: block; flex: 1 1 16rem; min-width: 0; width: min(100%, 29rem); background: var(--card); color: var(--ink); margin: 0; }
+.member-code-toggle { min-height: 48px; padding: .65rem 1rem; border: 1px solid var(--accent); border-radius: .7rem; background: var(--card); color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.member-code-toggle:hover { background: var(--soft); }
 .member-crumb { margin-block-end: 1rem; }
 .member-page { padding: 0; overflow: hidden; }
 .member-page-head { position: relative; padding: clamp(1.3rem, 4vw, 2.5rem); overflow: hidden; background: linear-gradient(110deg, var(--card), var(--soft)); border-block-end: 1px solid var(--edge); }

@@ -76,7 +76,7 @@ test('owner can search a member’s current and past access without changing it 
  await capture(e,'search-saved-access');
 });
 
-for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guided member invite uses actual sessions and protected page/PDF delivery ${width}px ${theme} JS=${js}`,{timeout:90000},async t=>{
+for(const [width,theme,js]of [[390,'light',false],[320,'dark',true],[1440,'dark',true]])test(`guided member invite uses actual sessions and protected page/PDF delivery ${width}px ${theme} JS=${js}`,{timeout:90000},async t=>{
  const e=await environment(t,width,theme,js),{page,context,origin,fixture}=e;await page.goto(origin+base);await page.getByRole('heading',{name:'Add your first member',exact:true}).waitFor();await capture(e,'empty');const path=await add(e);await capture(e,'member-empty');
  await choose(e,path);assert.doesNotMatch(await page.locator('main').innerText(),/UNPUBLISHED PRIVATE DRAFT|PRIVATE DRAFT MUST STAY PRIVATE/);await page.getByText('Includes PDF: Lesson worksheet',{exact:false}).waitFor();await capture(e,'review');await confirm(e);const state=JSON.parse(fixture('stats'));assert.equal(state.members.length,1);assert.equal(state.pages.length,1);assert.equal(state.pdfs.length,1);assert.equal(state.pdfs[0].asset_id,101);await capture(e,'member-access');
  await page.goto(origin+path+'/code');const issue=await formData(page,'form[action$="/code"]');await keyboard(page,page.getByRole('button',{name:'Issue sign-in code',exact:true}));const code=await page.getByLabel('New sign-in code',{exact:true}).inputValue();assert.match(code,/^[a-f0-9]{64}$/);const portal=await page.getByLabel('My access link',{exact:true}).inputValue();assert.equal(new URL(portal).origin,origin);await capture(e,'code-issued');
@@ -94,9 +94,29 @@ for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guid
   theme==='dark'?'rgb(21, 27, 36)':'rgb(247, 245, 246)');
  assert.equal(await member.locator('.member-guide').evaluate(el=>el.complete&&el.naturalWidth>0),true,'local guide art loads');
  assert.doesNotMatch(await member.locator('body').innerText(),/Published drawing lesson|Standalone practice guide|PRIVATE CURRENT LESSON/);
+ const codeField=member.getByLabel('Sign-in code',{exact:true});
+ const codeToggle=member.locator('[data-member-code-toggle]');
+ if(js){
+  await codeToggle.waitFor({state:'visible'});
+  assert.equal(await codeToggle.getAttribute('aria-pressed'),'false');
+  await codeField.fill('synthetic-visible-check');
+  await keyboard(member,codeToggle);
+  assert.equal(await codeField.getAttribute('type'),'text');
+  assert.equal(await codeField.inputValue(),'synthetic-visible-check');
+  assert.equal(await codeToggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await codeToggle.textContent(),'Hide code');
+  await member.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  assert.equal(await codeField.getAttribute('type'),'password');
+  assert.equal(await codeToggle.getAttribute('aria-pressed'),'false');
+  await keyboard(member,codeToggle);
+  await keyboard(member,codeToggle);
+  assert.equal(await codeField.getAttribute('type'),'password');
+  assert.equal(await codeToggle.getAttribute('aria-pressed'),'false');
+  await codeField.fill('');
+ }else assert.equal(await codeToggle.isVisible(),false,'native sign-in stays usable without JavaScript');
  await capture({...e,page:member,width:memberWidth},'visitor-sign-in');
  const before=(await memberContext.cookies()).find(c=>c.name==='PHPSESSID').value;
- await member.getByLabel('Sign-in code',{exact:true}).fill(code);
+ await codeField.fill(code);
  await keyboard(member,member.getByRole('button',{name:'Sign in',exact:true}));
  const privatePage=member.getByRole('link',{name:'Published drawing lesson',exact:true});
  await privatePage.waitFor();

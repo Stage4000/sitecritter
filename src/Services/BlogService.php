@@ -420,22 +420,22 @@ final class BlogService
         $articles = BlogTopicQuery::selection($articles);
         if ($topic !== '') BlogTopicQuery::label($topic);
         if (preg_match('/\A[a-f0-9]{64}\z/D', $reviewHash) !== 1) {
-            throw new DomainException('Review the topic changes again before confirming them.');
+            throw new BlogTopicRejected(BlogTopicRejection::ReviewHash);
         }
         return BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use (
             $customer, $service, $actor, $website, $articles, $topic, $reviewHash, $authorize
         ): array {
             if ($authorize !== null) $authorize();
             $site = $this->owned($customer, $service, true);
-            if ((int)$site['id'] !== $website) throw new DomainException('This topic review belongs to another website.');
+            if ((int)$site['id'] !== $website) throw new BlogTopicRejected(BlogTopicRejection::ReviewWebsite);
             try {
                 $proposal = $this->topicChangeProposal($site, $service,
                     $this->topicChangeRows($website, $articles, true), $topic, true);
             } catch (DomainException) {
-                throw new BlogConflict('A selected draft, photo or plan changed. Nothing was organized. Review the current drafts again.');
+                throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftPhotoOrPlanChanged);
             }
             if (!hash_equals($proposal['hash'], $reviewHash)) {
-                throw new BlogConflict('A selected draft, time plan or approval changed. Nothing was organized. Review the current drafts again.');
+                throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftPlanOrApprovalChanged);
             }
             $cancelled = 0;
             $held = 0;
@@ -451,12 +451,12 @@ final class BlogService
                 $updated = $this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW()
                     WHERE id=:article AND website_id=:site AND revision=:old');
                 $updated->execute(['new'=>$revision, 'article'=>$change['id'], 'site'=>$website, 'old'=>$change['revision']]);
-                if ($updated->rowCount() !== 1) throw new BlogConflict('A selected draft changed. Nothing was organized.');
+                if ($updated->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftChanged);
                 if ($change['activePlan']) {
                     $plan = $this->app->db()->pdo()->prepare('UPDATE website_blog_publication_plans SET cancelled=1,
                         plan_version=:new WHERE article_id=:article AND plan_version=:old AND cancelled=0');
                     $plan->execute(['new'=>$change['planVersion']+1, 'article'=>$change['id'], 'old'=>$change['planVersion']]);
-                    if ($plan->rowCount() !== 1) throw new BlogConflict('A selected time plan changed. Nothing was organized.');
+                    if ($plan->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::PlanChanged);
                     $cancelled++;
                     $this->app->audit()->log($actor, 'blog.publication_plan_cancelled', 'website_article', $change['id'],
                         ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$change['planVersion']+1,
@@ -467,7 +467,7 @@ final class BlogService
                         SET status='needs_review',resolved_at_utc=:now
                         WHERE website_id=:site AND article_id=:article AND approval_id=:approval AND status='scheduled'");
                     $approval->execute(['now'=>$resolvedAt, 'site'=>$website, 'article'=>$change['id'], 'approval'=>$change['approvalId']]);
-                    if ($approval->rowCount() !== 1) throw new BlogConflict('A selected approval changed. Nothing was organized.');
+                    if ($approval->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::ApprovalChanged);
                     $held++;
                 }
                 $this->app->audit()->log($actor, 'blog.draft_topic_changed', 'website_article', $change['id'],
@@ -501,7 +501,7 @@ final class BlogService
             LEFT JOIN website_blog_scheduled_releases s ON s.article_id=a.id AND s.website_id=a.website_id
             WHERE a.website_id=:site AND a.id IN (' . implode(',', $placeholders) . ') ORDER BY a.id'
             . ($lock ? $this->lock() : ''), $parameters);
-        if (count($rows) !== count($articles)) throw new DomainException('One or more selected drafts are unavailable on this website.');
+        if (count($rows) !== count($articles)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
         return $rows;
     }
 
@@ -517,16 +517,16 @@ final class BlogService
         foreach ($rows as $row) {
             $revision = (int)$row['revision'];
             $content = $this->decode((string)$row['content_json']);
-            if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new DomainException('A selected draft cannot receive another saved version.');
+            if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new BlogTopicRejected(BlogTopicRejection::DraftVersion);
             if ($content['category'] === $topic) {
-                throw new DomainException('“' . $content['title'] . '” already has that topic. Leave it unselected and review the other drafts.');
+                throw new BlogTopicRejected(BlogTopicRejection::AlreadyAssigned);
             }
             if ($content['asset_id'] !== null && !in_array($content['asset_id'], $available, true)) {
-                throw new DomainException('A selected draft has an unavailable photo. Review its editor before organizing it.');
+                throw new BlogTopicRejected(BlogTopicRejection::UnavailablePhoto);
             }
             $active = $row['plan_version'] !== null && !(bool)$row['cancelled'];
             if ($active && ((int)$row['plan_version'] < 1 || (int)$row['plan_version'] >= PHP_INT_MAX - 1)) {
-                throw new DomainException('A selected time plan cannot receive another version. Review it individually.');
+                throw new BlogTopicRejected(BlogTopicRejection::PlanVersion);
             }
             $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$content['title'],
                 'oldTopic'=>$content['category'], 'sourceJson'=>(string)$row['content_json'], 'activePlan'=>$active,
