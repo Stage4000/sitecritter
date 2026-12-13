@@ -155,7 +155,7 @@ test('customer directory reads and searches saved accounts from phone to desktop
             await page.screenshot({path:resolve(process.env.ADMIN_CATALOG_SCREENSHOTS,'customer-directory-'+options.width+'-'+options.theme+'.png'),fullPage:true});
         }
         if(options.width===320&&!options.textScale){
-            const search=page.getByRole('searchbox',{name:'Search by name or billing email'});
+            const search=page.getByRole('searchbox',{name:'Search by name, billing email, or account ID'});
             await search.fill('Alpha_%!');
             await Promise.all([page.waitForURL(url=>url.searchParams.get('q')==='Alpha_%!'),search.press('Enter')]);
             assert.equal(await accounts.count(),1);
@@ -164,6 +164,11 @@ test('customer directory reads and searches saved accounts from phone to desktop
             await page.getByRole('link',{name:'Clear search'}).press('Enter');
             await page.waitForURL('https://customer-directory.example.test/admin/customers');
             assert.equal(await accounts.count(),4);
+            await search.fill('#2');
+            await Promise.all([page.waitForURL(url=>url.searchParams.get('q')==='#2'),search.press('Enter')]);
+            assert.equal(await accounts.count(),1);
+            assert.match(await accounts.first().innerText(),/Alpha_%! Paper & Ink/);
+            await fits(page);
         }
         await page.context().close();
     }

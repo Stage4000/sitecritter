@@ -69,7 +69,7 @@ return [
         test_assert_same(200, admin_customer_search_result($response, 'status'));
         test_assert_same(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'], admin_customer_search_result($response, 'headers'));
         test_assert_true(str_contains($html, 'action="/admin/customers" method="get"'));
-        test_assert_true(str_contains($html, 'Search by name or billing email'));
+        test_assert_true(str_contains($html, 'Search by name, billing email, or account ID'));
         test_assert_true(!str_contains($html, 'Clear search'));
         preg_match_all('#href="/admin/customers/([0-9]+)"[^>]*>Open#', $html, $matches);
         test_assert_same(['4', '3', '2', '1'], $matches[1]);
@@ -90,6 +90,26 @@ return [
         }
         $result = admin_customer_search_result(admin_customer_search_request($app, ['q' => 'alpha']), 'body');
         test_assert_true(str_contains($result, 'role="status">2 matching customers.'));
+    },
+    'staff can find one exact account ID without treating it as a name or email fragment' => static function (): void {
+        [$app] = admin_customer_search_fixture();
+        $_SESSION = [];
+        foreach (['#2', '#0002'] as $q) {
+            $response = admin_customer_search_request($app, ['q' => $q]);
+            test_assert_same(200, admin_customer_search_result($response, 'status'));
+            $html = admin_customer_search_result($response, 'body');
+            preg_match_all('#href="/admin/customers/([0-9]+)"[^>]*>Open#', $html, $matches);
+            test_assert_same(['2'], $matches[1]);
+            test_assert_true(str_contains($html, 'value="' . $q . '"'));
+        }
+        $missing = admin_customer_search_result(admin_customer_search_request($app, ['q' => '#200']), 'body');
+        test_assert_true(str_contains($missing, 'No matching customers.'));
+        test_assert_true(!str_contains($missing, 'Alpha_%! Paper'));
+        foreach (['#0', '#' . str_repeat('9', 80)] as $q) {
+            $response = admin_customer_search_request($app, ['q' => $q]);
+            test_assert_same(422, admin_customer_search_result($response, 'status'));
+            test_assert_true(!str_contains(admin_customer_search_result($response, 'body'), 'finance_alpha@'));
+        }
     },
     'staff search distinguishes no matching customer, invalid search and an empty directory' => static function (): void {
         [$app] = admin_customer_search_fixture();

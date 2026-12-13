@@ -108,11 +108,24 @@ class AdminController
             : null;
         $invalidSearch = $search === null || mb_strlen($search, 'UTF-8') > 120
             || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
+        $accountId = null;
+        if (!$invalidSearch && preg_match('/^#([0-9]+)$/D', $search, $matches) === 1) {
+            $digits = ltrim($matches[1], '0');
+            if ($digits === '' || strlen($digits) > strlen((string) PHP_INT_MAX)
+                || (strlen($digits) === strlen((string) PHP_INT_MAX) && strcmp($digits, (string) PHP_INT_MAX) > 0)) {
+                $invalidSearch = true;
+            } else {
+                $accountId = (int) $digits;
+            }
+        }
         $customers = [];
         if (!$invalidSearch) {
             $where = '';
             $params = [];
-            if ($search !== '') {
+            if ($accountId !== null) {
+                $where = 'WHERE c.id = :account_id';
+                $params = ['account_id' => $accountId];
+            } elseif ($search !== '') {
                 // Treat LIKE metacharacters as literal characters in names and email addresses.
                 $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
                 $where = "WHERE c.name LIKE :name ESCAPE '!' OR c.billing_email LIKE :email ESCAPE '!'";
