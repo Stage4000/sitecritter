@@ -10,7 +10,8 @@ if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instan
     [$plansBySection, $rateReady, $sectionType, $selectedEmailParent, $signupPlan] = $scope('plansBySection', 'rateReady', 'sectionType', 'selectedEmailParent', 'signupPlan');
     [$signupPlanId, $signup_plan_id, $signup_trial_links, $type, $websiteHint] = $scope('signupPlanId', 'signup_plan_id', 'signup_trial_links', 'type', 'websiteHint');
 }
-?><?php
+
+use App\Services\FreeWebsiteSignup;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
 
@@ -29,45 +30,160 @@ if ($websiteHint === null && count($emailParents) === 1) {
         }
     }
 }
-$hostingPlanId = null;
 $signupPlanId = $signup_plan_id ?? null;
 $signupPlan = null;
 $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Business email', 'domain_service' => 'Domains'];
 $planSectionDescriptions = [
-    'website_hosting' => 'Find a home for your website and choose the tools you need to manage it.',
-    'email_service' => 'Add business inboxes to an active website hosting service.',
-    'domain_service' => 'Manage domain registration and renewal from your website.',
+    'website_hosting' => 'Compare storage and site creation options.',
+    'email_service' => 'Add inboxes to an active hosting service.',
+    'domain_service' => 'Register or renew a domain from your website’s domain tools.',
 ];
 $firstPlanBySection = [];
 $plansBySection = [];
 foreach ($plans as $plan) {
     $planType = $plan['service_type'];
-    $plansBySection[$planType][] = $plan;
-    if (isset($planSections[$planType])) {
-        $firstPlanBySection[$planType] ??= (int) $plan['id'];
+    if ($planType === 'website_hosting' && (string) $plan['id'] === $signupPlanId) {
+        $signupPlan = $plan;
+    } else {
+        $plansBySection[$planType][] = $plan;
     }
-    if ($planType === 'website_hosting') {
-        $hostingPlanId ??= $plan['id'];
-        if ((string) $plan['id'] === $signupPlanId) $signupPlan = $plan;
-    }
+}
+// The choice is a navigation hint. Move the current catalog row, including its own
+// form, so visual, reading and keyboard order agree even without JavaScript.
+if ($signupPlan !== null) {
+    $plansBySection['website_hosting'] ??= [];
+    array_unshift($plansBySection['website_hosting'], $signupPlan);
 }
 $displaySections = array_keys($planSections);
 foreach (array_keys($plansBySection) as $type) {
-    if (!isset($planSections[$type])) $displaySections[] = $type;
+    if (isset($planSections[$type])) {
+        $firstPlanBySection[$type] = (int) $plansBySection[$type][0]['id'];
+    } else {
+        $displaySections[] = $type;
+    }
 }
+$hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
 ?>
+<style>
+.site-catalog { overflow-wrap: anywhere; container-type: inline-size; }
+.site-catalog .site-catalog-hero {
+    padding: .7rem clamp(1rem, 2.4vw, 2rem) 1rem;
+    grid-template-columns: minmax(0, 1fr) min(23%, 13rem);
+    gap: .6rem;
+    background: linear-gradient(125deg, var(--dash-surface) 65%, var(--dash-next) 65%);
+    border-radius: 1rem;
+}
+.site-catalog .site-catalog-guide { inline-size: 100%; }
+.site-catalog .site-catalog-hero::before { inset-inline-start: 68%; }
+.site-catalog .site-catalog-kicker { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.site-catalog .site-catalog-heading h1 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 3.3vw, 2.25rem); }
+.site-catalog .site-catalog-lead { margin: 0; font-size: 1rem; max-inline-size: 58ch; }
+.site-catalog .site-catalog-lead a { font-weight: 650; }
+.site-catalog .site-billing-note {
+    grid-template-columns: auto 1fr;
+    padding: .85rem 1.1rem;
+    gap: .4rem 1.2rem;
+    font-size: .9rem;
+    background: var(--dash-surface);
+}
+.site-catalog .site-billing-note h2 { margin: 0; font-size: .95rem; }
+.site-catalog .site-catalog-group { margin-block: 1.6rem 2.5rem; }
+.site-catalog .site-catalog-group-heading {
+    flex-direction: row;
+    align-items: start;
+    gap: .45rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+}
+.site-catalog .site-catalog-group-heading h2 { font-size: 1.4rem; font-weight: 700; color: var(--dash-ink); }
+.site-catalog .site-catalog-group-heading > span { padding-top: .25rem; }
+.site-catalog .catalog-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.site-catalog .site-catalog-plan { container-type: inline-size; }
+.site-catalog .site-catalog-plan .card { display: grid; grid-template-rows: 1fr auto; }
+.site-catalog :is(.catalog-summary, .catalog-checkout) { padding: 1.35rem; min-width: 0; }
+.site-catalog .catalog-summary { position: relative; }
+.site-catalog .catalog-summary::before {
+    content: "";
+    position: absolute;
+    inset: .7rem .7rem auto auto;
+    width: 2.5rem;
+    height: .75rem;
+    background: repeating-linear-gradient(115deg, transparent 0 4px, var(--dash-edge) 4px 6px);
+}
+.site-catalog [data-signup-choice] .catalog-summary::before { display: none; }
+.site-catalog .site-catalog-choice-label { color: var(--dash-action); margin-bottom: .35rem; }
+.site-catalog .catalog-selected {
+    float: inline-end;
+    margin-inline-start: .5rem;
+    max-width: 100%;
+    padding: .2rem .6rem;
+    border-radius: .5rem;
+    background: var(--dash-next);
+}
+.site-catalog .catalog-summary h3 { font-size: 1.3rem; font-weight: 680; margin-bottom: .5rem; }
+.site-catalog .catalog-summary ul { color: var(--dash-muted); margin-bottom: 0; }
+.site-catalog .catalog-summary li:last-child { margin-bottom: 0; }
+.site-catalog .catalog-summary a { display: inline-flex; min-height: 44px; align-items: center; margin-top: .5rem; }
+.site-catalog .catalog-checkout { background: var(--dash-canvas); border-block-start: 1px solid var(--dash-edge); }
+.site-catalog .catalog-checkout > p:last-child { margin-bottom: 0; }
+.site-catalog .catalog-checkout .form-label { font-size: .92rem; font-weight: 650; }
+.site-catalog .catalog-checkout :is(input, select, button) { min-height: 44px; min-width: 0; max-width: 100%; }
+.site-catalog .catalog-checkout .btn { font-weight: 650; border-radius: .6rem; }
+.site-catalog .catalog-checkout .btn:disabled { color: var(--dash-muted); background: var(--dash-subtle); border-color: var(--dash-edge); opacity: 1; }
+.site-catalog .catalog-checkout [role="status"] { color: var(--dash-ink); font-weight: 700; }
+.site-catalog .catalog-checkout summary { min-height: 44px; padding-block: .6rem; color: var(--dash-action); font-weight: 650; }
+.site-catalog .catalog-checkout summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
+.site-catalog .site-catalog-order-impact { padding: 0; background: none; margin: 0 0 1rem; border: 0; }
+@container (min-width: 40rem) {
+    .site-catalog-plan > .card.h-100 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+    .site-catalog .catalog-checkout { display: grid; align-content: center; border-block: 0; border-inline-start: 1px solid var(--dash-edge); }
+}
+@container (max-width: 22rem) {
+    .site-catalog :is(.catalog-summary, .catalog-checkout) { padding: 1rem; }
+    .site-catalog .catalog-summary::before { display: none; }
+    .site-catalog .catalog-selected { float: none; margin-inline-start: 0; width: fit-content; }
+}
+@media (max-width: 36rem) {
+    .site-catalog .site-billing-note { grid-template-columns: minmax(0, 1fr); }
+    .site-catalog .site-catalog-hero { padding: .5rem .9rem .9rem; }
+    .site-catalog .site-catalog-group-heading > span { display: none; }
+    .site-catalog .site-catalog-sections { gap: .4rem; }
+    .site-catalog .site-catalog-sections a { padding-inline: .55rem; font-size: .85rem; }
+    .site-catalog .site-catalog-sections span { display: none; }
+}
+@container (max-width: 21rem) {
+    .site-catalog .site-catalog-sections a { flex: 1 1 0; justify-content: center; text-align: center; padding-inline: .25rem; }
+}
+/* Give zoomed text the full line before breaking words beside decorative artwork. */
+@container (max-width: 16rem) {
+    .site-catalog .site-catalog-hero { grid-template-columns: minmax(0, 1fr); }
+    .site-catalog :is(.site-catalog-guide, .site-catalog-kicker span) { display: none; }
+    .site-catalog .site-catalog-sections { flex-direction: column; }
+    .site-catalog :is(.site-catalog-hero, .site-billing-note, .catalog-summary, .catalog-checkout) { padding-inline: .5rem; }
+}
+</style>
 <div class="container site-catalog py-3">
     <div class="site-catalog-hero">
         <div class="site-catalog-heading">
-            <p class="site-catalog-kicker">Your SiteCritter workspace</p>
+            <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
             <h1>Choose a plan</h1>
-            <p class="site-catalog-lead">Choose what your site needs next. Review the price and setup details before you create an order.</p>
-            <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
+            <?php if ($signupPlanId !== null): ?>
+                <p class="site-catalog-lead" role="status">
+                    <?php if ($signupPlan !== null): ?>
+                        <a href="#<?= e('plan-' . $signupPlanId) ?>">Review <?= e($signupPlan['name']) ?></a> before placing an order.
+                    <?php else: ?>
+                        Your earlier plan choice is no longer available. Choose from the current plans below.
+                    <?php endif; ?>
+                </p>
+            <?php elseif ($plans): ?>
+                <p class="site-catalog-lead">Review what’s included and how you’ll be billed.</p>
+            <?php endif; ?>
         </div>
         <img class="site-catalog-guide" src="/assets/scenes/sitecritter-guide-red-v2-1024.webp" width="320" height="213" alt="" decoding="async">
     </div>
 
-    <?php if ($firstPlanBySection !== []): ?>
+    <?php if (count($firstPlanBySection) > 1): ?>
         <nav class="site-catalog-sections" aria-label="Plan categories">
             <?php foreach ($planSections as $type => $label): ?>
                 <?php if (isset($firstPlanBySection[$type])): ?>
@@ -75,22 +191,12 @@ foreach (array_keys($plansBySection) as $type) {
                 <?php endif; ?>
             <?php endforeach; ?>
         </nav>
+    <?php endif; ?>
+    <?php if (isset($firstPlanBySection['website_hosting']) || isset($firstPlanBySection['email_service'])): ?>
         <aside class="site-billing-note" aria-labelledby="plan-order-note">
             <h2 id="plan-order-note">Before you order</h2>
-            <p>Ordering a paid plan creates an invoice. Setup starts after payment. Approved free websites do not create an invoice. Business email needs an active website hosting service.</p>
+            <p>Ordering a paid plan creates an invoice. Setup starts after payment.<?php if ($hostingPlanId !== null): ?> Approved free websites do not create an invoice.<?php endif; ?></p>
         </aside>
-    <?php endif; ?>
-
-    <?php if ($signupPlanId !== null): ?>
-        <div class="site-catalog-choice" role="status">
-            <?php if ($signupPlan !== null): ?>
-                <strong>Your plan choice: <?= e($signupPlan['product_name']) ?> · <?= e($signupPlan['name']) ?>.</strong>
-                Review the current price and details below. Paid plans create an invoice only when you choose Create order.
-                <a href="#<?= e('plan-' . $signupPlanId) ?>">Review your plan</a>
-            <?php else: ?>
-                Your earlier plan choice is no longer available. Choose from the current plans below.
-            <?php endif; ?>
-        </div>
     <?php endif; ?>
 
     <?php if (!$plans): ?>
@@ -104,13 +210,14 @@ foreach (array_keys($plansBySection) as $type) {
         <section class="site-catalog-group" aria-labelledby="<?= e('catalog-' . $sectionType) ?>">
             <div class="site-catalog-group-heading">
                 <div>
-                    <p class="site-catalog-group-kicker">Explore plans</p>
                     <h2 id="<?= e('catalog-' . $sectionType) ?>"><?= e($planSections[$sectionType] ?? 'More services') ?></h2>
-                    <p><?= e($planSectionDescriptions[$sectionType] ?? 'Review the available service options for your account.') ?></p>
+                    <?php if ($sectionType !== 'website_hosting' || count($plansBySection[$sectionType]) > 1): ?>
+                        <p><?= e($planSectionDescriptions[$sectionType] ?? 'Review the available service options for your account.') ?></p>
+                    <?php endif; ?>
                 </div>
                 <span><?= count($plansBySection[$sectionType]) ?> <?= count($plansBySection[$sectionType]) === 1 ? 'option' : 'options' ?></span>
             </div>
-            <div class="row g-4">
+            <div class="catalog-grid">
         <?php foreach ($plansBySection[$sectionType] as $plan): ?>
             <?php
                 $isEmail = $plan['service_type'] === 'email_service';
@@ -138,42 +245,52 @@ foreach (array_keys($plansBySection) as $type) {
                 }
                 $canConfigureEmail = $hasEmailHosting && (!$perInbox || $rateReady);
                 $planFragment = 'plan-' . (string) $plan['id'];
+                $freeWebsiteSignup = FreeWebsiteSignup::eligible($plan);
+                $enrollment = $freeWebsiteSignup ? ($free_website_enrollments[(int) $plan['id']] ?? null) : null;
+                $chosen = $signupPlan !== null && (string) $plan['id'] === $signupPlanId;
             ?>
-            <div class="col-md-6 col-xl-4 site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
-                <div class="card metric-card h-100">
-                    <div class="card-body">
-                        <?php if ($signupPlan !== null && (string) $plan['id'] === $signupPlanId): ?><p class="site-catalog-choice-label">Your plan choice</p><?php endif; ?>
-                        <p class="site-catalog-plan-type"><?= e($planSections[$plan['service_type']] ?? 'Service') ?></p>
-                        <p class="site-catalog-plan-product"><?= e($plan['product_name']) ?></p>
-                        <h3 class="h4"><?= e($plan['name']) ?></h3>
+            <article class="site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1" aria-labelledby="<?= e($planFragment . '-name') ?>"<?= $chosen ? ' data-signup-choice' : '' ?>>
+                <div class="card h-100">
+                    <div class="catalog-summary">
+                        <?php if ($chosen): ?><p class="site-catalog-choice-label catalog-selected">Your plan choice</p><?php endif; ?>
+                        <?php if (strcasecmp(trim($plan['product_name']), $planSections[$sectionType] ?? '') !== 0
+                            && strcasecmp(trim($plan['product_name']), trim($plan['name'])) !== 0): ?>
+                            <p class="site-catalog-plan-product"><?= e($plan['product_name']) ?></p>
+                        <?php endif; ?>
+                        <h3 id="<?= e($planFragment . '-name') ?>"><?= e($plan['name']) ?></h3>
                         <?php if ($isRawPilot): ?>
                             <p class="site-catalog-choice-label">Private hosting pilot</p>
                             <p>Bring an existing website without converting it to Builder.</p>
                         <?php endif; ?>
+                        <?php if ($freeWebsiteSignup): ?>
+                            <div class="site-catalog-price fw-bold">Free</div>
+                        <?php elseif ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
+                            <div class="site-catalog-price fw-bold"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : ' / month') ?></span></div>
+                        <?php endif; ?>
+                        <?php if (!$isDomain): ?>
+                            <ul>
+                                <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
+                                <?php if ($isEmail): ?>
+                                    <?php if ($perInbox && $rateReady): ?>
+                                        <li>Up to <?= $inboxLimit ?> <?= $inboxLimit === 1 ? 'inbox' : 'inboxes' ?></li>
+                                    <?php elseif (!$perInbox): ?>
+                                        <li><?= e((string) $plan['email_accounts']) ?> mailbox slots</li>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <li><?= $plan['builder_enabled'] ? 'Visual Builder included' : 'Hosting only · No Builder' ?></li>
+                                    <li>Domain and HTTPS management</li>
+                                <?php endif; ?>
+                            </ul>
+                        <?php endif; ?>
                         <?php if (!$isRawPilot && in_array((int)$plan['id'],$signup_trial_links['plans'] ?? [],true)): ?>
-                            <p><a href="/trials/<?= e((string)$plan['id']) ?>">Review trial terms</a></p>
+                            <a href="/trials/<?= e((string)$plan['id']) ?>">Review trial terms</a>
                         <?php endif; ?>
-                        <?php if ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
-                            <div class="site-catalog-price fw-bold mb-2"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="fs-6 text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : '/mo') ?></span></div>
-                        <?php endif; ?>
+                    </div>
+                    <div class="catalog-checkout">
                         <?php if ($isDomain): ?>
-                            <p>Manage domain registration or renewal from your website’s Domains section. Standalone checkout isn’t available here.</p>
-                            <a class="btn btn-outline-primary" href="/dashboard#services">Find your website</a>
+                            <p>Standalone checkout isn’t available here.</p>
+                            <a class="btn btn-outline-primary w-100" href="/dashboard#services">Find your website</a>
                         <?php else: ?>
-                        <ul class="text-muted">
-                            <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
-                            <?php if ($isEmail): ?>
-                                <li><?= $perInbox ? 'Choose up to ' . e((string) $inboxLimit) . ' inboxes' : e((string) $plan['email_accounts']) . ' mailbox slots' ?></li>
-                                <li>Works with an active website hosting service</li>
-                            <?php else: ?>
-                                <li><?= $plan['builder_enabled'] ? 'Builder enabled' : 'Hosting only' ?></li>
-                                <li>Manage your main domain and HTTPS with this hosting plan</li>
-                            <?php endif; ?>
-                        </ul>
-                        <?php
-                        $freeWebsiteSignup = \App\Services\FreeWebsiteSignup::eligible($plan);
-                        $enrollment = $freeWebsiteSignup ? ($free_website_enrollments[(int) $plan['id']] ?? null) : null;
-                        ?>
                         <?php if ($freeWebsiteSignup && $enrollment === null): ?>
                             <p class="small">Requires approval for your account. Contact SiteCritter support if you are not enrolled. No invoice or renewal charge.</p>
                         <?php elseif ($enrollment !== null && $enrollment['started']): ?>
@@ -187,13 +304,30 @@ foreach (array_keys($plansBySection) as $type) {
                             <p class="small">You can start one free website. No invoice or renewal charge.</p>
                         <?php endif; ?>
                         <?php if (!$freeWebsiteSignup || ($enrollment !== null && !$enrollment['started'])): ?>
-                        <form method="post" action="<?= $freeWebsiteSignup ? '/orders/free-website' : '/orders' ?>">
+                        <form method="post" action="<?= $freeWebsiteSignup ? '/orders/free-website' : '/orders' ?>" aria-labelledby="<?= e($planFragment . '-name') ?>">
                             <?= csrf_input() ?>
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
                             <?php if (!$freeWebsiteSignup): ?>
                                 <input type="hidden" name="purchase_request_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
                             <?php endif; ?>
                             <?php if ($isEmail): ?>
+                                <?php if (!$canConfigureEmail): ?>
+                                    <p id="<?= e($planFragment . '-help') ?>">
+                                        <?php if ($perInbox && !$rateReady): ?>
+                                            This email plan can’t be ordered right now.
+                                        <?php elseif (!$hasEmailHosting): ?>
+                                            Business email needs an active website hosting service.
+                                            <?php if ($hostingPlanId !== null): ?>
+                                                <a href="#<?= e('plan-' . (string) $hostingPlanId) ?>">View a hosting plan</a>
+                                                or <a href="/dashboard#services">check your existing services</a>.
+                                            <?php else: ?>
+                                                <a href="/dashboard#services">Check your existing services</a>.
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    </p>
+                                    <details>
+                                        <summary>Preview email setup</summary>
+                                <?php endif; ?>
                                 <?php if ($perInbox && $inboxLimit > 0 && $rateReady): ?>
                                     <div class="mb-3">
                                         <label class="form-label" for="<?= e($planFragment . '-inboxes') ?>">Number of inboxes</label>
@@ -203,12 +337,10 @@ foreach (array_keys($plansBySection) as $type) {
                                             <p class="small mb-0" data-inbox-monthly-estimate role="status" aria-atomic="true" hidden></p>
                                         <?php endif; ?>
                                     </div>
-                                <?php elseif ($perInbox): ?>
-                                    <p>This email plan can’t be ordered right now.</p>
                                 <?php endif; ?>
                                 <div class="mb-3">
                                     <label class="form-label" for="<?= e($planFragment . '-hosting') ?>">Website hosting service</label>
-                                    <select class="form-select" id="<?= e($planFragment . '-hosting') ?>" name="parent_service_id" aria-describedby="<?= e($planFragment . '-help') ?>" <?= $hasEmailHosting ? 'required' : 'disabled' ?>>
+                                    <select class="form-select" id="<?= e($planFragment . '-hosting') ?>" name="parent_service_id" aria-describedby="<?= e($planFragment . '-help') ?>" <?= $canConfigureEmail ? 'required' : 'disabled' ?>>
                                         <?php if (!$hasEmailHosting): ?>
                                             <option value="">No active hosting services</option>
                                         <?php elseif ($selectedEmailParent === null): ?>
@@ -220,31 +352,30 @@ foreach (array_keys($plansBySection) as $type) {
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
-                                    <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help">
-                                        <?php if (!$hasEmailHosting): ?>
-                                            Business email needs an active website hosting service.
-                                            <?php if ($hostingPlanId !== null): ?>
-                                                <a href="#<?= e('plan-' . (string) $hostingPlanId) ?>">View a hosting plan</a>
-                                                or <a href="/dashboard#services">check your existing services</a>.
+                                    <?php if ($canConfigureEmail): ?>
+                                        <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help">
+                                            <?php if ($websiteHint !== null && $selectedEmailParent !== null): ?>
+                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?>. You can choose a different website.
+                                            <?php elseif ($websiteHint !== null): ?>
+                                                That website is not available for this email add-on. Choose an active website from the list.
                                             <?php else: ?>
-                                                <a href="/dashboard#services">Check your existing services</a>.
+                                                Choose the website that should use this email add-on.
                                             <?php endif; ?>
-                                        <?php elseif ($websiteHint !== null && $selectedEmailParent !== null): ?>
-                                            Initially selected: <?= e((string) $selectedEmailParent['name']) ?>. You can choose a different website.
-                                        <?php elseif ($websiteHint !== null): ?>
-                                            That website is not available for this email add-on. Choose an active website from the list.
-                                        <?php else: ?>
-                                            Choose the website that should use this email add-on.
-                                        <?php endif; ?>
-                                    </p>
+                                        </p>
+                                    <?php endif; ?>
                                 </div>
+                                <?php if (!$canConfigureEmail): ?>
+                                    </details>
+                                <?php endif; ?>
                             <?php endif; ?>
                             <?php if (!$freeWebsiteSignup): ?>
                                 <p class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
                                     <?php if ($isRawPilot): ?>
                                         Creating the invoice does not charge you or make your site public. Verified payment queues setup. Check your service status for availability.
-                                    <?php elseif ($isEmail): ?>
+                                    <?php elseif ($perInbox): ?>
                                         Create order generates an invoice for the number of inboxes you choose. No payment is taken now. Email setup starts after payment is confirmed.
+                                    <?php elseif ($isEmail): ?>
+                                        Create order generates an invoice for the flat monthly rate. No payment is taken now. Email setup starts after payment is confirmed.
                                     <?php else: ?>
                                         Create order generates an invoice for this plan. No payment is taken now. Website setup starts after payment is confirmed.
                                     <?php endif; ?>
@@ -258,7 +389,7 @@ foreach (array_keys($plansBySection) as $type) {
                         <?php endif; ?>
                     </div>
                 </div>
-            </div>
+            </article>
         <?php endforeach; ?>
             </div>
         </section>
