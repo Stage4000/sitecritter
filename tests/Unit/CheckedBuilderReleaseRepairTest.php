@@ -34,6 +34,42 @@ $stage = static function (BuilderPublicationFixture $fixture, array $snapshot): 
 };
 
 return [
+    'the checked repair worker gives one safe notice when an earlier backup is no longer available' => static function (): void {
+        require_once dirname(__DIR__) . '/Support/Fakes.php';
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $selected = $fixture->publish();
+            $db = $fixture->app->db();
+            $pdo = $db->pdo();
+            $pdo->exec("ALTER TABLE backup_restores ADD COLUMN backup_id INTEGER;
+                ALTER TABLE backup_restores ADD COLUMN status TEXT;
+                ALTER TABLE backup_restores ADD COLUMN started_at TEXT;
+                ALTER TABLE backup_restores ADD COLUMN last_error TEXT;
+                CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY);
+                INSERT INTO user_roles VALUES (1,2);
+                INSERT INTO backup_restores(id,service_id,requested_by_user_id,backup_id,status) VALUES (9,10,1,55,'queued')");
+            $notifications = new Tests\Support\FakeNotificationService();
+            $app = new class($fixture->app->config(), $db, $notifications) extends App\Application {
+                public function __construct(array $config, private App\Database\Database $database, private App\Services\NotificationService $messages)
+                { parent::__construct($config); }
+                public function db(): App\Database\Database { return $this->database; }
+                public function notifications(): App\Services\NotificationService { return $this->messages; }
+            };
+            $job = ['payload' => ['recovery_scope' => CheckedBuilderReleaseBackup::SCOPE,
+                'service_id' => 10, 'backup_id' => 55, 'backup_restore_id' => 9]];
+            for ($i = 0; $i < 2; $i++) {
+                test_assert_throws(fn () => $app->backups()->handleRestore($job), DomainException::class, 'Backup not found for this service.');
+            }
+            $notice = 'Backup not found for this service.';
+            test_assert_same($notice, $pdo->query("SELECT last_error FROM backup_restores WHERE id=9 AND status='failed'")->fetchColumn());
+            test_assert_same([$notice], $pdo->query("SELECT message FROM service_events WHERE event_type='backup_restore_failed'")->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same([$notice], array_column($notifications->notifications, 'message'));
+            test_assert_same($selected, $fixture->publication->selected(1, 10)['id']);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'checked release repair stages stable missing rows until an explicit owner rollback' => static function () use ($withRepair, $stage): void {
         $withRepair(static function (BuilderPublicationFixture $fixture, array $backup, string $before, string $current) use ($stage): void {
             $pdo = $fixture->app->db()->pdo();

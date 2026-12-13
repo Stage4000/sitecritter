@@ -337,7 +337,25 @@ class BackupService
                 return false;
             }, self::CHECKED_RESTORE_TABLES);
         } catch (\Throwable $error) {
-            $message = $error instanceof \DomainException ? $error->getMessage() : 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
+            // This notice goes to a saved status record and the service owner.
+            $message = 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
+            if ($error instanceof \DomainException) {
+                foreach ([
+                    'The administrator linked to this repair request changed.',
+                    'The checked release backup file is unavailable.',
+                    'The checked release backup does not match its saved record.',
+                    'An active administrator must request checked release repair.',
+                    'Checked release repair requires this website’s original configured release binding.',
+                    'Backup not found for this service.',
+                    'A completed checked release backup with verification details is required.',
+                    'Checked release repair request no longer matches its service and backup.',
+                ] as $notice) {
+                    if ($error->getMessage() === $notice) {
+                        $message = $notice;
+                        break;
+                    }
+                }
+            }
             ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $message): void {
                 $this->lockRestoreService($pdo, $lock, $serviceId);
                 if ($this->hasOtherRunningRestore($pdo, $lock, $serviceId, $restoreId)) {
