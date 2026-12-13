@@ -21,8 +21,12 @@ final class ForumThreadVersions
         }
         $context=$this->app->forumThreads()->workspace($customer,$service,threadId:$thread);
         $history=new ForumThreadHistory($this->app);$current=$history->current($customer,$service,$thread);
-        if($current['revision']!==$context['thread']['revision'] || $current['title']!==$context['thread']['title']
-            || $current['body_text']!==$context['thread']['body']) {throw new ForumThreadConflict(ForumThreadConflictReason::OpeningHistoryChanged);}
+        $threadSummary = is_array($context['thread'] ?? null) ? $context['thread'] : [];
+        if ($current['revision'] !== ($threadSummary['revision'] ?? null)
+            || $current['title'] !== ($threadSummary['title'] ?? null)
+            || $current['body_text'] !== ($threadSummary['body'] ?? null)) {
+            throw new ForumThreadConflict(ForumThreadConflictReason::OpeningHistoryChanged);
+        }
         $selected=$revision===null?null:$history->find($current,$revision);
         if($revision!==null && $selected===null) {throw new DomainException('This saved version is not available in this website history.');}
         return array_replace($context,$history->listing($current,$before),['currentVersion'=>$current,'selectedVersion'=>$selected,'versionsBefore'=>$before]);
