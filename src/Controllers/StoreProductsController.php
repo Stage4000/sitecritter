@@ -168,6 +168,7 @@ final class StoreProductsController
 
     private function handle(Request $request, string $action): Response
     {
+        /** @var mixed $accept */
         $accept = $request->header('Accept');
         if ($action === 'update' && is_string($accept) && str_contains(strtolower($accept), 'application/json')) {
             return $this->saveInlineProduct($request);
@@ -184,10 +185,12 @@ final class StoreProductsController
             $before = in_array($action, ['list', 'preview'], true) && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
             $productListQuery = in_array($action, ['list', 'edit', 'update'], true);
+            /** @var mixed $rawSearch */
             $rawSearch = $productListQuery ? $request->input('q') : null;
             $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
+            /** @var mixed $rawAvailability */
             $rawAvailability = $productListQuery ? $request->input('availability') : null;
             $invalidAvailability = $rawAvailability !== null && !in_array($rawAvailability, ['', 'available', 'unavailable'], true);
             $availability = !$invalidAvailability && is_string($rawAvailability) ? $rawAvailability : '';
@@ -200,13 +203,34 @@ final class StoreProductsController
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
                 : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list',
                     $action === 'list' ? $search : '', $action === 'list' ? $availability : '', $action === 'list' ? $optionStock : '');
+            /** @var mixed $website */
+            $website = $context['website'] ?? null;
+            /** @var mixed $product */
+            $product = $context['product'] ?? null;
+            if (!is_array($website) || ($product !== null && !is_array($product))) {
+                throw new DomainException('Product workspace unavailable.');
+            }
+            $websiteId = $this->number($website['id'] ?? null, 1);
+            if ($productId === null ? $product !== null : ($product === null || $this->number($product['id'] ?? null, 1) !== $productId)) {
+                throw new DomainException('Product draft unavailable.');
+            }
+            /** @var mixed $storedPhoto */
+            $storedPhoto = $product['image_asset_id'] ?? null;
+            /** @var mixed $storedAlt */
+            $storedAlt = $product['image_alt_text'] ?? '';
+            /** @var mixed $storedPrice */
+            $storedPrice = $product['price_usd'] ?? '';
+            if (($storedPhoto !== null && !is_int($storedPhoto) && !is_string($storedPhoto)) || !is_string($storedAlt)
+                || (!is_string($storedPrice) && !is_int($storedPrice) && !is_float($storedPrice))) {
+                throw new DomainException('Product draft unavailable.');
+            }
+            $savedRevision = $product === null ? 0 : $this->number($product['revision'] ?? null, 0);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
 
-        $product = $context['product'];
         $productsPath = '/services/' . $serviceId . '/store/products';
         $context['workspaceSection'] = 'products';
         $context['workspaceProductsIndex'] = $action === 'list';
@@ -214,7 +238,7 @@ final class StoreProductsController
         $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list' || $action === 'preview') {
             if ($action === 'preview') {
-                $context['productPhoto'] = $this->photo($customerId, $serviceId, $actorId, $product['image_asset_id'] ?? null);
+                $context['productPhoto'] = $this->photo($customerId, $serviceId, $actorId, $storedPhoto);
             }
             $context['productSearch'] = $search;
             $context['productSearchInvalid'] = $invalidSearch;
@@ -230,6 +254,7 @@ final class StoreProductsController
             if ($search !== '') { $listQuery['q'] = $search; }
             if ($availability !== '') { $listQuery['availability'] = $availability; }
             if ($optionStock !== '') { $listQuery['option_stock'] = $optionStock; }
+            /** @var mixed $rawListBefore */
             $rawListBefore = $request->input('before');
             if ($rawListBefore !== null) {
                 try { $listQuery['before'] = $this->number($rawListBefore, 1); }
@@ -242,10 +267,10 @@ final class StoreProductsController
             ? 'Back to filtered products' : (isset($listQuery['before']) ? 'Back to older products' : 'Back to products');
 
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];
-        $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
-        $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
-        $values['price'] = $product['price_usd'] ?? '';
-        $revision = (int) ($product['revision'] ?? 0);
+        $values['image_asset_id'] = (string) ($storedPhoto ?? '');
+        $values['image_alt_text'] = $storedAlt;
+        $values['price'] = $storedPrice;
+        $revision = $savedRevision;
         $notice = '';
         $status = 200;
         $recovery = false;
@@ -258,7 +283,7 @@ final class StoreProductsController
                 $status = 422;
             } else {
                 $values['image_asset_id'] = (string) $selected['id'];
-                $description = (string) $selected['alt_text'];
+                $description = $selected['alt_text'];
                 if (trim($values['image_alt_text']) === '' && strlen($description) <= 255
                     && !preg_match('/[\x00-\x1F\x7F]/', $description)) { $values['image_alt_text'] = $description; }
                 $photoSelectionPending = true;
@@ -269,8 +294,8 @@ final class StoreProductsController
             $raw = $request->only(self::FIELDS);
             $values = array_map(static fn (mixed $value): string => is_string($value) ? $value : '', $raw);
             if (($raw['image_asset_id'] ?? null) === null) {
-                $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
-                $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
+                $values['image_asset_id'] = (string) ($storedPhoto ?? '');
+                $values['image_alt_text'] = $storedAlt;
             }
             $expected = null;
             try {
@@ -300,7 +325,7 @@ final class StoreProductsController
         }
 
         return $this->app->render('customer/store-product-editor', $context + [
-            'productDraftIdentity' => $actorId . ':' . $customerId . ':' . $serviceId . ':' . (int) $context['website']['id'] . ':' . ($productId ?? 0),
+            'productDraftIdentity' => $actorId . ':' . $customerId . ':' . $serviceId . ':' . $websiteId . ':' . ($productId ?? 0),
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
             'productPhoto' => $this->photo($customerId, $serviceId, $actorId, $values['image_asset_id']),
             'photoSelectionPending' => $photoSelectionPending,
