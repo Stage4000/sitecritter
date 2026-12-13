@@ -76,7 +76,7 @@ final class BlogService
         $article=null;$history=['revisions'=>[],'nextVersionBefore'=>null,'versionsBefore'=>null];$selected=null;$assets=$this->assets((int)$site['id'],$serviceId);
         if($articleId!==null){
             $row=$this->rows('SELECT a.id,a.revision,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website AND a.id=:article',['website'=>(int)$site['id'],'article'=>$articleId])[0]??null;
-            if(!$row){throw new DomainException('Article unavailable.');}
+            if($row===null){throw new DomainException('Article unavailable.');}
             $content=$this->decode((string)$row['content_json']);$article=['id'=>$articleId,'revision'=>(int)$row['revision'],'content'=>$content];
             $history=$this->revisionPage((int)$site['id'], $articleId, null);
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
@@ -329,16 +329,30 @@ final class BlogService
     {
         if($sourceRevision<1){throw new DomainException('Saved version unavailable.');}
         $context=$this->workspace($customerId,$serviceId,$articleId);
+        if(!is_array($context['website']??null) || !is_int($context['website']['id']??null) || $context['website']['id']<1
+            || !is_array($context['article']??null) || ($context['article']['id']??null)!==$articleId
+            || !is_int($context['article']['revision']??null) || $context['article']['revision']<1
+            || !is_array($context['article']['content']??null) || !array_key_exists('body',$context['article']['content'])
+            || !is_array($context['inlinePhotos']??null)) {
+            throw new DomainException('Saved version unavailable.');
+        }
+        $websiteId=$context['website']['id'];
+        $currentContent=$context['article']['content'];
+        $inlinePhotos=[];
+        foreach(array_keys($context['inlinePhotos']) as $photoId){
+            if(!is_int($photoId) || $photoId<1 || !is_string($context['inlinePhotos'][$photoId]))throw new DomainException('Saved version unavailable.');
+            $inlinePhotos[$photoId]=$context['inlinePhotos'][$photoId];
+        }
         $row=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision',['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
-        if(!$row){throw new DomainException('Saved version unavailable.');}
+        if($row===null){throw new DomainException('Saved version unavailable.');}
         $content=$this->decode((string)$row['content_json']);$selected=null;
-        foreach($this->assets((int)$context['website']['id'],$serviceId) as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
-        $context['currentArticleContent']=$context['article']['content'];
+        foreach($this->assets($websiteId,$serviceId) as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
+        $context['currentArticleContent']=$currentContent;
         $context['currentRevision']=$context['article']['revision'];$context['sourceRevision']=$sourceRevision;
         $context['article']=['id'=>$articleId,'revision'=>$sourceRevision,'content'=>$content];
         $context['selectedAsset']=$selected;$context['sourcePhotoUnavailable']=$content['asset_id']!==null && $selected===null;
-        $context['inlinePhotos']=$this->availableInlinePhotos($content['body'],(int)$context['website']['id'],$serviceId,$context['inlinePhotos']);
-        $context['inlinePhotos']=$this->availableInlinePhotos($context['currentArticleContent']['body'],(int)$context['website']['id'],$serviceId,$context['inlinePhotos']);
+        $context['inlinePhotos']=$this->availableInlinePhotos($content['body'],$websiteId,$serviceId,$inlinePhotos);
+        $context['inlinePhotos']=$this->availableInlinePhotos($currentContent['body'],$websiteId,$serviceId,$context['inlinePhotos']);
         $context['sourceCoverUnavailable']=$context['sourcePhotoUnavailable'];$context['sourceInlinePhotosUnavailable']=false;
         foreach(BlogArticleBody::imageIds($content['body']) as $id)if(!isset($context['inlinePhotos'][$id]))$context['sourceInlinePhotosUnavailable']=true;
         $context['sourcePhotoUnavailable']=$context['sourceCoverUnavailable']||$context['sourceInlinePhotosUnavailable'];
@@ -351,10 +365,10 @@ final class BlogService
         return BlogTransaction::run($this->app->db()->pdo(),$actor,$customerId,function()use($customerId,$serviceId,$articleId,$sourceRevision,$expectedCurrentRevision,$actor):int {
             $site=$this->owned($customerId,$serviceId,true);
             $article=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$articleId,'website'=>(int)$site['id']])[0]??null;
-            if(!$article){throw new DomainException('Article unavailable.');}
+            if($article===null){throw new DomainException('Article unavailable.');}
             if((int)$article['revision']!==$expectedCurrentRevision){throw new BlogConflict('The current draft changed.');}
             $source=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision'.$this->lock(),['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
-            if(!$source){throw new DomainException('Saved version unavailable.');}
+            if($source===null){throw new DomainException('Saved version unavailable.');}
             $content=$this->decode((string)$source['content_json']);
             $this->requireArticlePhotos($content,(int)$site['id'],$serviceId);
             $revision=$expectedCurrentRevision+1;
@@ -388,7 +402,7 @@ final class BlogService
             $this->requireArticlePhotos($content,(int)$site['id'],$serviceId);
             $id=$articleId;
             if($id===null){if($expectedRevision!==0){throw new BlogConflict('Draft changed.');}$this->execute('INSERT INTO website_articles(website_id,revision,created_at,updated_at) VALUES(:website,0,NOW(),NOW())',['website'=>(int)$site['id']]);$id=(int)$this->app->db()->pdo()->lastInsertId();}
-            else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if(!$row){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
+            else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if($row===null){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
             if($articleId!==null && is_string($content['body'])) {
                 $previous=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:id AND revision=:revision'.$this->lock(),['id'=>$id,'revision'=>$expectedRevision])[0]??null;
                 if($previous!==null && is_array($this->decode((string)$previous['content_json'])['body']))throw new BlogDraftValidation('Keep every section by reopening this article in its structured editor. An older plain-text form cannot replace it.');
@@ -593,7 +607,7 @@ final class BlogService
     private function owned(int $customer,int $service,bool $lock=false):array
     {
         $row=$this->rows('SELECT w.id,w.name,w.theme_json,w.builder_enrolled,s.service_type,s.name AS service_name,p.builder_enabled FROM services s INNER JOIN websites w ON w.service_id=s.id INNER JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer'.($lock?$this->lock():''),['service'=>$service,'customer'=>$customer])[0]??null;
-        if(!$row || !BuilderEnrollmentPolicy::allows(['service_type'=>$row['service_type'],'builder_enabled'=>$row['builder_enabled'],'website'=>['builder_enrolled'=>$row['builder_enrolled']]])){throw new DomainException('Website articles unavailable.');}return $row;
+        if($row===null || !BuilderEnrollmentPolicy::allows(['service_type'=>$row['service_type'],'builder_enabled'=>$row['builder_enabled'],'website'=>['builder_enrolled'=>$row['builder_enrolled']]])){throw new DomainException('Website articles unavailable.');}return $row;
     }
     /** @return list<array<mixed>> */
     private function assets(int $website,int $service,bool $lock=false):array
