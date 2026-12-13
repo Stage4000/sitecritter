@@ -1,0 +1,83 @@
+[
+  {
+    "title": "Home",
+    "slug": "/",
+    "is_homepage": true,
+    "seo_title": "Back on two wheels",
+    "seo_description": "Choose the right service for your bike and request a workshop estimate.",
+    "content": {
+      "version": 2,
+      "theme": {
+        "accent": "#12634d"
+      },
+      "sections": [
+        {
+          "type": "hero",
+          "style": {
+            "layout": "hero-workbench-intro",
+            "tone": "tint",
+            "spacing": "roomy"
+          },
+          "heading": "Back on two wheels",
+          "subheading": "Independent bicycle repairs",
+          "body": "Bring in the bike you ride every day. We’ll find the source of the noise, explain your options and agree on the work before reaching for a tool."
+        },
+        {
+          "type": "cards",
+          "style": {
+            "layout": "service-matrix"
+          },
+          "heading": "What needs attention?",
+          "items": [
+            {
+              "heading": "Climbing and shifting",
+              "body": "For skipping gears, a slipping chain or a derailleur that won’t settle."
+            },
+            {
+              "heading": "Stopping and steering",
+              "body": "For brake rub, a loose headset or a front wheel that pulls to one side."
+            },
+            {
+              "heading": "A bike coming out of storage",
+              "body": "We check tyre condition, cables, bearings and the fit of the bike before recommending parts."
+            }
+          ]
+        },
+        {
+          "type": "process",
+          "style": {
+            "layout": "briefing-ribbon",
+            "tone": "dark"
+          },
+          "heading": "A repair you can follow",
+          "steps": [
+            {
+              "heading": "Tell us the symptoms",
+              "body": "When does the problem appear? There’s no need to name the part."
+            },
+            {
+              "heading": "Review the estimate",
+              "body": "We separate essential work from upgrades you can leave for another day."
+            },
+            {
+              "heading": "Collect your bike",
+              "body": "Walk through the repair with your mechanic and take home a care note."
+            }
+          ]
+        },
+        {
+          "type": "form",
+          "style": {
+            "layout": "split",
+            "tone": "tint"
+          },
+          "enabled": true,
+          "heading": "Request a bench visit",
+          "intro": "Tell us what you ride, what changed and which days work for you.",
+          "submit_label": "Request a visit",
+          "success_message": "We’ve received your request. Please wait for a confirmed time before bringing your bike."
+        }
+      ]
+    }
+  }
+]

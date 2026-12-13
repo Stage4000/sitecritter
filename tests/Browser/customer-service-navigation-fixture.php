@@ -135,6 +135,16 @@ while (($line = fgets(STDIN)) !== false) {
         ]];
     }
     if ($path === '/dashboard') {
+        if (isset($query['first_homepage'])) {
+            $first = array_replace($website, ['id'=>22, 'status'=>'active', 'domains'=>[], 'dashboard_domains'=>[],
+                'builder_enabled'=>1, 'website'=>['id'=>52,'builder_enrolled'=>1,'publish_status'=>'draft','pages'=>[],'import_jobs'=>[]]]);
+            $guide = new App\Services\OnboardingService();
+            $first['onboarding'] = $guide->serviceChecklist($first);
+            $data['services'] = [$first];
+            $data['dashboard_onboarding'] = $guide->dashboardSummary([$first]);
+            $data['dashboard_onboarding']['homepages'] = $query['first_homepage'] === 'blank'
+                ? [] : [['id'=>75, 'name'=>'Summer studio & workshop'], ['id'=>88, 'name'=>str_repeat('Long design name ', 12)]];
+        }
         if (($query['builder_fixture'] ?? null) === '1') {
             $builderWebsite = array_replace($website, ['id' => 22, 'name' => 'Builder website', 'status' => 'active',
                 'builder_enabled' => 1, 'child_services' => [], 'website' => ['id' => 52, 'builder_enrolled' => 1,
@@ -436,6 +446,12 @@ while (($line = fgets(STDIN)) !== false) {
         if (isset($query['mailbox_reference'])) {
             $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
                 mailboxReference: $query['mailbox_reference']);
+        }
+        if ($path === '/services/22' && isset($query['first_homepage'])) {
+            $service['domains'] = [];
+            $service['website']['import_jobs'] = [];
+            $data['onboarding'] = (new App\Services\OnboardingService())->serviceChecklist($service);
+            $data['onboarding']['next_step']['homepages'] = [['id'=>75, 'name'=>'Summer studio & workshop']];
         }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,

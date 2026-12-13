@@ -1,0 +1,101 @@
+[
+  {
+    "title": "Home",
+    "slug": "/",
+    "is_homepage": true,
+    "seo_title": "Three films after dark",
+    "seo_description": "Meet the season’s guest programmers, explore the screenings and ask about a club night.",
+    "content": {
+      "version": 2,
+      "theme": {
+        "accent": "#a52635"
+      },
+      "sections": [
+        {
+          "type": "hero",
+          "style": {
+            "layout": "hero-event-billboard",
+            "tone": "dark",
+            "spacing": "roomy"
+          },
+          "heading": "Three films after dark",
+          "subheading": "Night Shift Film Society",
+          "body": "A lighthouse, a late train and a city that refuses to sleep. Our autumn programme follows people at work while the rest of us dream."
+        },
+        {
+          "type": "facts",
+          "style": {
+            "layout": "ledger",
+            "tone": "tint",
+            "spacing": "compact"
+          },
+          "heading": "Your evening",
+          "facts": [
+            {
+              "value": "18:30",
+              "label": "Doors and programme notes"
+            },
+            {
+              "value": "19:00",
+              "label": "Screening begins"
+            },
+            {
+              "value": "After credits",
+              "label": "Stay for the conversation"
+            }
+          ]
+        },
+        {
+          "type": "cards",
+          "style": {
+            "layout": "portfolio-mosaic"
+          },
+          "heading": "On the screen",
+          "items": [
+            {
+              "heading": "October · The Keeper",
+              "body": "One winter on a rock above the Atlantic, told through the sounds of a lighthouse."
+            },
+            {
+              "heading": "November · Last Train West",
+              "body": "The passengers are asleep. In the dining car, two sisters compare notes on the same stranger."
+            },
+            {
+              "heading": "December · Blue Hour",
+              "body": "Letters from night workers become a city portrait in this programme of shorts."
+            }
+          ]
+        },
+        {
+          "type": "faq",
+          "style": {
+            "layout": "policy-sidebar",
+            "tone": "tint"
+          },
+          "heading": "First time here?",
+          "entries": [
+            {
+              "question": "Can I come to just one film?",
+              "answer": "Yes. Pick the screening that interests you. Each discussion stands on its own."
+            },
+            {
+              "question": "How do I check access and captions?",
+              "answer": "Send the film title and tell us what would help you attend. We’ll confirm the format and venue details before you decide."
+            }
+          ]
+        },
+        {
+          "type": "form",
+          "style": {
+            "layout": "inquiry-sheet"
+          },
+          "enabled": true,
+          "heading": "Ask about a screening",
+          "intro": "Include the film title and party size. A message does not reserve seats.",
+          "submit_label": "Send a question",
+          "success_message": "Thanks for your question. We’ll reply with screening details."
+        }
+      ]
+    }
+  }
+]

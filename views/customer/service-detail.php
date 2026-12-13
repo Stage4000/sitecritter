@@ -240,7 +240,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
         </div>
     <?php endif; ?>
 
-    <?php if (is_array($onboarding['next_step'] ?? null)): ?>
+    <?php if (isset($onboarding['next_step']['homepages'])): ?>
+        <?php $homepageStep = $onboarding['next_step']; require __DIR__ . '/partials/first-homepage.php'; ?>
+    <?php elseif (is_array($onboarding['next_step'] ?? null)): ?>
         <?php $serviceNextStep = $onboarding['next_step']; ?>
         <aside class="site-service-next mb-4" aria-labelledby="service-next-step-heading">
             <div class="site-service-next-copy">

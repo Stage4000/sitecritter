@@ -81,6 +81,9 @@ class OnboardingService
                 'service_name' => (string) ($service['name'] ?? ''),
                 'optional' => !empty($nextStep['optional']),
             ];
+            if (is_int($nextStep['homepage_service_id'] ?? null) && $nextStep['homepage_service_id'] > 0) {
+                $summary['homepage_service_id'] = $nextStep['homepage_service_id'];
+            }
 
             if (empty($nextStep['optional'])) {
                 return $summary;
@@ -149,7 +152,16 @@ class OnboardingService
                 'Domains are connected, but none is marked primary. Review the saved domains without attaching one again.',
                 'Review connected domains', '/services/' . $serviceId . '#domains');
         } elseif ($primaryDomain === null) {
-            $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
+            $domainStep = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
+            // Keep domain setup available. Only offer an alternative when we know the site is empty.
+            if ($serviceId > 0 && ($service['status'] ?? null) === 'active'
+                && empty($service['parent_hold_service_id']) && BuilderEnrollmentPolicy::allows($service)
+                && ($service['domains'] ?? null) === [] && is_array($website)
+                && ($website['publish_status'] ?? null) === 'draft' && empty($website['published_at'])
+                && ($website['pages'] ?? null) === [] && ($website['import_jobs'] ?? null) === []) {
+                $domainStep['homepage_service_id'] = $serviceId;
+            }
+            $steps[] = $domainStep;
         } elseif ($dnsReady) {
             $steps[] = $this->step('Connect your domain', 'complete', 'Your domain is attached and DNS is ready.');
         } elseif (DomainDelegationPolicy::savedCheckFailed($primaryDomain['delegation_error'] ?? null)) {

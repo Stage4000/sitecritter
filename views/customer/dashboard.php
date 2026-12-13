@@ -118,7 +118,9 @@ $nextAction += [
             <a href="#services">Services</a><?php if (!$isNewWorkspace): ?><a href="#subscriptions">Subscriptions</a><a href="#invoices">Invoices</a><a href="#updates">Recent updates</a><?php endif; ?><a href="/account">Account settings</a>
         </nav>
     <?php endif; ?>
-    <?php if (!$inCustomerSupport): ?>
+    <?php if (!$inCustomerSupport && isset($nextAction['homepages'])): ?>
+        <?php $homepageStep = $nextAction; require __DIR__ . '/partials/first-homepage.php'; ?>
+    <?php elseif (!$inCustomerSupport): ?>
         <section class="site-dashboard-focus<?= $isNewWorkspace ? ' site-dashboard-welcome' : '' ?>" aria-labelledby="dashboard-next-heading">
             <?php if (!$isNewWorkspace): ?>
                 <span class="site-dashboard-focus-mark" aria-hidden="true">
