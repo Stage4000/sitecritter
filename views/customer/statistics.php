@@ -250,6 +250,25 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats .stats-custom-dates{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:14px}
 .stats .stats-custom-dates label{flex:1 1 150px}
 .stats .stats-custom-dates[hidden]{display:none}
+.stats .stats-page-ranking{list-style:none;counter-reset:rank;margin:1rem 0;padding:0}
+.stats .stats-page-ranking li{counter-increment:rank;position:relative;padding:0 0 .9rem 2rem;margin:0 0 .9rem;border-bottom:1px solid var(--stats-line)}
+.stats .stats-page-ranking li::before{content:counter(rank, decimal-leading-zero);position:absolute;inset-inline-start:0;inset-block-start:0;color:var(--stats-muted);font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
+.stats .stats-page-ranking .stats-page{align-items:baseline;min-width:0}
+.stats .stats-page-ranking .stats-page strong{margin-inline-start:auto}
+.stats .stats-page-track,.stats .stats-coverage-track{display:flex;overflow:hidden;block-size:.5rem;border-radius:99px;background:var(--stats-wash);margin-block-start:.55rem}
+.stats .stats-page-fill{display:block;background:var(--stats-accent);border-radius:99px}
+.stats .stats-coverage-track{block-size:1rem;margin-block:.75rem 1rem}
+.stats .stats-coverage-track span{display:block;min-inline-size:0}
+.stats .stats-coverage-listed{background:var(--stats-accent)}
+.stats .stats-coverage-other{background:var(--stats-prior)}
+.stats .stats-coverage-unassigned{background:var(--stats-line)}
+.stats .stats-coverage-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem;margin:0}
+.stats .stats-coverage-list div{padding:.75rem;border:1px solid var(--stats-line);border-radius:.65rem;min-width:0}
+.stats .stats-coverage-list dt{font-size:.8rem;line-height:1.35;color:var(--stats-muted)}
+.stats .stats-coverage-list dd{margin:.35rem 0 0;font-size:1.2rem;font-weight:750;font-variant-numeric:tabular-nums}
+.stats .stats-coverage-card{margin-top:1.2rem;padding:1.2rem}
+.stats .stats-coverage-card > summary{font-weight:700}
+@media(max-width:540px){.stats .stats-coverage-list{grid-template-columns:1fr}}
 </style>
 <script src="/assets/statistics-filters.js" defer></script>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
@@ -414,7 +433,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                 </details>
             <?php endif; ?>
         </section>
-        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?><?php if ($savedPilot && !empty($report['pageBreakdownAvailable']) && is_int($report['views'])):
+        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot && empty($report['pageBreakdownAvailable']) ? 'Not included in saved daily totals.' : ($report['pages'] === [] ? 'Ranked by eligible page views.' : 'Ranked by eligible page views. Bar lengths compare with the leading page.') ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= !empty($report['pageBreakdownAvailable']) ? 'No eligible public page views in this completed period.' : ($savedPilot ? 'Page rankings need a complete, currently verified public-page breakdown for the selected dates.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.')) ?></p><?php else: ?><ol class="stats-page-ranking"><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div><div class="stats-page-track" aria-hidden="true"><span class="stats-page-fill" style="width:<?= e((string) round($page['views'] / max(1, $report['pages'][0]['views']) * 100, 1)) ?>%"></span></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?><?php if ($savedPilot && !empty($report['pageBreakdownAvailable']) && is_int($report['views'])):
             $rankedViews = array_sum(array_column($report['pages'], 'views'));
             $otherViews = $report['views'] - $rankedViews;
             if ($report['views'] > 0 && $otherViews >= 0): ?>
@@ -424,12 +443,19 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         <?php endif; ?></section>
     </div>
     <?php if (isset($report['pageViewCoverage'])): ?>
-        <details class="stats-note">
+        <details class="stats-card stats-coverage-card" id="statistics-page-coverage">
             <summary>Where the selected period’s page views went</summary>
-            <dl>
-                <dt>Views of pages listed above</dt><dd><?= $number($report['pageViewCoverage']['listedViews']) ?></dd>
-                <dt>Views of other eligible public pages</dt><dd><?= $number($report['pageViewCoverage']['otherPublicViews']) ?></dd>
-                <dt>Views not assigned to an approved public page</dt><dd><?= $number($report['pageViewCoverage']['unassignedViews']) ?></dd>
+            <?php if ($report['views'] > 0): ?>
+                <div class="stats-coverage-track" aria-hidden="true">
+                    <span class="stats-coverage-listed" style="width:<?= e((string) round($report['pageViewCoverage']['listedViews'] / $report['views'] * 100, 1)) ?>%"></span>
+                    <span class="stats-coverage-other" style="width:<?= e((string) round($report['pageViewCoverage']['otherPublicViews'] / $report['views'] * 100, 1)) ?>%"></span>
+                    <span class="stats-coverage-unassigned" style="width:<?= e((string) round($report['pageViewCoverage']['unassignedViews'] / $report['views'] * 100, 1)) ?>%"></span>
+                </div>
+            <?php endif; ?>
+            <dl class="stats-coverage-list">
+                <div><dt>Views of pages listed above</dt><dd><?= $number($report['pageViewCoverage']['listedViews']) ?></dd></div>
+                <div><dt>Views of other eligible public pages</dt><dd><?= $number($report['pageViewCoverage']['otherPublicViews']) ?></dd></div>
+                <div><dt>Views not assigned to an approved public page</dt><dd><?= $number($report['pageViewCoverage']['unassignedViews']) ?></dd></div>
             </dl>
             <p>These counts add up to the selected period’s saved page views. Unassigned views do not reveal the page or the visitor.</p>
         </details>

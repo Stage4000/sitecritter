@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Supply the real Bootstrap stylesheet used by the app.');
 
@@ -604,6 +604,42 @@ for (const width of [390,1280]) {
             } else {
                 assert.match(await section.innerText(), /currently verified public-page breakdown/);
                 assert.equal(await coverage.count(),0);
+            }
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+    });
+}
+
+for (const [width,colorScheme] of [[320,'dark'],[768,'light'],[1200,'dark']]) {
+    test(`Popular-page ranking and coverage stay readable at ${width}px (${colorScheme})`, async t=>{
+        const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+        t.after(()=>browser.close());
+        const page=await browser.newPage({viewport:{width,height:900},colorScheme,javaScriptEnabled:false});
+        for(const mode of ['saved-pages','withdrawn-page']) {
+            const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),
+                '/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',mode],{encoding:'utf8'});
+            assert.equal(result.status,0,result.stderr);
+            const fixture=JSON.parse(result.stdout);
+            assert.equal(fixture.status,200);
+            await page.setContent(fixture.html);
+            const ranking=page.locator('.stats-page-ranking');
+            const coverage=page.locator('#statistics-page-coverage');
+            if(mode==='withdrawn-page') {
+                assert.equal(await ranking.count(),0);
+                assert.equal(await coverage.count(),0);
+            } else {
+                assert.equal(await ranking.getByRole('listitem').count(),1);
+                assert.equal(await ranking.locator('.stats-page-fill').getAttribute('style'),'width:100%');
+                await coverage.locator('summary').focus();
+                await page.keyboard.press('Enter');
+                assert.equal(await coverage.evaluate(node=>node.open),true);
+                assert.deepEqual((await coverage.locator('dd').allTextContents()).map(v=>v.trim()),['10','0','5']);
+                assert.deepEqual(await coverage.locator('.stats-coverage-track span').evaluateAll(nodes=>nodes.map(node=>node.style.width)),['66.7%','0%','33.3%']);
+                assert.doesNotMatch(await coverage.innerText(),/UnshownFixturePageTitle|unshown-fixture-path/);
+                if(process.env.STATISTICS_SCREENSHOT_DIR) {
+                    mkdirSync(process.env.STATISTICS_SCREENSHOT_DIR,{recursive:true});
+                    await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-page-coverage-${width}-${colorScheme}.png`),fullPage:true});
+                }
             }
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
