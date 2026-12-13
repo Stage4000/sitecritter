@@ -29,6 +29,45 @@ final class HeroVisitorEditions
 .hero[data-layout="hero-retreat-picture-poster"] .lead{padding-inline-start:14px;border-inline-start:3px solid var(--accent)}
 .hero[data-layout="hero-studio-closing-signature"]>.shell.row>.hero-image{padding:12px;background:var(--edition-soft);border-inline-start:4px solid var(--accent)}
 .hero[data-layout="hero-studio-closing-signature"] .lead{font-size:1.6rem;font-weight:650;line-height:1.3;color:var(--builder-ink)}
+/* Reserve the picture position for local decorative artwork until the owner adds a photo. */
+.hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) :is(h1,h2,.lead) { text-wrap:balance; }
+.hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"])>.shell:not(:has(>.hero-image))::after {
+ content:""; grid-row:3; grid-column:1; justify-self:center; box-sizing:border-box; width:100%; min-width:0; pointer-events:none;
+}
+.hero[data-layout="hero-table-medallion-masthead"]>.shell:not(:has(>.hero-image))::after {
+ max-width:11rem; aspect-ratio:1; border-radius:50%; box-shadow:0 0 0 .3rem var(--edition-paper),0 0 0 calc(.3rem + 1px) var(--edition-rule);
+ background:
+  radial-gradient(ellipse 6% 3% at 58% 43%,#ffedb6 90%,transparent 100%),
+  radial-gradient(ellipse 7% 12% at 57% 32%,#245244 93%,transparent 100%),
+  radial-gradient(ellipse 10% 5% at 46% 36%,#56835c 92%,transparent 100%),
+  radial-gradient(circle at 60% 53%,#f06733 0 12%,#bd3822 12.5% 14%,transparent 14.5%),
+  radial-gradient(circle at 41% 54%,#ffbd3c 0 15%,#ed8223 15.5% 17%,transparent 17.5%),
+  radial-gradient(circle,#fff1d3 0 49%,var(--accent) 49.5% 50%,#fff1d3 50.5% 55%,transparent 55.5% 66%,var(--accent) 66.5%),
+  repeating-conic-gradient(var(--accent) 0 3deg,#fff1d3 3deg 9deg);
+}
+.hero[data-layout="hero-retreat-picture-poster"]>.shell:not(:has(>.hero-image))::after {
+ aspect-ratio:2.25; border-radius:50% 50% 0 0 / 36% 36% 0 0; border-bottom:.4rem solid var(--accent);
+ background:
+  radial-gradient(ellipse 45% 42% at 90% 116%,#173d3c 99%,transparent 100%),
+  radial-gradient(ellipse 70% 54% at 4% 117%,#245651 99%,transparent 100%),
+  radial-gradient(ellipse 69% 57% at 102% 108%,#508679 99%,transparent 100%),
+  radial-gradient(ellipse 68% 55% at 7% 104%,#85ab91 99%,transparent 100%),
+  radial-gradient(ellipse 75% 55% at 90% 93%,#b0c7a4 99%,transparent 100%),
+  radial-gradient(circle at 64% 39%,#f1743d 0 9%,transparent 9.2%),
+  radial-gradient(ellipse 10% 1% at 31% 32%,#fff5d8 96%,transparent),
+  radial-gradient(ellipse 7% 1.2% at 37% 28%,#fff5d8 96%,transparent),
+  linear-gradient(#b1d6d0,#ffe0ac 58%);
+}
+.hero[data-layout="hero-studio-closing-signature"]>.shell:not(:has(>.hero-image))::after {
+ aspect-ratio:1.6; border: .6rem solid var(--edition-soft);
+ background:
+  repeating-linear-gradient(90deg,#ffffff18 0 1px,transparent 1px 4px),
+  repeating-linear-gradient(#14232314 0 1px,transparent 1px 4px),
+  repeating-radial-gradient(circle at 0 100%,#f6dcab 0 7%,var(--accent) 7.3% 14%) left top/50% 50% no-repeat,
+  radial-gradient(circle at 50% 100%,#361d2d 0 24%,#d65335 24.5% 47%,#e9ad49 47.5%) right top/50% 50% no-repeat,
+  repeating-conic-gradient(#d65335 0 25%,#f5d9a7 25% 50%) left bottom/12.5% 25% repeat,
+  var(--edition-soft);
+}
 @container visitor-edition (min-width:58em){
  .hero[data-layout="hero-table-medallion-masthead"]>.shell.row{position:relative;grid-template-columns:repeat(12,minmax(0,1fr));gap:1.5rem;align-items:center;border-block:1px solid var(--edition-rule);padding-block:2rem}
  .hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{grid-column:5/9;grid-row:1;width:13rem;justify-self:center}
@@ -51,11 +90,9 @@ final class HeroVisitorEditions
  .hero[data-layout="hero-studio-closing-signature"] .content-copy{grid-column:8/-1;grid-row:2;align-self:start;max-width:none;padding-block-start:1.5rem;border-block-start:1px solid var(--edition-rule)}
  .hero[data-layout="hero-studio-closing-signature"] :is(h1,h2){grid-column:1/10;grid-row:3;max-width:none;font-size:clamp(3.5rem,6.6vw,5.8rem);padding-block-start:1.5rem;border-block-start:4px solid var(--accent)}
  .hero[data-layout="hero-studio-closing-signature"] .button{grid-column:10/-1;grid-row:3;justify-self:stretch;align-self:center;padding:1.25rem;line-height:1.6}
- .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"])>.shell:not(:has(>.hero-image)){grid-template-columns:minmax(0,1fr);max-width:68rem;justify-items:start}
- .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"])>.shell:not(:has(>.hero-image)) :is(h1,h2){grid-column:1;grid-row:1;max-width:20ch;justify-self:start;text-align:start}
- .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"])>.shell:not(:has(>.hero-image)) .lead{grid-column:1;grid-row:2;justify-self:start;max-width:48ch;text-align:start}
- .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"])>.shell:not(:has(>.hero-image)) .content-copy{grid-column:1;grid-row:3;max-width:75ch;padding:0}
- .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"])>.shell:not(:has(>.hero-image)) .button{grid-column:1;grid-row:4;justify-self:start;max-width:100%}
+ .hero[data-layout="hero-table-medallion-masthead"]>.shell:not(:has(>.hero-image))::after{grid-column:5/9;grid-row:1}
+ .hero[data-layout="hero-retreat-picture-poster"]>.shell:not(:has(>.hero-image))::after{grid-column:1/-1;aspect-ratio:4.5}
+ .hero[data-layout="hero-studio-closing-signature"]>.shell:not(:has(>.hero-image))::after{grid-column:1/7;grid-row:1/3;align-self:center}
 }
 @container visitor-edition (max-width:22em){
  .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) :is(h1,h2){font-size:clamp(1.15rem,10cqi,2.5rem);max-width:none;line-height:1.08;letter-spacing:-.04em}

@@ -38,6 +38,12 @@ final class IndustryStarterCatalog
                 self::page('Appointment', '/appointment', $automotive, 'Get ready to contact the shop', 'An appointment guide, not a booking confirmation.', 'Add verified opening hours, contact details, and drop-off instructions. This starter does not accept appointments or communicate with a shop.', 'Review shop services', '/services',
                     'What to have ready', 'Share non-sensitive vehicle and symptom details with the shop through its approved contact channel. Do not post vehicle identifiers or personal details on this page.', ['Year, make and model', 'When the issue occurs', 'Preferred drop-off window']),
             ]),
+            self::entry('Supper Club and Private Dining', 'food and catering',
+                'A seasonal menu, shared tables and a short private dining inquiry.', DiningStarter::ACCENT, DiningStarter::pages()),
+            self::entry('Textile Design Studio', 'creative studios',
+                'Show a collection, explain custom work and take commission inquiries.', TextileStarter::ACCENT, TextileStarter::pages()),
+            self::entry('Walking Holiday Guide', 'travel and lodging',
+                'Help guests choose a walk, prepare for the trail and ask about their stay.', WalkingStarter::ACCENT, WalkingStarter::pages()),
         ];
     }
 
