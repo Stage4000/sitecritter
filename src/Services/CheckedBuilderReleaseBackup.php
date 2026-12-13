@@ -45,9 +45,13 @@ final class CheckedBuilderReleaseBackup
 
             $selection = $pdo->prepare('SELECT selected_release_id FROM website_redirect_drafts WHERE website_id = :site' . $lock);
             $selection->execute(['site' => $websiteId]);
+            /** @var mixed $id */
             $id = $selection->fetchColumn();
             if ($id === false || $id === null) {
                 return null;
+            }
+            if (!is_string($id)) {
+                throw new RuntimeException('The selected release identity could not be verified.');
             }
 
             $release = $pdo->prepare('SELECT id, payload_json, draft_json, actor_user_id, created_at
@@ -67,7 +71,8 @@ final class CheckedBuilderReleaseBackup
             $query->execute(['site' => $websiteId]);
             $source = $query->fetchAll(PDO::FETCH_ASSOC);
             $artifact = $this->artifact($saved['id'], $saved['payload_json']);
-            $pages = $this->releasePages($artifact, $origin);
+            $inventory = $this->releaseInventory($artifact, $origin);
+            $pages = $inventory['pages'];
             $sources = [];
             foreach ($source as $row) {
                 $pageId = (int) $row['page_id'];
@@ -100,7 +105,7 @@ final class CheckedBuilderReleaseBackup
                 'source' => $sources,
             ];
             $publication->verifyBackupDestination($context, $artifact);
-            $verified = array_replace($entry, $this->verifyEntry($entry, $pages, $artifact));
+            $verified = array_replace($entry, $this->verifyEntry($serviceId, $entry, $pages, $inventory['redirects']));
 
             // The legacy reader ignores version numbers. Leave its website field absent.
             return ['version' => self::VERSION, 'scope' => self::SCOPE, 'checked_release' => $verified];
@@ -135,7 +140,8 @@ final class CheckedBuilderReleaseBackup
             || ($entry['origin'] ?? null) !== $origin) {
             throw new RuntimeException('The checked release backup belongs to a different website or origin.');
         }
-        $verified = $this->verifyEntry($entry, $this->releasePages($artifact, $origin), $artifact);
+        $inventory = $this->releaseInventory($artifact, $origin);
+        $verified = $this->verifyEntry($serviceId, $entry, $inventory['pages'], $inventory['redirects']);
         // Normalize only the known identity keys after comparing them with the live
         // owned destination; keep the original validated artifact and source bytes.
         return array_replace($entry, [
@@ -190,24 +196,36 @@ final class CheckedBuilderReleaseBackup
 
     /**
      * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
-     * @return array<int,array{path:string,revision_id:int}>
+     * @return array{pages:array<int,array{path:string,revision_id:int}>,redirects:list<mixed>}
      */
-    private function releasePages(array $artifact, string $origin): array
+    private function releaseInventory(array $artifact, string $origin): array
     {
+        /** @var mixed $manifest */
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest) || !is_array($manifest['pages'] ?? null) || !array_is_list($manifest['pages'])
+            || !is_array($manifest['redirects'] ?? null) || !array_is_list($manifest['redirects'])) {
+            throw new RuntimeException('The checked release backup has invalid page or redirect metadata.');
+        }
         $pages = [];
         $revisions = [];
         $documents = [];
         foreach ($manifest['pages'] as $page) {
+            if (!is_array($page) || !is_string($page['path'] ?? null)
+                || !is_int($page['page_id'] ?? null) || $page['page_id'] < 1
+                || !is_int($page['revision_id'] ?? null) || $page['revision_id'] < 1) {
+                throw new RuntimeException('The checked release backup has invalid page or revision bindings.');
+            }
             $path = $page['path'];
+            $pageId = $page['page_id'];
+            $revisionId = $page['revision_id'];
             $directory = $path === '/' ? '/' : $path . '/';
             $document = ltrim($directory, '/') . 'index.html';
-            if (isset($pages[$page['page_id']]) || isset($revisions[$page['revision_id']])
+            if (isset($pages[$pageId]) || isset($revisions[$revisionId])
                 || ($page['canonical'] ?? null) !== $origin . $directory || !isset($artifact['files'][$document])) {
                 throw new RuntimeException('The checked release backup has invalid page or revision bindings.');
             }
-            $pages[$page['page_id']] = ['path' => $path, 'revision_id' => $page['revision_id']];
-            $revisions[$page['revision_id']] = true;
+            $pages[$pageId] = ['path' => $path, 'revision_id' => $revisionId];
+            $revisions[$revisionId] = true;
             $documents[$document] = true;
         }
         if (!isset($documents['index.html'], $artifact['files']['sitemap.xml'])) {
@@ -218,16 +236,16 @@ final class CheckedBuilderReleaseBackup
                 throw new RuntimeException('The checked release backup contains an unbound page file.');
             }
         }
-        return $pages;
+        return ['pages'=>$pages, 'redirects'=>$manifest['redirects']];
     }
 
     /**
      * @param array<mixed> $entry
      * @param array<int,array{path:string,revision_id:int}> $pages
-     * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
+     * @param list<mixed> $manifestRedirects
      * @return array{actor_user_id:int,created_at:string,draft_json:string,source:list<VerifiedReleaseSource>}
      */
-    private function verifyEntry(array $entry, array $pages, array $artifact): array
+    private function verifyEntry(int $serviceId, array $entry, array $pages, array $manifestRedirects): array
     {
         $actor = $entry['actor_user_id'] ?? null;
         $source = $entry['source'] ?? null;
@@ -236,7 +254,7 @@ final class CheckedBuilderReleaseBackup
             || !is_array($source) || !array_is_list($source) || count($source) !== count($pages)) {
             throw new RuntimeException('The checked release backup metadata or source inventory is invalid.');
         }
-        $draft = $this->verifyDraft($entry, $pages, $artifact);
+        $draft = $this->verifyDraft($serviceId, $entry, $pages, $manifestRedirects);
 
         $total = 0;
         $verified = [];
@@ -294,18 +312,22 @@ final class CheckedBuilderReleaseBackup
     /**
      * @param array<mixed> $entry
      * @param array<int,array{path:string,revision_id:int}> $pages
-     * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
+     * @param list<mixed> $manifestRedirects
      */
-    private function verifyDraft(array $entry, array $pages, array $artifact): string
+    private function verifyDraft(int $serviceId, array $entry, array $pages, array $manifestRedirects): string
     {
         $raw = $entry['draft_json'] ?? null;
         if (!is_string($raw) || strlen($raw) > 64 * 1024) {
             throw new RuntimeException('The checked release backup redirect draft is invalid.');
         }
         try {
+            /** @var mixed $draft */
             $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $error) {
             throw new RuntimeException('The checked release backup redirect draft is invalid.', 0, $error);
+        }
+        if (!is_array($draft)) {
+            throw new RuntimeException('The checked release backup redirect draft is invalid.');
         }
         $rules = $draft['rules'] ?? null;
         $omitted = $draft['omitted'] ?? null;
@@ -329,13 +351,12 @@ final class CheckedBuilderReleaseBackup
             }
         }
         [$redirects, $errors] = (new BuilderLinkReview($this->app->managedContentPaths()))
-            ->previewRedirects($entry['service_id'], $occupied, $eligible, $rules);
+            ->previewRedirects($serviceId, $occupied, $eligible, $rules);
         ksort($redirects, SORT_STRING);
         $immutable = array_values(array_map(static fn (array $rule): array => [
             'from' => $rule['from'], 'to' => $rule['final'] === '/' ? '/' : $rule['final'] . '/',
         ], $redirects));
-        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
-        if ($errors !== [] || $immutable !== $manifest['redirects']) {
+        if ($errors !== [] || $immutable !== $manifestRedirects) {
             throw new RuntimeException('The checked release backup draft no longer matches its immutable redirects.');
         }
         return $raw;
