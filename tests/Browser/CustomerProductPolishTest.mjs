@@ -312,7 +312,9 @@ test('catalog reopens only the signup choice and reflows changed plan details at
     assert.equal(await hosting.locator('article').first().getAttribute('id'), 'plan-23');
     assert.equal(await hosting.getByRole('form').getAttribute('aria-labelledby'), 'plan-23-name');
     const other = page.locator('#plan-22');
-    assert.match(await other.getByRole('heading').innerText(), /<script>/);
+    const otherHeading = other.getByRole('heading');
+    assert.ok((await otherHeading.innerText()).includes('<script>'), 'The tag spelling must remain visible as plain text.');
+    assert.equal(await otherHeading.locator('script').count(), 0, 'The plan name must not create a script element.');
     assert.match(await other.locator('summary').innerText(), /\$19\.25/);
     await page.setViewportSize({ width: 1200, height: 900 });
     assert.equal(await other.getByRole('heading').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true,
