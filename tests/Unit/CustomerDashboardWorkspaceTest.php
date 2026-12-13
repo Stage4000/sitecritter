@@ -3,6 +3,24 @@
 declare(strict_types=1);
 
 return [
+    'payment reminder stays visible when invoice history is filtered and resets to the payment queue' => static function (): void {
+        $services = $subscriptions = $notifications = [];
+        $invoices = [
+            ['id'=>41, 'status'=>'unpaid', 'order_type'=>'renewal', 'total_amount'=>'19.00', 'currency'=>'USD', 'due_at'=>'2026-12-10'],
+            ['id'=>42, 'status'=>'paid', 'order_type'=>'renewal', 'total_amount'=>'19.00', 'currency'=>'USD', 'due_at'=>'2026-12-10', 'paid_at'=>'2026-12-01'],
+        ];
+        $invoiceFilterInput = 'paid';
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(str_contains($html, '1 invoice needs payment.'));
+        test_assert_true(str_contains($html, 'href="/dashboard#invoices-payment-heading"'));
+        test_assert_true(!str_contains($html, 'id="invoices-payment-heading"'), 'The filtered history has no payment group until the reminder clears the filter.');
+    },
     'dashboard links to existing customer tools without offering an unentitled builder' => static function (): void {
         $services = [
             ['id' => 10, 'name' => 'Builder site', 'product_name' => 'Hosting', 'plan_name' => 'Plus',
@@ -56,6 +74,7 @@ return [
         test_assert_true(str_contains($html, 'Consent site'));
         test_assert_true(str_contains($html, 'href="/support/services/21"'));
         test_assert_true(!str_contains($html, 'Media library'));
+        test_assert_true(!str_contains($html, 'Payment reminder'));
         foreach (['href="/services/', 'href="/account"', 'href="/catalog"', '<form',
             '/billing/checkout', '#websites', '#domains', '#email', 'Invoice #991', 'PRIVATE_SUBSCRIPTION', 'PRIVATE_NOTIFICATION'] as $excluded) {
             test_assert_true(!str_contains($html, $excluded));

@@ -1,4 +1,21 @@
 /* The customer dashboard keeps plan and payment records in one readable place. */
+.site-dashboard .site-dashboard-payment-reminder {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    margin: -.8rem 0 1.1rem;
+    padding: .55rem .9rem;
+    border: 1px solid var(--dash-edge);
+    border-inline-start: 3px solid var(--dash-action);
+    border-radius: .7rem;
+    background: var(--dash-next);
+    color: var(--dash-ink);
+}
+.site-dashboard .site-dashboard-payment-reminder p { margin: 0; font-size: .875rem; line-height: 1.4; }
+.site-dashboard .site-dashboard-payment-reminder .site-link { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 650; }
+
 .site-dashboard-billing .card-body {
     min-inline-size: 0;
 }
