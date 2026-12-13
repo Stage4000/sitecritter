@@ -15,6 +15,8 @@ use App\Services\StoreCatalogUrls;
 use App\Services\StoreCatalogRenderer;
 use App\Services\StoreCatalogQuery;
 use App\Services\PlatformSuperAdmin;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -35,7 +37,6 @@ final class StoreCatalogPublicationController
             return $this->builderLink($scope, $service);
         }
         $selected = [];
-        $context = null;
         $search = '';
         $before = null;
         $expected = 0;
@@ -45,18 +46,15 @@ final class StoreCatalogPublicationController
             $input = fn (string $name): mixed => $post ? $request->bodyInput($name) : $request->input($name);
             if ($post) {
                 $token = $request->bodyInput('_csrf');
-                if (!is_string($token) || !verify_csrf($token)) { return $this->unavailable(403); }
+                if (!is_string($token) || !CsrfToken::verify($token)) { return $this->unavailable(403); }
             }
             $search = $this->search($input('q'));
             $before = $this->optionalId($input('before'));
             $selected = $this->ids($input('selected'));
-            $action = $post ? $request->bodyInput('action') : null;
-            if ($post && !in_array($action, ['browse', 'older', 'newest', 'clear', 'review', 'publish', 'withdraw'], true)) {
-                throw new InvalidArgumentException();
-            }
+            $action = $post ? $this->publicationAction($request->bodyInput('action')) : null;
             if ($post && $action === 'withdraw') {
                 $service->withdraw(...[...$scope, $this->revision($input('expected_revision')), $input('confirm_withdraw') === '1']);
-                flash('success', 'Public catalog withdrawn. The saved private Store is unchanged.');
+                FlashMessages::add('success', 'Public catalog withdrawn. The saved private Store is unchanged.');
                 return $this->redirect($scope[1]);
             }
             if ($post && in_array($action, ['browse', 'older', 'newest', 'review'], true)) {
@@ -80,7 +78,7 @@ final class StoreCatalogPublicationController
             if ($post && $action === 'publish') {
                 $fingerprint = $this->fingerprint($input('fingerprint'));
                 $service->publish(...[...$scope, $selected, $expected, $fingerprint, $input('confirm_publish') === '1']);
-                flash('success', 'Public catalog published. Later private edits stay private until you publish a new copy.');
+                FlashMessages::add('success', 'Public catalog published. Later private edits stay private until you publish a new copy.');
                 return $this->redirect($scope[1]);
             }
             if ($post && $action === 'review') {
@@ -138,7 +136,7 @@ final class StoreCatalogPublicationController
                 if($search['sort']==='catalog') {unset($search['sort']);}
                 return $base.'/preview?'.http_build_query($reviewQuery+['screen'=>$page]+($item===null?[]:['item'=>$item])+$search,'','&',PHP_QUERY_RFC3986);
             };
-            $photoLink=static fn(array $photo):string=>$base.'/preview/media/'.$photo['sha256'].'.'.$photo['extension'].'?'.http_build_query($reviewQuery,'','&',PHP_QUERY_RFC3986);
+            $photoLink=static fn(array $photo):string=>self::reviewPhotoUrl($base,$photo,$reviewQuery);
             $backQuery=['selected'=>$ids,'expected_revision'=>$revision,'fingerprint'=>$fingerprint,'review'=>'1','q'=>$reviewQuery['selection_q']];
             if(isset($reviewQuery['selection_before'])) {$backQuery['before']=$reviewQuery['selection_before'];}
             $preview=['backUrl'=>$base.'?'.http_build_query($backQuery,'','&',PHP_QUERY_RFC3986),
@@ -170,7 +168,7 @@ final class StoreCatalogPublicationController
         return new Response('',$status,$headers+['Content-Length'=>'0']);
     }
 
-    /** @return array{array{int,int,int},list<int>,int,string,array<mixed>} */
+    /** @return array{array{int,int,int},list<int>,int,string,array{selected:list<int>,expected_revision:int,fingerprint:string,selection_q:string,selection_before?:int}} */
     private function previewContext(Request $request): array
     {
         $scope=$this->scope($request);$ids=$this->ids($request->input('selected'));
@@ -200,7 +198,7 @@ final class StoreCatalogPublicationController
     {
         $base = $this->path((int) $context['service']['id']);
         $publication = $context['publication'];
-        return $this->app->render('customer/store-catalog-publication', $context + [
+        return $this->app->render('customer/store-catalog-publication', self::namedViewData($context) + [
             'workspaceSection'=>'products', 'workspaceProductsIndex'=>false, 'selectedIds'=>$selected, 'expectedRevision'=>$expected,
             'publicationPath'=>$base, 'publicUrl'=>$publication === null ? null : StoreCatalogUrls::publicUrl($this->app->config('url'), $publication['key']),
             'search'=>$search, 'before'=>$before, 'notice'=>$notice, 'publicationPaused'=>$paused,
@@ -214,8 +212,8 @@ final class StoreCatalogPublicationController
         $base = $this->path((int) $review['service']['id']);
         $query=['selected'=>$review['ids'],'expected_revision'=>$review['expectedRevision'],'fingerprint'=>$review['fingerprint'],'selection_q'=>$search];
         if($before!==null) {$query['selection_before']=$before;}
-        $photoLink=static fn(array $photo):string=>$base.'/preview/media/'.$photo['sha256'].'.'.$photo['extension'].'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986);
-        return $this->app->render('customer/store-catalog-publication-review',$review+[
+        $photoLink=static fn(array $photo):string=>self::reviewPhotoUrl($base,$photo,$query);
+        return $this->app->render('customer/store-catalog-publication-review',self::namedViewData($review)+[
             'workspaceSection'=>'products','workspaceProductsIndex'=>false,'publicationPath'=>$base,
             'search'=>$search,'before'=>$before,
             'publicUrl'=>StoreCatalogUrls::publicUrl($this->app->config('url'),$review['publication']['key']),
@@ -223,6 +221,44 @@ final class StoreCatalogPublicationController
             'reviewPhotoUrl'=>$photoLink,
             'selectionUrl'=>$base.'?'.http_build_query(['selected'=>$review['ids'],'q'=>$search]+($before===null?[]:['before'=>$before]),'','&',PHP_QUERY_RFC3986),
         ])->withHeaders(self::HEADERS);
+    }
+
+    /**
+     * @param array<mixed> $data
+     * @return array<string,mixed>
+     */
+    private static function namedViewData(array $data): array
+    {
+        $keys = array_map(static function (int|string $key): string {
+            if (!is_string($key)) {
+                throw new InvalidArgumentException('The saved catalog review is unavailable.');
+            }
+            return $key;
+        }, array_keys($data));
+        return array_combine($keys, $data);
+    }
+
+    private function publicationAction(mixed $action): string
+    {
+        if (!is_string($action) || !in_array($action, ['browse', 'older', 'newest', 'clear', 'review', 'publish', 'withdraw'], true)) {
+            throw new InvalidArgumentException();
+        }
+        return $action;
+    }
+
+    /**
+     * @param array<mixed> $photo
+     * @param array<mixed> $query
+     */
+    private static function reviewPhotoUrl(string $base, array $photo, array $query): string
+    {
+        $digest = $photo['sha256'] ?? null;
+        $extension = $photo['extension'] ?? null;
+        if (!is_string($digest) || !is_string($extension)) {
+            throw new InvalidArgumentException('The catalog photo address is unavailable.');
+        }
+        $checked = StoreCatalogUrls::mediaParts($digest . '.' . $extension);
+        return $base . '/preview/media/' . $checked['sha256'] . '.' . $checked['extension'] . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     /** @return list<int> */
