@@ -429,6 +429,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             ]);
         }
         if ($view === 'customer/dashboard') {
+            $data['services'] = [array_replace($service, [
+                'status' => 'active', 'builder_enabled' => 1,
+                'website' => array_replace($context['website'], [
+                    'service_id' => $service['id'], 'builder_enrolled' => 1, 'publish_status' => 'draft',
+                    'pages' => [['id' => $fixture->homePageId, 'title' => 'Studio hours',
+                        'is_homepage' => 1, 'updated_at' => '2026-10-26 09:00:00']],
+                ]),
+            ])];
             $data['subscriptions'] = [[
                 'product_name' => 'Business Email', 'plan_name' => 'Synthetic inbox plan',
                 'status' => 'active', 'service_status' => 'active',

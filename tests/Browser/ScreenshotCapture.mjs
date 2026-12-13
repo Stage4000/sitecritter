@@ -114,6 +114,7 @@ try {
                 }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/dashboard-recent-pages.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/dashboard-billing.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/first-homepage.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/media-descriptions.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/media-descriptions.css')) });
