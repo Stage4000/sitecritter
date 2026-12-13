@@ -30,13 +30,13 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-position-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-gallery-1">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
     <script type="application/json" data-studio-media><?= json_encode($mediaChoices, $studioJson) ?></script>
     <script type="application/json" data-builder-composition-catalog><?= json_encode(\App\Services\BuilderCompositionCatalog::snapshot(), $studioJson) ?></script>
-    <script type="application/json" data-builder-authored-catalog><?= json_encode(\App\Services\BuilderAuthoredCatalog::snapshot(), $studioJson) ?></script>
+    <script type="application/json" data-builder-authored-catalog><?= json_encode(\App\View\BuilderBlockPreviews::forPicker(\App\Services\BuilderAuthoredCatalog::snapshot()), $studioJson) ?></script>
     <div class="studio-intro">
         <div><h2 id="block-studio-title">Page content</h2>
             <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
@@ -58,35 +58,40 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <p role="status" aria-live="polite" data-section-message></p><div class="studio-library-results" data-section-results></div><button class="studio-button" type="button" data-section-older hidden>Older sections</button>
         </div>
         <?php endif; ?>
-        <p class="studio-item-guidance" data-starter-control>Mix blocks from any category on the same page. Search and filters only change what you see here.</p>
-        <label class="studio-field" data-starter-control>
-            <span class="studio-label">Search blocks</span>
-            <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
-        </label>
-        <label class="studio-field" data-starter-control>
-            <span class="studio-label">Block category</span>
-            <select data-palette-category aria-describedby="block-category-help">
-                <option value="">All blocks</option>
-                <?php foreach (\App\Services\BuilderBlockCategories::all() as $category => $definition): ?>
-                    <option value="<?= e($category) ?>" data-block-types="<?= e(implode(',', $definition['types'])) ?>" data-search-aliases="<?= e($definition['keywords']) ?>"><?= e($definition['label']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <p id="block-category-help" class="studio-item-guidance" data-starter-control>Categories help you browse. Mix and match blocks from any category on the same page.</p>
+        <div class="studio-palette-fields" data-starter-control>
+            <label class="studio-field">
+                <span class="studio-label">Search blocks</span>
+                <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, studio or booking" aria-describedby="block-search-help">
+            </label>
+            <label class="studio-field">
+                <span class="studio-label">Block category</span>
+                <select data-palette-category aria-describedby="block-category-help">
+                    <option value="">All blocks</option>
+                    <?php foreach (\App\Services\BuilderBlockCategories::all() as $category => $definition): ?>
+                        <option value="<?= e($category) ?>" data-block-types="<?= e(implode(',', $definition['types'])) ?>" data-search-aliases="<?= e($definition['keywords']) ?>"><?= e($definition['label']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        </div>
         <div class="studio-actions studio-favorites-toolbar" data-starter-control>
             <button class="studio-button" type="button" data-palette-fit aria-pressed="false" aria-describedby="block-fit-help" aria-controls="block-palette-results">Only blocks that fit</button>
             <button class="studio-button" type="button" data-palette-favorites aria-pressed="false" aria-describedby="block-favorites-help" aria-controls="block-palette-results">Favorites</button>
             <button class="studio-button" type="button" data-palette-recent aria-pressed="false" aria-describedby="block-favorites-help" aria-controls="block-palette-results">Recent blocks</button>
             <button class="studio-button" type="button" data-clear-palette-recent aria-controls="block-palette-results" hidden>Clear recent blocks</button>
-            <p id="block-favorites-help" class="studio-item-guidance mb-0">Favorites stay in this browser. Recent blocks show the last 12 starter layouts you added to this website in this tab.</p>
-        </div>
-        <p id="block-fit-help" class="studio-item-guidance" data-starter-control>Only blocks that fit hides extra contact forms, public-only starters on members-only drafts, and all starters if the draft is full.</p>
-        <p class="studio-item-guidance" role="status" data-palette-favorite-status data-starter-control></p>
-        <p hidden data-palette-empty>No blocks match. Try a different search.</p>
-        <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
-        <div class="studio-actions" data-starter-control>
             <button type="button" class="studio-button" data-palette-reset aria-controls="block-palette-results" hidden>Reset starter filters</button>
         </div>
+        <p class="studio-item-guidance" role="status" data-palette-favorite-status data-starter-control></p>
+        <div class="studio-palette-meta" data-starter-control>
+            <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
+            <details>
+                <summary>How to choose</summary>
+                <p id="block-search-help">Press the down arrow in search to reach the first available block. Select a block to add an editable copy to this draft.</p>
+                <p id="block-category-help">Mix blocks from any category. Previews show sample content. Your site’s fonts and colors apply when you add a block.</p>
+                <p id="block-fit-help">Only blocks that fit hides extra contact forms, public-only blocks on members-only pages and all blocks when the page is full.</p>
+                <p id="block-favorites-help">Favorites stay in this browser. Recent blocks show the last 12 layouts you added to this website in this tab.</p>
+            </details>
+        </div>
+        <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <div class="studio-palette-grid" id="block-palette-results" data-palette-options></div>
         <div class="studio-actions" data-starter-control>
             <div class="studio-actions" data-palette-pagination hidden>
@@ -107,6 +112,31 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
     </details>
     <div class="studio-list" id="block-studio-list" data-stack-list></div>
+    <?php if ($sectionLibraryAllowed): ?>
+        <template data-layout-preview>
+            <dialog class="studio-layout-dialog" aria-labelledby="studio-layout-title" aria-describedby="studio-layout-description">
+                <div class="studio-layout-panel">
+                    <header>
+                        <div>
+                            <span>Block preview</span>
+                            <h2 id="studio-layout-title"></h2>
+                        </div>
+                        <button type="button" class="studio-button" data-layout-close autofocus>Close preview</button>
+                    </header>
+                    <p id="studio-layout-description"></p>
+                    <div class="studio-layout-stage" tabindex="0" role="region" aria-label="Sample block">
+                        <p role="status" data-layout-status>Loading preview…</p>
+                        <iframe title="Sample block with your saved site settings" tabindex="-1" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
+                    </div>
+                    <footer>
+                        <span>Sample content · Saved site settings</span>
+                        <button type="button" class="studio-button" data-layout-phone aria-pressed="false" disabled>Phone width</button>
+                        <button type="button" class="studio-button studio-primary" data-layout-add>Add to draft</button>
+                    </footer>
+                </div>
+            </dialog>
+        </template>
+    <?php endif; ?>
     <template data-position-picker>
         <dialog class="studio-position" aria-labelledby="studio-position-title" aria-describedby="studio-position-source">
             <div class="studio-position-body">
@@ -137,7 +167,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-position-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-gallery-1" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>

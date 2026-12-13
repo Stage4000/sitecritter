@@ -78,7 +78,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (['/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) {
             return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
-        if (url.pathname === '/assets/sitecritter-guide-mascot.webp' || /^\/assets\/builder-demos\/[a-z-]+\.webp$/.test(url.pathname)) {
+        if (url.pathname === '/assets/sitecritter-guide-mascot.webp' || /^\/assets\/builder-demos\/(?:[a-z-]+|block-layouts-[1-9]\d*)\.webp$/.test(url.pathname)) {
             return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
@@ -105,7 +105,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
     return { page, context, fixture, responses, lifecycle, editor: root + "/builder/pages/" + meta.page };
 }
 
-async function keyboard(page, target) {
+async function focusByKeyboard(page, target) {
     // Traverse at most one current tab cycle; long editors and grouped menus
     // must not fail solely because their real focus order exceeds a fixed 65 steps.
     const steps = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').evaluateAll(nodes =>
@@ -119,6 +119,9 @@ async function keyboard(page, target) {
         const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
             && ((css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) || css.boxShadow !== 'none');
     }), 'Large visible keyboard focus target');
+}
+async function keyboard(page, target) {
+    await focusByKeyboard(page, target);
     await page.keyboard.press('Enter');
 }
 async function openRedirectDraft(page) {
@@ -155,17 +158,18 @@ for (const width of [390, 1440]) {
         assert.equal(await nav.locator('a[aria-current="location"]').filter({ visible: true }).innerText(), 'Edit website');
         await page.locator('[name="form_heading"]').fill('Keep my design edit');
         await page.locator('[name="form_heading"]').focus();
+        // Arm the dialog timeout only after traversing the editor's tab order.
+        await focusByKeyboard(page, links);
         const warning = page.waitForEvent('dialog').then(async dialog => {
             assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss();
         });
-        // Keep a pending dialog's teardown rejection from masking a keyboard assertion.
-        warning.catch(() => {});
-        await keyboard(page, links); await warning;
+        await Promise.all([page.keyboard.press('Enter'), warning]);
         assert.equal(new URL(page.url()).pathname, editor);
         assert.equal(await page.locator('[name="form_heading"]').inputValue(), 'Keep my design edit');
         // Accept leaving deliberately; Back restores the original tab's draft in Chromium.
+        await focusByKeyboard(page, links);
         const leave = page.waitForEvent('dialog').then(dialog => dialog.accept());
-        await Promise.all([page.waitForURL(origin + root + '/forms'), keyboard(page, links), leave]);
+        await Promise.all([page.waitForURL(origin + root + '/forms'), page.keyboard.press('Enter'), leave]);
         await page.getByRole('heading', { name: 'Website messages', exact: true }).waitFor();
         const state = responses.at(-1).state;
         assert.deepEqual(state, savedState);

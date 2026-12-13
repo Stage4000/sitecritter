@@ -23,7 +23,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
     [$workspaceSection] = $scope('workspaceSection');
 }
 ?><div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-gallery-1">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
@@ -78,7 +78,18 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         </div>
     <?php endif; ?>
 
-    <?php if ($mode === 'create'): ?>
+    <?php if ($mode === 'create' && !empty($website['available_templates'])): ?>
+        <?php require __DIR__ . '/partials/builder-starters.php'; ?>
+        <?php if ($selectedTemplatePage !== null): ?>
+            <div class="starter-loaded" role="status">
+                <div>
+                    <strong><?= e((string) ($selectedTemplatePage['template_name'] ?? 'Template')) ?> · <?= e((string) ($selectedTemplatePage['page_title'] ?? 'Page')) ?></strong>
+                    <p>Review the page address and homepage setting before saving this draft.</p>
+                </div>
+                <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Start blank</a>
+            </div>
+        <?php endif; ?>
+    <?php elseif ($mode === 'create' && $templatePageOptions !== []): ?>
         <details class="card table-card mb-4"<?= $selectedTemplatePage !== null ? ' open' : '' ?>>
             <summary class="card-body fw-semibold">Optional: start from a sample page</summary>
             <div class="card-body pt-0">
@@ -212,17 +223,8 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         ?>
         <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
 
-<?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
-<div class="mb-3">
-    <a class="btn btn-outline-secondary d-inline-flex align-items-center"
-       href="/services/<?= e((string) $service['id']) ?>/store/publication?for=builder-link"
-       target="_blank" rel="noopener noreferrer">Get published Store link (new tab)</a>
-    <p class="small text-muted mb-0 mt-1">Use the address in a button or text link. Your open draft stays here.</p>
-</div>
-<?php endif; ?>
 <section class="card card-body builder-identity mb-3" id="builder-page-identity" aria-labelledby="builder-page-identity-heading">
 <h2 class="h5" id="builder-page-identity-heading">Page setup</h2>
-<p class="small text-body-secondary">Give the page a name and address before adding content. Saving creates a draft; publishing is a separate step.</p>
 <div class="builder-identity-fields">                        <div class="mb-3">
                             <label class="form-label" for="builder-page-title">Title</label>
                             <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
@@ -314,6 +316,14 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         <?php endif; ?>
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
+
+        <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+            <div class="builder-store-link">
+                <a href="/services/<?= (int) $service['id'] ?>/store/publication?for=builder-link"
+                   target="_blank" rel="noopener noreferrer">Get published Store link (new tab)</a>
+                <span>Use the address in a button or text link. Your draft stays open.</span>
+            </div>
+        <?php endif; ?>
 
         <details class="border rounded bg-body text-body px-3 mb-4" data-contact-preview-guide>
             <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: preview a contact form</summary>
@@ -1150,7 +1160,8 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 return;
             }
 
-            if (control.type === 'hidden' || control.form !== form || control.matches('[data-palette-search]')) {
+            // Discovery fields never change a page. Insertion dispatches builder:block-change.
+            if (control.type === 'hidden' || control.form !== form || control.closest('[data-palette], [data-outline-search]')) {
                 return;
             }
 
