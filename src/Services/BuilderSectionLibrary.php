@@ -9,7 +9,10 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-/** Private same-site authored snapshots; insertion never writes a page. */
+/** Private same-site authored snapshots; insertion never writes a page.
+ * @phpstan-type SectionScope array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true}
+ * @psalm-type SectionScope = array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true}
+ */
 final class BuilderSectionLibrary
 {
     public const MAX_SECTIONS = 200;
@@ -42,9 +45,6 @@ final class BuilderSectionLibrary
     public function download(int $customer,int $service,int $actor,?callable $authorize=null):string
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context):string {
-            if (!is_array($context['website'] ?? null) || !is_int($context['website']['id'] ?? null) || $context['website']['id'] < 1) {
-                throw new RuntimeException('This website library is unavailable.');
-            }
             $website = $context['website']['id'];
             $list = $pdo->prepare('SELECT id FROM website_builder_sections WHERE website_id=? ORDER BY id ASC LIMIT 201');
             $list->execute([$website]);
@@ -112,7 +112,7 @@ final class BuilderSectionLibrary
             unset($choice);
             $source=null;$blocks=[];$candidate=null;
             if($page!==null) {
-                $saved=$this->source($pdo,(int)$context['website']['id'],$page);$source=$saved['source'];
+                $saved=$this->source($pdo,$context['website']['id'],$page);$source=$saved['source'];
                 foreach($saved['blocks'] as $index=>$raw) {
                     $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$raw,false);
                     $hash=hash('sha256',self::json($block));
@@ -135,7 +135,7 @@ final class BuilderSectionLibrary
         if($page<1 || $sourceRevision<1 || $position<0 || $position>=BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException(BuilderSectionValidationReason::SourceRequired);
         $intent=['capture',$page,$sourceRevision,$position,$expectedHash,$name];
         return $this->mutate($customer,$service,$actor,$key,$intent,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$page,$sourceRevision,$position,$expectedHash,$name):array {
-            $saved=$this->source($pdo,(int)$context['website']['id'],$page);
+            $saved=$this->source($pdo,$context['website']['id'],$page);
             if((int)$saved['source']['currentRevisionId']!==$sourceRevision || !isset($saved['blocks'][$position]))throw new BuilderSectionConflict(BuilderSectionConflictReason::SavedPageChanged);
             $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$saved['blocks'][$position],true);$json=self::json($block);
             if(!hash_equals($expectedHash,hash('sha256',$json)))throw new BuilderSectionConflict(BuilderSectionConflictReason::CaptureSourceChanged);
@@ -145,7 +145,7 @@ final class BuilderSectionLibrary
                 (website_id,revision,name,block_json,block_sha256,source_page_id,source_revision_id,source_revision_number,source_position,source_title,created_by_user_id,created_at,updated_at)
                 VALUES(?,1,?,?,?,?,?,?,?,?,?,?,?)');
             $insert->execute([$context['website']['id'],$name,$json,$expectedHash,$page,$sourceRevision,$saved['source']['revisionNumber'],$position,$saved['source']['title'],$actor,$now,$now]);
-            $id=(int)$pdo->lastInsertId();$this->audit($actor,'captured',$id,(int)$context['website']['id'],'1');
+            $id=(int)$pdo->lastInsertId();$this->audit($actor,'captured',$id,$context['website']['id'],'1');
             return $this->receipt('capture',$context,$customer,$service,$actor,$id,'1',$name,false);
         });
     }
@@ -154,7 +154,7 @@ final class BuilderSectionLibrary
     public function load(int $customer,int $service,int $actor,int $id,?int $revision=null,?callable $authorize=null):array
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision):array {
-            $row=$this->row($pdo,(int)$context['website']['id'],$id);
+            $row=$this->row($pdo,$context['website']['id'],$id);
             if($revision!==null && (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict(BuilderSectionConflictReason::LibraryChoiceChanged);
             $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$this->storedBlock($row),true);
             return $context+['section'=>$this->summary($row)+['block'=>$block]];
@@ -166,7 +166,7 @@ final class BuilderSectionLibrary
     public function manage(int $customer,int $service,int $actor,int $id,?callable $authorize=null):array
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id):array {
-            $row=$this->row($pdo,(int)$context['website']['id'],$id);$block=$this->storedBlock($row);$available=true;$notice='';
+            $row=$this->row($pdo,$context['website']['id'],$id);$block=$this->storedBlock($row);$available=true;$notice='';
             try { $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$block,true); }
             catch(BuilderSectionValidationException $error) { $available=false;$notice=$error->customerMessage(); }
             return $context+['section'=>$this->summary($row)+['block'=>$block,'available'=>$available,'availabilityNotice'=>$notice]];
@@ -178,14 +178,14 @@ final class BuilderSectionLibrary
     {
         $name=self::validateName($name);self::key($key);
         return $this->mutate($customer,$service,$actor,$key,['rename',$id,$revision,$name],$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision,$name):array {
-            $row=$this->row($pdo,(int)$context['website']['id'],$id);
+            $row=$this->row($pdo,$context['website']['id'],$id);
             if($revision<1 || (string)$row['revision']!==(string)$revision || $revision>=PHP_INT_MAX-1)throw new BuilderSectionConflict(BuilderSectionConflictReason::RenameRevisionChanged);
             $unchanged=$row['name']===$name;$next=$revision;
             if(!$unchanged) {
                 $query=$pdo->prepare('UPDATE website_builder_sections SET name=?,revision=revision+1,updated_at=? WHERE id=? AND website_id=? AND revision=?');
                 $query->execute([$name,gmdate('Y-m-d H:i:s'),$id,$context['website']['id'],$revision]);
                 if($query->rowCount()!==1)throw new BuilderSectionConflict(BuilderSectionConflictReason::RenameUnconfirmed);
-                ++$next;$this->audit($actor,'renamed',$id,(int)$context['website']['id'],(string)$next);
+                ++$next;$this->audit($actor,'renamed',$id,$context['website']['id'],(string)$next);
             }
             return $this->receipt('rename',$context,$customer,$service,$actor,$id,(string)$next,$name,$unchanged);
         });
@@ -196,11 +196,11 @@ final class BuilderSectionLibrary
     {
         self::key($key);if(!$confirmed)throw new BuilderSectionValidationException(BuilderSectionValidationReason::ConfirmDelete);
         return $this->mutate($customer,$service,$actor,$key,['delete',$id,$revision],$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision):array {
-            $row=$this->row($pdo,(int)$context['website']['id'],$id);
+            $row=$this->row($pdo,$context['website']['id'],$id);
             if($revision<1 || (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict(BuilderSectionConflictReason::DeleteRevisionChanged);
             $query=$pdo->prepare('DELETE FROM website_builder_sections WHERE id=? AND website_id=? AND revision=?');$query->execute([$id,$context['website']['id'],$revision]);
             if($query->rowCount()!==1)throw new BuilderSectionConflict(BuilderSectionConflictReason::DeleteUnconfirmed);
-            $this->audit($actor,'deleted',$id,(int)$context['website']['id'],(string)$revision);
+            $this->audit($actor,'deleted',$id,$context['website']['id'],(string)$revision);
             return $this->receipt('delete',$context,$customer,$service,$actor,$id,(string)$revision,(string)$row['name'],false);
         });
     }
@@ -210,23 +210,23 @@ final class BuilderSectionLibrary
     {
         self::key($key);
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$key):array {
-            $row=$this->operationRow($pdo,(int)$context['website']['id'],$customer,$key);
+            $row=$this->operationRow($pdo,$context['website']['id'],$customer,$key);
             if($row===null)throw new DomainException('No completed operation was found for this request. Keep the original form and compare My sections before retrying.');
-            return $this->verifiedReceipt($row,(int)$context['website']['id'],$customer,$service,$actor);
+            return $this->verifiedReceipt($row,$context['website']['id'],$customer,$service,$actor);
         });
     }
 
     /** @param list<mixed> $intent
-     * @param callable(PDO,array<mixed>):array<mixed> $work
+     * @param callable(PDO,SectionScope):array<mixed> $work
      * @return array{receipt:array<mixed>,replayed:bool} */
     private function mutate(int $customer,int $service,int $actor,string $key,array $intent,?callable $authorize,callable $work):array
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$key,$intent,$work):array {
             $hash=hash('sha256',self::json([$customer,$service,$actor,$intent]));
-            $prior=$this->operationRow($pdo,(int)$context['website']['id'],$customer,$key);
+            $prior=$this->operationRow($pdo,$context['website']['id'],$customer,$key);
             if($prior!==null) {
                 if(!hash_equals((string)$prior['request_hash'],$hash))throw new BuilderSectionConflict(BuilderSectionConflictReason::OperationAlreadyRecorded);
-                return ['receipt'=>$this->verifiedReceipt($prior,(int)$context['website']['id'],$customer,$service,$actor),'replayed'=>true];
+                return ['receipt'=>$this->verifiedReceipt($prior,$context['website']['id'],$customer,$service,$actor),'replayed'=>true];
             }
             $receipt=$work($pdo,$context);$json=self::json($receipt);
             $query=$pdo->prepare('INSERT INTO website_builder_section_operations
@@ -237,7 +237,7 @@ final class BuilderSectionLibrary
     }
 
     /** @template T
-     * @param callable(PDO,array<mixed>):T $work
+     * @param callable(PDO,SectionScope):T $work
      * @return T */
     private function guard(int $customer,int $service,int $actor,?callable $authorize,callable $work):mixed
     {
@@ -260,8 +260,10 @@ final class BuilderSectionLibrary
                 WHERE s.id=:service AND s.customer_id=:customer AND s.service_type=\'website_hosting\' AND p.builder_enabled=1 AND w.builder_enrolled=1'.$lock);
             $query->execute(['service'=>$service,'customer'=>$customer]);$site=$query->fetch(PDO::FETCH_ASSOC);
             if(!is_array($site))throw new DomainException('This website library is unavailable.');
+            $websiteId=(int)($site['id']??0);
+            if($websiteId<1)throw new RuntimeException('This website library is unavailable.');
             if($authorize!==null)$authorize();
-            $context=['service'=>['id'=>$service],'website'=>['id'=>(int)$site['id'],'name'=>(string)$site['name'],'theme_json'=>$site['theme_json']],'canEdit'=>true];
+            $context=['service'=>['id'=>$service],'website'=>['id'=>$websiteId,'name'=>(string)$site['name'],'theme_json'=>$site['theme_json']],'canEdit'=>true];
             $value=$work($pdo,$context);if(!$pdo->commit())throw new RuntimeException('The library operation could not be confirmed.');return $value;
         }catch(Throwable $error) { if($pdo->inTransaction() && !$pdo->rollBack())throw new RuntimeException('The library rollback could not be confirmed.',0,$error);throw $error; }
     }
@@ -303,7 +305,7 @@ final class BuilderSectionLibrary
             ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
     }
 
-    /** @param array<mixed> $context
+    /** @param SectionScope $context
      * @param array<mixed> $raw
      * @return array<string,mixed> */
     private function canonicalBlock(PDO $pdo,array $context,int $customer,int $service,int $actor,array $raw,bool $checkFiles):array
@@ -372,12 +374,12 @@ final class BuilderSectionLibrary
         $query->execute([$website,$customer,hash('sha256',$key)]);$row=$query->fetch(PDO::FETCH_ASSOC);return is_array($row)?$row:null;
     }
 
-    /** @param array<mixed> $context
+    /** @param SectionScope $context
      * @return array<mixed> */
     private function receipt(string $action,array $context,int $customer,int $service,int $actor,int $id,string $revision,string $name,bool $unchanged):array
     {
         return ['schema'=>1,'action'=>$action,'sectionId'=>$id,'revision'=>$revision,'name'=>$name,'unchanged'=>$unchanged,'recordedAt'=>gmdate('Y-m-d H:i:s'),
-            'websiteId'=>(int)$context['website']['id'],'serviceId'=>$service,'customerId'=>$customer,'actorId'=>$actor];
+            'websiteId'=>$context['website']['id'],'serviceId'=>$service,'customerId'=>$customer,'actorId'=>$actor];
     }
 
     /** @param array<mixed> $row
