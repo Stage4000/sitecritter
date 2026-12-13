@@ -135,6 +135,14 @@ while (($line = fgets(STDIN)) !== false) {
         ]];
     }
     if ($path === '/dashboard') {
+        if (($query['builder_fixture'] ?? null) === '1') {
+            $builderWebsite = array_replace($website, ['id' => 22, 'name' => 'Builder website', 'status' => 'active',
+                'builder_enabled' => 1, 'child_services' => [], 'website' => ['id' => 52, 'builder_enrolled' => 1,
+                    'publish_status' => 'draft', 'pages' => [], 'recent_submissions' => [],
+                    'site_path' => '/synthetic/site', 'published_at' => null]]);
+            $builderWebsite['onboarding'] = (new App\Services\OnboardingService())->serviceChecklist($builderWebsite);
+            $data['services'][] = $builderWebsite;
+        }
         if (($query['subscription_fixture'] ?? null) === '1') {
             $data['subscriptions'] = [[
                 'product_name'=>'Studio subscription', 'plan_name'=>'Owned website plan', 'status'=>'active',

@@ -211,9 +211,24 @@ $nextAction += [
                                 <?php else: ?>
                                     <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
                                     <div class="site-dashboard-service-actions">
+                                        <?php if ($builderAvailable && $hasWebsite): ?>
+                                            <a class="btn btn-primary" href="<?= e($serviceBase . '#site-content-hub-heading') ?>">Manage content</a>
+                                            <a class="btn btn-outline-secondary" href="<?= e($serviceBase . '/builder') ?>">Edit design</a>
+                                        <?php elseif ($type === 'email_service' && $status === 'active'): ?>
+                                            <a class="btn btn-primary" href="<?= e($serviceBase . '#business-email') ?>">Manage email</a>
+                                        <?php endif; ?>
                                         <a class="btn btn-outline-secondary" href="<?= e($serviceBase) ?>"><?= $type === 'email_service' ? 'Connection and service details' : 'View details' ?></a>
-                                        <?php if ($builderAvailable): ?><a class="btn btn-primary" href="<?= e($serviceBase . '/builder') ?>">Open builder</a><?php endif; ?>
                                     </div>
+                                    <?php if ($type === 'website_hosting' && $status === 'active' && $hasWebsite): ?>
+                                        <nav class="site-dashboard-content-shortcuts" aria-label="Content shortcuts for <?= e((string) ($service['name'] ?? $service['product_name'])) ?>">
+                                            <span>Everyday work</span>
+                                            <a href="<?= e($serviceBase . '/forms') ?>">Form inbox</a>
+                                            <?php if ($builderAvailable): ?>
+                                                <a href="<?= e($serviceBase . '/articles') ?>">Blog</a>
+                                                <a href="<?= e($serviceBase . '/store/products') ?>">Store</a>
+                                            <?php endif; ?>
+                                        </nav>
+                                    <?php endif; ?>
                                     <?php if ($primaryLinks): ?>
                                         <details class="site-dashboard-more">
                                             <summary><?= $type === 'email_service' ? 'Email tools' : 'Website tools' ?></summary>

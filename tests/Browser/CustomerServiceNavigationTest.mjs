@@ -42,6 +42,44 @@ async function openPanelMenu(page){
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
 
+for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1200, 'dark', true], [1440, 'light', true]]) test(`dashboard starts content and email work without Builder at ${width}px`, async t => {
+    const {page} = await environment(t, {width, theme, javascript});
+    await page.goto(origin + '/dashboard?builder_fixture=1');
+    const builderSite = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Builder website', exact: true})});
+    const content = builderSite.getByRole('link', {name: 'Manage content', exact: true});
+    assert.equal(await content.getAttribute('href'), '/services/22#site-content-hub-heading');
+    assert.equal(await builderSite.getByRole('link', {name: 'Edit design', exact: true}).getAttribute('href'), '/services/22/builder');
+    const shortcuts = builderSite.getByRole('navigation', {name: 'Content shortcuts for Builder website'});
+    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products']]) {
+        const link = shortcuts.getByRole('link', {name: label, exact: true});
+        assert.equal(await link.getAttribute('href'), '/services/22' + path);
+        assert.ok((await link.boundingBox()).height >= 44);
+    }
+    const customSite = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'First website', exact: true})});
+    assert.equal(await customSite.getByRole('link', {name: 'Manage content', exact: true}).count(), 0);
+    assert.equal(await customSite.getByRole('navigation', {name: /Content shortcuts/}).count(), 0);
+    const email = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'First email service', exact: true})});
+    assert.equal(await email.getByRole('link', {name: 'Manage email', exact: true}).getAttribute('href'), '/services/11#business-email');
+    await fits(page);
+    await assertContrast(page, '.site-dashboard-service-actions .btn-outline-secondary', 3);
+    if (process.env.CUSTOMER_FLOW_SCREENSHOTS) {
+        mkdirSync(process.env.CUSTOMER_FLOW_SCREENSHOTS, {recursive: true});
+        await page.screenshot({path: resolve(process.env.CUSTOMER_FLOW_SCREENSHOTS, `dashboard-workflows-${width}-${theme}.png`), fullPage: true});
+    }
+    if (width === 320) {
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await fits(page);
+    }
+    await follow(page, content, origin + '/services/22#site-content-hub-heading');
+    assert.equal(await page.locator('#site-content-hub-heading').evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.getByRole('region', {name: 'Manage website content'}).count(), 1);
+    await fits(page);
+    await page.goto(origin + '/dashboard?builder_fixture=1');
+    await follow(page, email.getByRole('link', {name: 'Manage email', exact: true}), origin + '/services/11#business-email');
+    assert.equal(await page.locator('#business-email').evaluate(el => el === document.activeElement), true);
+    await fits(page);
+});
+
 for(const [width,theme,columns] of [[320,'dark',1],[768,'light',1],[1200,'light',2]])test(`customer billing records keep a readable layout at ${width}px ${theme}`,async t=>{
     const {page}=await environment(t,{width,theme,javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1&subscription_fixture=1');
