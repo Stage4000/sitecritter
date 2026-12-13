@@ -48,6 +48,10 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         .site-messages .site-message-tools-dialog-content { display: grid; gap: .75rem; }
         .site-messages .site-message-tools-dialog-content > a { display: flex; align-items: center; min-block-size: 44px; }
         .site-messages .site-message-tools-dialog-content form { margin: 0 !important; }
+        .site-messages [data-message-page-selection] { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+        .site-messages [data-message-page-selection][hidden] { display: none; }
+        .site-messages #message-batch-actions { scroll-margin-block-start: 1rem; }
+        .site-messages #message-batch-actions:target { outline: 3px solid var(--dash-action); outline-offset: 3px; }
     </style>
     <header class="site-module-header">
         <div>
@@ -187,14 +191,25 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             </nav>
         <?php endif; ?>
         <?php $canBatch = $messageOrganize; ?>
+        <?php $selectableMessages = $canBatch ? count(array_filter($messages, static fn (array $item): bool => isset($item['inbox_revision']))) : 0; ?>
         <?php if ($canBatch): ?>
         <form method="post" action="<?= e($messageWorkspacePath . '/inbox-status?' . ($messageListQuery !== '' ? $messageListQuery . '&' : '') . 'organize=1') ?>"
-            aria-label="Organize selected messages" aria-describedby="message-batch-help">
+            aria-label="Organize selected messages" aria-describedby="message-batch-help" data-message-batch>
             <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
             <p id="message-batch-help" class="small mb-2">
                 Select messages on this page to update their review status or <?= $messageArchiveView ? 'restore them to the inbox' : 'move them to the archive' ?>.
                 Review status does not move messages. None of these actions deletes messages or resends email alerts.
             </p>
+            <?php if ($selectableMessages > 0): ?>
+                <div class="mb-2" data-message-page-selection hidden>
+                    <label class="d-inline-flex align-items-center gap-2 py-2" style="min-height:44px">
+                        <input class="form-check-input m-0" type="checkbox" data-select-page>
+                        <span>Select all <?= $selectableMessages ?> on this page</span>
+                    </label>
+                    <span id="message-selection-count" role="status" aria-live="polite" data-message-selection-count>0 selected on this page.</span>
+                    <a class="site-link" href="#message-batch-actions">Go to actions</a>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
         <ul class="list-unstyled site-inbox-list" role="list" aria-labelledby="messages-list-heading">
         <?php foreach ($messages as $item): ?>
@@ -218,10 +233,10 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <?php endforeach; ?>
         </ul>
         <?php if ($canBatch): ?>
-            <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-outline-primary" type="submit" name="action" value="review">Mark selected as reviewed</button>
-                <button class="btn btn-outline-secondary" type="submit" name="action" value="reopen">Mark selected as needing review</button>
-                <button class="btn btn-outline-secondary" type="submit" name="action" value="<?= $messageArchiveView ? 'restore' : 'archive' ?>">
+            <div class="d-flex flex-wrap gap-2" id="message-batch-actions" tabindex="-1">
+                <button class="btn btn-outline-primary" type="submit" name="action" value="review" data-message-batch-action>Mark selected as reviewed</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="reopen" data-message-batch-action>Mark selected as needing review</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="<?= $messageArchiveView ? 'restore' : 'archive' ?>" data-message-batch-action>
                     <?= $messageArchiveView ? 'Restore selected to inbox' : 'Archive selected messages' ?>
                 </button>
             </div>
@@ -244,4 +259,4 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
     </details>
 </div>
-<script src="/assets/forms-inbox-tools.js?v=1" defer></script>
+<script src="/assets/forms-inbox-tools.js?v=2" defer></script>
