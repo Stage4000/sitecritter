@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use DomainException;
 use Throwable;
 
@@ -71,11 +73,11 @@ final class PrivatePageController
                 }
                 try {
                     $token = $request->bodyInput('_csrf');
-                    if (!is_string($token) || !verify_csrf($token)) {
+                    if (!is_string($token) || !CsrfToken::verify($token)) {
                         throw new DomainException('Open this page again before saving.', 403);
                     }
                     $updated = $this->change($request, $owner, $service, $actor, $page);
-                    flash('success', $save ? 'Private page draft saved.' : 'Private page updated.');
+                    FlashMessages::add('success', $save ? 'Private page draft saved.' : 'Private page updated.');
                     return new Response('', 303, ['Location' => $index . '/' . $updated, 'Cache-Control' => 'private, no-store']);
                 } catch (DomainException $error) {
                     $notice = $error->getMessage();

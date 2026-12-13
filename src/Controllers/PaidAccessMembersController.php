@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\PaidAccessMemberWorkspace;
 use DomainException;
 use InvalidArgumentException;
@@ -156,7 +158,7 @@ final class PaidAccessMembersController
     private function csrf(Request $request): void
     {
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) { throw new DomainException('', 403); }
+        if (!is_string($token) || !CsrfToken::verify($token)) { throw new DomainException('', 403); }
     }
 
     private function number(mixed $value, int $minimum = 1): int
@@ -247,7 +249,7 @@ final class PaidAccessMembersController
     }
     private function saved(int $service, int $member, bool $replayed): Response
     {
-        flash('info', $replayed ? 'This request was already recorded. The current member state is shown below.' : 'Change recorded. Review the current member access below.');
+        FlashMessages::add('info', $replayed ? 'This request was already recorded. The current member state is shown below.' : 'Change recorded. Review the current member access below.');
         return new Response('', 303, self::HEADERS + ['Location' => '/services/' . $service . '/paid-access/members/' . $member]);
     }
     private function unavailable(int $status): Response
