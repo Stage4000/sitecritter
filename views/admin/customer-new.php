@@ -24,7 +24,7 @@
                     <input type="hidden" name="customer_form" value="<?= e($customerFormNonce) ?>">
                     <div class="mb-3">
                         <label for="customer-name" class="form-label">Customer or business name</label>
-                        <input id="customer-name" class="form-control" name="name" value="<?= e($name) ?>" maxlength="255" autocomplete="organization" required
+                        <input id="customer-name" class="form-control" name="name" value="<?= e($name) ?>" maxlength="255" required
                             <?php if (isset($errors['name'])): ?>autofocus aria-invalid="true" aria-describedby="customer-name-error"<?php endif; ?>>
                         <?php if (isset($errors['name'])): ?>
                             <p class="text-danger small mt-1" id="customer-name-error"><?= e($errors['name']) ?></p>
@@ -32,7 +32,7 @@
                     </div>
                     <div class="mb-4">
                         <label for="customer-billing-email" class="form-label">Billing email</label>
-                        <input id="customer-billing-email" class="form-control" type="email" name="billing_email" value="<?= e($billingEmail) ?>" maxlength="255" autocomplete="email" required
+                        <input id="customer-billing-email" class="form-control" type="email" name="billing_email" value="<?= e($billingEmail) ?>" maxlength="255" required
                             <?php if (isset($errors['billing_email'])): ?><?= isset($errors['name']) ? '' : 'autofocus ' ?>aria-invalid="true" aria-describedby="customer-email-error"<?php endif; ?>>
                         <?php if (isset($errors['billing_email'])): ?>
                             <p class="text-danger small mt-1" id="customer-email-error"><?= e($errors['billing_email']) ?></p>
