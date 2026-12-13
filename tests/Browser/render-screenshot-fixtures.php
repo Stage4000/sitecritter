@@ -105,6 +105,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/forgot-password', 'auth/forgot-password', 'public'], ['/reset-password', 'auth/reset-password', 'public'],
+        ['/websites', 'customer/websites', 'customer'], ['/services/{id}/switch-website', 'customer/websites', 'customer'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
         ['/billing/invoices/{id}', 'customer/invoice-details', 'customer'],
         ['/trials/{id}', 'customer/signup-trial', 'customer'],
@@ -401,6 +402,22 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
+        }
+        if ($view === 'customer/websites') {
+            // Render both route shapes with the real directory view and synthetic service data.
+            $switching = $route !== '/websites';
+            $data['directory'] = [
+                'source' => $switching ? 10 : null, 'query' => '', 'tool' => $switching ? 'builder' : 'overview',
+                'label' => $switching ? 'Edit website' : 'Overview',
+                'choices' => ['overview' => 'Overview', 'builder' => 'Edit website'],
+                'newer' => null, 'older' => null, 'notice' => '',
+                'sites' => [
+                    ['id'=>10, 'name'=>'Synthetic Garden', 'domain'=>'garden.example.test',
+                        'service'=>'Synthetic Garden', 'status'=>'Active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
+                    ['id'=>11, 'name'=>'Synthetic Studio', 'domain'=>'studio.example.test',
+                        'service'=>'Synthetic Studio', 'status'=>'Active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
+                ],
+            ];
         }
         if ($view === 'customer/signup-trial') {
             // Display synthetic terms only; neither trial action is dispatched.
