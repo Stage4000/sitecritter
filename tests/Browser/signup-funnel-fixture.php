@@ -92,6 +92,9 @@ try {
             }
             if($input['control']==='remove-plan')$pdo->exec('UPDATE plans SET is_active=0 WHERE id=22');
             elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
+            elseif($input['control']==='approval-plan')$pdo->exec("INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot) VALUES(29,1,'Private team name','0.00','USD',10,0,1,1,1,0)");
+            elseif($input['control']==='flat-mail')$pdo->exec("UPDATE plans SET price_monthly='12.00',billing_model=NULL,billing_unit_amount=NULL WHERE id=24");
+            elseif($input['control']==='no-builder')$pdo->exec('UPDATE plans SET builder_enabled=0 WHERE product_id=1');
             elseif($input['control']==='price')$pdo->exec("UPDATE plans SET price_monthly='19.25' WHERE id=22");
             elseif($input['control']==='long-name')$pdo->exec("UPDATE plans SET name='A very long <script>window.badPlan=true</script> website plan name that needs to wrap safely' WHERE id=22");
             elseif ($input['control'] === 'approve-raw' || $input['control'] === 'revoke-raw') {

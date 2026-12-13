@@ -58,7 +58,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach (['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','domains','events','mail_forwarders','mailboxes','provisioning_steps'] as $key) { $service[$key] = []; }
     $job = ['id' => 100, 'type' => 'domain_registrar_sync', 'status' => 'queued', 'attempts' => 0, 'max_attempts' => 3,
         'reserved_by' => '', 'last_error' => '', 'updated_at' => '2026-10-27 00:00:00', 'payload' => ['fixture' => true], 'attempts_log' => [], 'provisioning_steps' => []];
-    $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting',
+    $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting', 'currency' => 'USD',
         'price_monthly' => '12.00', 'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 1];
     $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','incomplete_certificate_dates','open_operator_alerts'], 0);
     $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
@@ -416,6 +416,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'notice'=>'', 'review'=>null, 'plans'=>[], 'total'=>0, 'drafts'=>[], 'nextAfter'=>null,
                 'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
             ]);
+        }
+        if ($view === 'home') {
+            $data['comparison'] = \App\Services\PublicPlanComparison::fromPlans($data['plans']);
         }
         if ($view === 'customer/invoice-details') {
             $data = array_merge($data, [
