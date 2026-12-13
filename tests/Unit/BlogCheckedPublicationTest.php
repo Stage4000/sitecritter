@@ -47,6 +47,37 @@ return [
             $f->close();
         }
     },
+    'Another checked Blog generation carries forward approved inline image bytes' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        try {
+            $first = $f->app->blog()->saveDraft(1, 10, null, [
+                'title' => 'Illustrated notes',
+                'body' => ['format' => 1, 'blocks' => [
+                    ['type' => 'paragraph', 'text' => 'Notes from the garden.'],
+                    ['type' => 'image', 'asset_id' => 1, 'alt_text' => 'Garden', 'caption' => 'Spring'],
+                ]],
+            ], 0, 1);
+            $initial = $f->blog->prepare(1, 10, 1, $first, 1);
+            $f->blog->select(1, 10, 1, $first, 1, $initial['generation'], $initial['id']);
+            $before = $f->blog->selectedDelivery(1, 10);
+            $media = 'blog/media/' . hash('sha256', base64_decode(BlogCheckedPublicationFixture::PNG)) . '.png';
+            test_assert_true(isset($before['files'][$media]));
+
+            $second = $f->app->blog()->saveDraft(1, 10, null,
+                ['title' => 'Another note', 'body' => 'An independent article.'], 0, 1);
+            $f->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed upload');
+            $next = $f->blog->prepare(1, 10, 1, $second, 1);
+            $f->blog->select(1, 10, 1, $second, 1, $next['generation'], $next['id']);
+            $after = $f->blog->selectedDelivery(1, 10);
+            test_assert_same($before['files'][$media], $after['files'][$media]);
+            test_assert_same($before['files']['blog/illustrated-notes/index.html'], $after['files']['blog/illustrated-notes/index.html']);
+            test_assert_true(isset($after['files']['blog/another-note/index.html']));
+            $f->blog->rollback(1, 10, 1, $next['generation'] + 1, $initial['id']);
+            test_assert_same($before, $f->blog->selectedDelivery(1, 10));
+        } finally {
+            $f->close();
+        }
+    },
     'Owner draft list checks selected versions only on request and treats unverifiable releases as unknown' => static function (): void {
         $f = new BlogCheckedPublicationFixture();
         try {
