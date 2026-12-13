@@ -224,13 +224,30 @@ return [
             $response=$f->dispatch('GET','/services/10/builder/sections/capture',[],['page'=>'1','position'=>'0']);test_assert_same(422,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));
         });
     },
+    'Section library separates its public access notices from internal causes'=>static function():void {
+        $cause = new DomainException('Internal authorization check did not complete.');
+        $changed = BuilderSectionAccessChanged::libraryAccessChanged($cause);
+        test_assert_same($cause, $changed->getPrevious());
+        test_assert_same('Your library access changed.', $changed->customerMessage());
+        test_assert_same('Your session needs refreshing. Keep your work and reopen My sections.',
+            BuilderSectionAccessChanged::sessionRefreshRequired()->customerMessage());
+    },
     'Section library requires current direct customer roles session and body-only CSRF mutation fields'=>static function():void {
         builder_sections_unit(static function($f,$model):void {
             $input=builder_sections_input($f,'Guarded',builder_sections_key('guard'));$base='/services/10/builder/sections';$before=builder_sections_rows($f->pdo);
             $f->pdo->exec("INSERT INTO roles VALUES(3,'support'),(4,'support_agent')");
             foreach([2,3,4] as $role) {
                 $f->pdo->exec('INSERT INTO user_roles VALUES(1,'.$role.')');
-                try {test_assert_throws(fn()=>$model->workspace(1,10,1),BuilderSectionAccessChanged::class);test_assert_same(403,$f->dispatch('GET',$base)['status']);}
+                try {
+                    test_assert_throws(fn()=>$model->workspace(1,10,1),BuilderSectionAccessChanged::class);
+                    $html = $f->dispatch('GET', $base);
+                    test_assert_same(403, $html['status']);
+                    test_assert_true(str_contains($html['body'], 'Use your direct customer account for My sections.'));
+                    $json = $f->dispatch('GET', $base, [], ['format' => 'json']);
+                    test_assert_same(403, $json['status']);
+                    test_assert_same(['ok'=>false,'message'=>'Use your direct customer account for My sections.'],
+                        json_decode($json['body'], true, 16, JSON_THROW_ON_ERROR));
+                }
                 finally {$f->pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id='.$role);}
             }
             $_SESSION[CustomerSupportGrants::SESSION_KEY]=null;
@@ -242,7 +259,7 @@ return [
             finally {$f->pdo->exec('UPDATE users SET is_active=1 WHERE id=1');}
             $body=$input;unset($body['name']);test_assert_same(422,$f->dispatch('POST',$base.'/capture',$body,['name'=>'Query cannot fill body'])['status']);
             $body=$input;unset($body['_csrf']);test_assert_same(403,$f->dispatch('POST',$base.'/capture',$body,['_csrf'=>'section-library-token'])['status']);
-            test_assert_throws(fn()=>$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],0,$input['source_hash'],'Guarded',$input['operation_key'],true,static function():void {throw new BuilderSectionAccessChanged('Session changed.');}),BuilderSectionAccessChanged::class);
+            test_assert_throws(fn()=>$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],0,$input['source_hash'],'Guarded',$input['operation_key'],true,static function():void {throw BuilderSectionAccessChanged::libraryAccessChanged();}),BuilderSectionAccessChanged::class);
             test_assert_same($before,builder_sections_rows($f->pdo));
         });
     },

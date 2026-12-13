@@ -237,7 +237,7 @@ try {
         try{test_assert_throws(fn()=>$library->workspace(1,10,1),BuilderSectionAccessChanged::class);}
         finally{$db->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id='.$role);}test_assert_same($before,$state());
     }
-    test_assert_throws(fn()=>$library->capture(1,10,1,100,1000,1,$context['candidate']['hash'],'Revoked session',$key('session'),true,static function():void{throw new BuilderSectionAccessChanged('Synthetic session changed.');}),BuilderSectionAccessChanged::class);
+    test_assert_throws(fn()=>$library->capture(1,10,1,100,1000,1,$context['candidate']['hash'],'Revoked session',$key('session'),true,static function():void{throw BuilderSectionAccessChanged::libraryAccessChanged();}),BuilderSectionAccessChanged::class);
     test_assert_same($before,$state());$pass('actor site source revision and owned media locks plus refreshed authority fence capture');
 
     $inherited=$library->load(1,10,1,$racing)['section'];$sourceBefore=$source();

@@ -252,10 +252,10 @@ final class BuilderSectionLibrary
                 $query->execute(self::TABLES);$engines=$query->fetchAll(PDO::FETCH_KEY_PAIR);
                 foreach(self::TABLES as $table)if(strtolower((string)($engines[$table]??''))!=='innodb')throw new RuntimeException('Transactional library storage is required.');
             }
-            try { PaidAccessActor::requireCurrent($pdo,$actor,$customer,$lock); }catch(DomainException $error) { throw new BuilderSectionAccessChanged('Your library access changed.',0,$error); }
+            try { PaidAccessActor::requireCurrent($pdo,$actor,$customer,$lock); }catch(DomainException $error) { throw BuilderSectionAccessChanged::libraryAccessChanged($error); }
             $roles=$pdo->prepare('SELECT r.name FROM user_roles ur INNER JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=?'.($lock===''?'':' LOCK IN SHARE MODE'));
             $roles->execute([$actor]);
-            if(array_intersect($roles->fetchAll(PDO::FETCH_COLUMN),['admin','support','support_agent'])!==[])throw new BuilderSectionAccessChanged('Use your direct customer account for My sections.');
+            if(array_intersect($roles->fetchAll(PDO::FETCH_COLUMN),['admin','support','support_agent'])!==[])throw BuilderSectionAccessChanged::directAccountRequired();
             $query=$pdo->prepare('SELECT w.id,w.name,w.theme_json FROM services s INNER JOIN plans p ON p.id=s.plan_id INNER JOIN websites w ON w.service_id=s.id
                 WHERE s.id=:service AND s.customer_id=:customer AND s.service_type=\'website_hosting\' AND p.builder_enabled=1 AND w.builder_enrolled=1'.$lock);
             $query->execute(['service'=>$service,'customer'=>$customer]);$site=$query->fetch(PDO::FETCH_ASSOC);
