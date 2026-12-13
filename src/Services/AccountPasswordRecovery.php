@@ -102,7 +102,7 @@ final class AccountPasswordRecovery
             }
             if ($row['delivery_state'] === 'sent') { $this->db->commit(); return; }
             if ($row['delivery_state'] === 'failed') {
-                throw new NotificationTransportRefused('Account recovery mail was refused.');
+                throw new NotificationTransportRefused(NotificationRefusalReason::RecoveryRefused);
             }
             if ($row['delivery_state'] !== 'queued') {
                 throw new RuntimeException('Account recovery mail outcome is unconfirmed.');

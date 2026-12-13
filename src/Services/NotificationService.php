@@ -10,7 +10,6 @@ use RuntimeException;
 
 class NotificationService
 {
-    private const MISSING_RECIPIENT = 'Notification delivery requires a customer billing email.';
 
     public function __construct(
         private readonly Application $app,
@@ -115,7 +114,7 @@ class NotificationService
         try {
             $customer = $this->findCustomer((int) $notification['customer_id']);
             if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
-                throw new NotificationTransportRefused(self::MISSING_RECIPIENT);
+                throw new NotificationTransportRefused(NotificationRefusalReason::MissingRecipient);
             }
             $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
                 (array) $this->app->config('notifications', []),
@@ -129,7 +128,7 @@ class NotificationService
             $status = $policy->statusOnTransportSuccess((string) ($result['provider'] ?? ''));
         } catch (NotificationTransportRefused $refusal) {
             $status = $policy->statusOnDeliveryFailure($attempts, $maxAttempts);
-            $this->finishDelivery($notificationId, $notification['channel'], $status, 'failed', null, null, $refusal->getMessage());
+            $this->finishDelivery($notificationId, $notification['channel'], $status, 'failed', null, null, $refusal->historyNotice());
             throw $refusal;
         } catch (\Throwable) {
             $this->finishDelivery($notificationId, $notification['channel'], 'unknown', 'unknown', null, null,
@@ -292,7 +291,7 @@ class NotificationService
             SUM(CASE WHEN status = :failed AND LOWER(TRIM(channel)) = :email
                 AND provider IS NULL AND provider_reference IS NULL AND ' . $diagnostic . ' THEN 0 ELSE 1 END) AS uncertain
             FROM notification_deliveries WHERE notification_id = :id');
-        $history->execute(['failed' => 'failed', 'email' => 'email', 'missing' => self::MISSING_RECIPIENT, 'id' => $notification['id']]);
+        $history->execute(['failed' => 'failed', 'email' => 'email', 'missing' => NotificationRefusalReason::MissingRecipient->value, 'id' => $notification['id']]);
         $counts = $history->fetch(PDO::FETCH_ASSOC);
         return $counts !== false && (int) $counts['total'] > 0 && (int) $counts['uncertain'] === 0;
     }
