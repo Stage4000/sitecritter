@@ -156,6 +156,8 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
         assert.equal(await domain.inputValue(), 'unsaved-example.invalid', 'Following same-page guidance keeps the typed domain draft.');
         await page.goto(origin + '/services/11#business-email');
         assert.equal(await page.getByRole('navigation', { name: 'Service sections', exact: true }).count(), 1);
+        await page.getByRole('region', { name: 'info@first.example.invalid', exact: true })
+            .getByText('Change password', { exact: true }).press('Enter');
         const password = page.getByLabel('New password', { exact: true }).first();
         assert.equal(await password.getAttribute('aria-describedby'), 'mailbox-address-31 mailbox-password-hint-31');
         assert.equal(await page.locator('#mailbox-address-31').count(), 1);

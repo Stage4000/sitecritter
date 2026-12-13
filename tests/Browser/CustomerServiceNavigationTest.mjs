@@ -280,6 +280,13 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
     for(const [id,address,access] of [[31,'info@first.example.invalid','Suspend'],[32,'billing@first.example.invalid','Reactivate']]) {
         const mailbox=page.getByRole('region',{name:address,exact:true});assert.equal(await mailbox.count(),1);
         await mailbox.getByRole('heading',{level:3,name:address,exact:true}).waitFor();
+        const disclosures=mailbox.locator('details.site-mailbox-action');
+        assert.equal(await disclosures.count(),3);
+        assert.deepEqual(await disclosures.evaluateAll(elements=>elements.map(element=>element.open)),[false,false,false]);
+        for(const disclosure of await disclosures.all()){
+            const summary=disclosure.locator('summary');assert.ok((await summary.boundingBox()).height>=44);
+            await summary.press('Enter');assert.equal(await disclosure.evaluate(element=>element.open),true);
+        }
         const input=mailbox.getByLabel('New password',{exact:true});await input.focus();
         assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id+' mailbox-password-hint-'+id);
         const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
@@ -356,7 +363,8 @@ test('mailbox access controls do not offer a status change until saved setup and
         const target=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
         const neighbor=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
         assert.equal(await target.locator('form[action$="/status"]').count(),0);
-        assert.equal(await neighbor.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true}).count(),1);
+        assert.equal(await neighbor.locator('form[action$="/status"] button').count(),1);
+        assert.equal(await neighbor.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true}).count(),0,'The action stays behind its deliberate disclosure.');
         assert.match(await target.textContent(),new RegExp(message));
         assert.doesNotMatch(await target.innerHTML(),/Synthetic mailbox provider failure|\/private\/mail\//);
         await fits(page);
@@ -376,6 +384,7 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     await follow(page,shortcut,origin+'/services/11#mailbox-address-32');
     assert.equal(await page.locator(':focus').getAttribute('id'),'mailbox-address-32');
     const mailbox=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    await mailbox.locator('details.site-mailbox-action > summary').filter({hasText:'Reactivate mailbox'}).press('Enter');
     const action=mailbox.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true});await action.focus();assert.equal(await action.evaluate(el=>el===document.activeElement),true);
     await readable(page);
     assert.equal(await action.evaluate(el=>el.form.getAttribute('action')),'/services/11/mailboxes/32/status');
@@ -403,6 +412,33 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     assert.equal(await forwarder.getAttribute('maxlength'), '64');
     assert.equal(await forwarder.getAttribute('aria-describedby'), 'email-forwarder-name-format');
     assert.match(await page.locator('#email-forwarder-name-format').innerText(), /single periods, underscores or hyphens/);
+});
+
+for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1200, 'dark']]) test(`mailbox management stays compact and preserves unsent edits at ${width}px`, async t => {
+    const {page} = await environment(t, {width, theme, javascript:false});
+    await page.goto(origin + '/services/11?mailbox_fixture=held#saved-mailboxes');
+    const mailbox = page.getByRole('region', {name:'info@first.example.invalid', exact:true});
+    assert.match(await mailbox.innerText(), /Email service hold on record/);
+    assert.equal(await mailbox.locator('form[action$="/status"]').count(), 0);
+    const actions = mailbox.locator('details.site-mailbox-action');
+    assert.equal(await actions.count(), 2);
+    assert.deepEqual(await actions.evaluateAll(elements => elements.map(element => element.open)), [false, false]);
+    assert.equal(await mailbox.getByRole('button', {name:'Update password for info@first.example.invalid'}).count(), 0);
+    if (process.env.CUSTOMER_MAILBOX_SCREENSHOTS) {
+        mkdirSync(process.env.CUSTOMER_MAILBOX_SCREENSHOTS, {recursive:true});
+        await page.screenshot({path:resolve(process.env.CUSTOMER_MAILBOX_SCREENSHOTS, `mailboxes-compact-${width}-${theme}.png`), fullPage:true});
+    }
+    const passwordSummary = actions.nth(0).locator('summary');
+    await passwordSummary.focus();
+    assert.equal(await passwordSummary.evaluate(element => getComputedStyle(element).outlineStyle), 'solid');
+    await passwordSummary.press('Enter');
+    const password = mailbox.getByLabel('New password', {exact:true});
+    await password.fill('unsent-local-password');
+    await actions.nth(1).locator('summary').press('Enter');
+    assert.equal(await password.inputValue(), 'unsent-local-password');
+    assert.equal(await mailbox.getByRole('button', {name:'Save autoresponder for info@first.example.invalid'}).isVisible(), true);
+    if (width === 320) await page.locator('html').evaluate(element => element.style.fontSize = '200%');
+    await fits(page);
 });
 
 test('email setup shows saved mailbox preparation or failure without suggesting a duplicate',async t=>{
