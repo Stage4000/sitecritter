@@ -7,7 +7,10 @@ use DomainException;
 use PDO;
 use RuntimeException;
 
-/** Creates new zero-stock unavailable options; never edits existing inventory. */
+/** Creates new zero-stock unavailable options; never edits existing inventory.
+ * @phpstan-import-type StoreBatchScope from StoreVariantBatchTransaction
+ * @psalm-import-type StoreBatchScope from StoreVariantBatchTransaction
+ */
 final class StoreVariantBatches
 {
     public const MAX_ROWS=50;
@@ -20,7 +23,7 @@ final class StoreVariantBatches
             $sql='SELECT * FROM website_store_variant_batch_operations WHERE website_id=? AND customer_id=? AND service_id=? AND product_id=? AND actor_user_id=?';$params=[$context['website']['id'],$customer,$service,$product,$actor];
             if($before!==null){$sql.=' AND id<?';$params[]=$before;}$q=$pdo->prepare($sql.' ORDER BY id DESC LIMIT 26');$q->execute($params);$records=$q->fetchAll(PDO::FETCH_ASSOC);$next=null;
             if(count($records)>25){array_pop($records);$next=(int)$records[24]['id'];}
-            $receipts=[];foreach($records as $record){$value=$this->verified($record,$customer,$service,$product,$actor,(int)$context['website']['id']);$receipts[]=['id'=>$value['receiptId'],'count'=>count($value['receipt']['rows']),'createdAt'=>$value['receipt']['createdAt']];}
+            $receipts=[];foreach($records as $record){$value=$this->verified($record,$customer,$service,$product,$actor,$context['website']['id']);$receipts[]=['id'=>$value['receiptId'],'count'=>count($value['receipt']['rows']),'createdAt'=>$value['receipt']['createdAt']];}
             return $context+['recentReceipts'=>$receipts,'before'=>$before,'nextBefore'=>$next];
         });
     }
@@ -29,7 +32,7 @@ final class StoreVariantBatches
     {
         $rows=$this->rows($rows);self::key($key);
         return $this->transaction()->run($customer,$service,$product,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$product,$actor,$rows,$revision,$key):array{
-            $this->source($context,$revision);$this->unique($pdo,(int)$context['website']['id'],$rows);
+            $this->source($context,$revision);$this->unique($pdo,$context['website']['id'],$rows);
             return $context+['rows'=>$rows,'sourceRevision'=>(string)$revision,'operationKey'=>$key,
                 'fingerprint'=>$this->fingerprint($context,$customer,$service,$product,$actor,$revision,$rows,$key)];
         });
@@ -42,30 +45,32 @@ final class StoreVariantBatches
         if(preg_match('/\A[a-f0-9]{64}\z/D',$fingerprint)!==1)throw new StoreProductConflict('Open a fresh review of this batch.');
         return $this->transaction()->run($customer,$service,$product,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$product,$actor,$rows,$revision,$key,$fingerprint):array{
             $request=hash('sha256',self::json([$customer,$service,$product,$actor,$revision,$rows,$fingerprint]));
-            $prior=$this->byKey($pdo,(int)$context['website']['id'],$customer,$key);
-            if($prior!==null){if(!hash_equals((string)$prior['request_hash'],$request))throw new StoreProductConflict('This request already recorded a different batch. Check its receipt first.');return $this->verified($prior,$customer,$service,$product,$actor,(int)$context['website']['id'])+['replayed'=>true];}
+            $prior=$this->byKey($pdo,$context['website']['id'],$customer,$key);
+            if($prior!==null){if(!hash_equals((string)$prior['request_hash'],$request))throw new StoreProductConflict('This request already recorded a different batch. Check its receipt first.');return $this->verified($prior,$customer,$service,$product,$actor,$context['website']['id'])+['replayed'=>true];}
             $this->source($context,$revision);
             if(!hash_equals($this->fingerprint($context,$customer,$service,$product,$actor,$revision,$rows,$key),$fingerprint))throw new StoreProductConflict('The reviewed product or rows changed. Keep this batch and review a fresh copy.');
-            $this->unique($pdo,(int)$context['website']['id'],$rows);$saved=[];$now=gmdate('Y-m-d H:i:s');
+            $this->unique($pdo,$context['website']['id'],$rows);$saved=[];$now=gmdate('Y-m-d H:i:s');
             $q=$pdo->prepare('INSERT INTO website_store_variants(website_id,product_id,revision,name,sku,stock_quantity,available,created_at,updated_at) VALUES(?,?,1,?,?,0,0,?,?)');
             foreach($rows as $row){$q->execute([$context['website']['id'],$product,$row['name'],$row['sku'],$now,$now]);$id=(int)$pdo->lastInsertId();
-                $this->app->audit()->log($actor,'store.variant_draft_saved','website_store_variant',$id,['website_id'=>(int)$context['website']['id'],'product_id'=>$product,'revision'=>1,'stock_quantity'=>0,'previous_stock_quantity'=>null]);
+                $this->app->audit()->log($actor,'store.variant_draft_saved','website_store_variant',$id,['website_id'=>$context['website']['id'],'product_id'=>$product,'revision'=>1,'stock_quantity'=>0,'previous_stock_quantity'=>null]);
                 $saved[]=['id'=>$id,'name'=>$row['name'],'sku'=>$row['sku'],'revision'=>'1','stockQuantity'=>'0','available'=>false];
             }
-            $receipt=['schema'=>1,'websiteId'=>(int)$context['website']['id'],'customerId'=>$customer,'serviceId'=>$service,'productId'=>$product,'actorId'=>$actor,
+            $receipt=['schema'=>1,'websiteId'=>$context['website']['id'],'customerId'=>$customer,'serviceId'=>$service,'productId'=>$product,'actorId'=>$actor,
                 'sourceRevision'=>(string)$revision,'createdAt'=>$now,'rows'=>$saved];$json=self::json($receipt);
             $q=$pdo->prepare('INSERT INTO website_store_variant_batch_operations(website_id,customer_id,service_id,product_id,actor_user_id,operation_key_hash,request_hash,receipt_json,receipt_sha256,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
             $q->execute([$context['website']['id'],$customer,$service,$product,$actor,hash('sha256',$key),$request,$json,hash('sha256',$json),$now]);
             return ['receiptId'=>(int)$pdo->lastInsertId(),'receipt'=>$receipt,'replayed'=>false];
         });
     }
-    /** @return array{receiptId:int,receipt:array<mixed>} */
+    /** @return array{receiptId:int,receipt:array<mixed>,website:array{id:positive-int,name:string},
+     * service:array{id:int,service_type:string},canEdit:true,
+     * product:array{id:int,revision:string,name:string,sku:string,price_usd:string,available:int}} */
     public function receipt(int $customer,int $service,int $product,int $actor,int $id,?callable $authorize=null):array
     {
         return $this->transaction()->run($customer,$service,$product,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$product,$actor,$id):array{
             $q=$pdo->prepare('SELECT * FROM website_store_variant_batch_operations WHERE id=? AND website_id=? AND customer_id=? AND service_id=? AND product_id=? AND actor_user_id=?');
             $q->execute([$id,$context['website']['id'],$customer,$service,$product,$actor]);$row=$q->fetch(PDO::FETCH_ASSOC);if(!is_array($row))throw new DomainException('Batch receipt unavailable.');
-            return $context+$this->verified($row,$customer,$service,$product,$actor,(int)$context['website']['id']);
+            return $context+$this->verified($row,$customer,$service,$product,$actor,$context['website']['id']);
         });
     }
     /** @return array{receiptId:int,receipt:array<mixed>} */
@@ -73,8 +78,8 @@ final class StoreVariantBatches
     {
         self::key($key);
         return $this->transaction()->run($customer,$service,$product,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$product,$actor,$key):array{
-            $row=$this->byKey($pdo,(int)$context['website']['id'],$customer,$key);if($row===null)throw new DomainException('No completed batch was found. Keep the original request and compare saved variants before retrying.');
-            return $this->verified($row,$customer,$service,$product,$actor,(int)$context['website']['id']);
+            $row=$this->byKey($pdo,$context['website']['id'],$customer,$key);if($row===null)throw new DomainException('No completed batch was found. Keep the original request and compare saved variants before retrying.');
+            return $this->verified($row,$customer,$service,$product,$actor,$context['website']['id']);
         });
     }
     /** @return list<array{name:string,sku:string}> */
@@ -100,12 +105,12 @@ final class StoreVariantBatches
         $lock=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':'';
         foreach($rows as $row)foreach(['website_store_products','website_store_variants'] as $table){$q=$pdo->prepare('SELECT id FROM '.$table.' WHERE website_id=? AND sku=?'.$lock);$q->execute([$website,$row['sku']]);if($q->fetchColumn()!==false)throw new StoreProductConflict('A product or variant now uses one of these SKUs. Keep every row and choose unused codes before reviewing again.');}
     }
-    /** @param array<mixed> $context */
+    /** @param StoreBatchScope $context */
     private function source(array $context,int $revision):void
     {
         if($revision<1 || $revision>=PHP_INT_MAX || $context['product']['revision']!==(string)$revision)throw new StoreProductConflict('The product changed. Keep your variant rows and compare its saved details in a new tab before starting a fresh review.');
     }
-    /** @param array<mixed> $context
+    /** @param StoreBatchScope $context
      * @param list<array{name:string,sku:string}> $rows */
     private function fingerprint(array $context,int $customer,int $service,int $product,int $actor,int $revision,array $rows,string $key):string
     {
@@ -117,7 +122,7 @@ final class StoreVariantBatches
         $q=$pdo->prepare('SELECT * FROM website_store_variant_batch_operations WHERE website_id=? AND customer_id=? AND operation_key_hash=?');$q->execute([$website,$customer,hash('sha256',$key)]);$row=$q->fetch(PDO::FETCH_ASSOC);return is_array($row)?$row:null;
     }
     /** @param array<mixed> $row
-     * @return array{receiptId:int,receipt:array<mixed>} */
+     * @return array{receiptId:int,receipt:array{rows:list<mixed>,createdAt:string,...}} */
     private function verified(array $row,int $customer,int $service,int $product,int $actor,int $website):array
     {
         $json=$row['receipt_json']??null;$sha=$row['receipt_sha256']??null;
@@ -129,7 +134,8 @@ final class StoreVariantBatches
         $names=[];$ids=[];foreach($value['rows'] as $item){if(!is_array($item)||array_keys($item)!==['id','name','sku','revision','stockQuantity','available']||!is_int($item['id'])||$item['id']<1||isset($ids[$item['id']])||$item['revision']!=='1'||$item['stockQuantity']!=='0'||$item['available']!==false)throw new RuntimeException('The batch receipt could not be verified.');$ids[$item['id']]=true;$names[]=['name'=>$item['name'],'sku'=>$item['sku']];}
         try{$canonical=$this->rows($names);}catch(StoreVariantBatchValidation $error){throw new RuntimeException('The batch receipt could not be verified.',0,$error);}
         if($canonical!==$names)throw new RuntimeException('The batch receipt could not be verified.');
-        $time=is_string($value['createdAt'])?\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value['createdAt'],new \DateTimeZone('UTC')):false;
+        if(!is_string($value['createdAt']))throw new RuntimeException('The batch receipt could not be verified.');
+        $time=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value['createdAt'],new \DateTimeZone('UTC'));
         if($time===false||$time->format('Y-m-d H:i:s')!==$value['createdAt']||$row['created_at']!==$value['createdAt'])throw new RuntimeException('The batch receipt could not be verified.');
         return ['receiptId'=>(int)$row['id'],'receipt'=>$value];
     }
