@@ -121,9 +121,16 @@ class BuilderService
     /**
      * @return array<mixed>
      */
-    public function createPageDraftForCustomerService(int $customerId, int $serviceId, ?int $templatePageId = null): array
-    {
+    public function createPageDraftForCustomerService(
+        int $customerId,
+        int $serviceId,
+        ?int $templatePageId = null,
+        ?string $designKey = null
+    ): array {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if ($templatePageId !== null && $designKey !== null) {
+            throw new RuntimeException('Choose one starting point for this page.');
+        }
         $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
         $page = $this->blankPageDraft($isFirstPage);
         if (!$isFirstPage) {
@@ -141,8 +148,10 @@ class BuilderService
         $selectedTemplatePage = null;
         $selectedTemplatePageId = 0;
 
-        if ($templatePageId !== null && $templatePageId > 0) {
-            $templatePage = $this->app->templates()->activeTemplatePage($templatePageId);
+        if ($designKey !== null || ($templatePageId !== null && $templatePageId > 0)) {
+            $templatePage = $designKey !== null
+                ? BuilderPageDesigns::page($designKey)
+                : $this->app->templates()->activeTemplatePage($templatePageId);
 
             if ($templatePage === null) {
                 throw new RuntimeException('Template page not found.');
@@ -170,7 +179,8 @@ class BuilderService
 
             $editor = $this->schemaToEditorFields($content);
             $selectedTemplatePageId = (int) $templatePage['id'];
-            $selectedTemplatePage = [
+            // Standalone designs have no entry in the database template selector.
+            $selectedTemplatePage = $designKey !== null ? null : [
                 'template_name' => (string) ($templatePage['template_name'] ?? 'Template'),
                 'page_title' => (string) ($templatePage['title'] ?? 'Page'),
                 'page_slug' => (string) ($templatePage['slug'] ?? '/'),
@@ -193,6 +203,17 @@ class BuilderService
             'preview_viewports' => $this->previewViewports()->presets(),
             'default_preview_viewport' => $this->previewViewports()->defaultPresetId(),
         ];
+    }
+
+    public function previewPageDesign(int $customerId, int $serviceId, string $key): string
+    {
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
+        $page = BuilderPageDesigns::page($key);
+        $website = $context['website'];
+
+        return $this->renderPageHtml(
+            $this->renderSiteName($website, $context['service']), $website, $page, $page['content'], [], true
+        );
     }
 
     /**
