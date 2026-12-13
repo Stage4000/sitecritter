@@ -46,17 +46,17 @@ final class TransactionalEmailService
         $message = trim($message);
 
         if (!is_string($toEmail)) {
-            throw new NotificationTransportRefused('Transactional email requires a valid recipient address.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::InvalidRecipient);
         }
 
         if ($subject === '' || $message === '') {
-            throw new NotificationTransportRefused('Transactional email requires a subject and message.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::MissingContent);
         }
 
         return match ($this->transport) {
             'mail' => $this->sendViaMail($toEmail, $subject, $message),
             'log', '' => $this->sendViaLog($toEmail, $subject, $message),
-            default => throw new NotificationTransportRefused('Unsupported notification email transport.'),
+            default => throw new NotificationTransportRefused(NotificationRefusalReason::UnsupportedTransport),
         };
     }
 
@@ -86,7 +86,7 @@ final class TransactionalEmailService
         }
 
         if (!$sent) {
-            throw new NotificationTransportRefused('PHP mail transport failed to send transactional email.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::MailRefused);
         }
 
         return [
@@ -103,7 +103,7 @@ final class TransactionalEmailService
         $directory = dirname($this->logPath);
 
         if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-            throw new NotificationTransportRefused('Unable to create transactional email log directory.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::LogUnavailable);
         }
 
         $entry = json_encode([
@@ -133,7 +133,7 @@ final class TransactionalEmailService
     {
         if (strlen($subject) > 700 || preg_match('/[\x00-\x1f\x7f]/', $subject) !== 0
             || preg_match_all('/./us', $subject, $parts) === false) {
-            throw new NotificationTransportRefused('Transactional email requires a valid single-line subject.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::InvalidSubject);
         }
         $words = [];
         $chunk = '';
@@ -150,7 +150,7 @@ final class TransactionalEmailService
         $header = implode(' ', $words);
         // RFC 5322's 998-byte line limit includes the "Subject: " prefix.
         if ($header === '' || strlen($header) > 989) {
-            throw new NotificationTransportRefused('Transactional email subject is too long.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::LongSubject);
         }
 
         return $header;
@@ -179,7 +179,7 @@ final class TransactionalEmailService
         for ($i = 0, $length = strlen($value); $i < $length; $i++) {
             $position = strpos($alphabet, $value[$i]);
             if ($position === false) {
-                throw new NotificationTransportRefused('Transactional email contains an invalid header byte.');
+                throw new NotificationTransportRefused(NotificationRefusalReason::InvalidHeaderByte);
             }
             $result .= $alphabet[$position];
         }
@@ -193,7 +193,7 @@ final class TransactionalEmailService
         $headerName = preg_replace('/[\x00-\x1f\x7f]/', '', $this->fromName);
         if (!is_string($address) || preg_match('/[\x00-\x1f\x7f]/', $address) !== 0
             || $headerName === null || $headerName !== $this->fromName) {
-            throw new NotificationTransportRefused('Transactional email requires a valid single-line sender.');
+            throw new NotificationTransportRefused(NotificationRefusalReason::InvalidSender);
         }
         $name = addcslashes($headerName, '\"');
 
