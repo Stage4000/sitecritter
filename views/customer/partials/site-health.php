@@ -1,6 +1,13 @@
 <?php
 $healthPolicy = new \App\Services\SiteHealthChecklist();
 $healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRenewalWindow ?? null);
+$uncoveredBackup = null;
+foreach ($healthChecks as $check) {
+    if ($check['title'] === 'Backup record and coverage' && $check['state'] === 'not covered') {
+        $uncoveredBackup = $check;
+        break;
+    }
+}
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
 $reviewFirst = null;
@@ -66,6 +73,22 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
+        <?php if ($reviewFirst !== null): ?>
+            <section class="site-health-priority border rounded p-3 mb-3" aria-labelledby="site-health-review-first">
+                <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
+                <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
+                <?php if (isset($reviewFirst['detail'])): ?><p class="mb-1"><?= e($reviewFirst['detail']) ?></p><?php endif; ?>
+                <?php if (isset($reviewFirst['description'])): ?><p class="mb-1"><?= e($reviewFirst['description']) ?></p><?php endif; ?>
+                <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
+            </section>
+        <?php endif; ?>
+        <?php if ($uncoveredBackup !== null): ?>
+            <section class="site-health-coverage-notice border rounded p-3 mb-3" aria-labelledby="site-health-coverage-notice">
+                <h3 class="h6" id="site-health-coverage-notice">Also check before launch: custom-site backups</h3>
+                <p class="mb-1">SiteCritter backups do not protect this custom website’s files, uploads, or application database. Keep a separate copy and confirm you can restore it before launch.</p>
+                <a class="health-next" href="<?= e($uncoveredBackup['action_url']) ?>"><?= e($uncoveredBackup['action_label']) ?></a>
+            </section>
+        <?php endif; ?>
         <details class="site-health-status-guide border rounded p-3 mb-3">
             <summary class="health-manual-summary">What do these statuses mean?</summary>
             <p class="small mt-2 mb-2">Status labels describe saved information. None confirms that your site is ready to launch.</p>
@@ -126,15 +149,6 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <?php elseif ($canCheckConnection): ?>
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
             <?php endif; ?>
-        <?php endif; ?>
-        <?php if ($reviewFirst !== null): ?>
-            <section class="border rounded p-3 mb-4" aria-labelledby="site-health-review-first">
-                <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
-                <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
-                <?php if (isset($reviewFirst['detail'])): ?><p class="mb-1"><?= e($reviewFirst['detail']) ?></p><?php endif; ?>
-                <?php if ($reviewFirst['state'] === 'expiring soon'): ?><p class="mb-1"><?= e($reviewFirst['description']) ?></p><?php endif; ?>
-                <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
-            </section>
         <?php endif; ?>
         <nav class="mb-3" aria-label="Jump to a recorded check">
             <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0">
@@ -242,6 +256,8 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
 </section>
 <style>
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
+.site-health .site-health-priority { border-inline-start: 4px solid var(--dash-action, #b42332) !important; background: var(--bs-tertiary-bg, #f7f5f2); }
+.site-health .site-health-coverage-notice { border-inline-start: 4px solid var(--dash-action, #b42332) !important; background: var(--bs-tertiary-bg, #f7f5f2); }
 .site-health .health-check-target, #site-dns-nameservers { scroll-margin-top: 5rem; }
 #site-dns-nameservers:target:focus-visible { outline: 3px solid var(--dash-action, #b42332); outline-offset: 3px; }
 .site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
