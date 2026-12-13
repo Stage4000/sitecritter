@@ -234,7 +234,7 @@ final class BlogController
                 $notice = $error->publicationPlanNotice();
                 $status = 409;
             } catch (\DomainException $error) {
-                $notice = $error->getMessage();
+                $notice = \App\Services\BlogPublicationInputNotice::save($error);
                 $status = 422;
             } catch (\Throwable) {
                 $notice = 'We could not confirm the change. Reopen the plan to check what was saved before trying again.';
@@ -255,7 +255,7 @@ final class BlogController
                     $localTime, $timezone, $now
                 );
             } catch (\DomainException $error) {
-                $notice = $error->getMessage() . ' Correct the fields below, then check again.';
+                $notice = \App\Services\BlogPublicationInputNotice::preview($error);
                 $status = 422;
             }
         }
