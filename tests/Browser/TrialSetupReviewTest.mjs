@@ -9,6 +9,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const directory = process.env.TRIAL_SETUP_HTML_DIR;
 assert.ok(directory, 'Render TrialSetupReviewTest.php with TRIAL_SETUP_HTML_DIR first.');
 const css = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const panel = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 const bootstrap = process.env.FORMS_BOOTSTRAP_CSS ? readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8') : '';
 
 for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
@@ -36,6 +37,9 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                     headers: { 'content-security-policy': "script-src 'none'" },
                     body: html,
                 });
+            }
+            if (url.pathname === '/assets/panel-product.css') {
+                return route.fulfill({ contentType: 'text/css', body: panel });
             }
             if (url.pathname.endsWith('.css')) {
                 return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });

@@ -7,6 +7,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 assert.ok(process.env.ADMIN_TRIAL_HTML_DIR, 'Render AdminTrialEnrollmentsTest.php first.');
 const css = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const panel = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 const bootstrap = process.env.FORMS_BOOTSTRAP_CSS ? readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8') : '';
 
 for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
@@ -30,6 +31,9 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                     body: html,
                 });
             }
+            if (url.pathname === '/assets/panel-product.css') {
+                return route.fulfill({ contentType: 'text/css', body: panel });
+            }
             if (url.pathname.endsWith('.css')) {
                 return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });
             }
@@ -51,6 +55,12 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         await page.getByLabel('Customer name or billing email').fill('100%_! Café');
         await page.getByRole('button', { name: 'Filter trial records' }).click();
         assert.equal(new URL(page.url()).searchParams.get('q'), '100%_! Café');
+        const attention = page.getByRole('link', { name: 'Show records needing attention' });
+        const href = new URL(await attention.getAttribute('href'), page.url());
+        assert.equal(href.pathname, '/admin/trial-offers');
+        assert.equal(href.searchParams.get('view'), 'enrollments');
+        assert.equal(href.searchParams.get('state'), 'attention');
+        assert.equal(href.searchParams.get('q'), '100%_! Café');
         assert.equal(await cards.count(), 1);
         assert.match(await cards.innerText(), /100%_! Café <script>unsafe\(\)<\/script>/);
         assert.equal(await cards.getByRole('link').getAttribute('href'), '/admin/customers/132');
@@ -64,6 +74,18 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         await page.getByLabel('Trial records', { exact: true }).selectOption('attention');
         await page.getByRole('button', { name: 'Filter trial records' }).click();
         assert.equal(await cards.count(), 5);
+        assert.equal(await attention.count(), 0);
+        const filter = page.getByLabel('Trial records', { exact: true });
+        assert.equal(await filter.locator('option:checked').textContent(), 'Needs attention');
+        const clipped = await filter.evaluate(select => {
+            const style = getComputedStyle(select);
+            const context = document.createElement('canvas').getContext('2d');
+            context.font = style.font;
+            const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return [...select.options].filter(option => context.measureText(option.text).width > available)
+                .map(option => option.text);
+        });
+        assert.deepEqual(clipped, []);
         assert.match(await page.locator('main').innerText(), /Service missing or ownership changed/);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
         if (process.env.ADMIN_TRIAL_SCREENSHOT_DIR) {
