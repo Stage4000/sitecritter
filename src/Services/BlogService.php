@@ -8,6 +8,10 @@ use DomainException;
 use PDO;
 use RuntimeException;
 
+/**
+ * @phpstan-type TopicChange array{id:int,revision:int,title:string,oldTopic:string,sourceJson:string,activePlan:bool,planVersion:?int,plannedArticleRevision:?int,localTime:?string,timezone:?string,plannedUtc:?string,pendingApproval:bool,approvalId:?string}
+ * @psalm-type TopicChange = array{id:int,revision:int,title:string,oldTopic:string,sourceJson:string,activePlan:bool,planVersion:?int,plannedArticleRevision:?int,localTime:?string,timezone:?string,plannedUtc:?string,pendingApproval:bool,approvalId:?string}
+ */
 final class BlogService
 {
     public function __construct(private readonly Application $app) {}
@@ -443,6 +447,7 @@ final class BlogService
             foreach ($proposal['changes'] as $change) {
                 // Copy the stored object and change only category, retaining all other saved fields.
                 $content = json_decode($change['sourceJson'], true, 512, JSON_THROW_ON_ERROR);
+                if (!is_array($content)) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftChanged);
                 $content['category'] = $topic;
                 $revision = $change['revision'] + 1;
                 $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at)
@@ -453,13 +458,14 @@ final class BlogService
                 $updated->execute(['new'=>$revision, 'article'=>$change['id'], 'site'=>$website, 'old'=>$change['revision']]);
                 if ($updated->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftChanged);
                 if ($change['activePlan']) {
+                    $planVersion = $change['planVersion'] ?? throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::PlanChanged);
                     $plan = $this->app->db()->pdo()->prepare('UPDATE website_blog_publication_plans SET cancelled=1,
                         plan_version=:new WHERE article_id=:article AND plan_version=:old AND cancelled=0');
-                    $plan->execute(['new'=>$change['planVersion']+1, 'article'=>$change['id'], 'old'=>$change['planVersion']]);
+                    $plan->execute(['new'=>$planVersion+1, 'article'=>$change['id'], 'old'=>$planVersion]);
                     if ($plan->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::PlanChanged);
                     $cancelled++;
                     $this->app->audit()->log($actor, 'blog.publication_plan_cancelled', 'website_article', $change['id'],
-                        ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$change['planVersion']+1,
+                        ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$planVersion+1,
                             'reason'=>'topic_change', 'review'=>$reviewHash]);
                 }
                 if ($change['pendingApproval']) {
@@ -507,7 +513,7 @@ final class BlogService
 
     /** @param array<mixed> $site
      * @param list<array<mixed>> $rows
-     * @return array<mixed> */
+     * @return array{website:int,topic:string,changes:list<TopicChange>,hash:string} */
     private function topicChangeProposal(array $site, int $service, array $rows, string $topic, bool $lock): array
     {
         $assets = $this->assets((int)$site['id'], $service, $lock);
@@ -516,9 +522,14 @@ final class BlogService
         $fingerprints = [];
         foreach ($rows as $row) {
             $revision = (int)$row['revision'];
-            $content = $this->decode((string)$row['content_json']);
+            $sourceJson = $row['content_json'] ?? null;
+            if (!is_string($sourceJson)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
+            $content = $this->decode($sourceJson);
+            $title = $content['title'] ?? null;
+            $oldTopic = $content['category'] ?? null;
+            if (!is_string($title) || !is_string($oldTopic)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
             if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new BlogTopicRejected(BlogTopicRejection::DraftVersion);
-            if ($content['category'] === $topic) {
+            if ($oldTopic === $topic) {
                 throw new BlogTopicRejected(BlogTopicRejection::AlreadyAssigned);
             }
             if ($content['asset_id'] !== null && !in_array($content['asset_id'], $available, true)) {
@@ -528,19 +539,26 @@ final class BlogService
             if ($active && ((int)$row['plan_version'] < 1 || (int)$row['plan_version'] >= PHP_INT_MAX - 1)) {
                 throw new BlogTopicRejected(BlogTopicRejection::PlanVersion);
             }
-            $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$content['title'],
-                'oldTopic'=>$content['category'], 'sourceJson'=>(string)$row['content_json'], 'activePlan'=>$active,
+            $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$title,
+                'oldTopic'=>$oldTopic, 'sourceJson'=>$sourceJson, 'activePlan'=>$active,
                 'planVersion'=>$row['plan_version'] === null ? null : (int)$row['plan_version'],
                 'plannedArticleRevision'=>$row['planned_article_revision'] === null ? null : (int)$row['planned_article_revision'],
-                'localTime'=>$row['local_time'], 'timezone'=>$row['timezone'], 'plannedUtc'=>$row['planned_at_utc'],
-                'pendingApproval'=>$row['approval_status'] === 'scheduled', 'approvalId'=>$row['approval_id']];
+                'localTime'=>self::topicStoredText($row['local_time']), 'timezone'=>self::topicStoredText($row['timezone']),
+                'plannedUtc'=>self::topicStoredText($row['planned_at_utc']),
+                'pendingApproval'=>$row['approval_status'] === 'scheduled', 'approvalId'=>self::topicStoredText($row['approval_id'])];
             // Bind every source byte plus current plan/approval state, not only labels visible in the review.
             $fingerprint = $row;
-            $fingerprint['content_json'] = hash('sha256', (string)$row['content_json']);
+            $fingerprint['content_json'] = hash('sha256', $sourceJson);
             $fingerprints[] = $fingerprint;
         }
         $hash = hash('sha256', json_encode(['website'=>(int)$site['id'], 'topic'=>$topic, 'sources'=>$fingerprints], JSON_THROW_ON_ERROR));
         return ['website'=>(int)$site['id'], 'topic'=>$topic, 'changes'=>$changes, 'hash'=>$hash];
+    }
+
+    private static function topicStoredText(mixed $value): ?string
+    {
+        if ($value !== null && !is_string($value)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
+        return $value;
     }
 
     /** @return array{revisions:list<array<mixed>>,nextVersionBefore:?int,versionsBefore:?int} */
