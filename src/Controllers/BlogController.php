@@ -426,7 +426,7 @@ final class BlogController
                 $status=409;
                 $recoveryRequired=true;
             }catch(\App\Services\BlogDraftValidation $error){
-                $notice=$error->getMessage();$status=422;$recoveryRequired=false;
+                $notice=\App\Services\BlogDraftSaveNotice::forValidation($error);$status=422;$recoveryRequired=false;
             }catch(\DomainException){
                 $recoveryRequired=$expectedRevision===null||!empty($values['bodyInvalid']);
                 $notice=$recoveryRequired
@@ -489,7 +489,7 @@ final class BlogController
         } catch (BlogConflict) {
             return $reply(['ok'=>false,'message'=>'This article changed in another save. Compare a fresh saved copy before saving again.'],409);
         } catch (\App\Services\BlogDraftValidation $error) {
-            return $reply(['ok'=>false,'errors'=>['draft'=>$error->getMessage()]],422);
+            return $reply(['ok'=>false,'errors'=>['draft'=>\App\Services\BlogDraftSaveNotice::forValidation($error)]],422);
         } catch (\DomainException) {
             return $reply(['ok'=>false,'message'=>'This draft could not be verified. Keep your edits and compare a fresh copy.'],403);
         } catch (\Throwable) {
