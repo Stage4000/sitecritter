@@ -199,6 +199,9 @@ $tests = [
             test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='active'")->fetchColumn());
             test_assert_same('failed',$pdo->query("SELECT status FROM provisioning_steps WHERE step_key='runtime.ensure_active'")->fetchColumn());
             test_assert_true(in_array('hosting.runtime_failed',array_column($app->auditLog->logs,'action'),true));
+            test_assert_same('Website setup could not be completed.', $pdo->query("SELECT message FROM service_events WHERE event_type='failed'")->fetchColumn());
+            $siteFailures = array_values(array_filter($app->auditLog->logs, static fn (array $entry): bool => $entry['action'] === 'provisioning.failed'));
+            test_assert_same(['reason'=>'website_setup_unconfirmed','job_id'=>10], $siteFailures[0]['context'] ?? null);
             $reported=json_encode([$app->messages->notifications,$app->auditLog->logs,$pdo->query('SELECT * FROM service_events')->fetchAll()],JSON_THROW_ON_ERROR);
             test_assert_true(!str_contains($reported,'do-not-log-fixture-value'));
             $app->backend->fail=false;
