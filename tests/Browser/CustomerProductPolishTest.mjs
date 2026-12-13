@@ -115,6 +115,9 @@ test('payment reminder reaches the saved invoice queue at 320px without JavaScri
     assert.equal(await link.getAttribute('href'), '/dashboard#invoices-payment-heading');
     assert.ok((await link.boundingBox()).height >= 44);
     await fit(page);
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+    await fit(page);
+    assert.ok((await link.boundingBox()).height >= 44, 'Payment shortcut remains usable with enlarged text.');
     assert.ok(requests.every(request => request.method === 'GET'));
 });
 
