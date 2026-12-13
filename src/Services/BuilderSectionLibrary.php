@@ -51,7 +51,7 @@ final class BuilderSectionLibrary
             $ids = $list->fetchAll(PDO::FETCH_COLUMN);
             $list->closeCursor();
             if (count($ids) > self::MAX_SECTIONS) {
-                throw new BuilderSectionConflict('The section download exceeds the library limit. No partial file was returned.');
+                throw new BuilderSectionConflict(BuilderSectionConflictReason::DownloadEntryLimit);
             }
 
             $bytes = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
@@ -71,7 +71,7 @@ final class BuilderSectionLibrary
                 $entry = self::json(['name'=>self::validateName($row['name']),'block'=>$this->storedBlock($row)]);
                 $separator = $index === 0 ? '' : ',';
                 if (strlen($body) + strlen($separator) + strlen($entry) + strlen($end) > self::MAX_REFERENCE_BYTES) {
-                    throw new BuilderSectionConflict('The section download exceeds 6 MiB. No partial file was returned.');
+                    throw new BuilderSectionConflict(BuilderSectionConflictReason::DownloadSizeLimit);
                 }
                 $body .= $separator . $entry;
             }
@@ -121,7 +121,7 @@ final class BuilderSectionLibrary
                         $candidate=['block'=>$block,'hash'=>$hash,'position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],
                             'suggestedName'=>self::suggestedName($block['heading'],$block['type'])]; }
                 }
-                if($position!==null && $candidate===null)throw new BuilderSectionConflict('This saved section changed. Choose it again from the saved page.');
+                if($position!==null && $candidate===null)throw new BuilderSectionConflict(BuilderSectionConflictReason::SourceUnavailableAtPosition);
             }
             return $context+['sourcePages'=>$pages,'pageBefore'=>$pageBefore,'nextPageBefore'=>$next,'source'=>$source,'blocks'=>$blocks,'candidate'=>$candidate];
         });
@@ -136,9 +136,9 @@ final class BuilderSectionLibrary
         $intent=['capture',$page,$sourceRevision,$position,$expectedHash,$name];
         return $this->mutate($customer,$service,$actor,$key,$intent,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$page,$sourceRevision,$position,$expectedHash,$name):array {
             $saved=$this->source($pdo,(int)$context['website']['id'],$page);
-            if((int)$saved['source']['currentRevisionId']!==$sourceRevision || !isset($saved['blocks'][$position]))throw new BuilderSectionConflict('The saved page changed. Keep the name and review its current section before saving.');
+            if((int)$saved['source']['currentRevisionId']!==$sourceRevision || !isset($saved['blocks'][$position]))throw new BuilderSectionConflict(BuilderSectionConflictReason::SavedPageChanged);
             $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$saved['blocks'][$position],true);$json=self::json($block);
-            if(!hash_equals($expectedHash,hash('sha256',$json)))throw new BuilderSectionConflict('The saved section changed. Review it again.');
+            if(!hash_equals($expectedHash,hash('sha256',$json)))throw new BuilderSectionConflict(BuilderSectionConflictReason::CaptureSourceChanged);
             $count=$pdo->prepare('SELECT COUNT(*) FROM website_builder_sections WHERE website_id=?');$count->execute([$context['website']['id']]);
             if((int)$count->fetchColumn()>=self::MAX_SECTIONS)throw new BuilderSectionValidationException('This website has 200 saved sections. Delete an unused library entry before saving another; page copies are unaffected.');
             $now=gmdate('Y-m-d H:i:s');$insert=$pdo->prepare('INSERT INTO website_builder_sections
@@ -155,7 +155,7 @@ final class BuilderSectionLibrary
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision):array {
             $row=$this->row($pdo,(int)$context['website']['id'],$id);
-            if($revision!==null && (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict('This library entry changed. Keep the page editor open and reload the section choice.');
+            if($revision!==null && (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict(BuilderSectionConflictReason::LibraryChoiceChanged);
             $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$this->storedBlock($row),true);
             return $context+['section'=>$this->summary($row)+['block'=>$block]];
         });
@@ -179,12 +179,12 @@ final class BuilderSectionLibrary
         $name=self::validateName($name);self::key($key);
         return $this->mutate($customer,$service,$actor,$key,['rename',$id,$revision,$name],$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision,$name):array {
             $row=$this->row($pdo,(int)$context['website']['id'],$id);
-            if($revision<1 || (string)$row['revision']!==(string)$revision || $revision>=PHP_INT_MAX-1)throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
+            if($revision<1 || (string)$row['revision']!==(string)$revision || $revision>=PHP_INT_MAX-1)throw new BuilderSectionConflict(BuilderSectionConflictReason::RenameRevisionChanged);
             $unchanged=$row['name']===$name;$next=$revision;
             if(!$unchanged) {
                 $query=$pdo->prepare('UPDATE website_builder_sections SET name=?,revision=revision+1,updated_at=? WHERE id=? AND website_id=? AND revision=?');
                 $query->execute([$name,gmdate('Y-m-d H:i:s'),$id,$context['website']['id'],$revision]);
-                if($query->rowCount()!==1)throw new BuilderSectionConflict('The library entry changed. No name change was confirmed.');
+                if($query->rowCount()!==1)throw new BuilderSectionConflict(BuilderSectionConflictReason::RenameUnconfirmed);
                 ++$next;$this->audit($actor,'renamed',$id,(int)$context['website']['id'],(string)$next);
             }
             return $this->receipt('rename',$context,$customer,$service,$actor,$id,(string)$next,$name,$unchanged);
@@ -197,9 +197,9 @@ final class BuilderSectionLibrary
         self::key($key);if(!$confirmed)throw new BuilderSectionValidationException('Confirm deleting only this library entry. Existing page copies stay unchanged.');
         return $this->mutate($customer,$service,$actor,$key,['delete',$id,$revision],$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision):array {
             $row=$this->row($pdo,(int)$context['website']['id'],$id);
-            if($revision<1 || (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict('The library entry changed. Review it before deleting.');
+            if($revision<1 || (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict(BuilderSectionConflictReason::DeleteRevisionChanged);
             $query=$pdo->prepare('DELETE FROM website_builder_sections WHERE id=? AND website_id=? AND revision=?');$query->execute([$id,$context['website']['id'],$revision]);
-            if($query->rowCount()!==1)throw new BuilderSectionConflict('The library entry changed. No deletion was confirmed.');
+            if($query->rowCount()!==1)throw new BuilderSectionConflict(BuilderSectionConflictReason::DeleteUnconfirmed);
             $this->audit($actor,'deleted',$id,(int)$context['website']['id'],(string)$revision);
             return $this->receipt('delete',$context,$customer,$service,$actor,$id,(string)$revision,(string)$row['name'],false);
         });
@@ -225,7 +225,7 @@ final class BuilderSectionLibrary
             $hash=hash('sha256',self::json([$customer,$service,$actor,$intent]));
             $prior=$this->operationRow($pdo,(int)$context['website']['id'],$customer,$key);
             if($prior!==null) {
-                if(!hash_equals((string)$prior['request_hash'],$hash))throw new BuilderSectionConflict('This request already recorded a different library action. Check its receipt first.');
+                if(!hash_equals((string)$prior['request_hash'],$hash))throw new BuilderSectionConflict(BuilderSectionConflictReason::OperationAlreadyRecorded);
                 return ['receipt'=>$this->verifiedReceipt($prior,(int)$context['website']['id'],$customer,$service,$actor),'replayed'=>true];
             }
             $receipt=$work($pdo,$context);$json=self::json($receipt);

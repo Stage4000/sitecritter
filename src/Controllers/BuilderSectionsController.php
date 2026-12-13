@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderSectionLibrary;
 use App\Services\BuilderSectionAccessChanged;
 use App\Services\BuilderSectionConflict;
+use App\Services\BuilderSectionConflictReason;
 use App\Services\BuilderSectionValidationException;
 use App\Services\CustomerSupportGrants;
 use DomainException;
@@ -79,9 +80,28 @@ final class BuilderSectionsController
                 }
                 $context=$model->captureContext($customer,$service,$actor,$this->optionalId($request->input('page')),$this->optionalId($request->input('position'),0),$this->optionalId($request->input('page_before')),$authorize);
                 if($request->input('format')==='preview') {
-                    if($context['source']===null || $context['candidate']===null || (string)$context['source']['currentRevisionId']!==$this->scalar($request->input('source_revision'))
-                        || !hash_equals((string)$context['candidate']['hash'],$this->scalar($request->input('source_hash'))))throw new BuilderSectionConflict('The saved section changed. Return to review its current saved version.');
-                    return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$context['candidate']['block']));
+                    /** @var mixed $source */
+                    $source = $context['source'] ?? null;
+                    /** @var mixed $candidate */
+                    $candidate = $context['candidate'] ?? null;
+                    /** @var mixed $revision */
+                    $revision = is_array($source) ? ($source['currentRevisionId'] ?? null) : null;
+                    /** @var mixed $hash */
+                    $hash = is_array($candidate) ? ($candidate['hash'] ?? null) : null;
+                    /** @var mixed $block */
+                    $block = is_array($candidate) ? ($candidate['block'] ?? null) : null;
+                    if ((!is_int($revision) && !is_string($revision)) || !is_string($hash) || !is_array($block)
+                        || (string)$revision !== $this->scalar($request->input('source_revision'))
+                        || !hash_equals($hash,$this->scalar($request->input('source_hash')))) {
+                        throw new BuilderSectionConflict(BuilderSectionConflictReason::PreviewSourceChanged);
+                    }
+                    foreach (array_keys($block) as $name) {
+                        if (!is_string($name)) {
+                            throw new BuilderSectionConflict(BuilderSectionConflictReason::PreviewSourceChanged);
+                        }
+                    }
+                    /** @var array<string,mixed> $block */
+                    return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$block));
                 }
                 return $this->page('builder-section-capture',$context,$base);
             }
@@ -103,7 +123,7 @@ final class BuilderSectionsController
             $message = $error->customerMessage();
             return $json ? $this->json(['ok'=>false,'message'=>$message],403) : $this->unavailable($base,403,$message);
         }
-        catch(BuilderSectionConflict $error) { $status=409;$notice=$error->getMessage(); }
+        catch(BuilderSectionConflict $error) { $status=409;$notice=$error->customerMessage(); }
         catch(BuilderSectionValidationException $error) { $status=422;$notice=$error->getMessage(); }
         catch(DomainException) { return $json?$this->json(['ok'=>false,'message'=>'This library entry or website is unavailable.'],404):$this->unavailable($base,404,'This library entry or website is unavailable.'); }
         catch(Throwable) { $status=503;$notice='We could not confirm this library operation. Keep the original form and check its receipt before trying again.'; }
@@ -119,7 +139,7 @@ final class BuilderSectionsController
                     try {
                         $editable=$this->nameCorrectionContext($model,$identity[0],$service,$identity[1],$id,$mode,$input,$retained,$authorize);
                         if($editable!==null)return $this->page($view,$editable+['mode'=>'validation','retained'=>$retained,'notice'=>$notice],$base,422);
-                    } catch(BuilderSectionConflict $error) { $status=409;$notice=$error->getMessage(); }
+                    } catch(BuilderSectionConflict $error) { $status=409;$notice=$error->customerMessage(); }
                     catch(DomainException) { /* An unverifiable original reference stays in same-request recovery. */ }
                 }
                 if($mode==='capture')$context+=['source'=>null,'candidate'=>null,'blocks'=>[],'sourcePages'=>[],'nextPageBefore'=>null,'pageBefore'=>null];
@@ -158,7 +178,7 @@ final class BuilderSectionsController
             $candidate = is_array($context['candidate'] ?? null) ? $context['candidate'] : [];
             if ((int) ($source['currentRevisionId'] ?? 0) !== $this->id($retained['source_revision'] ?? null)
                 || !is_string($candidate['hash'] ?? null) || !hash_equals($candidate['hash'], $hash)) {
-                throw new BuilderSectionConflict('The saved page changed. Keep the name and review its current section before saving.');
+                throw new BuilderSectionConflict(BuilderSectionConflictReason::SavedPageChanged);
             }
             return $context;
         }
@@ -166,7 +186,7 @@ final class BuilderSectionsController
         $context = $model->manage($customer, $service, $actor, $id, $authorize);
         $section = is_array($context['section'] ?? null) ? $context['section'] : [];
         if ((string) ($section['revision'] ?? '') !== (string) $this->id($retained['revision'] ?? null)) {
-            throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
+            throw new BuilderSectionConflict(BuilderSectionConflictReason::RenameRevisionChanged);
         }
         return $context;
     }
