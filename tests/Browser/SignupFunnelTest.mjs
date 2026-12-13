@@ -29,6 +29,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   assert.equal(url.origin,origin,'No external traffic');
   if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|account-doorway-v1|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
+  if(url.pathname==='/assets/registration.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/registration.js',import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname === '/assets/dashboard-billing.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url)) });
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -294,6 +295,56 @@ test('public setup guidance and account steps remain usable at phone width witho
  assert.equal(requests.filter(r=>r.method==='POST').length,0);
 });
 
+
+test('signup explains corrections in place and keeps the first step compact', async t => {
+ const {page, requests} = await environment(t);
+ await page.goto(origin + '/register?plan=22');
+ const company = page.getByLabel('Business name', {exact:true});
+ const email = page.getByLabel('Email', {exact:true});
+ const password = page.getByLabel('Password', {exact:true});
+ assert.equal(await page.locator('nav a[href^="/register"]').isVisible(), false);
+ assert.ok(await password.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+ await company.fill('   ');
+ await company.press('Tab');
+ assert.equal(await company.getAttribute('aria-invalid'), 'true');
+ await company.fill('Studio');
+ assert.equal(await company.getAttribute('aria-invalid'), null);
+ await email.fill('owner@invalid');
+ await email.press('Tab');
+ assert.equal(await email.getAttribute('aria-describedby'), 'register-email-hint');
+ await page.getByText('Enter a complete email address like name@example.com.').waitFor();
+ await email.fill('owner@example.invalid');
+ assert.equal(await email.getAttribute('aria-describedby'), null);
+ const hint = page.locator('#register-password-hint');
+ await password.fill('123456789');
+ assert.equal(await hint.innerText(), 'Use at least 10 characters.');
+ await password.press('0');
+ assert.equal(await hint.innerText(), 'Minimum length met.');
+ await password.press('Backspace');
+ assert.equal(await hint.innerText(), 'Use at least 10 characters.');
+ assert.equal(requests.filter(request => request.method === 'POST').length, 0);
+ await noOverflow(page);
+});
+
+test('invalid signup POST keeps the plan and non-secret entries without creating a customer', async t => {
+ const {page, responses} = await environment(t, {width:320, javascript:false});
+ await page.goto(origin + '/register?plan=22');
+ await page.locator('form[action="/register"]').evaluate(form => { form.noValidate = true; });
+ await register(page, 'owner@invalid');
+ await page.getByRole('alert').filter({hasText:'Enter a complete email address'}).waitFor();
+ assert.equal(await page.locator('[name=plan]').inputValue(), '22');
+ assert.equal(await page.getByLabel('Business name').inputValue(), 'Synthetic Business');
+ assert.equal(await page.getByLabel('Email', {exact:true}).inputValue(), 'owner@invalid');
+ assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), '');
+ const result = responses.at(-1);
+ assert.equal(result.state.users, 1);
+ assert.equal(result.state.customers, 1);
+ assert.equal(result.session_retains_password, false);
+ await noOverflow(page);
+ await register(page);
+ await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+ assert.equal(responses.at(-1).state.customers, 2);
+});
 
 test('signup and sign-in can reveal a typed password without submitting or retaining it',async t=>{
  const {page,requests}=await environment(t,{width:320,theme:'dark'});
