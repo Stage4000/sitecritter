@@ -32,7 +32,14 @@ function editor() {
     const saveStatus = { textContent: 'All changes saved', dataset: { savingLabel: 'Saving draft…' } };
     const windowListeners = {};
     const formListeners = {};
-    const form = { querySelectorAll: () => [], addEventListener: (name, handler) => { formListeners[name] = handler; } };
+    const previewWarning = { hidden: true };
+    const previewReview = { hidden: false };
+    const previewControls = { '[data-preview-warning]': previewWarning, '[data-preview-review]': previewReview };
+    const form = {
+        querySelector: selector => previewControls[selector] ?? null,
+        querySelectorAll: () => [],
+        addEventListener: (name, handler) => { formListeners[name] = handler; },
+    };
     const listeners = {};
     const list = {
         items: [],
@@ -76,7 +83,7 @@ function editor() {
         HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, HTMLIFrameElement: class {}, HTMLElement: class {},
         Event: class { constructor(type, options) { this.type = type; Object.assign(this, options); } },
     });
-    return { list, input, events, announcement, listeners, saveStatus, windowListeners, formListeners };
+    return { list, input, events, announcement, listeners, saveStatus, windowListeners, formListeners, previewWarning, previewReview };
 }
 
 test('initial order is preserved without reporting an unsaved edit', () => {
@@ -88,7 +95,7 @@ test('initial order is preserved without reporting an unsaved edit', () => {
 });
 
 test('move controls persist order, announce position and trigger unsaved tracking', () => {
-    const { list, input, events, announcement } = editor();
+    const { list, input, events, announcement, previewWarning, previewReview } = editor();
     const content = list.items[1];
     content.handlers['up:click']();
     assert.equal(input.value, 'content,hero,features,gallery,form');
@@ -96,6 +103,8 @@ test('move controls persist order, announce position and trigger unsaved trackin
     assert.equal(events[0].type, 'input');
     assert.equal(events[0].bubbles, true);
     assert.equal(announcement.textContent, 'content moved to position 1 of 5.');
+    assert.equal(previewWarning.hidden, false);
+    assert.equal(previewReview.hidden, true);
     assert.equal(content.buttons[0].disabled, true);
     assert.equal(content.buttons[1].focused, true, 'focus stays on an available control at the boundary');
     content.handlers['down:click']();
