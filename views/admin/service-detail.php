@@ -12,28 +12,61 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
     [$settingName, $settingValue, $step, $stepLabel, $stepServiceId] = $scope('settingName', 'settingValue', 'step', 'stepLabel', 'stepServiceId');
     [$stepStatus, $submission, $summary] = $scope('stepStatus', 'submission', 'summary');
 }
-?><?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
+    $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser);
+    $invoiceCustomer = \App\Services\CustomerSupportGrants::id($service['customer_id'] ?? null);
+    $recordId = \App\Services\CustomerSupportGrants::id($service['id'] ?? null);
+    $serviceSteps = array_values($service['provisioning_steps'] ?? []);
+    $failedSteps = [];
+    foreach ($serviceSteps as $index => $step) {
+        if (($step['status'] ?? null) === 'failed' && $recordId !== null
+            && \App\Services\CustomerSupportGrants::id($step['service_id'] ?? null) === $recordId) {
+            $failedSteps[] = $index;
+        }
+    }
+    $failureNumber = 0;
+?>
+<div class="container py-4 site-admin staff-service-record">
+<?php require __DIR__ . '/partials/service-record-style.php'; ?>
+    <header class="service-record-heading">
+        <div>
+            <p class="service-record-id">Service #<?= (int) $recordId ?></p>
+            <h1><?= e($service['name']) ?></h1>
+            <p class="text-muted mb-0"><?= e($service['product_name']) ?> · <?= e($service['plan_name']) ?></p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/admin/services">Back to services</a>
+    </header>
+    <dl class="service-record-state">
+        <div>
+            <dt>Customer</dt>
+            <dd><?php if ($invoiceCustomer !== null): ?>
+                <a href="/admin/customers/<?= $invoiceCustomer ?>"><?= e($service['customer_name']) ?></a>
+            <?php else: ?>
+                <?= e($service['customer_name']) ?>
+            <?php endif; ?></dd>
+        </div>
+        <div><dt>Status</dt><dd><span class="<?= e(status_class($service['status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', $service['status']))) ?></span></dd></div>
+        <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', $service['billing_status']))) ?></span></dd></div>
+        <div><dt>Builder in plan</dt><dd><?= (int) $service['builder_enabled'] === 1 ? 'Included' : 'Not included' ?></dd></div>
+    </dl>
+    <nav class="service-record-jumps" aria-label="Service sections" id="service-sections" tabindex="-1">
+        <?php if ($failedSteps): ?>
+            <a href="#service-step-<?= $failedSteps[0] ?>" class="service-failures"><?= count($failedSteps) === 1 ? '1 failed step' : count($failedSteps) . ' failed steps' ?></a>
+        <?php endif; ?>
+        <a href="#provisioning-steps">Setup</a>
+        <a href="#service-events">Events</a>
+        <a href="#service-website">Website</a>
+        <a href="#service-domains">Domains</a>
+        <a href="#service-dns">DNS</a>
+        <a href="#service-certificates">Certificates</a>
+        <a href="#saved-backups">Backups</a>
+        <a href="#service-restores">Restores</a>
+        <a href="#service-email">Email</a>
+    </nav>
 <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
 <div class="alert alert-warning" role="status"><?= ($service['service_type'] ?? null) === 'website_hosting'
     ? 'Runtime ready. Public delivery is held pending frontend acceptance.'
     : 'Service has a prepared status. Verify its delivery state before treating it as active.' ?></div>
 <?php endif; ?>
-<div class="container py-4 site-admin">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <p class="text-muted small mb-1"><?= e($service['customer_name']) ?></p>
-            <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
-            <p class="text-muted mb-0"><?= e($service['product_name']) ?> / <?= e($service['plan_name']) ?></p>
-        </div>
-        <a class="btn btn-outline-secondary" href="/admin/services">Back to services</a>
-    </div>
-
-    <div class="row g-4 mb-4">
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($service['status'])) ?> mt-2"><?= e($service['status']) ?></div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Billing</div><div class="<?= e(status_class($service['billing_status'])) ?> mt-2"><?= e($service['billing_status']) ?></div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Builder in plan</div><div class="h4 mt-2 mb-0"><?= (int) $service['builder_enabled'] === 1 ? 'Included' : 'Not included' ?></div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Customer</div><div class="h4 mt-2 mb-0"><?= e($service['customer_name']) ?></div></div></div></div>
-    </div>
 
     <?php if (!empty($initialWaiverInvoice)): ?>
         <section class="card table-card mb-4" aria-labelledby="initial-waiver-title">
@@ -61,10 +94,10 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
     <div class="card table-card mb-4">
         <div class="card-body">
-            <div class="row g-4 align-items-end">
+            <div class="row gy-4 gx-0 gx-lg-3 align-items-end">
                 <div class="col-lg-7">
                     <h2 class="h5 mb-2">Service operations</h2>
-                    <?php if (($invoiceCustomer = \App\Services\CustomerSupportGrants::id($service['customer_id'] ?? null)) !== null): ?>
+                    <?php if ($invoiceCustomer !== null): ?>
                         <a class="site-link d-inline-flex align-items-center mb-2" style="min-height:44px"
                             href="/admin/customers/<?= $invoiceCustomer ?>?invoice_service=<?= (int) $service['id'] ?>#customer-invoices">Review invoices for this service</a>
                     <?php endif; ?>
@@ -96,24 +129,24 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
         </div>
     </div>
 
-    <div class="row g-4">
-        <div class="col-lg-6">
+    <div class="service-record-sections">
+        <div class="service-record-group">
             <div class="card table-card mb-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-2">Saved website records</h2>
+                    <h2 class="h5 mb-2" id="service-website" tabindex="-1">Saved website records</h2>
                     <p class="small text-muted">These are saved platform records, not a live delivery check.</p>
                     <?php if ($service['website']): ?>
                         <p class="mb-2"><strong>Recorded publish state:</strong> <?= e($service['website']['publish_status']) ?></p>
                         <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
                         <div class="table-responsive" tabindex="0" role="region" aria-label="Website pages table">
-                            <table class="table align-middle mb-0">
-                                <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th></tr></thead>
-                                <tbody>
+                            <table role="table" aria-labelledby="service-website" class="table align-middle mb-0">
+                                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Page</th><th role="columnheader" scope="col">Slug</th><th role="columnheader" scope="col">Homepage</th></tr></thead>
+                                <tbody role="rowgroup">
                                     <?php foreach ($service['website']['pages'] as $page): ?>
-                                        <tr>
-                                            <td><?= e($page['title']) ?></td>
-                                            <td><code><?= e($page['slug']) ?></code></td>
-                                            <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                        <tr role="row">
+                                            <td role="cell"><span class="record-label" aria-hidden="true">Page</span><?= e($page['title']) ?></td>
+                                            <td role="cell"><span class="record-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
+                                            <td role="cell"><span class="record-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -127,7 +160,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Domains</h2>
+                    <h2 class="h5 mb-3" id="service-domains" tabindex="-1">Domains</h2>
                     <div class="vstack gap-3">
                         <?php if (!$service['domains']): ?>
                             <p class="text-muted mb-0">No domains attached.</p>
@@ -158,20 +191,20 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">DNS records</h2>
+                    <h2 class="h5 mb-3" id="service-dns" tabindex="-1">DNS records</h2>
                     <div class="table-responsive" tabindex="0" role="region" aria-label="DNS records table">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th>Zone</th><th>Type</th><th>Host</th><th>Value</th></tr></thead>
-                            <tbody>
+                        <table role="table" aria-labelledby="service-dns" class="table align-middle mb-0">
+                            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Zone</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Host</th><th role="columnheader" scope="col">Value</th></tr></thead>
+                            <tbody role="rowgroup">
                                 <?php if (!$service['dns_records']): ?>
-                                    <tr><td colspan="4" class="text-muted">No DNS records generated yet.</td></tr>
+                                    <tr role="row"><td role="cell" colspan="4" class="text-muted">No DNS records generated yet.</td></tr>
                                 <?php endif; ?>
                                 <?php foreach ($service['dns_records'] as $record): ?>
-                                    <tr>
-                                        <td><?= e($record['zone_name']) ?></td>
-                                        <td><?= e($record['type']) ?></td>
-                                        <td><code><?= e($record['host']) ?></code></td>
-                                        <td><code><?= e($record['value']) ?></code></td>
+                                    <tr role="row">
+                                        <td role="cell"><span class="record-label" aria-hidden="true">Zone</span><?= e($record['zone_name']) ?></td>
+                                        <td role="cell"><span class="record-label" aria-hidden="true">Type</span><?= e($record['type']) ?></td>
+                                        <td role="cell"><span class="record-label" aria-hidden="true">Host</span><code><?= e($record['host']) ?></code></td>
+                                        <td role="cell"><span class="record-label" aria-hidden="true">Value</span><code><?= e($record['value']) ?></code></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -181,10 +214,11 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
             </div>
         </div>
 
-        <div class="col-lg-6">
+        <div class="service-record-group">
             <div class="card table-card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Service events</h2>
+                    <h2 class="h5 mb-3" id="service-events" tabindex="-1">Service events</h2>
+                    <?php if (!$service['events']): ?><p class="text-muted mb-0">No service events recorded.</p><?php endif; ?>
                     <div class="vstack gap-3">
                         <?php foreach ($service['events'] as $event): ?>
                             <div class="border rounded p-3 bg-white">
@@ -203,12 +237,12 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3" id="provisioning-steps">Provisioning steps</h2>
+                    <h2 class="h5 mb-3" id="provisioning-steps" tabindex="-1">Provisioning steps</h2>
                     <div class="vstack gap-3">
                         <?php if (empty($service['provisioning_steps'])): ?>
                             <p class="text-muted mb-0">No provisioning step telemetry recorded yet.</p>
                         <?php endif; ?>
-                        <?php foreach (($service['provisioning_steps'] ?? []) as $step): ?>
+                        <?php foreach ($serviceSteps as $index => $step): ?>
                             <?php
                             // Never render persisted worker messages, arbitrary step keys or provider context.
                             [$stepLabel, $nextCheck, $stepStatus] = \App\Services\ProvisioningStepPresentation::describe(
@@ -219,8 +253,9 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                             if ($stepServiceId !== \App\Services\CustomerSupportGrants::id($service['id'] ?? null)) {
                                 $jobId = null;
                             }
+                            $linkedFailure = ($failedSteps[$failureNumber] ?? null) === $index;
                             ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-white"<?= $linkedFailure ? ' id="service-step-' . $index . '" tabindex="-1"' : '' ?>>
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($stepLabel) ?></div>
@@ -243,6 +278,17 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                                         / completed <?= e((string) $step['completed_at']) ?>
                                     <?php endif; ?>
                                 </div>
+                                <?php if ($linkedFailure): ?>
+                                    <?php $failureNumber++; ?>
+                                    <div class="service-step-return">
+                                        <span>Failure <?= $failureNumber ?> of <?= count($failedSteps) ?></span>
+                                        <?php if (isset($failedSteps[$failureNumber])): ?>
+                                            <a href="#service-step-<?= $failedSteps[$failureNumber] ?>">Next failed step</a>
+                                        <?php else: ?>
+                                            <a href="#service-sections">Back to service sections</a>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -251,7 +297,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">SSL certificates</h2>
+                    <h2 class="h5 mb-3" id="service-certificates" tabindex="-1">SSL certificates</h2>
                     <p class="small text-muted">These are saved certificate records, not a check of live HTTPS.</p>
                     <?php $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC')); ?>
                     <div class="vstack gap-3">
@@ -400,7 +446,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Restore history</h2>
+                    <h2 class="h5 mb-3" id="service-restores" tabindex="-1">Restore history</h2>
                     <div class="vstack gap-3">
                         <?php if (empty($service['backup_restores'])): ?>
                             <p class="text-muted mb-0">No restore activity recorded.</p>
@@ -464,7 +510,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Business email</h2>
+                    <h2 class="h5 mb-3" id="service-email" tabindex="-1">Business email</h2>
                     <div class="small text-muted mb-3"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</div>
                     <?php if (isset($service['mail_settings']['imap_port'], $service['mail_settings']['smtp_port'])): ?>
                         <dl class="small text-muted mb-3">
