@@ -3,5 +3,6 @@
     <projectFiles>
         <directory name="src"/>
         <file name="public/index.php"/>
+        <file name="bin/worker.php"/>
     </projectFiles>
 </psalm>

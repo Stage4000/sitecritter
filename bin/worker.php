@@ -33,7 +33,7 @@ do {
         exit(1);
     }
 
-    if (!$job) {
+    if ($job === null) {
         if ($once) {
             echo 'No queued jobs.' . PHP_EOL;
             exit(0);
