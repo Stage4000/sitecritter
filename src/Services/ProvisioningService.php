@@ -204,10 +204,10 @@ class ProvisioningService
             });
         } catch (\Throwable $throwable) {
             // A late failure belongs to this attempt, never to a newer request.
-            $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId, $throwable, $jobId): void {
-                $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
+            $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId, $jobId): void {
+                $this->app->serviceLifecycle()->markFailed($serviceId, 'Website setup could not be completed.');
                 $this->app->audit()->log(null, 'provisioning.failed', 'service', $serviceId, [
-                    'error' => $throwable->getMessage(), 'job_id' => $jobId,
+                    'reason' => 'website_setup_unconfirmed', 'job_id' => $jobId,
                 ]);
             }, $attempt);
 
@@ -299,10 +299,10 @@ class ProvisioningService
                 });
         } catch (\Throwable $throwable) {
             $this->publishEmailProvisioning($serviceId, $customerId, ['provisioning'],
-                function () use ($serviceId, $jobId, $throwable): void {
+                function () use ($serviceId, $jobId): void {
                     $this->app->serviceLifecycle()->markFailed($serviceId, 'Email service setup could not be completed.');
                     $this->app->audit()->log(null, 'provisioning.email_service_failed', 'service', $serviceId, [
-                        'error' => $throwable->getMessage(), 'job_id' => $jobId,
+                        'reason' => 'email_setup_unconfirmed', 'job_id' => $jobId,
                     ]);
                 });
             throw $throwable;
