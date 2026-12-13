@@ -30,7 +30,7 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-recent-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-position-1">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
@@ -107,6 +107,24 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
     </details>
     <div class="studio-list" id="block-studio-list" data-stack-list></div>
+    <template data-position-picker>
+        <dialog class="studio-position" aria-labelledby="studio-position-title" aria-describedby="studio-position-source">
+            <div class="studio-position-body">
+                <header>
+                    <h2 id="studio-position-title">Move a block</h2>
+                    <p id="studio-position-source"></p>
+                    <label for="studio-position-search">Find a position or heading</label>
+                    <input id="studio-position-search" type="search" maxlength="120" autocomplete="off" autofocus>
+                    <p role="status" data-position-result></p>
+                </header>
+                <div class="studio-position-list" role="radiogroup" aria-label="New position"></div>
+                <footer>
+                    <button type="button" data-position-cancel>Cancel</button>
+                    <button type="button" data-position-apply disabled>Move block</button>
+                </footer>
+            </div>
+        </dialog>
+    </template>
     <p class="visually-hidden" role="status" aria-live="polite" data-stack-status></p>
     <div class="studio-bottom">
         <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add another block</button>
@@ -119,7 +137,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-fit-draft-only-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-position-1" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>
