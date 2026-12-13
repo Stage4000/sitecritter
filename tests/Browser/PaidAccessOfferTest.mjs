@@ -36,6 +36,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         assert.equal(url.origin, origin, 'No external/provider requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
+        if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url)) });
         if (url.pathname === '/assets/paid-offer-draft.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/paid-offer-draft.js', import.meta.url), 'utf8') });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         assert.ok(/^\/services\/(10|11)\/paid-access(?:\/[a-z0-9/]+)?$/.test(url.pathname));
@@ -126,11 +127,11 @@ test('offer saving and review work without JavaScript', { timeout: 30000 }, asyn
     const { page, ready, responses } = await environment(t, 390, false);
     await page.goto(origin + base);
     const start = page.getByRole('region', { name: 'Create your first offer draft' });
-    await start.getByText(/Choose the pages to include, set a price/).waitFor();
-    await page.getByText(/does not publish it or enable checkout/).waitFor();
-    assert.equal(await page.getByRole('link', { name: 'New offer', exact: true }).count(), 1);
+    await start.getByText(/Choose pages, a price and a payment term/).waitFor();
+    await page.getByText(/Creating a draft does not collect a payment/).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Create offer draft', exact: true }).count(), 2);
     assert.equal(responses.at(-1).state.revisions.length, 0);
-    const newOffer = start.getByRole('link', { name: 'New offer', exact: true });
+    const newOffer = start.getByRole('link', { name: 'Create offer draft', exact: true });
     assert.equal(await newOffer.getAttribute('href'), base + '/new');
     await fits(page);
     await keyboard(page, newOffer);
@@ -144,7 +145,7 @@ test('offer saving and review work without JavaScript', { timeout: 30000 }, asyn
     await page.goto(origin + base);
     await page.getByRole('link', { name: 'No script offer', exact: true }).waitFor();
     assert.equal(await start.count(), 0);
-    assert.equal(await page.getByRole('link', { name: 'New offer', exact: true }).count(), 1);
+    assert.equal(await page.getByRole('link', { name: 'New draft', exact: true }).count(), 1);
 });
 
 test('a mobile keyboard can copy offer pricing into a separate private draft', { timeout: 45000 }, async t => {
