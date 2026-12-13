@@ -1,4 +1,9 @@
-<div class="site-auth">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'auth/forgot-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$recovery_available] = $scope('recovery_available');
+}
+?><div class="site-auth">
     <section class="site-auth-card" aria-labelledby="recovery-heading">
         <p class="site-auth-eyebrow">SiteCritter account</p>
         <h1 id="recovery-heading">Reset your password</h1>

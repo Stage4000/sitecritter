@@ -1,4 +1,10 @@
-<div class="container py-4 site-admin">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/job-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$attempt, $id, $job, $key, $label] = $scope('attempt', 'id', 'job', 'key', 'label');
+    [$registrarIntent, $restoreWithdrawal, $step, $stepStatus] = $scope('registrarIntent', 'restoreWithdrawal', 'step', 'stepStatus');
+}
+?><div class="container py-4 site-admin">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-1">Job #<?= e((string) $job['id']) ?></h1>

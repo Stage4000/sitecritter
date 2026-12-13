@@ -1,4 +1,22 @@
-<?php $visibility ??= 'all'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-replies' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $available, $before, $body, $canEdit] = $scope('authUser', 'available', 'before', 'body', 'canEdit');
+    [$category, $createKey, $filter, $forumBackToWebsiteTools, $forumCategoriesUrl] = $scope('category', 'createKey', 'filter', 'forumBackToWebsiteTools', 'forumCategoriesUrl');
+    [$forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack, $forumWorkspaceBase] = $scope('forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack', 'forumWorkspaceBase');
+    [$forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected, $forumWorkspaceTab] = $scope('forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected', 'forumWorkspaceTab');
+    [$forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle, $forumWorkspaceTool] = $scope('forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle', 'forumWorkspaceTool');
+    [$forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection, $label, $message] = $scope('forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection', 'label', 'message');
+    [$nextBefore, $notice, $paused, $posted, $replies] = $scope('nextBefore', 'notice', 'paused', 'posted', 'replies');
+    [$repliesPath, $reply, $replyReviewContext, $service, $siteNavCurrentAttribute] = $scope('repliesPath', 'reply', 'replyReviewContext', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $thread, $visibility, $website, $workspaceArticleIndex] = $scope('siteNavigationSection', 'thread', 'visibility', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php $visibility ??= 'all'; ?>
 <div class="site-workspace forum-workspace" data-forum-reply data-unsaved="<?= $posted ? 'true' : 'false' ?>" data-paused="<?= $paused ? 'true' : 'false' ?>">
     <?php
     $forumWorkspaceTitle = 'Private replies';

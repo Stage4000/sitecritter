@@ -1,4 +1,9 @@
-<div class="container py-4 site-admin site-exception-queue">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/registrar-holds' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$hold, $registrarHoldBefore, $registrarHoldNotice, $registrarHolds] = $scope('hold', 'registrarHoldBefore', 'registrarHoldNotice', 'registrarHolds');
+}
+?><div class="container py-4 site-admin site-exception-queue">
     <header class="site-module-header mb-4">
         <div>
             <p class="site-module-eyebrow">Domain operations</p>

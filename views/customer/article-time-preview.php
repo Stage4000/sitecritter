@@ -1,4 +1,19 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/article-time-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$article, $articleId, $authUser, $base, $canEdit] = $scope('article', 'articleId', 'authUser', 'base', 'canEdit');
+    [$cancel, $instant, $localTime, $message, $name] = $scope('cancel', 'instant', 'localTime', 'message', 'name');
+    [$notice, $plan, $planActionsAllowed, $planElapsed, $planPath] = $scope('notice', 'plan', 'planActionsAllowed', 'planElapsed', 'planPath');
+    [$planVersion, $plannerHandoff, $plannerHidden, $plannerReturnPath, $publicationPlan] = $scope('planVersion', 'plannerHandoff', 'plannerHidden', 'plannerReturnPath', 'publicationPlan');
+    [$releaseReviewPath, $revision, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('releaseReviewPath', 'revision', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$timeResult, $timezone, $timezones, $value, $values] = $scope('timeResult', 'timezone', 'timezones', 'value', 'values');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection, $zone] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection', 'zone');
+}
+?><?php
 $articleId = isset($article['id']) ? (int) $article['id'] : null;
 $base = '/services/' . (int) $service['id'] . '/articles/time-preview';
 $cancel = $base . ($articleId === null ? '' : '?article=' . $articleId);

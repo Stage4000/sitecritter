@@ -1,4 +1,27 @@
-<div class="container py-4 site-workspace site-builder-overview">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
+    [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
+    [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
+    [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
+    [$id, $isHomepage, $issue, $job, $key] = $scope('id', 'isHomepage', 'issue', 'job', 'key');
+    [$kind, $label, $languageCode, $languageInput, $languageLabel] = $scope('kind', 'label', 'languageCode', 'languageInput', 'languageLabel');
+    [$link_review, $link_review_input, $matches, $matchesSearch, $message] = $scope('link_review', 'link_review_input', 'matches', 'matchesSearch', 'message');
+    [$name, $option, $page, $pageErrorCount, $pageQuality] = $scope('name', 'option', 'page', 'pageErrorCount', 'pageQuality');
+    [$pageWarningCount, $quality, $qualitySummary, $reviewErrors, $reviewIssues] = $scope('pageWarningCount', 'quality', 'qualitySummary', 'reviewErrors', 'reviewIssues');
+    [$reviewPages, $reviewRedirects, $role, $rule, $savedHomepage] = $scope('reviewPages', 'reviewRedirects', 'role', 'rule', 'savedHomepage');
+    [$service, $settingsErrors, $settingsInput, $settingsScope, $settingsSnapshot] = $scope('service', 'settingsErrors', 'settingsInput', 'settingsScope', 'settingsSnapshot');
+    [$settings_comparison, $settings_errors, $settings_input, $settings_unsaved, $settings_version] = $scope('settings_comparison', 'settings_errors', 'settings_input', 'settings_unsaved', 'settings_version');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $styleChoices, $submission, $support_widget_enabled] = $scope('siteNavigationLinks', 'siteNavigationSection', 'styleChoices', 'submission', 'support_widget_enabled');
+    [$templatePageOptions, $text_style_choices, $token, $totalErrors, $totalWarnings] = $scope('templatePageOptions', 'text_style_choices', 'token', 'totalErrors', 'totalWarnings');
+    [$value, $warnings, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('value', 'warnings', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><div class="container py-4 site-workspace site-builder-overview">
     <?php
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);

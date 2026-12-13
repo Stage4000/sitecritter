@@ -1,4 +1,12 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/services' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$filtersActive, $invalidFilters, $label, $newestUrl, $olderUrl] = $scope('filtersActive', 'invalidFilters', 'label', 'newestUrl', 'olderUrl');
+    [$pageQuery, $service, $serviceBefore, $serviceCursorInvalid, $serviceNextBefore] = $scope('pageQuery', 'service', 'serviceBefore', 'serviceCursorInvalid', 'serviceNextBefore');
+    [$serviceSearch, $serviceSearchInvalid, $services, $value, $websiteLaunchStage] = $scope('serviceSearch', 'serviceSearchInvalid', 'services', 'value', 'websiteLaunchStage');
+    [$websiteLaunchStageInvalid, $websiteLaunchStages] = $scope('websiteLaunchStageInvalid', 'websiteLaunchStages');
+}
+?><?php
 $serviceSearch ??= '';
 $serviceSearchInvalid ??= false;
 $websiteLaunchStage ??= '';

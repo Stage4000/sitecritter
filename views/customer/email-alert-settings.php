@@ -1,4 +1,16 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/email-alert-settings' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $enabled, $message, $notice] = $scope('authUser', 'canEdit', 'enabled', 'message', 'notice');
+    [$platform_enabled, $recipient, $recipientInvalid, $revision, $savePaused] = $scope('platform_enabled', 'recipient', 'recipientInvalid', 'revision', 'savePaused');
+    [$service, $settingsSnapshot, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('service', 'settingsSnapshot', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $unsaved] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'unsaved');
+    [$values, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('values', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $savePaused = $savePaused ?? false;
 $recipientInvalid = $recipientInvalid ?? false;
 ?>

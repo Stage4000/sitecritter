@@ -1,4 +1,20 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-thread-move' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $canMoveOnPage, $category, $destinations] = $scope('authUser', 'canEdit', 'canMoveOnPage', 'category', 'destinations');
+    [$forumBackToWebsiteTools, $forumCategoriesUrl, $forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction] = $scope('forumBackToWebsiteTools', 'forumCategoriesUrl', 'forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction');
+    [$forumWorkspaceBack, $forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection] = $scope('forumWorkspaceBack', 'forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection');
+    [$forumWorkspaceSelected, $forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs] = $scope('forumWorkspaceSelected', 'forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs');
+    [$forumWorkspaceTitle, $forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection] = $scope('forumWorkspaceTitle', 'forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection');
+    [$message, $movePath, $notice, $option, $reloadRequired] = $scope('message', 'movePath', 'notice', 'option', 'reloadRequired');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $thread, $threadPath] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'thread', 'threadPath');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $threadPath = '/services/' . (int) $service['id'] . '/forum/threads/' . (int) $thread['id'];
 $movePath = $threadPath . '/move';
 ?>

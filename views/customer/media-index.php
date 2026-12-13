@@ -1,4 +1,18 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/media-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$asset, $assets, $authUser, $beforeImages, $block] = $scope('asset', 'assets', 'authUser', 'beforeImages', 'block');
+    [$builderImageUsage, $canEdit, $checkLatest, $description, $freshMedia] = $scope('builderImageUsage', 'canEdit', 'checkLatest', 'description', 'freshMedia');
+    [$mediaBase, $message, $nativeProduct, $newestMedia, $nextBefore] = $scope('mediaBase', 'message', 'nativeProduct', 'newestMedia', 'nextBefore');
+    [$notice, $pageQuery, $picker, $search, $service] = $scope('notice', 'pageQuery', 'picker', 'search', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $usageBack, $usageQuery, $usedOn] = $scope('siteNavigationLinks', 'siteNavigationSection', 'usageBack', 'usageQuery', 'usedOn');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $mediaBase = '/services/' . (int) $service['id'] . '/media';
 $picker = !empty($picker);
 $nativeProduct = $nativeProduct ?? null;

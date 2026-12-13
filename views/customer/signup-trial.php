@@ -1,4 +1,10 @@
-<div class="container py-3 text-break site-trial-page site-workspace" style="max-width:48rem">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$accepted, $event, $history, $identity, $planId] = $scope('accepted', 'event', 'history', 'identity', 'planId');
+    [$progress, $record, $terms] = $scope('progress', 'record', 'terms');
+}
+?><div class="container py-3 text-break site-trial-page site-workspace" style="max-width:48rem">
     <?php if (isset($accepted)): ?>
         <header class="site-trial-heading">
             <p class="site-catalog-kicker">Your plan</p>

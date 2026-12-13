@@ -1,4 +1,10 @@
-<!DOCTYPE html>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/customer-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$expires, $invoice, $invoices, $name, $service] = $scope('expires', 'invoice', 'invoices', 'name', 'service');
+    [$services] = $scope('services');
+}
+?><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">

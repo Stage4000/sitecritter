@@ -1,4 +1,10 @@
-<div class="container py-4 site-admin site-job-directory">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/jobs' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$job, $jobNotice, $jobReference, $jobStatus, $jobStatuses] = $scope('job', 'jobNotice', 'jobReference', 'jobStatus', 'jobStatuses');
+    [$jobs, $label, $scheduledSweeps, $sweep, $value] = $scope('jobs', 'label', 'scheduledSweeps', 'sweep', 'value');
+}
+?><div class="container py-4 site-admin site-job-directory">
     <link rel="stylesheet" href="/assets/job-directory.css">
     <header class="site-job-hero">
         <div class="site-job-hero-copy">

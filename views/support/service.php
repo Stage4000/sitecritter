@@ -1,4 +1,9 @@
-<section class="container py-4">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'support/service' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$page, $pages, $service, $serviceId, $switched] = $scope('page', 'pages', 'service', 'serviceId', 'switched');
+}
+?><section class="container py-4">
     <h1 class="h3"><?= e((string) $service['name']) ?></h1>
     <p class="text-muted">Customer support</p>
     <dl>

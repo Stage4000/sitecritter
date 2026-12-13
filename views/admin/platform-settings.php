@@ -1,4 +1,12 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/platform-settings' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$canManageGrants, $credentialRows, $field, $fieldId, $help] = $scope('canManageGrants', 'credentialRows', 'field', 'fieldId', 'help');
+    [$label, $namesiloCredential, $namesiloExampleRates, $namesiloMarkup, $operation] = $scope('label', 'namesiloCredential', 'namesiloExampleRates', 'namesiloMarkup', 'operation');
+    [$pixabayCredential, $platformEnvironment, $platformName, $rate, $state] = $scope('pixabayCredential', 'platformEnvironment', 'platformName', 'rate', 'state');
+    [$stripePaymentsCredential, $stripeWebhookCredential] = $scope('stripePaymentsCredential', 'stripeWebhookCredential');
+}
+?><?php
 $credentialRows = [
     ['stripe_payment_key', 'Stripe payment key', $stripePaymentsCredential ?? null, 'Use a test key on sc-dev.'],
     ['stripe_webhook_secret', 'Stripe webhook signing secret', $stripeWebhookCredential ?? null, 'Use the signing secret for this endpoint.'],

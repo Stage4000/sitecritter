@@ -1,4 +1,19 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-member-choices' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $hasMessage, $isolatedSiteNavigationSection, $message] = $scope('authUser', 'canEdit', 'hasMessage', 'isolatedSiteNavigationSection', 'message');
+    [$notice, $pm, $pmAction, $pmBackToMember, $pmBase] = $scope('notice', 'pm', 'pmAction', 'pmBackToMember', 'pmBase');
+    [$pmChange, $pmChangeField, $pmChangeIndex, $pmChanges, $pmDays] = $scope('pmChange', 'pmChangeField', 'pmChangeIndex', 'pmChanges', 'pmDays');
+    [$pmDescription, $pmDuration, $pmField, $pmPath, $pmPicked] = $scope('pmDescription', 'pmDuration', 'pmField', 'pmPath', 'pmPicked');
+    [$pmResource, $pmRowKey, $pmSelected, $pmSelectedRow, $pmTitle] = $scope('pmResource', 'pmRowKey', 'pmSelected', 'pmSelectedRow', 'pmTitle');
+    [$pmVisibleKeys, $service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('pmVisibleKeys', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $workspaceArticleIndex] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $pmTitle = 'Choose access'; $pmDescription = 'For ' . (string) $pm['member']['name'] . ' · Member #' . (int) $pm['member']['id'];
 $pmSelected = [];
 foreach ($pm['selection'] as $pmSelectedRow) { $pmSelected[$pmSelectedRow['key']] = $pmSelectedRow; }

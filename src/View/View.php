@@ -95,17 +95,30 @@ class View
      */
     private function renderFile(string $template, array $data = []): string
     {
-        $file = $this->basePath . '/' . trim($template, '/') . '.php';
-
+        $scope = new ViewScope(trim($template, '/'), $data);
+        $template = $scope->template;
+        if (preg_match('#\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z#D', $template) !== 1) {
+            throw new RuntimeException('View not found: ' . $template);
+        }
+        $file = $this->basePath . '/' . $template . '.php';
         if (!is_file($file)) {
             throw new RuntimeException('View not found: ' . $template);
         }
 
-        extract($data, EXTR_SKIP);
-
+        $priorBufferLevel = ob_get_level();
         ob_start();
-        require $file;
-
-        return (string) ob_get_clean();
+        try {
+            require $file;
+            if (ob_get_level() !== $priorBufferLevel + 1) {
+                throw new RuntimeException('View did not balance its output buffers.');
+            }
+            return (string) ob_get_contents();
+        } finally {
+            while (ob_get_level() > $priorBufferLevel) {
+                if (!ob_end_clean()) {
+                    break;
+                }
+            }
+        }
     }
 }

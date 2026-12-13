@@ -1,4 +1,12 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/dashboard' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$action, $alert, $alerts, $amount, $destination] = $scope('action', 'alert', 'alerts', 'amount', 'destination');
+    [$group, $groupMetrics, $job, $jobs, $key] = $scope('group', 'groupMetrics', 'job', 'jobs', 'key');
+    [$label, $largestMonth, $metrics, $month, $paymentHistory] = $scope('label', 'largestMonth', 'metrics', 'month', 'paymentHistory');
+    [$primaryMetrics, $secondaryMetrics] = $scope('primaryMetrics', 'secondaryMetrics');
+}
+?><?php
 $primaryMetrics = [
     ['customers', 'Customers', '/admin/customers', 'View customers'],
     ['services', 'Services', '/admin/services', 'Manage services'],

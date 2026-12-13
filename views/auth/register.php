@@ -1,4 +1,9 @@
-<div class="site-auth">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'auth/register' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$signup_plan, $signup_plan_id] = $scope('signup_plan', 'signup_plan_id');
+}
+?><div class="site-auth">
     <section class="site-auth-card" aria-labelledby="register-heading">
         <p class="site-auth-eyebrow">SiteCritter account</p>
         <h1 id="register-heading">Create your customer account</h1>

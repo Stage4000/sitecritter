@@ -1,4 +1,24 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-report' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $backQuery, $before, $canEdit, $currentStatus] = $scope('authUser', 'backQuery', 'before', 'canEdit', 'currentStatus');
+    [$decision, $decisions, $direction, $forumBackToWebsiteTools, $forumCategoriesUrl] = $scope('decision', 'decisions', 'direction', 'forumBackToWebsiteTools', 'forumCategoriesUrl');
+    [$forumPath, $forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack] = $scope('forumPath', 'forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack');
+    [$forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected] = $scope('forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected');
+    [$forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle] = $scope('forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle');
+    [$forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection, $label] = $scope('forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection', 'label');
+    [$message, $newReport, $nextBefore, $notice, $oldestFirst] = $scope('message', 'newReport', 'nextBefore', 'notice', 'oldestFirst');
+    [$originState, $queueNeighbors, $queuePath, $queueQuery, $queueQueryString] = $scope('originState', 'queueNeighbors', 'queuePath', 'queueQuery', 'queueQueryString');
+    [$queueReturnPath, $reloadRequired, $report, $reportPagePath, $reportPath] = $scope('queueReturnPath', 'reloadRequired', 'report', 'reportPagePath', 'reportPath');
+    [$resolved, $service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('resolved', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $submittedAction] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'submittedAction');
+    [$submittedDecision, $thread, $threadPath, $values, $website] = $scope('submittedDecision', 'thread', 'threadPath', 'values', 'website');
+    [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
+    [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $threadPath = $forumPath . '/threads/' . (int) ($newReport ? $thread['id'] : $report['thread_id']);
 $queuePath = $forumPath . '/reports';

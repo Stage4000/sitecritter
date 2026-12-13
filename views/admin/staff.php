@@ -1,4 +1,10 @@
-<div class="container py-4 site-admin site-staff-directory">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/staff' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$account, $active, $after, $next, $staff] = $scope('account', 'active', 'after', 'next', 'staff');
+    [$unavailable] = $scope('unavailable');
+}
+?><div class="container py-4 site-admin site-staff-directory">
     <link rel="stylesheet" href="/assets/staff-directory.css">
     <header class="site-staff-hero">
         <div class="site-staff-hero-copy">

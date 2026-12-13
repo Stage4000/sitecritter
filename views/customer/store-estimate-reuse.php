@@ -1,4 +1,21 @@
-<?php $estimateHeading = 'Use a fixed copy for a new estimate'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-reuse' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $entry, $estimate, $estimateCopyView] = $scope('authUser', 'canEdit', 'entry', 'estimate', 'estimateCopyView');
+    [$estimateHeading, $estimatePath, $estimatesPath, $formKey, $hasMessage] = $scope('estimateHeading', 'estimatePath', 'estimatesPath', 'formKey', 'hasMessage');
+    [$isolatedSiteNavigationSection, $lines, $message, $notice, $paused] = $scope('isolatedSiteNavigationSection', 'lines', 'message', 'notice', 'paused');
+    [$productsPath, $quotesPath, $savedEstimate, $service, $settingsPath] = $scope('productsPath', 'quotesPath', 'savedEstimate', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl] = $scope('siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl');
+    [$storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription] = $scope('storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription');
+    [$storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection] = $scope('storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection');
+    [$storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs] = $scope('storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs');
+    [$totalMinor, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('totalMinor', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $estimateHeading = 'Use a fixed copy for a new estimate'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
     <a class="site-link mb-3" href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id']) ?>">Back to fixed copy</a>
     <section class="card card-body mb-3" aria-labelledby="estimate-reuse-heading">
         <h2 class="h4" id="estimate-reuse-heading"><?= e($savedEstimate['title']) ?></h2>

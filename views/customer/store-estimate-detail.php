@@ -1,4 +1,22 @@
-<?php $estimateHeading = 'Working estimate ' . $estimate['id']; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $copies, $copy, $copyBefore] = $scope('authUser', 'canEdit', 'copies', 'copy', 'copyBefore');
+    [$currentCopyId, $entry, $estimate, $estimateCopyView, $estimateHeading] = $scope('currentCopyId', 'entry', 'estimate', 'estimateCopyView', 'estimateHeading');
+    [$estimatePath, $estimatesPath, $formKey, $hasMessage, $isolatedSiteNavigationSection] = $scope('estimatePath', 'estimatesPath', 'formKey', 'hasMessage', 'isolatedSiteNavigationSection');
+    [$line, $lines, $listSuffix, $message, $nextCopyBefore] = $scope('line', 'lines', 'listSuffix', 'message', 'nextCopyBefore');
+    [$notice, $paused, $productsPath, $quotesPath, $service] = $scope('notice', 'paused', 'productsPath', 'quotesPath', 'service');
+    [$settingsPath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint');
+    [$storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction] = $scope('storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction');
+    [$storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel] = $scope('storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel');
+    [$storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles] = $scope('storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles');
+    [$storeWorkspaceTabs, $totalMinor, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('storeWorkspaceTabs', 'totalMinor', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $estimateHeading = 'Working estimate ' . $estimate['id']; require __DIR__ . '/partials/store-estimate-start.php'; ?>
     <nav aria-label="Estimate actions">
         <a class="site-link" href="<?= e($estimatesPath . ($listSuffix ?? '')) ?>"><?= ($listSuffix ?? '') !== '' ? 'Back to estimate results' : 'All multi-item estimates' ?></a>
         <a class="site-link" href="<?= e($estimatePath) ?>/items/new">Add an item</a>

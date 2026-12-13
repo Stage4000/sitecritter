@@ -1,4 +1,30 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$activeWebsiteCount, $amountsDue, $attentionWebsiteCount, $bucket, $builderAvailable] = $scope('activeWebsiteCount', 'amountsDue', 'attentionWebsiteCount', 'bucket', 'builderAvailable');
+    [$canNavigate, $canOrder, $candidateService, $checkoutNeedsReview, $checkoutNotice] = $scope('canNavigate', 'canOrder', 'candidateService', 'checkoutNeedsReview', 'checkoutNotice');
+    [$checkoutReturn, $checkoutReview, $clearAllInvoiceUrl, $clearInvoiceDatesUrl, $clearInvoiceServiceUrl] = $scope('checkoutReturn', 'checkoutReview', 'clearAllInvoiceUrl', 'clearInvoiceDatesUrl', 'clearInvoiceServiceUrl');
+    [$clearServiceUrl, $cycle, $dashboard_onboarding, $date, $destination] = $scope('clearServiceUrl', 'cycle', 'dashboard_onboarding', 'date', 'destination');
+    [$domain, $domainCount, $emailServices, $emptyCopy, $fallbackService] = $scope('domain', 'domainCount', 'emailServices', 'emptyCopy', 'fallbackService');
+    [$fallbackStep, $fragment, $group, $groupInvoices, $hasAttachedDomain] = $scope('fallbackStep', 'fragment', 'group', 'groupInvoices', 'hasAttachedDomain');
+    [$hasWebsite, $historyPage, $historyUrl, $inCustomerSupport, $interval] = $scope('hasWebsite', 'historyPage', 'historyUrl', 'inCustomerSupport', 'interval');
+    [$intervalCount, $invoice, $invoiceDueActive, $invoiceDueFromInput, $invoiceDueThroughInput] = $scope('intervalCount', 'invoice', 'invoiceDueActive', 'invoiceDueFromInput', 'invoiceDueThroughInput');
+    [$invoiceFilter, $invoiceFilterInput, $invoiceGroups, $invoiceHistoryPageInput, $invoiceParams] = $scope('invoiceFilter', 'invoiceFilterInput', 'invoiceGroups', 'invoiceHistoryPageInput', 'invoiceParams');
+    [$invoiceSearchInput, $invoiceServiceInput, $invoiceWithoutDates, $invoiceWithoutService, $invoices] = $scope('invoiceSearchInput', 'invoiceServiceInput', 'invoiceWithoutDates', 'invoiceWithoutService', 'invoices');
+    [$invoicesNeedingPayment, $isNewWorkspace, $keepSearch, $label, $mailbox_metrics] = $scope('invoicesNeedingPayment', 'isNewWorkspace', 'keepSearch', 'label', 'mailbox_metrics');
+    [$matchedServiceCount, $matchesService, $name, $nextAction, $nextStep] = $scope('matchedServiceCount', 'matchesService', 'name', 'nextAction', 'nextStep');
+    [$notification, $notifications, $otherServices, $page, $params] = $scope('notification', 'notifications', 'otherServices', 'page', 'params');
+    [$path, $primaryLinks, $query, $returnState, $savedSetup] = $scope('path', 'primaryLinks', 'query', 'returnState', 'savedSetup');
+    [$sectionId, $sectionServices, $sectionTitle, $service, $serviceBase] = $scope('sectionId', 'sectionServices', 'sectionTitle', 'service', 'serviceBase');
+    [$serviceGroups, $serviceId, $serviceParams, $serviceSearch, $serviceSearchParams] = $scope('serviceGroups', 'serviceId', 'serviceParams', 'serviceSearch', 'serviceSearchParams');
+    [$serviceStatusLabel, $services, $settingUpWebsiteCount, $state, $status] = $scope('serviceStatusLabel', 'services', 'settingUpWebsiteCount', 'state', 'status');
+    [$stripe_checkout_enabled, $subscription, $subscriptionCanShowSchedule, $subscriptionEnd, $subscriptionInvoice] = $scope('stripe_checkout_enabled', 'subscription', 'subscriptionCanShowSchedule', 'subscriptionEnd', 'subscriptionInvoice');
+    [$subscriptionName, $subscriptionNext, $subscriptionRate, $subscriptionService, $subscriptionUtc] = $scope('subscriptionName', 'subscriptionNext', 'subscriptionRate', 'subscriptionService', 'subscriptionUtc');
+    [$subscriptions, $support_ordering_enabled, $type, $value, $visibleWebsites] = $scope('subscriptions', 'support_ordering_enabled', 'type', 'value', 'visibleWebsites');
+    [$websiteCounts, $websiteFilterUrl, $websiteService, $websiteServices, $websiteStatus] = $scope('websiteCounts', 'websiteFilterUrl', 'websiteService', 'websiteServices', 'websiteStatus');
+    [$websiteStatusParams, $withoutServiceSearch] = $scope('websiteStatusParams', 'withoutServiceSearch');
+}
+?><?php
 use App\Services\DashboardWebsiteFilter;
 
 $inCustomerSupport = !empty($inCustomerSupport);

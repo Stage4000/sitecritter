@@ -1,4 +1,9 @@
-<?php $title = 'Review SiteCritter project contents'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-project-source-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$canAttemptDownload, $draft, $report, $serviceId, $title] = $scope('canAttemptDownload', 'draft', 'report', 'serviceId', 'title');
+}
+?><?php $title = 'Review SiteCritter project contents'; ?>
 <div class="container py-4 site-workspace text-break">
     <p><a href="/services/<?= (int) $serviceId ?>/builder">Back to Builder</a></p>
     <h1 class="h3">Review project contents</h1>

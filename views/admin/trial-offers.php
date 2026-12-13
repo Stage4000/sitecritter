@@ -1,4 +1,11 @@
-<?php if (($trialMonitor ?? false) === true): ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/trial-offers' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$filters, $first, $invoiceLabels, $key, $label] = $scope('filters', 'first', 'invoiceLabels', 'key', 'label');
+    [$next, $offer, $offers, $record, $records] = $scope('next', 'offer', 'offers', 'record', 'records');
+    [$serviceLabels, $trialLabels, $trialMonitor] = $scope('serviceLabels', 'trialLabels', 'trialMonitor');
+}
+?><?php if (($trialMonitor ?? false) === true): ?>
 <?php
 $trialLabels = ['pending' => 'Pending', 'active' => 'Active record', 'converted' => 'Converted', 'canceled' => 'Canceled'];
 $serviceLabels = ['trial_pending' => 'Setup not requested', 'queued' => 'Setup queued', 'provisioning' => 'Setup in progress',

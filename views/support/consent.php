@@ -1,4 +1,9 @@
-<section class="container py-4">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'support/consent' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$canRevoke, $grant, $grants, $now] = $scope('canRevoke', 'grant', 'grants', 'now');
+}
+?><section class="container py-4">
     <h1 class="h3">Read-only support access</h1>
     <p>A SiteCritter support administrator can request a code for your account. Only that administrator can use your approval.</p>
     <p>They can see your dashboard and basic service details for up to 10 minutes. They cannot see payment, account, or mailbox details or make changes.</p>

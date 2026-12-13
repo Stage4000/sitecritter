@@ -1,4 +1,24 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-threads' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$activeCategoryId, $activeChoices, $authUser, $before, $canEdit] = $scope('activeCategoryId', 'activeChoices', 'authUser', 'before', 'canEdit');
+    [$category, $categoryId, $clearThreadFiltersUrl, $cursor, $entry] = $scope('category', 'categoryId', 'clearThreadFiltersUrl', 'cursor', 'entry');
+    [$followup, $forumAccent, $forumBackToWebsiteTools, $forumCategoriesUrl, $forumPath] = $scope('followup', 'forumAccent', 'forumBackToWebsiteTools', 'forumCategoriesUrl', 'forumPath');
+    [$forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack, $forumWorkspaceBase] = $scope('forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack', 'forumWorkspaceBase');
+    [$forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected, $forumWorkspaceTab] = $scope('forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected', 'forumWorkspaceTab');
+    [$forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle, $forumWorkspaceTool] = $scope('forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle', 'forumWorkspaceTool');
+    [$forumWorkspaceTools, $hasMessage, $hasThreadFilters, $isolatedSiteNavigationSection, $label] = $scope('forumWorkspaceTools', 'hasMessage', 'hasThreadFilters', 'isolatedSiteNavigationSection', 'label');
+    [$lock, $message, $nextBefore, $query, $search] = $scope('lock', 'message', 'nextBefore', 'query', 'search');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $state, $threadCategoryLinks] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'state', 'threadCategoryLinks');
+    [$threadCategoryLinksMore, $threadFilterInvalid, $threadFollowupFilter, $threadFollowupInvalid, $threadLockFilter] = $scope('threadCategoryLinksMore', 'threadFilterInvalid', 'threadFollowupFilter', 'threadFollowupInvalid', 'threadLockFilter');
+    [$threadLockFilterInvalid, $threadRenderer, $threadSearch, $threadSearchInvalid, $threadUrl] = $scope('threadLockFilterInvalid', 'threadRenderer', 'threadSearch', 'threadSearchInvalid', 'threadUrl');
+    [$threads, $value, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('threads', 'value', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $threadSearch ??= '';
 $threadSearchInvalid ??= false;

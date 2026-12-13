@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-reply-decision' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$action, $authUser, $available, $before, $canEdit] = $scope('action', 'authUser', 'available', 'before', 'canEdit');
+    [$decision, $decisionCursorSeparator, $decisions, $forumBackToWebsiteTools, $forumCategoriesUrl] = $scope('decision', 'decisionCursorSeparator', 'decisions', 'forumBackToWebsiteTools', 'forumCategoriesUrl');
+    [$forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack, $forumWorkspaceBase] = $scope('forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack', 'forumWorkspaceBase');
+    [$forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected, $forumWorkspaceTab] = $scope('forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected', 'forumWorkspaceTab');
+    [$forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle, $forumWorkspaceTool] = $scope('forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle', 'forumWorkspaceTool');
+    [$forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection, $message, $moderationPath] = $scope('forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection', 'message', 'moderationPath');
+    [$nextBefore, $notice, $paused, $posted, $reason] = $scope('nextBefore', 'notice', 'paused', 'posted', 'reason');
+    [$repliesPath, $reply, $replyListPath, $replyOutsideFilter, $returnVisibility] = $scope('repliesPath', 'reply', 'replyListPath', 'replyOutsideFilter', 'returnVisibility');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $thread, $values] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'thread', 'values');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $replyListPath ??= $repliesPath;
 $decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
 ?>

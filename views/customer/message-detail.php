@@ -1,4 +1,20 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/message-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$alertAttention, $archiveView, $authUser, $before, $canChangeInbox] = $scope('alertAttention', 'archiveView', 'authUser', 'before', 'canChangeInbox');
+    [$canEdit, $canExportMessages, $delivery_settings, $emailAlertFailedBeforeSending, $message] = $scope('canEdit', 'canExportMessages', 'delivery_settings', 'emailAlertFailedBeforeSending', 'message');
+    [$messageArchiveView, $messageCanCall, $messageCanReplyByEmail, $messageDates, $messageDialNumber] = $scope('messageArchiveView', 'messageCanCall', 'messageCanReplyByEmail', 'messageDates', 'messageDialNumber');
+    [$messageEmailState, $messageIsArchived, $messageIsReviewed, $messageListQuery, $messageListSuffix] = $scope('messageEmailState', 'messageIsArchived', 'messageIsReviewed', 'messageListQuery', 'messageListSuffix');
+    [$messageMatchesList, $messageNotice, $messagePhone, $messageReplyAddress, $messageReturnAnchor] = $scope('messageMatchesList', 'messageNotice', 'messagePhone', 'messageReplyAddress', 'messageReturnAnchor');
+    [$messageReview, $messageSearch, $messageSourcePage, $messageWorkspacePath, $newerMessageId] = $scope('messageReview', 'messageSearch', 'messageSourcePage', 'messageWorkspacePath', 'newerMessageId');
+    [$olderMessageId, $samePageQuery, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('olderMessageId', 'samePageQuery', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageSearch = $messageSearch ?? '';
 $messageSourcePage = $messageSourcePage ?? null;

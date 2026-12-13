@@ -1,4 +1,21 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-thread-version' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $category, $currentVersion, $forumBackToWebsiteTools] = $scope('authUser', 'canEdit', 'category', 'currentVersion', 'forumBackToWebsiteTools');
+    [$forumCategoriesUrl, $forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack] = $scope('forumCategoriesUrl', 'forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack');
+    [$forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected] = $scope('forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected');
+    [$forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle] = $scope('forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle');
+    [$forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection, $message] = $scope('forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection', 'message');
+    [$restoreFingerprint, $saved, $selectedVersion, $service, $siteNavCurrentAttribute] = $scope('restoreFingerprint', 'saved', 'selectedVersion', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $thread, $versionCanReview, $versionHistoryPath, $versionMode] = $scope('siteNavigationSection', 'thread', 'versionCanReview', 'versionHistoryPath', 'versionMode');
+    [$versionNotice, $versionPaused, $versionReviewPath, $versionThreadPath, $website] = $scope('versionNotice', 'versionPaused', 'versionReviewPath', 'versionThreadPath', 'website');
+    [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
+    [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $saved=$selectedVersion;
 $versionReviewPath=$versionHistoryPath.'&version='.$saved['revision'];
 $versionCanReview=$saved['revision']<$currentVersion['revision'] && !$category['archived'] && !$versionPaused;

@@ -1,4 +1,17 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-members-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $hasMessage, $isolatedSiteNavigationSection, $message] = $scope('authUser', 'canEdit', 'hasMessage', 'isolatedSiteNavigationSection', 'message');
+    [$notice, $pm, $pmBackToMember, $pmBase, $pmClearSearch] = $scope('notice', 'pm', 'pmBackToMember', 'pmBase', 'pmClearSearch');
+    [$pmDescription, $pmFirstPage, $pmHasFilter, $pmLabel, $pmMember] = $scope('pmDescription', 'pmFirstPage', 'pmHasFilter', 'pmLabel', 'pmMember');
+    [$pmOperation, $pmPath, $pmState, $pmTitle, $service] = $scope('pmOperation', 'pmPath', 'pmState', 'pmTitle', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $submitted, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationLinks', 'siteNavigationSection', 'submitted', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $pmTitle = 'Members';
 $pmDescription = 'Choose who can read your published private pages and download private PDFs.';
 $pmHasFilter = $pm['search'] !== '' || $pm['state'] !== 'active';

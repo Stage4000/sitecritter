@@ -1,4 +1,17 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/blog-index-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$archivePath, $articles, $authUser, $before, $blogAccent] = $scope('archivePath', 'articles', 'authUser', 'before', 'blogAccent');
+    [$blogLayout, $canEdit, $chronicleLayout, $featureLayout, $indexPath] = $scope('blogLayout', 'canEdit', 'chronicleLayout', 'featureLayout', 'indexPath');
+    [$item, $layoutPath, $magazineLayout, $message, $nextBefore] = $scope('item', 'layoutPath', 'magazineLayout', 'message', 'nextBefore');
+    [$service, $servicePath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('service', 'servicePath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $topic] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'topic');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $servicePath = '/services/' . (int) $service['id'];
 $layoutPath = $servicePath . '/builder/blog-layout';
 $indexPath = $layoutPath . '/preview';

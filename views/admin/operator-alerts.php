@@ -1,4 +1,14 @@
-<?php if (isset($requestReferenceLookup)): ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$alerts, $before, $category, $default, $detailSuffix] = $scope('alerts', 'before', 'category', 'default', 'detailSuffix');
+    [$entry, $filterSuffix, $filters, $filtersActive, $key] = $scope('entry', 'filterSuffix', 'filters', 'filtersActive', 'key');
+    [$label, $nextBefore, $pattern, $patterns, $query] = $scope('label', 'nextBefore', 'pattern', 'patterns', 'query');
+    [$queueStateLink, $recordedTime, $requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('queueStateLink', 'recordedTime', 'requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
+    [$requestReferenceLookup, $requestReferenceValue, $requestReferencesEnabled, $row, $saved] = $scope('requestReferenceLookup', 'requestReferenceValue', 'requestReferencesEnabled', 'row', 'saved');
+    [$state, $time, $value] = $scope('state', 'time', 'value');
+}
+?><?php if (isset($requestReferenceLookup)): ?>
 <div class="container py-4 site-admin operator-alerts">
     <link rel="stylesheet" href="/assets/operator-alerts.css">
     <header class="site-module-header">

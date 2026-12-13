@@ -1,4 +1,10 @@
-<link rel="stylesheet" href="/assets/store-estimates.css?v=1">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-recovery' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$entry, $estimatePath, $estimatesPath, $lineId, $notice] = $scope('entry', 'estimatePath', 'estimatesPath', 'lineId', 'notice');
+    [$quantity, $status] = $scope('quantity', 'status');
+}
+?><link rel="stylesheet" href="/assets/store-estimates.css?v=1">
 <div class="site-workspace store-estimates" data-workspace-unsaved="true">
     <h1><?= $status === 503 ? 'Check the saved estimate before retrying' : 'Review the saved estimate before editing again' ?></h1>
     <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>

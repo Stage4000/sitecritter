@@ -1,4 +1,9 @@
-<?php $websitePlans = array_values(array_filter($plans, static fn(array $plan): bool => ($plan['service_type'] ?? '') === 'website_hosting')); ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$plan, $plans, $websitePlans] = $scope('plan', 'plans', 'websitePlans');
+}
+?><?php $websitePlans = array_values(array_filter($plans, static fn(array $plan): bool => ($plan['service_type'] ?? '') === 'website_hosting')); ?>
 <div class="site-home">
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">

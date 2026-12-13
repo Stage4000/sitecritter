@@ -1,4 +1,26 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/statistics' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$absolute, $authUser, $blankChart, $canEdit, $canPairDays] = $scope('absolute', 'authUser', 'blankChart', 'canEdit', 'canPairDays');
+    [$canPairVisitorDays, $compare, $coverage, $current, $dailyFinalized] = $scope('canPairVisitorDays', 'compare', 'coverage', 'current', 'dailyFinalized');
+    [$date, $day, $daysWithData, $daysWithVisitorEstimates, $difference] = $scope('date', 'day', 'daysWithData', 'daysWithVisitorEstimates', 'difference');
+    [$direction, $finalized, $hasPreviousDaily, $index, $label] = $scope('direction', 'finalized', 'hasPreviousDaily', 'index', 'label');
+    [$maximum, $message, $messages, $missingDates, $missingPeriods] = $scope('maximum', 'message', 'messages', 'missingDates', 'missingPeriods');
+    [$nextQuery, $notice, $number, $otherViews, $outsideKey] = $scope('nextQuery', 'notice', 'number', 'otherViews', 'outsideKey');
+    [$outsideLabel, $page, $percentage, $period, $previous] = $scope('outsideLabel', 'page', 'percentage', 'period', 'previous');
+    [$previousDaily, $previousDateLabels, $previousEnd, $previousQuery, $prior] = $scope('previousDaily', 'previousDateLabels', 'previousEnd', 'previousQuery', 'prior');
+    [$rankedViews, $relative, $report, $row, $rows] = $scope('rankedViews', 'relative', 'report', 'row', 'rows');
+    [$savedPilot, $selectedDays, $service, $site, $siteNavCurrentAttribute] = $scope('savedPilot', 'selectedDays', 'service', 'site', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $state, $stateText, $stateTitle, $statisticsComparisonExportQuery] = $scope('siteNavigationSection', 'state', 'stateText', 'stateTitle', 'statisticsComparisonExportQuery');
+    [$statisticsCompleteSubrange, $statisticsDailyExportQuery, $statisticsPreviousSubrange, $statisticsSourceRecovery, $statisticsSourceZone] = $scope('statisticsCompleteSubrange', 'statisticsDailyExportQuery', 'statisticsPreviousSubrange', 'statisticsSourceRecovery', 'statisticsSourceZone');
+    [$syntheticPreview, $value, $visitorScale, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('syntheticPreview', 'value', 'visitorScale', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+    [$zone] = $scope('zone');
+}
+?><?php
 $previousDateLabels = $period->dates(true);
 $previousEnd = new \DateTimeImmutable($previousDateLabels[array_key_last($previousDateLabels)], $period->zone);
 

@@ -1,4 +1,23 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-catalog-publication' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $canPrepare, $canPublish] = $scope('authUser', 'before', 'canEdit', 'canPrepare', 'canPublish');
+    [$candidate, $candidates, $entry, $estimatesPath, $expectedRevision] = $scope('candidate', 'candidates', 'entry', 'estimatesPath', 'expectedRevision');
+    [$freshSelectionUrl, $hasMessage, $isolatedSiteNavigationSection, $message, $nextBefore] = $scope('freshSelectionUrl', 'hasMessage', 'isolatedSiteNavigationSection', 'message', 'nextBefore');
+    [$notice, $productsPath, $publicUrl, $publication, $publicationPath] = $scope('notice', 'productsPath', 'publicUrl', 'publication', 'publicationPath');
+    [$publicationPaused, $publicationPausedReason, $quotesPath, $savedMembership, $search] = $scope('publicationPaused', 'publicationPausedReason', 'quotesPath', 'savedMembership', 'search');
+    [$selectedAdditions, $selectedId, $selectedIds, $selectedRemovals, $selection] = $scope('selectedAdditions', 'selectedId', 'selectedIds', 'selectedRemovals', 'selection');
+    [$service, $settingsPath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('service', 'settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools');
+    [$storeHideTabsForPrint, $storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection] = $scope('storeHideTabsForPrint', 'storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection');
+    [$storePageAction, $storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath] = $scope('storePageAction', 'storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath');
+    [$storeTabLabel, $storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner] = $scope('storeTabLabel', 'storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner');
+    [$storeWorkspaceRoles, $storeWorkspaceTabs, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('storeWorkspaceRoles', 'storeWorkspaceTabs', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $canPrepare = $canPrepare ?? false;
 $selectedIds ??= [];
 $publication ??= null;

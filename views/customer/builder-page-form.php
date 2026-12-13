@@ -1,4 +1,28 @@
-<div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$access_editor, $access_offers, $access_policy, $asset, $authUser] = $scope('access_editor', 'access_offers', 'access_policy', 'asset', 'authUser');
+    [$block_stack, $canEdit, $category, $copied_page_id, $copied_page_title] = $scope('block_stack', 'canEdit', 'category', 'copied_page_id', 'copied_page_title');
+    [$defaultOrder, $defaultPreviewViewport, $default_preview_viewport, $definition, $displayStack] = $scope('defaultOrder', 'defaultPreviewViewport', 'default_preview_viewport', 'definition', 'displayStack');
+    [$draftErrors, $draft_errors, $draft_inline_paused, $draft_unsaved, $editor] = $scope('draftErrors', 'draft_errors', 'draft_inline_paused', 'draft_unsaved', 'editor');
+    [$fromLegacyFields, $hasStack, $initialPreviewPreset, $isActivePreset, $label] = $scope('fromLegacyFields', 'hasStack', 'initialPreviewPreset', 'isActivePreset', 'label');
+    [$mediaChoices, $message, $mode, $offer, $option] = $scope('mediaChoices', 'message', 'mode', 'offer', 'option');
+    [$orderTokens, $orderedTypes, $page, $pixabay, $pixabayAction] = $scope('orderTokens', 'orderedTypes', 'page', 'pixabay', 'pixabayAction');
+    [$pixabayContext, $pixabayEnabled, $pixabayError, $pixabayQuery, $pixabayResults] = $scope('pixabayContext', 'pixabayEnabled', 'pixabayError', 'pixabayQuery', 'pixabayResults');
+    [$preset, $previewUrl, $previewViewports, $preview_viewports, $qualityErrorCount] = $scope('preset', 'previewUrl', 'previewViewports', 'preview_viewports', 'qualityErrorCount');
+    [$qualityErrors, $qualityReport, $qualityWarningCount, $qualityWarnings, $quality_report] = $scope('qualityErrors', 'qualityReport', 'qualityWarningCount', 'qualityWarnings', 'quality_report');
+    [$restoreEnabled, $result, $resultUrl, $revision, $savedRevision] = $scope('restoreEnabled', 'result', 'resultUrl', 'revision', 'savedRevision');
+    [$savedRevisionNumber, $searchExcluded, $sectionLabels, $sectionLibraryAllowed, $sectionLibraryPath] = $scope('savedRevisionNumber', 'searchExcluded', 'sectionLabels', 'sectionLibraryAllowed', 'sectionLibraryPath');
+    [$selectedTemplatePage, $selectedTemplatePageId, $selected_template_page, $selected_template_page_id, $service] = $scope('selectedTemplatePage', 'selectedTemplatePageId', 'selected_template_page', 'selected_template_page_id', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $startBlank, $state, $studioJson] = $scope('siteNavigationLinks', 'siteNavigationSection', 'startBlank', 'state', 'studioJson');
+    [$templatePageOptions, $token, $type, $website, $workspaceArticleIndex] = $scope('templatePageOptions', 'token', 'type', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
 <link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
     <header class="site-module-header site-builder-editor-header">
         <div>

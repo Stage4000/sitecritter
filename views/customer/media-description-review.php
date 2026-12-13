@@ -1,4 +1,16 @@
-<?php $descriptionTitle=($mode??'review')==='paused'?'Check your original description request':'Review description changes'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/media-description-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $basePath, $canEdit, $descriptionId, $descriptionRow] = $scope('authUser', 'basePath', 'canEdit', 'descriptionId', 'descriptionRow');
+    [$descriptionTitle, $fingerprint, $hasMessage, $isolatedSiteNavigationSection, $message] = $scope('descriptionTitle', 'fingerprint', 'hasMessage', 'isolatedSiteNavigationSection', 'message');
+    [$mode, $notice, $operationKey, $rows, $service] = $scope('mode', 'notice', 'operationKey', 'rows', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $descriptionTitle=($mode??'review')==='paused'?'Check your original description request':'Review description changes'; ?>
 <section class="site-workspace media-descriptions">
 <?php require __DIR__.'/partials/media-descriptions-header.php'; ?>
 <p>These defaults can change current private Builder/gallery previews and later legacy regeneration. Authored per-use descriptions stay independent; selected checked releases stay frozen. No image bytes, addresses, page revisions or public selections are changed here.</p>

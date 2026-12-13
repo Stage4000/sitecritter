@@ -1,4 +1,22 @@
-<?php if (!empty($approvalInboxMode)): ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/article-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$approvalInboxMode, $approvalLabels, $article, $articleBase, $articleListReturnPath] = $scope('approvalInboxMode', 'approvalLabels', 'article', 'articleBase', 'articleListReturnPath');
+    [$authUser, $blogAccent, $blogLayout, $builderPath, $canEdit] = $scope('authUser', 'blogAccent', 'blogLayout', 'builderPath', 'canEdit');
+    [$chronicleLayout, $collision, $content, $count, $counts] = $scope('chronicleLayout', 'collision', 'content', 'count', 'counts');
+    [$draftPath, $dueCount, $entries, $entry, $featurePhoto] = $scope('draftPath', 'dueCount', 'entries', 'entry', 'featurePhoto');
+    [$inboxBase, $inlinePhotos, $label, $magazineLayout, $message] = $scope('inboxBase', 'inlinePhotos', 'label', 'magazineLayout', 'message');
+    [$needsAttention, $nextAfter, $notice, $pagePaths, $photo] = $scope('needsAttention', 'nextAfter', 'notice', 'pagePaths', 'photo');
+    [$photoPath, $query, $reason, $releaseCheck, $releaseReviewAvailable] = $scope('photoPath', 'query', 'reason', 'releaseCheck', 'releaseReviewAvailable');
+    [$selectedAsset, $service, $servicePath, $showDetails, $siteNavCurrentAttribute] = $scope('selectedAsset', 'service', 'servicePath', 'showDetails', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $state, $total, $uncheckablePageId, $website] = $scope('siteNavigationSection', 'state', 'total', 'uncheckablePageId', 'website');
+    [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
+    [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
+}
+?><?php if (!empty($approvalInboxMode)): ?>
 <?php
 $articleBase = '/services/' . (int)$service['id'] . '/articles';
 $inboxBase = $articleBase . '?view=approvals';

@@ -1,4 +1,23 @@
-<div class="site-workspace store-variant-batch" data-store-draft data-unsaved="<?= $notice!==''?'true':'false' ?>">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-variant-batch' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $basePath, $before, $canEdit, $canRetry] = $scope('authUser', 'basePath', 'before', 'canEdit', 'canRetry');
+    [$confirmed, $errors, $estimatesPath, $fingerprint, $hasMessage] = $scope('confirmed', 'errors', 'estimatesPath', 'fingerprint', 'hasMessage');
+    [$incomplete, $index, $isolatedSiteNavigationSection, $message, $nextBefore] = $scope('incomplete', 'index', 'isolatedSiteNavigationSection', 'message', 'nextBefore');
+    [$notice, $operationKey, $paused, $product, $productPath] = $scope('notice', 'operationKey', 'paused', 'product', 'productPath');
+    [$productsPath, $quotesPath, $recentReceipts, $record, $row] = $scope('productsPath', 'quotesPath', 'recentReceipts', 'record', 'row');
+    [$rows, $service, $settingsPath, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('rows', 'service', 'settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$sourceRevision, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl, $storeNavProductsUrl] = $scope('sourceRevision', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl', 'storeNavProductsUrl');
+    [$storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription, $storePageHeadingId] = $scope('storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription', 'storePageHeadingId');
+    [$storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection, $storeTabUrl] = $scope('storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection', 'storeTabUrl');
+    [$storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs, $variantsPath] = $scope('storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs', 'variantsPath');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><div class="site-workspace store-variant-batch" data-store-draft data-unsaved="<?= $notice!==''?'true':'false' ?>">
     <?php $storePageTitle='Add several variants';$storePageDescription='Name new options for '.$product['name'].'. Review every row before adding them.';$storePageAction=null;require __DIR__.'/partials/store-workspace.php'; ?>
     <link rel="stylesheet" href="/assets/store-variant-batch.css">
     <p>New variants inherit this product’s price. They start <strong>unavailable with zero stock</strong>. Existing options and stock stay as they are.</p>

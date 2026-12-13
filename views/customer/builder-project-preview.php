@@ -1,4 +1,10 @@
-<?php $title = 'Preview a SiteCritter project'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-project-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$previewError, $report, $saveBlocked, $saveReceipt, $serviceId] = $scope('previewError', 'report', 'saveBlocked', 'saveReceipt', 'serviceId');
+    [$target, $title] = $scope('target', 'title');
+}
+?><?php $title = 'Preview a SiteCritter project'; ?>
 <div class="container py-4 site-workspace">
     <p><a href="/services/<?= (int) $serviceId ?>/builder">Back to Builder</a></p>
     <h1 class="h3">Preview a SiteCritter project</h1>

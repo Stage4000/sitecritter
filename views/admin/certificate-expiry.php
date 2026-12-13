@@ -1,4 +1,11 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/certificate-expiry' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$certificateFilter, $certificateQueueUrl, $filter, $filterLabels, $label] = $scope('certificateFilter', 'certificateQueueUrl', 'filter', 'filterLabels', 'label');
+    [$lastPage, $option, $page, $record, $records] = $scope('lastPage', 'option', 'page', 'record', 'records');
+    [$reviewLabel, $reviewTone, $total, $view] = $scope('reviewLabel', 'reviewTone', 'total', 'view');
+}
+?><?php
 $filter = $certificateFilter ?? 'all';
 $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admin/certificates/expiring'
     . (($view === 'all' && $page === 1) ? '' : '?' . http_build_query(

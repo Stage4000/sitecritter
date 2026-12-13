@@ -1,4 +1,21 @@
-<div class="site-workspace forum-workspace forum-publication">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-publication-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $canPublish, $entry] = $scope('authUser', 'before', 'canEdit', 'canPublish', 'entry');
+    [$expectedRevision, $fingerprint, $forumBackToWebsiteTools, $forumCategoriesUrl, $forumReportsUrl] = $scope('expectedRevision', 'fingerprint', 'forumBackToWebsiteTools', 'forumCategoriesUrl', 'forumReportsUrl');
+    [$forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack, $forumWorkspaceBase, $forumWorkspaceDescription] = $scope('forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack', 'forumWorkspaceBase', 'forumWorkspaceDescription');
+    [$forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected, $forumWorkspaceTab, $forumWorkspaceTabLabel] = $scope('forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected', 'forumWorkspaceTab', 'forumWorkspaceTabLabel');
+    [$forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle, $forumWorkspaceTool, $forumWorkspaceTools] = $scope('forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle', 'forumWorkspaceTool', 'forumWorkspaceTools');
+    [$hasMessage, $ids, $isolatedSiteNavigationSection, $message, $previewUrl] = $scope('hasMessage', 'ids', 'isolatedSiteNavigationSection', 'message', 'previewUrl');
+    [$publicUrl, $publication, $publicationPath, $publicationPausedReason, $reviewCategory] = $scope('publicUrl', 'publication', 'publicationPath', 'publicationPausedReason', 'reviewCategory');
+    [$search, $selectedId, $selectionUrl, $service, $siteNavCurrentAttribute] = $scope('search', 'selectedId', 'selectionUrl', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $snapshot, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationSection', 'snapshot', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><div class="site-workspace forum-workspace forum-publication">
     <link rel="stylesheet" href="/assets/forum-publication.css">
     <?php
     $forumWorkspaceTitle = 'Review public discussions';
