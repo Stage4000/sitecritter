@@ -97,6 +97,7 @@ $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderC
 $app->router()->post('/services/{id}/builder/imports/{importId}/cancel', [App\Controllers\BuilderImportCancellationController::class, 'cancel']);
 $app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
 $app->router()->get('/services/{id}/builder/sections/download', [App\Controllers\BuilderSectionsController::class, 'download']);
+$app->router()->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
 $app->router()->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
 $app->router()->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
 $app->router()->get('/services/{id}/builder/sections/receipts/{operationKey}', [App\Controllers\BuilderSectionsController::class, 'receipt']);

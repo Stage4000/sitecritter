@@ -22,6 +22,16 @@
     const palettePrevious = studio.querySelector('[data-palette-previous]');
     const paletteNext = studio.querySelector('[data-palette-next]');
     const palettePageSize = 24;
+    // The palette is rebuilt on each search. Only request artwork near the viewport.
+    const pendingTiles = new Map();
+    const tileObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            tileObserver.unobserve(entry.target);
+            pendingTiles.get(entry.target)?.();
+            pendingTiles.delete(entry.target);
+        }
+    }, {rootMargin: '180px'}) : null;
     let palettePage = 0;
     const paletteFitToggle = studio.querySelector('[data-palette-fit]');
     const pageVisibility = form.querySelector('[name="access_visibility"]');
@@ -250,7 +260,8 @@
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const category = paletteCategory?.value || '';
-        const source = recentOnly ? recentBlocks.map(key => catalogByKey.get(key)).filter(Boolean) : catalog;
+        const source = recentOnly ? recentBlocks.map(key => catalogByKey.get(key)).filter(Boolean)
+            : terms.length || category || favoritesOnly ? catalog : browseCatalog;
         const hasForm = stack.some(block => block.type === 'form');
         const membersOnly = pageVisibility?.value === 'members';
         const matches = source.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
@@ -261,6 +272,8 @@
         const pages = Math.max(1, Math.ceil(count / palettePageSize));
         palettePage = Math.max(0, Math.min(palettePage, pages - 1));
         const start = palettePage * palettePageSize;
+        tileObserver?.disconnect();
+        pendingTiles.clear();
         paletteOptions.replaceChildren(...matches.slice(start, start + palettePageSize).map(makePreset));
         paletteEmpty.hidden = count > 0;
         paletteEmpty.textContent = favoritesOnly
@@ -295,7 +308,6 @@
     function setPalette(open, initiator = null, placement = null) {
         palette.hidden = !open;
         if (!open) sectionGeneration++;
-        if (open) setSectionSource(false);
         paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
         list.querySelectorAll('[data-insert-before], [data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
         palettePlacement = open ? placement : null;
@@ -313,9 +325,13 @@
             recentToggle?.setAttribute('aria-pressed', 'false');
             if (favoritesStatus) favoritesStatus.textContent = '';
             if (paletteCategory) paletteCategory.value = '';
-            filterPalette();
-            paletteHeading.focus();
+            if (sectionPanel) setSectionSource(false);
+            else filterPalette();
+            paletteHeading.focus({preventScroll: true});
+            palette.scrollIntoView({block: 'start'});
         } else {
+            tileObserver?.disconnect();
+            pendingTiles.clear();
             (initiator || paletteButton)?.focus();
             paletteButton = null;
         }
@@ -868,6 +884,7 @@
     const sectionSearch = studio.querySelector('[data-section-search]');
     const sectionOlder = studio.querySelector('[data-section-older]');
     const sectionBase = studio.dataset.sectionLibrary;
+    const previewTemplate = studio.querySelector('[data-layout-preview]');
     let sectionGeneration = 0;
     let sectionCursor = null;
     function setSectionSource(library) {
@@ -1018,12 +1035,16 @@
     }
     // All authored sections use the same existing typed blocks and picker.
     const authoredTasks = new Map();
+    const authoredLayouts = new Set();
+    const authoredTiles = new Map();
     let authoredDesigns;
     try { authoredDesigns = JSON.parse(studio.querySelector('[data-builder-authored-catalog]')?.textContent || '[]'); }
     catch { authoredDesigns = []; }
     if (Array.isArray(authoredDesigns)) for (const design of authoredDesigns) {
         const type = design?.content?.type;
         if (!allowed.includes(type) || design.content.style?.layout !== design.id) continue;
+        authoredLayouts.add(design.id);
+        if (Array.isArray(design.preview_tile)) authoredTiles.set(design.id, design.preview_tile);
         if (typeof design.task === 'string' && design.task.trim()) authoredTasks.set(design.id, design.task);
         const description = design.industry + ' · ' + design.description;
         const existing = compositions.find(entry => entry.type === type && entry.content?.style?.layout === design.id);
@@ -1051,6 +1072,17 @@
             ? 'layout:' + content.style.layout : 'preset:' + type + ':' + title,
         search: [type, names[type], title, description, authoredTasks.get(content?.style?.layout), pickerCategory(type)?.textContent, pickerCategory(type)?.dataset.searchAliases].join(' ').toLowerCase(),
     }));
+    // Lead with a selection of finished examples. Keep the blank staples on page one
+    // and the original search order for people looking for a specific block.
+    const highlights = [
+        'hero-invitation-running-start', 'section-gallery-chapter-break-essay', 'hero-product-stage',
+        'section-cards-dining-counter-dispatch', 'hero-retreat-picture-poster', 'section-gallery-filmstrip',
+    ];
+    const highlightRank = entry => {
+        const rank = highlights.indexOf(entry.content.style?.layout);
+        return rank < 0 ? highlights.length : rank;
+    };
+    const browseCatalog = [...catalog].sort((a, b) => highlightRank(a) - highlightRank(b));
     const catalogByKey = new Map(catalog.map(entry => [entry.favoriteKey, entry]));
     const catalogKeys = new Set(catalogByKey.keys());
     if (recentStorageKey) {
@@ -1082,7 +1114,8 @@
 
     function favoriteButtonText(control, liked) {
         control.setAttribute('aria-pressed', String(liked));
-        control.textContent = liked ? '★ Favorite' : '☆ Favorite';
+        control.textContent = liked ? '★' : '☆';
+        control.title = liked ? 'Remove from favorites' : 'Add to favorites';
     }
 
     function toggleFavorite(key, title, control) {
@@ -1108,11 +1141,99 @@
         }
     }
 
+    function displayTile(graphic, tile) {
+        if (!tile) return;
+        const [sheet, slot, version] = tile;
+        if (!Number.isSafeInteger(sheet) || sheet < 1 || !Number.isInteger(slot) || slot < 0 || slot >= 48
+            || typeof version !== 'string' || !/^[a-f0-9]{12}$/.test(version)) return;
+        const load = () => {
+            const image = new Image();
+            image.alt = '';
+            image.decoding = 'async';
+            image.className = 'studio-layout-sheet';
+            image.style.left = -(slot % 6) * 100 + '%';
+            image.style.top = -Math.floor(slot / 6) * 100 + '%';
+            // Keep the diagram in place if images are unavailable.
+            image.onload = () => {
+                if (graphic.isConnected && image.naturalWidth === 2304 && image.naturalHeight === 1920) graphic.append(image);
+            };
+            image.src = '/assets/builder-demos/block-layouts-' + sheet + '.webp?v=' + version;
+        };
+        if (!tileObserver) return load();
+        pendingTiles.set(graphic, load);
+        tileObserver.observe(graphic);
+    }
+    function openLayoutPreview(layout, title, description, insert, restriction) {
+        const dialog = previewTemplate.content.firstElementChild.cloneNode(true);
+        const stage = dialog.querySelector('.studio-layout-stage');
+        const frame = dialog.querySelector('iframe');
+        const message = dialog.querySelector('[data-layout-status]');
+        const phone = dialog.querySelector('[data-layout-phone]');
+        const add = dialog.querySelector('[data-layout-add]');
+        dialog.querySelector('#studio-layout-title').textContent = title;
+        dialog.querySelector('#studio-layout-description').textContent = description;
+        dialog.querySelector('[data-layout-close]').addEventListener('click', () => dialog.close());
+        // Keep editor shortcuts out of the modal, including undo and form submission.
+        dialog.addEventListener('keydown', event => event.stopPropagation());
+        add.disabled = Boolean(restriction);
+        if (restriction) dialog.querySelector('footer span').textContent = restriction;
+        add.addEventListener('click', () => {
+            dialog.close();
+            // Reuse the same placement, visibility, form and history checks as direct insertion.
+            if (insert.isConnected && !palette.hidden) insert.click();
+        });
+        phone.addEventListener('click', () => {
+            const narrow = stage.classList.toggle('is-phone');
+            phone.setAttribute('aria-pressed', String(narrow));
+            stage.scrollTop = 0;
+        });
+        let observer;
+        const unavailable = () => {
+            message.textContent = 'Preview unavailable. Your draft is unchanged. Close this window to try again.';
+            frame.remove();
+        };
+        const timeout = setTimeout(unavailable, 15000);
+        dialog.addEventListener('close', () => {
+            clearTimeout(timeout);
+            observer?.disconnect();
+            dialog.remove();
+        }, {once: true});
+        frame.addEventListener('load', () => {
+            if (!frame.isConnected) return;
+            clearTimeout(timeout);
+            const doc = frame.contentDocument;
+            const block = doc?.querySelector('[data-builder-block]');
+            if (block?.dataset.layout !== layout) return unavailable();
+            // The same server renderer supplies saved sections and catalog previews.
+            // Frame only the example, without the site's navigation or actionable links.
+            doc.querySelectorAll('body > :not(main)').forEach(element => element.hidden = true);
+            doc.querySelectorAll('a, button, input, textarea, select, summary').forEach(element => element.inert = true);
+            message.hidden = true;
+            frame.hidden = false;
+            const resize = () => { frame.style.height = Math.ceil(doc.body.getBoundingClientRect().height) + 'px'; };
+            resize();
+            observer = new ResizeObserver(resize);
+            observer.observe(doc.body);
+            phone.disabled = false;
+        }, {once: true});
+        frame.src = sectionBase + '/examples/' + encodeURIComponent(layout);
+        studio.append(dialog);
+        dialog.showModal();
+    }
     function makePreset({type, title, description, preview, content, rows, favoriteKey, index: catalogIndex}) {
+        const restriction = () => {
+            if (stack.length >= 30) return 'This page has 30 blocks. Remove one before adding another.';
+            if (type === 'form' && stack.some(block => block.type === 'form')) return 'This page already has a contact form.';
+            if (pageVisibility?.value === 'members' && sectionPublicOnly({type, ...content})) {
+                return 'This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.';
+            }
+            return '';
+        };
         const item = button('', () => {
-            if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
-            if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly({type, ...content})) {
-                setStatus('This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.');
+            const reason = restriction();
+            if (reason) {
+                captionText.setAttribute('role', 'status');
+                captionText.textContent = reason;
                 return;
             }
             const index = paletteInsertionIndex();
@@ -1120,6 +1241,7 @@
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
             rememberBlock(favoriteKey);
             setPalette(false); sync(); draw(); focusCard(index);
+            list.children[index]?.scrollIntoView({block: 'start'});
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
@@ -1136,7 +1258,13 @@
         } else {
             for (let i = 0; i < 3; i++) graphic.append(node('i'));
         }
-        item.append(graphic, node('strong', '', title), node('small', '', description));
+        const layout = content.style?.layout;
+        displayTile(graphic, authoredTiles.get(layout));
+        const task = authoredTasks.get(layout);
+        const caption = description.includes(' · ') ? names[type] + ' · ' + description.split(' · ')[0] : description;
+        if (task) item.setAttribute('aria-description', task);
+        const captionText = node('small', '', item.disabled ? restriction() : caption);
+        item.append(graphic, node('strong', '', title), captionText);
         if (!favoritesToggle || !favoritesStatus) return item;
         const control = button('', () => toggleFavorite(favoriteKey, title, control), 'studio-button studio-favorite-button');
         control.setAttribute('aria-label', 'Favorite block');
@@ -1146,7 +1274,16 @@
         control.setAttribute('aria-describedby', descriptionId);
         favoriteButtonText(control, favorites.has(favoriteKey));
         const card = node('div', 'studio-preset-card');
-        card.append(item, control);
+        card.append(item);
+        if (sectionBase && previewTemplate && authoredLayouts.has(layout)
+            && typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal
+            && typeof ResizeObserver === 'function') {
+            const preview = button('Preview', () => openLayoutPreview(layout, title, task || caption, item, restriction()), 'studio-button studio-layout-view');
+            preview.setAttribute('aria-describedby', descriptionId);
+            preview.setAttribute('aria-haspopup', 'dialog');
+            card.append(preview);
+        }
+        card.append(control);
         return card;
     }
     paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || palettePlacement !== null, control)));
@@ -1160,8 +1297,8 @@
         filterPalette(true);
     });
     pageVisibility?.addEventListener('change', () => {
-        if (!palette.hidden && paletteFitOnly && !paletteFitToggle?.closest('[data-starter-control]')?.hidden) {
-            palettePage = 0;
+        if (!palette.hidden && !paletteOptions.hidden) {
+            if (paletteFitOnly) palettePage = 0;
             filterPalette(true);
         }
     });

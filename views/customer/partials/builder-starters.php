@@ -1,14 +1,31 @@
-<?php $replacementVersion = \App\Services\BuilderReplacementReview::version($website); ?>
-<link rel="stylesheet" href="/assets/builder-starters.css">
+<?php
+// Whole-site replacement belongs exclusively on the Builder overview.
+$pageChooser = ($mode ?? null) === 'create';
+$replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementReview::version($website);
+?>
+<link rel="stylesheet" href="/assets/builder-starters.css?v=page-chooser-1">
 <script src="/assets/builder-starters.js" defer></script>
-<details class="starter-gallery mb-4" data-starter-gallery<?= !$website['pages'] ? ' open' : '' ?>>
+<details class="starter-gallery mb-4" data-starter-gallery<?= !$pageChooser && !$website['pages'] ? ' open' : '' ?>>
     <summary id="builder-starters">
-        <span>Page starters</span>
+        <?php if ($pageChooser): ?>
+            <span class="starter-art-stack" aria-hidden="true">
+                <?php foreach (array_slice($website['available_templates'], 0, 3) as $starter): ?>
+                    <?php require __DIR__ . '/builder-starter-art.php'; ?>
+                <?php endforeach; ?>
+            </span>
+            <span>Choose a page design</span>
+        <?php else: ?>
+            <span>Page starters</span>
+        <?php endif; ?>
         <span class="starter-total"><?= count($website['available_templates']) ?> <?= count($website['available_templates']) === 1 ? 'design' : 'designs' ?></span>
     </summary>
     <div class="starter-body">
-        <p>Choose a page to open it in the editor. Your other pages stay in place. Nothing is saved until you save a draft.</p>
-        <p>Adding one page leaves other pages from that design out. Before publishing, add any pages the sample links lead to, or edit those links.</p>
+        <?php if ($pageChooser): ?>
+            <p>Preview a design in another tab or load one editable page here. Loading a page starts a new draft. Save any changes you want to keep first.</p>
+        <?php else: ?>
+            <p>Choose a page to open it in the editor. Your other pages stay in place. Nothing is saved until you save a draft.</p>
+            <p>Adding one page leaves other pages from that design out. Before publishing, add any pages the sample links lead to, or edit those links.</p>
+        <?php endif; ?>
         <div class="starter-search" hidden>
             <label for="starter-search">Find a design or page</label>
             <div class="starter-inputs">
@@ -42,6 +59,7 @@
                                     <?php endforeach; ?>
                                 </div>
                             </div>
+                            <?php if (!$pageChooser): ?>
                             <details class="starter-replace" name="builder-replacement">
                                 <summary><?= $website['pages'] ? 'Replace all pages' : 'Use the full design' ?><span class="visually-hidden"> with <?= e($starter['name']) ?></span></summary>
                                 <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/templates/apply" autocomplete="off">
@@ -63,11 +81,16 @@
                                     <button class="btn btn-outline-danger" type="submit">Apply Site Template</button>
                                 </form>
                             </details>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 </article>
             <?php endforeach; ?>
         </div>
-        <a class="starter-return" href="#builder-pages">Back to pages ↑</a>
+        <?php if ($pageChooser): ?>
+            <a class="starter-return" href="#builder-page-identity">Continue to page setup ↓</a>
+        <?php else: ?>
+            <a class="starter-return" href="#builder-pages">Back to pages ↑</a>
+        <?php endif; ?>
     </div>
 </details>

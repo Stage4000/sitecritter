@@ -1,8 +1,11 @@
 <?php
+use App\View\BuilderPageVersion;
+
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
+    [$builderChangesOnly] = $scope('builderChangesOnly');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
     [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
     [$id, $isHomepage, $issue, $job, $key] = $scope('id', 'isHomepage', 'issue', 'job', 'key');
@@ -28,33 +31,47 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
         $totalWarnings = (int) ($qualitySummary['warnings'] ?? 0);
     ?>
-    <header class="site-module-header site-builder-overview-header">
-        <div>
-            <p class="site-module-eyebrow"><?= e($service['product_name']) ?></p>
-            <h1>Website Builder</h1>
-            <p class="site-module-description" data-settings-site-name><?= e($website['name']) ?></p>
-        </div>
-        <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
-    </header>
-    <nav class="site-builder-overview-tools" aria-label="Builder tools">
-        <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
-        <a href="#link-review">Review links</a>
-        <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
-        <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
-    </nav>
+    <link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
+    <?php require __DIR__ . '/partials/builder-overview-style.php'; ?>
+    <div class="builder-desk">
+        <header class="site-module-header site-builder-overview-header">
+            <div>
+                <p class="site-module-eyebrow"><?= e($service['product_name']) ?></p>
+                <h1>Website Builder</h1>
+                <p class="site-module-description" data-settings-site-name><?= e($website['name']) ?></p>
+            </div>
+            <?php if ($website['pages']): ?>
+                <button class="btn btn-outline-secondary" type="button" data-browse-pages aria-haspopup="dialog" hidden>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8M12 18v3M2 8h20" />
+                    </svg>
+                    Preview pages
+                </button>
+            <?php else: ?>
+                <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>Preview designs</a>
+            <?php endif; ?>
+            <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
+        </header>
+        <dl class="site-builder-overview-status" aria-label="Saved Builder status">
+            <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
+            <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
+            <div><dt><?= ($website['publish_status'] ?? '') === 'unpublished' ? 'Unpublished' : 'Last published' ?></dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
+        </dl>
+        <nav class="site-builder-overview-tools" aria-label="Builder tools">
+            <?php if ($website['pages']): ?><a href="#builder-designs" data-show-designs>One-page designs</a><?php endif; ?>
+            <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
+            <a href="#link-review">Review links</a>
+            <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
+            <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
+            <a href="#builder-tools" data-open-site-tools>Site tools</a>
+        </nav>
+    </div>
     <?php
         $canEdit = true;
         $workspaceSection = 'builder';
         require __DIR__ . '/partials/site-navigation.php';
     ?>
 
-    <dl class="site-builder-overview-status" aria-label="Saved Builder status">
-        <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
-        <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
-        <div><dt>Last published</dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
-    </dl>
-
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
     <style>
         .site-builder-overview .builder-review {
             display: flex;
@@ -116,7 +133,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                href="/services/<?= (int) $service['id'] ?>/builder?page_quality=<?= $blockingPages ? 'blocked' : 'warnings' ?>#builder-pages-heading"><?= $blockingPages ? 'Show blocked pages' : 'Show pages with warnings' ?></a>
         </section>
     <?php elseif ($website['pages'] !== []): ?>
-        <p class="small text-body-secondary">No blocking content or layout issues were reported for the saved drafts. Preview your pages before publishing.</p>
+        <p class="builder-review-clear">Draft checks passed. Preview your pages before publishing.</p>
     <?php endif; ?>
 
     <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading" tabindex="-1">
@@ -134,30 +151,21 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <?php endif; ?>
                 </div><?php endif; ?>
             </div>
-            <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
-                <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
-                    <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Unpublish Builder homepage</summary>
-                    <p id="unpublish-homepage-effect">Visitors to the published homepage will see an unpublished notice. Your saved drafts stay in Builder. This does not confirm that copies of other pages are gone.</p>
-                    <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/unpublish" class="mb-3">
-                        <?= csrf_input() ?>
-                        <div class="form-check mb-2">
-                            <input class="form-check-input" type="checkbox" id="confirm-unpublish-homepage" name="confirm_unpublish" value="1" required aria-describedby="unpublish-homepage-effect">
-                            <label class="form-check-label d-inline-flex align-items-center" style="min-height:44px" for="confirm-unpublish-homepage">I want to unpublish the Builder homepage</label>
-                        </div>
-                        <button class="btn btn-outline-danger d-inline-flex align-items-center" style="min-height:44px" type="submit">Unpublish homepage</button>
-                    </form>
-                </details>
-            <?php endif; ?>
             <?php if (!$website['pages']): ?>
-                <div class="py-3" data-builder-empty-pages>
-                    <?php if (is_file(dirname(__DIR__, 2) . '/public/assets/scenes/sitecritter-builder-scene-v1-640.webp')): ?><img class="builder-welcome-scene" src="/assets/scenes/sitecritter-builder-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy" decoding="async"><?php endif; ?>
+                <div class="builder-empty-start" data-builder-empty-pages>
+                    <img class="builder-welcome-scene" src="/assets/scenes/sitecritter-builder-red-v2-512.webp" width="512" height="341" alt="" decoding="async">
                     <p class="fw-semibold mb-1">Start with a homepage</p>
-                    <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
-                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
-                    <?php if ($website['available_templates']): ?>
-                        <a class="btn btn-outline-primary ms-1" href="#builder-starters" data-open-starters>Choose a starter design</a>
-                    <?php endif; ?>
-                    <p class="mb-0"><a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/project-preview">Preview a SiteCritter project</a></p>
+                    <p class="text-muted mb-2">Start from scratch or customize one of the designs below. Your homepage starts as a draft. Saving does not change the live site.</p>
+                    <div class="builder-first-actions">
+                        <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                        <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>View one-page designs</a>
+                    </div>
+                    <div class="builder-first-options">
+                        <?php if ($website['available_templates']): ?>
+                            <a href="#builder-starters" data-open-starters>Choose a starter design</a>
+                        <?php endif; ?>
+                        <a href="/services/<?= (int) $service['id'] ?>/builder/project-preview">Preview a SiteCritter project</a>
+                    </div>
                     <details class="border rounded bg-body text-body px-3 mt-2">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: plan your homepage</summary>
                         <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
@@ -187,6 +195,124 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 }
             }
             ?>
+            <?php
+            $builderChangesOnly = $builderChangesOnly ?? false;
+            $builderPageSearch = $builderPageSearch ?? '';
+            $builderPageQuality = $builderPageQuality ?? '';
+            $builderPagesUrl = '/services/' . (int) $service['id'] . '/builder#builder-pages-heading';
+            $builderVisiblePages = 0;
+            $builderPageRows = [];
+            foreach ($website['pages'] as $page) {
+                $pageQuality = (array) ($page['quality_report'] ?? ['errors'=>[], 'warnings'=>[]]);
+                $errors = count((array) ($pageQuality['errors'] ?? []));
+                $warnings = count((array) ($pageQuality['warnings'] ?? []));
+                $quality = $errors > 0 ? 'blocked' : ($warnings > 0 ? 'warnings' : 'ready');
+                $matchesSearch = $builderPageSearch === '' || mb_stripos((string) $page['title'], $builderPageSearch, 0, 'UTF-8') !== false
+                    || mb_stripos((string) $page['slug'], $builderPageSearch, 0, 'UTF-8') !== false;
+                $pageVersion = BuilderPageVersion::fromPage($page);
+                $matches = $matchesSearch && ($builderPageQuality === '' || $builderPageQuality === $quality)
+                    && (!$builderChangesOnly || $pageVersion->hasUnpublishedChanges());
+                $builderVisiblePages += (int) $matches;
+                $builderPageRows[] = [$page, $errors, $warnings, $quality, $pageVersion, $matches];
+            }
+            ?>
+            <form id="builder-page-filters" class="mb-3" method="get" action="<?= e($builderPagesUrl) ?>"
+                  role="search" aria-label="Filter saved Builder pages">
+            <div class="builder-filter-fields">
+                    <div>
+                        <label for="builder-page-filter" class="form-label small mb-1">Find by title or slug</label>
+                        <input id="builder-page-filter" class="form-control form-control-sm" type="search" name="page_search" maxlength="120"
+                               value="<?= e($builderPageSearch) ?>" style="min-height:44px">
+                    </div>
+                    <div>
+                        <label for="builder-page-quality" class="form-label small mb-1">Draft quality</label>
+                        <select id="builder-page-quality" class="form-select form-select-sm" name="page_quality" style="min-height:44px">
+                            <option value="">All quality states</option>
+                            <option value="blocked"<?= $builderPageQuality === 'blocked' ? ' selected' : '' ?>>Blocked</option>
+                            <option value="warnings"<?= $builderPageQuality === 'warnings' ? ' selected' : '' ?>>Warnings</option>
+                            <option value="ready"<?= $builderPageQuality === 'ready' ? ' selected' : '' ?>>Ready</option>
+                        </select>
+                    </div>
+                    <label class="builder-changes-filter" for="builder-changes-only">
+                        <input class="form-check-input" type="checkbox" id="builder-changes-only" name="page_changes" value="1"<?= $builderChangesOnly ? ' checked' : '' ?>>
+                        <span>Unpublished changes</span>
+                    </label>
+                </div>
+                <div class="builder-filter-actions">
+                    <button type="submit" class="btn btn-sm btn-outline-primary" style="min-height:44px">Apply page filters</button>
+                    <button id="builder-page-filters-clear" type="button" class="btn btn-sm btn-outline-secondary" style="min-height:44px" hidden disabled>Clear filters</button>
+                    <?php if ($builderPageSearch !== '' || $builderPageQuality !== '' || $builderChangesOnly): ?>
+                        <noscript><a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($builderPagesUrl) ?>">Clear filters</a></noscript>
+                    <?php endif; ?>
+                    <p class="small text-muted mb-0" id="builder-page-filter-state" role="status"><?= $builderVisiblePages === 0 ? 'No pages match these filters.'
+                        : $builderVisiblePages . ' of ' . count($builderPageRows) . (count($builderPageRows) === 1 ? ' page' : ' pages') ?></p>
+                </div>
+            </form>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0 builder-page-table" role="table" aria-labelledby="builder-pages-heading">
+                    <thead role="rowgroup"><tr role="row"><th id="builder-page-column-title" scope="col" role="columnheader">Page</th><th id="builder-page-column-slug" scope="col" role="columnheader">Slug</th><th id="builder-page-column-homepage" scope="col" role="columnheader">Homepage</th><th id="builder-page-column-published" scope="col" role="columnheader">Version</th><th id="builder-page-column-quality" scope="col" role="columnheader">Quality</th><th id="builder-page-column-updated" scope="col" role="columnheader">Updated</th></tr></thead>
+                    <tbody role="rowgroup">
+                        <?php foreach ($builderPageRows as [$page, $pageErrorCount, $pageWarningCount, $quality, $pageVersion, $matches]):
+                            $draftRevision = BuilderPageVersion::revision($page['current_revision_id'] ?? null);
+                        ?>
+                            <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>"
+                                data-page-changes="<?= $pageVersion->hasUnpublishedChanges() ? '1' : '0' ?>"<?= $matches ? '' : ' hidden' ?>>
+                                <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
+                                    <div class="builder-row-name">
+                                        <?php if ($draftRevision !== null): ?>
+                                            <button type="button" class="builder-quick-view" data-preview-revision="<?= $draftRevision ?>" hidden
+                                                    aria-label="Quick preview of <?= e($page['title']) ?>" aria-haspopup="dialog" title="Quick preview">
+                                                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+                                                    <path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7S5 17 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                                                </svg>
+                                            </button>
+                                        <?php endif; ?>
+                                        <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
+                                    </div>
+                                    <?php if ($pageErrorCount || $pageWarningCount): ?>
+                                        <details class="builder-page-checks small text-break">
+                                            <summary class="fw-semibold">Page checks<span class="visually-hidden"> for <?= e($page['title']) ?></span></summary>
+                                            <?php foreach (['errors' => 'Required fixes', 'warnings' => 'Suggestions'] as $kind => $label): ?>
+                                                <?php if (empty($page['quality_report'][$kind])) { continue; } ?>
+                                                <div>
+                                                    <strong><?= e($label) ?></strong>
+                                                    <ul class="mb-2 ps-3">
+                                                        <?php foreach ($page['quality_report'][$kind] as $message): ?>
+                                                            <li><?= e((string) $message) ?></li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </details>
+                                    <?php endif; ?>
+                                    <div class="builder-row-actions">
+                                        <a data-edit-page class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
+                                        <a data-preview-page class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
+                                           href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer"
+                                           aria-label="Preview saved draft: <?= e($page['title']) ?> (new tab)">Preview saved draft</a>
+                                        <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                           href="/services/<?= (int) $service['id'] ?>/builder/pages/create?copy_page_id=<?= (int) $page['id'] ?>"
+                                           aria-label="Copy saved draft: <?= e($page['title']) ?>">Copy draft</a>
+                                    </div>
+                                </th>
+                                <td data-page-slug role="cell" headers="builder-page-column-slug builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
+                                <td role="cell" headers="builder-page-column-homepage builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td role="cell" headers="builder-page-column-published builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Version</span><span class="builder-revision"><?= e($pageVersion->value) ?></span></td>
+                                <td role="cell" headers="builder-page-column-quality builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Quality</span>
+                                    <?php if ($pageErrorCount > 0): ?>
+                                        <span class="badge text-bg-danger">Blocked (<?= e((string) $pageErrorCount) ?>)</span>
+                                    <?php elseif ($pageWarningCount > 0): ?>
+                                        <span class="badge text-bg-warning">Warnings (<?= e((string) $pageWarningCount) ?>)</span>
+                                    <?php else: ?>
+                                        <span class="badge text-bg-success">Ready</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td role="cell" headers="builder-page-column-updated builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Updated</span><?= e((string) $page['updated_at']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
             <?php if ($homepageTargets !== []): ?>
                 <details class="border rounded bg-body text-body px-3 mb-3" id="builder-homepage-switch">
                     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Change the saved homepage</summary>
@@ -214,107 +340,27 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <?php else: ?><p>Builder needs exactly one saved homepage at <strong>/</strong> before switching. Review the page addresses below.</p><?php endif; ?>
                 </details>
             <?php endif; ?>
-            <?php
-            $builderPageSearch = $builderPageSearch ?? '';
-            $builderPageQuality = $builderPageQuality ?? '';
-            $builderPagesUrl = '/services/' . (int) $service['id'] . '/builder#builder-pages-heading';
-            $builderVisiblePages = 0;
-            $builderPageRows = [];
-            foreach ($website['pages'] as $page) {
-                $pageQuality = (array) ($page['quality_report'] ?? ['errors'=>[], 'warnings'=>[]]);
-                $errors = count((array) ($pageQuality['errors'] ?? []));
-                $warnings = count((array) ($pageQuality['warnings'] ?? []));
-                $quality = $errors > 0 ? 'blocked' : ($warnings > 0 ? 'warnings' : 'ready');
-                $matchesSearch = $builderPageSearch === '' || mb_stripos((string) $page['title'], $builderPageSearch, 0, 'UTF-8') !== false
-                    || mb_stripos((string) $page['slug'], $builderPageSearch, 0, 'UTF-8') !== false;
-                $matches = $matchesSearch && ($builderPageQuality === '' || $builderPageQuality === $quality);
-                $builderVisiblePages += (int) $matches;
-                $builderPageRows[] = [$page, $errors, $warnings, $quality, $matches];
-            }
-            ?>
-            <form id="builder-page-filters" class="mb-3" method="get" action="<?= e($builderPagesUrl) ?>"
-                  role="search" aria-label="Filter saved Builder pages">
-            <div class="row g-2 align-items-end">
-                <div class="col-md-7">
-                    <label for="builder-page-filter" class="form-label small mb-1">Find by title or slug</label>
-                    <input id="builder-page-filter" class="form-control form-control-sm" type="search" name="page_search" maxlength="120"
-                           value="<?= e($builderPageSearch) ?>" style="min-height:44px">
-                </div>
-                <div class="col-md-5">
-                    <label for="builder-page-quality" class="form-label small mb-1">Draft quality</label>
-                    <select id="builder-page-quality" class="form-select form-select-sm" name="page_quality" style="min-height:44px">
-                        <option value="">All quality states</option>
-                        <option value="blocked"<?= $builderPageQuality === 'blocked' ? ' selected' : '' ?>>Blocked</option>
-                        <option value="warnings"<?= $builderPageQuality === 'warnings' ? ' selected' : '' ?>>Warnings</option>
-                        <option value="ready"<?= $builderPageQuality === 'ready' ? ' selected' : '' ?>>Ready</option>
-                    </select>
-                </div>
-                </div>
-                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-                    <button type="submit" class="btn btn-sm btn-outline-primary" style="min-height:44px">Apply page filters</button>
-                    <button id="builder-page-filters-clear" type="button" class="btn btn-sm btn-outline-secondary" style="min-height:44px" hidden disabled>Clear filters</button>
-                    <?php if ($builderPageSearch !== '' || $builderPageQuality !== ''): ?>
-                        <noscript><a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($builderPagesUrl) ?>">Clear filters</a></noscript>
-                    <?php endif; ?>
-                    <p class="small text-muted mb-0" id="builder-page-filter-state" role="status"><?= $builderVisiblePages === 0 ? 'No pages match these filters.'
-                        : $builderVisiblePages . ' of ' . count($builderPageRows) . (count($builderPageRows) === 1 ? ' page' : ' pages') ?></p>
-                </div>
-            </form>
-            <div class="table-responsive">
-                <table class="table align-middle mb-0 builder-page-table" role="table" aria-labelledby="builder-pages-heading">
-                    <thead role="rowgroup"><tr role="row"><th id="builder-page-column-title" scope="col" role="columnheader">Page</th><th id="builder-page-column-slug" scope="col" role="columnheader">Slug</th><th id="builder-page-column-homepage" scope="col" role="columnheader">Homepage</th><th id="builder-page-column-published" scope="col" role="columnheader">Published</th><th id="builder-page-column-quality" scope="col" role="columnheader">Quality</th><th id="builder-page-column-updated" scope="col" role="columnheader">Updated</th></tr></thead>
-                    <tbody role="rowgroup">
-                        <?php foreach ($builderPageRows as [$page, $pageErrorCount, $pageWarningCount, $quality, $matches]): ?>
-                            <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>"<?= $matches ? '' : ' hidden' ?>>
-                                <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
-                                    <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
-                                    <?php if ($pageErrorCount || $pageWarningCount): ?>
-                                        <details class="builder-page-checks small text-break">
-                                            <summary class="fw-semibold">Page checks<span class="visually-hidden"> for <?= e($page['title']) ?></span></summary>
-                                            <?php foreach (['errors' => 'Required fixes', 'warnings' => 'Suggestions'] as $kind => $label): ?>
-                                                <?php if (empty($page['quality_report'][$kind])) { continue; } ?>
-                                                <div>
-                                                    <strong><?= e($label) ?></strong>
-                                                    <ul class="mb-2 ps-3">
-                                                        <?php foreach ($page['quality_report'][$kind] as $message): ?>
-                                                            <li><?= e((string) $message) ?></li>
-                                                        <?php endforeach; ?>
-                                                    </ul>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </details>
-                                    <?php endif; ?>
-                                    <div class="d-flex flex-wrap gap-2 mt-1">
-                                        <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
-                                        <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
-                                           href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer"
-                                           aria-label="Preview saved draft: <?= e($page['title']) ?> (new tab)">Preview saved draft</a>
-                                        <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
-                                           href="/services/<?= (int) $service['id'] ?>/builder/pages/create?copy_page_id=<?= (int) $page['id'] ?>"
-                                           aria-label="Copy saved draft: <?= e($page['title']) ?>">Copy draft</a>
-                                    </div>
-                                </th>
-                                <td data-page-slug role="cell" headers="builder-page-column-slug builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
-                                <td role="cell" headers="builder-page-column-homepage builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
-                                <td role="cell" headers="builder-page-column-published builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Published</span><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
-                                <td role="cell" headers="builder-page-column-quality builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Quality</span>
-                                    <?php if ($pageErrorCount > 0): ?>
-                                        <span class="badge text-bg-danger">Blocked (<?= e((string) $pageErrorCount) ?>)</span>
-                                    <?php elseif ($pageWarningCount > 0): ?>
-                                        <span class="badge text-bg-warning">Warnings (<?= e((string) $pageWarningCount) ?>)</span>
-                                    <?php else: ?>
-                                        <span class="badge text-bg-success">Ready</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td role="cell" headers="builder-page-column-updated builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Updated</span><?= e((string) $page['updated_at']) ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
             <?php endif; ?>
+            <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
+                <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
+                    <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Unpublish Builder homepage</summary>
+                    <p id="unpublish-homepage-effect">Visitors to the published homepage will see an unpublished notice. Your saved drafts stay in Builder. This does not confirm that copies of other pages are gone.</p>
+                    <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/unpublish" class="mb-3">
+                        <?= csrf_input() ?>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="confirm-unpublish-homepage" name="confirm_unpublish" value="1" required aria-describedby="unpublish-homepage-effect">
+                            <label class="form-check-label d-inline-flex align-items-center" style="min-height:44px" for="confirm-unpublish-homepage">I want to unpublish the Builder homepage</label>
+                        </div>
+                        <button class="btn btn-outline-danger d-inline-flex align-items-center" style="min-height:44px" type="submit">Unpublish homepage</button>
+                    </form>
+                </details>
+            <?php endif; ?>
+
         </div>
     </section>
+
+    <?php require __DIR__ . '/partials/builder-page-designs.php'; ?>
+    <?php require __DIR__ . '/partials/builder-quick-preview.php'; ?>
 
     <?php if ($website['available_templates']): ?>
         <?php require __DIR__ . '/partials/builder-starters.php'; ?>
@@ -634,12 +680,18 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     (function () {
         const input = document.getElementById('builder-page-filter');
         const controls = document.getElementById('builder-page-filters');
+        const changes = document.getElementById('builder-changes-only');
         const quality = document.getElementById('builder-page-quality');
+        const preview = document.querySelector('[data-browse-pages]');
+        const tools = document.querySelector('.builder-tools-panel');
+        document.querySelector('[data-open-site-tools]')?.addEventListener('click', () => {
+            if (tools) tools.open = true;
+        });
         const state = document.getElementById('builder-page-filter-state');
         const clear = document.getElementById('builder-page-filters-clear');
         const rows = Array.from(document.querySelectorAll('.builder-page-row'));
 
-        if (!input || !controls || !quality || !state || !clear || rows.length === 0) {
+        if (!input || !controls || !changes || !quality || !state || !clear || rows.length === 0) {
             return;
         }
 
@@ -647,6 +699,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             const term = input.value.trim().toLowerCase();
             const selected = quality.value;
             let visible = 0;
+            let previewable = false;
 
             rows.forEach((row) => {
                 if (!(row instanceof HTMLTableRowElement)) {
@@ -655,21 +708,31 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
 
                 const matchesSearch = term === '' || ['[data-page-title]', '[data-page-slug] code'].some(selector =>
                     row.querySelector(selector)?.textContent?.toLowerCase().includes(term));
-                const matches = matchesSearch && (selected === '' || row.dataset.pageQuality === selected);
+                const matches = matchesSearch && (selected === '' || row.dataset.pageQuality === selected)
+                    && (!changes.checked || row.dataset.pageChanges === '1');
                 row.hidden = !matches;
 
                 if (matches) {
                     visible++;
+                    if (!previewable && row.querySelector('[data-preview-revision]')) previewable = true;
                 }
             });
 
-            clear.disabled = input.value === '' && selected === '';
+            if (preview) preview.disabled = !previewable;
+            clear.disabled = input.value === '' && selected === '' && !changes.checked;
             state.textContent = visible === 0 ? 'No pages match these filters.'
                 : visible + ' of ' + rows.length + (rows.length === 1 ? ' page' : ' pages');
         };
 
         input.addEventListener('input', update);
         quality.addEventListener('change', update);
+        changes.addEventListener('change', update);
+        // Live filtering must not reload the editor or discard unsaved site settings.
+        controls.addEventListener('submit', event => {
+            event.preventDefault();
+            update();
+        });
+        controls.querySelector('button[type="submit"]').hidden = true;
         // Keep unsaved site settings intact. The same link runs the private GET filter without scripts.
         const review = document.querySelector('[data-review-quality]');
         review?.addEventListener('click', event => {
@@ -679,6 +742,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             if (!checks) return;
             event.preventDefault();
             input.value = '';
+            changes.checked = false;
             quality.value = review.dataset.reviewQuality;
             update();
             checks.open = true;
@@ -688,10 +752,12 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         clear.addEventListener('click', () => {
             input.value = '';
             quality.value = '';
+            changes.checked = false;
             const url = new URL(window.location.href);
-            if (url.searchParams.has('page_search') || url.searchParams.has('page_quality')) {
+            if (url.searchParams.has('page_search') || url.searchParams.has('page_quality') || url.searchParams.has('page_changes')) {
                 url.searchParams.delete('page_search');
                 url.searchParams.delete('page_quality');
+                url.searchParams.delete('page_changes');
                 window.history.replaceState(window.history.state, '', url);
             }
             input.focus();

@@ -15,7 +15,9 @@ foreach ($healthChecks as $check) {
     }
 }
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
-$healthSetup = $onboarding['steps'][0] ?? null;
+// An active provisioning record can coexist with a delivery hold.
+$deliveryHeld = $healthPolicy->deliveryHeld($service);
+$healthSetup = $deliveryHeld ? null : ($onboarding['steps'][0] ?? null);
 $reviewFirst = null;
 $reviewPriority = ['on hold' => 6, 'failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
 $highest = 0;
@@ -28,7 +30,7 @@ foreach ($healthChecks as $check) {
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
 $canOpenConnection = ($service['connection_workspace_available'] ?? false) === true;
-$checkEligible = \App\Services\SiteConnectionService::mayOfferCheck($service);
+$checkEligible = !$deliveryHeld && \App\Services\SiteConnectionService::mayOfferCheck($service);
 $connectionHeld = !$checkEligible
     && in_array($service['status'] ?? null, ['active', 'suspending', 'suspended', 'on_hold', 'reactivating'], true);
 $canCheckConnection = $canOpenConnection && $checkEligible;
@@ -179,7 +181,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
             <?php endif; ?>
         <?php endif; ?>
-        <?php if ($healthPolicy->deliveryHeld($service)): ?>
+        <?php if ($deliveryHeld): ?>
             <p>Wait for this website’s hold to clear before sharing its address. <a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review website status</a>.</p>
         <?php else: ?>
         <details class="border rounded p-3 mb-4">

@@ -7,6 +7,7 @@ use App\Application;
 use App\Support\CsrfToken;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BuilderAuthoredCatalog;
 use App\Services\BuilderSectionLibrary;
 use App\Services\BuilderSectionAccessChanged;
 use App\Services\BuilderSectionConflict;
@@ -27,6 +28,40 @@ final class BuilderSectionsController
     public function detail(Request $request):Response { return $this->respond($request,'detail'); }
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
+
+    /** @psalm-api Read-only catalog preview for a direct customer using the site's saved theme. */
+    public function example(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin",
+        ];
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null || !$this->direct($user)) {
+            return new Response('Block preview unavailable.', 403, $headers);
+        }
+
+        // No request content, saved section IDs or arbitrary media URLs enter the renderer.
+        foreach (BuilderAuthoredCatalog::snapshot() as $design) {
+            if ($design['id'] !== $request->route('layout') || !is_array($design['content'])) {
+                continue;
+            }
+            /** @var array<string,mixed> $sample Named fields from the validated catalog. */
+            $sample = $design['content'];
+            try {
+                $html = $this->app->builder()->sectionPreviewHtml(
+                    $this->id($user['customer_id'] ?? null),
+                    $this->id($request->route('id')),
+                    $sample
+                );
+                return new Response($html, 200, $headers);
+            } catch (DomainException|\RuntimeException) {
+                // An inaccessible website and a missing layout have the same response.
+                break;
+            }
+        }
+        return new Response('Block preview unavailable.', 404, $headers);
+    }
 
     private function respond(Request $request,string $mode):Response
     {

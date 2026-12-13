@@ -11,6 +11,7 @@ use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\AdminPaymentHistory;
 use App\Services\AdminCatalogDraft;
+use App\Services\AdminServiceBilling;
 use App\Services\AdminWebsiteLaunch;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
@@ -448,13 +449,18 @@ class AdminController
         $launch = is_string($rawLaunch) && isset($launchLabels[$rawLaunch]) ? $rawLaunch : '';
         $invalidLaunch = $rawLaunch !== '' && $launch === '';
         $launchPredicate = AdminWebsiteLaunch::predicate($launch);
+        /** @var mixed $rawBilling */
+        $rawBilling = $request->input('billing_status', '');
+        $billing = is_string($rawBilling) && isset(AdminServiceBilling::LABELS[$rawBilling]) ? $rawBilling : '';
+        $invalidBilling = $rawBilling !== '' && $billing === '';
         /** @var mixed $rawBefore */
         $rawBefore = $request->input('before', '');
         $before = \App\Services\CustomerSupportGrants::id($rawBefore);
         $invalidCursor = $rawBefore !== '' && $before === null;
         $services = [];
         $nextBefore = null;
-        if (!$invalidSearch && !$invalidLaunch && !$invalidCursor) {
+        $invalid = $invalidSearch || $invalidLaunch || $invalidBilling || $invalidCursor;
+        if (!$invalid) {
             $conditions = [];
             $params = [];
             if ($search !== '') {
@@ -473,13 +479,17 @@ class AdminController
                 $conditions[] = "s.service_type = 'website_hosting'";
                 $conditions[] = $launchPredicate;
             }
+            if ($billing !== '') {
+                $conditions[] = 's.billing_status = :billing_status';
+                $params['billing_status'] = $billing;
+            }
             if ($before !== null) {
                 $conditions[] = 's.id < :service_before';
                 $params['service_before'] = $before;
             }
             $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
             $statement = $this->app->db()->pdo()->prepare(
-                "SELECT s.id, s.name, s.status, s.suspension_reason, s.billing_status, s.updated_at,
+                "SELECT s.id, s.name, s.status, s.suspension_reason, s.billing_status, s.updated_at, s.customer_id,
                         c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                  FROM services s
                  INNER JOIN customers c ON c.id = s.customer_id
@@ -503,10 +513,12 @@ class AdminController
             'websiteLaunchStage' => $launch,
             'websiteLaunchStageInvalid' => $invalidLaunch,
             'websiteLaunchStages' => $launchLabels,
+            'serviceBillingStatus' => $billing,
+            'serviceBillingInvalid' => $invalidBilling,
             'serviceBefore' => $before,
             'serviceNextBefore' => $nextBefore,
             'serviceCursorInvalid' => $invalidCursor,
-        ], ($invalidSearch || $invalidLaunch || $invalidCursor) ? 422 : 200)->withHeaders([
+        ], $invalid ? 422 : 200)->withHeaders([
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
         ]);
