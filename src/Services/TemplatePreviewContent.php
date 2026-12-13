@@ -56,13 +56,17 @@ final class TemplatePreviewContent
         };
         if ($example !== null) {
             [$style, $name, $tagline, $body, $highlights] = $example;
-            return array_replace(self::artProfile($style), [
-                'name' => $name . ' (Demo)', 'tagline' => $tagline, 'body' => $body, 'highlights' => $highlights,
-            ]);
+            $profile = self::artProfile($style);
+            $profile['name'] = $name . ' (Demo)';
+            $profile['tagline'] = $tagline;
+            $profile['body'] = $body;
+            $profile['highlights'] = $highlights;
+            return $profile;
         }
         return self::artProfile($category);
     }
 
+    /** @return array{name:string,tagline:string,body:string,highlights:list<string>,demo_variant:string,hero_alt:string,detail_alt:string} */
     private static function artProfile(string $category): array
     {
         return match (true) {

@@ -6,6 +6,7 @@ namespace App\Services;
 
 final class BuilderReplacementReview
 {
+    /** @param array<mixed> $website */
     public static function version(array $website): string
     {
         $pages = [];
