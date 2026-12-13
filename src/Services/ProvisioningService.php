@@ -369,8 +369,8 @@ class ProvisioningService
             if ($publish !== null) { $publish($complete); } else { $complete(); }
         } catch (\Throwable $throwable) {
             if ($guard !== null) { $guard(); }
-            $fail = function() use($stepId, $throwable): void {
-                $this->app->provisioningSteps()->fail($stepId, $throwable->getMessage());
+            $fail = function() use($stepId): void {
+                $this->app->provisioningSteps()->fail($stepId, 'The provisioning step could not be confirmed. Review the job before retrying.');
             };
             if ($publish !== null) { $publish($fail); } else { $fail(); }
             throw $throwable;
