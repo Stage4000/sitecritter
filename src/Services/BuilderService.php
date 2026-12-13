@@ -791,7 +791,7 @@ class BuilderService
         if ($siteId === null) {
             throw new RuntimeException('Saved website is not available for template replacement.');
         }
-        $template = self::templateReplacementRecords($this->app->templates()->templateWithPages($templateId));
+        $template = self::templateReplacementRecords($this->app->templates()->templateWithPages($templateId, forReplacement: true));
         $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
         $pdo = $this->app->db()->pdo();

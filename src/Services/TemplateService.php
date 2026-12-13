@@ -199,7 +199,7 @@ class TemplateService
     /**
      * @return array<mixed>
      */
-    public function templateWithPages(int $templateId): ?array
+    public function templateWithPages(int $templateId, bool $forReplacement = false): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM templates WHERE id = :id LIMIT 1'
@@ -219,10 +219,12 @@ class TemplateService
         );
         $pages->execute(['template_id' => $templateId]);
         $template['pages'] = $pages->fetchAll(PDO::FETCH_ASSOC);
-        $template['theme'] = self::savedJsonArray($template['theme_json'] ?? null);
+        $theme = self::decodeSavedJsonArray($template['theme_json'] ?? null);
+        $template['theme'] = $forReplacement ? $theme : ($theme ?? []);
 
         foreach ($template['pages'] as &$page) {
-            $page['content'] = self::savedJsonArray($page['content_json'] ?? null);
+            $content = self::decodeSavedJsonArray($page['content_json'] ?? null);
+            $page['content'] = $forReplacement ? $content : ($content ?? []);
         }
         unset($page);
 
@@ -232,14 +234,20 @@ class TemplateService
     /** @return array<mixed> */
     private static function savedJsonArray(mixed $raw): array
     {
+        return self::decodeSavedJsonArray($raw) ?? [];
+    }
+
+    /** @return array<mixed>|null */
+    private static function decodeSavedJsonArray(mixed $raw): ?array
+    {
         if (!is_string($raw) || $raw === '') {
-            return [];
+            return null;
         }
 
         /** @var mixed $decoded */
         $decoded = json_decode($raw, true);
 
-        return is_array($decoded) ? $decoded : [];
+        return is_array($decoded) ? $decoded : null;
     }
 
     public function seedDefaults(): void

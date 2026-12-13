@@ -55,6 +55,9 @@ return [
         test_assert_same([], $service->activeTemplatePage(30)['content']);
         test_assert_same([], $service->templateWithPages(2)['pages'][0]['content']);
         test_assert_same([], $service->templateWithPages(2)['theme']);
+        test_assert_same(null, $service->templateWithPages(2, forReplacement: true)['pages'][0]['content']);
+        test_assert_same(null, $service->templateWithPages(2, forReplacement: true)['theme']);
+        test_assert_same(['accent'=>'#123456'], $service->templateWithPages(1, forReplacement: true)['theme']);
         test_assert_same(null, $service->activeTemplatePage(999));
         test_assert_same(null, $service->templateWithPages(999));
     },
