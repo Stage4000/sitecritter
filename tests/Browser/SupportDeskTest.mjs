@@ -1573,7 +1573,7 @@ for(const width of [390,1280])test('stable ticket references distinguish duplica
     assert.equal(await agent.locator('#inbox button').count(),0);
 });
 
-for(const width of [390,1280])test('choosing yourself stages assignment until explicit save without clearing reply text at '+width+'px',{timeout:45000},async t=>{
+for(const width of [320,390,1280])test('choosing yourself stages assignment until explicit save without clearing reply text at '+width+'px',{timeout:45000},async t=>{
     const {visitor,agent,context,origin,fixture}=await environment(t,width);await create(visitor);await open(agent,origin);
     const choose=agent.getByRole('button',{name:'Choose me',exact:true});
     const input=agent.getByLabel('Reply',{exact:true}),assigned=agent.getByLabel('Assigned agent',{exact:true});
@@ -1594,9 +1594,29 @@ for(const width of [390,1280])test('choosing yourself stages assignment until ex
     assert.equal(Number((await after.json()).ticket.assigned_user_id),1);
     assert.equal(updates,1);
     assert.equal(await input.inputValue(),'Keep assignment reply draft');
+    const activity=agent.locator('#assignment-activity');
+    await activity.waitFor({state:'visible'});
+    const inbox=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1');
+    assert.equal((await inbox.json()).assignment_activity.items.length,1);
+    await activity.locator('summary').press('Enter');
+    const assignedTicket=activity.getByRole('link',{name:/Ticket #1 · Synthetic browser ticket/});
+    await assignedTicket.waitFor();
+    await agent.getByLabel('Ticket reading state').selectOption('unread');
+    await agent.getByRole('button',{name:'Filter tickets'}).click();
+    await agent.locator('#inbox-empty').waitFor({state:'visible'});
+    assert.equal(await assignedTicket.count(),1,'assignment activity remains available beyond queue filters');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.SUPPORT_ASSIGNMENT_SCREENSHOTS){
+        mkdirSync(process.env.SUPPORT_ASSIGNMENT_SCREENSHOTS,{recursive:true});
+        await agent.screenshot({path:join(process.env.SUPPORT_ASSIGNMENT_SCREENSHOTS,`assignment-${width}.png`),fullPage:true});
+    }
+    await assignedTicket.press('Enter');
+    await agent.getByRole('heading',{name:'Synthetic browser ticket'}).waitFor();
+    assert.equal(await input.inputValue(),'Keep assignment reply draft');
     fixture('revoke');
     await agent.locator('#status').filter({hasText:'Support access denied.'}).waitFor();
     assert.equal(await choose.isDisabled(),true);
+    await activity.waitFor({state:'hidden'});
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 

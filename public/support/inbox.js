@@ -42,12 +42,12 @@ async function api(action,data={},get=false,operation=null){
  }return result;
 }
 function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
-function messageTime(value){
+function messageTime(value,prefix='Saved'){
  if(!['number','string'].includes(typeof value))return null;
  const seconds=Number(value);if(!Number.isSafeInteger(seconds)||seconds<=0)return null;
  const date=new Date(seconds*1000);if(!Number.isFinite(date.getTime()))return null;
  const label=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(date);
- const time=node('time','Saved '+label);time.dateTime=date.toISOString();time.title='Saved '+date.toISOString();return time;
+ const time=node('time',prefix+' '+label);time.dateTime=date.toISOString();time.title=prefix+' '+date.toISOString();return time;
 }
 function option(value,text){const n=node('option',text);n.value=String(value);return n}
 function choices(id,rows,empty,force=false){
@@ -94,6 +94,45 @@ function showUnreadActivity(activity){
  $('unread-activity-more').hidden=activity.has_more!==true;
  const summary=panel.querySelector('summary');
  const label='Unread messages · '+(rows.length===6&&activity.has_more?'6+':rows.length);
+ if(summary.textContent!==label)summary.textContent=label;
+}
+function clearAssignmentActivity(){
+ $('assignment-activity').hidden=true;
+ $('assignment-activity-list').replaceChildren();
+ $('assignment-activity-more').hidden=true;
+ $('assignment-activity-empty').hidden=false;
+}
+function showAssignmentActivity(activity){
+ if(!activity||!Array.isArray(activity.items)){clearAssignmentActivity();return}
+ const panel=$('assignment-activity'),list=$('assignment-activity-list');
+ panel.hidden=false;
+ const previous=new Map([...list.children].map(row=>[row.dataset.eventId,row]));
+ const rows=[];
+ for(const item of activity.items){
+  const eventId=Number(item.event_id),ticketId=Number(item.conversation_id);
+  if(!Number.isSafeInteger(eventId)||eventId<1||!Number.isSafeInteger(ticketId)||ticketId<1||typeof item.subject!=='string')continue;
+  const key=String(eventId),row=previous.get(key)||document.createElement('li');
+  row.dataset.eventId=key;
+  let link=row.querySelector('a');
+  if(!link){
+   link=node('a','');
+   link.href=location.pathname+'?'+new URLSearchParams({workspace:String(workspace),ticket:String(ticketId)});
+   link.onclick=event=>{event.preventDefault();openTicket(ticketId)};
+   row.append(link);
+   const time=messageTime(item.created_at,'Assigned');if(time)row.append(time);
+  }
+  const label='Ticket #'+ticketId+' · '+item.subject+' · '+item.status;
+  if(link.textContent!==label)link.textContent=label;
+  rows.push(row);
+ }
+ const focused=document.activeElement;
+ for(let index=0;index<rows.length;index++)if(list.children[index]!==rows[index])list.insertBefore(rows[index],list.children[index]||null);
+ for(const old of [...list.children])if(!rows.includes(old))old.remove();
+ if(!focused.isConnected)panel.querySelector('summary').focus({preventScroll:true});
+ $('assignment-activity-empty').hidden=rows.length>0;
+ $('assignment-activity-more').hidden=activity.has_more!==true;
+ const summary=panel.querySelector('summary');
+ const label='Recently assigned to me · '+(rows.length===6&&activity.has_more?'6+':rows.length);
  if(summary.textContent!==label)summary.textContent=label;
 }
 async function loadInbox(){
@@ -152,6 +191,7 @@ async function loadInbox(){
  }
  showUnreadState(unreadTickets,newUnreadTickets);
  showUnreadActivity(result.unread_activity);
+ showAssignmentActivity(result.assignment_activity);
  const byNumber=isTicketNumberSearch(inboxSearch);
  $('ticket-search-summary').textContent=inboxSearch?(byNumber?'Ticket number: ':'Subject contains: ')+inboxSearch+'.':'Showing all tickets matching the current filters.';
  $('clear-search').disabled=!inboxSearch;
@@ -358,7 +398,7 @@ $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
- stopNotifications();clearUnreadState();clearUnreadActivity();clearSavedQueueFilterView();
+ stopNotifications();clearUnreadState();clearUnreadActivity();clearAssignmentActivity();clearSavedQueueFilterView();
  clearQuietHoursView();clearAlertAudience();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
@@ -443,7 +483,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading,forgetLink=true){
- stopNotifications();clearUnreadState();clearUnreadActivity();clearSavedQueueFilterView();
+ stopNotifications();clearUnreadState();clearUnreadActivity();clearAssignmentActivity();clearSavedQueueFilterView();
  clearQuietHoursView();clearAlertAudience();
  batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();

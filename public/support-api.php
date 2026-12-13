@@ -236,6 +236,7 @@ try {
             support_string($input,'search'),support_string($input,'assignment'),support_string($input,'reading'),
             support_string($input,'order'),array_key_exists('before_activity',$input) ? support_int($input,'before_activity') : null);
         support_reply(['tickets'=>$inbox['tickets'],'next'=>$inbox['next'],'unread_activity'=>$desk->unreadActivity($workspace,$actor),
+            'assignment_activity'=>$desk->assignmentActivity($workspace,$actor),
             'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
             'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1',
             'workspaces'=>$workspaces(),'agents'=>$desk->agents($workspace,$actor)]);

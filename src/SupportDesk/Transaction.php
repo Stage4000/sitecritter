@@ -11,7 +11,7 @@ use Throwable;
 final class Transaction
 {
     public const TABLES = ['users', 'support_workspaces', 'support_members', 'support_sites',
-        'support_conversations', 'support_messages', 'support_events', 'support_reads'];
+        'support_conversations', 'support_messages', 'support_events', 'support_assignment_events', 'support_reads'];
 
     /** @template T
      * @param callable(): T $operation

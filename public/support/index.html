@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#18171a" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="support.css">
-    <link rel="stylesheet" href="inbox.css?v=unread-activity-1">
+    <link rel="stylesheet" href="inbox.css?v=assignment-activity-1">
     <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 </head>
 <body class="support-inbox">
@@ -115,6 +115,13 @@
                     <ol id="unread-activity-list"></ol>
                     <p id="unread-activity-more" class="support-hint" hidden>For older messages, use the “Unread for me” ticket filter.</p>
                     <p id="unread-activity-empty" class="support-hint">No unread visitor messages in this workspace.</p>
+                </details>
+                <details id="assignment-activity" class="support-assignment-activity" hidden>
+                    <summary>Recently assigned to me</summary>
+                    <p class="support-hint">Saved assignments appear here across queue pages and filters. Opening this list does not change a ticket.</p>
+                    <ol id="assignment-activity-list"></ol>
+                    <p id="assignment-activity-more" class="support-hint" hidden>For older tickets, use the “Assigned to me” filter.</p>
+                    <p id="assignment-activity-empty" class="support-hint">No saved assignments to you yet.</p>
                 </details>
                 <form id="ticket-filter-form">
                     <label for="ticket-filter-status">Ticket status</label>
@@ -263,6 +270,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=unread-activity-1"></script>
+    <script type="module" src="inbox.js?v=assignment-activity-1"></script>
 </body>
 </html>

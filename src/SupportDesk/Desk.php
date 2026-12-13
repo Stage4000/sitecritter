@@ -203,6 +203,13 @@ final class Desk
             VALUES (?,?,?,?,?,?,?)', [$workspace,$id,$kind,$message,$actor,$version,$this->now()]);
     }
 
+    private function assignmentEvent(int $workspace, int $id, ?int $assigned, int $actor, int $version): void
+    {
+        $this->run('INSERT INTO support_assignment_events
+            (workspace_id,conversation_id,assigned_user_id,actor_user_id,version,created_at)
+            VALUES (?,?,?,?,?,?)', [$workspace,$id,$assigned,$actor,$version,$this->now()]);
+    }
+
     /** @return array<mixed> */
     public function send(int $workspace, int $id, Actor $actor, string $clientId, string $body, bool $internal = false): array
     {
@@ -257,8 +264,11 @@ final class Desk
             $c = $this->access($workspace,$id,$actor);
             if ((int)$c['version'] !== $expectedVersion) { throw new SupportError('Conversation changed; refresh and retry.',409); }
             if ($assigned !== null) { $this->member($workspace,$assigned); }
+            $assignmentChanged = $c['assigned_user_id'] === null ? $assigned !== null
+                : $assigned === null || (int)$c['assigned_user_id'] !== $assigned;
             $this->cas($c,['status'=>$status,'assigned_user_id'=>$assigned]);
             $this->event($workspace,$id,'ticket',null,$actor->userId,$expectedVersion+1);
+            if ($assignmentChanged) { $this->assignmentEvent($workspace,$id,$assigned,$actor->userId,$expectedVersion+1); }
             return $this->summary($this->access($workspace,$id,$actor));
         });
     }
@@ -293,12 +303,15 @@ final class Desk
             $updated=0;$result=[];
             foreach ($current as $id=>$ticket) {
                 $nextStatus=$status??$ticket['status'];
-                $nextAssigned=$keepAssignment?$ticket['assigned_user_id']:$assigned;
+                $nextAssigned=$keepAssignment
+                    ? ($ticket['assigned_user_id']===null ? null : (int)$ticket['assigned_user_id'])
+                    : $assigned;
                 $sameAssignment=$ticket['assigned_user_id']===null ? $nextAssigned===null
                     : $nextAssigned!==null && (int)$ticket['assigned_user_id']===(int)$nextAssigned;
                 if ($ticket['status']!==$nextStatus || !$sameAssignment) {
                     $this->cas($ticket,['status'=>$nextStatus,'assigned_user_id'=>$nextAssigned]);
                     $this->event($workspace,$id,'ticket',null,$actor->userId,$versions[$id]+1);
+                    if (!$sameAssignment) { $this->assignmentEvent($workspace,$id,$nextAssigned,$actor->userId,$versions[$id]+1); }
                     $ticket=$this->access($workspace,$id,$actor);++$updated;
                 }
                 $result[]=$this->summary($ticket);
@@ -410,6 +423,37 @@ final class Desk
         while (($row = $query->fetch(PDO::FETCH_ASSOC)) !== false) {
             $items[] = $row;
         }
+        $hasMore = count($items) > 6;
+        if ($hasMore) { array_pop($items); }
+        return ['items' => $items, 'has_more' => $hasMore];
+    }
+
+    /**
+     * Recently assigned tickets across queue pages and filters. Only the latest
+     * assignment for each currently assigned ticket is shown. This is a saved
+     * activity list, not an unread/read receipt or a delivery acknowledgement.
+     *
+     * @return array{items:list<array<mixed>>,has_more:bool}
+     */
+    public function assignmentActivity(int $workspace, Actor $actor): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.', 403); }
+        $this->member($workspace, $actor->userId);
+        $query = $this->db->prepare(
+            'SELECT e.id AS event_id, c.id AS conversation_id, c.subject, c.status, e.created_at
+             FROM support_assignment_events e
+             JOIN support_conversations c ON c.id=e.conversation_id AND c.workspace_id=e.workspace_id
+                 AND c.assigned_user_id=e.assigned_user_id
+             JOIN support_sites s ON s.id=c.site_id AND s.workspace_id=c.workspace_id
+             WHERE e.workspace_id=? AND e.assigned_user_id=?
+                 AND NOT EXISTS (SELECT 1 FROM support_assignment_events newer
+                     WHERE newer.workspace_id=e.workspace_id AND newer.conversation_id=e.conversation_id
+                         AND newer.id>e.id)
+             ORDER BY e.id DESC LIMIT 7'
+        );
+        $query->execute([$workspace, $actor->userId]);
+        $items = [];
+        while (($row = $query->fetch(PDO::FETCH_ASSOC)) !== false) { $items[] = $row; }
         $hasMore = count($items) > 6;
         if ($hasMore) { array_pop($items); }
         return ['items' => $items, 'has_more' => $hasMore];
