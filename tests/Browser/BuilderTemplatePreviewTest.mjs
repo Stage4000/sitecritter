@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {starterJourney} from './builder-starter-journey.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -183,13 +184,18 @@ async function inspect(page, fixture, profile, tone) {
 const variants = [
     ['automotive', 'auto'], ['lodging', 'stay'], ['consulting', 'advisory'], ['restaurant', 'table'], ['portfolio', 'studio'],
 ];
+test('a registered owner edits, previews and publishes a starter after fixture activation', async t => {
+    await starterJourney(t, browser, root, origin, output);
+});
+
 test('editable industry starters fit phones, tablets and desktops in demo and checked output', async t => {
     const run = spawnSync(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/industry-starter-fixture.php')], {
         encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
     });
     assert.equal(run.status, 0, run.stderr);
     const sites = JSON.parse(run.stdout);
-    assert.equal(sites.length, 9);
+    assert.equal(sites.length, 18);
+    assert.equal(new Set(sites.map(site => site.name)).size, 6);
     const {page} = await mount(t, {pages: {}}, 320, 'light');
     for (const site of sites) {
         for (const mode of ['demo', 'release']) {
@@ -197,7 +203,9 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
             if (!site.path) {
                 const hero = page.locator('.hero');
                 const art = await hero.locator(':scope > .shell').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
-                if (mode === 'demo') {
+                const illustrated = ['Listening Room', 'Pottery Workshop', 'Seasonal Florist'].includes(site.name);
+                assert.equal(await hero.evaluate(el => el.hasAttribute('data-illustrated')), illustrated);
+                if (mode === 'demo' && !illustrated) {
                     assert.equal(art, 'none');
                     assert.equal(await hero.locator('img').evaluate(img => img.naturalWidth > 0), true);
                 } else {
