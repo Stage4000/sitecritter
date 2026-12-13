@@ -43,6 +43,35 @@ async function openPanelMenu(page){
 }
 
 for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1200, 'dark', true]]) {
+    test(`recent pages link to the correct website and respect filters at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        const url = origin + '/dashboard?recent_pages=1';
+        await page.goto(url);
+        const region = page.getByRole('region', {name: 'Recently updated pages'});
+        const edit = region.getByRole('link', {name: 'Edit page Summer menu North Studio'});
+        assert.equal(await region.getByRole('link').count(), 2);
+        assert.equal(await edit.getAttribute('href'), '/services/22/builder/pages/701');
+        await edit.press('Tab');
+        assert.equal(await page.locator(':focus').getAttribute('href'), '/services/22/builder/pages/701/preview');
+        await region.locator('summary').press('Enter');
+        assert.equal(await region.getByRole('link').count(), 6);
+        const preview = region.getByRole('link', {name: /Preview Open studios South Studio.*Homepage/});
+        assert.equal(await preview.getAttribute('href'), '/services/23/builder/pages/714/preview');
+        await fits(page);
+        await assertContrast(page, '.dashboard-recent h3,.dashboard-recent p,.dashboard-recent time,.dashboard-recent a', 15);
+        if (process.env.CUSTOMER_FLOW_SCREENSHOTS) {
+            mkdirSync(process.env.CUSTOMER_FLOW_SCREENSHOTS, {recursive: true});
+            await region.screenshot({path: resolve(process.env.CUSTOMER_FLOW_SCREENSHOTS, `recent-${width}.png`)});
+        }
+        await page.evaluate(() => {document.documentElement.style.fontSize = '200%'});
+        await fits(page);
+        await page.goto(url + '&service_search=north');
+        assert.equal(await region.locator('a').count(), 2);
+        assert.equal(await region.locator('summary').count(), 0);
+        await page.goto(url + '&website_status=attention');
+        assert.equal(await region.count(), 0);
+    });
+
     test(`a new site can open a homepage before connecting a domain at ${width}px`, async t => {
         const {page} = await environment(t, {width, theme, javascript});
         await page.goto(origin + '/dashboard?first_homepage=designs');

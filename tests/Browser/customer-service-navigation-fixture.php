@@ -135,6 +135,20 @@ while (($line = fgets(STDIN)) !== false) {
         ]];
     }
     if ($path === '/dashboard') {
+        if (isset($query['recent_pages'])) {
+            $data['services'] = [];
+            foreach ([22=>'North Studio', 23=>'South Studio'] as $id=>$name) {
+                $data['services'][] = array_replace($website, [
+                    'id'=>$id, 'name'=>$name, 'status'=>'active', 'billing_status'=>'not_required',
+                    'builder_enabled'=>1, 'onboarding'=>[], 'dashboard_domains'=>[], 'domains'=>[],
+                    'website'=>['id'=>$id+30, 'service_id'=>$id, 'builder_enrolled'=>1, 'publish_status'=>'draft',
+                        'pages'=>$id === 22
+                            ? [['id'=>701, 'title'=>'Summer menu', 'updated_at'=>'2026-12-10 12:40:00']]
+                            : [['id'=>714, 'title'=>'Open studios', 'is_homepage'=>1, 'updated_at'=>'2026-12-10 12:39:00'],
+                               ['id'=>709, 'title'=>str_repeat('longword', 12), 'updated_at'=>'2026-12-10 12:35:00']]],
+                ]);
+            }
+        }
         if (isset($query['first_homepage'])) {
             $first = array_replace($website, ['id'=>22, 'status'=>'active', 'domains'=>[], 'dashboard_domains'=>[],
                 'builder_enabled'=>1, 'website'=>['id'=>52,'builder_enrolled'=>1,'publish_status'=>'draft','pages'=>[],'import_jobs'=>[]]]);

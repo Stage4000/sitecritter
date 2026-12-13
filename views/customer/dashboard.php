@@ -73,6 +73,8 @@ $matchesService = static fn (array $service): bool => \App\Services\DashboardSer
     && ($websiteStatus === '' || ($service['service_type'] ?? '') !== 'website_hosting'
         || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
 $visibleWebsites = array_filter($websiteServices, $matchesService);
+$recentPages = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()
+    ? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites) : [];
 $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
 $websiteCounts = ['active'=>0, 'setup'=>0, 'attention'=>0];
@@ -150,6 +152,9 @@ $nextAction += [
             <p><strong><?= $invoicesNeedingPayment ?> <?= $invoicesNeedingPayment === 1 ? 'invoice needs' : 'invoices need' ?> payment.</strong> Review the saved charges and due dates.</p>
             <a class="site-link" href="/dashboard#invoices-payment-heading">Review invoices</a>
         </section>
+    <?php endif; ?>
+    <?php if ($recentPages !== []): ?>
+        <?php require __DIR__ . '/partials/dashboard-recent-pages.php'; ?>
     <?php endif; ?>
     <?php if ($canNavigate && !$isNewWorkspace): ?>
         <dl class="site-dashboard-snapshot" aria-label="Workspace summary">
@@ -257,7 +262,7 @@ $nextAction += [
                                         <a href="<?= e($serviceBase) ?>">View service overview</a>
                                     </div>
                                 <?php else: ?>
-                                    <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
+                                    <div class="small text-muted">Billing: <?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></div>
                                     <div class="site-dashboard-service-actions">
                                         <?php if ($builderAvailable && $hasWebsite): ?>
                                             <a class="btn btn-primary" href="<?= e($serviceBase . '#site-content-hub-heading') ?>">Manage content</a>
