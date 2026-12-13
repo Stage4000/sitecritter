@@ -133,7 +133,7 @@ final class ForumController
                     if ($json && (!is_string($request->bodyInput('revision'))
                         || !preg_match('/^[1-9][0-9]{0,9}$/D', $request->bodyInput('revision'))
                         || (int) $request->bodyInput('revision') >= 4294967295)) {
-                        throw new ForumCategoryConflict('Open the category again to load the current version before saving.');
+                        throw ForumCategoryConflict::missingRevision();
                     }
                     $saved = $this->app->forumCategories()->save(
                         $customerId,
@@ -162,7 +162,7 @@ final class ForumController
                 return $json ? $this->categoryJson(['ok' => false], 404) : $this->unavailable(404);
             } catch (ForumCategoryConflict $error) {
                 if ($json) { return $this->categoryJson(['ok' => false], 409); }
-                $notice = $error->getMessage();
+                $notice = $error->publicNotice();
                 $status = 409;
             } catch (InvalidArgumentException $error) {
                 if ($json) { return $this->categoryJson(['ok' => false, 'errors' => ['category' => $error->getMessage()]], 422); }
@@ -217,7 +217,7 @@ final class ForumController
         try {
             return $this->id($value);
         } catch (DomainException) {
-            throw new ForumCategoryConflict('Open the category again to load the current version before saving.');
+            throw ForumCategoryConflict::missingRevision();
         }
     }
 
