@@ -39,8 +39,8 @@ final class CustomerSupportGrants
     {
         $session = [];
         $this->transaction(function (PDO $pdo) use ($admin, $customer, $target, &$session): void {
-            if ($admin === $target || !$this->identity($admin, 'admin', forUpdate: true)
-                || ($target === null ? !$this->workspaceIdentity($customer, true) : !$this->identity($target, 'customer', $customer, true))) {
+            if ($admin === $target || $this->identity($admin, 'admin', forUpdate: true) === null
+                || ($target === null ? $this->workspaceIdentity($customer, true) : $this->identity($target, 'customer', $customer, true)) === null) {
                 throw new DomainException('The customer account is unavailable.');
             }
             $now = time();
@@ -91,7 +91,7 @@ final class CustomerSupportGrants
         $code = bin2hex(random_bytes(20));
         $this->transaction(function (PDO $pdo) use ($admin, $customer, $code): void {
             $target = $this->rows("SELECT id FROM customers WHERE id = :id AND status = 'active'", ['id' => $customer]);
-            if (!$target || !$this->identity($admin, 'admin')) {
+            if ($target === [] || $this->identity($admin, 'admin') === null) {
                 throw new DomainException('The account was not verified.');
             }
             $this->write($pdo,
@@ -117,8 +117,8 @@ final class CustomerSupportGrants
                 ['digest' => $digest, 'customer' => $customer, 'now' => $now]
             );
             $admin = (int) ($rows[0]['admin_user_id'] ?? 0);
-            if ($admin < 1 || $admin === $customerUser || !$this->identity($customerUser, 'customer', $customer)
-                || !$this->identity($admin, 'admin')) {
+            if ($admin < 1 || $admin === $customerUser || $this->identity($customerUser, 'customer', $customer) === null
+                || $this->identity($admin, 'admin') === null) {
                 throw new DomainException('This support code is unavailable for this account.');
             }
             $count = $this->write($pdo,
@@ -142,11 +142,11 @@ final class CustomerSupportGrants
     public function revoke(int $grant, int $customerUser, int $customer): void
     {
         $this->transaction(function (PDO $pdo) use ($grant, $customerUser, $customer): void {
-            if (!$this->identity($customerUser, 'customer', $customer)) {
+            if ($this->identity($customerUser, 'customer', $customer) === null) {
                 throw new DomainException('The customer account was not verified.');
             }
             $row = $this->grantRow($grant, $customer, 'customer_user_id', $customerUser);
-            if (!$row || $row['ended_at'] !== null) {
+            if ($row === null || $row['ended_at'] !== null) {
                 throw new DomainException('This support grant is unavailable.');
             }
             $count = $this->write($pdo,
@@ -164,8 +164,8 @@ final class CustomerSupportGrants
     {
         $this->transaction(function (PDO $pdo) use ($grant, $admin, $customer): void {
             $row = $this->grantRow($grant, $customer, 'admin_user_id', $admin);
-            if (!$row || !$this->identity($admin, 'admin')
-                || !$this->identity((int) $row['customer_user_id'], 'customer', $customer)) {
+            if ($row === null || $this->identity($admin, 'admin') === null
+                || $this->identity((int) $row['customer_user_id'], 'customer', $customer) === null) {
                 throw new DomainException('No valid customer grant is available.');
             }
             $now = time();
@@ -194,11 +194,11 @@ final class CustomerSupportGrants
         }
         $row = $this->grantRow($session['grant_id'], $session['customer_id'], 'admin_user_id', $admin, $forUpdate);
         $now = time();
-        if (!$row || $row['revoked_at'] !== null || $row['ended_at'] !== null || $row['opened_at'] === null
+        if ($row === null || $row['revoked_at'] !== null || $row['ended_at'] !== null || $row['opened_at'] === null
             || (int) $row['expires_at'] <= $now || (int) $row['session_expires_at'] <= $now) {
             return null;
         }
-        if (!$this->identity($admin, 'admin', forUpdate: $forUpdate)) {
+        if ($this->identity($admin, 'admin', forUpdate: $forUpdate) === null) {
             return null;
         }
         $mode = $row['access_mode'] ?? 'consent';
@@ -211,7 +211,7 @@ final class CustomerSupportGrants
         } else {
             $target = $this->identity((int) $row['customer_user_id'], 'customer', $session['customer_id'], $forUpdate);
         }
-        return $target ? $target + ['support_mode' => $mode] : null;
+        return $target !== null ? $target + ['support_mode' => $mode] : null;
     }
 
     /** @param array{grant_id:int, admin_id:int, customer_id:int} $session */
@@ -222,7 +222,7 @@ final class CustomerSupportGrants
         }
         $this->transaction(function (PDO $pdo) use ($session, $admin): void {
             $row = $this->grantRow($session['grant_id'], $session['customer_id'], 'admin_user_id', $admin);
-            if (!$row || !$this->identity($admin, 'admin')) {
+            if ($row === null || $this->identity($admin, 'admin') === null) {
                 throw new DomainException('The support session could not be verified.');
             }
             $count = $this->write($pdo,
@@ -248,7 +248,7 @@ final class CustomerSupportGrants
         $grant = self::id($raw['grant_id'] ?? null);
         $admin = self::id($raw['admin_id'] ?? null);
         $customer = self::id($raw['customer_id'] ?? null);
-        return $grant && $admin && $customer ? ['grant_id' => $grant, 'admin_id' => $admin, 'customer_id' => $customer] : null;
+        return $grant !== null && $admin !== null && $customer !== null ? ['grant_id' => $grant, 'admin_id' => $admin, 'customer_id' => $customer] : null;
     }
 
     public static function id(mixed $raw): ?int
