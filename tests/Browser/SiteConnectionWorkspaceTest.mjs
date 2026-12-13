@@ -76,8 +76,8 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     // for this observation's content before inspecting the new result counts.
     await latest.getByText(/response did not match/).waitFor();await latest.getByText('Needs attention',{exact:true}).waitFor();assert.equal(await latest.getByText('Passed',{exact:true}).count(),2);
     await call({op:'advance',seconds:901});await page.goto(origin+path);await latest.getByText(/over 15 minutes old/).waitFor();await latest.getByText('Needs attention',{exact:true}).waitFor();await capture('stale-failure');
-    const staleCheck=await fields(page,'check');await activate(page,main.getByText('Replace verification file',{exact:true}));
-    const resetBox=main.getByRole('checkbox',{name:'I will upload the replacement file before checking again.'});await reach(page,resetBox);await page.keyboard.press('Space');await activate(page,main.getByRole('button',{name:'Prepare replacement file',exact:true}));await waitNotice(page,'A new verification file is prepared.');
+    const staleCheck=await fields(page,'check');await activate(page,main.getByText('Replace file',{exact:true}));
+    const resetBox=main.getByRole('checkbox',{name:'I will upload the new file before checking again.'});await reach(page,resetBox);await page.keyboard.press('Space');await activate(page,main.getByRole('button',{name:'Create new file',exact:true}));await waitNotice(page,'A new verification file is prepared.');
     assert.equal((await page.request.get(origin+downloadPath)).status(),409,'Retired file is not downloaded');
     let response=await page.request.post(origin+path,{form:initialForm,maxRedirects:0});assert.equal(response.status(),303);await page.goto(origin+path);await waitNotice(page,'This request was already recorded.');assert.equal(await main.getByText('A new verification file is prepared.',{exact:false}).count(),0);
     const calls=(await call({op:'state'})).calls;await page.locator('form:has(input[name=action][value=check])').evaluate((form,values)=>{for(const [name,value]of Object.entries(values))form.elements.namedItem(name).value=value;},staleCheck);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await main.getByRole('alert').waitFor();assert.equal(requests.at(-1).status,409);assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),true);assert.equal((await call({op:'state'})).calls,calls);await capture('stale-receipt-recovery');
@@ -125,9 +125,24 @@ test('uncertain check, expired file, changed domain and held service require exp
     await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Prepare verification file',exact:true}));await waitNotice(page,'Verification file prepared.');
     await call({op:'fault',mode:'commit_after'});await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await main.getByRole('alert').waitFor();assert.equal((await call({op:'state'})).calls,0);await capture('unknown-outcome');
     await call({op:'advance',seconds:21});await page.goto(origin+path);await main.getByRole('heading',{name:'Check outcome not confirmed',exact:true}).waitFor();assert.equal((await call({op:'state'})).calls,0);
-    await call({op:'advance',seconds:3601});await page.goto(origin+path);await main.getByText(/verification file has expired/).waitFor();assert.equal(await main.getByRole('link',{name:'Download verification file',exact:true}).count(),0);await capture('expired-file');
+    await call({op:'advance',seconds:3601});await page.goto(origin+path);await main.getByText(/file has expired/).waitFor();assert.equal(await main.getByRole('link',{name:'Download verification file',exact:true}).count(),0);await capture('expired-file');
+    const replacement=main.getByRole('link',{name:'Replace file',exact:true});
+    assert.equal(await replacement.getAttribute('href'),'#connection-replace');
+    assert.equal(await main.locator('#connection-replace').getAttribute('open'),'');
+    await activate(page,replacement);await page.waitForURL(origin+path+'#connection-replace');
+    assert.equal(await main.getByRole('button',{name:'Create new file',exact:true}).isDisabled(),false);
+    assert.equal((await call({op:'state'})).calls,0,'Following recovery guidance never starts a check.');
+    await page.setViewportSize({width:320,height:950});
+    await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Recovery steps fit at 320px and 200% text.');
+    assert.ok((await replacement.boundingBox()).height>=44);
+    if(process.env.SITE_CONNECTION_SCREENSHOTS)await page.screenshot({path:resolve(process.env.SITE_CONNECTION_SCREENSHOTS,'replacement-320-dark-200.png'),fullPage:true});
+    await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+    await page.setViewportSize({width:390,height:950});
     await call({op:'target',hostname:'changed.example.com'});await page.goto(origin+path);assert.match(await main.innerText(),/changed\.example\.com/);assert.equal(await main.getByRole('link',{name:'Download verification file',exact:true}).count(),0);await capture('changed-target');
-    await call({op:'hold',enabled:true});await page.goto(origin+path);await main.getByText(/hosting service is on hold/).waitFor();assert.equal(await main.getByRole('button',{name:'Prepare replacement file',exact:true}).isDisabled(),true);await capture('held-service');
+    await activate(page,replacement);await page.waitForURL(origin+path+'#connection-replace');
+    assert.equal(await main.getByRole('button',{name:'Create new file',exact:true}).isDisabled(),false);
+    await call({op:'hold',enabled:true});await page.goto(origin+path);await main.getByText(/hosting service is on hold/).waitFor();assert.equal(await main.getByRole('button',{name:'Create new file',exact:true}).isDisabled(),true);assert.equal(await replacement.count(),0);await capture('held-service');
     await call({op:'hold',enabled:false});await call({op:'remove-domain'});await page.goto(origin+path);await main.getByText('No single usable primary domain is available.',{exact:true}).waitFor();assert.equal(await main.getByRole('button').count(),0);assert.equal((await call({op:'state'})).calls,0);await capture('missing-domain');
 });
 
@@ -261,9 +276,9 @@ test('connection history can show only the current verification file without run
     const history=page.locator('#connection-history');
     await history.locator('.connection-history-entry').first().waitFor();
     const first=await history.locator('.connection-history-entry > summary').first().innerText();
-    await page.getByText('Replace verification file',{exact:true}).press('Enter');
-    await page.getByRole('checkbox',{name:'I will upload the replacement file before checking again.'}).press('Space');
-    await page.getByRole('button',{name:'Prepare replacement file',exact:true}).press('Enter');
+    await page.getByText('Replace file',{exact:true}).press('Enter');
+    await page.getByRole('checkbox',{name:'I will upload the new file before checking again.'}).press('Space');
+    await page.getByRole('button',{name:'Create new file',exact:true}).press('Enter');
     await waitNotice(page,'A new verification file is prepared.');
     await page.locator('#connection-history > summary').press('Enter');
     await history.getByRole('link',{name:'Current verification file',exact:true}).press('Enter');
