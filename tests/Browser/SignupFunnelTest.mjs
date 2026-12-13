@@ -382,6 +382,66 @@ test('password reveal is not shown when JavaScript is unavailable',async t=>{
  }
 });
 
+test('phone sign-in keeps a selected plan and makes the next action visible above the fold', async t => {
+ const {page}=await environment(t,{width:390,theme:'dark'});
+ await page.goto(origin+'/login?plan=23');
+ assert.equal(await page.getByRole('link',{name:'Sign in',exact:true}).count(),0);
+ assert.ok(await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().height < 100));
+ assert.ok(await page.locator('.site-appearance select').evaluate(select => {
+   const style = getComputedStyle(select);
+   const canvas = document.createElement('canvas').getContext('2d');
+   canvas.font = style.font;
+   const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+   return canvas.measureText(select.selectedOptions[0].textContent).width <= available;
+ }), 'the current appearance setting is fully legible');
+ assert.ok(await page.getByRole('button',{name:'Sign in',exact:true}).evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
+ assert.equal(await page.locator('#login-password').getAttribute('autocomplete'),'current-password');
+ assert.equal(await page.getByRole('link',{name:'Forgot your password?'}).getAttribute('href'),'/forgot-password');
+ assert.equal(await page.getByRole('link',{name:'Create an account'}).getAttribute('href'),'/register?plan=23');
+ await noOverflow(page);
+ await page.getByRole('link',{name:'Create an account'}).press('Enter');
+ await page.waitForURL(origin+'/register?plan=23');
+ assert.equal(await page.locator('form [name=plan]').inputValue(),'23');
+});
+
+test('mismatched recovery details stay local, can be corrected, and submit exactly once', async t => {
+ const {page,fixture,requests}=await environment(t,{width:320,theme:'dark'});
+ await page.goto(origin+'/forgot-password');
+ await page.getByLabel('Email address').fill('existing@example.invalid');
+ await page.getByRole('button',{name:'Send reset link'}).click();
+ await page.getByText('If an account uses that address and email delivery is available, a reset link will arrive shortly.').waitFor();
+ const {token}=await fixture({control:'last-reset-token'});
+ await page.goto(origin+'/reset-password?token='+token);
+ const first=page.getByLabel('New password',{exact:true});
+ const second=page.getByLabel('Confirm new password',{exact:true});
+ const submit=page.getByRole('button',{name:'Save new password'});
+ const posts=()=>requests.filter(r=>r.path==='/reset-password'&&r.method==='POST');
+ await first.fill('Synthetic correction 01');
+ await second.fill('Synthetic correction 02');
+ await page.locator('button[aria-controls=reset-confirm-password]').press('Enter');
+ assert.equal(await first.getAttribute('type'),'password');
+ assert.equal(await second.getAttribute('type'),'text');
+ await submit.press('Enter');
+ assert.equal(posts().length,0);
+ assert.equal(await second.getAttribute('type'),'password');
+ assert.equal(await second.getAttribute('aria-invalid'),'true');
+ assert.equal(await second.evaluate(el=>el===document.activeElement),true);
+ assert.match(await page.locator('#reset-match').innerText(),/don’t match/);
+ await noOverflow(page);
+ await second.fill('Synthetic correction 01');
+ assert.equal(await second.getAttribute('aria-invalid'),null);
+ assert.equal(await page.locator('#reset-match').innerText(),'Passwords match.');
+ await first.fill('Synthetic correction 03');
+ assert.equal(await page.locator('#reset-match').innerText(),'');
+ await second.fill('Synthetic correction 03');
+ await submit.press('Enter');
+ await page.waitForURL(origin+'/login');
+ assert.equal(posts().length,1);
+ await page.goto(origin+'/reset-password?token='+token);
+ assert.equal(await page.locator('input[type=password], [data-auth-password-toggle]').count(),0);
+ assert.equal(await page.getByRole('link',{name:'Request another link'}).getAttribute('href'),'/forgot-password');
+});
+
 for(const [width,theme,javascript] of [[320,'light',false],[768,'dark',true],[1200,'light',true]])
 test(`password recovery stays usable at ${width}px with JavaScript ${javascript}`,async t=>{
  const {page,fixture,requests}=await environment(t,{width,theme,javascript});
