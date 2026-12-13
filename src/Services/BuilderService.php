@@ -545,7 +545,7 @@ class BuilderService
         $website = $context['website'];
         $service = $context['service'];
         $websiteId = PlatformSuperAdmin::id($website['id'] ?? null);
-        if ($websiteId === null || !is_string($website['site_path'] ?? null) || trim($website['site_path']) === '') {
+        if ($websiteId === null) {
             throw new RuntimeException('The saved website output is unavailable.');
         }
         if ($this->selectedGoogleFonts($website) !== null) {
@@ -580,6 +580,11 @@ class BuilderService
             $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
             if ($publishBlockingIssues !== []) {
                 throw new RuntimeException('Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues));
+            }
+
+            // Preserve private-media and quality refusals before requiring a legacy output path.
+            if ($export !== [] && (!is_string($website['site_path'] ?? null) || trim($website['site_path']) === '')) {
+                throw new RuntimeException('The saved website output is unavailable.');
             }
 
             foreach ($export as $page) {
