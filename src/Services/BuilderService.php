@@ -204,27 +204,50 @@ class BuilderService
     public function copyPageDraftForCustomerService(int $customerId, int $serviceId, int $sourcePageId): array
     {
         $source = $this->pageForCustomerService($customerId, $serviceId, $sourcePageId);
-        if ($source['access_policy'] !== null) {
+        if (!array_key_exists('access_policy', $source) || $source['access_policy'] !== null) {
             throw new RuntimeException('Members-only pages cannot be copied into a new public draft.');
+        }
+        /** @var mixed $sourcePage */
+        $sourcePage = $source['page'] ?? null;
+        /** @var mixed $editor */
+        $editor = $source['editor'] ?? null;
+        /** @var mixed $blockStack */
+        $blockStack = $source['block_stack'] ?? null;
+        if (!is_array($sourcePage) || self::previewReferenceId($sourcePage['id'] ?? null) !== $sourcePageId
+            || !is_string($sourcePage['title'] ?? null) || !is_string($sourcePage['slug'] ?? null)
+            || !is_string($sourcePage['seo_title'] ?? '') || !is_string($sourcePage['seo_description'] ?? '')
+            || !is_array($editor) || !array_key_exists('block_stack', $source)
+            || ($blockStack !== null && (!is_array($blockStack) || !array_is_list($blockStack)))) {
+            throw new RuntimeException('The saved Builder page could not be verified for copying.');
         }
 
         $context = $this->createPageDraftForCustomerService($customerId, $serviceId);
-        $existingSlugs = array_values(array_map(
-            static fn (array $page): string => (string) ($page['slug'] ?? '/'),
-            (array) $context['website']['pages']
-        ));
+        /** @var mixed $website */
+        $website = $context['website'] ?? null;
+        /** @var mixed $draft */
+        $draft = $context['page'] ?? null;
+        if (!is_array($website) || !is_array($website['pages'] ?? null) || !is_array($draft)) {
+            throw new RuntimeException('The new Builder page draft could not be prepared.');
+        }
+        $existingSlugs = [];
+        foreach ($website['pages'] as $page) {
+            if (!is_array($page) || !is_string($page['slug'] ?? null)) {
+                throw new RuntimeException('The saved Builder page addresses could not be verified.');
+            }
+            $existingSlugs[] = $page['slug'];
+        }
         $metadata = $this->templateDraft()->draftPageMetadata(
-            ['title' => 'Copy of ' . (string) $source['page']['title'],
-                'slug' => (string) $source['page']['slug'],
-                'seo_title' => (string) $source['page']['seo_title'],
-                'seo_description' => (string) ($source['page']['seo_description'] ?? '')],
+            ['title' => 'Copy of ' . $sourcePage['title'],
+                'slug' => $sourcePage['slug'],
+                'seo_title' => $sourcePage['seo_title'] ?? '',
+                'seo_description' => $sourcePage['seo_description'] ?? ''],
             $existingSlugs,
             true
         );
-        $context['page'] = array_merge($context['page'], $metadata, ['is_homepage' => 0]);
-        $context['editor'] = $source['editor'];
-        $context['block_stack'] = $source['block_stack'];
-        $context['copied_page_title'] = (string) $source['page']['title'];
+        $context['page'] = array_merge($draft, $metadata, ['is_homepage' => 0]);
+        $context['editor'] = $editor;
+        $context['block_stack'] = $blockStack;
+        $context['copied_page_title'] = $sourcePage['title'];
         $context['copied_page_id'] = $sourcePageId;
 
         return $context;
