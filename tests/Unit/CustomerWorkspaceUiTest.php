@@ -43,7 +43,9 @@ return [
         test_assert_true(str_contains($html, 'id="plan-2-hosting" name="parent_service_id" aria-describedby="plan-2-help" disabled'));
         test_assert_true(str_contains($html, 'href="#plan-1">View a hosting plan'));
         test_assert_true(str_contains($html, 'href="/dashboard#services">check your existing services'));
-        test_assert_same(1, substr_count($html, 'type="submit" disabled'));
+        test_assert_same(1, preg_match_all('/<button\b[^>]*\btype="submit"[^>]*\sdisabled(?=\s|>)[^>]*>/i', $html));
+        test_assert_true(str_contains($html, 'aria-describedby="plan-2-order-help" disabled'));
+        test_assert_true(str_contains($html, 'aria-describedby="plan-1-order-help">'));
         test_assert_same(2, substr_count($html, 'method="post" action="/orders"'));
     },
     'plan picker preserves the eligible hosting ID and order form contract' => static function (): void {

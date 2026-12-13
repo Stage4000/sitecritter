@@ -90,6 +90,9 @@ for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`register-${width}-${theme}.png`),fullPage:true});
  await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');assert.equal(await page.locator('#plan-22 [name=plan_id]').inputValue(),'22');
+ const chosen=page.locator('#plan-22');
+ assert.match(await chosen.locator('.site-catalog-order-impact').innerText(),/generates an invoice for this plan.*No payment is taken now.*setup starts after payment is confirmed/s);
+ assert.equal(await chosen.getByRole('button',{name:'Create order'}).getAttribute('aria-describedby'),'plan-22-order-help');
  const catalogGuide=page.locator('.site-catalog-guide');
  await catalogGuide.evaluate(img=>img.decode());
  assert.equal(await catalogGuide.evaluate(img=>img.naturalWidth>=1024),true);
@@ -263,6 +266,9 @@ test('plan categories go to the intended plan, with order and payment explained 
   assert.equal(await page.locator('#plan-'+id).evaluate(el=>el===document.activeElement),true);
  }
  assert.match(await page.locator('#plan-25').innerText(),/\$15\.00\s*\/ year/);
+ const email=page.locator('#plan-24');
+ assert.match(await email.locator('.site-catalog-order-impact').innerText(),/invoice for the number of inboxes you choose.*No payment is taken now.*setup starts after payment is confirmed/s);
+ assert.equal(await email.getByRole('button',{name:'Create order'}).getAttribute('aria-describedby'),'plan-24-order-help');
  await page.locator('html').evaluate(el=>el.style.fontSize='200%');
  await noOverflow(page);
  assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
