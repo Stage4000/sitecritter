@@ -107,8 +107,8 @@ class ServiceOperationsService
                 ]);
             }, $attempt);
         } catch (\Throwable $throwable) {
-            $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId, $throwable): void {
-                $this->app->serviceLifecycle()->markFailed($serviceId, 'Suspension failed: ' . $throwable->getMessage());
+            $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId): void {
+                $this->app->serviceLifecycle()->markFailed($serviceId, 'Service suspension could not be confirmed.');
             }, $attempt);
             throw $throwable;
         }
@@ -165,8 +165,8 @@ class ServiceOperationsService
                 $this->app->audit()->log(null, 'service.reactivated', 'service', $serviceId, []);
             }, $attempt);
         } catch (\Throwable $throwable) {
-            $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId, $throwable): void {
-                $this->app->serviceLifecycle()->markFailed($serviceId, 'Reactivation failed: ' . $throwable->getMessage());
+            $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId): void {
+                $this->app->serviceLifecycle()->markFailed($serviceId, 'Service reactivation could not be confirmed.');
             }, $attempt);
             throw $throwable;
         }
