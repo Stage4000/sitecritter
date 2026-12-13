@@ -1,5 +1,28 @@
 (() => {
     'use strict';
+    const batch = document.querySelector('.site-messages [data-message-batch]');
+    const selection = batch?.querySelector('[data-message-page-selection]');
+    const selectPage = selection?.querySelector('[data-select-page]');
+    const count = selection?.querySelector('[data-message-selection-count]');
+    const rows = batch ? [...batch.querySelectorAll('input[name="selection[]"]')] : [];
+    if (selection && selectPage && count && rows.length) {
+        const actions = [...batch.querySelectorAll('[data-message-batch-action]')];
+        const sync = () => {
+            const selected = rows.filter(row => row.checked).length;
+            selectPage.checked = selected === rows.length;
+            selectPage.indeterminate = selected > 0 && selected < rows.length;
+            count.textContent = `${selected} of ${rows.length} selected on this page.`;
+            for (const action of actions) action.disabled = selected === 0;
+        };
+        selectPage.addEventListener('change', () => {
+            for (const row of rows) row.checked = selectPage.checked;
+            sync();
+        });
+        for (const row of rows) row.addEventListener('change', sync);
+        window.addEventListener('pageshow', sync);
+        selection.hidden = false;
+        sync();
+    }
     const tools = document.querySelector('.site-messages .site-module-tools');
     const trigger = tools?.querySelector(':scope > summary');
     const content = tools?.querySelector(':scope > div');

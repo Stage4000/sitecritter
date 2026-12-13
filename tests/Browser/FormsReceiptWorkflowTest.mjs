@@ -560,6 +560,8 @@ test('chosen inbox rows archive and restore together by keyboard with no JavaScr
     assert.ok(searchShare > .9, 'the phone search field has a full row for a useful query');
     await page.getByRole('link', { name: 'Organize messages', exact: true }).press('Enter');
     await page.getByRole('link', { name: 'Done organizing', exact: true }).waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: /Select all .* on this page/ }).count(), 0,
+        'The optional page-selection control stays hidden without JavaScript.');
     const ids = [
         'Select message 27 from Sample visitor 27',
         'Select message 26 from Sample visitor 26',
@@ -598,6 +600,54 @@ test('chosen inbox rows archive and restore together by keyboard with no JavaScr
     assert.deepEqual(result.state, {messages:28,events:0,audits:0,alerts:['unknown','failed_preflight'],jobs:0});
     assert.deepEqual(unexpected, []);
 });
+
+for (const [width, appearance] of [[320, 'dark'], [1200, 'light']]) {
+    test(`organize mode selects only the visible message page at ${width}px ${appearance}`, { timeout: 30000 }, async t => {
+        const { page, fixture, controls, unexpected } = await environment(t, { width, javascript: true });
+        await page.emulateMedia({ colorScheme: appearance });
+        if (width === 320) controls.enlargeText = true;
+        await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
+        await page.goto(inbox + '?q=Sample+visitor&organize=1');
+        const rows = page.locator('input[name="selection[]"]');
+        assert.equal(await rows.count(), 25);
+        const selectPage = page.getByRole('checkbox', { name: 'Select all 25 on this page', exact: true });
+        await selectPage.waitFor();
+        const count = page.locator('#message-selection-count');
+        const archive = page.getByRole('button', { name: 'Archive selected messages', exact: true });
+        assert.equal(await count.innerText(), '0 of 25 selected on this page.');
+        assert.equal(await archive.isDisabled(), true);
+        await selectPage.press('Space');
+        assert.equal(await rows.evaluateAll(items => items.filter(item => item.checked).length), 25);
+        assert.equal(await count.innerText(), '25 of 25 selected on this page.');
+        assert.equal(await archive.isDisabled(), false);
+        await rows.first().press('Space');
+        assert.equal(await selectPage.evaluate(input => input.indeterminate), true);
+        assert.equal(await count.innerText(), '24 of 25 selected on this page.');
+        await selectPage.press('Space');
+        assert.equal(await rows.evaluateAll(items => items.filter(item => item.checked).length), 25);
+        await selectPage.press('Space');
+        assert.equal(await rows.evaluateAll(items => items.filter(item => item.checked).length), 0);
+        assert.equal(await archive.isDisabled(), true);
+        await rows.nth(0).press('Space');
+        await rows.nth(1).press('Space');
+        assert.equal(await count.innerText(), '2 of 25 selected on this page.');
+        await checkWidth(page);
+        if (process.env.FORMS_POLISH_SCREENSHOTS) {
+            mkdirSync(process.env.FORMS_POLISH_SCREENSHOTS, { recursive: true });
+            await selectPage.scrollIntoViewIfNeeded();
+            await page.screenshot({ path: resolve(process.env.FORMS_POLISH_SCREENSHOTS, `batch-selection-${width}-${appearance}.png`) });
+        }
+        await page.getByRole('link', { name: 'Go to actions', exact: true }).press('Enter');
+        assert.equal(new URL(page.url()).hash, '#message-batch-actions');
+        assert.equal(await page.locator('#message-batch-actions').evaluate(element => element === document.activeElement), true);
+        await archive.press('Enter');
+        await page.getByText('Success: Moved 2 to the archive.', { exact: true }).waitFor();
+        assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
+        await page.locator('#website-message-25').waitFor();
+        assert.equal(await page.getByRole('button', { name: 'Archive selected messages', exact: true }).isDisabled(), true);
+        assert.deepEqual(unexpected, []);
+    });
+}
 
 test('organize mode marks several saved messages reviewed without moving them or needing JavaScript', { timeout: 30000 }, async t => {
     const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
