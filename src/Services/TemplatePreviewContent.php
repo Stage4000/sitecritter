@@ -11,6 +11,60 @@ final class TemplatePreviewContent
     /** @return array{name:string,tagline:string,body:string,highlights:list<string>,demo_variant:string,hero_alt:string,detail_alt:string} */
     public static function profile(string $category): array
     {
+        $example = match (strtolower(trim($category))) {
+            'events and education' => [
+                'consulting', 'Paper & Ink Weekend', 'A weekend for making things.',
+                'Spend Saturday at the print table or join a Sunday bookbinding session. Each workshop includes materials, a small group and time to finish a piece of your own.',
+                ['Meet the makers', 'Browse the schedule', 'Plan your visit'],
+            ],
+            'fitness and wellness' => [
+                'studio', 'Juniper Movement', 'Find your pace, then build on it.',
+                'Start with a gentle mobility class or bring a little more energy to a strength session. Our coaches offer options for first visits and familiar faces alike.',
+                ['Morning mobility', 'Small group strength', 'First class guide'],
+            ],
+            'local service businesses' => [
+                'studio', 'Marigold Interiors', 'Make room for everyday life.',
+                'Bring us a room that almost works. We’ll map how you use it, sketch a better layout and choose finishes that feel like home.',
+                ['In-home consultation', 'Room planning', 'Materials and finishes'],
+            ],
+            'nonprofits' => [
+                'lodging', 'Orchard Commons', 'Grow a garden with your neighbors.',
+                'We turn unused corners into shared gardens. Come for a Saturday planting day, volunteer to water a bed or help us start a garden on your block.',
+                ['Community garden map', 'Volunteer mornings', 'Start a neighborhood plot'],
+            ],
+            'pet care' => [
+                'lodging', 'Hearthside Pet Care', 'Familiar routines, even when you’re away.',
+                'Tell us about the sunny spot your cat loves or the route your dog knows by heart. We’ll plan home visits around their usual meals, walks and playtime.',
+                ['Meet your sitter', 'Home visits', 'Walks and playtime'],
+            ],
+            'products and startups' => [
+                'consulting', 'Daymark', 'A calmer way to plan the week.',
+                'Turn scattered meeting notes into a shared weekly plan. See what’s ready, who’s taking the next step and which decisions need a conversation.',
+                ['Weekly planning board', 'Project notes', 'Early access'],
+            ],
+            'real estate' => [
+                'lodging', 'Hillside Homes', 'Find a place that fits your days.',
+                'Explore quiet streets, garden cottages and homes close to the morning train. Tell us what matters most and we’ll put together a short list for your next visit.',
+                ['Featured homes', 'Neighborhood guides', 'Meet our agents'],
+            ],
+            'retail and culture' => [
+                'studio', 'Margin Notes Books', 'Your next read is on our shelves.',
+                'Pull up a chair in the reading room. Browse new arrivals, trade recommendations with our booksellers or join the neighborhood fiction circle.',
+                ['Staff picks', 'Reading room hours', 'Book club gatherings'],
+            ],
+            default => null,
+        };
+        if ($example !== null) {
+            [$style, $name, $tagline, $body, $highlights] = $example;
+            return array_replace(self::artProfile($style), [
+                'name' => $name . ' (Demo)', 'tagline' => $tagline, 'body' => $body, 'highlights' => $highlights,
+            ]);
+        }
+        return self::artProfile($category);
+    }
+
+    private static function artProfile(string $category): array
+    {
         return match (true) {
             preg_match('/automotive|vehicle|auto repair/i', $category) === 1 => [
                 'demo_variant' => 'auto', 'hero_alt' => 'A blue car in a brightly lit repair bay',

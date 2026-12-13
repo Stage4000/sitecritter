@@ -784,7 +784,7 @@ class BuilderService
         return (new WebsiteMedia($this->app))->upload($customerId, $serviceId, $actorUserId, $file, $altText)['id'];
     }
 
-    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId): void
+    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId, ?string $reviewedVersion = null): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $siteId = PlatformSuperAdmin::id($context['website']['id'] ?? null);
@@ -794,10 +794,25 @@ class BuilderService
         $template = self::templateReplacementRecords($this->app->templates()->templateWithPages($templateId, forReplacement: true));
         $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
+        $reviewedVersion ??= BuilderReplacementReview::version($context['website']);
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $siteId, $customerId, $serviceId, $reviewedVersion, $template, $templateId, $actorUserId): void {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($siteId, $customerId, $serviceId, $lock);
+            $site = $pdo->prepare('SELECT id, service_id, name, theme_json FROM websites WHERE id = ?' . $lock);
+            $site->execute([$siteId]);
+            $website = $site->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($website)) {
+                throw new RuntimeException('The website editor is unavailable.');
+            }
+            $pages = $pdo->prepare('SELECT id, title, slug, is_homepage, current_revision_id, published_revision_id, is_published, updated_at
+                FROM website_pages WHERE website_id = ? ORDER BY id' . $lock);
+            $pages->execute([$siteId]);
+            $website['pages'] = $pages->fetchAll(PDO::FETCH_ASSOC);
+            if (!hash_equals(BuilderReplacementReview::version($website), $reviewedVersion)) {
+                throw new RuntimeException('Your pages or site settings changed. Review the latest version before replacing them. Nothing was replaced.');
+            }
 
-        try {
             $deletePages = $pdo->prepare(
                 'DELETE FROM website_pages WHERE website_id = :website_id'
             );
@@ -857,12 +872,7 @@ class BuilderService
                 'service_id' => $serviceId,
                 'website_id' => $siteId,
             ]);
-
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        });
     }
 
     /**

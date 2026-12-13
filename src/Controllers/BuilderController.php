@@ -465,18 +465,26 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        if ((string) $request->input('confirm_replace') !== '1') {
+        if ($request->bodyInput('confirm_replace') !== '1') {
             FlashMessages::add('danger', 'Confirm full page replacement before applying a site template.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+        }
+
+        $version = $request->bodyInput('replacement_version');
+        $templateId = CustomerSupportGrants::id($request->bodyInput('template_id'));
+        if (!is_string($version) || !preg_match('/\A[a-f0-9]{64}\z/D', $version) || $templateId === null) {
+            FlashMessages::add('danger', 'Review the latest pages and choose a design again. Nothing was replaced.');
+            return $this->app->redirect('/services/' . $request->route('id') . '/builder#builder-pages');
         }
 
         try {
             $this->app->builder()->applyTemplate(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
-                (int) $request->input('template_id'),
-                $this->editorActor($user)
+                $templateId,
+                $this->editorActor($user),
+                $version
             );
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());

@@ -37,6 +37,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
     </header>
     <nav class="site-builder-overview-tools" aria-label="Builder tools">
+        <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
         <a href="#link-review">Review links</a>
         <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
         <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
@@ -102,6 +103,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
                     <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                    <?php if ($website['available_templates']): ?>
+                        <a class="btn btn-outline-primary ms-1" href="#builder-starters" data-open-starters>Choose a starter design</a>
+                    <?php endif; ?>
                     <p class="mb-0"><a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/project-preview">Preview a SiteCritter project</a></p>
                     <details class="border rounded bg-body text-body px-3 mt-2">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: plan your homepage</summary>
@@ -244,6 +248,10 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <?php endif; ?>
         </div>
     </section>
+
+    <?php if ($website['available_templates']): ?>
+        <?php require __DIR__ . '/partials/builder-starters.php'; ?>
+    <?php endif; ?>
 
     <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
         <div class="card-body">
@@ -514,53 +522,12 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 <div class="card-body">
                     <h2 class="h5 mb-2">Start with blocks</h2>
                     <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
-                    <a class="btn btn-primary mb-3" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
-                    <details>
-                    <summary class="fw-semibold mb-3">Optional: use a full-site starter</summary>
-                    <div class="vstack gap-3">
-                        <?php if (!$website['available_templates']): ?>
-                            <p class="text-muted mb-0">No templates available yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($website['available_templates'] as $template): ?>
-                            <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
-                            <div class="border rounded p-3 site-builder-inset bg-body-tertiary">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($template['name']) ?></div>
-                                        <div class="small text-muted"><?= e($template['category']) ?></div>
-                                    </div>
-                                    <span class="badge text-bg-light"><?= e((string) ($template['theme']['accent'] ?? '#0d6efd')) ?></span>
-                                </div>
-                                <p class="small text-muted mb-3"><?= e((string) $template['description']) ?></p>
-                                <?php if ($templatePageOptions !== []): ?>
-                                    <p class="mb-3"><a class="btn btn-sm btn-outline-primary" href="/templates/<?= (int) $template['id'] ?>/preview" target="_blank" rel="noopener" aria-label="Preview <?= e($template['name']) ?> with sample content (opens in a new tab)">Preview with sample content</a></p>
-                                <?php endif; ?>
-                                <?php if ($templatePageOptions !== []): ?>
-                                    <div class="small text-muted mb-2">Page starters</div>
-                                    <div class="d-flex flex-wrap gap-2 mb-3">
-                                        <?php foreach ($templatePageOptions as $option): ?>
-                                            <a class="btn btn-sm btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create?template_page_id=<?= e((string) $option['page_id']) ?>">
-                                                <?= e((string) $option['page_title']) ?> (<?= e((string) $option['page_slug']) ?>)
-                                            </a>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/templates/apply" class="m-0">
-                                    <?= csrf_input() ?>
-                                    <input type="hidden" name="template_id" value="<?= e((string) $template['id']) ?>">
-                                    <div class="form-check mb-2">
-                                        <input class="form-check-input" type="checkbox" name="confirm_replace" id="confirm_replace_<?= e((string) $template['id']) ?>" value="1" required>
-                                        <label class="form-check-label small" for="confirm_replace_<?= e((string) $template['id']) ?>">Replace all current pages with this template</label>
-                                    </div>
-                                    <button class="btn btn-outline-primary btn-sm" type="submit">Apply Site Template</button>
-                                </form>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                    </details>
+                    <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
+                    <?php if ($website['available_templates']): ?>
+                        <a class="btn btn-outline-primary" href="#builder-starters" data-open-starters>Browse page starters</a>
+                    <?php endif; ?>
                 </div>
             </div>
-
         </div>
     </div>
     </details>
