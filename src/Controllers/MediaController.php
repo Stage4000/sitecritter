@@ -115,7 +115,8 @@ final class MediaController
                 'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin',
                 'Content-Security-Policy' => "default-src 'none'; sandbox"];
             if ($request->input('download') === '1') {
-                $extension = pathinfo($image['downloadName'], PATHINFO_EXTENSION);
+                // The ASCII fallback takes its extension from the decoded bytes, not the display name.
+                $extension = $image['extension'];
                 $headers['Content-Disposition'] = "attachment; filename=\"site-image.$extension\"; filename*=UTF-8''"
                     . rawurlencode($image['downloadName']);
             }

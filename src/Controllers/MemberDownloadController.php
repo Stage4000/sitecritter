@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\PaidAccessDownloads;
 use App\View\MemberScreenView;
 use Throwable;
 
@@ -120,14 +121,28 @@ final class MemberDownloadController
         if ($file === null) {
             return $this->unavailable(404, $head);
         }
-        $bytes = $head ? '' : $file['content'];
-        if (!is_string($bytes)) {
+        // PDO can return LENGTH() as an integer or a decimal string. Never
+        // place the raw storage value in a response header.
+        /** @var mixed $storedLength */
+        $storedLength = $file['length'] ?? null;
+        $length = is_int($storedLength) ? $storedLength : (is_string($storedLength)
+            && preg_match('/\A[1-9][0-9]{0,6}\z/D', $storedLength) === 1 ? (int) $storedLength : 0);
+        if ($length < 1 || $length > PaidAccessDownloads::MAX_PDF_BYTES) {
             return $this->unavailable(503, $head);
         }
+        $body = '';
+        if (!$head) {
+            /** @var mixed $content */
+            $content = $file['content'] ?? null;
+            if (!is_string($content) || strlen($content) !== $length) {
+                return $this->unavailable(503);
+            }
+            $body = $content;
+        }
 
-        return new Response($bytes, 200, [
+        return new Response($body, 200, [
             'Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="member-download.pdf"',
-            'Content-Length' => (string) $file['length'], 'Accept-Ranges' => 'none',
+            'Content-Length' => (string) $length, 'Accept-Ranges' => 'none',
         ] + self::PRIVATE_HEADERS);
     }
 

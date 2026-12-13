@@ -154,7 +154,7 @@ final class WebsiteMedia
         return ['status'=>'available','bytes'=>$bytes,'mime'=>$mime,'alt'=>is_string($row['alt_text'] ?? null) ? $row['alt_text'] : ''];
     }
 
-    /** @return array{bytes:string,mime:string,downloadName:string} */
+    /** @return array{bytes:string,mime:string,extension:'jpg'|'png'|'gif'|'webp',downloadName:string} */
     public function image(int $customer, int $service, int $actor, int $asset): array
     {
         $pdo = $this->app->db()->pdo();
@@ -174,8 +174,9 @@ final class WebsiteMedia
         $safe = preg_replace('/[^\p{L}\p{M}\p{N} _-]+/u', '-', $stem);
         $label = is_string($safe) ? trim(mb_strcut($safe, 0, 100, 'UTF-8'), ' -_') : '';
         // Always append an extension determined by the decoded MIME, not the upload label.
-        $downloadName = ($label !== '' ? 'Site image - ' . $label : 'Site image') . '.' . self::MIME_EXTENSIONS[$mime];
-        return ['bytes' => $bytes, 'mime' => $mime, 'downloadName' => $downloadName];
+        $extension = self::MIME_EXTENSIONS[$mime];
+        $downloadName = ($label !== '' ? 'Site image - ' . $label : 'Site image') . '.' . $extension;
+        return ['bytes' => $bytes, 'mime' => $mime, 'extension' => $extension, 'downloadName' => $downloadName];
     }
 
     /** A current same-website reference, with truthful missing-file state.

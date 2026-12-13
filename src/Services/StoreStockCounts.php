@@ -107,7 +107,7 @@ final class StoreStockCounts
 
     /**
      * @param array<mixed> $input
-     * @return array{receipt:array<mixed>,replayed:bool} */
+     * @return array{receipt:array<mixed>,replayed:bool,operationKey:string} */
     public function apply(int $customer, int $service, int $product, int $actor, array $input, ?callable $authorize = null): array
     {
         return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, int $website) use ($customer, $service, $product, $actor, $input): array {
@@ -124,7 +124,7 @@ final class StoreStockCounts
                     || (string) $prior['service_id'] !== (string) $service || (string) $prior['product_id'] !== (string) $product) {
                     throw new StoreProductConflict('This request already recorded different counts. Open its receipt before starting another count.');
                 }
-                return ['receipt' => $this->verifiedReceipt($prior, $website, $customer, $service, $product), 'replayed' => true];
+                return ['receipt' => $this->verifiedReceipt($prior, $website, $customer, $service, $product), 'replayed' => true, 'operationKey' => $intent['operation_key']];
             }
             $context = $this->productContext($pdo, $website, $customer, $service, $product);
             $rows = $this->sourceRows($pdo, $website, $product, $context, $intent);
@@ -154,7 +154,7 @@ final class StoreStockCounts
                 'key'=>$keyHash,'request'=>$fingerprint,'result'=>$json,'hash'=>hash('sha256',$json)]);
             $saved = $this->operation($pdo, $website, $customer, $keyHash);
             if ($saved === null) { throw new RuntimeException('Count receipt was not confirmed.'); }
-            return ['receipt'=>$this->verifiedReceipt($saved,$website,$customer,$service,$product),'replayed'=>false];
+            return ['receipt'=>$this->verifiedReceipt($saved,$website,$customer,$service,$product),'replayed'=>false,'operationKey'=>$intent['operation_key']];
         });
     }
 

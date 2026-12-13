@@ -64,7 +64,10 @@ return[
             test_assert_same('same-origin',$headHeaders['Cross-Origin-Resource-Policy']);
             $p=$f->service()->publish(1,10,1,[100],0,$r['fingerprint'],true);$public='/store/'.$p['key'].'/media/'.$photo['sha256'].'.'.$photo['extension'];$f->actor=null;
             [$status,$headers,$body]=$f->dispatch('GET',$public);test_assert_same(200,$status);test_assert_true($body===$bytes);test_assert_same('image/png',$headers['Content-Type']);
-            [$status,$headers,$body]=$f->dispatch('HEAD',$public);test_assert_same(200,$status);test_assert_same('',$body);test_assert_same((string)strlen($bytes),$headers['Content-Length']);
+            test_assert_same('inline; filename="product-photo.png"',$headers['Content-Disposition']);
+            test_assert_same("default-src 'none'; sandbox",$headers['Content-Security-Policy']);
+            [$status,$headHeaders,$body]=$f->dispatch('HEAD',$public);test_assert_same(200,$status);test_assert_same('',$body);
+            test_assert_same($headers,$headHeaders);test_assert_same((string)strlen($bytes),$headHeaders['Content-Length']);
             $f->service()->withdraw(1,10,1,1,true);test_assert_same(404,$f->dispatch('GET',$public)[0]);test_assert_same(404,$f->dispatch('HEAD',$public)[0]);test_assert_same([],$f->rows('store_catalog_publication_media'));
         }finally{$f->close();}
     },
