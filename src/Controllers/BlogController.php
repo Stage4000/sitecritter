@@ -9,6 +9,8 @@ use App\Services\BlogConflict;
 use App\Services\BlogService;
 use App\Services\BlogLayoutConflict;
 use App\Services\BlogLayoutSnapshot;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 final class BlogController
 {
     public function __construct(private readonly Application $app, private readonly ?\DateTimeImmutable $timePreviewClock = null) {}
@@ -85,7 +87,7 @@ final class BlogController
         $json = $mode === 'save' && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) return $json ? $this->layoutJson(['ok'=>false,'message'=>'Sign in before saving this layout.'],401) : $this->app->redirect('/login');
+            if ($user === null || $user === []) return $json ? $this->layoutJson(['ok'=>false,'message'=>'Sign in before saving this layout.'],401) : $this->app->redirect('/login');
             $roles = (array)($user['roles']??[]);
             if (in_array('admin',$roles,true)) return $json ? $this->layoutJson(['ok'=>false,'message'=>'Use this website’s customer account.'],403) : $this->app->redirect('/admin');
             if (!in_array('customer',$roles,true)) throw new \DomainException('Blog layout unavailable.');
@@ -100,14 +102,16 @@ final class BlogController
                 return $this->app->render('customer/blog-index-preview',$context+$workspace+['before'=>$before,'topic'=>$topic]);
             }
             $context = $this->app->blog()->workspace($customer,$service,includeLayout:true);
+            $website = $this->layoutWebsiteId($context['website'] ?? null);
+            $savedLayout = $this->savedLayoutValues($context['blogLayout'] ?? null);
+            $identity = BlogLayoutSnapshot::identity($actor,$customer,$service,$website);
+            $snapshot = BlogLayoutSnapshot::scoped(BlogLayoutSnapshot::receipt($savedLayout),$identity);
         } catch (\DomainException) {
             return $json ? $this->layoutJson(['ok'=>false,'message'=>'This Blog layout is unavailable. Reopen this website.'],404) : $this->app->render('customer/articles-unavailable',[],404);
         } catch (\Throwable) {
             return $json ? $this->layoutJson(['ok'=>false,'message'=>'The saved layout could not be opened. Keep your choices and review a fresh copy.'],503) : $this->app->render('customer/articles-unavailable',[],503);
         }
         $context += $workspace;
-        $identity = BlogLayoutSnapshot::identity($actor,$customer,$service,(int)$context['website']['id']);
-        $snapshot = BlogLayoutSnapshot::scoped(BlogLayoutSnapshot::receipt($context['blogLayout']),$identity);
         $revision = $snapshot['revision'];
         $status = 200; $notice = ''; $savePaused = false; $current = null;
         if ($mode === 'save') {
@@ -119,13 +123,12 @@ final class BlogController
             $details = $request->bodyInput('show_details') ?? '0';
             $valid = is_string($layout) && BlogLayoutSnapshot::supported($layout) && in_array($details,['0','1'],true);
             if ($valid) {
-                $context['blogLayout']['layout'] = $layout;
-                $context['blogLayout']['showDetails'] = $details === '1';
+                $context['blogLayout'] = array_replace($savedLayout, ['layout'=>$layout, 'showDetails'=>$details === '1']);
             }
             $csrf = $request->bodyInput('_csrf');
             $attempted = false;
             try {
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     if ($json) return $this->layoutJson(['ok'=>false,'message'=>'Your session needs refreshing. Keep your choices and review a fresh copy.'],419);
                     $notice = 'Your session needs refreshing. Keep this copy open while you compare with a fresh layout.';
                     $status = 403; $savePaused = true;
@@ -144,9 +147,9 @@ final class BlogController
                         }
                     };
                     $attempted = true;
-                    $receipt = $this->app->blog()->saveLayout($customer,$service,$expected,$layout,$details==='1',$actor,(int)$context['website']['id'],$authorize);
+                    $receipt = $this->app->blog()->saveLayout($customer,$service,$expected,$layout,$details==='1',$actor,$website,$authorize);
                     if ($json) return $this->layoutJson(['ok'=>true,'snapshot'=>BlogLayoutSnapshot::scoped($receipt,$identity)]);
-                    flash('success','Blog layout saved. Open an article preview to see it.');
+                    FlashMessages::add('success','Blog layout saved. Open an article preview to see it.');
                     return $this->app->redirect('/services/'.$service.'/builder/blog-layout',303);
                 }
             } catch (BlogLayoutConflict $conflict) {
@@ -166,6 +169,24 @@ final class BlogController
         return $this->app->render('customer/blog-layout',$context+[
             'notice'=>$notice,'savePaused'=>$savePaused,'layoutSnapshot'=>$snapshot,'layoutRevision'=>$revision,'currentLayoutSnapshot'=>$current,
         ],$status);
+    }
+
+    private function layoutWebsiteId(mixed $website): int
+    {
+        if (!is_array($website) || !is_int($website['id'] ?? null) || $website['id'] < 1) {
+            throw new \RuntimeException('Saved Blog website is invalid.');
+        }
+        return $website['id'];
+    }
+
+    /** @return array{layout:string,showDetails:bool,revision:int} */
+    private function savedLayoutValues(mixed $stored): array
+    {
+        if (!is_array($stored) || !is_string($stored['layout'] ?? null) || !BlogLayoutSnapshot::supported($stored['layout'])
+            || !is_bool($stored['showDetails'] ?? null) || !is_int($stored['revision'] ?? null) || $stored['revision'] < 0) {
+            throw new \RuntimeException('Stored Blog layout is invalid.');
+        }
+        return ['layout'=>$stored['layout'], 'showDetails'=>$stored['showDetails'], 'revision'=>$stored['revision']];
     }
 
     /** @param array<mixed> $body */
@@ -189,7 +210,7 @@ final class BlogController
     {
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) {
+            if ($user === null || $user === []) {
                 return $this->app->redirect('/login');
             }
             if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
@@ -223,7 +244,7 @@ final class BlogController
         if ($write && $article !== null) {
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     throw new \DomainException('Reopen this page to refresh your session, then try again.');
                 }
                 $version = $this->number($request->bodyInput('plan_version'), 0);
@@ -301,7 +322,7 @@ final class BlogController
     private function versionAction(Request $r,bool $restoring):Response
     {
         try{
-            $user=$this->app->auth()->refreshUser();if(!$user){return $this->app->redirect('/login');}
+            $user=$this->app->auth()->refreshUser();if($user===null||$user===[]){return $this->app->redirect('/login');}
             if(in_array('admin',(array)($user['roles']??[]),true)){return $this->app->redirect('/admin');}
             if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
                 throw new \DomainException('Website articles unavailable.');
@@ -313,10 +334,10 @@ final class BlogController
         $notice='';$status=200;$canRestore=true;
         if($restoring){
             try{
-                $csrf=$r->bodyInput('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)||$r->input('confirm_restore')!=='1'){throw new \DomainException('Confirmation required.');}
+                $csrf=$r->bodyInput('_csrf');if(!is_string($csrf)||!CsrfToken::verify($csrf)||$r->input('confirm_restore')!=='1'){throw new \DomainException('Confirmation required.');}
                 $expected=$this->number($r->input('current_revision'),1);
                 $this->app->blog()->restoreDraft($customer,$service,$id,$source,$expected,(int)$user['id']);
-                flash('success','Saved version restored as a new private draft. Your previous draft is still in saved versions.');
+                FlashMessages::add('success','Saved version restored as a new private draft. Your previous draft is still in saved versions.');
                 return $this->app->redirect('/services/'.$service.'/articles/'.$id);
             }catch(BlogConflict){$notice='Your current draft changed in another tab. Nothing was restored. Open the current draft and review it before opening this saved version again.';$status=409;$canRestore=false;}
             catch(\DomainException){$notice='This version could not be restored. Confirm the choice, refresh your session if needed, and check that its photo is still available.';$status=422;}
@@ -331,7 +352,7 @@ final class BlogController
             return $this->saveInlineDraft($r);
         }
         try{
-            $user=$this->app->auth()->refreshUser();if(!$user){return $this->app->redirect('/login');}
+            $user=$this->app->auth()->refreshUser();if($user===null||$user===[]){return $this->app->redirect('/login');}
             if(in_array('admin',(array)($user['roles']??[]),true)){return $this->app->redirect('/admin');}
             if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
                 throw new \DomainException('Website articles unavailable.');
@@ -420,7 +441,7 @@ final class BlogController
             try{
                 $expectedRevision=$this->number($r->bodyInput('revision'),0);
                 $revision=$expectedRevision;
-                $csrf=$r->bodyInput('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)){throw new \DomainException('Invalid session.');}
+                $csrf=$r->bodyInput('_csrf');if(!is_string($csrf)||!CsrfToken::verify($csrf)){throw new \DomainException('Invalid session.');}
                 if(!empty($values['bodyInvalid']))throw new \DomainException('The article body could not be retained.');
                 if(is_string($raw['body_action'])&&$raw['body_action']!=='') {
                     $values=array_replace($values,\App\Services\BlogBodyComposer::compose($raw,$raw['body_action']));
@@ -468,7 +489,7 @@ final class BlogController
             ['Content-Type'=>'application/json; charset=utf-8','Cache-Control'=>'private, no-store','Vary'=>'Accept']);
         try {
             $user=$this->app->auth()->refreshUser();
-            if (!$user) return $reply(['ok'=>false,'message'=>'Sign in before saving this article.'],401);
+            if ($user === null || $user === []) return $reply(['ok'=>false,'message'=>'Sign in before saving this article.'],401);
             $roles=(array)($user['roles']??[]);
             if (!in_array('customer',$roles,true) || in_array('admin',$roles,true)) {
                 return $reply(['ok'=>false,'message'=>'Use this website’s customer account.'],403);
@@ -484,7 +505,7 @@ final class BlogController
             return $reply(['ok'=>false,'message'=>'The saved article could not be opened. Keep your edits and compare a fresh copy.'],503);
         }
         $csrf=$request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) return $reply(['ok'=>false,'message'=>'Your session needs refreshing. Keep your edits and compare a fresh copy.'],419);
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) return $reply(['ok'=>false,'message'=>'Your session needs refreshing. Keep your edits and compare a fresh copy.'],419);
         $version=$request->bodyInput('revision');
         if ($nonce==='' || !is_string($version) || !preg_match('/^[1-9][0-9]*$/D',$version)) return $reply(['ok'=>false,'message'=>'The draft version could not be verified. Open a fresh saved copy.'],409);
         try {
