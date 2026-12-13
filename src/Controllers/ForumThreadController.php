@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\ForumThreadChangeNotice;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumThreadConflictReason;
 use App\Services\ForumWritePermissionChanged;
@@ -171,7 +172,7 @@ final class ForumThreadController
                     $notice = $error->publicNotice();
                 } catch (InvalidArgumentException $error) {
                     $status = 422;
-                    $notice = $error->getMessage();
+                    $notice = ForumThreadChangeNotice::invalid($error);
                 } catch (Throwable) {
                     $status = 503;
                     $notice = 'We could not confirm the change. Review the thread list before trying again.';
