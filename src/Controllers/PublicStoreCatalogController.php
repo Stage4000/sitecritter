@@ -129,13 +129,24 @@ final class PublicStoreCatalogController
         try {
             $media = (new StoreCatalogPublicationService($this->app))->publicMedia($key, $sha, $extension);
             if ($media === null) { return $this->unavailable($request, 404); }
-            $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'][$extension];
+            // Serve only the fixed public raster response formats. Neither
+            // header comes from a URL component or a stored media label.
+            [$mime, $disposition] = match ($extension) {
+                'png' => ['image/png', 'inline; filename="product-photo.png"'],
+                'jpg' => ['image/jpeg', 'inline; filename="product-photo.jpg"'],
+                'gif' => ['image/gif', 'inline; filename="product-photo.gif"'],
+                'webp' => ['image/webp', 'inline; filename="product-photo.webp"'],
+                default => throw new InvalidArgumentException('The catalog photo type is unavailable.'),
+            };
             if ($media['mime'] !== $mime
                 || !hash_equals($sha, hash('sha256', $media['bytes'])) || !BlogReleaseMedia::validImage($media['bytes'], $extension)) {
                 return $this->unavailable($request, 404);
             }
-            return $this->response($request, $media['bytes'], 200, ['Content-Type' => $mime,
-                'Content-Disposition' => 'inline; filename="product-photo.' . $extension . '"']);
+            $headers = ['Content-Security-Policy' => "default-src 'none'; sandbox"] + self::HEADERS + [
+                'Content-Type' => $mime, 'Content-Disposition' => $disposition,
+                'Content-Length' => (string) strlen($media['bytes']),
+            ];
+            return new Response($request->method() === 'HEAD' ? '' : $media['bytes'], 200, $headers);
         } catch (DomainException | InvalidArgumentException) {
             return $this->unavailable($request, 404);
         } catch (Throwable) {

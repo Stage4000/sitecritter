@@ -79,7 +79,7 @@ final class StoreStockCountsController
             }
             $result=$model->apply($customer,$service,$product,$actor,$input,$authorize);
             flash('success',$result['replayed']?'These counts were already recorded. No new stock change was made.':'Reviewed stock counts recorded.');
-            return $this->app->redirect($this->base($service,$product).'/receipts/'.$input['operation_key'])->withHeaders($headers);
+            return $this->app->redirect($this->base($service,$product).'/receipts/'.rawurlencode($result['operationKey']))->withHeaders($headers);
         } catch(StoreWritePermissionChanged) { return $this->unavailable($service,$product,403)->withHeaders($headers); }
         catch(StoreStockCountValidation $error) { $status=422;$notice=$error->getMessage(); }
         catch(StoreProductConflict) { $status=409;$notice='Saved stock or this request changed. No new counts were confirmed. Keep your entries and compare a fresh saved view.'; }
