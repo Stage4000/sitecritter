@@ -19,7 +19,7 @@ function bridge(t){
  return input=>{const response=pending.then(async()=>{php.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=response.catch(()=>{});return response;};
 }
 for(const width of [390,1440]) test(`owner rename remove revert publish rollback keyboard workflow ${width}px`,async t=>{
- const call=bridge(t),ctx=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});t.after(()=>ctx.close());const results=[],unexpected=[];
+ const call=bridge(t),ctx=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce',colorScheme:width===1440?'dark':'light'});t.after(()=>ctx.close());const results=[],unexpected=[];
  const host='site.customer-1.invalid', publicOrigin='https://'+host;
  const publicGet=async target=>{
   const response=await call({admittedRequest:{host,method:'GET',target}});
@@ -65,6 +65,27 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  const openRedirects=async()=>{if(await page.locator('#redirect-draft-options').getAttribute('open')===null)await page.getByText('Redirect draft and page exclusions',{exact:true}).click();};
  const submit=async(button,keyboard=false)=>{const response=page.waitForResponse(r=>r.url()===base+'/releases'&&r.request().method()==='POST');if(keyboard){await button.focus();await page.keyboard.press('Enter');}else{await button.click();}await response;await page.locator(`[data-redirect-revision="${results.at(-1).revision}"]`).waitFor();};
  await page.goto(base+'/releases');
+ const summary=page.locator('.site-builder-release-summary');
+ const counts=summary.getByRole('list',{name:'Checked release contents'});
+ assert.match(await counts.innerText(),/2 pages included/);
+ assert.doesNotMatch(await counts.innerText(),/Page changes/);
+ const firstStep=summary.getByRole('link',{name:'Preview pages first'});
+ const contrast=await firstStep.evaluate(el=>{
+  const luminance=color=>color.match(/\d+/g).slice(0,3).reduce((sum,v,i)=>{
+   const channel=Number(v)/255;
+   return sum+[.2126,.7152,.0722][i]*(channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4);
+  },0);
+  const style=getComputedStyle(el),text=luminance(style.color),background=luminance(style.backgroundColor);
+  return (Math.max(text,background)+.05)/(Math.min(text,background)+.05);
+ });
+ assert.ok(contrast>=4.5,`Review action contrast ${contrast}`);
+ await firstStep.press('Enter');
+ await page.waitForURL(url=>url.hash==='#release-saved-pages');
+ assert.equal(await page.locator('#release-saved-pages').evaluate(el=>el===document.activeElement),true);
+ if(process.env.BUILDER_RELEASE_SCREENSHOTS){
+  mkdirSync(process.env.BUILDER_RELEASE_SCREENSHOTS,{recursive:true});
+  await summary.screenshot({path:resolve(process.env.BUILDER_RELEASE_SCREENSHOTS,`review-${width}.png`)});
+ }
  const steps=page.getByRole('navigation',{name:'Publishing steps',exact:true});
  for(const [label,id] of [['Edit redirect draft','redirect-draft'],['Jump to saved link checks','saved-link-checks'],['Review checked release','checked-release-confirmation']]){
   const link=steps.getByRole('link',{name:label,exact:true});
@@ -79,10 +100,14 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'matches');
  assert.match(await contactSelection.innerText(),/matches the selected release/);
+ assert.match(await counts.innerText(),/0 added · 0 updated · 0 removed/);
+ assert.equal(await summary.getByText('This version is already selected').isVisible(),true);
  await liveRenameState('/contact','/reach',false);
  await call({method:'GET',path:'/services/10/builder/releases',fixtureHomepageMarker:'duplicate'});
  await page.goto(base+'/releases');
  await page.getByText(/Choose exactly one saved homepage at/).waitFor();
+ assert.equal(await counts.count(),0);
+ assert.equal(await summary.getByRole('link',{name:'See what needs fixing'}).getAttribute('href'),'#saved-link-checks');
  assert.equal(await page.getByRole('button',{name:'Publish checked release'}).count(),0);
  assert.equal(results.at(-1).selected.id,first.id);
  await liveRenameState('/contact','/reach',false);
@@ -97,6 +122,9 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  const firstPreviewResponse=await preview.goto(new URL(originalPreview,base).href);
  assert.equal(firstPreviewResponse.status(),200);
  assert.equal(results.at(-1).selected.id,first.id);
+ const [editor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('link',{name:'Edit page Contact (new tab)'}).press('Enter')]);
+ await editor.waitForURL(base+'/pages/2');
+ await editor.close();
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
  // The fixture's redirect GET must commit before the next navigation.
  const previousRevision=await page.locator('[name=access_revision]').inputValue();
@@ -130,6 +158,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await preview.close();
  await page.goto(base+'/releases');await page.getByLabel('Suggested address change',{exact:true}).waitFor();
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'different');
+ assert.match(await counts.innerText(),/0 added · 1 updated · 0 removed/);
  assert.match(await contactSelection.innerText(),/different saved version at \/contact/);
  await openRedirects();
  const textarea=page.getByLabel('Same-site redirects',{exact:true});
@@ -145,17 +174,21 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  const revisionBefore=results.at(-1).revision, auditsBefore=results.at(-1).audits;
  await submit(stage,true);
  await page.getByRole('link',{name:'Save or discard unsaved redirects'}).waitFor();
+ assert.equal(await summary.getByText('Your redirect edits are unsaved').isVisible(),true);
  assert.equal(await textarea.inputValue(),'/earlier  ->  /\n/contact -> /reach');
  assert.equal(results.at(-1).revision,revisionBefore);
  assert.equal(results.at(-1).audits,auditsBefore);
  assert.equal(results.at(-1).selected.id,first.id);
  assert.equal(await page.getByRole('button',{name:'Publish checked release'}).count(),0);
  await liveRenameState('/contact','/reach',false);
+ assert.equal(await page.locator('.release-review-select details').count(),0);
  const fresh=await call({method:'GET',path:'/services/10/builder/releases'});
  assert.equal(fresh.revision,revisionBefore);
  assert.doesNotMatch(fresh.body,/earlier/);
  await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);
  await page.getByRole('status').waitFor();
+ await page.getByText('Check address changes (2)',{exact:true}).press('Enter');
+ assert.match(await page.locator('.release-review-select details').innerText(),/\/contact redirects to \/reach/);
  assert.equal(results.at(-1).selected.id,first.id);
  await liveRenameState('/contact','/reach',false);
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();const second=results.at(-1).selected;assert.notEqual(second.id,first.id);
@@ -165,6 +198,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
  await openRedirects();await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();await openRedirects();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/earlier  ->  /\n/contact -> /reach');
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
+ assert.match(await counts.innerText(),/0 added · 0 updated · 1 removed/);
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'absent');
  assert.match(await contactSelection.innerText(),/Not in the selected release/);
