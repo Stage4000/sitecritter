@@ -183,6 +183,45 @@ return [
         });
     },
 
+    'Saved Builder preview stays on the exact reviewed revision and preserves the selected simulation' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $pageId = $fixture->homePageId;
+            $path = '/services/10/builder/pages/' . $pageId;
+            $csrf = ['_csrf' => 'paid-access-fixture'];
+            $offer = ['name' => 'Studio membership', 'price' => '5.00', 'term' => 'once', 'pages' => [(string) $pageId],
+                'revision' => '0', 'create_key' => str_repeat('d', 32)] + $csrf;
+            test_assert_same(302, $send('POST', '/services/10/paid-access/new', $offer)['status']);
+            test_assert_same(1, preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $path)['body'], $before));
+            $input = ['title' => 'Studio notebook', 'slug' => '/', 'is_homepage' => '1',
+                'hero_heading' => 'Studio notebook', 'hero_body' => 'The workshop notes for members.',
+                'access_visibility' => 'members', 'access_offer' => '1', 'access_visitor_copy' => 'Join the studio.',
+                'access_revision' => $before[1]] + $csrf;
+            test_assert_same(302, $send('POST', $path, $input)['status']);
+
+            $query = $db->prepare('SELECT current_revision_id FROM website_pages WHERE id = ?');
+            $query->execute([$pageId]);
+            $current = (int) $query->fetchColumn();
+            test_assert_true($current > 0);
+            $preview = $path . '/preview?reviewed_revision=' . $current . '&access_preview=';
+            $visitor = $send('GET', $preview . 'visitor');
+            $pending = $send('GET', $preview . 'pending');
+            $member = $send('GET', $preview . 'active');
+            foreach ([$visitor, $pending, $member] as $response) {
+                test_assert_same(200, $response['status']);
+                test_assert_same('private, no-store', $response['headers']['Cache-Control']);
+            }
+            test_assert_true(str_contains($visitor['body'], 'Join the studio.'));
+            test_assert_true(str_contains($pending['body'], 'Payment is processing'));
+            test_assert_true(!str_contains($visitor['body'], 'The workshop notes for members.'));
+            test_assert_true(!str_contains($pending['body'], 'The workshop notes for members.'));
+            test_assert_true(str_contains($member['body'], 'The workshop notes for members.'));
+            $stale = $send('GET', $path . '/preview?reviewed_revision=' . ($current + 1) . '&access_preview=active');
+            test_assert_same(409, $stale['status']);
+            test_assert_true(str_contains($stale['body'], 'Saved preview changed'));
+            test_assert_true(!str_contains($stale['body'], 'The workshop notes for members.'));
+        });
+    },
+
     'Builder denies gated restore, legacy output and form receipts without changing existing files' => static function (): void {
         with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $siteRoot = $fixture->root . '/sites';

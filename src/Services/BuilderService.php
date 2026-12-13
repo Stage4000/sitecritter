@@ -943,19 +943,37 @@ class BuilderService
     public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation, ?int $reviewedRevision = null): array
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
-        if ($reviewedRevision !== null && (!is_array($context['page'] ?? null)
-            || $reviewedRevision !== (int) ($context['page']['current_revision_id'] ?? 0))) {
+        /** @var mixed $page */
+        $page = $context['page'] ?? null;
+        /** @var mixed $website */
+        $website = $context['website'] ?? null;
+        /** @var mixed $service */
+        $service = $context['service'] ?? null;
+        if ($reviewedRevision !== null
+            && (!is_array($page) || $reviewedRevision !== self::previewReferenceId($page['current_revision_id'] ?? null))) {
             return [];
         }
-        $context['website']['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $context['website']['id']);
-        $page = $context['page'];
+        if (!is_array($page) || !is_array($website) || !is_array($service) || !is_array($page['current_content'] ?? null)
+            || ($websiteId = self::previewReferenceId($website['id'] ?? null)) === null) {
+            throw new RuntimeException('The Builder preview context could not be verified.');
+        }
+        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, $websiteId);
         $schema = $page['current_content'];
-        $gate = $context['access_policy'];
+        $gate = BuilderPageAccess::policy($schema);
         $state = '';
         $navPages = [];
         if ($gate === null) {
-            foreach ($this->listPages((int) $context['website']['id']) as $navPage) {
-                if (BuilderPageAccess::policy(json_decode((string) $navPage['current_content_json'], true)) === null) {
+            /** @var mixed $navPage */
+            foreach ($this->listPages($websiteId) as $navPage) {
+                if (!is_array($navPage)) {
+                    throw new RuntimeException('Builder preview navigation could not be verified.');
+                }
+                /** @var mixed $navContent */
+                $navContent = $navPage['current_content_json'] ?? null;
+                if ($navContent !== null && !is_string($navContent)) {
+                    throw new RuntimeException('A Builder preview navigation revision could not be verified.');
+                }
+                if (BuilderPageAccess::policy($navContent === null ? null : json_decode($navContent, true)) === null) {
                     $navPages[] = $navPage;
                 }
             }
@@ -976,8 +994,8 @@ class BuilderService
         }
 
         $html = $this->renderPageHtml(
-            $this->renderSiteName($context['website'], $context['service']),
-            $context['website'],
+            $this->renderSiteName($website, $service),
+            $website,
             $page,
             $schema,
             $navPages,
@@ -985,7 +1003,7 @@ class BuilderService
             $state
         );
         $files = ['index.html' => $html];
-        $selected = $this->selectedGoogleFonts($context['website']);
+        $selected = $this->selectedGoogleFonts($website);
         if ($selected === null) return $files;
         try {
             // A relative query keeps the same authenticated page URL and access state.
@@ -1002,6 +1020,19 @@ class BuilderService
             return ['index.html' => str_replace('</body>', $notice . '</body>', $html)];
         }
     }
+
+    private static function previewReferenceId(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+        if (!is_string($value) || preg_match('/\A[1-9][0-9]*\z/D', $value) !== 1) {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $id === false ? null : $id;
+    }
+
 
     /**
      * Read an immutable design, without selecting it as the draft or release.
