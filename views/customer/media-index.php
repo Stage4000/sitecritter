@@ -69,8 +69,13 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
             <?= csrf_input() ?>
             <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= e((string) $nativeProduct['id']) ?>"><?php endif; ?>
             <label for="media-file">Image file</label>
-            <input class="form-control" id="media-file" type="file" name="asset" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="media-file-help">
+            <input class="form-control" id="media-file" type="file" name="asset" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="media-file-help media-upload-feedback">
             <small id="media-file-help">JPG, PNG, GIF or WebP, up to 2 MB. Images stay in this website’s library.</small>
+            <figure class="media-upload-preview" data-media-upload-preview hidden>
+                <img alt="" data-media-upload-image>
+                <figcaption data-media-upload-caption></figcaption>
+            </figure>
+            <p class="media-upload-feedback" id="media-upload-feedback" data-media-upload-feedback role="status" aria-live="polite"></p>
             <label for="media-description">Image description (optional)</label>
             <input class="form-control" id="media-description" type="text" name="alt_text" maxlength="255" value="<?= e($description) ?>" aria-describedby="media-description-help">
             <small id="media-description-help">Describe useful details for someone who cannot see the image. You can write a different description each time you use it.</small>
@@ -131,5 +136,5 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
         <a class="site-link" data-media-page-link href="<?= e($newestMedia) ?>">Newest images</a>
     </nav>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=upload-dialog-1">
-<script src="/assets/media-picker.js?v=4" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=upload-preview-1">
+<script src="/assets/media-picker.js?v=upload-preview-1" defer></script>

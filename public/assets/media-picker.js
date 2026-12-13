@@ -79,6 +79,54 @@
     const upload = library.querySelector('.media-upload');
     const uploadSummary = upload?.querySelector('summary');
     const uploadForm = upload?.querySelector('[data-media-upload]');
+    const fileField = uploadForm?.querySelector('input[type="file"]');
+    const preview = uploadForm?.querySelector('[data-media-upload-preview]');
+    const previewImage = preview?.querySelector('[data-media-upload-image]');
+    const previewCaption = preview?.querySelector('[data-media-upload-caption]');
+    const uploadFeedback = uploadForm?.querySelector('[data-media-upload-feedback]');
+    if (fileField && preview && previewImage && previewCaption && uploadFeedback) {
+        let previewUrl = null;
+        const clearPreview = () => {
+            previewImage.removeAttribute('src');
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+            preview.hidden = true;
+            previewCaption.textContent = '';
+        };
+        fileField.addEventListener('change', () => {
+            clearPreview();
+            fileField.setCustomValidity('');
+            fileField.removeAttribute('aria-invalid');
+            const file = fileField.files?.[0];
+            uploadFeedback.textContent = '';
+            if (!file) return;
+            const type = file.type.toLowerCase();
+            // Some browsers leave File.type empty. Let the server inspect those
+            // familiar extensions; it remains the authority on actual bytes.
+            const supported = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(type)
+                || (type === '' && /\.(?:jpe?g|png|gif|webp)$/i.test(file.name));
+            const problem = file.size > 2 * 1024 * 1024
+                ? 'This image is over 2 MB. Choose a smaller image before uploading.'
+                : file.size === 0 ? 'This image is empty. Choose another image before uploading.'
+                : !supported ? 'Choose a JPG, PNG, GIF or WebP image before uploading.' : '';
+            if (problem) {
+                fileField.setCustomValidity(problem);
+                fileField.setAttribute('aria-invalid', 'true');
+                uploadFeedback.textContent = problem;
+                return;
+            }
+            previewCaption.textContent = file.name;
+            preview.hidden = false;
+            uploadFeedback.textContent = 'Selected image: ' + file.name + '. Review the preview, then upload when ready.';
+            previewImage.onerror = () => {
+                clearPreview();
+                uploadFeedback.textContent = 'This image could not be previewed. The upload will be checked after submission.';
+            };
+            previewUrl = URL.createObjectURL(file);
+            previewImage.src = previewUrl;
+        });
+        window.addEventListener('pagehide', clearPreview);
+    }
     // Keep the first upload and failed-upload recovery visible in the native form.
     // On a populated library, move that same form into a modal when asked to upload.
     if (upload && uploadSummary && uploadForm && !upload.open && typeof HTMLDialogElement !== 'undefined') {
