@@ -595,8 +595,13 @@ class BuilderController
                 $widget->change($customer, $service, $actor, $password, $operation, $version, $site);
             } elseif ($request->method() !== 'GET') { throw new \App\SupportDesk\SupportError('Method not allowed.', 405); }
             return $reply($widget->state($customer, $service, $actor) + ['csrf' => csrf_token()]);
-        } catch (\App\SupportDesk\SupportError $error) { return $reply(['error' => $error->getMessage()], $error->status); }
-        catch (\Throwable) { return $reply(['error' => 'The widget settings could not be verified. Review the saved settings before retrying.'], 503); }
+        } catch (\App\SupportDesk\SupportError $error) {
+            $notice = \App\SupportDesk\BuilderWidgetNotice::fromSupportError($error);
+            return $reply(['error' => $notice->value], $notice->status());
+        } catch (\Throwable) {
+            $notice = \App\SupportDesk\BuilderWidgetNotice::UnverifiedSettings;
+            return $reply(['error' => $notice->value], $notice->status());
+        }
     }
 
     /**

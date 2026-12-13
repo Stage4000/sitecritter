@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\SupportDesk\{BuilderWidget,Schema,SupportError};
+use App\SupportDesk\{BuilderWidget,BuilderWidgetNotice,Schema,SupportError};
 
 /** @return array{PDO,BuilderWidget} */
 function supportBuilderFixture():array{
@@ -32,6 +32,26 @@ function supportBuilderDenied(callable $action,int $status):void{
 }
 
 return [
+    'Builder widget admits only its defined notice and matching status' => static function(): void {
+        foreach ([
+            [422,'Current password was not accepted.'],
+            [409,'Widget settings changed. Reload current settings before saving again.'],
+            [400,'Use one exact HTTPS origin, with no path, wildcard or credentials.'],
+            [429,'Too many requests. Please wait.'],
+        ] as [$status,$message]) {
+            $notice = BuilderWidgetNotice::fromSupportError(new SupportError($message,$status));
+            test_assert_same($message,$notice->value);
+            test_assert_same($status,$notice->status());
+        }
+        foreach ([
+            new SupportError('Synthetic internal storage diagnostic.',403),
+            new SupportError('Current password was not accepted.',500),
+        ] as $error) {
+            $notice = BuilderWidgetNotice::fromSupportError($error);
+            test_assert_same(503,$notice->status());
+            test_assert_same('The widget settings could not be verified. Review the saved settings before retrying.',$notice->value);
+        }
+    },
     'Builder widget binding requires owned enrollment explicit manager exact origin and current password' => static function():void{
         [$db,$widget]=supportBuilderFixture();$pw='Synthetic builder current password';
         $state=$widget->state(1,7,1);test_assert_same([1,4],array_column($state['choices'],'id'));test_assert_same(0,$state['version']);
