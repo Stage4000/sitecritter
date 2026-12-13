@@ -305,15 +305,17 @@ final class SiteConnectionService
         // A second committed authority read closes the gap between durable start and transport admission.
         $probe=$this->transaction(function(string $lock) use($customer,$service,$actor,$started,$targetBinding,$challengeId):array {
             $scope=$this->scope($customer,$service,$actor,$lock); $this->actionable($scope,$targetBinding);
-            $head=$this->head($service,$lock); $this->active($head,$started['id'],$challengeId,$targetBinding);
-            return ['hostname'=>$scope['target']['hostname'],'bytes'=>$this->proofBytes($head)];
+            $head=$this->active($this->head($service,$lock),$started['id'],$challengeId,$targetBinding);
+            // The submitted ID only confirms the exact saved challenge. Transport uses the locked record.
+            $target=$scope['target'] ?? throw new SiteConnectionConflict();
+            return ['hostname'=>$target['hostname'],'challengeId'=>$head['challenge_id'],'bytes'=>$this->proofBytes($head)];
         });
-        try {$observation=SiteConnectionObservation::validate($this->observer->observe($probe['hostname'],$challengeId,$probe['bytes']));}
+        try {$observation=SiteConnectionObservation::validate($this->observer->observe($probe['hostname'],$probe['challengeId'],$probe['bytes']));}
         catch(Throwable) {$observation=SiteConnectionObservation::unavailable();}
         return $this->transaction(function(string $lock) use($customer,$service,$actor,$started,$targetBinding,$challengeId,$observation):array {
             $scope=$this->scope($customer,$service,$actor,$lock); $this->actionable($scope,$targetBinding);
-            $head=$this->head($service,$lock); $this->active($head,$started['id'],$challengeId,$targetBinding);
-            $revision=($head['revision'] ?? throw new SiteConnectionConflict())+1; $this->revision($revision);
+            $head=$this->active($this->head($service,$lock),$started['id'],$challengeId,$targetBinding);
+            $revision=$head['revision']+1; $this->revision($revision);
             $update=$this->query('UPDATE site_connection_operations SET state=\'completed\',completed_at=?,observation_json=?,result_revision=? WHERE id=? AND state=\'checking\'',
                 [$this->now(),json_encode($observation,JSON_THROW_ON_ERROR),$revision,$started['id']]);
             if($update->rowCount()!==1) {throw new SiteConnectionConflict();}
@@ -366,13 +368,16 @@ final class SiteConnectionService
     {
         if(($head===null?0:$head['revision'])!==$revision) {throw new SiteConnectionConflict();}
     }
-    /** @param ConnectionHead|null $head */
-    private function active(?array $head,int $id,string $challenge,string $binding):void
+    /** @param ConnectionHead|null $head
+     * @return ConnectionHead
+     */
+    private function active(?array $head,int $id,string $challenge,string $binding):array
     {
         if($head===null || $head['active_check_id']!==$id || !hash_equals($head['challenge_id'],$challenge)
             || !hash_equals($head['target_binding'],$binding) || $head['expires_at']<=$this->now()) {throw new SiteConnectionConflict();}
         $row=$this->row('SELECT state,result_revision FROM site_connection_operations WHERE id=?',[$id]);
         if($row===null || $row['state']!=='checking' || (int)$row['result_revision']!==$head['revision']) {throw new SiteConnectionConflict();}
+        return $head;
     }
     /** @return ConnectionHead|null */
     private function head(int $service,string $lock):?array
