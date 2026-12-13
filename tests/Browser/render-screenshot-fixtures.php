@@ -555,6 +555,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $firstWebsite = $siteOperations['service'];
+    $guide = new App\Services\OnboardingService();
+    $firstWebsite['onboarding'] = $guide->serviceChecklist($firstWebsite);
+    $firstDashboard = array_replace($base, ['services' => [$firstWebsite],
+        'dashboard_onboarding' => $guide->dashboardSummary([$firstWebsite])]);
+    $firstDashboard['dashboard_onboarding']['homepages'] = [['id' => 75, 'name' => 'Summer studio']];
+    $save('state-first-homepage', $render('customer/dashboard', $firstDashboard, 'customer'),
+        ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
     $customOperations = $base;
     $customOperations['service'] = array_replace($service, ['status' => 'active', 'builder_enabled' => 0, 'website' => null]);
     $save('state-custom-website-operations', $render('customer/service-detail', $customOperations, 'customer'),
