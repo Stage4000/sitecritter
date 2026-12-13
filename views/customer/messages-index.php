@@ -61,7 +61,6 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <summary class="btn btn-outline-secondary" aria-label="Message tools">Tools <span aria-hidden="true">⌄</span></summary>
             <div>
                 <?php if (!empty($canChangeInbox)): ?>
-                    <?php if ($messages !== [] && !$messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a><?php endif; ?>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview') ?>">Preview older messages</a>
                 <?php endif; ?>
@@ -144,15 +143,6 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <p class="mb-0"><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a></p>
     <?php endif; ?>
     </div>
-    <details class="site-module-help">
-        <summary>About this inbox</summary>
-        <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
-        <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
-        <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
-        <p>The attention filter includes alerts that started at least 15 minutes ago and still have no recorded result.</p>
-        <p>Times are shown as recorded. This screen does not show a timezone.</p>
-        <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
-    </details>
     <?php if ($messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a><?php endif; ?>
     <?php if ($messages === []): ?>
         <section class="site-empty-state" aria-labelledby="messages-empty-heading">
@@ -184,7 +174,12 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php endif; ?>
         </section>
     <?php else: ?>
-        <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+        <div class="site-inbox-list-heading">
+            <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+            <?php if (!empty($canChangeInbox) && !$messageOrganize): ?>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a>
+            <?php endif; ?>
+        </div>
         <?php if ($before !== null || $nextBefore !== null): ?>
             <nav aria-label="Message page shortcuts">
                 <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Back to newest messages</a><?php endif; ?>
@@ -239,5 +234,14 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Older messages</a><?php endif; ?>
         </nav>
     <?php endif; ?>
+    <details class="site-module-help">
+        <summary>About this inbox</summary>
+        <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
+        <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
+        <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
+        <p>The attention filter includes alerts that started at least 15 minutes ago and still have no recorded result.</p>
+        <p>Times are shown as recorded. This screen does not show a timezone.</p>
+        <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
+    </details>
 </div>
 <script src="/assets/forms-inbox-tools.js?v=1" defer></script>
