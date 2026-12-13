@@ -77,20 +77,30 @@
             studio: {brand: 'Form Studio', caption: 'Spaces and interiors', heading: 'Room to think.', layout: 'split'},
         };
         const drafts = new Map();
+        function renderText(element, value) {
+            element.replaceChildren(document.createTextNode(value));
+        }
         function currentScene() {
-            return studio.querySelector('[name=example]:checked').value;
+            const value = studio.querySelector('[name=example]:checked')?.value;
+            return value === 'table' || value === 'studio' ? value : 'stay';
         }
         function draw() {
             const key = currentScene();
             const scene = scenes[key];
             const draft = drafts.get(key) || scene;
-            brand.textContent = scene.brand;
-            caption.textContent = scene.caption;
+            renderText(brand, scene.brand);
+            renderText(caption, scene.caption);
             screen.dataset.scene = key;
             screen.dataset.layout = draft.layout;
-            studio.querySelector('[name=example-layout][value=' + draft.layout + ']').checked = true;
-            photo.src = '/assets/builder-demos/' + key + '-hero.webp';
-            heading.textContent = draft.heading || scene.heading;
+            for (const option of studio.querySelectorAll('[name=example-layout]')) {
+                option.checked = option.value === draft.layout;
+            }
+            switch (key) {
+                case 'table': photo.src = '/assets/builder-demos/table-hero.webp'; break;
+                case 'studio': photo.src = '/assets/builder-demos/studio-hero.webp'; break;
+                default: photo.src = '/assets/builder-demos/stay-hero.webp';
+            }
+            renderText(heading, draft.heading || scene.heading);
             input.value = draft.heading;
         }
         function edit() {
@@ -98,18 +108,18 @@
             const layout = studio.querySelector('[name=example-layout]:checked').value;
             drafts.set(key, {heading: input.value, layout});
             screen.dataset.layout = layout;
-            heading.textContent = input.value || scenes[key].heading;
+            renderText(heading, input.value || scenes[key].heading);
         }
         for (const radio of studio.querySelectorAll('[name=example]')) radio.addEventListener('change', () => {
             draw();
-            status.textContent = brand.textContent + ' preview. ' + heading.textContent;
+            renderText(status, brand.textContent + ' preview. ' + heading.textContent);
         });
         for (const radio of studio.querySelectorAll('[name=example-layout]')) radio.addEventListener('change', edit);
         input.addEventListener('input', edit);
         studio.querySelector('[data-reset-sample]').addEventListener('click', () => {
             drafts.delete(currentScene());
             draw();
-            status.textContent = brand.textContent + ' restored to its original design.';
+            renderText(status, brand.textContent + ' restored to its original design.');
         });
         draw();
         studio.querySelector('.sample-tools').hidden = false;
