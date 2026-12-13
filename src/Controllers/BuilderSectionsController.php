@@ -32,12 +32,12 @@ final class BuilderSectionsController
         try {
             $user=$this->app->auth()->refreshUser();
             if($user===null)return $this->app->redirect('/login')->withHeaders(self::HEADERS);
-            if(!$this->direct($user))throw new BuilderSectionAccessChanged('Use your direct customer account for My sections.');
+            if(!$this->direct($user))throw BuilderSectionAccessChanged::directAccountRequired();
             $customer=$this->id($user['customer_id']??null);$actor=$this->id($user['id']??null);$service=$this->id($request->route('id'));
             $identity=[$customer,$actor];$base='/services/'.$service.'/builder/sections';
             $authorize=function()use($customer,$actor):void {
                 $fresh=$this->app->auth()->refreshUser();
-                if($fresh===null || !$this->direct($fresh) || (int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer)throw new BuilderSectionAccessChanged('Your library access changed.');
+                if($fresh===null || !$this->direct($fresh) || (int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer)throw BuilderSectionAccessChanged::libraryAccessChanged();
             };
             $model=new BuilderSectionLibrary($this->app);$post=$request->method()==='POST';
             if($post) {
@@ -52,7 +52,7 @@ final class BuilderSectionsController
                     'action' => $request->bodyInput('action'),
                     'revision' => $request->bodyInput('revision'),
                 ];
-                $csrf=$request->bodyInput('_csrf');if(!is_string($csrf) || !CsrfToken::verify($csrf))throw new BuilderSectionAccessChanged('Your session needs refreshing. Keep your work and reopen My sections.');
+                $csrf=$request->bodyInput('_csrf');if(!is_string($csrf) || !CsrfToken::verify($csrf))throw BuilderSectionAccessChanged::sessionRefreshRequired();
             }
             if($mode==='download') {
                 $body=$model->download($customer,$service,$actor,$authorize);
@@ -99,7 +99,10 @@ final class BuilderSectionsController
                 return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$context['section']['block']));
             }
             return $this->page('builder-section-detail',$model->manage($customer,$service,$actor,$id,$authorize),$base);
-        }catch(BuilderSectionAccessChanged $error) { return $json?$this->json(['ok'=>false,'message'=>$error->getMessage()],403):$this->unavailable($base,403,$error->getMessage()); }
+        }catch(BuilderSectionAccessChanged $error) {
+            $message = $error->customerMessage();
+            return $json ? $this->json(['ok'=>false,'message'=>$message],403) : $this->unavailable($base,403,$message);
+        }
         catch(BuilderSectionConflict $error) { $status=409;$notice=$error->getMessage(); }
         catch(BuilderSectionValidationException $error) { $status=422;$notice=$error->getMessage(); }
         catch(DomainException) { return $json?$this->json(['ok'=>false,'message'=>'This library entry or website is unavailable.'],404):$this->unavailable($base,404,'This library entry or website is unavailable.'); }
