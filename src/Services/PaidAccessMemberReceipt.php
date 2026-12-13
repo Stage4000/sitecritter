@@ -4,11 +4,15 @@ namespace App\Services;
 use RuntimeException;
 /**
      * A bounded structural receipt; private content and raw codes cannot be projected from stored JSON.
-     */
+ * @phpstan-type MemberReceiptRow array{kind:string,id:int,generation:int,revision:int,expiresAt:?int,revokedAt:?int}
+ * @phpstan-type MemberReceipt array{operation:string,action:string,memberId:int,createdAt:int,codeExpiresAt:?int,rows:list<MemberReceiptRow>}
+ * @psalm-type MemberReceiptRow = array{kind:string,id:int,generation:int,revision:int,expiresAt:?int,revokedAt:?int}
+ * @psalm-type MemberReceipt = array{operation:string,action:string,memberId:int,createdAt:int,codeExpiresAt:?int,rows:list<MemberReceiptRow>}
+ */
 final class PaidAccessMemberReceipt
 {
     /**
-     * @return array<string,mixed>
+     * @return MemberReceipt
      */
     public static function decode(string$json):array
     {
@@ -28,6 +32,8 @@ final class PaidAccessMemberReceipt
                 ||!is_int($row['revision'])||$row['revision']<1){throw new RuntimeException('Member receipt could not be verified.');}
             foreach(['expiresAt','revokedAt']as$field){if($row[$field]!==null&&(!is_int($row[$field])||$row[$field]<0)){throw new RuntimeException('Member receipt could not be verified.');}}
         }
+        // The exact outer and nested key sets and field types are checked above.
+        /** @var MemberReceipt $value */
         return$value;
     }
 }
