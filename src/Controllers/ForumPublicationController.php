@@ -11,6 +11,8 @@ use App\Services\ForumPublicationConflict;
 use App\Services\ForumPublicationService;
 use App\Services\ForumPublicationUrls;
 use App\Services\ForumPublicRenderer;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -28,7 +30,6 @@ final class ForumPublicationController
         catch (Throwable) { return $this->unavailable(503); }
         $service = new ForumPublicationService($this->app);
         $selected = [];
-        $context = null;
         $search = '';
         $before = null;
         $expected = 0;
@@ -38,18 +39,15 @@ final class ForumPublicationController
             $input = fn (string $name): mixed => $post ? $request->bodyInput($name) : $request->input($name);
             if ($post) {
                 $token = $request->bodyInput('_csrf');
-                if (!is_string($token) || !verify_csrf($token)) { return $this->unavailable(403); }
+                if (!is_string($token) || !CsrfToken::verify($token)) { return $this->unavailable(403); }
             }
             $search = $this->search($input('q'));
             $before = $this->optionalId($input('before'));
             $selected = $this->ids($input('selected'));
-            $action = $post ? $request->bodyInput('action') : null;
-            if ($post && !in_array($action, ['browse', 'older', 'newest', 'clear', 'review', 'publish', 'withdraw'], true)) {
-                throw new InvalidArgumentException();
-            }
+            $action = $post ? $this->publicationAction($request->bodyInput('action')) : null;
             if ($post && $action === 'withdraw') {
                 $service->withdraw(...[...$scope, $this->revision($input('expected_revision')), $input('confirm_withdraw') === '1']);
-                flash('success', 'Public discussions withdrawn. The saved private Forum is unchanged.');
+                FlashMessages::add('success', 'Public discussions withdrawn. The saved private Forum is unchanged.');
                 return $this->redirect($scope[1]);
             }
             if ($post && in_array($action, ['browse', 'older', 'newest', 'review'], true)) {
@@ -68,12 +66,12 @@ final class ForumPublicationController
             }
             if ($post && $action === 'clear') { $selected = []; }
             $context = $service->workspace(...[...$scope, $search, $before, $selected === [] && !$post && $input('selected') === null ? null : $selected]);
-            $selected = array_values(array_map(static fn (array $entry): int => (int) $entry['id'], $context['selection']));
+            $selected = $this->selectionIds($context['selection'] ?? null);
             $expected = $post ? $this->revision($input('expected_revision')) : (int) ($context['publication']['revision'] ?? 0);
             if ($post && $action === 'publish') {
                 $fingerprint = $this->fingerprint($input('fingerprint'));
                 $service->publish(...[...$scope, $selected, $expected, $fingerprint, $input('confirm_publish') === '1']);
-                flash('success', 'Public discussions published. Later private edits stay private until you publish a new copy.');
+                FlashMessages::add('success', 'Public discussions published. Later private edits stay private until you publish a new copy.');
                 return $this->redirect($scope[1]);
             }
             if ($post && $action === 'review') {
@@ -83,7 +81,7 @@ final class ForumPublicationController
             if (!$post && $input('review') === '1') {
                 $expected = $this->revision($input('expected_revision'));
                 $review = $service->reviewRead(...[...$scope, $selected, $expected]);
-                if (!hash_equals($review['fingerprint'], $this->fingerprint($input('fingerprint')))) { throw new ForumPublicationConflict(); }
+                if (!hash_equals($this->savedFingerprint($review['fingerprint'] ?? null), $this->fingerprint($input('fingerprint')))) { throw new ForumPublicationConflict(); }
                 return $this->reviewPage($review, $search, $before);
             }
             return $this->chooser($context, $selected, $expected, $search, $before, $notice, false, $notice === '' ? 200 : 422);
@@ -111,7 +109,7 @@ final class ForumPublicationController
             $revision = $this->revision($request->input('expected_revision'));
             $fingerprint = $this->fingerprint($request->input('fingerprint'));
             $review = (new ForumPublicationService($this->app))->reviewRead(...[...$scope, $ids, $revision]);
-            if (!hash_equals($review['fingerprint'], $fingerprint)) { throw new ForumPublicationConflict(); }
+            if (!hash_equals($this->savedFingerprint($review['fingerprint'] ?? null), $fingerprint)) { throw new ForumPublicationConflict(); }
             $screen = $request->input('screen') ?? 'index';
             if (!is_string($screen) || !in_array($screen, ['index', 'category', 'thread'], true)) { throw new DomainException(); }
             $id = $screen === 'index' ? null : $this->id($request->input('item'));
@@ -123,7 +121,7 @@ final class ForumPublicationController
                 return $base . '/preview?' . http_build_query($query + ['screen'=>$kind] + ($item === null ? [] : ['item'=>$item]), '', '&', PHP_QUERY_RFC3986);
             };
             $back = $base . '?' . http_build_query($query + ['review'=>'1'], '', '&', PHP_QUERY_RFC3986);
-            $html = (new ForumPublicRenderer())->render($review['snapshot'], $link, $screen, $id, ['backUrl'=>$back]);
+            $html = (new ForumPublicRenderer())->render($this->previewSnapshot($review['snapshot'] ?? null), $link, $screen, $id, ['backUrl'=>$back]);
             return new Response($html, 200, self::HEADERS + ['Content-Type'=>'text/html; charset=utf-8']);
         } catch (DomainException|InvalidArgumentException) { return $this->unavailable(404); }
         catch (ForumPublicationConflict) { return $this->unavailable(409); }
@@ -145,11 +143,11 @@ final class ForumPublicationController
      */
     private function chooser(array $context, array $selected, int $expected, string $search, ?int $before, string $notice, bool $paused, int $status): Response
     {
-        $base = $this->path((int) $context['service']['id']);
-        $publication = $context['publication'];
-        return $this->app->render('customer/forum-publication', $context + [
+        $base = $this->path($this->savedServiceId($context['service'] ?? null));
+        $publication = $this->savedPublicationKey($context['publication'] ?? null);
+        return $this->app->render('customer/forum-publication', self::namedViewData($context) + [
             'workspaceSection'=>'forum', 'workspaceForumEditor'=>true, 'selectedIds'=>$selected, 'expectedRevision'=>$expected,
-            'publicationPath'=>$base, 'publicUrl'=>$publication === null ? null : ForumPublicationUrls::publicUrl($this->app->config('url'), $publication['key']),
+            'publicationPath'=>$base, 'publicUrl'=>$publication === null ? null : ForumPublicationUrls::publicUrl($this->app->config('url'), $publication),
             'search'=>$search, 'before'=>$before, 'notice'=>$notice, 'publicationPaused'=>$paused,
             'freshSelectionUrl'=>$base . '?' . http_build_query(['selected'=>$selected, 'q'=>$search] + ($before === null ? [] : ['before'=>$before]), '', '&', PHP_QUERY_RFC3986),
         ], $status)->withHeaders(self::HEADERS);
@@ -158,16 +156,80 @@ final class ForumPublicationController
     /** @param array<mixed> $review */
     private function reviewPage(array $review, string $search, ?int $before): Response
     {
-        $base = $this->path((int) $review['service']['id']);
+        $base = $this->path($this->savedServiceId($review['service'] ?? null));
+        $key = $this->savedPublicationKey($review['publication'] ?? null);
+        if ($key === null) { throw new \RuntimeException('Saved Forum publication is unavailable.'); }
         $query = ['selected'=>$review['ids'], 'expected_revision'=>$review['expectedRevision'], 'fingerprint'=>$review['fingerprint'], 'q'=>$search];
         if ($before !== null) { $query['before'] = $before; }
-        return $this->app->render('customer/forum-publication-review', $review + [
+        return $this->app->render('customer/forum-publication-review', self::namedViewData($review) + [
             'workspaceSection'=>'forum', 'workspaceForumEditor'=>true, 'publicationPath'=>$base,
             'search'=>$search, 'before'=>$before,
-            'publicUrl'=>ForumPublicationUrls::publicUrl($this->app->config('url'), $review['publication']['key']),
+            'publicUrl'=>ForumPublicationUrls::publicUrl($this->app->config('url'), $key),
             'previewUrl'=>$base . '/preview?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
             'selectionUrl'=>$base . '?' . http_build_query(['selected'=>$review['ids'], 'q'=>$search] + ($before === null ? [] : ['before'=>$before]), '', '&', PHP_QUERY_RFC3986),
         ])->withHeaders(self::HEADERS);
+    }
+
+    private function publicationAction(mixed $action): string
+    {
+        if (!is_string($action) || !in_array($action, ['browse', 'older', 'newest', 'clear', 'review', 'publish', 'withdraw'], true)) {
+            throw new InvalidArgumentException();
+        }
+        return $action;
+    }
+
+    private function savedServiceId(mixed $service): int
+    {
+        if (!is_array($service) || !is_int($service['id'] ?? null) || $service['id'] < 1) {
+            throw new \RuntimeException('Saved Forum service is unavailable.');
+        }
+        return $service['id'];
+    }
+
+    private function savedPublicationKey(mixed $publication): ?string
+    {
+        if ($publication === null) { return null; }
+        if (!is_array($publication) || !is_string($publication['key'] ?? null)) {
+            throw new \RuntimeException('Saved Forum publication is unavailable.');
+        }
+        return $publication['key'];
+    }
+
+    private function savedFingerprint(mixed $fingerprint): string
+    {
+        if (!is_string($fingerprint)) { throw new \RuntimeException('Saved Forum review is unavailable.'); }
+        return $fingerprint;
+    }
+
+    /** @return array<mixed> */
+    private function previewSnapshot(mixed $snapshot): array
+    {
+        if (!is_array($snapshot)) { throw new \RuntimeException('Saved Forum preview is unavailable.'); }
+        return $snapshot;
+    }
+
+    /** @return list<int> */
+    private function selectionIds(mixed $selection): array
+    {
+        if (!is_array($selection)) { throw new \RuntimeException('Saved Forum selection is unavailable.'); }
+        return array_values(array_map(static function (mixed $entry): int {
+            if (!is_array($entry) || !is_int($entry['id'] ?? null) || $entry['id'] < 1) {
+                throw new \RuntimeException('Saved Forum selection is unavailable.');
+            }
+            return $entry['id'];
+        }, $selection));
+    }
+
+    /** @param array<mixed> $data
+     * @return array<string,mixed>
+     */
+    private static function namedViewData(array $data): array
+    {
+        $keys = array_map(static function (int|string $key): string {
+            if (!is_string($key)) { throw new \RuntimeException('Saved Forum view is unavailable.'); }
+            return $key;
+        }, array_keys($data));
+        return array_combine($keys, $data);
     }
 
     /** @return list<int> */
