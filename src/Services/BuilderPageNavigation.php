@@ -23,9 +23,16 @@ final class BuilderPageNavigation
     /** Return only saved page paths approved for a site-local menu. */
     public static function href(mixed $slug): ?string
     {
-        // Validate the canonical form without changing the emitted trailing
-        // slash that the checked release renderer chooses for nested pages.
-        return is_string($slug) && BuilderLinkReview::pagePath($slug) !== null ? $slug : null;
+        if (!is_string($slug) || ($canonical = BuilderLinkReview::pagePath($slug)) === null) {
+            return null;
+        }
+        if ($canonical === '/') {
+            return '/';
+        }
+        // Construct a site-local reference from individually encoded path segments.
+        // Preserve the slash that checked publication chooses for nested pages.
+        $segments = explode('/', substr($canonical, 1));
+        return '/' . implode('/', array_map(rawurlencode(...), $segments)) . (str_ends_with($slug, '/') ? '/' : '');
     }
 
     /** Catalog previews build destinations from their own route and numeric page IDs. */
