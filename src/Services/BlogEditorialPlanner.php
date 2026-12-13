@@ -226,14 +226,14 @@ final class BlogEditorialPlanner
                 || $this->instant((string)$row['planned_at_utc']) <= $now
                 || ($row['approval_status'] === 'selected' && (int)$row['approved_plan_version'] === (int)$row['plan_version']
                     && $row['approved_utc'] === $row['planned_at_utc'])) {
-                throw new DomainException('“' . $title . '” has a cancelled, changed or elapsed plan. Review it individually before moving plans.');
+                throw new DomainException('A selected plan was cancelled, changed, or has already passed. Review the selected plans individually before moving them.');
             }
             $wall = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', (string)$row['local_time'], new DateTimeZone('UTC'));
             if ($wall === false || $wall->format('Y-m-d\TH:i') !== $row['local_time']) throw new RuntimeException('Stored planned time is invalid.');
             $newLocal = $wall->modify(($days > 0 ? '+' : '') . $days . ' days')->format('Y-m-d\TH:i');
             $check = (new BlogPublicationTimePreview())->check($newLocal, (string)$row['timezone'], $now);
             if ($check['status'] !== 'unique' || $check['relativeToNow'] !== 'future') {
-                throw new DomainException('“' . $title . '” would move into a repeated, missing or past local time. Nothing can move until you choose another day offset or review that plan individually.');
+                throw new DomainException('A selected plan would move into a repeated, missing or past local time. Nothing can move until you choose another day offset or review each plan individually.');
             }
             $changes[] = ['id'=>(int)$row['id'], 'title'=>$title, 'articleRevision'=>(int)$row['article_revision'],
                 'planVersion'=>(int)$row['plan_version'], 'timezone'=>(string)$row['timezone'], 'oldLocal'=>(string)$row['local_time'],
