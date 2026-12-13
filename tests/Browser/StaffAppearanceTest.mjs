@@ -151,6 +151,33 @@ test('Staff service setup shows a safe next check and exact job link without Jav
     assert.equal(await job.evaluate(el => el === document.activeElement), true);
     assert.deepEqual(await audit(page, 'dark'), []);
 });
+for (const [width, theme, textScale] of [[320, 'dark', 1], [320, 'light', 2], [768, 'light', 2], [1200, 'light', 1]]) {
+    test(`Staff service shortcuts reach failures and readable record tables at ${width}px and ${textScale * 100}% text without scripts`, async t => {
+        const page = await open(t, entries.find(e => e.view === 'admin/service-detail'), {
+            width, theme, textScale, javascript: false,
+        });
+        const sections = page.getByRole('navigation', { name: 'Service sections' });
+        const failures = sections.getByRole('link', { name: '1 failed step', exact: true });
+        const operations = page.locator('.card').filter({has: page.getByRole('heading', {name: 'Service operations'})});
+        assert.ok(await operations.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert.ok((await failures.boundingBox()).height >= 44);
+        await failures.press('Enter');
+        const step = page.locator('[id^="service-step-"]:focus');
+        await step.waitFor();
+        assert.match(await step.innerText(), /Prepare website storage/);
+        await step.getByRole('link', { name: 'Back to service sections' }).press('Enter');
+        assert.ok(await sections.evaluate(el => el === document.activeElement));
+        for (const [section, name] of [['Website', 'Saved website records'], ['DNS', 'DNS records']]) {
+            await sections.getByRole('link', { name: section, exact: true }).press('Enter');
+            assert.ok(await page.getByRole('heading', { name, exact: true }).evaluate(el => el === document.activeElement));
+            const table = page.getByRole('table', { name, exact: true });
+            assert.ok(await table.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth));
+            assert.ok(await table.getByRole('columnheader').count() >= 3);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    });
+}
+
 test('Phone table headings and numeric IDs remain readable on one line', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
     const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
