@@ -74,7 +74,7 @@ async function indexContrast(page){return page.evaluate(()=>{
  const background=el=>{const chain=[];for(let node=el;node;node=node.parentElement)chain.unshift(node);return chain.reduce((color,node)=>over(rgb(getComputedStyle(node).backgroundColor),color),[255,255,255])};
  const luminance=color=>color.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
  const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return(values[0]+.05)/(values[1]+.05)};
- const selectors=['.site-builder-overview h1','.site-module-description','.site-builder-overview-tools>a','.site-builder-overview-status dt','.site-builder-overview-status dd','.site-builder-overview-status dd>span','#builder-pages-heading','.site-builder-overview-header>.btn','.site-navigation .site-link','.site-navigation-group-title','.site-navigation-compact>summary','.site-builder-overview code','.builder-page-field-label','[data-builder-empty-pages]>details>summary','.builder-tools-panel .bg-body-tertiary :is(.fw-semibold,.text-muted,label,.btn)','.builder-authoring .bg-body-tertiary :is(h3,label,.btn,code)'];
+ const selectors=['.site-builder-overview h1','.site-module-description','.site-builder-overview-tools>a','.site-builder-overview-status dt','.site-builder-overview-status dd','.site-builder-overview-status dd>span','#builder-pages-heading','.site-builder-overview-header>.btn','.site-navigation .site-link','.site-navigation-group-title','.site-navigation-compact>summary','.site-builder-overview code','.builder-page-field-label','[data-builder-empty-pages]>details>summary','.starter-gallery :is(h3,h4,summary,p,label,a,button)','.builder-authoring .bg-body-tertiary :is(h3,label,.btn,code)'];
  const samples=selectors.flatMap(selector=>[...document.querySelectorAll(selector)].filter(el=>el.checkVisibility()).map(el=>{const style=getComputedStyle(el),back=background(el);return{selector,text:el.textContent.trim(),color:style.color,background:back,contrast:ratio(over(rgb(style.color),back),back)}}));
  const active=document.activeElement,style=getComputedStyle(active);return{samples,canvas:getComputedStyle(document.body).backgroundColor,overflow:document.documentElement.scrollWidth>innerWidth,overflowElements:[...document.querySelectorAll('.site-builder-overview *')].filter(el=>el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).map(el=>({tag:el.tagName,classes:el.className,text:el.textContent.trim().slice(0,50),right:el.getBoundingClientRect().right})).sort((a,b)=>b.right-a.right).slice(0,8),focus:{text:active.textContent.trim(),outline:style.outlineStyle,width:parseFloat(style.outlineWidth),contrast:ratio(rgb(style.outlineColor),background(active.parentElement))}};
  });}
@@ -83,11 +83,17 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`Builder 
  for(const empty of [false,true]){if(empty)await fixture({control:'empty_pages',path:base});await page.goto(origin+base);
   for(const scale of [100,200]){await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',scale);
    const siteTools=page.locator('.builder-tools-panel');if(!await siteTools.evaluate(el=>el.open))await siteTools.locator(':scope>summary').press('Enter');
-   const starter=page.locator('details').filter({has:page.getByText('Optional: use a full-site starter',{exact:true})}).last();if(!await starter.evaluate(el=>el.open))await starter.locator(':scope>summary').press('Enter');assert.equal(await page.getByRole('button',{name:'Apply Site Template',exact:true}).count(),10,'real complete starter catalog is expanded');assert.equal(await page.getByRole('link',{name:/^Preview .+ with sample content/}).count(),10,'real catalog previews remain present');
+   const starter=page.locator('[data-starter-gallery]');
+   if(!await starter.evaluate(el=>el.open))await starter.locator(':scope>summary').press('Enter');
+   assert.equal(await starter.getByRole('link',{name:/^Preview .+ with sample content/}).count(),10,'real catalog previews remain present');
+   assert.equal(await starter.locator('form[action$="/templates/apply"]').count(),10);
+   const replacement=starter.locator('.starter-replace').first();
+   if(!await replacement.evaluate(el=>el.open))await replacement.locator('summary').press('Enter');
+   assert.equal(await page.getByRole('button',{name:'Apply Site Template',exact:true}).count(),1,'only the reviewed design exposes a replacement action');
    const menu=page.locator('.site-navigation-compact');if(await menu.isVisible()&&!await menu.evaluate(el=>el.open))await menu.locator(':scope>summary').press('Enter');
    const tools=page.getByRole('navigation',{name:'Builder tools'}),review=tools.getByRole('link',{name:'Redirects and publish review',exact:true});
    await review.scrollIntoViewIfNeeded();for(let i=0;i<160&&!await review.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');assert.equal(await review.evaluate(el=>el===document.activeElement),true,'keyboard reaches review without script');
-   const data=await indexContrast(page);assert.equal(data.overflow,false,`landing fits ${scale}% text: ${JSON.stringify(data.overflowElements)}`);assert.equal(data.canvas,theme==='dark'?'rgb(24, 23, 26)':'rgb(247, 247, 248)','landing adopts the real shared workspace canvas');assert.ok(data.samples.length>=15,'checks header, status, tools, Website menu and primary action');for(const sample of data.samples)assert.ok(sample.contrast>=4.5,`${sample.selector}: ${sample.text} has contrast ${sample.contrast.toFixed(2)}`);assert.ok(data.focus.width>=3&&data.focus.outline!=='none'&&data.focus.contrast>=3,'keyboard focus has a visible contrasting outline: '+JSON.stringify(data.focus));assert.equal(await review.getAttribute('href'),base+'/releases');assert.equal(await page.getByRole('link',{name:'Create page',exact:true}).getAttribute('href'),base+'/pages/create');assert.equal(e.posts.length,0,'reading and opening native menus never mutates');for(const action of await page.locator('.builder-tools-panel a[aria-label^="Preview "],.builder-tools-panel form[action$="/templates/apply"] button').all()){const layout=await action.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return{height:r.height,line:parseFloat(s.lineHeight),padding:parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)}});assert.ok(layout.height<=layout.line*4+layout.padding+3,'starter Preview/Apply labels retain readable word layout');}
+   const data=await indexContrast(page);assert.equal(data.overflow,false,`landing fits ${scale}% text: ${JSON.stringify(data.overflowElements)}`);assert.equal(data.canvas,theme==='dark'?'rgb(24, 23, 26)':'rgb(247, 247, 248)','landing adopts the real shared workspace canvas');assert.ok(data.samples.length>=15,'checks header, status, tools, Website menu and primary action');for(const sample of data.samples)assert.ok(sample.contrast>=4.5,`${sample.selector}: ${sample.text} has contrast ${sample.contrast.toFixed(2)}`);assert.ok(data.focus.width>=3&&data.focus.outline!=='none'&&data.focus.contrast>=3,'keyboard focus has a visible contrasting outline: '+JSON.stringify(data.focus));assert.equal(await review.getAttribute('href'),base+'/releases');assert.equal(await page.getByRole('link',{name:'Create page',exact:true}).getAttribute('href'),base+'/pages/create');assert.equal(e.posts.length,0,'reading and opening native menus never mutates');for(const action of await page.locator('.starter-gallery .starter-sample,.starter-replace[open] button').all()){const layout=await action.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return{height:r.height,line:parseFloat(s.lineHeight),padding:parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)}});assert.ok(layout.height<=layout.line*4+layout.padding+3,'starter Preview/Apply labels retain readable word layout');}
    if(!empty){const table=page.getByRole('table',{name:'Pages',exact:true});assert.equal(await table.getByRole('columnheader').count(),6);assert.equal(await table.getByRole('rowheader').count(),2);for(const row of await page.locator('.builder-page-row').all()){assert.equal(await row.getByRole('cell').count(),5);for(const cell of await row.getByRole('cell').all()){const ids=(await cell.getAttribute('headers')).split(' ');for(const id of ids)assert.equal(await page.locator('[id="'+id+'"]').count(),1,'cells retain real column and page header associations');}if(width===390){assert.equal(await row.locator('.builder-page-field-label:visible').count(),5);for(const action of await row.getByRole('link').all()){const layout=await action.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return{width:r.width,height:r.height,line:parseFloat(s.lineHeight),padding:parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)}});assert.ok(layout.width>=Math.min(150,await row.evaluate(el=>el.getBoundingClientRect().width))-1,'page action has useful word width');assert.ok(layout.height<=layout.line*3+layout.padding+3,'Preview/Copy actions wrap at words rather than letters');}}}}
 
    if(process.env.BUILDER_PRODUCT_SCREENSHOTS){mkdirSync(process.env.BUILDER_PRODUCT_SCREENSHOTS,{recursive:true});const name=`landing-palette-${width}-${theme}-${empty?'empty':'pages'}-${scale}`;await page.screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,name+'.png'),fullPage:true});writeFileSync(resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,name+'.json'),JSON.stringify(data,null,2)+'\n');await page.locator('form[action$="/templates/apply"]').first().locator('..').screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,name+'-starter.png')});}
@@ -96,6 +102,145 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`Builder 
  await page.goto(origin+base+'/pages/create');await page.evaluate(()=>document.documentElement.style.fontSize='200%');assert.ok(await page.locator('.builder-authoring .bg-body-tertiary').count()>=2,'native saved asset and image-search panels remain present');const editor=await indexContrast(page);assert.equal(editor.overflow,false,'native editor fits enlarged text');const imageSamples=editor.samples.filter(sample=>sample.selector.startsWith('.builder-authoring'));assert.ok(imageSamples.length>=5,'read real image-search and asset controls');for(const sample of imageSamples)assert.ok(sample.contrast>=4.5,`${sample.text}: native image-panel contrast ${sample.contrast.toFixed(2)}`);assert.equal(e.posts.length,0,'native image-panel inspection never submits');if(process.env.BUILDER_PRODUCT_SCREENSHOTS)await page.locator('.builder-image-search-panel').screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,`native-image-panel-${width}-${theme}-200.png`)});
 });
 
+
+test('First-page gallery offers a different read-only demo for every built-in design', async context => {
+    const {page,fixture,posts} = await environment(context,390,'light');
+    await fixture({control:'template_catalog',path:base});
+    const before = await fixture({control:'empty_pages',path:base});
+    await page.goto(origin+base);
+    await page.getByRole('link',{name:'Choose a starter design'}).press('Enter');
+    await page.getByText('Adding one page leaves other pages from that design out.',{exact:false}).waitFor();
+    await page.getByText('Before publishing, add any pages the sample links lead to, or edit those links.',{exact:false}).waitFor();
+    const previews = page.locator('.starter-sample');
+    assert.equal(await previews.count(),10);
+    const titles = new Set();
+    for (const link of await previews.all()) {
+        const [sample] = await Promise.all([page.waitForEvent('popup'),link.press('Enter')]);
+        await sample.waitForLoadState();
+        const title = await sample.getByRole('heading',{level:1}).first().innerText();
+        assert.ok(title.trim());
+        titles.add(title);
+        assert.equal(await sample.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await sample.close();
+    }
+    assert.equal(titles.size,10);
+    assert.equal(posts.length,0);
+    const after = await fixture({path:base});
+    assert.deepEqual(after.pages,[]);
+    assert.equal(after.audits,before.audits);
+    assert.equal(after.releaseCount,before.releaseCount);
+});
+
+test('Whole-site starter refuses an outdated confirmation and accepts a fresh review without JavaScript', async context => {
+    const {page,fixture,posts} = await environment(context,390,'dark',false);
+    await fixture({control:'template_catalog',path:base});
+    await fixture({control:'empty_pages',path:base});
+    await page.goto(origin+base);
+    const design = page.getByRole('article',{name:'Restaurant and Cafe Launch'});
+    const review = async () => {
+        const gallery = page.locator('[data-starter-gallery]');
+        if (!await gallery.evaluate(element=>element.open)) await gallery.locator(':scope > summary').press('Enter');
+        await design.locator('.starter-replace summary').press('Enter');
+        await design.getByRole('checkbox').press('Space');
+    };
+    const apply = async () => {
+        const response = page.waitForResponse(result=>result.url()===origin+base+'/templates/apply');
+        await design.getByRole('button',{name:'Apply Site Template'}).press('Enter');
+        await response;
+    };
+    await review();
+    const newer = await fixture({method:'POST',path:base+'/pages',form:{
+        _csrf:'authoring-release-token',title:'New work in a second tab',slug:'/today',
+        content_mode:'blocks',block_stack_json:JSON.stringify([{type:'content',heading:'New work',body:'Saved in another tab.'}]),
+    }});
+    assert.equal(newer.pages.length,1);
+    await apply();
+    await page.getByText(/Your pages or site settings changed/).waitFor();
+    assert.deepEqual(posts[0].pages,newer.pages);
+    assert.equal(posts[0].audits,newer.audits);
+    const missing = await fixture({method:'POST',path:base+'/templates/apply',
+        form:{_csrf:'authoring-release-token',confirm_replace:'1',template_id:posts[0].form.template_id}});
+    assert.equal(missing.headers.Location,base+'#builder-pages');
+    assert.deepEqual(missing.pages,newer.pages);
+    assert.equal(missing.audits,newer.audits);
+    await review();
+    await apply();
+    await page.getByText(/Template applied. Review the pages/).waitFor();
+    assert.deepEqual(posts[1].pages.map(item=>item.slug).sort(),['/','/menu','/reservations']);
+    assert.ok(posts[1].pages.every(item=>Number(item.is_published)===0));
+    assert.equal(posts[1].releaseCount,newer.releaseCount);
+});
+
+for (const [width, theme, scripted] of [[320,'dark',true], [768,'light',false], [1440,'light',true]]) {
+ test(`Starter gallery previews and adds one editable page safely at ${width}px`, {timeout:45000}, async context => {
+    const {page,fixture,posts} = await environment(context,width,theme,scripted);
+    const before = await fixture({control:'template_catalog',path:base});
+    await page.goto(origin+base);
+    const gallery = page.locator('[data-starter-gallery]');
+    const shortcut = page.getByRole('navigation',{name:'Builder tools'}).getByRole('link',{name:'Browse page starters'});
+    await shortcut.press('Enter');
+    if (!scripted) await gallery.locator(':scope > summary').press('Enter');
+    await gallery.locator('article').first().waitFor();
+    assert.equal(await gallery.getByRole('article').count(),10);
+    assert.equal(await gallery.getByRole('button',{name:'Apply Site Template'}).count(),0);
+    const menu = gallery.getByRole('article',{name:'Restaurant and Cafe Launch'});
+    const search = gallery.getByRole('searchbox');
+    if (process.env.BUILDER_PRODUCT_SCREENSHOTS) {
+        mkdirSync(process.env.BUILDER_PRODUCT_SCREENSHOTS,{recursive:true});
+        await gallery.scrollIntoViewIfNeeded();
+        await gallery.evaluate(element=>element.scrollIntoView({block:'start'}));
+        await page.screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,`starter-gallery-${width}.png`)});
+    }
+    if (scripted) {
+        await search.fill('no such starter');
+        assert.equal(await gallery.getByRole('article').count(),0);
+        assert.match(await gallery.getByRole('status').innerText(),/No matching designs/);
+        await gallery.getByRole('button',{name:'Clear search'}).press('Enter');
+        assert.equal(await search.evaluate(element=>document.activeElement===element),true);
+        assert.equal(await gallery.getByRole('article').count(),10);
+        await search.fill('  MENU  cafe ');
+        assert.equal(await gallery.getByRole('article').count(),1);
+    } else {
+        assert.equal(await search.count(),0);
+    }
+    const disclosure = menu.locator('.starter-replace summary');
+    await disclosure.press('Enter');
+    const confirmation = menu.getByRole('checkbox');
+    assert.equal(await confirmation.evaluate(element=>element.validity.valueMissing),true);
+    assert.ok((await menu.locator('form').innerText()).includes('currently '+before.pages.length));
+    await confirmation.press('Space');
+    assert.equal(await confirmation.isChecked(),true);
+    await disclosure.press('Enter');
+    if (scripted) {
+        await search.fill('fitness');
+        await search.fill('menu cafe');
+        await disclosure.press('Enter');
+        assert.equal(await confirmation.isChecked(),false);
+        await disclosure.press('Enter');
+    }
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const [sample] = await Promise.all([page.waitForEvent('popup'),menu.locator('.starter-sample').press('Enter')]);
+    await sample.waitForLoadState();
+    assert.match(await sample.locator('body').innerText(),/Seasonal food, served simply/);
+    await sample.close();
+    await menu.getByRole('link',{name:/^Menu —/}).press('Enter');
+    await page.waitForURL(url=>url.pathname===base+'/pages/create' && url.searchParams.has('template_page_id'));
+    assert.equal(await page.getByLabel('Title',{exact:true}).inputValue(),'Menu');
+    assert.equal(posts.length,0);
+    await page.getByLabel('Title',{exact:true}).fill('Our weekend menu');
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForURL(new RegExp(base+'/pages/[0-9]+$'));
+    assert.equal(posts.length,1);
+    const [saved] = posts;
+    assert.equal(saved.pages.length,before.pages.length+1);
+    for (const original of before.pages) assert.deepEqual(saved.pages.find(item=>item.id===original.id),original);
+    const draft = saved.pages.find(item=>item.title==='Our weekend menu');
+    assert.equal(Number(draft.is_published),0);
+    assert.match(draft.current_content_json,/menu/i);
+    assert.equal(saved.selectedId,before.selectedId);
+    assert.equal(saved.releaseCount,before.releaseCount);
+ });
+}
 
 const fallbackStack = [
  {type:'cards',heading:'Saved services',items:[{heading:'A real service',body:'Saved card description.',image_url:'/uploads/service-10/sample.png',image_alt:'Owner-authored card image',button:{label:'Contact',url:'/contact'}}]},
