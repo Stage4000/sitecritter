@@ -412,6 +412,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
             ]);
         }
+        if ($view === 'home') {
+            $data['comparison'] = \App\Services\PublicPlanComparison::fromPlans($data['plans']);
+        }
         if ($view === 'customer/invoice-details') {
             $data = array_merge($data, [
                 'invoiceNumber'=>130, 'invoiceStatus'=>'unpaid', 'invoiceTotal'=>'19.00', 'currency'=>'USD',
