@@ -241,15 +241,23 @@ final class BuilderBlockStack
      * @return array{layout:string,tone:string,spacing:string,animation?:'soft-fade'|'rise',illustrated?:true} */
     public static function options(array $raw, ?string $type = null): array
     {
+        $layout = self::optionString($raw['layout'] ?? null);
+        $tone = self::optionString($raw['tone'] ?? null);
+        $spacing = self::optionString($raw['spacing'] ?? null);
         return [
-            'layout' => (in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($raw['layout'] ?? null, $type)) ? $raw['layout'] : 'stacked',
-            'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
-            'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
+            'layout' => is_string($layout) && (in_array($layout, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($layout, $type)) ? $layout : 'stacked',
+            'tone' => is_string($tone) && in_array($tone, ['light', 'tint', 'dark'], true) ? $tone : 'light',
+            'spacing' => is_string($spacing) && in_array($spacing, ['compact', 'normal', 'roomy'], true) ? $spacing : 'normal',
         ] + self::motionOptions($raw) + (
             ($type === null || $type === 'hero') && ($raw['illustrated'] ?? null) === true
             && in_array($raw['layout'] ?? null, ['hero-editorial-masthead', 'hero-document-cover', 'hero-consultation-title-rail'], true)
                 ? ['illustrated' => true] : []
         );
+    }
+
+    private static function optionString(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     /** @param array<mixed> $raw
