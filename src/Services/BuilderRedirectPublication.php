@@ -202,7 +202,7 @@ final class BuilderRedirectPublication
     public function publish(int $customer, int $service, int $actor, int $revision, string $expected): string
     {
         return $this->write($customer, $service, $actor, $revision, 'publish', function (array $context) use ($expected, $actor): string {
-            $state = $context['redirect_state'];
+            $state = self::redirectState($context['redirect_state'] ?? null);
             $report = $this->validateDraft($context, $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
             if (!$report['complete'] || $report['errors'] !== [] || $this->broken($report)) {
                 throw new RuntimeException('Repair the listed internal links before publishing.');
@@ -397,7 +397,7 @@ final class BuilderRedirectPublication
      */
     private function candidate(array $context): array
     {
-        $state = $context['redirect_state'];
+        $state = self::redirectState($context['redirect_state'] ?? null);
         $artifact = $this->app->builder()->buildWebsiteRelease((int) $context['service']['customer_id'], (int) $context['service']['id'],
             $this->origin($context), $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
         return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context);
