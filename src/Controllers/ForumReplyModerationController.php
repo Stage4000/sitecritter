@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumReplyModeration;
 use App\Services\ForumThreadConflict;
+use App\Services\ForumThreadConflictReason;
 use App\Services\ForumWritePermissionChanged;
 use DomainException;
 use InvalidArgumentException;
@@ -68,7 +69,7 @@ final class ForumReplyModerationController
                 if (!is_string($csrf)||!verify_csrf($csrf)) {
                     $notice='Your session changed. Open a fresh copy and compare your reason before confirming.';$status=403;$paused=true;
                 } elseif (!in_array($action,['hide','restore'],true)) {
-                    throw new ForumThreadConflict('Open a fresh copy to choose the current action.');
+                    throw new ForumThreadConflict(ForumThreadConflictReason::ModerationActionStale);
                 } else {
                     $moderation->decide($customer,$service,$this->number($user['id']??null),$thread,$reply,
                         $this->number($request->bodyInput('revision'),0),$this->number($request->bodyInput('thread_revision')),
@@ -77,7 +78,7 @@ final class ForumReplyModerationController
                     return new Response('',303,['Location'=>$path,'Cache-Control'=>'private, no-store']);
                 }
             } catch (ForumWritePermissionChanged) { return $this->app->render('customer/forum-unavailable',[],403); }
-            catch (ForumThreadConflict $error) { $notice=$error->getMessage();$status=409;$paused=true; }
+            catch (ForumThreadConflict $error) { $notice=$error->publicNotice();$status=409;$paused=true; }
             catch (InvalidArgumentException) { $notice='Enter a decision reason of 1 to 500 characters.';$status=422; }
             catch (DomainException) { $notice='Open a fresh copy and review this reply before confirming.';$status=409;$paused=true; }
             catch (Throwable) { $notice='Saving could not be confirmed. Keep your reason here and open a fresh copy to check the decision history.';$status=503;$paused=true; }

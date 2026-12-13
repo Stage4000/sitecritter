@@ -25,7 +25,7 @@ final class ForumThreadHistory
             INNER JOIN forum_threads t ON t.category_id=c.id WHERE '.ForumWorkspaceRules::SITE_SCOPE.' AND t.id=:thread'
             .($lock && $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''));
         $query->execute(['customer'=>$customer,'service'=>$service,'thread'=>$thread]);$row=$query->fetch(PDO::FETCH_ASSOC);
-        if(!is_array($row)) {throw new ForumThreadConflict('The thread or its website changed. Open a fresh copy before continuing.');}
+        if(!is_array($row)) {throw new ForumThreadConflict(ForumThreadConflictReason::ThreadWebsiteChanged);}
         return $this->content($row)+['category_archived'=>(bool)$row['is_archived']];
     }
 
