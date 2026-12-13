@@ -448,6 +448,8 @@ final class StoreProducts
         return ['revision' => (int) ($setting['revision'] ?? 0), 'low_stock_threshold' => (int) ($setting['low_stock_threshold'] ?? 0)];
     }
 
+    public const STOCK_QUANTITY_NOTICE = 'Enter a whole number of units from 0 to 2,147,483,647.';
+
     public function validateStockThreshold(mixed $input): int
     {
         return $this->stockQuantity($input);
@@ -755,7 +757,7 @@ final class StoreProducts
                 return $quantity;
             }
         }
-        throw new DomainException('Enter a whole number of units from 0 to 2,147,483,647.');
+        throw new DomainException(self::STOCK_QUANTITY_NOTICE);
     }
 
     private function plainText(mixed $value, int $limit, string $message): string

@@ -52,7 +52,8 @@ return [
         with_store_settings_inline(static function ($post, $db): void {
             foreach (['','-1','0.5','2147483648',true,[],null] as $bad) {
                 $result = $post(['low_stock_threshold'=>$bad]);
-                test_assert_same(422, $result['status']); test_assert_true(isset($result['json']['errors']['threshold']));
+                test_assert_same(422, $result['status']);
+                test_assert_same(['threshold'=>'Enter a whole number of units from 0 to 2,147,483,647.'], $result['json']['errors']);
             }
             foreach (['01','+1','1.0',[],null,'9223372036854775808'] as $bad) {
                 $result = $post(['revision'=>$bad], '?revision=0');

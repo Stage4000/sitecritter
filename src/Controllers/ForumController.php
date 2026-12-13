@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumCategoryConflict;
+use App\Services\ForumCategoryValidationNotice;
 use App\Services\ForumCategoryFilters;
 use App\Services\ForumWritePermissionChanged;
 use DomainException;
@@ -165,8 +166,8 @@ final class ForumController
                 $notice = $error->publicNotice();
                 $status = 409;
             } catch (InvalidArgumentException $error) {
-                if ($json) { return $this->categoryJson(['ok' => false, 'errors' => ['category' => $error->getMessage()]], 422); }
-                $notice = $error->getMessage();
+                $notice = ForumCategoryValidationNotice::forInput($error);
+                if ($json) { return $this->categoryJson(['ok' => false, 'errors' => ['category' => $notice]], 422); }
                 $status = 422;
             } catch (Throwable) {
                 if ($json) { return $this->categoryJson(['ok' => false], 503); }
