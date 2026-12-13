@@ -248,7 +248,16 @@ final class StoreCheckoutController
                 return $this->app->render('customer/store-products-unavailable', [], 503);
             }
         }
-        return $this->app->render('customer/store-quote-editor', $catalog + $links + $form, $status);
+        try {
+            $body = \App\View\StoreQuoteEditorView::body(
+                $service, $catalog['website'] ?? null, $this->app->auth()->user(),
+                ($catalog['canEdit'] ?? false) === true, $links['productsPath'], $links['quotesPath'], $form,
+            );
+        } catch (\RuntimeException) {
+            return $this->app->render('customer/store-products-unavailable', [], 503);
+        }
+        return new Response(\App\View\DefaultLayout::renderContent($this->app, $body), $status,
+            ['Content-Type' => 'text/html; charset=utf-8']);
     }
 
     /**
