@@ -40,6 +40,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderProjectPreviewController.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'src/View/BuilderBlockPreviews.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/builder-project-source-review.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
@@ -150,7 +151,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
-    for (const suffix of ['', '/capture', '/receipts/{operationKey}', '/{sectionId}', '/{sectionId}/preview']) {
+    for (const suffix of ['', '/capture', '/receipts/{operationKey}', '/examples/{layout}', '/{sectionId}', '/{sectionId}/preview']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/sections' + suffix && isHtmlRoute(r)));
     }
     for (const view of ['builder-sections', 'builder-section-capture', 'builder-section-detail', 'builder-section-receipt', 'builder-sections-unavailable']) {

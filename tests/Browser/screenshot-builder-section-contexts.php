@@ -41,6 +41,13 @@ function screenshot_builder_section_screens():array
         if($capturePreview['status']!==200 || $capturePreview['body']!==$preview['body'])throw new RuntimeException('Synthetic capture and saved section preview differ.');
         $routes['/services/{id}/builder/sections/{sectionId}/preview']=['renderer'=>'actualsectionPreviewHtml','role'=>'customer','html'=>$preview['body'],
             'preview_path'=>$base.'/'.$row.'/preview?revision=1','capture_preview_path'=>$base.'/capture?'.http_build_query($captureQuery)];
+        $example = $fixture->dispatch('GET', $base . '/examples/hero-campaign-poster');
+        if ($example['status'] !== 200 || !str_contains($example['body'], 'data-layout="hero-campaign-poster"')) {
+            throw new RuntimeException('Builder starter preview failed to render.');
+        }
+        $routes['/services/{id}/builder/sections/examples/{layout}'] = [
+            'renderer' => 'actualsectionPreviewHtml', 'role' => 'customer', 'html' => $example['body'],
+        ];
         $photoBytes=file_get_contents($fixture->photo);
         if(!is_string($photoBytes) || $photoBytes==='')throw new RuntimeException('Synthetic section photo unavailable.');
         $images=[['origin'=>'https://platform.example.test','path'=>$fixture->photoUrl,'bytes'=>$photoBytes,'mime'=>'image/png','extension'=>'png','sha256'=>hash('sha256',$photoBytes)]];
