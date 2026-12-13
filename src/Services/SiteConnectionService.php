@@ -146,7 +146,9 @@ final class SiteConnectionService
             if ($matching && $head['active_check_id'] !== null) {
                 $row = $this->row('SELECT id,state,requested_at FROM site_connection_operations WHERE id=? AND customer_id=? AND operation=\'check\'',[$head['active_check_id'],$customer]);
                 if ($row !== null && $row['state'] === 'checking') {
-                    $active = ['id'=>(int)$row['id'],'state'=>$row['requested_at'] < $this->offset(-20) ? 'uncertain' : 'checking','requestedAt'=>$this->utc($row['requested_at'])];
+                    $requestedAt = $row['requested_at'] ?? null;
+                    if (!is_string($requestedAt) || !$this->storedTime($requestedAt)) { throw new SiteConnectionUnavailable(); }
+                    $active = ['id'=>(int)$row['id'],'state'=>$requestedAt < $this->offset(-20) ? 'uncertain' : 'checking','requestedAt'=>$this->utc($requestedAt)];
                 }
             }
             [$next,$limited] = $this->rate($customer,$service);
@@ -482,29 +484,36 @@ final class SiteConnectionService
         if (!is_string($observedBinding) || !is_string($observedChallenge)) {
             throw new SiteConnectionUnavailable();
         }
-        if(!in_array($row['state'],['checking','completed','superseded'],true) || !$this->storedTime($row['requested_at'])
-            || ($row['completed_at']!==null && !$this->storedTime($row['completed_at']))) {throw new SiteConnectionUnavailable();}
-        $completed=$row['completed_at']===null?null:$this->utc($row['completed_at']);
-        if($row['observation_json']!==null) {
-            if($row['state']!=='completed' || $completed===null) {throw new SiteConnectionUnavailable();}
-            $raw=json_decode($row['observation_json'],true,16,JSON_THROW_ON_ERROR);
+        $savedState = $row['state'] ?? null;
+        $requestedAt = $row['requested_at'] ?? null;
+        $completedAt = $row['completed_at'] ?? null;
+        $savedObservation = $row['observation_json'] ?? null;
+        if (!in_array($savedState, ['checking','completed','superseded'], true)
+            || !array_key_exists('completed_at', $row) || !array_key_exists('observation_json', $row)
+            || !is_string($requestedAt) || !$this->storedTime($requestedAt)
+            || ($completedAt !== null && (!is_string($completedAt) || !$this->storedTime($completedAt)))
+            || ($savedObservation !== null && !is_string($savedObservation))) { throw new SiteConnectionUnavailable(); }
+        $completed = $completedAt === null ? null : $this->utc($completedAt);
+        if($savedObservation!==null) {
+            if($savedState!=='completed' || $completed===null) {throw new SiteConnectionUnavailable();}
+            $raw=json_decode($savedObservation,true,16,JSON_THROW_ON_ERROR);
             if(!is_array($raw)) {throw new SiteConnectionUnavailable();}
             $observation=SiteConnectionObservation::validate($raw);$state=$this->outcome($observation);
         } else {
-            if($row['state']==='completed') {throw new SiteConnectionUnavailable();}
+            if($savedState==='completed') {throw new SiteConnectionUnavailable();}
             $observation=SiteConnectionObservation::unavailable();
-            $state=$row['state']==='checking' && $row['requested_at']<$this->offset(-20)?'uncertain':$row['state'];
+            $state=$savedState==='checking' && $requestedAt<$this->offset(-20)?'uncertain':$savedState;
         }
         $observedExpiry = $observation['tlsExpiresAt'] ?? null;
         if ($observation['tls']['state'] === 'passed' && is_string($observedExpiry)
             && $completed !== null && $observedExpiry > $completed && $observedExpiry <= $this->utc($this->now())) {
             $observation['observedCertificateExpired'] = true;
         }
-        foreach(['dns','tls','content'] as $part) {$observation[$part]['observedAt']=$row['observation_json']!==null && $observation[$part]['state']!=='not_checked'?$completed:null;}
+        foreach(['dns','tls','content'] as $part) {$observation[$part]['observedAt']=$savedObservation!==null && $observation[$part]['state']!=='not_checked'?$completed:null;}
         return ['id'=>(int)$row['id'],'hostname'=>$row['hostname'],'state'=>$state,
-            'requestedAt'=>$this->utc($row['requested_at']),'completedAt'=>$completed,
+            'requestedAt'=>$this->utc($requestedAt),'completedAt'=>$completed,
             'matchesCurrentTarget'=>hash_equals($observedBinding,$binding) && is_string($challengeId) && hash_equals($observedChallenge,$challengeId),
-            'isStale'=>$row['observation_json']!==null && $row['completed_at']<$this->offset(-900)]+$observation;
+            'isStale'=>$savedObservation!==null && $completedAt !== null && $completedAt<$this->offset(-900)]+$observation;
     }
     /**
      * @param array<mixed> $latest
@@ -543,7 +552,7 @@ final class SiteConnectionService
             'certificateExpiryChange'=>$expiryChange,'addressCountChange'=>$addressCountChange];
     }
 
-    /** @param array<mixed> $value */
+    /** @param array{dns:array{state:string,...},tls:array{state:string,...},content:array{state:string,...},...} $value */
     private function outcome(array $value):string
     {
         $states=[$value['dns']['state'],$value['tls']['state'],$value['content']['state']];
