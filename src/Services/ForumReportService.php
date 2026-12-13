@@ -115,7 +115,7 @@ final class ForumReportService
     public function flag(int $customerId, int $serviceId, int $operator, int $threadId, int $threadRevision, int $categoryRevision, mixed $reason, mixed $key): int
     {
         if (!is_string($key) || preg_match('/^[a-f0-9]{32}$/D', $key) !== 1) {
-            throw new ForumReportConflict('Open a fresh copy of the report form before saving.');
+            throw new ForumReportConflict(ForumReportConflictReason::StaleCreateForm);
         }
         $description = ForumWorkspaceRules::text($reason, 500, 'Describe the issue in 500 characters or fewer.', true);
         $params = [
@@ -137,7 +137,7 @@ final class ForumReportService
     public function decide(int $customerId, int $serviceId, int $operator, int $reportId, int $revision, int $threadRevision, int $categoryRevision, bool $resolved, mixed $reason): void
     {
         if ($revision < 0 || $revision >= 4294967295) {
-            throw new ForumReportConflict('Open a fresh copy of the report before saving.');
+            throw new ForumReportConflict(ForumReportConflictReason::StaleReportForm);
         }
         $description = ForumWorkspaceRules::text($reason, 500, 'Enter a decision reason of 500 characters or fewer.', true);
         $params = [
@@ -160,15 +160,14 @@ final class ForumReportService
     /** @param array<string, int|string> $params */
     private function write(string $sql, array $params): void
     {
-        $notice = 'The report or its thread changed. Review the current state before trying again.';
         try {
             if ($this->query($sql, $params)->rowCount() !== 1) {
-                throw new ForumReportConflict($notice);
+                throw new ForumReportConflict(ForumReportConflictReason::ConcurrentChange);
             }
         } catch (PDOException $error) {
             $code = (int) ($error->errorInfo[1] ?? 0);
             if ($code === 1062 || ($code === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed'))) {
-                throw new ForumReportConflict($notice);
+                throw new ForumReportConflict(ForumReportConflictReason::ConcurrentChange);
             }
             throw $error;
         }

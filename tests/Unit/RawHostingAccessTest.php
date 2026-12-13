@@ -80,6 +80,12 @@ return [
             $status = new ReflectionProperty(Response::class, 'status');
             $controller = new AdminRawHostingAccessController($app);
             $policy = new RawHostingAccess($app);
+            $app->router()->post('/admin/customers/{id}/raw-hosting-access', [AdminRawHostingAccessController::class, 'update']);
+            $app->actor = null;
+            $routeResponse = $app->router()->dispatch(new Request('POST', '/admin/customers/1/raw-hosting-access', [],
+                ['access' => 'grant'], '', []), $app);
+            test_assert_same(403, (int) $status->getValue($routeResponse), 'The registered POST route must resolve before its admin guard.');
+            $app->actor = ['id' => 9, 'roles' => ['admin']];
             $run = static function (int $id, mixed $action, string $csrf = 'raw-test-token', ?string $receipt = null) use ($controller, $status, $policy): int {
                 $path = '/admin/customers/' . $id . '/raw-hosting-access';
                 $receipt ??= $policy->review($id)['receipt'] ?? '';

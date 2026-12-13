@@ -61,6 +61,9 @@ test('portable Blog source opens unsaved in the native editor and makes a separa
     assert.equal(await page.getByLabel('Article title').inputValue(),'Portable original article');
     assert.equal(await page.locator('[name="slug"]').inputValue(),'private-reviewed-copy');
     assert.equal(await page.locator('[name="asset_id"]').inputValue(),'');
+    assert.ok(await page.locator('.site-navigation [aria-current="location"][href="/services/10/articles"]').count() > 0);
+    assert.equal(await page.locator('#article-saved-topics option[value="Field notes"]').count(),1);
+    assert.equal(await page.locator('[name="asset_id"] option').filter({hasText:'Owner’s source photo.png'}).count(),1);
     assert.equal(await page.locator('[name="body_blocks[0][text]"]').inputValue(),'An original heading');
     assert.equal(await page.locator('[name="body_blocks[1][text]"]').inputValue(),'First durable item\nSecond durable item');
     assert.equal(await page.locator('[name="body_blocks[2][text]"]').inputValue(),'<script>Not executable markup</script>');

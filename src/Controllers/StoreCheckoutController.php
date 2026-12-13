@@ -10,6 +10,8 @@ use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Services\StoreCheckoutDrafts;
 use App\View\StoreSavedQuoteView;
+use App\View\StoreQuoteOptionView;
+use App\View\DefaultLayout;
 use App\Services\StoreProductConflict;
 use App\Services\StoreQuoteQuantityValidation;
 use DomainException;
@@ -221,12 +223,12 @@ final class StoreCheckoutController
                     $before = $before === null ? null : $this->identifier($before);
                     $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true, search: $choiceSearch);
                     if ($choiceSearchInvalid) { $choices = array_replace($choices, ['variants'=>[], 'nextBefore'=>null]); }
-                    return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
-                        'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
-                        'quotePrefillQuantity' => $prefillQuantity, 'productListContext' => $productListContext,
-                        'productListReturnPath' => $productListReturnPath,
-                        'choiceSearch'=>$choiceSearch, 'choiceSearchInvalid'=>$choiceSearchInvalid,
-                    ], $choiceSearchInvalid ? 422 : 200);
+                    $body = StoreQuoteOptionView::body(
+                        $service, $choices, $this->app->auth()->user(), $productPath, $links['quotesPath'],
+                        $prefillQuantity, $productListContext, $productListReturnPath, $choiceSearch, $choiceSearchInvalid,
+                    );
+                    return new Response(DefaultLayout::renderContent($this->app, $body), $choiceSearchInvalid ? 422 : 200,
+                        ['Content-Type' => 'text/html; charset=utf-8']);
                 }
                 if ($saving && ($expectedProduct !== $estimate['source']['product_revision'] || $expectedVariant !== $estimate['source']['variant_revision'])) {
                     $form['notice'] = 'The saved product changed. Review it before preparing another quote.';
@@ -248,7 +250,16 @@ final class StoreCheckoutController
                 return $this->app->render('customer/store-products-unavailable', [], 503);
             }
         }
-        return $this->app->render('customer/store-quote-editor', $catalog + $links + $form, $status);
+        try {
+            $body = \App\View\StoreQuoteEditorView::body(
+                $service, $catalog['website'] ?? null, $this->app->auth()->user(),
+                ($catalog['canEdit'] ?? false) === true, $links['productsPath'], $links['quotesPath'], $form,
+            );
+        } catch (\RuntimeException) {
+            return $this->app->render('customer/store-products-unavailable', [], 503);
+        }
+        return new Response(\App\View\DefaultLayout::renderContent($this->app, $body), $status,
+            ['Content-Type' => 'text/html; charset=utf-8']);
     }
 
     /**
