@@ -763,10 +763,10 @@ final class StoreProductsController
                 $notice = 'These store settings changed in another tab. Compare the latest setting with your entry below.';
                 $status = 409;
                 $recovery = true;
-            } catch (DomainException $error) {
+            } catch (DomainException) {
                 $recovery = $recovery || $expected === null || $attempted;
-                if ($json) { return $this->settingsJson($recovery ? ['ok'=>false] : ['ok'=>false, 'errors'=>['threshold'=>$error->getMessage()]], $attempted ? 403 : 422); }
-                $notice = $recovery ? 'The settings version could not be verified. Review your saved settings first.' : $error->getMessage();
+                if ($json) { return $this->settingsJson($recovery ? ['ok'=>false] : ['ok'=>false, 'errors'=>['threshold'=>StoreProducts::STOCK_QUANTITY_NOTICE]], $attempted ? 403 : 422); }
+                $notice = $recovery ? 'The settings version could not be verified. Review your saved settings first.' : StoreProducts::STOCK_QUANTITY_NOTICE;
                 $status = 422;
             } catch (Throwable) {
                 if ($json) { return $this->settingsJson(['ok'=>false], 503); }
