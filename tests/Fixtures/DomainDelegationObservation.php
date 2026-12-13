@@ -354,6 +354,23 @@ $cases = [
             $server->exec('DROP DATABASE `'.$database.'`');
         }
     },
+    'missing-domain' => static function (): void {
+        $app = new Application(['dns'=>['nameservers'=>['ns1.example.invalid','ns2.example.invalid']],
+            'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);
+        $pdo = $app->db()->pdo();
+        $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER);
+            CREATE TABLE domains(id INTEGER,service_id INTEGER,customer_id INTEGER,domain_name TEXT);
+            INSERT INTO services VALUES(10,1);");
+        $calls = 0;
+        $GLOBALS['fixtureNameservers'] = static function () use (&$calls): array { $calls++; return []; };
+        $domains = new DomainService($app);
+        $payload = ['service_id'=>10,'domain_id'=>21];
+        test_assert_throws(static fn () => $domains->handleDelegationCheck(['payload'=>$payload]),
+            RuntimeException::class, 'Domain not found for delegation verification.');
+        $domains->handleDelegationCheck(['payload'=>$payload + ['expected_customer_id'=>1]]);
+        test_assert_same(0,$calls);
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM domains')->fetchColumn());
+    },
     'missing-config' => static function (): void {
         $app = new Application(['db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);
         $pdo = $app->db()->pdo();
