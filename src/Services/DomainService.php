@@ -555,9 +555,10 @@ class DomainService
             ]);
         } catch (\Throwable $throwable) {
             if ($domainId > 0) {
+                $message = 'Domain registration could not be confirmed. Review registrar status before retrying.';
                 $this->updateDomainRegistrarState($domainId, [
                     'registrar_status' => 'failed',
-                    'registrar_last_error' => $throwable->getMessage(),
+                    'registrar_last_error' => $message,
                 ]);
 
                 $this->recordRegistrarEvent(
@@ -567,7 +568,7 @@ class DomainService
                     $provider,
                     null,
                     ['domain_name' => $domainName, 'years' => $years],
-                    $throwable->getMessage()
+                    $message
                 );
             }
 
@@ -656,9 +657,10 @@ class DomainService
                 'years' => $years,
             ]);
         } catch (\Throwable $throwable) {
+            $message = 'Domain renewal could not be confirmed. Review registrar status before retrying.';
             $this->updateDomainRegistrarState($domainId, [
                 'registrar_status' => 'failed',
-                'registrar_last_error' => $throwable->getMessage(),
+                'registrar_last_error' => $message,
             ]);
 
             $this->recordRegistrarEvent(
@@ -668,7 +670,7 @@ class DomainService
                 $provider,
                 null,
                 ['years' => $years],
-                $throwable->getMessage()
+                $message
             );
 
             throw $throwable;
