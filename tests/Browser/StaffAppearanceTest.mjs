@@ -35,8 +35,8 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
     const html = entry.html ?? readFileSync(resolve(directory, entry.file), 'utf8');
     await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Appearance checks never submit staff actions');
-        if (url.origin === 'https://staff.example.test' && url.pathname === '/assets/staff-template-library.css') {
-            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/staff-template-library.css', import.meta.url)) });
+        if (url.origin === 'https://staff.example.test' && ['/assets/staff-template-library.css', '/assets/staff-plan-directory.css'].includes(url.pathname)) {
+            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, 'https://staff.example.test');
@@ -294,13 +294,20 @@ for (const theme of ['light', 'dark']) for (const reduced of ['no-preference', '
     assert.equal(focus.background, hover.background);
 });
 
+async function chooseProductType(page, label) {
+    const add = page.locator('.staff-plan-add');
+    if (!await add.evaluate(el => el.open)) await add.locator(':scope > summary').press('Enter');
+    const choice = add.getByRole('radio', {name: label});
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), true);
+}
+
 for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
     test(`Products create buttons keep readable contrast during ${from} to ${to} theme changes`, {timeout:30000}, async t => {
         const page = await open(t, entries.find(e => e.view === 'admin/products'), {width:360, theme:from});
-        await page.locator('summary').filter({hasText:/^Add product$/}).press('Enter');
         const choices = [['Create business email plan', 'Business email'], ['Create domain service plan', 'Domain service']];
         for (const [label, section] of choices) {
-            await page.locator('summary').filter({hasText:new RegExp('^' + section + '$')}).press('Enter');
+            await chooseProductType(page, section);
             const button = page.locator('button[type=submit]').filter({hasText:label});
             await button.evaluate(async (el, from) => {
                 document.documentElement.dataset.bsTheme = from;
@@ -343,6 +350,7 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
             if (scope !== 'staff' && scopes.has(scope)) continue;
             const page = await open(t, entry, {width:360, theme:from});
             assert.ok(entry, 'Provide the real ' + scope + ' view');
+            if (scope === 'staff' && entry.view === 'admin/products') await chooseProductType(page, 'Business email');
             const selector = scope.endsWith('header') ? header : shared;
             await page.evaluate(async selector => {
                 for (const details of document.querySelectorAll('details')) details.open = true;
