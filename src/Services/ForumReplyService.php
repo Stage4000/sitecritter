@@ -47,7 +47,7 @@ final class ForumReplyService
     {
         $body = ForumWorkspaceRules::text($body, 6000, 'Enter a reply of 1 to 6,000 characters.', true);
         if ($threadRevision < 1 || $categoryRevision < 1 || !is_string($key) || preg_match('/^[a-f0-9]{32}$/D', $key) !== 1) {
-            throw new ForumThreadConflict('Open a fresh copy before adding a reply.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::ReplyFormStale);
         }
         $pdo = $this->app->db()->pdo();
         try {
@@ -61,14 +61,14 @@ final class ForumReplyService
                 $query->execute(['customer' => $customer, 'service' => $service, 'actor' => $actor, 'thread' => $thread,
                     'thread_revision' => $threadRevision, 'category_revision' => $categoryRevision, 'body' => $body, 'create_key' => $key]);
                 if ($query->rowCount() !== 1) {
-                    throw new ForumThreadConflict('The thread or category changed, was locked or was archived. Open a fresh copy to review it.');
+                    throw new ForumThreadConflict(ForumThreadConflictReason::ThreadChangedBeforeReply);
                 }
                 return (int) $pdo->lastInsertId();
             }, withThread: true, withReplies: true);
         } catch (PDOException $error) {
             $code = (int) ($error->errorInfo[1] ?? 0);
             if ($code === 1062 || ($code === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed: forum_thread_replies.create_key'))) {
-                throw new ForumThreadConflict('This reply form has already been used. Open a fresh copy to check the saved replies.');
+                throw new ForumThreadConflict(ForumThreadConflictReason::ReplyFormAlreadyUsed);
             }
             throw $error;
         }

@@ -64,7 +64,7 @@ final class ForumReplyController
                 }
             } catch (ForumWritePermissionChanged) {
                 return $this->app->render('customer/forum-unavailable', [], 403);
-            } catch (ForumThreadConflict $error) { $notice = $error->getMessage(); $status = 409; $paused = true; }
+            } catch (ForumThreadConflict $error) { $notice = $error->publicNotice(); $status = 409; $paused = true; }
             catch (InvalidArgumentException) { $notice = 'Enter a reply of 1 to 6,000 characters.'; $status = 422; }
             catch (DomainException) { $notice = 'Open a fresh copy and review this thread before adding a reply.'; $status = 409; $paused = true; }
             catch (Throwable) {
