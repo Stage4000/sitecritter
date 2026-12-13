@@ -5,8 +5,45 @@ declare(strict_types=1);
 use Tests\Support\BuilderSocialLinksFixture;
 
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'Single-page industry starter keeps the link review gate and recovers after adding the missing page' => static function (): void {
+        $f = new Tests\Support\BuilderPublicationFixture();
+        try {
+            $app=$f->app;
+            $db=$app->db()->pdo();
+            $db->exec('DELETE FROM website_page_revisions; DELETE FROM website_pages; DROP TABLE template_pages; DROP TABLE templates;
+                  CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
+                  CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
+            $catalog=array_values(array_filter(App\Services\IndustryStarterCatalog::definitions(), static fn (array $item): bool => str_contains($item['name'],'Supper Club')));
+            test_assert_same(1,count($catalog));
+            $id=$app->templates()->createTemplate($catalog[0],null);
+            $template=$app->templates()->templateWithPages($id);
+            $menu=array_values(array_filter($template['pages'], static fn(array $page): bool => $page['slug']==='/menu'));
+            test_assert_same(1,count($menu));
+            $draft=$app->builder()->createPageDraftForCustomerService(1,10,(int)$menu[0]['id']);
+            test_assert_same('/',$draft['page']['slug']);
+            $item=$app->builder()->createPage(1,10,array_merge($draft['page'],$draft['editor']),null);
+            $html=$app->builder()->previewHtml(1,10,$item);
+            test_assert_true(str_contains($html,'Ask about a date')&&str_contains($html,'/gather'),'Saved starter needs to preserve the visible sample link');
+            $review=$f->publication->review(1,10);
+            test_assert_same(null,$review['candidate']);
+            test_assert_true(str_contains(json_encode($review['report']['issues'],JSON_THROW_ON_ERROR),'/gather'));
+            $app->builder()->createPage(1,10,['title'=>'Ask about a date','slug'=>'/gather','hero_heading'=>'Make an inquiry','hero_body'=>'Contact our sample dining team.'],null);
+            $fixed=$f->publication->review(1,10);
+            test_assert_true($fixed['candidate']!==null);
+            test_assert_same(null,$f->publication->selected(1,10));
+            test_assert_same([],glob($f->source->root.'/published/*'));
+            $app->builder()->applyTemplate(1,10,$id,null);
+            $full=$f->publication->review(1,10);
+            test_assert_true($full['candidate']!==null, 'A whole design must keep its internal template links usable.');
+            test_assert_same(null,$f->publication->selected(1,10));
+            test_assert_same([],glob($f->source->root.'/published/*'));
+        } finally {
+            $f->cleanup();
+        }
+    },
     'create page preserves submitted content metadata ordering and contact form through reload preview and publish' => static function (): void {
         $fixture = new BuilderSocialLinksFixture();
         try {
