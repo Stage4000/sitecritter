@@ -29,6 +29,26 @@ $messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, cle
 $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]);
 ?>
 <div class="site-workspace site-messages">
+    <style>
+        .site-messages .site-message-tools-dialog {
+            inline-size: min(32rem, calc(100vw - 2rem));
+            max-block-size: min(85vh, 48rem);
+            overflow: auto;
+            margin: auto;
+            padding: 1.25rem;
+            border: 1px solid var(--dash-edge);
+            border-radius: 1rem;
+            background: var(--dash-surface);
+            color: var(--dash-ink);
+            box-shadow: 0 1.5rem 4rem rgb(15 35 45 / .25);
+        }
+        .site-messages .site-message-tools-dialog::backdrop { background: rgb(15 23 42 / .6); }
+        .site-messages .site-message-tools-dialog-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-block-end: 1rem; }
+        .site-messages .site-message-tools-dialog-header h2 { margin: 0; font-size: 1.25rem; }
+        .site-messages .site-message-tools-dialog-content { display: grid; gap: .75rem; }
+        .site-messages .site-message-tools-dialog-content > a { display: flex; align-items: center; min-block-size: 44px; }
+        .site-messages .site-message-tools-dialog-content form { margin: 0 !important; }
+    </style>
     <header class="site-module-header">
         <div>
             <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
@@ -220,3 +240,4 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         </nav>
     <?php endif; ?>
 </div>
+<script src="/assets/forms-inbox-tools.js?v=1" defer></script>
