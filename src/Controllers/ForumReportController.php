@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumReportConflict;
+use App\Services\ForumReportConflictReason;
 use App\Services\ForumReportSearch;
 use DomainException;
 use InvalidArgumentException;
@@ -127,7 +128,7 @@ final class ForumReportController
                     return $this->app->redirect('/services/' . $serviceId . '/forum/reports/' . $reportId . $suffix, 303);
                 } catch (ForumReportConflict $error) {
                     $status = 409;
-                    $notice = $error->getMessage();
+                    $notice = $error->publicNotice();
                     if (!$new) {
                         try {
                             $context = $this->app->forumReports()->report($customerId, $serviceId, $id, $context['before']) + $context;
@@ -162,7 +163,7 @@ final class ForumReportController
         $currentThread = (int) ($new ? $context['thread']['revision'] : $context['report']['thread_revision']);
         $currentCategory = (int) ($new ? $context['category']['revision'] : $context['report']['category_revision']);
         if ($threadRevision !== $currentThread || $categoryRevision !== $currentCategory) {
-            throw new ForumReportConflict('The thread or its category changed. Review the current state before trying again.');
+            throw new ForumReportConflict(ForumReportConflictReason::ThreadOrCategoryChanged);
         }
         $reports = $this->app->forumReports();
         if ($new) {
@@ -179,7 +180,7 @@ final class ForumReportController
         $resolved = $action === 'resolve';
         $revision = $this->version($request->input('revision'), 0);
         if ($revision !== (int) $context['report']['revision'] || $resolved === (bool) $context['report']['is_resolved']) {
-            throw new ForumReportConflict('The report changed. Review the current state before trying again.');
+            throw new ForumReportConflict(ForumReportConflictReason::ReportChanged);
         }
         $reports->decide($customerId, $serviceId, $operator, $id, $revision,
             $threadRevision, $categoryRevision, $resolved, $request->input('reason'));
@@ -288,7 +289,7 @@ final class ForumReportController
         try {
             return $this->id($value, $minimum);
         } catch (DomainException) {
-            throw new ForumReportConflict('Open a fresh copy of this page before making a change.');
+            throw new ForumReportConflict(ForumReportConflictReason::MissingRevision);
         }
     }
 
