@@ -30,7 +30,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Psalm Security Scan
-        uses: psalm/psalm-github-security-scan@f3e6fd9432bc3e44aec078572677ce9d2ef9c287
+        # The pinned action wrapper used a floating image. Only bump the tested image digest
+        # after a full taint scan and SARIF upload; the next image (Psalm 7.38.0) crashed.
+        uses: docker://ghcr.io/psalm/psalm-security-scan@sha256:f7460f457e179bea192b0b441383a37b3f53ec3e89beef645b447694944031a2
+        env:
+          INPUT_REPORT_FILE: results.sarif
 
       - name: Upload Security Analysis results to GitHub
         uses: github/codeql-action/upload-sarif@v3
