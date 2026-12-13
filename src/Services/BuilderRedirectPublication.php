@@ -307,7 +307,7 @@ final class BuilderRedirectPublication
      */
     private function delivery(array $artifact): array
     {
-        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $manifest = self::routingFields($artifact['manifestJson']);
         $origin = $manifest['site']['origin'];
         $redirects = [];
         foreach ($manifest['redirects'] as ['from' => $source, 'to' => $destination]) {
@@ -558,15 +558,54 @@ final class BuilderRedirectPublication
     }
 
     /**
-     * @param array<mixed> $artifact
+     * Read routing fields only after immutable artifact verification. This is
+     * not a substitute for the identity and origin checks in assertBinding().
+     *
+     * @return array{site:array{website_id:int,service_id:int,customer_id:int,origin:string},pages:list<array{path:string}>,redirects:list<array{from:non-empty-string,to:string}>}
+     */
+    private static function routingFields(string $encoded): array
+    {
+        /** @var mixed $manifest */
+        $manifest = json_decode($encoded, true, 512, JSON_THROW_ON_ERROR);
+        $site = is_array($manifest) && is_array($manifest['site'] ?? null) ? $manifest['site'] : [];
+        if (!is_array($manifest) || array_keys($site) !== ['website_id', 'service_id', 'customer_id', 'origin']
+            || !is_int($site['website_id'] ?? null) || !is_int($site['service_id'] ?? null)
+            || !is_int($site['customer_id'] ?? null) || !is_string($site['origin'] ?? null)
+            || !is_array($manifest['pages'] ?? null) || !array_is_list($manifest['pages'])
+            || !is_array($manifest['redirects'] ?? null) || !array_is_list($manifest['redirects'])) {
+            throw new RuntimeException('Checked release routing metadata is invalid.');
+        }
+        $pages = array_map(static function (mixed $page): array {
+            if (!is_array($page) || !is_string($page['path'] ?? null)) {
+                throw new RuntimeException('Checked release page metadata is invalid.');
+            }
+            return ['path' => $page['path']];
+        }, $manifest['pages']);
+        $redirects = array_map(static function (mixed $rule): array {
+            if (!is_array($rule) || !is_string($rule['from'] ?? null) || !str_starts_with($rule['from'], '/')
+                || !is_string($rule['to'] ?? null)) {
+                throw new RuntimeException('Checked release redirect metadata is invalid.');
+            }
+            return ['from' => $rule['from'], 'to' => $rule['to']];
+        }, $manifest['redirects']);
+
+        return ['site' => ['website_id' => $site['website_id'], 'service_id' => $site['service_id'],
+            'customer_id' => $site['customer_id'], 'origin' => $site['origin']], 'pages' => $pages, 'redirects' => $redirects];
+    }
+
+    /**
+     * @param array{id:string,manifestJson:string,files:array<array-key,string>} $artifact
      * @param array<mixed> $context
      */
     private function assertBinding(array $artifact, array $context, ?string $origin = null): void
     {
-        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $manifest = self::routingFields($artifact['manifestJson']);
         $site = $manifest['site'];
-        if ($site !== ['website_id' => (int) $context['website']['id'], 'service_id' => (int) $context['service']['id'],
-            'customer_id' => (int) $context['service']['customer_id'], 'origin' => $origin ?? $this->origin($context)]) {
+        $website = is_array($context['website'] ?? null) ? $context['website'] : [];
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $serviceId = (int) ($service['id'] ?? 0);
+        if ($site !== ['website_id' => (int) ($website['id'] ?? 0), 'service_id' => $serviceId,
+            'customer_id' => (int) ($service['customer_id'] ?? 0), 'origin' => $origin ?? $this->origin($context)]) {
             throw new RuntimeException('Release belongs to a different website or origin.');
         }
         $paths = array_map(static fn (array $page): array => ['slug' => $page['path']], $manifest['pages']);
@@ -575,6 +614,6 @@ final class BuilderRedirectPublication
             $paths[] = ['slug' => BuilderLinkReview::pagePath($rule['to'])];
         }
         foreach (array_keys($artifact['files']) as $file) { if (is_string($file) && str_starts_with($file, 'media/')) { $paths[] = ['slug' => '/media']; break; } }
-        $this->app->managedContentPaths()->assertServicePages((int) $context['service']['id'], $paths);
+        $this->app->managedContentPaths()->assertServicePages($serviceId, $paths);
     }
 }
