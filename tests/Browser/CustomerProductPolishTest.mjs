@@ -22,19 +22,20 @@ after(async () => {
     }, null, 2) + '\n');
 });
 
-async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false }) {
-    const fixtureFile = empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php';
+async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false }) {
+    const fixtureFile = catalog ? 'signup-funnel-fixture.php'
+        : (empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php');
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./' + fixtureFile, import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = '', pending = Promise.resolve();
     child.stderr.on('data', data => { stderr += data; });
     const completed = once(child, 'exit');
-    const fixture = path => {
+    const fixture = input => {
         const next = pending.then(async () => {
-            child.stdin.write(JSON.stringify({ path, websiteStates, ...(empty ? { surface: 'dashboard', mode } : {}) }) + '\n');
+            child.stdin.write(JSON.stringify(input) + '\n');
             const line = await lines.next();
             assert.equal(line.done, false, stderr);
-            return JSON.parse(line.value).html;
+            return JSON.parse(line.value);
         });
         pending = next.catch(() => {});
         return next;
@@ -51,6 +52,13 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
         assert.deepEqual(errors, []);
         assert.ok(requests.every(request => request.method === 'GET'), 'Exploring the panel must not submit any service/provider action.');
     });
+    if (catalog) {
+        assert.equal(JSON.parse((await lines.next()).value).ready, true);
+        const login = await fixture({ path: '/login', method: 'POST', form: {
+            _csrf: 'synthetic-signup-csrf', email: 'existing@example.invalid', password: 'SYNTHETIC-FUNNEL-PASSWORD',
+        } });
+        assert.equal(login.headers.Location, '/dashboard');
+    }
     await context.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
         requests.push({ method: request.method(), path: url.pathname });
@@ -63,12 +71,18 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
             body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
             contentType: url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
         });
-        return route.fulfill({ contentType: 'text/html', body: await fixture(url.pathname + url.search) });
+        const result = await fixture({ path: url.pathname + url.search, websiteStates, ...(empty ? { surface: 'dashboard', mode } : {}) });
+        if (catalog) {
+            assert.equal(result.status, 200);
+            assert.equal(result.state.invoices, 0);
+            assert.equal(result.state.jobs, 0);
+        }
+        return route.fulfill({ contentType: 'text/html', body: catalog ? result.body : result.html });
     });
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.on('pageerror', error => errors.push(error.message));
-    return { page, requests };
+    return { page, requests, fixture };
 }
 
 test('dashboard directs a site without a domain to connection and an attached domain to review', async t => {
@@ -234,4 +248,84 @@ for (const width of [390, 1440]) test(`native links reveal setup and secondary t
         assert.equal(await page.locator('#' + target).evaluate(element => element.closest('details').open), true);
         await fit(page);
     }
+});
+
+for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', true], [1440, 'dark', true]]) {
+    test(`compare website plans and submit only the reviewed plan at ${width}px ${theme}`, async t => {
+        const { page, requests } = await environment(t, { width, theme, javascript, catalog: true });
+        await page.goto(origin + '/catalog');
+        const hosting = page.getByRole('region', { name: 'Website hosting' });
+        const starter = hosting.getByRole('article', { name: 'Starter' });
+        const own = hosting.getByRole('article', { name: 'Your own site' });
+        assert.match(await starter.innerText(), /\$12\.00\s*\/ month\s*Storage\s*10 GB\s*Visual Builder\s*Included/);
+        assert.match(await own.innerText(), /\$20\.00\s*\/ month\s*Storage\s*25 GB\s*Visual Builder\s*Not included/);
+        assert.equal(await hosting.getByRole('button', { name: 'Create order' }).count(), 0);
+        const prices = await hosting.locator('.site-catalog-price').evaluateAll(items => items.map(item => {
+            const { left, bottom } = item.getBoundingClientRect();
+            return { left, bottom };
+        }));
+        assert.equal(prices.length, 2);
+        assert.equal(prices[0].left, prices[1].left);
+        assert.ok(prices[1].bottom <= page.viewportSize().height, 'Both prices are visible before opening any order form.');
+        await fit(page);
+        await capture(page, 'website-comparison', width, theme);
+
+        await page.getByRole('navigation', { name: 'Plan categories' }).getByRole('link', { name: 'Website hosting' }).press('Enter');
+        await page.waitForURL(origin + '/catalog#plan-22');
+        await page.keyboard.press('Tab');
+        const first = starter.locator('summary');
+        assert.equal(await first.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle === 'solid'), true);
+        assert.ok((await first.boundingBox()).height >= 44);
+        await page.keyboard.press('Space');
+        assert.equal(await starter.getByRole('form', { name: 'Starter' }).isVisible(), true);
+        // A second click on Review must never hit a submit button moved by a collapsing row above it.
+        const review = own.getByText('Review', { exact: true });
+        await review.dblclick();
+        assert.equal(await starter.getByRole('button', { name: 'Create order for Starter' }).isVisible(), true);
+        assert.equal(await own.getByRole('button').count(), 0);
+        await own.locator('summary').press('Enter');
+        const order = own.getByRole('button', { name: 'Create order for Your own site' });
+        await page.keyboard.press('Tab');
+        assert.equal(await order.evaluate(el => el === document.activeElement), true);
+        assert.match(await own.innerText(), /generates an invoice.*No payment is taken now.*after payment is confirmed/s);
+        assert.ok(requests.every(request => request.method === 'GET'));
+
+        // Stop the deliberate native submit in the browser before the read-only fixture.
+        const key = await own.locator('[name=purchase_request_key]').inputValue();
+        assert.match(key, /^[a-f0-9]{32}$/);
+        await page.route(origin + '/orders', route => route.fulfill({ status: 204 }));
+        const [response] = await Promise.all([page.waitForResponse(origin + '/orders'), page.keyboard.press('Enter')]);
+        const request = response.request();
+        assert.equal(request.method(), 'POST');
+        assert.deepEqual([...new URLSearchParams(request.postData())], [
+            ['_csrf', 'synthetic-signup-csrf'], ['plan_id', '23'], ['purchase_request_key', key],
+        ]);
+    });
+}
+
+test('catalog reopens only the signup choice and reflows changed plan details at 200% text', async t => {
+    const { page, fixture } = await environment(t, { width: 320, javascript: false, catalog: true });
+    await fixture({ control: 'long-name' });
+    await fixture({ control: 'price' });
+    await page.goto(origin + '/catalog?plan=23#plan-23');
+    const hosting = page.getByRole('region', { name: 'Website hosting' });
+    assert.equal(await hosting.locator('article').first().getAttribute('id'), 'plan-23');
+    assert.equal(await hosting.getByRole('form').getAttribute('aria-labelledby'), 'plan-23-name');
+    const other = page.locator('#plan-22');
+    assert.match(await other.getByRole('heading').innerText(), /<script>/);
+    assert.match(await other.locator('summary').innerText(), /\$19\.25/);
+    await page.setViewportSize({ width: 1200, height: 900 });
+    assert.equal(await other.getByRole('heading').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true,
+        'A long plan name must wrap inside its column without obscuring the price.');
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+    await fit(page);
+    await other.locator('summary').press('Enter');
+    assert.equal(await other.getByRole('form').getAttribute('aria-labelledby'), 'plan-22-name');
+    await fit(page);
+    await fixture({ control: 'remove-plan' });
+    await page.goto(origin + '/catalog?plan=22#plan-22');
+    assert.equal(await hosting.locator('summary').count(), 0);
+    assert.equal(await hosting.getByRole('button', { name: 'Create order' }).isVisible(), true);
+    assert.equal(await hosting.locator('[data-signup-choice]').count(), 0);
 });
