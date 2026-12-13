@@ -84,6 +84,7 @@ try {
                     return route.fulfill({ contentType: 'text/html', body: pages.get(sectionPreviewFixture.id) });
                 }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-variant-batch.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-variant-batch.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/admin-overview.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/customer-directory.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/customer-directory.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
