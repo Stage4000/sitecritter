@@ -41,6 +41,35 @@ function registrar_provider_effects(RegistrarLedgerApplication $app, PDO $pdo): 
 }
 
 return [
+    'Simulated registration and renewal failures record safe guidance without changing expiry' => static function (): void {
+        foreach (['register' => 'handleDomainRegistration', 'renew' => 'handleDomainRenewal'] as $action => $method) {
+            [$app, $pdo] = registrar_provider_fixture($action);
+            if ($action === 'renew') {
+                $pdo->exec("UPDATE domains SET registrar_provider = 'simulated'");
+            }
+            $domain = $pdo->query('SELECT expires_at FROM domains WHERE id=1')->fetchColumn();
+            $registrar = new class('simulated', '', '') extends RegistrarService {
+                public function purchase(string $domainName, int $years, array $nameservers = []): array
+                { throw new RuntimeException('Provider fixture operation unavailable'); }
+                public function renew(string $domainName, int $years, ?string $currentExpiresAt = null): array
+                { throw new RuntimeException('Provider fixture operation unavailable'); }
+            };
+            $job = registrar_ledger_claim($app, [
+                'service_id' => 1, 'domain_id' => 1, 'domain_name' => 'synthetic-example.invalid',
+                'years' => 1, 'expected_provider' => 'simulated',
+            ], 'domain.' . $action);
+            $service = new DomainService($app, $registrar);
+            test_assert_throws(static fn () => $service->{$method}($job), RuntimeException::class, 'Provider fixture operation unavailable');
+            $message = $action === 'renew'
+                ? 'Domain renewal could not be confirmed. Review registrar status before retrying.'
+                : 'Domain registration could not be confirmed. Review registrar status before retrying.';
+            test_assert_same('failed', $pdo->query('SELECT registrar_status FROM domains WHERE id=1')->fetchColumn());
+            test_assert_same($domain, $pdo->query('SELECT expires_at FROM domains WHERE id=1')->fetchColumn());
+            test_assert_same($message, $pdo->query('SELECT registrar_last_error FROM domains WHERE id=1')->fetchColumn());
+            test_assert_same([$message], $pdo->query("SELECT error_message FROM domain_registrar_events WHERE status='failed'")->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same([], $app->messages->notifications);
+        }
+    },
     'A held NameSilo purchase or renewal cannot publish simulated success after a provider change' => static function (): void {
         foreach (['register' => 'handleDomainRegistration', 'renew' => 'handleDomainRenewal'] as $operation => $handler) {
             [$app, $pdo] = registrar_provider_fixture($operation);
