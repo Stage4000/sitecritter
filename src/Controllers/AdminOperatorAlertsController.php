@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\OperatorAlertConflict;
 use App\Services\OperatorAlertFilters;
 use App\Services\OperatorAlertQueueService;
@@ -169,12 +171,12 @@ final class AdminOperatorAlertsController
         try {
             $actor=$this->actor(); $id=$this->positive($request->route('id'));
             $token=$request->bodyInput('_csrf');
-            if (!is_string($token)||!verify_csrf($token)) { return $this->unavailable(403); }
+            if (!is_string($token)||!CsrfToken::verify($token)) { return $this->unavailable(403); }
             $filters=$this->filters($request,true); $before=$this->cursor($request->bodyInput('before'));
             if ($legacy && ($request->bodyInput('expected_revision')===null || $request->bodyInput('fingerprint')===null)) {
                 // An old dashboard button is navigation to a current receipt, never permission inferred from a stale form.
                 (new OperatorAlertQueueService($this->app))->detail($actor,$id);
-                flash('info','Review the current alert below before acknowledging it. No alert state was changed.');
+                FlashMessages::add('info','Review the current alert below before acknowledging it. No alert state was changed.');
                 return $this->redirect($id,$filters,$before);
             }
             $revision=$this->revision($request->bodyInput('expected_revision'));
@@ -186,7 +188,7 @@ final class AdminOperatorAlertsController
             if ($reason===null||$reason==='') { $reason=null; }
             if ($reason!==null&&!in_array($reason,['fixed','no_action','superseded','needs_review'],true)) { $reason=null; throw new InvalidArgumentException(); }
             (new OperatorAlertQueueService($this->app))->act($actor,$id,$action,$revision,$fingerprint,$reason,$request->bodyInput('confirm')==='1');
-            flash('success',match($action) {
+            FlashMessages::add('success',match($action) {
                 'acknowledge'=>'Alert acknowledged. This records a review, not a repair.',
                 'resolve'=>'Alert resolved in the operator queue.',
                 'reopen'=>'Alert reopened for review.',

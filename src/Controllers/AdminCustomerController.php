@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use Throwable;
 
 final class AdminCustomerController
@@ -33,8 +35,8 @@ final class AdminCustomerController
         }
 
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
-            flash('danger', 'Your session expired. Open the form and try again.');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
+            FlashMessages::add('danger', 'Your session expired. Open the form and try again.');
 
             return $this->app->redirect('/admin/customers/new', 303);
         }
@@ -45,7 +47,7 @@ final class AdminCustomerController
             || ($_SESSION['admin_customer_create_nonce']['actor_id'] ?? null) !== (int) $admin['id']
             || !is_string($_SESSION['admin_customer_create_nonce']['token'] ?? null)
             || !hash_equals($_SESSION['admin_customer_create_nonce']['token'], $nonce)) {
-            flash('warning', 'This form has already been used or replaced. Check the customer list before trying again.');
+            FlashMessages::add('warning', 'This form has already been used or replaced. Check the customer list before trying again.');
 
             return $this->app->redirect('/admin/customers', 303);
         }
@@ -83,12 +85,12 @@ final class AdminCustomerController
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            flash('danger', 'The customer record could not be confirmed. Check the customer list before retrying.');
+            FlashMessages::add('danger', 'The customer record could not be confirmed. Check the customer list before retrying.');
 
             return $this->app->redirect('/admin/customers', 303);
         }
         unset($_SESSION['admin_customer_create_nonce']);
-        flash('success', 'Customer record added. No sign-in was created and no email was sent.');
+        FlashMessages::add('success', 'Customer record added. No sign-in was created and no email was sent.');
 
         return $this->app->redirect('/admin/customers/' . $customerId, 303);
     }
