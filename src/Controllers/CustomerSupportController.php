@@ -40,11 +40,11 @@ final class CustomerSupportController
             $raw = $request->bodyInput('support_code');
             if (!is_string($raw) || strlen($raw) > 60 || !preg_match('/\A[0-9a-f]{40}\z/i', trim($raw))
                 || $request->bodyInput('confirm_read_only') !== 'yes') {
-                flash('danger', 'Enter your support code and confirm read-only access.');
+                \App\Support\FlashMessages::add('danger', 'Enter your support code and confirm read-only access.');
                 return $this->redirect('/account/support');
             }
             $this->grants()->grant($actor, (int) $customer, strtolower(trim($raw)));
-            flash('success', 'Read-only support granted. You can revoke this access below.');
+            \App\Support\FlashMessages::add('success', 'Read-only support granted. You can revoke this access below.');
             return $this->redirect('/account/support');
         });
     }
@@ -60,7 +60,7 @@ final class CustomerSupportController
                 return $this->denied(404);
             }
             $this->grants()->revoke($grant, $actor, (int) $customer);
-            flash('success', 'Support access revoked.');
+            \App\Support\FlashMessages::add('success', 'Support access revoked.');
             return $this->redirect('/account/support');
         });
     }
@@ -193,9 +193,9 @@ final class CustomerSupportController
             }
             try {
                 $drafts->save($session, $target, $service, $page, $revision, $changes);
-                flash('success', 'Builder draft saved; nothing was published.');
+                \App\Support\FlashMessages::add('success', 'Builder draft saved; nothing was published.');
             } catch (DomainException $exception) {
-                flash('danger', $exception->getMessage());
+                \App\Support\FlashMessages::add('danger', $exception->getMessage());
             }
             return $this->redirect('/support/services/' . $service . '/pages/' . $page);
         }
@@ -238,7 +238,7 @@ final class CustomerSupportController
     private function tokenValid(Request $request): bool
     {
         $csrf = $request->bodyInput('_csrf');
-        return is_string($csrf) && verify_csrf($csrf);
+        return is_string($csrf) && \App\Support\CsrfToken::verify($csrf);
     }
 
     /** @param array<string,mixed> $data */
