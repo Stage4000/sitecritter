@@ -6,6 +6,12 @@
 .store-estimates .estimate-quantity { width:100%; max-width:14rem; }
 .store-estimates .estimate-title { display:inline-flex; align-items:center; min-height:44px; font-size:1.2rem; font-weight:650; }
 .store-estimates .estimate-list { display:grid; gap:16px; padding:0; }
+.store-estimates .estimate-list-card { border-inline-start:4px solid var(--dash-action,#a51d2e); }
+.store-estimates .estimate-list-card__heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; }
+.store-estimates .estimate-list-card__heading .estimate-title { min-width:0; overflow-wrap:anywhere; }
+.store-estimates .estimate-list-card__status { padding:.2rem .6rem; border:1px solid var(--bs-border-color); border-radius:100px; background:var(--bs-tertiary-bg); font-size:.8rem; font-weight:650; }
+.store-estimates .estimate-list-card__meta { display:flex; flex-wrap:wrap; gap:.1rem .75rem; color:var(--bs-secondary-color); font-size:.85rem; }
+.store-estimates .estimate-list-card__actions { display:flex; flex-wrap:wrap; gap:.5rem; }
 .store-estimates .estimate-line { min-width:0; }
 .store-estimates .estimate-quantity-row { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:16px; }
 .store-estimates .estimate-total { padding:24px; border:2px solid var(--bs-border-color,#64748b); border-radius:12px; background:var(--bs-tertiary-bg,#f3f5f7); }

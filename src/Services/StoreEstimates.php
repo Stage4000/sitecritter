@@ -33,17 +33,25 @@ final class StoreEstimates
                 if ($estimateId === false) {
                     return array_replace($catalog, ['estimates' => [], 'before' => null, 'nextBefore' => null]);
                 }
-                $cursor = ' AND id = :reference';
+                $cursor = ' AND e.id = :reference';
                 $parameters['reference'] = $estimateId;
             } else {
-                if ($before !== null) { $cursor = ' AND id < :before'; $parameters['before'] = $before; }
+                if ($before !== null) { $cursor = ' AND e.id < :before'; $parameters['before'] = $before; }
                 if ($search !== '') {
-                    $cursor .= " AND title LIKE :title_pattern ESCAPE '!'";
+                    $cursor .= " AND e.title LIKE :title_pattern ESCAPE '!'";
                     $parameters['title_pattern'] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
                 }
             }
-            $items = $this->rows('SELECT id, revision, title, created_at, updated_at FROM website_store_estimates
-                WHERE website_id=:website AND customer_id=:customer' . $cursor . ' ORDER BY id DESC LIMIT 26', $parameters);
+            $items = $this->rows('SELECT e.id, e.revision, e.title, e.created_at, e.updated_at,
+                (SELECT COUNT(*) FROM website_store_estimate_lines line
+                    WHERE line.estimate_id=e.id AND line.website_id=e.website_id AND line.customer_id=e.customer_id) AS item_count,
+                (SELECT fixed.id FROM website_store_estimate_copies fixed
+                    WHERE fixed.estimate_id=e.id AND fixed.website_id=e.website_id AND fixed.customer_id=e.customer_id
+                    AND fixed.draft_revision=e.revision LIMIT 1) AS current_copy_id,
+                EXISTS(SELECT 1 FROM website_store_estimate_copies earlier
+                    WHERE earlier.estimate_id=e.id AND earlier.website_id=e.website_id AND earlier.customer_id=e.customer_id) AS has_copy
+                FROM website_store_estimates e
+                WHERE e.website_id=:website AND e.customer_id=:customer' . $cursor . ' ORDER BY e.id DESC LIMIT 26', $parameters);
             $next = count($items) > self::PAGE_SIZE ? (int) $items[self::PAGE_SIZE - 1]['id'] : null;
             return array_replace($catalog, ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next]);
         }

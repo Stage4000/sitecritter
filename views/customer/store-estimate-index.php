@@ -32,11 +32,34 @@ require __DIR__ . '/partials/store-estimate-start.php';
     <?php else: ?>
         <h2 class="h4">Saved working estimates</h2>
         <ul class="list-unstyled estimate-list">
-            <?php foreach ($estimates as $draft): ?><li class="card card-body">
-                <a class="estimate-title" href="<?= e($estimatesPath . '/' . (int) $draft['id'] . $listSuffix) ?>"><?= e($draft['title']) ?></a>
-                <p class="mb-0">Estimate #<?= e((string) $draft['id']) ?> · Working version <?= e((string) $draft['revision']) ?></p>
-                <p class="small mb-0">Updated <?= e($draft['updated_at']) ?> (recorded time)</p>
-            </li><?php endforeach; ?>
+            <?php foreach ($estimates as $draft): ?>
+                <?php
+                $draftUrl = $estimatesPath . '/' . (int) $draft['id'] . $listSuffix;
+                $itemCount = (int) $draft['item_count'];
+                $currentCopyId = (int) ($draft['current_copy_id'] ?? 0);
+                $draftStatus = $itemCount === 0 ? 'Add items'
+                    : ($currentCopyId > 0 ? 'Fixed copy saved for this version'
+                        : ((int) $draft['has_copy'] === 1 ? 'Changes since the last fixed copy' : 'Working estimate'));
+                ?>
+                <li class="card card-body estimate-list-card">
+                    <div class="estimate-list-card__heading">
+                        <a class="estimate-title" href="<?= e($draftUrl) ?>"><?= e($draft['title']) ?></a>
+                        <span class="estimate-list-card__status"><?= e($draftStatus) ?></span>
+                    </div>
+                    <p class="estimate-list-card__meta mb-2">
+                        <span>Estimate #<?= e((string) $draft['id']) ?></span>
+                        <span><?= $itemCount ?> <?= $itemCount === 1 ? 'item' : 'items' ?></span>
+                        <span>Working version <?= e((string) $draft['revision']) ?></span>
+                        <span>Updated <?= e($draft['updated_at']) ?> (recorded time)</span>
+                    </p>
+                    <div class="estimate-list-card__actions">
+                        <a class="site-link" href="<?= e($draftUrl) ?>"><?= $itemCount === 0 ? 'Add items to estimate' : 'Open working estimate' ?></a>
+                        <?php if ($currentCopyId > 0): ?>
+                            <a class="site-link" href="<?= e($estimatesPath . '/' . (int) $draft['id'] . '/copies/' . $currentCopyId) ?>">View fixed copy</a>
+                        <?php endif; ?>
+                    </div>
+                </li>
+            <?php endforeach; ?>
         </ul>
     <?php endif; ?>
     <?php if ($before !== null || $nextBefore !== null): ?><nav aria-label="Working estimate pages">
