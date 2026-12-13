@@ -168,6 +168,82 @@
         setStatus(names[block.type] + ' moved to position ' + (target + 1) + '.');
     }
     function focusCard(index) { const card = list.children[index]; if (card instanceof HTMLDetailsElement) { card.open = true; activeBlock = stack[index]; } card?.querySelector('[data-card-focus]')?.focus(); }
+    // Keep navigation and a proposed move outside the authoring form and undo history.
+    // Only a confirmed destination changes the stack, via the same move as drag and drop.
+    const positionPicker = studio.querySelector('[data-position-picker]');
+    function choosePosition(index) {
+        const dialog = positionPicker.content.querySelector('dialog').cloneNode(true);
+        const destinations = dialog.querySelector('.studio-position-list');
+        const search = dialog.querySelector('#studio-position-search');
+        const apply = dialog.querySelector('[data-position-apply]');
+        const result = dialog.querySelector('[data-position-result]');
+        const original = stack.slice();
+        const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+        dialog.querySelector('#studio-position-source').textContent = outlineText(stack[index], index);
+        const rows = [];
+        stack.forEach((block, target) => {
+            if (index === target) return;
+            // Below the source the neighbour shifts up when the source is removed.
+            const side = target < index ? 'Before' : 'After';
+            const title = blockHeading(block);
+            const context = side + ' · ' + names[block.type];
+            const label = node('label');
+            const radio = node('input');
+            radio.type = 'radio';
+            radio.name = 'position';
+            radio.value = String(target);
+            const description = node('span', 'studio-position-description');
+            if (title) description.append(node('small', '', context), node('strong', '', title));
+            else description.append(node('strong', '', side + ' ' + names[block.type]));
+            label.append(radio, node('span', 'studio-position-number', String(target + 1)), description);
+            destinations.append(label);
+            rows.push({label, radio, title: normalize(context + ' ' + title)});
+        });
+        function refresh() {
+            const query = normalize(search.value).trim();
+            const position = /^\d+$/.test(query) ? Number(query) : null;
+            const terms = query.split(/\s+/);
+            let matches = 0;
+            for (const {label, radio, title} of rows) {
+                label.hidden = position !== null
+                    ? position !== Number(radio.value) + 1
+                    : !terms.every(term => /^\d+$/.test(term)
+                        ? title.split(/\D+/).includes(term) : title.includes(term));
+                radio.disabled = label.hidden;
+                if (label.hidden) radio.checked = false;
+                else matches++;
+            }
+            result.textContent = matches ? (matches === 1 ? '1 position' : matches + ' positions') +
+                ' · Currently ' + (index + 1) + ' of ' + stack.length : 'No other position matches. Try a heading or block type.';
+            const selected = destinations.querySelector(':checked');
+            apply.disabled = !selected;
+            apply.textContent = selected ? 'Move to position ' + (Number(selected.value) + 1) : 'Move block';
+        }
+        search.addEventListener('input', refresh);
+        destinations.addEventListener('change', refresh);
+        search.addEventListener('keydown', event => {
+            if (event.isComposing || !['Enter', 'ArrowDown'].includes(event.key)) return;
+            event.preventDefault();
+            const first = destinations.querySelector('input:not(:disabled)');
+            first?.click();
+            first?.focus();
+        });
+        dialog.querySelector('[data-position-cancel]').addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => dialog.remove(), {once:true});
+        apply.addEventListener('click', () => {
+            const selected = destinations.querySelector('input:checked:not(:disabled)');
+            if (!selected) return;
+            dialog.close();
+            if (original.length !== stack.length || original.some((block, i) => block !== stack[i])) {
+                setStatus('The page order changed. Choose the position again.');
+                return;
+            }
+            move(index, Number(selected.value));
+        });
+        refresh();
+        document.body.append(dialog);
+        dialog.showModal();
+    }
     function pickerCategory(type) {
         return Array.from(paletteCategory?.options || []).find(option => option.dataset.blockTypes?.split(',').includes(type));
     }
@@ -674,6 +750,22 @@
             controls.append(first);
         }
         controls.append(up, down);
+        if (stack.length > 3 && positionPicker && typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal) {
+            const choose = button('Move to…', () => choosePosition(index));
+            choose.setAttribute('aria-label', 'Move to position for block ' + (index + 1));
+            choose.setAttribute('aria-haspopup', 'dialog');
+            choose.setAttribute('aria-keyshortcuts', 'Alt+Shift+M');
+            choose.title = 'Choose a position (Alt+Shift+M)';
+            controls.append(choose);
+            card.addEventListener('keydown', event => {
+                if (!(event.target instanceof Element) || event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
+                if (!event.defaultPrevented && !event.isComposing && !event.repeat && event.altKey && event.shiftKey &&
+                    !event.ctrlKey && !event.metaKey && event.code === 'KeyM') {
+                    event.preventDefault();
+                    choosePosition(index);
+                }
+            });
+        }
         if (index < stack.length - 2) {
             const last = button('Move to bottom', () => move(index, stack.length - 1));
             last.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to bottom');
@@ -730,10 +822,13 @@
         card.append(bar, canvas, settings(block, canvas));
         return card;
     }
-    function outlineText(block, index) {
-        const type = names[block.type];
+    function blockHeading(block) {
         const title = typeof block.heading === 'string' ? block.heading.trim() : '';
-        return (index + 1) + '. ' + type + (title && title.toLowerCase() !== type.toLowerCase() ? ': ' + title : '');
+        return title.toLowerCase() !== names[block.type].toLowerCase() ? title : '';
+    }
+    function outlineText(block, index) {
+        const title = blockHeading(block);
+        return (index + 1) + '. ' + names[block.type] + (title ? ': ' + title : '');
     }
     function drawOutline() {
         outline.hidden = stack.length === 0;
