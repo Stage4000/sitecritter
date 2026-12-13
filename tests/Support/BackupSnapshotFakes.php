@@ -36,7 +36,7 @@ class BackupSnapshotApplication extends Application
             CREATE TABLE website_page_revisions (id INTEGER PRIMARY KEY,page_id INTEGER,revision_number INTEGER,content_json TEXT,created_at TEXT);
             CREATE TABLE customers (id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER);
-            CREATE TABLE websites (id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT,site_path TEXT,publish_status TEXT,theme_json TEXT,published_at TEXT,created_at TEXT,updated_at TEXT,builder_enrolled INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE websites (id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT,site_path TEXT,publish_status TEXT NOT NULL DEFAULT \'draft\',theme_json TEXT,published_at TEXT,created_at TEXT,updated_at TEXT,builder_enrolled INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE website_redirect_drafts (website_id INTEGER PRIMARY KEY, selected_release_id TEXT);
             CREATE TABLE website_builder_releases (website_id INTEGER, id TEXT);
             INSERT INTO customers VALUES (1,"Fixture"); INSERT INTO services VALUES (1,1)');
