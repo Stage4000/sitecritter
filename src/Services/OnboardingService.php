@@ -81,7 +81,7 @@ class OnboardingService
                 'service_name' => (string) ($service['name'] ?? ''),
                 'optional' => !empty($nextStep['optional']),
             ];
-            if (isset($nextStep['homepage_service_id'])) {
+            if (is_int($nextStep['homepage_service_id'] ?? null) && $nextStep['homepage_service_id'] > 0) {
                 $summary['homepage_service_id'] = $nextStep['homepage_service_id'];
             }
 

@@ -14,6 +14,11 @@ return [
         test_assert_same(22, $intro['next_step']['homepage_service_id']);
         test_assert_same('/services/22#primary-domain', $intro['next_step']['action_url']);
         test_assert_same(22, $guide->dashboardSummary([['onboarding'=>$intro] + $service])['homepage_service_id']);
+        foreach (['22', 0, -1] as $invalidId) {
+            $badIntro = $intro;
+            $badIntro['next_step']['homepage_service_id'] = $invalidId;
+            test_assert_true(!isset($guide->dashboardSummary([['onboarding'=>$badIntro] + $service])['homepage_service_id']));
+        }
         foreach ([['status'=>'suspended'], ['parent_hold_service_id'=>8], ['builder_enabled'=>0],
             ['domains'=>[['is_primary'=>1]]], ['website'=>['builder_enrolled'=>1]],
             ['website'=>['pages'=>[['id'=>80]]] + $site], ['website'=>['import_jobs'=>[['status'=>'queued']]] + $site],
