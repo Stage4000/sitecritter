@@ -541,6 +541,7 @@ class Application
             \App\Controllers\PlatformSuperAdminController::class => new \App\Controllers\PlatformSuperAdminController($this),
             AdminController::class => new AdminController($this),
             \App\Controllers\AdminOperatorAlertsController::class => new \App\Controllers\AdminOperatorAlertsController($this),
+            \App\Controllers\AdminCertificateExpiryController::class => new \App\Controllers\AdminCertificateExpiryController($this),
             \App\Controllers\AdminFreeWebsiteEnrollmentController::class => new \App\Controllers\AdminFreeWebsiteEnrollmentController($this),
             \App\Controllers\AdminSignupTrialOffersController::class => new \App\Controllers\AdminSignupTrialOffersController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
