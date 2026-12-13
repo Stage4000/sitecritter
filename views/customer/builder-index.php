@@ -55,15 +55,66 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     </dl>
 
 <link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
-    <?php if ($blockingPages > 0): ?>
-        <div class="alert alert-danger mb-4">
-            Publishing is blocked by responsive guardrails on <?= e((string) $blockingPages) ?> page(s) with <?= e((string) $totalErrors) ?> blocking issue(s).
-            Review each page's quality status before publishing.
-        </div>
-    <?php elseif ($totalWarnings > 0): ?>
-        <div class="alert alert-warning mb-4">
-            Responsive guardrails found <?= e((string) $totalWarnings) ?> non-blocking recommendation(s). Publishing is allowed, but review warnings for better mobile/desktop quality.
-        </div>
+    <style>
+        .site-builder-overview .builder-review {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .8rem 1.25rem;
+            margin-block-end: 1rem;
+            padding: 1rem 1.2rem;
+            border: 1px solid var(--dash-edge);
+            border-inline-start: .25rem solid var(--dash-action);
+            border-radius: .8rem;
+            background: var(--dash-surface);
+            color: var(--dash-ink);
+            overflow-wrap: anywhere;
+        }
+        .site-builder-overview .builder-review:has([data-review-quality="warnings"]) {
+            border-inline-start-color: #cd801c;
+        }
+        .builder-review > div { flex: 1 1 20rem; min-inline-size: 0; }
+        .builder-review h2 { font-weight: 700; }
+        .builder-review p { color: var(--dash-muted); }
+        .builder-review .btn { min-block-size: 44px; max-inline-size: 100%; white-space: normal; }
+        .builder-page-checks { margin-block: .4rem .7rem; border: 1px solid var(--dash-edge); border-radius: .55rem; }
+        .builder-page-checks summary {
+            min-block-size: 44px;
+            padding: .7rem;
+            border-radius: inherit;
+            cursor: pointer;
+            color: var(--dash-ink);
+            background: var(--dash-subtle);
+        }
+        .builder-page-checks summary:focus-visible { outline-offset: -3px !important; }
+        .builder-page-checks > div { padding: .65rem .75rem 0; overflow-wrap: anywhere; }
+        @media (max-width: 767.98px) {
+            .site-builder-overview .builder-page-row > td {
+                display: flex;
+                align-items: baseline;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                column-gap: .6rem;
+                padding-block: .3rem;
+            }
+            .site-builder-overview .builder-page-row code { max-inline-size: 100%; }
+        }
+    </style>
+    <?php if ($blockingPages > 0 || $totalWarnings > 0): ?>
+        <section class="builder-review" aria-labelledby="builder-review-heading">
+            <div>
+                <?php if ($blockingPages): ?>
+                    <h2 class="h6 mb-1" id="builder-review-heading">Fix <?= $totalErrors ?> <?= $totalErrors === 1 ? 'issue' : 'issues' ?> before publishing</h2>
+                    <p class="small mb-0"><?= $blockingPages ?> <?= $blockingPages === 1 ? 'page needs' : 'pages need' ?> changes. Open the page checks to see what to fix.</p>
+                <?php else: ?>
+                    <h2 class="h6 mb-1" id="builder-review-heading">Review <?= $totalWarnings ?> <?= $totalWarnings === 1 ? 'warning' : 'warnings' ?></h2>
+                    <p class="small mb-0">These suggestions won’t block publishing. Preview the affected drafts on mobile and desktop.</p>
+                <?php endif; ?>
+            </div>
+            <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center"
+               data-review-quality="<?= $blockingPages ? 'blocked' : 'warnings' ?>"
+               href="/services/<?= (int) $service['id'] ?>/builder?page_quality=<?= $blockingPages ? 'blocked' : 'warnings' ?>#builder-pages-heading"><?= $blockingPages ? 'Show blocked pages' : 'Show pages with warnings' ?></a>
+        </section>
     <?php elseif ($website['pages'] !== []): ?>
         <p class="small text-body-secondary">No blocking content or layout issues were reported for the saved drafts. Preview your pages before publishing.</p>
     <?php endif; ?>
@@ -217,6 +268,22 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
+                                    <?php if ($pageErrorCount || $pageWarningCount): ?>
+                                        <details class="builder-page-checks small text-break">
+                                            <summary class="fw-semibold">Page checks<span class="visually-hidden"> for <?= e($page['title']) ?></span></summary>
+                                            <?php foreach (['errors' => 'Required fixes', 'warnings' => 'Suggestions'] as $kind => $label): ?>
+                                                <?php if (empty($page['quality_report'][$kind])) { continue; } ?>
+                                                <div>
+                                                    <strong><?= e($label) ?></strong>
+                                                    <ul class="mb-2 ps-3">
+                                                        <?php foreach ($page['quality_report'][$kind] as $message): ?>
+                                                            <li><?= e((string) $message) ?></li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </details>
+                                    <?php endif; ?>
                                     <div class="d-flex flex-wrap gap-2 mt-1">
                                         <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
                                         <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
@@ -603,6 +670,21 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
 
         input.addEventListener('input', update);
         quality.addEventListener('change', update);
+        // Keep unsaved site settings intact. The same link runs the private GET filter without scripts.
+        const review = document.querySelector('[data-review-quality]');
+        review?.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            const first = rows.find(row => row.dataset.pageQuality === review.dataset.reviewQuality);
+            const checks = first?.querySelector('details');
+            if (!checks) return;
+            event.preventDefault();
+            input.value = '';
+            quality.value = review.dataset.reviewQuality;
+            update();
+            checks.open = true;
+            checks.querySelector('summary').focus();
+            checks.scrollIntoView({block: 'center'});
+        });
         clear.addEventListener('click', () => {
             input.value = '';
             quality.value = '';
