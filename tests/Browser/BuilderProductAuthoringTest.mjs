@@ -16,6 +16,8 @@ async function environment(t,width=390,theme='light',javaScriptEnabled=true,phot
 }
 import {registerBlockGalleryCases} from './builder-block-gallery-cases.mjs';
 registerBlockGalleryCases({environment, origin, base});
+import {registerAddressReviewCases} from './builder-address-review-cases.mjs';
+registerAddressReviewCases({environment, origin, base});
 async function keyboard(page,target){await target.scrollIntoViewIfNeeded();for(let i=0;i<150&&!await target.evaluate(e=>e===document.activeElement);i++)await page.keyboard.press('Tab');assert.ok(await target.evaluate(e=>e===document.activeElement),'keyboard reaches task action');assert.ok((await target.boundingBox()).height>=44);await page.keyboard.press('Enter');}
 async function waitForDecodedImage(image){
  await image.waitFor();
