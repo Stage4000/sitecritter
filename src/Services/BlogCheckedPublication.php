@@ -74,22 +74,7 @@ final class BlogCheckedPublication
                     $release = $this->load($binding, $target);
                     $this->requireBuilderGeneration($binding, $release);
                 }
-                $manifest = json_decode($release['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
-                $selected = $release['snapshot']['selected'];
-                $theme = $manifest['appearance']['theme'] ?? [];
-                $review['candidate'] = ['id' => $release['id'], 'origin' => $manifest['origin'],
-                    'layout' => $manifest['appearance']['layout'] ?? null,
-                    'topics' => $manifest['topics'] ?? [],
-                    'websiteAppearance' => ($theme['source'] ?? null) === 'builder' ? [
-                        'name' => $release['snapshot']['website']['name'], 'accent' => $theme['accent'], 'footer_text' => $theme['footer_text'],
-                    ] : null,
-                    'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
-                        'summary' => $selected['content']['summary'], 'body' => $selected['content']['body'],
-                        'inlinePhotos'=>array_column($selected['inline_media']??[],'path','asset_id')],
-                    'articles' => array_map(static fn (array $entry): array => [
-                        'title' => $entry['content']['title'], 'revision' => $entry['revision'],
-                        'path' => '/blog/' . $entry['content']['slug'] . '/', 'photo' => $entry['media']['path'] ?? null,
-                    ], [$selected, ...$release['snapshot']['published']])];
+                $review['candidate'] = $this->ownerReviewCandidate($release);
             } catch (BlogConflict|\DomainException $error) {
                 $review['blocked'] = $error->getMessage();
             } catch (RuntimeException|\JsonException) {
@@ -106,6 +91,66 @@ final class BlogCheckedPublication
                 && ($review['schedule']['status'] ?? null) !== 'scheduled' ? $plan : null;
             return $review;
         }, withSchedule: true);
+    }
+
+    /** @param CheckedEnvelope $release
+     * @return array<string,mixed>
+     */
+    private function ownerReviewCandidate(array $release): array
+    {
+        /** @var mixed $manifest */
+        $manifest = json_decode($release['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $snapshot = $release['snapshot'];
+        $selected = $snapshot['selected'] ?? null;
+        $published = $snapshot['published'] ?? null;
+        if (!is_array($manifest) || !is_string($manifest['origin'] ?? null)
+            || !is_array($selected) || !is_array($published) || !array_is_list($published)) {
+            throw new RuntimeException('The checked Blog review metadata is invalid.');
+        }
+
+        $selectedRow = $this->ownerReviewRow($selected);
+        $content = $selected['content'] ?? null;
+        if (!is_array($content) || !is_string($content['summary'] ?? null) ||
+            (!is_string($content['body'] ?? null) && !is_array($content['body'] ?? null))) {
+            throw new RuntimeException('The checked Blog article text could not be verified.');
+        }
+        $inlineMedia = $selected['inline_media'] ?? [];
+        if (!is_array($inlineMedia)) {
+            throw new RuntimeException('The checked Blog article media could not be verified.');
+        }
+
+        $appearance = is_array($manifest['appearance'] ?? null) ? $manifest['appearance'] : [];
+        $theme = is_array($appearance['theme'] ?? null) ? $appearance['theme'] : [];
+        $websiteAppearance = null;
+        if (($theme['source'] ?? null) === 'builder') {
+            $website = $snapshot['website'] ?? null;
+            if (!is_array($website) || !is_string($website['name'] ?? null)
+                || !is_string($theme['accent'] ?? null) || !is_string($theme['footer_text'] ?? null)) {
+                throw new RuntimeException('The checked Blog appearance could not be verified.');
+            }
+            $websiteAppearance = ['name' => $website['name'], 'accent' => $theme['accent'], 'footer_text' => $theme['footer_text']];
+        }
+
+        return ['id' => $release['id'], 'origin' => $manifest['origin'], 'layout' => $appearance['layout'] ?? null,
+            'topics' => $manifest['topics'] ?? [], 'websiteAppearance' => $websiteAppearance,
+            'article' => ['title' => $selectedRow['title'], 'revision' => $selectedRow['revision'],
+                'summary' => $content['summary'], 'body' => $content['body'],
+                'inlinePhotos' => array_column($inlineMedia, 'path', 'asset_id')],
+            'articles' => [$selectedRow, ...array_map($this->ownerReviewRow(...), $published)]];
+    }
+
+    /** @return array{title:string,revision:int,path:string,photo:?string} */
+    private function ownerReviewRow(mixed $entry): array
+    {
+        $content = is_array($entry) ? ($entry['content'] ?? null) : null;
+        if (!is_array($entry) || !is_int($entry['revision'] ?? null) || !is_array($content)
+            || !is_string($content['title'] ?? null) || !is_string($content['slug'] ?? null)) {
+            throw new RuntimeException('A checked Blog review article has invalid metadata.');
+        }
+        $media = is_array($entry['media'] ?? null) ? $entry['media'] : [];
+        return ['title' => $content['title'], 'revision' => $entry['revision'],
+            'path' => '/blog/' . $content['slug'] . '/',
+            'photo' => is_string($media['path'] ?? null) ? $media['path'] : null];
     }
 
     /** @return array{id:string,generation:int} */
@@ -233,7 +278,7 @@ final class BlogCheckedPublication
 
     /**
      * @param array<mixed> $schedule
-     * @param array{version:int,utc:string,cancelled:bool,localTime:string,timezone:string}|null $plan
+     * @param array{version:int,utc:string,cancelled:bool,localTime:string,timezone:string,articleRevision?:int}|null $plan
      * @param array{release:?string,generation:int} $head
      * @return array{status:string,utc:string,localTime:?string,timezone:?string,resolved:?string,dueWaiting:bool}
      */
