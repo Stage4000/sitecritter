@@ -96,6 +96,10 @@ return [
             }
             $response=$f->dispatch('GET',$base.'/'.$id.'/preview',[],['revision'=>'1']);test_assert_same(200,$response['status']);
             test_assert_true(str_contains($response['headers']['Content-Security-Policy'],"form-action 'none'"));
+            $unavailable = $f->dispatch('GET',$base.'/'.$id,[],['format'=>'json','revision'=>'review']);
+            test_assert_same(422,$unavailable['status']);
+            test_assert_same(['ok'=>false,'message'=>'Use a valid saved section or page reference.'],
+                json_decode($unavailable['body'],true,16,JSON_THROW_ON_ERROR));
             test_assert_true(!str_contains($response['body'],'name="_csrf"'));test_assert_same($saved,builder_sections_rows($f->pdo));test_assert_same($source,builder_sections_source($f));
         });
     },

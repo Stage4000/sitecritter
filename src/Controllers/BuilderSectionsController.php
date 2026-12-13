@@ -12,6 +12,7 @@ use App\Services\BuilderSectionAccessChanged;
 use App\Services\BuilderSectionConflict;
 use App\Services\BuilderSectionConflictReason;
 use App\Services\BuilderSectionValidationException;
+use App\Services\BuilderSectionValidationReason;
 use App\Services\CustomerSupportGrants;
 use DomainException;
 use Throwable;
@@ -61,7 +62,7 @@ final class BuilderSectionsController
                     'Content-Disposition'=>'attachment; filename="sitecritter-sections-reference.json"']+self::HEADERS);
             }
             if($mode==='index') {
-                $search=$request->input('q','');if(!is_string($search))throw new BuilderSectionValidationException('Use a section name search.');
+                $search=$request->input('q','');if(!is_string($search))throw new BuilderSectionValidationException(BuilderSectionValidationReason::SearchNameRequired);
                 $context=$model->workspace($customer,$service,$actor,$search,$this->optionalId($request->input('before')),$authorize);
                 if($json)return $this->json(['ok'=>true,'sections'=>$context['sections'],'nextBefore'=>$context['nextBefore'],'websiteId'=>$context['website']['id']]);
                 return $this->page('builder-sections',$context,$base);
@@ -88,19 +89,12 @@ final class BuilderSectionsController
                     $revision = is_array($source) ? ($source['currentRevisionId'] ?? null) : null;
                     /** @var mixed $hash */
                     $hash = is_array($candidate) ? ($candidate['hash'] ?? null) : null;
-                    /** @var mixed $block */
-                    $block = is_array($candidate) ? ($candidate['block'] ?? null) : null;
-                    if ((!is_int($revision) && !is_string($revision)) || !is_string($hash) || !is_array($block)
+                    $block = $this->previewBlock(is_array($candidate) ? ($candidate['block'] ?? null) : null);
+                    if ((!is_int($revision) && !is_string($revision)) || !is_string($hash) || $block === null
                         || (string)$revision !== $this->scalar($request->input('source_revision'))
                         || !hash_equals($hash,$this->scalar($request->input('source_hash')))) {
                         throw new BuilderSectionConflict(BuilderSectionConflictReason::PreviewSourceChanged);
                     }
-                    foreach (array_keys($block) as $name) {
-                        if (!is_string($name)) {
-                            throw new BuilderSectionConflict(BuilderSectionConflictReason::PreviewSourceChanged);
-                        }
-                    }
-                    /** @var array<string,mixed> $block */
                     return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$block));
                 }
                 return $this->page('builder-section-capture',$context,$base);
@@ -110,13 +104,19 @@ final class BuilderSectionsController
                 $key=$this->scalar(($input['operation_key']??null));$revision=$this->id(($input['revision']??null));
                 if(($input['action']??null)==='rename')$model->rename($customer,$service,$actor,$id,$revision,$this->scalar(($input['name']??null)),$key,$authorize);
                 elseif(($input['action']??null)==='delete')$model->delete($customer,$service,$actor,$id,$revision,$key,($input['confirm']??null)==='1',$authorize);
-                else throw new BuilderSectionValidationException('Choose a library action.');
+                else throw new BuilderSectionValidationException(BuilderSectionValidationReason::ActionRequired);
                 return $this->app->redirect($base.'/receipts/'.$key,303)->withHeaders(self::HEADERS);
             }
             if($mode==='preview' || $json) {
                 $revision=$this->id($request->input('revision'));$context=$model->load($customer,$service,$actor,$id,$revision,$authorize);
                 if($json)return $this->json(['ok'=>true,'section'=>$context['section']]);
-                return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$context['section']['block']));
+                /** @var mixed $section */
+                $section = $context['section'] ?? null;
+                $block = $this->previewBlock(is_array($section) ? ($section['block'] ?? null) : null);
+                if ($block === null) {
+                    throw new DomainException('This library entry or website is unavailable.');
+                }
+                return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$block));
             }
             return $this->page('builder-section-detail',$model->manage($customer,$service,$actor,$id,$authorize),$base);
         }catch(BuilderSectionAccessChanged $error) {
@@ -124,7 +124,7 @@ final class BuilderSectionsController
             return $json ? $this->json(['ok'=>false,'message'=>$message],403) : $this->unavailable($base,403,$message);
         }
         catch(BuilderSectionConflict $error) { $status=409;$notice=$error->customerMessage(); }
-        catch(BuilderSectionValidationException $error) { $status=422;$notice=$error->getMessage(); }
+        catch(BuilderSectionValidationException $error) { $status=422;$notice=$error->customerMessage(); }
         catch(DomainException) { return $json?$this->json(['ok'=>false,'message'=>'This library entry or website is unavailable.'],404):$this->unavailable($base,404,'This library entry or website is unavailable.'); }
         catch(Throwable) { $status=503;$notice='We could not confirm this library operation. Keep the original form and check its receipt before trying again.'; }
         if($json)return $this->json(['ok'=>false,'message'=>$notice],$status);
@@ -213,6 +213,21 @@ final class BuilderSectionsController
     {
         return new Response(json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),$status,['Content-Type'=>'application/json; charset=utf-8']+self::HEADERS);
     }
+    /** @return array<string,mixed>|null */
+    private function previewBlock(mixed $value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        foreach (array_keys($value) as $key) {
+            if (!is_string($key)) {
+                return null;
+            }
+        }
+        /** @var array<string,mixed> $value */
+        return $value;
+    }
+
     private function previewResponse(string $html):Response
     {
         return new Response($html,200,['Content-Type'=>'text/html; charset=utf-8','Content-Security-Policy'=>"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"]+self::HEADERS);
@@ -220,10 +235,10 @@ final class BuilderSectionsController
     private function id(mixed $value,int $min=1):int
     {
         if((!is_string($value)&&!is_int($value)) || preg_match('/\A(?:0|[1-9][0-9]*)\z/D',(string)$value)!==1
-            || ($id=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>$min]]))===false)throw new BuilderSectionValidationException('Use a valid saved section or page reference.');return $id;
+            || ($id=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>$min]]))===false)throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);return $id;
     }
     private function optionalId(mixed $value,int $min=1):?int { return $value===null?null:$this->id($value,$min); }
-    private function scalar(mixed $value):string { if(!is_string($value))throw new BuilderSectionValidationException('Keep the original form and review its fields.');return $value; }
+    private function scalar(mixed $value):string { if(!is_string($value))throw new BuilderSectionValidationException(BuilderSectionValidationReason::OriginalFieldsRequired);return $value; }
     /** @param array<mixed> $input
      * @return array<string,string> */
     private function retained(array $input):array

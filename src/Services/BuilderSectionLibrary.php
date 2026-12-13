@@ -22,7 +22,7 @@ final class BuilderSectionLibrary
     public function workspace(int $customer,int $service,int $actor,string $search='',?int $before=null,?callable $authorize=null):array
     {
         if(strlen($search)>320 || !mb_check_encoding($search,'UTF-8') || mb_strlen($search)>80 || preg_match('/[\x00-\x1F\x7F]/',$search)) {
-            throw new BuilderSectionValidationException('Use a section search of 80 characters or fewer.');
+            throw new BuilderSectionValidationException(BuilderSectionValidationReason::SearchTooLong);
         }
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($search,$before):array {
             $sql='SELECT * FROM website_builder_sections WHERE website_id=:website';$parameters=['website'=>$context['website']['id']];
@@ -131,8 +131,8 @@ final class BuilderSectionLibrary
     public function capture(int $customer,int $service,int $actor,int $page,int $sourceRevision,int $position,string $expectedHash,string $name,string $key,bool $confirmed,?callable $authorize=null):array
     {
         $name=self::validateName($name);self::key($key);self::digest($expectedHash);
-        if(!$confirmed)throw new BuilderSectionValidationException('Confirm saving this reviewed section.');
-        if($page<1 || $sourceRevision<1 || $position<0 || $position>=BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException('Choose a saved page section.');
+        if(!$confirmed)throw new BuilderSectionValidationException(BuilderSectionValidationReason::ConfirmCapture);
+        if($page<1 || $sourceRevision<1 || $position<0 || $position>=BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException(BuilderSectionValidationReason::SourceRequired);
         $intent=['capture',$page,$sourceRevision,$position,$expectedHash,$name];
         return $this->mutate($customer,$service,$actor,$key,$intent,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$page,$sourceRevision,$position,$expectedHash,$name):array {
             $saved=$this->source($pdo,(int)$context['website']['id'],$page);
@@ -140,7 +140,7 @@ final class BuilderSectionLibrary
             $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$saved['blocks'][$position],true);$json=self::json($block);
             if(!hash_equals($expectedHash,hash('sha256',$json)))throw new BuilderSectionConflict(BuilderSectionConflictReason::CaptureSourceChanged);
             $count=$pdo->prepare('SELECT COUNT(*) FROM website_builder_sections WHERE website_id=?');$count->execute([$context['website']['id']]);
-            if((int)$count->fetchColumn()>=self::MAX_SECTIONS)throw new BuilderSectionValidationException('This website has 200 saved sections. Delete an unused library entry before saving another; page copies are unaffected.');
+            if((int)$count->fetchColumn()>=self::MAX_SECTIONS)throw new BuilderSectionValidationException(BuilderSectionValidationReason::LibraryAtCapacity);
             $now=gmdate('Y-m-d H:i:s');$insert=$pdo->prepare('INSERT INTO website_builder_sections
                 (website_id,revision,name,block_json,block_sha256,source_page_id,source_revision_id,source_revision_number,source_position,source_title,created_by_user_id,created_at,updated_at)
                 VALUES(?,1,?,?,?,?,?,?,?,?,?,?,?)');
@@ -168,7 +168,7 @@ final class BuilderSectionLibrary
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id):array {
             $row=$this->row($pdo,(int)$context['website']['id'],$id);$block=$this->storedBlock($row);$available=true;$notice='';
             try { $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$block,true); }
-            catch(BuilderSectionValidationException $error) { $available=false;$notice=$error->getMessage(); }
+            catch(BuilderSectionValidationException $error) { $available=false;$notice=$error->customerMessage(); }
             return $context+['section'=>$this->summary($row)+['block'=>$block,'available'=>$available,'availabilityNotice'=>$notice]];
         });
     }
@@ -194,7 +194,7 @@ final class BuilderSectionLibrary
     /** @return array{receipt:array<mixed>,replayed:bool} */
     public function delete(int $customer,int $service,int $actor,int $id,int $revision,string $key,bool $confirmed,?callable $authorize=null):array
     {
-        self::key($key);if(!$confirmed)throw new BuilderSectionValidationException('Confirm deleting only this library entry. Existing page copies stay unchanged.');
+        self::key($key);if(!$confirmed)throw new BuilderSectionValidationException(BuilderSectionValidationReason::ConfirmDelete);
         return $this->mutate($customer,$service,$actor,$key,['delete',$id,$revision],$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision):array {
             $row=$this->row($pdo,(int)$context['website']['id'],$id);
             if($revision<1 || (string)$row['revision']!==(string)$revision)throw new BuilderSectionConflict(BuilderSectionConflictReason::DeleteRevisionChanged);
@@ -277,9 +277,9 @@ final class BuilderSectionLibrary
         if(!is_string($row['content_json']) || strlen($row['content_json'])>self::MAX_SOURCE_BYTES)throw new RuntimeException('Saved page could not be verified.');
         $schema=json_decode($row['content_json'],true,32,JSON_THROW_ON_ERROR);
         if(!is_array($schema))throw new RuntimeException('Saved page could not be verified.');
-        if(BuilderPageAccess::policy($schema)!==null)throw new BuilderSectionValidationException('Members-only pages cannot be saved into a reusable public section.');
+        if(BuilderPageAccess::policy($schema)!==null)throw new BuilderSectionValidationException(BuilderSectionValidationReason::SourceIsPrivate);
         $rawBlocks=$schema['sections']??null;
-        if(($schema['version']??null)!==2 || !is_array($rawBlocks) || !array_is_list($rawBlocks) || count($rawBlocks)>BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException('Save this page with the block editor before choosing a reusable section.');
+        if(($schema['version']??null)!==2 || !is_array($rawBlocks) || !array_is_list($rawBlocks) || count($rawBlocks)>BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException(BuilderSectionValidationReason::SaveBlockEditorSource);
         $blocks=[];foreach($rawBlocks as $block) { if(!is_array($block))throw new RuntimeException('Saved section could not be verified.');$blocks[]=$block; }
         return ['source'=>['id'=>(int)$row['id'],'title'=>(string)$row['title'],'currentRevisionId'=>(int)$row['current_revision_id'],'revisionNumber'=>(int)$row['revision_number']], 'blocks'=>$blocks];
     }
@@ -311,7 +311,7 @@ final class BuilderSectionLibrary
         $query=$pdo->prepare('SELECT id,public_path FROM website_assets WHERE website_id=?'.$this->lock($pdo));$query->execute([$context['website']['id']]);$assets=$query->fetchAll(PDO::FETCH_ASSOC);
         if(!is_string($this->app->config('url')) || !parse_url($this->app->config('url'),PHP_URL_HOST))throw new RuntimeException('The platform address could not be verified.');
         try { $blocks=BuilderBlockStack::parse(self::json([$raw]),$assets,(string)$this->app->config('url','')); }
-        catch(BuilderPageValidationException $error) { throw new BuilderSectionValidationException('This section contains an invalid or unavailable photo, link, or field. Keep the editor open and review the saved page.',0,$error); }
+        catch(BuilderPageValidationException $error) { throw new BuilderSectionValidationException(BuilderSectionValidationReason::InvalidBlockFields, $error); }
         if(count($blocks)!==1)throw new RuntimeException('Saved section could not be verified.');$block=$blocks[0];
         if($checkFiles) {
             $paths=[];self::imagePaths($block,$paths);$platform=rtrim((string)$this->app->config('url',''),'/');
@@ -320,9 +320,9 @@ final class BuilderSectionLibrary
                 $relative=$platform!=='' && str_starts_with($path,$platform.'/uploads/')?substr($path,strlen($platform)):$path;
                 if(!str_starts_with($relative,'/uploads/'))continue; // Existing HTTPS references are preserved, never fetched here.
                 $asset=null;foreach($assets as $candidate)if($candidate['public_path']===$relative) { $asset=$candidate;break; }
-                if($asset===null)throw new BuilderSectionValidationException('A saved photo is no longer in this website’s Media library. Keep your choice and select another section.');
+                if($asset===null)throw new BuilderSectionValidationException(BuilderSectionValidationReason::SavedPhotoRemoved);
                 $reference=(new WebsiteMedia($this->app))->reference($customer,$service,$actor,(int)$asset['id'],true);
-                if(!$reference['available'])throw new BuilderSectionValidationException('A saved photo is unavailable. Keep the editor open and check this website’s Media library.');
+                if(!$reference['available'])throw new BuilderSectionValidationException(BuilderSectionValidationReason::SavedPhotoUnavailable);
             }
         }
         return $block;
@@ -410,10 +410,10 @@ final class BuilderSectionLibrary
     }
     public static function validateName(string $name):string
     {
-        if(strlen($name)>400 || !mb_check_encoding($name,'UTF-8') || mb_strlen($name,'UTF-8')>100 || preg_match('/[\x00-\x1F\x7F]/',$name) || trim($name)==='')throw new BuilderSectionValidationException('Give the section a name of 1 to 100 characters.');return trim($name);
+        if(strlen($name)>400 || !mb_check_encoding($name,'UTF-8') || mb_strlen($name,'UTF-8')>100 || preg_match('/[\x00-\x1F\x7F]/',$name) || trim($name)==='')throw new BuilderSectionValidationException(BuilderSectionValidationReason::NameRequired);return trim($name);
     }
-    private static function key(string $key):void { if(preg_match('/\A[a-f0-9]{64}\z/D',$key)!==1)throw new BuilderSectionValidationException('Keep the original form or open a fresh library action.'); }
-    private static function digest(string $hash):void { if(preg_match('/\A[a-f0-9]{64}\z/D',$hash)!==1)throw new BuilderSectionValidationException('Choose the saved section again.'); }
+    private static function key(string $key):void { if(preg_match('/\A[a-f0-9]{64}\z/D',$key)!==1)throw new BuilderSectionValidationException(BuilderSectionValidationReason::OperationKeyRequired); }
+    private static function digest(string $hash):void { if(preg_match('/\A[a-f0-9]{64}\z/D',$hash)!==1)throw new BuilderSectionValidationException(BuilderSectionValidationReason::SectionDigestRequired); }
     /** @param mixed $value */
     private static function json(mixed $value):string { return json_encode($value,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR); }
 }
