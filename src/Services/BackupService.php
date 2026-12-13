@@ -961,9 +961,9 @@ class BackupService
             'created_at' => date('c'),
             'service' => [
                 'id' => $serviceId,
-                'name' => $service['name'],
-                'service_type' => $service['service_type'],
-                'customer_name' => $service['customer_name'],
+                'name' => self::snapshotRequiredText($service['name'] ?? null),
+                'service_type' => self::snapshotRequiredText($service['service_type'] ?? null),
+                'customer_name' => self::snapshotRequiredText($service['customer_name'] ?? null),
             ],
             'website' => $this->snapshotWebsite($service),
         ];
@@ -975,21 +975,22 @@ class BackupService
      */
     private function snapshotWebsite(array $service): ?array
     {
-        if (empty($service['website'])) {
+        $website = $service['website'] ?? null;
+        if ($website === null || $website === []) {
             return null;
         }
+        if (!is_array($website) || ($id = CustomerSupportGrants::id($website['id'] ?? null)) === null) {
+            throw new RuntimeException('Website identity could not be verified for backup snapshot.');
+        }
 
-        $website = $service['website'];
-        $pages = $this->fetchWebsitePages((int) $website['id']);
+        $pages = $this->fetchWebsitePages($id);
 
         return [
-            'name' => $website['name'],
-            'site_path' => $website['site_path'],
-            'publish_status' => $website['publish_status'],
-            'published_at' => $website['published_at'] ?? null,
-            'theme' => $website['theme_json']
-                ? json_decode((string) $website['theme_json'], true) ?: []
-                : [],
+            'name' => self::snapshotRequiredText($website['name'] ?? null),
+            'site_path' => self::snapshotRequiredText($website['site_path'] ?? null),
+            'publish_status' => self::snapshotRequiredText($website['publish_status'] ?? null),
+            'published_at' => self::snapshotOptionalText($website['published_at'] ?? null),
+            'theme' => self::snapshotDecoded($website['theme_json'] ?? null) ?: [],
             'pages' => $pages,
         ];
     }
@@ -1012,25 +1013,41 @@ class BackupService
         $statement->execute(['website_id' => $websiteId]);
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
-        foreach ($rows as &$row) {
-            $row = [
-                'title' => $row['title'],
-                'slug' => $row['slug'],
-                'seo_title' => $row['seo_title'],
-                'seo_description' => $row['seo_description'],
+        $pages = [];
+        foreach ($rows as $row) {
+            $pages[] = [
+                'title' => self::snapshotRequiredText($row['title'] ?? null),
+                'slug' => self::snapshotRequiredText($row['slug'] ?? null),
+                'seo_title' => self::snapshotOptionalText($row['seo_title'] ?? null),
+                'seo_description' => self::snapshotOptionalText($row['seo_description'] ?? null),
                 'is_homepage' => (int) $row['is_homepage'],
                 'is_published' => (int) $row['is_published'],
-                'current_content' => $row['current_content_json']
-                    ? json_decode((string) $row['current_content_json'], true) ?: null
-                    : null,
-                'published_content' => $row['published_content_json']
-                    ? json_decode((string) $row['published_content_json'], true) ?: null
-                    : null,
+                'current_content' => self::snapshotDecoded($row['current_content_json'] ?? null),
+                'published_content' => self::snapshotDecoded($row['published_content_json'] ?? null),
             ];
         }
-        unset($row);
 
-        return $rows;
+        return $pages;
+    }
+
+    private static function snapshotRequiredText(mixed $value): string
+    {
+        if (!is_string($value)) {
+            throw new RuntimeException('Required backup snapshot text could not be verified.');
+        }
+
+        return $value;
+    }
+
+    private static function snapshotOptionalText(mixed $value): ?string
+    {
+        return $value === null ? null : self::snapshotRequiredText($value);
+    }
+
+    private static function snapshotDecoded(mixed $value): mixed
+    {
+        $json = self::snapshotOptionalText($value);
+        return $json !== null && $json !== '' ? json_decode($json, true) ?: null : null;
     }
 
     /**
