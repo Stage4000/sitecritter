@@ -21,6 +21,8 @@ return [
         => static fn () => $runDomainObservation('observation'),
     'a late resolver answer cannot overwrite a fresh committed delegation result'
         => static fn () => $runDomainObservation('late-observation'),
+    'a missing domain stops before resolution and an owner-bound job becomes a no-op'
+        => static fn () => $runDomainObservation('missing-domain'),
     'missing configured nameservers does not run the resolver or create a false observation'
         => static fn () => $runDomainObservation('missing-config'),
 ];

@@ -159,7 +159,7 @@ class DomainService
     {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
 
-        if (!$service) {
+        if ($service === null || $service === []) {
             throw new RuntimeException('Service not found.');
         }
 
@@ -186,7 +186,7 @@ class DomainService
     ): int {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
 
-        if (!$service) {
+        if ($service === null || $service === []) {
             throw new RuntimeException('Service not found.');
         }
 
@@ -198,7 +198,7 @@ class DomainService
         $years = $this->domainPolicy()->normalizeRegistrationYears($years);
 
         $existing = $this->findDomainByName($domainName);
-        if ($existing && (int) $existing['service_id'] !== (int) $service['id']) {
+        if ($existing !== null && $existing !== [] && (int) $existing['service_id'] !== (int) $service['id']) {
             throw new RuntimeException('That domain is already attached in this system.');
         }
 
@@ -226,12 +226,12 @@ class DomainService
     ): int {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
 
-        if (!$service) {
+        if ($service === null || $service === []) {
             throw new RuntimeException('Service not found.');
         }
 
         $domain = $this->findDomainForService($serviceId, $domainId);
-        if (!$domain) {
+        if ($domain === null || $domain === []) {
             throw new RuntimeException('Domain not found.');
         }
 
@@ -262,12 +262,12 @@ class DomainService
     ): int {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
 
-        if (!$service) {
+        if ($service === null || $service === []) {
             throw new RuntimeException('Service not found.');
         }
 
         $domain = $this->findDomainForService($serviceId, $domainId);
-        if (!$domain) {
+        if ($domain === null || $domain === []) {
             throw new RuntimeException('Domain not found.');
         }
 
@@ -354,7 +354,7 @@ class DomainService
                 return;
             }
         }
-        if (!$domain) {
+        if ($domain === false || $domain === []) {
             throw new RuntimeException('Domain not found for delegation verification.');
         }
 
@@ -474,7 +474,7 @@ class DomainService
         }
 
         $service = $this->app->services()->forAdmin($serviceId);
-        if (!$service || ($service['service_type'] ?? null) !== 'website_hosting') {
+        if ($service === null || $service === [] || ($service['service_type'] ?? null) !== 'website_hosting') {
             throw new RuntimeException('Domain registration requires a valid website hosting service.');
         }
 
@@ -484,7 +484,7 @@ class DomainService
         }
 
         $existing = $this->findDomainByName($domainName);
-        if ($existing && (int) $existing['service_id'] !== $serviceId) {
+        if ($existing !== null && $existing !== [] && (int) $existing['service_id'] !== $serviceId) {
             throw new RuntimeException('That domain is already attached in this system.');
         }
         $existingProvider = $existing['registrar_provider'] ?? null;
@@ -493,7 +493,7 @@ class DomainService
         }
 
         if (
-            $existing
+            $existing !== null && $existing !== []
             && trim((string) ($existing['registrar_domain_id'] ?? '')) !== ''
             && $this->domainPolicy()->normalizeRegistrarStatus((string) ($existing['registrar_status'] ?? '')) === 'active'
         ) {
@@ -501,7 +501,7 @@ class DomainService
         }
 
         $nameservers = $this->expectedNameservers();
-        $domainId = $existing ? (int) $existing['id'] : 0;
+        $domainId = $existing !== null && $existing !== [] ? (int) $existing['id'] : 0;
 
         try {
             $result = $registrar->purchase($domainName, $years, $nameservers);
@@ -594,7 +594,7 @@ class DomainService
         }
 
         $domain = $this->findDomainForService($serviceId, $domainId);
-        if (!$domain) {
+        if ($domain === null || $domain === []) {
             throw new RuntimeException('Domain not found for renewal.');
         }
 
@@ -975,7 +975,7 @@ class DomainService
         $statement->execute(['domain_name' => $domainName]);
         $domain = $statement->fetch(\PDO::FETCH_ASSOC);
 
-        return $domain ?: null;
+        return $domain === false || $domain === [] ? null : $domain;
     }
 
     /**
@@ -992,7 +992,7 @@ class DomainService
         ]);
         $domain = $statement->fetch(\PDO::FETCH_ASSOC);
 
-        return $domain ?: null;
+        return $domain === false || $domain === [] ? null : $domain;
     }
 
     /**
