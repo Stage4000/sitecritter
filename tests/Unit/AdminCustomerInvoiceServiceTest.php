@@ -76,6 +76,9 @@ return [
         }
         test_assert_true(str_contains($html,'href="/admin/services/10">Studio &lt;North&gt;</a>'));
         test_assert_true(str_contains($html,'href="/admin/services/11">Studio mail</a>'));
+        test_assert_true(str_contains($html,'href="/admin/customers/1?invoice_service=10#customer-invoices"'));
+        test_assert_true(str_contains($html,'href="/admin/customers/1?invoice_service=11#customer-invoices"'));
+        test_assert_true(!str_contains($html,'invoice_service=20'));
         test_assert_same(4,substr_count($html,'No single service on record'));
         test_assert_true(str_contains($html,'<td>12.51 CAD</td>'));
         test_assert_true(str_contains($html,'<td>19.00 USD</td>'));
@@ -96,6 +99,8 @@ return [
         test_assert_true(str_contains($html,'id="customer-invoices" tabindex="-1"'));
         test_assert_true(str_contains($html,'Studio &lt;North&gt; (service #10)'));
         test_assert_true(str_contains($html,'href="/admin/customers/1#customer-invoices"'));
+        test_assert_true(str_contains($html,'href="#customer-invoices" aria-current="true"'));
+        test_assert_true(str_contains($html,'href="/admin/customers/1?invoice_service=11#customer-invoices"'));
         test_assert_true(str_contains($html,'#201') && !str_contains($html,'#202') && !str_contains($html,'#203'));
         $controller = new \App\Controllers\AdminController($app);
         $send = static fn (array $query): \App\Http\Response => $controller->customerDetail(
@@ -117,13 +122,42 @@ return [
         test_assert_true(str_contains($responseField($valid,'body'),'Studio &lt;North&gt; (service #10)'));
         test_assert_true(str_contains($responseField($valid,'body'),'#201') && !str_contains($responseField($valid,'body'),'#203'));
         test_assert_true(str_contains($responseField($valid,'body'),'Checkout needs review.'));
+        test_assert_true(str_contains($responseField($valid,'body'),'href="#invoice-201"'));
+        test_assert_true(!str_contains($responseField($valid,'body'),'href="#invoice-1000"'));
         $wrong=$send(['invoice_service'=>'20']);
         test_assert_same(404,$responseField($wrong,'status'));
         test_assert_same('Service invoices unavailable.',$responseField($wrong,'body'));
         test_assert_same('private, no-store',$responseField($wrong,'headers')['Cache-Control']);
         test_assert_same(422,$responseField($send(['invoice_service'=>['10']]),'status'));
         test_assert_same($before,(int)$app->db()->pdo()->query('SELECT total_changes()')->fetchColumn());
-
-
+    },
+    'staff can distinguish matching plans and step through visible checkout reviews in invoice order' => static function (): void {
+        $hosting = ['product_name' => 'Hosting', 'plan_name' => 'Studio', 'status' => 'active', 'billing_status' => 'paid'];
+        $renewal = ['order_type' => 'renewal', 'status' => 'unpaid', 'currency' => 'USD', 'total_amount' => '12.00', 'due_at' => null];
+        $customer = [
+            'id' => 77, 'name' => 'Same plan', 'billing_email' => 'staff@example.invalid',
+            'services' => [['id' => 11, 'name' => '<North>'] + $hosting, ['id' => 12, 'name' => 'South'] + $hosting],
+            'invoices' => [['id' => 53] + $renewal, ['id' => 32] + $renewal, ['id' => 21] + $renewal],
+            'subscriptions' => [], 'domains' => [],
+        ];
+        $checkoutReview = [21 => true, 53 => true, 88 => true];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/admin/customer-detail.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $doc = new DOMDocument();
+        @$doc->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $xpath = new DOMXPath($doc);
+        test_assert_same('<North>', $xpath->evaluate('string(//*[@id="customer-services"]//li[1]//h3)'));
+        test_assert_same('South', $xpath->evaluate('string(//*[@id="customer-services"]//li[2]//h3)'));
+        test_assert_same('#invoice-53', $xpath->evaluate('string(//aside//a/@href)'));
+        test_assert_same('#invoice-21', $xpath->evaluate('string(//*[@id="invoice-53"]//a/@href)'));
+        test_assert_same(2.0, $xpath->evaluate('count(//a[starts-with(@href, "#invoice-")])'));
+        test_assert_same(2.0, $xpath->evaluate('count(//tr[@tabindex="-1" and contains(., "Checkout needs review.")])'));
+        test_assert_same(0.0, $xpath->evaluate('count(//*[@id="customer-invoices"]//form)'));
+        test_assert_true(!str_contains($html, '#invoice-88'));
     },
 ];
