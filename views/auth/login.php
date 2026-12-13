@@ -27,9 +27,11 @@ if (($template ?? null) === 'auth/login' && isset($scope) && $scope instanceof \
             </div>
             <button class="btn site-auth-submit w-100" type="submit">Sign in</button>
         </form>
-        <p class="site-auth-alternate"><a href="/forgot-password">Forgot your password?</a></p>
-        <p class="site-auth-alternate">New to SiteCritter? <a href="/register<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Create an account</a></p>
+        <div class="site-auth-alternate site-auth-links">
+            <a href="/forgot-password">Forgot your password?</a>
+            <a href="/register<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Create an account</a>
+        </div>
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
-<script src="/assets/auth-password-visibility.js" defer></script>
+<script src="/assets/auth-password-visibility.js?v=account-recovery-20261213" defer></script>

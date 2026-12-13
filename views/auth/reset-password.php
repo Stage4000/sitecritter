@@ -5,26 +5,39 @@ if (($template ?? null) === 'auth/reset-password' && isset($scope) && $scope ins
 }
 ?><div class="site-auth">
     <section class="site-auth-card" aria-labelledby="reset-heading">
-        <p class="site-auth-eyebrow">SiteCritter account</p>
+        <p class="site-auth-eyebrow">Account recovery</p>
         <h1 id="reset-heading">Choose a new password</h1>
         <?php if (!empty($reset_error)): ?><p class="alert alert-danger" role="alert"><?= e($reset_error) ?></p><?php endif; ?>
         <?php if ($reset_valid): ?>
-            <p class="site-auth-intro">Use at least 12 characters. After saving, sign in again on each device.</p>
+            <p class="site-auth-intro">After saving, sign in again on each device.</p>
             <form class="site-auth-form" method="post" action="/reset-password">
                 <?= csrf_input() ?>
                 <input type="hidden" name="token" value="<?= e($reset_token) ?>">
                 <div class="mb-3">
-                    <label class="form-label" for="reset-new-password">New password</label>
-                    <input class="form-control" type="password" id="reset-new-password" name="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+                    <label class="form-label" id="reset-new-label" for="reset-new-password">New password</label>
+                    <div class="site-auth-password-field">
+                        <input class="form-control" type="password" id="reset-new-password" name="password" autocomplete="new-password" minlength="12" maxlength="1024" aria-describedby="reset-length" required>
+                        <button class="btn btn-outline-secondary site-auth-password-toggle" type="button" data-auth-password-toggle
+                                aria-controls="reset-new-password" aria-describedby="reset-new-label" hidden>Show password</button>
+                    </div>
+                    <div id="reset-length" class="form-text">Use at least 12 characters.</div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label" for="reset-confirm-password">Confirm new password</label>
-                    <input class="form-control" type="password" id="reset-confirm-password" name="password_confirmation" autocomplete="new-password" minlength="12" maxlength="1024" required>
+                    <label class="form-label" id="reset-confirm-label" for="reset-confirm-password">Confirm new password</label>
+                    <div class="site-auth-password-field">
+                        <input class="form-control" type="password" id="reset-confirm-password" name="password_confirmation" autocomplete="new-password" minlength="12" maxlength="1024" aria-describedby="reset-match" required>
+                        <button class="btn btn-outline-secondary site-auth-password-toggle" type="button" data-auth-password-toggle
+                                aria-controls="reset-confirm-password" aria-describedby="reset-confirm-label" hidden>Show password</button>
+                    </div>
+                    <div id="reset-match" class="form-text" role="status"></div>
                 </div>
                 <button class="btn site-auth-submit w-100" type="submit">Save new password</button>
             </form>
+            <script src="/assets/auth-password-visibility.js?v=account-recovery-20261213" defer></script>
         <?php else: ?>
-            <p class="site-auth-intro">This link has expired or was already used. Request a new reset link to continue.</p>
+            <?php if (empty($reset_error)): ?>
+                <p class="site-auth-intro">This link has expired or was already used. Request a new reset link to continue.</p>
+            <?php endif; ?>
             <p><a class="btn site-auth-submit" href="/forgot-password">Request another link</a></p>
         <?php endif; ?>
         <p class="site-auth-alternate"><a href="/login">Back to sign in</a></p>

@@ -785,6 +785,18 @@ body:has(> #sitecritter-app-main > .site-auth) {
     text-underline-offset: .2em;
 }
 
+.site-auth-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 .75rem;
+    font-size: .875rem;
+}
+.site-auth #reset-match:empty { margin: 0; }
+.site-auth #reset-confirm-password[aria-invalid] { border-color: var(--auth-accent); }
+.site-auth .site-auth-password-field:has([aria-invalid]) + #reset-match { color: var(--auth-accent); }
+
 /* Public account entry: explain the next step without introducing an extra form or route. */
 .site-auth .site-auth-card { min-inline-size: 0; overflow-wrap: anywhere; }
 .site-auth h1 { font-size: clamp(1.5rem, 4vw, 2.375rem); line-height: 1.18; }
@@ -812,7 +824,8 @@ body:has(> #sitecritter-app-main > .site-auth) {
 .site-auth-fields legend { float: none; margin-block: 0 .55rem; color: var(--auth-ink); font-size: 1rem; font-weight: 700; }
 
 /* Registration keeps the plan and the first fields together, even on phones. */
-body:has(#register-heading) .site-header-actions a[href^="/register"] { display: none; }
+body:has(#register-heading, #recovery-heading, #reset-heading) .site-header-actions a[href^="/register"],
+body:has(#login-heading) .site-header-actions a[href^="/login"] { display: none; }
 .site-auth-register .site-auth-card { padding: clamp(1rem, 3vw, 2rem); }
 .site-auth-register h1 { text-wrap: balance; font-size: clamp(1.5rem, 4vw, 2.1rem); }
 .site-auth-register .site-auth-steps {
@@ -876,21 +889,26 @@ body:has(#register-heading) .site-header-actions a[href^="/register"] { display:
 .site-auth-register #register-password-hint[data-met] { color: var(--auth-ink); font-weight: 650; }
 .site-auth-register .site-auth-reassurance { margin-bottom: .75rem; }
 @media (max-width: 32rem) {
-    body:has(#register-heading) .site-header > .container { gap: .5rem; }
-    body:has(#register-heading) .site-header .site-brand { font-size: 1rem; gap: .375rem; }
-    body:has(#register-heading) .site-header .site-brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
-    body:has(#register-heading) .site-header .site-appearance label {
+    body:has(.site-auth) .site-header > .container { gap: .5rem; }
+    body:has(.site-auth) .site-header .site-brand { font-size: 1rem; gap: .375rem; }
+    body:has(.site-auth) .site-header .site-brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
+    body:has(.site-auth) .site-header .site-appearance label {
         position: absolute;
         inline-size: 1px;
         block-size: 1px;
         overflow: hidden;
         clip-path: inset(50%);
     }
-    body:has(#register-heading) .site-header .site-appearance select { max-inline-size: min(100%, 9rem); }
-    .site-auth-register { padding: .875rem .75rem; }
+    body:has(.site-auth) .site-header .site-appearance select {
+        max-inline-size: min(100%, 9rem);
+        padding-inline-end: 1.75rem;
+        background-position: right .5rem center;
+    }
+    body:has(#login-heading) .site-header-actions a[href^="/register"] { display: none; }
+    .site-auth { padding: .875rem .75rem; }
     .site-auth-register .site-auth-steps { margin-block: 1rem; }
-    .site-auth-register .site-auth-password-field .form-control { flex-basis: 8rem; }
-    .site-auth-register .site-auth-password-toggle { font-size: .875rem; }
+    .site-auth .site-auth-password-field .form-control { flex-basis: 8rem; }
+    .site-auth .site-auth-password-toggle { font-size: .875rem; }
 }
 .site-home-note a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--home-accent); text-underline-offset: .18em; }
 #home-start-heading:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 3px; }
