@@ -183,16 +183,19 @@ final class BlogEditorialPlanner
             try {
                 $review = $this->proposal($site, $rows, $days, $now);
             } catch (DomainException) {
-                throw new BlogConflict('A selected draft or planned time changed or passed. Nothing was moved. Review the current plans again.');
+                throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::DraftOrTimeChanged);
             }
-            if (!hash_equals($review['hash'], $expectedHash)) throw new BlogConflict('A selected draft, plan or release approval changed. Nothing was moved. Review the current plans again.');
+            // Reject malformed reviews before comparing the exact digest.
+            if (!is_string($review['hash'] ?? null) || !hash_equals($review['hash'], $expectedHash)) {
+                throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::SelectionChanged);
+            }
             $held = 0;
             foreach ($review['changes'] as $change) {
                 $parameters = ['local'=>$change['newLocal'], 'utc'=>str_replace('T', ' ', substr($change['newUtc'], 0, -1)),
                     'newVersion'=>$change['planVersion'] + 1, 'article'=>$change['id'], 'oldVersion'=>$change['planVersion']];
                 $updated = $this->execute('UPDATE website_blog_publication_plans SET local_time=:local,planned_at_utc=:utc,
                     plan_version=:newVersion WHERE article_id=:article AND plan_version=:oldVersion AND cancelled=0', $parameters);
-                if ($updated !== 1) throw new BlogConflict('A selected plan changed. Nothing was moved.');
+                if ($updated !== 1) throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::PlanChanged);
                 if ($change['approvalId'] !== null) {
                     $held += $this->execute("UPDATE website_blog_scheduled_releases SET status='needs_review',resolved_at_utc=:now
                         WHERE website_id=:site AND article_id=:article AND approval_id=:approval AND status='scheduled'",

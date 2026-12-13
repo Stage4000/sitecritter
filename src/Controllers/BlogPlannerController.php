@@ -108,7 +108,7 @@ final class BlogPlannerController
                     return new Response('', 303, ['Location'=>$query->url($identity['service'], ['after'=>null]), 'Cache-Control'=>'private, no-store']);
                 }
             } catch (BlogConflict $error) {
-                $notice = $error->getMessage();
+                $notice = $error->plannerMoveNotice();
                 $status = 409;
             } catch (DomainException $error) {
                 $notice = $error->getMessage();
