@@ -405,3 +405,45 @@ for(const [width,javascript] of [[390,false],[390,true],[1440,true]]){
         if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`empty-billing-${width}-${javascript}.png`),fullPage:true});
     });
 }
+
+for (const mode of ['customer','preview','owner','staff']) {
+    test(`tool finder mirrors only the ${mode} menu, with keyboard search and focus return`,async t=>{
+        const width = mode==='customer'?320:1440;
+        const {page,menu}=await environment(t,{mode,width,path:links[mode][0],colorScheme:mode==='owner'?'dark':'light'});
+        const trigger=page.getByRole('button',{name:'Find a tool',exact:true});
+        await trigger.press('Enter');
+        const dialog=page.getByRole('dialog',{name:'Find a tool'});
+        const search=dialog.getByRole('searchbox');
+        const hrefs=locator=>locator.evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+        assert.deepEqual(await hrefs(dialog.getByRole('link')),await hrefs(menu.locator('.nav-link')));
+        assert.equal(await search.evaluate(input=>input===document.activeElement),true);
+        await search.fill('<not a link>');
+        assert.equal(await dialog.getByRole('link').count(),0);
+        assert.match(await dialog.getByRole('status').textContent(),/No matching/);
+        await search.fill(mode==='staff'||mode==='owner'?'CUSTOMERS':'plans');
+        const target=dialog.getByRole('link');
+        assert.equal(await target.count(),1);
+        await search.press('ArrowDown');
+        assert.equal(await target.evaluate(a=>document.activeElement===a),true);
+        await page.keyboard.press('ArrowUp');
+        assert.equal(await search.evaluate(input=>input===document.activeElement),true);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state:'detached'});
+        assert.equal(await trigger.evaluate(button=>button===document.activeElement),true);
+        await trigger.press('Control+k');
+        assert.equal(await search.inputValue(),'');
+        if (width===320) await page.addStyleTag({content:'html{font-size:200%}'});
+        assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+        await widthCheck(page);
+        await dialog.getByRole('button',{name:'Close tool finder'}).click();
+        await dialog.waitFor({state:'detached'});
+    });
+}
+test('tool finder stays out of support sessions and does not present a dead button without scripts',async t=>{
+    for(const options of [{mode:'support'},{mode:'guest'},{mode:'customer',javascript:false}]) {
+        const {page}=await environment(t,options);
+        assert.equal(await page.getByRole('button',{name:'Find a tool'}).count(),0);
+        await page.keyboard.press('Control+k');
+        assert.equal(await page.getByRole('dialog').count(),0);
+    }
+});
