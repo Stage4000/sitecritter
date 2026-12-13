@@ -2153,8 +2153,9 @@ HTML;
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
-        $buttonLabel = htmlspecialchars(trim((string) ($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $button = $this->publicButton($section['button'] ?? null, 'Learn more');
+        $buttonLabel = htmlspecialchars($button['label'], ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars($button['url'], ENT_QUOTES, 'UTF-8');
         $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
 
         if ($blockHeading !== null) {
@@ -2389,8 +2390,9 @@ HTML;
     {
         $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
         $body = nl2br(HtmlText::escape(trim((string) ($section['body'] ?? ''))));
-        $label = HtmlText::escape(trim((string) ($section['button']['label'] ?? '')));
-        $url = e($this->safePublicUrl((string) ($section['button']['url'] ?? '')));
+        $button = $this->publicButton($section['button'] ?? null);
+        $label = HtmlText::escape($button['label']);
+        $url = e($button['url']);
         $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
         $bodyHtml = $body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . $body . '</div>';
         $buttonHtml = $label === '' || $url === '' ? '' : '<a class="button builder-cta-button" href="' . $url . '">' . $label . '</a>';
@@ -2835,6 +2837,24 @@ CSS;
         }
 
         return $messages;
+    }
+
+    /** @return array{label:string,url:string} */
+    private function publicButton(mixed $button, string $defaultLabel = ''): array
+    {
+        if (!is_array($button)) {
+            return ['label' => '', 'url' => ''];
+        }
+
+        /** @var mixed $url */
+        $url = $button['url'] ?? null;
+        /** @var mixed $label */
+        $label = $button['label'] ?? $defaultLabel;
+        if (!is_string($url) || !is_string($label)) {
+            return ['label' => '', 'url' => ''];
+        }
+
+        return ['label' => trim($label), 'url' => $this->safePublicUrl($url)];
     }
 
     private function safePublicUrl(string $url, string $fallback = ''): string
