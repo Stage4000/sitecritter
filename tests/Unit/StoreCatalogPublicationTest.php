@@ -55,7 +55,13 @@ return[
             $bytes=file_get_contents($f->photoPath());$r=$f->review();$photo=$r['snapshot']['products'][0]['photo'];$query=['selected'=>[100],'expected_revision'=>'0','fingerprint'=>$r['fingerprint']];
             $preview='/services/10/store/publication/preview/media/'.$photo['sha256'].'.'.$photo['extension'];
             [$status,$headers,$body]=$f->dispatch('GET',$preview,[],$query);test_assert_same(200,$status);test_assert_true($body===$bytes);test_assert_true(str_contains($headers['Cache-Control'],'private'));
+            test_assert_same('image/png',$headers['Content-Type']);
+            test_assert_same('nosniff',$headers['X-Content-Type-Options']);
+            test_assert_same('same-origin',$headers['Cross-Origin-Resource-Policy']);
             [$status,$headHeaders,$body]=$f->dispatch('HEAD',$preview,[],$query);test_assert_same(200,$status);test_assert_same('',$body);test_assert_same((string)strlen($bytes),$headHeaders['Content-Length']);
+            test_assert_same('image/png',$headHeaders['Content-Type']);
+            test_assert_same('nosniff',$headHeaders['X-Content-Type-Options']);
+            test_assert_same('same-origin',$headHeaders['Cross-Origin-Resource-Policy']);
             $p=$f->service()->publish(1,10,1,[100],0,$r['fingerprint'],true);$public='/store/'.$p['key'].'/media/'.$photo['sha256'].'.'.$photo['extension'];$f->actor=null;
             [$status,$headers,$body]=$f->dispatch('GET',$public);test_assert_same(200,$status);test_assert_true($body===$bytes);test_assert_same('image/png',$headers['Content-Type']);
             [$status,$headers,$body]=$f->dispatch('HEAD',$public);test_assert_same(200,$status);test_assert_same('',$body);test_assert_same((string)strlen($bytes),$headers['Content-Length']);
