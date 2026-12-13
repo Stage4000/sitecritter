@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\PaidAccessDownloads;
 use DomainException;
 use Throwable;
@@ -44,12 +46,12 @@ final class MemberDownloadOwnerController
             if ($request->method() === 'POST') {
                 try {
                     $token = $request->bodyInput('_csrf');
-                    if (!is_string($token) || !verify_csrf($token)) {
+                    if (!is_string($token) || !CsrfToken::verify($token)) {
                         throw new DomainException('Your session changed. Open this page again before saving.', 403);
                     }
                     $code = $this->change($request, $downloads, $customer, $service, $actor);
                     if ($code === null) {
-                        flash('success', 'Member downloads updated.');
+                        FlashMessages::add('success', 'Member downloads updated.');
                         return new Response('', 303, ['Location' => $path, 'Cache-Control' => 'private, no-store']);
                     }
                 } catch (DomainException $error) {
