@@ -126,6 +126,28 @@ test('Builder page search combines title or slug with saved draft-quality filter
     assert.equal(requests.some(row=>row.method==='POST'),false);
 });
 
+test('reviewing blocked pages opens the actual checks without leaving unsaved website settings', async t => {
+    const {page, requests} = await editor(t, 'edit', {fixture:'builder-page-filters'});
+    await page.setViewportSize({width:390, height:844});
+    const settings = page.getByLabel('Website name', {exact:true});
+    await settings.fill('Unsaved studio');
+    await page.getByLabel('Find by title or slug').fill('contact');
+    const initialRequests = requests.length;
+    const review = page.getByRole('link', {name:'Show blocked pages'});
+    assert.equal(await review.getAttribute('href'), '/services/10/builder?page_quality=blocked#builder-pages-heading');
+    await review.press('Enter');
+    const row = page.locator('.builder-page-row:visible');
+    assert.equal(await row.count(), 1);
+    assert.equal(await row.locator('[data-page-title]').textContent(), 'Home gallery');
+    assert.ok(await row.locator('details[open] summary').evaluate(el => el === document.activeElement));
+    assert.deepEqual(await row.locator('li').allTextContents(), ['Missing heading', 'Shorten <strong>title</strong>']);
+    assert.equal(await row.locator('li strong').count(), 0);
+    assert.equal(await settings.inputValue(), 'Unsaved studio');
+    assert.equal(requests.length, initialRequests);
+    await page.locator('#builder-page-filters-clear').press('Enter');
+    assert.equal(await row.count(), 3);
+});
+
 test('responsive preview matches both dimensions of each saved draft viewport with keyboard controls', async t => {
     const {page, requests} = await editor(t, 'edit');
     await page.getByText('This preview shows your last saved draft.', {exact:false}).waitFor();

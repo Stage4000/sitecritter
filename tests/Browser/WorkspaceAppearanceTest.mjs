@@ -76,7 +76,9 @@ async function audit(page,theme,{forcedColors=false}={}){
             if(!same(rgb(getComputedStyle(root).color),ink))issues.push('Workspace text differs from Dashboard palette');
             for(const el of root.querySelectorAll('.site-navigation .site-link,.site-navigation-compact summary')){
                 if(!visible(el))continue;
-                if(!same(rgb(getComputedStyle(el).color),action))issues.push('Navigation action differs: '+name(el));
+                // Keep the rail neutral and accent the current tool and its menu toggle.
+                const expected=el.matches('summary,[aria-current]')?action:ink;
+                if(!same(rgb(getComputedStyle(el).color),expected))issues.push('Navigation state differs: '+name(el));
             }
             for(const el of root.querySelectorAll('.card,.message-card,.forum-category,.forum-thread,.store-quote-preview__panel')){
                 if(!visible(el))continue;

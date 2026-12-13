@@ -11,6 +11,7 @@ function admin_dashboard_polish_render(array $records = []): string
     $jobs = $records['jobs'] ?? [];
     $alerts = $records['alerts'] ?? [];
     $paymentHistory = $records['paymentHistory'] ?? null;
+    $websiteLaunchCounts = $records['websiteLaunchCounts'] ?? null;
     $priorSession = $_SESSION ?? null;
     $_SESSION ??= [];
     ob_start();
@@ -28,6 +29,23 @@ function admin_dashboard_polish_render(array $records = []): string
 }
 
 return [
+    'website launch queues distinguish unreadable, idle and actionable states in priority order' => static function (): void {
+        $html = admin_dashboard_polish_render();
+        test_assert_true(str_contains($html, 'Launch counts are unavailable'));
+        test_assert_true(!str_contains($html, 'href="#admin-payment-history"'));
+        test_assert_same(4, substr_count($html, 'href="/admin/services?launch_stage='));
+        $counts = ['payment' => 0, 'preparing' => 0, 'verification' => 0, 'failed' => 0];
+        $html = admin_dashboard_polish_render(['websiteLaunchCounts' => $counts]);
+        test_assert_true(str_contains($html, 'No websites are waiting'));
+        test_assert_true(!str_contains($html, 'class="admin-launch-failed"'));
+        foreach (['payment' => 'Check the invoice', 'preparing' => 'Hosting work is in progress',
+            'verification' => 'Check public access', 'failed' => 'Start with setup failures'] as $stage => $message) {
+            $counts[$stage] = 1;
+            $html = admin_dashboard_polish_render(['websiteLaunchCounts' => $counts]);
+            test_assert_true(str_contains($html, $message));
+        }
+        test_assert_true(str_contains($html, 'class="admin-launch-failed"'));
+    },
     'admin overview has four actionable summaries while preserving every recorded metric' => static function (): void {
         $html = admin_dashboard_polish_render();
         test_assert_same(1, preg_match('/<section class="site-admin-metrics[^>]*>(.*?)<\/section>/s', $html, $summary));

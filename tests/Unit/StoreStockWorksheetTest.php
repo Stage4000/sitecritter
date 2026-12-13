@@ -43,6 +43,16 @@ function stock_worksheet_state(PDO $db): array
 }
 
 return [
+    'Malformed saved worksheet records fail rather than returning a partial spreadsheet' => static function (): void {
+        $valid = ['recordedAt' => '2026-12-13 12:00:00 UTC', 'website' => ['name' => 'Sample site'],
+            'product' => ['name' => 'Mug', 'sku' => 'MUG', 'available' => 1], 'lowStockThreshold' => 0,
+            'variants' => [['id' => 1, 'name' => 'Blue', 'sku' => 'BLUE', 'available' => 1, 'revision' => 1, 'stock_quantity' => 1]]];
+        foreach ([['website' => null], ['product' => 'gone'], ['variants' => null],
+            ['variants' => [$valid['variants'][0], false]], ['variants' => [['id' => 1]]]] as $input) {
+            test_assert_throws(static fn () => StoreStockWorksheet::render($input + $valid),
+                RuntimeException::class, 'Saved inventory could not be verified.');
+        }
+    },
     'Stock worksheets download all saved matching options across pages without changing state' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db): void {
             $send('POST', '/services/10/store/products/new', store_product_draft());

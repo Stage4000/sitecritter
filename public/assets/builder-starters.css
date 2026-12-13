@@ -1,0 +1,87 @@
+.site-builder-overview .starter-gallery {
+    min-width: 0;
+    border: 1px solid var(--dash-edge);
+    border-radius: 1rem;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    overflow-wrap: anywhere;
+    --starter-space: clamp(.85rem, 2vw, 1.5rem);
+}
+.starter-gallery summary {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 650;
+    list-style: none;
+}
+.starter-gallery summary::-webkit-details-marker { display: none }
+.starter-gallery summary::after {
+    content: "";
+    flex: 0 0 .5rem;
+    height: .5rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin: 0 .25rem .2rem auto;
+}
+.starter-gallery[open] > summary::after, .starter-replace[open] > summary::after { transform: rotate(225deg); margin-block: .2rem 0 }
+.starter-gallery > summary { padding: 1rem var(--starter-space); scroll-margin-top: 5rem; font-size: 1.2rem; letter-spacing: -.025em }
+.starter-gallery .starter-total {
+    border-radius: 2rem;
+    padding: .25rem .65rem;
+    font-size: .8rem;
+    color: var(--dash-action);
+    background: var(--dash-next);
+    letter-spacing: normal;
+}
+.starter-body { padding: .5rem var(--starter-space) var(--starter-space) }
+.starter-body > p { max-width: 62ch; color: var(--dash-muted) }
+.starter-search label { display: block; margin-bottom: .4rem; font-size: .9rem; font-weight: 650 }
+.starter-inputs { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem }
+.starter-inputs input { flex: 1 1 16rem; min-width: 0; min-height: 44px }
+.starter-search [role="status"] { margin-block: .5rem 1rem; font-size: .88rem; color: var(--dash-muted) }
+.starter-results { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: 1.1rem }
+.starter-design {
+    display: flex;
+    flex-direction: column;
+    max-width: 32rem;
+    min-width: 0;
+    border: 1px solid var(--dash-edge);
+    border-radius: .85rem;
+    background: var(--dash-surface);
+    box-shadow: 0 .3rem 1rem rgb(41 26 39 / 5%);
+}
+.starter-design[hidden] { display: none }
+.starter-art { display: block; width: 100%; border-radius: .8rem .8rem 0 0 }
+.starter-copy { padding: 1rem; display: flex; flex-direction: column; flex: 1 }
+.starter-category { color: var(--dash-action); font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .075em; margin: 0 0 .35rem }
+.starter-copy h3 { margin-bottom: .45rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -.025em; line-height: 1.2 }
+.starter-description { margin: 0; color: var(--dash-muted); font-size: .9rem; line-height: 1.55; flex-grow: 1 }
+.starter-copy h4 { margin: .5rem 0 .6rem; font-size: .88rem; font-weight: 650 }
+.starter-sample, .starter-return { display: inline-flex; align-items: center; min-height: 44px; gap: .3rem; text-underline-offset: .2em; font-weight: 600; font-size: .9rem }
+.starter-pages { display: flex; flex-wrap: wrap; gap: .4rem }
+@supports (grid-template-rows: subgrid) {
+    .starter-design { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0 }
+    .starter-copy { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; grid-template-columns: minmax(0,1fr) }
+    .starter-intro, .starter-choices, .starter-replace { align-self: start }
+}
+.site-builder-overview .starter-pages .btn { padding-inline: .75rem }
+.starter-replace { margin-top: 1rem; border-top: 1px solid var(--dash-edge); font-size: .875rem }
+.starter-replace > summary { padding: .5rem 0; color: var(--dash-muted) }
+.starter-replace form { padding: .8rem; background: var(--dash-next); border-radius: .6rem }
+.starter-replace label { display: flex; min-height: 44px; align-items: start; gap: .55rem; cursor: pointer; font-weight: 600; margin-bottom: .65rem }
+.starter-replace input[type="checkbox"] { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--dash-action) }
+.starter-return { margin-top: .75rem }
+.site-builder-overview .starter-gallery :is(summary, a, button, input):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px }
+.starter-gallery summary:hover, .starter-gallery summary:focus-visible { color: var(--dash-action) }
+@media (prefers-reduced-motion: no-preference) {
+    .starter-gallery summary::after { transition: transform .16s ease }
+}
+@media (max-width: 32rem) {
+    .starter-gallery .starter-total { display: none }
+    .starter-copy { padding: .8rem }
+    .starter-replace form { padding: .6rem }
+    .starter-inputs .btn { flex-grow: 1 }
+}

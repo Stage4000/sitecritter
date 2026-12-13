@@ -116,7 +116,7 @@ return [
             ]))));
             test_assert_same('A & B Sites',$policy->configuredDisplayName());
             $rendered = $body($controller->index($request));
-            test_assert_true(str_contains($rendered,'<title>A &amp; B Sites</title>'));
+            test_assert_true(str_contains($rendered,'<title>Platform settings | A &amp; B Sites</title>'));
             test_assert_true(str_contains($rendered,'<span>A &amp; B Sites</span>'));
             $event = $app->audit()->recent()[0];
             test_assert_same('platform.display_name_changed',$event['action']);

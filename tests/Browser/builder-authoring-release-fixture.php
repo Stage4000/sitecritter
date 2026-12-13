@@ -35,6 +35,9 @@ try {
         public function auth():AuthService{return $this->identity;}
     };
     $router=$app->router();
+    $router->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
+    $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
+        (new App\Controllers\TemplatePreviewController($app))->show($request));
     foreach([['GET','/services/{id}/media',App\Controllers\MediaController::class,'index'],['GET','/services/{id}/media/{assetId}/image',App\Controllers\MediaController::class,'image'],['GET','/services/{id}/builder',App\Controllers\BuilderController::class,'index'],['GET','/services/{id}/builder/content-export',App\Controllers\BuilderController::class,'downloadContent'],['GET','/services/{id}/builder/pages/create',App\Controllers\BuilderController::class,'createPage'],['POST','/services/{id}/builder/pages',App\Controllers\BuilderController::class,'storePage'],['POST','/services/{id}/builder/homepage',App\Controllers\BuilderHomepageController::class,'store'],['GET','/services/{id}/builder/pages/{pageId}',App\Controllers\BuilderController::class,'editPage'],['POST','/services/{id}/builder/pages/{pageId}',App\Controllers\BuilderController::class,'updatePage'],['GET','/services/{id}/builder/pages/{pageId}/preview',App\Controllers\BuilderController::class,'previewPage'],['GET','/services/{id}/builder/releases',App\Controllers\BuilderPublicationController::class,'show'],['POST','/services/{id}/builder/releases',App\Controllers\BuilderPublicationController::class,'update']] as [$method,$path,$controller,$action]){$router->{strtolower($method)}($path,[$controller,$action]);}
     $publication=new BuilderRedirectPublication($app);$delivery=new CheckedBuilderReleaseHttp($publication);
     $read=static function(Response $response):array {

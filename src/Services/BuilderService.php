@@ -41,7 +41,7 @@ class BuilderService
             throw new RuntimeException('This service does not have a website yet.');
         }
 
-        $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $website['theme'] = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
         $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']), $serviceId);
@@ -734,7 +734,7 @@ class BuilderService
             if (!is_array($current)) throw new BuilderSettingsAccessChanged('Website settings access changed. Reopen this website.');
             if ($authorize !== null) $authorize();
             $before = BuilderSettingsSnapshot::forWebsite($current, $serviceId);
-            $beforeTheme = $this->siteSettings()->hydrate($current['theme_json']);
+            $beforeTheme = $this->siteSettings()->hydrateStored($current['theme_json']);
             $theme = $this->siteSettings()->fromInput($input, $beforeTheme, $this->installedGoogleChoices(array_replace($website, ['theme' => $beforeTheme]), $input));
             $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
             $after = BuilderSettingsSnapshot::forWebsite(['id'=>$current['id'], 'name'=>$name, 'theme_json'=>$themeJson], $serviceId);
@@ -784,9 +784,12 @@ class BuilderService
         return (new WebsiteMedia($this->app))->upload($customerId, $serviceId, $actorUserId, $file, $altText)['id'];
     }
 
-    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId): void
+    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId, ?string $reviewedVersion = null): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (!is_array($context['website'] ?? null)) {
+            throw new RuntimeException('Saved website is not available for template replacement.');
+        }
         $siteId = PlatformSuperAdmin::id($context['website']['id'] ?? null);
         if ($siteId === null) {
             throw new RuntimeException('Saved website is not available for template replacement.');
@@ -794,10 +797,25 @@ class BuilderService
         $template = self::templateReplacementRecords($this->app->templates()->templateWithPages($templateId, forReplacement: true));
         $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
+        $reviewedVersion ??= BuilderReplacementReview::version($context['website']);
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $siteId, $customerId, $serviceId, $reviewedVersion, $template, $templateId, $actorUserId): void {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($siteId, $customerId, $serviceId, $lock);
+            $site = $pdo->prepare('SELECT id, service_id, name, theme_json FROM websites WHERE id = ?' . $lock);
+            $site->execute([$siteId]);
+            $website = $site->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($website)) {
+                throw new RuntimeException('The website editor is unavailable.');
+            }
+            $pages = $pdo->prepare('SELECT id, title, slug, is_homepage, current_revision_id, published_revision_id, is_published, updated_at
+                FROM website_pages WHERE website_id = ? ORDER BY id' . $lock);
+            $pages->execute([$siteId]);
+            $website['pages'] = $pages->fetchAll(PDO::FETCH_ASSOC);
+            if (!hash_equals(BuilderReplacementReview::version($website), $reviewedVersion)) {
+                throw new RuntimeException('Your pages or site settings changed. Review the latest version before replacing them. Nothing was replaced.');
+            }
 
-        try {
             $deletePages = $pdo->prepare(
                 'DELETE FROM website_pages WHERE website_id = :website_id'
             );
@@ -857,12 +875,7 @@ class BuilderService
                 'service_id' => $serviceId,
                 'website_id' => $siteId,
             ]);
-
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        });
     }
 
     /**
@@ -1836,7 +1849,7 @@ class BuilderService
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
-        $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $websiteTheme = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';

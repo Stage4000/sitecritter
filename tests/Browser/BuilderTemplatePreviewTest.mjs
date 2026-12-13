@@ -183,6 +183,49 @@ async function inspect(page, fixture, profile, tone) {
 const variants = [
     ['automotive', 'auto'], ['lodging', 'stay'], ['consulting', 'advisory'], ['restaurant', 'table'], ['portfolio', 'studio'],
 ];
+test('editable industry starters fit phones, tablets and desktops in demo and checked output', async t => {
+    const run = spawnSync(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/industry-starter-fixture.php')], {
+        encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const sites = JSON.parse(run.stdout);
+    assert.equal(sites.length, 9);
+    const {page} = await mount(t, {pages: {}}, 320, 'light');
+    for (const site of sites) {
+        for (const mode of ['demo', 'release']) {
+            await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
+            if (!site.path) {
+                const hero = page.locator('.hero');
+                const art = await hero.locator(':scope > .shell').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
+                if (mode === 'demo') {
+                    assert.equal(art, 'none');
+                    assert.equal(await hero.locator('img').evaluate(img => img.naturalWidth > 0), true);
+                } else {
+                    assert.match(art, /gradient/);
+                    assert.equal(await hero.locator('img').count(), 0);
+                }
+            }
+            for (const width of [320, 768, 1200]) {
+                await page.setViewportSize({width, height: 900});
+                const label = [site.name, site.path || 'home', mode, width].join('-');
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
+                assert.equal(await page.locator('h1').count(), 1, label);
+                if (site.name === 'Walking Holiday Guide' && !site.path && mode === 'release') {
+                    const markerBox = await page.locator('.builder-process .builder-entry').first().evaluate(entry => {
+                        const marker = getComputedStyle(entry, '::before');
+                        const right = entry.getBoundingClientRect().right - parseFloat(marker.right);
+                        return {gap: entry.parentElement.getBoundingClientRect().left - right,
+                            left: right - parseFloat(marker.width), singleLine: parseFloat(marker.height) <= Math.ceil(parseFloat(marker.lineHeight))};
+                    });
+                    assert.ok(markerBox.gap > 0 && markerBox.left >= 0 && markerBox.singleLine, 'Step number fits beside the timeline');
+                }
+                if (output && !site.path && width !== 768) {
+                    await page.screenshot({path: resolve(output, label + '.png')});
+                }
+            }
+        }
+    }
+});
 for (const [category, profile] of variants) test(`fictional ${profile} preview keeps all eleven blocks readable in light/tint/dark tones`, async t => {
     // Each skin gets every tone; width/text-size/device-theme assignments avoid a redundant Cartesian matrix.
     for (const [tone, width, scheme, scale] of [['light', 320, 'light', 100], ['tint', 1440, 'dark', 100], ['dark', 320, 'dark', 200]]) {

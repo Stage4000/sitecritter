@@ -37,6 +37,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
     </header>
     <nav class="site-builder-overview-tools" aria-label="Builder tools">
+        <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
         <a href="#link-review">Review links</a>
         <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
         <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
@@ -54,15 +55,66 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     </dl>
 
 <link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
-    <?php if ($blockingPages > 0): ?>
-        <div class="alert alert-danger mb-4">
-            Publishing is blocked by responsive guardrails on <?= e((string) $blockingPages) ?> page(s) with <?= e((string) $totalErrors) ?> blocking issue(s).
-            Review each page's quality status before publishing.
-        </div>
-    <?php elseif ($totalWarnings > 0): ?>
-        <div class="alert alert-warning mb-4">
-            Responsive guardrails found <?= e((string) $totalWarnings) ?> non-blocking recommendation(s). Publishing is allowed, but review warnings for better mobile/desktop quality.
-        </div>
+    <style>
+        .site-builder-overview .builder-review {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .8rem 1.25rem;
+            margin-block-end: 1rem;
+            padding: 1rem 1.2rem;
+            border: 1px solid var(--dash-edge);
+            border-inline-start: .25rem solid var(--dash-action);
+            border-radius: .8rem;
+            background: var(--dash-surface);
+            color: var(--dash-ink);
+            overflow-wrap: anywhere;
+        }
+        .site-builder-overview .builder-review:has([data-review-quality="warnings"]) {
+            border-inline-start-color: #cd801c;
+        }
+        .builder-review > div { flex: 1 1 20rem; min-inline-size: 0; }
+        .builder-review h2 { font-weight: 700; }
+        .builder-review p { color: var(--dash-muted); }
+        .builder-review .btn { min-block-size: 44px; max-inline-size: 100%; white-space: normal; }
+        .builder-page-checks { margin-block: .4rem .7rem; border: 1px solid var(--dash-edge); border-radius: .55rem; }
+        .builder-page-checks summary {
+            min-block-size: 44px;
+            padding: .7rem;
+            border-radius: inherit;
+            cursor: pointer;
+            color: var(--dash-ink);
+            background: var(--dash-subtle);
+        }
+        .builder-page-checks summary:focus-visible { outline-offset: -3px !important; }
+        .builder-page-checks > div { padding: .65rem .75rem 0; overflow-wrap: anywhere; }
+        @media (max-width: 767.98px) {
+            .site-builder-overview .builder-page-row > td {
+                display: flex;
+                align-items: baseline;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                column-gap: .6rem;
+                padding-block: .3rem;
+            }
+            .site-builder-overview .builder-page-row code { max-inline-size: 100%; }
+        }
+    </style>
+    <?php if ($blockingPages > 0 || $totalWarnings > 0): ?>
+        <section class="builder-review" aria-labelledby="builder-review-heading">
+            <div>
+                <?php if ($blockingPages): ?>
+                    <h2 class="h6 mb-1" id="builder-review-heading">Fix <?= $totalErrors ?> <?= $totalErrors === 1 ? 'issue' : 'issues' ?> before publishing</h2>
+                    <p class="small mb-0"><?= $blockingPages ?> <?= $blockingPages === 1 ? 'page needs' : 'pages need' ?> changes. Open the page checks to see what to fix.</p>
+                <?php else: ?>
+                    <h2 class="h6 mb-1" id="builder-review-heading">Review <?= $totalWarnings ?> <?= $totalWarnings === 1 ? 'warning' : 'warnings' ?></h2>
+                    <p class="small mb-0">These suggestions won’t block publishing. Preview the affected drafts on mobile and desktop.</p>
+                <?php endif; ?>
+            </div>
+            <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center"
+               data-review-quality="<?= $blockingPages ? 'blocked' : 'warnings' ?>"
+               href="/services/<?= (int) $service['id'] ?>/builder?page_quality=<?= $blockingPages ? 'blocked' : 'warnings' ?>#builder-pages-heading"><?= $blockingPages ? 'Show blocked pages' : 'Show pages with warnings' ?></a>
+        </section>
     <?php elseif ($website['pages'] !== []): ?>
         <p class="small text-body-secondary">No blocking content or layout issues were reported for the saved drafts. Preview your pages before publishing.</p>
     <?php endif; ?>
@@ -102,6 +154,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
                     <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                    <?php if ($website['available_templates']): ?>
+                        <a class="btn btn-outline-primary ms-1" href="#builder-starters" data-open-starters>Choose a starter design</a>
+                    <?php endif; ?>
                     <p class="mb-0"><a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/project-preview">Preview a SiteCritter project</a></p>
                     <details class="border rounded bg-body text-body px-3 mt-2">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: plan your homepage</summary>
@@ -213,6 +268,22 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
+                                    <?php if ($pageErrorCount || $pageWarningCount): ?>
+                                        <details class="builder-page-checks small text-break">
+                                            <summary class="fw-semibold">Page checks<span class="visually-hidden"> for <?= e($page['title']) ?></span></summary>
+                                            <?php foreach (['errors' => 'Required fixes', 'warnings' => 'Suggestions'] as $kind => $label): ?>
+                                                <?php if (empty($page['quality_report'][$kind])) { continue; } ?>
+                                                <div>
+                                                    <strong><?= e($label) ?></strong>
+                                                    <ul class="mb-2 ps-3">
+                                                        <?php foreach ($page['quality_report'][$kind] as $message): ?>
+                                                            <li><?= e((string) $message) ?></li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </details>
+                                    <?php endif; ?>
                                     <div class="d-flex flex-wrap gap-2 mt-1">
                                         <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
                                         <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
@@ -244,6 +315,10 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <?php endif; ?>
         </div>
     </section>
+
+    <?php if ($website['available_templates']): ?>
+        <?php require __DIR__ . '/partials/builder-starters.php'; ?>
+    <?php endif; ?>
 
     <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
         <div class="card-body">
@@ -514,53 +589,12 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 <div class="card-body">
                     <h2 class="h5 mb-2">Start with blocks</h2>
                     <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
-                    <a class="btn btn-primary mb-3" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
-                    <details>
-                    <summary class="fw-semibold mb-3">Optional: use a full-site starter</summary>
-                    <div class="vstack gap-3">
-                        <?php if (!$website['available_templates']): ?>
-                            <p class="text-muted mb-0">No templates available yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($website['available_templates'] as $template): ?>
-                            <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
-                            <div class="border rounded p-3 site-builder-inset bg-body-tertiary">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($template['name']) ?></div>
-                                        <div class="small text-muted"><?= e($template['category']) ?></div>
-                                    </div>
-                                    <span class="badge text-bg-light"><?= e((string) ($template['theme']['accent'] ?? '#0d6efd')) ?></span>
-                                </div>
-                                <p class="small text-muted mb-3"><?= e((string) $template['description']) ?></p>
-                                <?php if ($templatePageOptions !== []): ?>
-                                    <p class="mb-3"><a class="btn btn-sm btn-outline-primary" href="/templates/<?= (int) $template['id'] ?>/preview" target="_blank" rel="noopener" aria-label="Preview <?= e($template['name']) ?> with sample content (opens in a new tab)">Preview with sample content</a></p>
-                                <?php endif; ?>
-                                <?php if ($templatePageOptions !== []): ?>
-                                    <div class="small text-muted mb-2">Page starters</div>
-                                    <div class="d-flex flex-wrap gap-2 mb-3">
-                                        <?php foreach ($templatePageOptions as $option): ?>
-                                            <a class="btn btn-sm btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create?template_page_id=<?= e((string) $option['page_id']) ?>">
-                                                <?= e((string) $option['page_title']) ?> (<?= e((string) $option['page_slug']) ?>)
-                                            </a>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/templates/apply" class="m-0">
-                                    <?= csrf_input() ?>
-                                    <input type="hidden" name="template_id" value="<?= e((string) $template['id']) ?>">
-                                    <div class="form-check mb-2">
-                                        <input class="form-check-input" type="checkbox" name="confirm_replace" id="confirm_replace_<?= e((string) $template['id']) ?>" value="1" required>
-                                        <label class="form-check-label small" for="confirm_replace_<?= e((string) $template['id']) ?>">Replace all current pages with this template</label>
-                                    </div>
-                                    <button class="btn btn-outline-primary btn-sm" type="submit">Apply Site Template</button>
-                                </form>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                    </details>
+                    <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
+                    <?php if ($website['available_templates']): ?>
+                        <a class="btn btn-outline-primary" href="#builder-starters" data-open-starters>Browse page starters</a>
+                    <?php endif; ?>
                 </div>
             </div>
-
         </div>
     </div>
     </details>
@@ -636,6 +670,21 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
 
         input.addEventListener('input', update);
         quality.addEventListener('change', update);
+        // Keep unsaved site settings intact. The same link runs the private GET filter without scripts.
+        const review = document.querySelector('[data-review-quality]');
+        review?.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            const first = rows.find(row => row.dataset.pageQuality === review.dataset.reviewQuality);
+            const checks = first?.querySelector('details');
+            if (!checks) return;
+            event.preventDefault();
+            input.value = '';
+            quality.value = review.dataset.reviewQuality;
+            update();
+            checks.open = true;
+            checks.querySelector('summary').focus();
+            checks.scrollIntoView({block: 'center'});
+        });
         clear.addEventListener('click', () => {
             input.value = '';
             quality.value = '';

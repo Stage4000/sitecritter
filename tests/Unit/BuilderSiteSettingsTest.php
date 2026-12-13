@@ -5,6 +5,14 @@ declare(strict_types=1);
 use App\Services\BuilderSiteSettings;
 
 return [
+    'saved Builder site settings hydrate identically from JSON and arrays' => static function (): void {
+        $settings = new App\Services\BuilderSiteSettings();
+        $stored = ['accent' => '#123456', 'content_language' => 'fr-CA', 'business_name' => 'Sample studio'];
+        test_assert_same($settings->hydrate($stored), $settings->hydrate(json_encode($stored, JSON_THROW_ON_ERROR)));
+        test_assert_same($settings->hydrate(null), $settings->hydrate('not JSON'));
+        test_assert_same($settings->hydrate(null), $settings->hydrateStored(42));
+        test_assert_same($settings->hydrate($stored), $settings->hydrateStored($stored));
+    },
     'footer settings use saved copy and support clearing it' => static function (): void {
         $settings = new BuilderSiteSettings();
         test_assert_same('', $settings->hydrate(null)['footer_text']);

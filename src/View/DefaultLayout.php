@@ -104,8 +104,8 @@ final class DefaultLayout
     </script>
     <title><?= self::escape($layoutSupportInbox ? 'Support inbox | ' . ($platformDisplayName ?? $layoutAppLabel) : $documentTitle) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=panel-zoom-20261212" rel="stylesheet">
-    <link href="/assets/panel-product.css?v=panel-zoom-20261212" rel="stylesheet">
+    <link href="/assets/app.css?v=registration-20261213" rel="stylesheet">
+    <link href="/assets/panel-product.css?v=workspace-tools-20261213" rel="stylesheet">
     <?php if ($layoutSupportInbox): ?>
         <link href="/support/inbox.css?v=red-support-20261211" rel="stylesheet">
     <?php endif; ?>
@@ -238,10 +238,17 @@ final class DefaultLayout
             <div class="site-product-bar">
                 <nav aria-label="Breadcrumbs">
                     <a href="<?= $supportLayout || !$layoutIsAdmin ? '/dashboard' : '/admin' ?>"><?= $supportLayout ? 'Customer workspace' : ($layoutIsAdmin ? 'Administration' : 'My workspace') ?></a>
-                    <span aria-hidden="true">/</span>
-                    <span><?= self::escape(trim(explode('|', $documentTitle)[0])) ?></span>
+                    <?php $location = trim(explode(' | ', $documentTitle, 2)[0]); ?>
+                    <?php if ($location !== '' && $location !== ($platformDisplayName ?? $layoutAppLabel)): ?>
+                        <span aria-hidden="true">/</span>
+                        <span aria-current="page"><?= self::escape($location) ?></span>
+                    <?php endif; ?>
                 </nav>
-                <span class="site-product-bar-caption"><?= $supportLayout ? 'Customer support session' : 'SiteCritter' ?></span>
+                <?php if ($supportLayout): ?>
+                    <span class="site-product-bar-caption">Customer support session</span>
+                <?php elseif (!$layoutSupportInbox): ?>
+                    <?php require __DIR__ . '/../../views/layouts/tool-finder.php'; ?>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
         <div class="container">

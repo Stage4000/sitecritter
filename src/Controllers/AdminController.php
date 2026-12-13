@@ -11,6 +11,7 @@ use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\AdminPaymentHistory;
 use App\Services\AdminCatalogDraft;
+use App\Services\AdminWebsiteLaunch;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
@@ -68,6 +69,7 @@ class AdminController
 
         $data = [
             'paymentHistory' => $paymentHistory,
+            'websiteLaunchCounts' => AdminWebsiteLaunch::counts($this->app->db()->pdo()),
             'metrics' => [
                 'customers' => $this->countQuery('SELECT COUNT(*) FROM customers'),
                 'services' => $this->countQuery('SELECT COUNT(*) FROM services'),
@@ -440,23 +442,12 @@ class AdminController
             : '';
         $invalidSearch = !is_string($rawSearch) || strlen($rawSearch) > 480 || !mb_check_encoding($rawSearch, 'UTF-8')
             || mb_strlen($search, 'UTF-8') > 120 || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
-        $launchLabels = [
-            'payment' => 'Waiting for payment',
-            'preparing' => 'Preparing hosting',
-            'verification' => 'Waiting for public-access verification',
-            'failed' => 'Setup needs attention',
-        ];
+        $launchLabels = AdminWebsiteLaunch::LABELS;
         /** @var mixed $rawLaunch */
         $rawLaunch = $request->input('launch_stage', '');
         $launch = is_string($rawLaunch) && isset($launchLabels[$rawLaunch]) ? $rawLaunch : '';
         $invalidLaunch = $rawLaunch !== '' && $launch === '';
-        $launchPredicate = match ($launch) {
-            'payment' => "s.status = 'awaiting_payment'",
-            'preparing' => "s.status IN ('queued', 'provisioning', 'reactivating')",
-            'verification' => "s.status = 'runtime_ready'",
-            'failed' => "s.status IN ('failed', 'provisioning_failed', 'activation_failed')",
-            default => '',
-        };
+        $launchPredicate = AdminWebsiteLaunch::predicate($launch);
         /** @var mixed $rawBefore */
         $rawBefore = $request->input('before', '');
         $before = \App\Services\CustomerSupportGrants::id($rawBefore);

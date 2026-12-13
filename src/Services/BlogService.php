@@ -118,7 +118,7 @@ final class BlogService
         }
         if ($includeLayout) {
             $workspace['blogLayout'] = $this->currentLayout((int) $site['id']);
-            $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
+            $theme = (new BuilderSiteSettings())->hydrateStored($site['theme_json']);
             $accent = (string) $theme['accent'];
             $workspace['blogAccent'] = preg_match('/^#[0-9a-fA-F]{6}$/D', $accent) ? $accent : '#124a83';
             if ($article !== null) {

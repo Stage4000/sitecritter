@@ -89,8 +89,8 @@ final class BlogReleaseController
                 if (!is_string($nonce) || !preg_match('/^[a-f0-9]{48}$/D', $nonce)) {
                     throw new BlogConflict('Open a fresh review before confirming.');
                 }
-                $approval = $_SESSION[self::REVIEWS][$nonce] ?? null;
-                if (!is_array($approval) || ($approval['binding'] ?? null) !== $binding) {
+                $approval = self::storedApproval($_SESSION[self::REVIEWS][$nonce] ?? null, $binding);
+                if ($approval === null) {
                     throw new BlogConflict('This review expired or the saved draft changed. Open a fresh review before confirming.');
                 }
                 unset($_SESSION[self::REVIEWS][$nonce]);
@@ -101,15 +101,16 @@ final class BlogReleaseController
                 if ($request->bodyInput('confirm') !== '1') {
                     throw new BlogConflict('Open a fresh review and check the confirmation box.');
                 }
-                if (($approval['action'] ?? 'select') !== $action) {
+                if ($approval['action'] !== $action) {
                     throw new BlogConflict('Open a fresh review and confirm the action you want to take.');
                 }
                 if ($action === 'schedule') {
-                    if ($approval['rollback'] || ($approval['plan'] ?? null) === null) {
+                    $plan = self::storedPlan($approval['plan']);
+                    if ($approval['rollback'] || $plan === null) {
                         throw new BlogConflict('Save a future publication time and open a fresh release review to schedule it.');
                     }
                     $release->schedule($customer, $service, $actor, $article, $revision, $approval['generation'],
-                        $approval['id'], $approval['plan']);
+                        $approval['id'], $plan);
                     FlashMessages::add('success', 'Blog release scheduled.');
                 } elseif ($approval['rollback']) {
                     $release->rollback($customer, $service, $actor, $approval['generation'], $approval['id']);
@@ -158,6 +159,32 @@ final class BlogReleaseController
             $_SESSION[self::REVIEWS] = array_slice($reviews, -8, preserve_keys: true);
         }
         return $this->screen($context + $data, 200);
+    }
+
+    /**
+     * @param list<int> $binding
+     * @return array{expires:int,generation:int,id:string,rollback:bool,action:string,plan:mixed}|null
+     */
+    private static function storedApproval(mixed $record, array $binding): ?array
+    {
+        if (!is_array($record) || ($record['binding'] ?? null) !== $binding
+            || !is_int($record['expires'] ?? null) || !is_int($record['generation'] ?? null)
+            || !is_string($record['id'] ?? null) || !is_bool($record['rollback'] ?? null)
+            || !in_array($record['action'] ?? 'select', ['select', 'schedule'], true)) {
+            return null;
+        }
+        return ['expires' => $record['expires'], 'generation' => $record['generation'], 'id' => $record['id'],
+            'rollback' => $record['rollback'], 'action' => ($record['action'] ?? 'select') === 'schedule' ? 'schedule' : 'select',
+            'plan' => $record['plan'] ?? null];
+    }
+
+    /** @return array{version:int,utc:string}|null */
+    private static function storedPlan(mixed $plan): ?array
+    {
+        if (!is_array($plan) || !is_int($plan['version'] ?? null) || !is_string($plan['utc'] ?? null)) {
+            return null;
+        }
+        return ['version' => $plan['version'], 'utc' => $plan['utc']];
     }
 
     /** @param array<string,mixed> $data */

@@ -270,3 +270,92 @@ for (const width of [390, 1280]) {
         }
     });
 }
+
+for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1200, 'dark']]) {
+    test('move a block to an exact position in a full draft at ' + width + 'px', async t => {
+        const source = Array.from({length:30}, (_, i) => ({
+            type:'content', heading:'Chapter ' + (i + 1), body:'Copy ' + i,
+            style:{tone:'light', spacing:'normal', layout:'stacked'},
+        }));
+        source[2].draft_only = true;
+        source[17].heading = 'Café <Studio> & ' + 'Workshop'.repeat(24);
+        const markup = execFileSync(process.env.PHP_BINARY || 'php', ['-r',
+            '$block_stack = json_decode(stream_get_contents(STDIN), true); ' + php],
+            {input:JSON.stringify(source), encoding:'utf8', maxBuffer:8*1024*1024});
+        const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN, args:['--no-sandbox']});
+        t.after(() => browser.close());
+        const page = await browser.newPage({viewport:{width, height:780}});
+        page.setDefaultTimeout(5500);
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('**/*', route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, 'https://builder.example.test');
+            assert.equal(route.request().method(), 'GET');
+            if (url.pathname === '/') return route.fulfill({contentType:'text/html; charset=utf-8', body:'<!doctype html>' + markup});
+            if (/^\/assets\/(?:block-studio\.(?:js|css)|builder-starter-reset\.js)$/.test(url.pathname)) {
+                return route.fulfill({path:'public' + url.pathname});
+            }
+            return route.abort();
+        });
+        await page.goto('https://builder.example.test/');
+        await page.evaluate(theme => {
+            document.documentElement.dataset.bsTheme = theme;
+            document.querySelector('form').addEventListener('builder:block-change', () => { window.edits++; });
+            window.edits = 0;
+        }, theme);
+        const stack = () => page.locator('[data-stack-input]').evaluate(el => JSON.parse(el.value));
+        const card = page.locator('.studio-card').nth(2);
+        await card.locator('[data-card-focus]').press('Enter');
+        const trigger = card.getByRole('button', {name:'Move to position for block 3'});
+        const picker = page.getByRole('dialog', {name:'Move a block'});
+        await card.locator('input[type="text"],textarea').first().press('Alt+Shift+M');
+        assert.equal(await picker.count(), 0, 'Native text editing retains keyboard shortcuts');
+        await trigger.click();
+        const search = picker.getByRole('searchbox');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        assert.equal(await picker.getByRole('radio').count(), 29);
+        await search.fill('Text Chapter 4');
+        assert.equal(await picker.getByRole('radio').count(), 1);
+        await search.fill('cafe');
+        assert.equal(await picker.getByRole('radio').count(), 1);
+        await search.press('ArrowDown');
+        assert.equal(await picker.getByRole('radio').isChecked(), true);
+        assert.equal(await page.evaluate(() => new FormData(document.querySelector('form')).has('position')), false);
+        await search.fill('no such heading');
+        assert.equal(await picker.getByRole('radio').count(), 0);
+        assert.equal(await picker.getByRole('button', {name:'Move block'}).isDisabled(), true);
+        await picker.getByRole('button', {name:'Cancel'}).click();
+        assert.ok(await trigger.evaluate(el => el === document.activeElement));
+        assert.deepEqual(await stack(), source);
+        assert.equal(await page.evaluate(() => window.edits), 0);
+
+        await trigger.press('Alt+Shift+M');
+        await search.fill('18');
+        await search.press('Enter');
+        const apply = picker.getByRole('button', {name:'Move to position 18'});
+        assert.ok(await apply.isEnabled());
+        assert.ok(await picker.evaluate(el => el.scrollWidth <= el.clientWidth && el.querySelector('.studio-position-list').scrollWidth <= el.querySelector('.studio-position-list').clientWidth));
+        await apply.press('Enter');
+        const moved = source.slice();
+        moved.splice(17, 0, moved.splice(2, 1)[0]);
+        assert.deepEqual(await stack(), moved);
+        assert.equal(await page.evaluate(() => window.edits), 1);
+        assert.ok(await page.locator('[data-card-focus]').nth(17).evaluate(el => el === document.activeElement));
+        await page.getByRole('button', {name:'Undo block change'}).click();
+        assert.deepEqual(await stack(), source);
+        await page.getByRole('button', {name:'Redo block change'}).click();
+        assert.deepEqual(await stack(), moved);
+
+        await page.keyboard.press('Alt+Shift+M');
+        await search.fill('3');
+        await picker.getByRole('radio', {name:/Before · Text Chapter 4/}).check();
+        await picker.getByRole('button', {name:'Move to position 3'}).click();
+        assert.deepEqual(await stack(), source);
+        await trigger.press('Enter');
+        await search.press('Escape');
+        assert.equal(await picker.count(), 0);
+        assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'), null);
+        assert.deepEqual(errors, []);
+    });
+}

@@ -657,7 +657,10 @@ return [
             test_assert_same(array_merge(['/services/10#domains'],
                 array_map(static fn(int $index):string=>'#site-health-check-'.$index,range(0,3)),
                 array_map(static fn(string $anchor):string=>'/services/10#'.$anchor,
-                    ['domains','ssl','website','backups','domains','domains','ssl','website','backups','website'])),$links[1]);
+                    ['domains','ssl','website','backups']),
+                ['/services/10#domains','/services/10#domains','#site-health-check-index',
+                    '/services/10#ssl','#site-health-check-index','/services/10#website','#site-health-check-index',
+                    '/services/10#backups','#site-health-check-index','/services/10#website']),$links[1]);
             foreach($links[1] as $link){
                 if(str_starts_with($link,'#')){
                     test_assert_same(1,substr_count($html,'id="'.substr($link,1).'"'));

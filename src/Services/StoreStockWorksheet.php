@@ -14,6 +14,14 @@ final class StoreStockWorksheet
     /** @param array<mixed> $context */
     public static function render(array $context): string
     {
+        if (!is_array($context['website'] ?? null) || !is_array($context['product'] ?? null)
+            || !is_array($context['variants'] ?? null)) {
+            throw new RuntimeException('Saved inventory could not be verified.');
+        }
+        $website = $context['website'];
+        $product = $context['product'];
+        $variants = $context['variants'];
+
         $stream = fopen('php://temp', 'w+');
         if ($stream === false) throw new RuntimeException('The worksheet could not be opened.');
         try {
@@ -27,20 +35,24 @@ final class StoreStockWorksheet
             $write(['Recorded at UTC', 'Website', 'Product', 'Product SKU', 'Product saved availability',
                 'Variant ID', 'Variant', 'Variant SKU', 'Variant revision', 'Recorded on hand',
                 'Variant saved status', 'Low stock threshold', 'Counted units', 'Count notes']);
-            $threshold = self::whole($context['lowStockThreshold'], 0, StoreProducts::MAX_STOCK_QUANTITY);
-            foreach ($context['variants'] as $variant) {
-                $quantity = self::whole($variant['stock_quantity'], 0, StoreProducts::MAX_STOCK_QUANTITY);
-                $available = self::whole($variant['available'], 0, 1);
+            $threshold = self::whole($context['lowStockThreshold'] ?? null, 0, StoreProducts::MAX_STOCK_QUANTITY);
+            foreach (array_keys($variants) as $key) {
+                if (!is_array($variants[$key])) {
+                    throw new RuntimeException('Saved inventory could not be verified.');
+                }
+                $variant = $variants[$key];
+                $quantity = self::whole($variant['stock_quantity'] ?? null, 0, StoreProducts::MAX_STOCK_QUANTITY);
+                $available = self::whole($variant['available'] ?? null, 0, 1);
                 $status = match (true) {
                     $available === 0 => 'Unavailable',
                     $quantity === 0 => 'Out of stock',
                     $quantity <= $threshold => 'Low stock',
                     default => 'Available',
                 };
-                $write([$context['recordedAt'], $context['website']['name'], $context['product']['name'],
-                    $context['product']['sku'], self::whole($context['product']['available'], 0, 1) === 1 ? 'Available' : 'Unavailable',
-                    (string) self::whole($variant['id'], 1, PHP_INT_MAX), $variant['name'], $variant['sku'],
-                    (string) self::whole($variant['revision'], 1, PHP_INT_MAX), (string) $quantity, $status,
+                $write([$context['recordedAt'] ?? null, $website['name'] ?? null, $product['name'] ?? null,
+                    $product['sku'] ?? null, self::whole($product['available'] ?? null, 0, 1) === 1 ? 'Available' : 'Unavailable',
+                    (string) self::whole($variant['id'] ?? null, 1, PHP_INT_MAX), $variant['name'] ?? null, $variant['sku'] ?? null,
+                    (string) self::whole($variant['revision'] ?? null, 1, PHP_INT_MAX), (string) $quantity, $status,
                     (string) $threshold, '', '']);
             }
             if (!rewind($stream)) throw new RuntimeException('The worksheet could not be read.');

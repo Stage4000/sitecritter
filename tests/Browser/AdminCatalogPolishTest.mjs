@@ -179,3 +179,91 @@ test('customer directory keeps management actions out of a read-only empty accou
     assert.equal(await page.getByRole('link',{name:'Add customer'}).count(),0);
     await fits(page);
 });
+
+for (const width of [320, 390, 768, 1200, 1440]) test(`browse the installed starter library at ${width}px`, async t => {
+    const {page, fixture, responses} = await environment(t, width);
+    const initial = (await fixture({control: 'starter-library'})).state;
+    await page.goto(origin + '/admin/templates');
+    const library = page.getByRole('region', {name:'Template library'});
+    const entries = library.getByRole('article');
+    const layouts = library.getByRole('group', {name:'Template layout'});
+    const previews = library.getByRole('link', {name:/^Preview /});
+    assert.equal(await entries.count(), initial.templates.length);
+    assert.equal(await previews.count(), initial.templates.length);
+    assert.equal(await entries.locator('.starter-art:visible').count(), initial.templates.length);
+    const previewFits = link => link.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        el.getBoundingClientRect().height >= 44 && el.getBoundingClientRect().height < 60);
+    assert.ok(await previewFits(previews.first()), 'the preview action fits on one line');
+    await fits(page);
+    await capture(page, 'library-' + width);
+    if (width === 1440) {
+        await page.locator('[data-site-appearance]').selectOption('dark');
+        await capture(page, 'library-dark-1440');
+    }
+    await keyboard(layouts.getByRole('button', {name:'List'}));
+    assert.equal(await layouts.getByRole('button', {name:'List'}).getAttribute('aria-pressed'), 'true');
+    assert.equal(await entries.count(), initial.templates.length);
+    await fits(page);
+    await capture(page, 'library-list-' + width);
+    await keyboard(layouts.getByRole('button', {name:'Grid'}));
+    assert.equal(await layouts.getByRole('button', {name:'Grid'}).getAttribute('aria-pressed'), 'true');
+    assert.ok(responses.every(r => r.method === 'GET'));
+    if (width === 320) {
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await fits(page);
+        await keyboard(layouts.getByRole('button', {name:'List'}));
+        await fits(page);
+    }
+});
+
+test('template search respects availability, resets by keyboard and opens the original preview without changing drafts', async t => {
+    const {page, fixture, responses} = await environment(t, 1200);
+    await fixture({control:'starter-library'});
+    const initial = (await fixture({control:'library-edge-cases'})).state;
+    await page.goto(origin + '/admin/templates');
+    const search = page.getByRole('searchbox', {name:'Find a template'});
+    const filter = page.getByLabel('Availability', {exact:true});
+    const entries = page.locator('.staff-template:visible');
+    const clear = page.getByRole('button', {name:'Clear filters'});
+    await keyboard(page.getByRole('link', {name:'Add template', exact:true}));
+    const draft = page.getByLabel('Template name', {exact:true});
+    await draft.fill('My unsaved template');
+    await filter.selectOption('empty');
+    assert.equal(await entries.count(), 1);
+    assert.equal(await entries.locator('img, a').count(), 0);
+    assert.match(await entries.innerText(), /No pages to preview/);
+    await filter.selectOption('inactive');
+    assert.equal(await entries.count(), 2);
+    await search.fill('CAFÉ studio illustrator');
+    assert.equal(await entries.count(), 1);
+    await filter.selectOption('active');
+    assert.equal(await entries.count(), 0);
+    assert.equal(await page.getByRole('heading', {name:'No matching templates'}).isVisible(), true);
+    await keyboard(clear);
+    assert.ok(await search.evaluate(el => document.activeElement === el));
+    assert.equal(await entries.count(), initial.templates.length);
+    await search.fill('cafe weekend');
+    assert.equal(await entries.count(), 1);
+    const chosen = initial.templates.find(row => row.name === 'Café <weekend> & Co.');
+    const preview = entries.getByRole('link', {name:'Preview ' + chosen.name + ' (opens in a new tab)', exact:true});
+    const [popup] = await Promise.all([page.waitForEvent('popup'), keyboard(preview)]);
+    await popup.waitForLoadState();
+    assert.equal(popup.url(), origin + '/templates/' + chosen.id + '/preview');
+    assert.equal(responses.at(-1).status, 200);
+    assert.equal(await popup.evaluate(() => window.opener === null), true);
+    assert.equal(await draft.inputValue(), 'My unsaved template');
+    assert.deepEqual((await fixture({})).state, initial);
+    assert.ok(responses.every(r => r.method === 'GET'));
+});
+
+test('the native template library shows every saved record and preview without scripts', async t => {
+    const {page, fixture} = await environment(t, 320, false);
+    await fixture({control:'starter-library'});
+    const initial = (await fixture({control:'library-edge-cases'})).state;
+    await page.goto(origin + '/admin/templates');
+    assert.equal(await page.locator('.staff-template-tools').isVisible(), false);
+    assert.equal(await page.locator('.staff-template:visible').count(), initial.templates.length);
+    assert.equal(await page.locator('.staff-template a:visible').count(), initial.templates.length - 1);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await fits(page);
+});
