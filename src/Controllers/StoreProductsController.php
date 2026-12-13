@@ -383,7 +383,7 @@ final class StoreProductsController
         } catch (StoreProductConflict) {
             return $reply(['ok' => false, 'message' => 'This product changed in another save. Compare a fresh saved copy before saving again.'], 409);
         } catch (\App\Services\StoreProductValidation $error) {
-            return $reply(['ok' => false, 'errors' => ['draft' => $error->getMessage()]], 422);
+            return $reply(['ok' => false, 'errors' => ['draft' => $error->draftNotice()]], 422);
         } catch (DomainException) {
             return $reply(['ok' => false, 'message' => 'This draft could not be verified. Keep your edits and compare a fresh copy.'], 403);
         } catch (Throwable) {
