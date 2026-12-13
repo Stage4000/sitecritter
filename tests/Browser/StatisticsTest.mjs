@@ -457,9 +457,12 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,state+' should fit the viewport');
             await assertTextContrast(page,'#statistics',state,contrastEvidence);
-            // Shared navigation supplies its inline leave guard; statistics must
-            // still introduce no writes, collection scripts or script downloads.
-            assert.equal(await page.locator('form[method="post"],script:not([data-workspace-navigation]),script[src]').count(),0);
+            // The only Statistics script enhances the local date form. It does
+            // not collect traffic, load a provider, or change the no-JS report.
+            assert.equal(await page.locator('form[method="post"]').count(),0);
+            assert.deepEqual(await page.locator('script[src]').evaluateAll(scripts => scripts.map(script => script.getAttribute('src'))),
+                ['/assets/statistics-filters.js']);
+            assert.equal(await page.locator('script:not([data-workspace-navigation]):not([src])').count(),0);
             assert.equal(await page.locator('script[data-workspace-navigation]').count(),1);
             if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-${state}-${width}-${colorScheme}.png`),fullPage:true});
         }

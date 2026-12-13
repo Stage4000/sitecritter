@@ -224,7 +224,12 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
     :root:not([data-bs-theme]) .stats .stats-filters button:hover { background: #ffbdc6; border-color: #ffbdc6; }
 }
 
+/* Exact dates are a second step; the preset and timezone fit on one row. */
+.stats .stats-custom-dates{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:14px}
+.stats .stats-custom-dates label{flex:1 1 150px}
+.stats .stats-custom-dates[hidden]{display:none}
 </style>
+<script src="/assets/statistics-filters.js" defer></script>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <header class="stats-head"><div><div class="stats-kicker">Website insights</div><h1 id="statistics-title">Statistics</h1><p class="stats-sub"><?= e($site['website_name'] ?? $site['name']) ?><?php if ($site['website_name'] !== null): ?> · <?= e($site['name']) ?><?php endif; ?></p></div><a href="/services/<?= e($site['id']) ?>">← Website overview</a></header>
@@ -238,10 +243,12 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
     <?php endif; ?>
     <?php if (!empty($syntheticPreview)): ?><p class="stats-warning"><strong>Synthetic preview — not real traffic.</strong> Test fixtures only. Live collection is unavailable.</p><?php endif; ?>
     <?php if ($notice !== ''): ?><p class="stats-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
-    <form class="stats-filters" method="get" action="/services/<?= e($site['id']) ?>/statistics" aria-label="Statistics date filters">
+    <form class="stats-filters" method="get" action="/services/<?= e($site['id']) ?>/statistics" aria-label="Statistics date filters" data-statistics-filters>
         <label><span id="statistics-period-label">Period</span><select name="period" aria-labelledby="statistics-period-label"><?php foreach (['7'=>'Last 7 completed days','30'=>'Last 30 completed days','custom'=>'Custom range'] as $value=>$label): ?><option value="<?= e($value) ?>" <?= $period->preset === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
-        <label>Start (custom only)<input type="date" name="start" value="<?= e($period->start->format('Y-m-d')) ?>"></label>
-        <label>End (custom only)<input type="date" name="end" value="<?= e($period->end->format('Y-m-d')) ?>"></label>
+        <div class="stats-custom-dates" data-statistics-custom-dates>
+            <label>Start (custom only)<input type="date" name="start" value="<?= e($period->start->format('Y-m-d')) ?>"></label>
+            <label>End (custom only)<input type="date" name="end" value="<?= e($period->end->format('Y-m-d')) ?>"></label>
+        </div>
         <label>Reporting timezone<input name="timezone" value="<?= e($period->timezone) ?>" list="statistics-zones" maxlength="100" required></label>
         <datalist id="statistics-zones"><?php foreach (['UTC','Europe/London','America/New_York','America/Los_Angeles','Asia/Tokyo','Australia/Sydney'] as $zone): ?><option value="<?= e($zone) ?>"><?php endforeach; ?></datalist>
         <button type="submit">Apply dates</button>
