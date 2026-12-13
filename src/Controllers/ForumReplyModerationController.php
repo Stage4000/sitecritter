@@ -67,8 +67,7 @@ final class ForumReplyModerationController
         $replyOutsideFilter=$available && $visibility!==null && (!empty($context['reply']['is_hidden'])!==($visibility==='hidden'));
         if ($posted && $available) {
             try {
-                $csrf=$request->bodyInput('_csrf');
-                if (!is_string($csrf)||!CsrfToken::verify($csrf)) {
+                if (!CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
                     $notice='Your session changed. Open a fresh copy and compare your reason before confirming.';$status=403;$paused=true;
                 } elseif (!in_array($action,['hide','restore'],true)) {
                     throw new ForumThreadConflict(ForumThreadConflictReason::ModerationActionStale);
