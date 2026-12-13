@@ -53,6 +53,14 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
                     </dl>
                 </div>
             </section>
+            <section class="card" aria-labelledby="profile-security-heading">
+                <div class="card-body">
+                    <p class="site-account-section-label">Security</p>
+                    <h2 class="h5" id="profile-security-heading">Password and sign-in</h2>
+                    <p class="site-account-intro">Use your sign-in email above to request a one-time password reset link. It expires after 30 minutes.</p>
+                    <a class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center" style="min-height:44px" href="/forgot-password">Request a password reset link</a>
+                </div>
+            </section>
             <details class="site-account-guide">
                 <summary>
                     <img src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
