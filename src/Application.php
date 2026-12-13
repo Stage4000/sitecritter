@@ -545,6 +545,7 @@ class Application
             \App\Controllers\AdminSignupTrialOffersController::class => new \App\Controllers\AdminSignupTrialOffersController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
             \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),
+            \App\Controllers\AdminRawHostingAccessController::class => new \App\Controllers\AdminRawHostingAccessController($this),
             \App\Controllers\CustomerSupportController::class => new \App\Controllers\CustomerSupportController($this),
             PublicFormController::class => new PublicFormController($this),
             WebhookController::class => new WebhookController($this),
