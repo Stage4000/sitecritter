@@ -1,9 +1,8 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$plan, $plans, $websitePlans] = $scope('plan', 'plans', 'websitePlans');
+    [$comparison] = $scope('comparison');
 }
-$comparison = \App\Services\PublicPlanComparison::fromPlans($plans);
 $websitePlans = $comparison['websites'];
 $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
 ?>
