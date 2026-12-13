@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Application;
+use App\Support\CsrfToken;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderSectionLibrary;
@@ -40,8 +41,18 @@ final class BuilderSectionsController
             };
             $model=new BuilderSectionLibrary($this->app);$post=$request->method()==='POST';
             if($post) {
-                foreach(['source_page','source_revision','position','source_hash','name','operation_key','confirm','action','revision'] as $field)$input[$field]=$request->bodyInput($field);
-                $csrf=$request->bodyInput('_csrf');if(!is_string($csrf) || !verify_csrf($csrf))throw new BuilderSectionAccessChanged('Your session needs refreshing. Keep your work and reopen My sections.');
+                $input = [
+                    'source_page' => $request->bodyInput('source_page'),
+                    'source_revision' => $request->bodyInput('source_revision'),
+                    'position' => $request->bodyInput('position'),
+                    'source_hash' => $request->bodyInput('source_hash'),
+                    'name' => $request->bodyInput('name'),
+                    'operation_key' => $request->bodyInput('operation_key'),
+                    'confirm' => $request->bodyInput('confirm'),
+                    'action' => $request->bodyInput('action'),
+                    'revision' => $request->bodyInput('revision'),
+                ];
+                $csrf=$request->bodyInput('_csrf');if(!is_string($csrf) || !CsrfToken::verify($csrf))throw new BuilderSectionAccessChanged('Your session needs refreshing. Keep your work and reopen My sections.');
             }
             if($mode==='download') {
                 $body=$model->download($customer,$service,$actor,$authorize);
@@ -61,9 +72,9 @@ final class BuilderSectionsController
             }
             if($mode==='capture') {
                 if($post) {
-                    $key=$this->scalar($input['operation_key']);
-                    $model->capture($customer,$service,$actor,$this->id($input['source_page']),$this->id($input['source_revision']),$this->id($input['position'],0),
-                        $this->scalar($input['source_hash']),$this->scalar($input['name']),$key,$input['confirm']==='1',$authorize);
+                    $key=$this->scalar(($input['operation_key']??null));
+                    $model->capture($customer,$service,$actor,$this->id(($input['source_page']??null)),$this->id(($input['source_revision']??null)),$this->id(($input['position']??null),0),
+                        $this->scalar(($input['source_hash']??null)),$this->scalar(($input['name']??null)),$key,($input['confirm']??null)==='1',$authorize);
                     return $this->app->redirect($base.'/receipts/'.$key,303)->withHeaders(self::HEADERS);
                 }
                 $context=$model->captureContext($customer,$service,$actor,$this->optionalId($request->input('page')),$this->optionalId($request->input('position'),0),$this->optionalId($request->input('page_before')),$authorize);
@@ -76,9 +87,9 @@ final class BuilderSectionsController
             }
             $id=$this->id($request->route('sectionId'));
             if($post) {
-                $key=$this->scalar($input['operation_key']);$revision=$this->id($input['revision']);
-                if($input['action']==='rename')$model->rename($customer,$service,$actor,$id,$revision,$this->scalar($input['name']),$key,$authorize);
-                elseif($input['action']==='delete')$model->delete($customer,$service,$actor,$id,$revision,$key,$input['confirm']==='1',$authorize);
+                $key=$this->scalar(($input['operation_key']??null));$revision=$this->id(($input['revision']??null));
+                if(($input['action']??null)==='rename')$model->rename($customer,$service,$actor,$id,$revision,$this->scalar(($input['name']??null)),$key,$authorize);
+                elseif(($input['action']??null)==='delete')$model->delete($customer,$service,$actor,$id,$revision,$key,($input['confirm']??null)==='1',$authorize);
                 else throw new BuilderSectionValidationException('Choose a library action.');
                 return $this->app->redirect($base.'/receipts/'.$key,303)->withHeaders(self::HEADERS);
             }
@@ -133,17 +144,27 @@ final class BuilderSectionsController
             :($mode==='detail' && ($input['action']??null)==='rename'?['action','revision','operation_key']:[]);
         if($fields===[])return null;
         foreach($fields as $field)if(!isset($retained[$field]) || ($input[$field]??null)!==$retained[$field])return null;
-        if(preg_match('/\A[a-f0-9]{64}\z/D',$retained['operation_key'])!==1)return null;
-        if($mode==='capture') {
-            if(preg_match('/\A[a-f0-9]{64}\z/D',$retained['source_hash'])!==1)return null;
-            $context=$model->captureContext($customer,$service,$actor,$this->id($retained['source_page']),$this->id($retained['position'],0),null,$authorize);
-            if($context['source']===null || $context['candidate']===null || (int)$context['source']['currentRevisionId']!==$this->id($retained['source_revision'])
-                || !hash_equals((string)$context['candidate']['hash'],$retained['source_hash']))throw new BuilderSectionConflict('The saved page changed. Keep the name and review its current section before saving.');
+        $operationKey = $retained['operation_key'] ?? null;
+        if ($operationKey === null || preg_match('/\A[a-f0-9]{64}\z/D', $operationKey) !== 1) return null;
+        if ($mode === 'capture') {
+            $hash = $retained['source_hash'] ?? null;
+            if ($hash === null || preg_match('/\A[a-f0-9]{64}\z/D', $hash) !== 1) return null;
+            $context = $model->captureContext($customer, $service, $actor, $this->id($retained['source_page'] ?? null),
+                $this->id($retained['position'] ?? null, 0), null, $authorize);
+            $source = is_array($context['source'] ?? null) ? $context['source'] : [];
+            $candidate = is_array($context['candidate'] ?? null) ? $context['candidate'] : [];
+            if ((int) ($source['currentRevisionId'] ?? 0) !== $this->id($retained['source_revision'] ?? null)
+                || !is_string($candidate['hash'] ?? null) || !hash_equals($candidate['hash'], $hash)) {
+                throw new BuilderSectionConflict('The saved page changed. Keep the name and review its current section before saving.');
+            }
             return $context;
         }
-        if($id===null)return null;
-        $context=$model->manage($customer,$service,$actor,$id,$authorize);
-        if((string)$context['section']['revision']!==(string)$this->id($retained['revision']))throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
+        if ($id === null) return null;
+        $context = $model->manage($customer, $service, $actor, $id, $authorize);
+        $section = is_array($context['section'] ?? null) ? $context['section'] : [];
+        if ((string) ($section['revision'] ?? '') !== (string) $this->id($retained['revision'] ?? null)) {
+            throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
+        }
         return $context;
     }
 
