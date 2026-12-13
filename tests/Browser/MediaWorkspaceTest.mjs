@@ -337,6 +337,43 @@ for (const width of [320, 390, 1440]) {
     });
 }
 
+test('Media upload previews the chosen image and catches size or type mistakes before submit', {timeout: 35000}, async t => {
+    const {page, control, origin} = await environment(t, {viewport: {width: 320, height: 950}});
+    await control({op: 'seed', service: 10});
+    const before = await control({op: 'state'});
+    await page.goto(origin + '/services/10/media');
+    await page.locator('.media-upload > summary').press('Enter');
+    const dialog = page.getByRole('dialog', {name: 'Upload an image'});
+    const file = dialog.getByLabel('Image file', {exact: true});
+    const preview = dialog.locator('[data-media-upload-preview]');
+    const feedback = dialog.locator('[data-media-upload-feedback]');
+    await file.setInputFiles({name: 'Too large.png', mimeType: 'image/png', buffer: Buffer.alloc(2097153, 65)});
+    assert.equal(await file.evaluate(el => el.validity.customError), true);
+    assert.equal(await preview.isVisible(), false);
+    await feedback.getByText('This image is over 2 MB. Choose a smaller image before uploading.').waitFor();
+    await file.setInputFiles({name: 'Notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo')});
+    assert.equal(await file.evaluate(el => el.validity.customError), true);
+    await feedback.getByText('Choose a JPG, PNG, GIF or WebP image before uploading.').waitFor();
+    await file.setInputFiles({name: 'Empty.png', mimeType: 'image/png', buffer: Buffer.alloc(0)});
+    assert.equal(await file.evaluate(el => el.validity.customError), true);
+    await feedback.getByText('This image is empty. Choose another image before uploading.').waitFor();
+    assert.deepEqual(await control({op: 'state'}), before);
+    await file.setInputFiles({name: 'Our visit.webp', mimeType: 'image/webp', buffer: webp});
+    const canvas = preview.locator('canvas');
+    await canvas.waitFor({state: 'visible'});
+    assert.ok(await canvas.evaluate(el => el.width > 0 && el.height > 0));
+    assert.equal(await preview.locator('figcaption').textContent(), 'Our visit.webp');
+    assert.equal(await file.evaluate(el => el.validity.customError), false);
+    await fits(page);
+    if (process.env.MEDIA_SCREENSHOT_DIR) {
+        mkdirSync(process.env.MEDIA_SCREENSHOT_DIR, {recursive: true});
+        await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, 'upload-preview-320.png'), fullPage: true});
+    }
+    await dialog.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+    await page.getByRole('heading', {name: 'Our visit.webp', exact: true}).waitFor();
+    assert.equal((await control({op: 'state'})).assets.length, before.assets.length + 1);
+});
+
 test('a populated Media library keeps its native upload fallback without JavaScript', {timeout: 30000}, async t => {
     const {page, control, origin} = await environment(t, {javaScriptEnabled: false});
     await control({op: 'seed', service: 10});

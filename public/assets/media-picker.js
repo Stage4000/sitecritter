@@ -79,6 +79,68 @@
     const upload = library.querySelector('.media-upload');
     const uploadSummary = upload?.querySelector('summary');
     const uploadForm = upload?.querySelector('[data-media-upload]');
+    const fileField = uploadForm?.querySelector('input[type="file"]');
+    const preview = uploadForm?.querySelector('[data-media-upload-preview]');
+    const previewCanvas = preview?.querySelector('[data-media-upload-image]');
+    const previewCaption = preview?.querySelector('[data-media-upload-caption]');
+    const uploadFeedback = uploadForm?.querySelector('[data-media-upload-feedback]');
+    if (fileField && preview && previewCanvas && previewCaption && uploadFeedback) {
+        let selection = 0;
+        const clearPreview = () => {
+            selection++;
+            previewCanvas.width = 0;
+            previewCanvas.height = 0;
+            preview.hidden = true;
+            previewCaption.textContent = '';
+        };
+        fileField.addEventListener('change', async () => {
+            clearPreview();
+            const current = selection;
+            fileField.setCustomValidity('');
+            fileField.removeAttribute('aria-invalid');
+            const file = fileField.files?.[0];
+            uploadFeedback.textContent = '';
+            if (!file) return;
+            const type = file.type.toLowerCase();
+            // Some browsers leave File.type empty. Let the server inspect those
+            // familiar extensions; it remains the authority on actual bytes.
+            const supported = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(type)
+                || (type === '' && /\.(?:jpe?g|png|gif|webp)$/i.test(file.name));
+            const problem = file.size > 2 * 1024 * 1024
+                ? 'This image is over 2 MB. Choose a smaller image before uploading.'
+                : file.size === 0 ? 'This image is empty. Choose another image before uploading.'
+                : !supported ? 'Choose a JPG, PNG, GIF or WebP image before uploading.' : '';
+            if (problem) {
+                fileField.setCustomValidity(problem);
+                fileField.setAttribute('aria-invalid', 'true');
+                uploadFeedback.textContent = problem;
+                return;
+            }
+            previewCaption.textContent = file.name;
+            uploadFeedback.textContent = 'Preparing a preview of ' + file.name + '…';
+            try {
+                if (typeof createImageBitmap !== 'function') throw new Error('Image preview unavailable');
+                const bitmap = await createImageBitmap(file);
+                try {
+                    if (current !== selection) return;
+                    const scale = Math.min(1, 960 / bitmap.width, 720 / bitmap.height);
+                    if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid image dimensions');
+                    previewCanvas.width = Math.max(1, Math.round(bitmap.width * scale));
+                    previewCanvas.height = Math.max(1, Math.round(bitmap.height * scale));
+                    const context = previewCanvas.getContext('2d');
+                    if (!context) throw new Error('Image preview unavailable');
+                    context.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+                    preview.hidden = false;
+                    uploadFeedback.textContent = 'Selected image: ' + file.name + '. Review the preview, then upload when ready.';
+                } finally { bitmap.close(); }
+            } catch (_) {
+                if (current !== selection) return;
+                clearPreview();
+                uploadFeedback.textContent = 'This image could not be previewed. The upload will be checked after submission.';
+            }
+        });
+        window.addEventListener('pagehide', clearPreview);
+    }
     // Keep the first upload and failed-upload recovery visible in the native form.
     // On a populated library, move that same form into a modal when asked to upload.
     if (upload && uploadSummary && uploadForm && !upload.open && typeof HTMLDialogElement !== 'undefined') {
