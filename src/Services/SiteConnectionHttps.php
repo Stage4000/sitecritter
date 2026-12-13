@@ -22,14 +22,15 @@ final class SiteConnectionHttps
             $part = ['state' => 'unavailable', 'reason' => $reason];
             return ['tls' => $part, 'content' => $part, 'httpStatus' => null];
         };
-        if (!SiteConnectionAddress::hostname($hostname) || !SiteConnectionAddress::isPublic($address)
+        $address = SiteConnectionAddress::canonical($address);
+        if (!SiteConnectionAddress::hostname($hostname) || $address === null || !SiteConnectionAddress::isPublic($address)
             || preg_match('/\A[a-f0-9]{32}\z/D', $challengeId) !== 1 || $expectedBytes === '' || strlen($expectedBytes) > self::MAX_BODY) {
             return $unavailable('https_unavailable');
         }
         if (!function_exists('curl_init')) { return $unavailable('https_unavailable'); }
         $curl = curl_init('https://' . $hostname . '/sitecritter-connection-' . $challengeId . '.txt');
         if ($curl === false) { return $unavailable('https_unavailable'); }
-        $body = ''; $headerBytes = 0; $limited = false;
+        $body = ''; $headerBytes = 0; $limited = false; $peerRejected = false;
         $pinned = str_contains($address, ':') ? '[' . $address . ']' : $address;
         try {
             $options = [
@@ -54,18 +55,31 @@ final class SiteConnectionHttps
                     return strlen($chunk);
                 },
             ];
+            // On supported runtimes check the selected peer before sending the proof request.
+            // Older runtimes retain the fixed address pin and the post-transfer peer check.
+            if (defined('CURLOPT_PREREQFUNCTION') && defined('CURL_PREREQFUNC_OK') && defined('CURL_PREREQFUNC_ABORT')) {
+                $permit = CURL_PREREQFUNC_OK;
+                $abort = CURL_PREREQFUNC_ABORT;
+                $options[CURLOPT_PREREQFUNCTION] = static function (mixed ...$endpoint) use ($address, $permit, $abort, &$peerRejected): int {
+                    if (self::matchesPeer($endpoint[1] ?? null, $endpoint[3] ?? null, $address)) {
+                        return $permit;
+                    }
+                    $peerRejected = true;
+                    return $abort;
+                };
+            }
             if ($this->caFile !== null) { $options[CURLOPT_CAINFO] = $this->caFile; }
             if (!curl_setopt_array($curl, $options)) { return $unavailable('https_unavailable'); }
             try { curl_setopt($curl, CURLOPT_CERTINFO, true); }
             catch (Throwable) { /* Expiry is optional; certificate verification is not. */ }
             $success = curl_exec($curl);
             $error = curl_errno($curl);
-            $primary = curl_getinfo($curl, CURLINFO_PRIMARY_IP);
-            $port = curl_getinfo($curl, CURLINFO_PRIMARY_PORT);
+            $primary = (string) curl_getinfo($curl, CURLINFO_PRIMARY_IP);
             /** @var mixed $status */
             $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
             $verified = curl_getinfo($curl, CURLINFO_SSL_VERIFYRESULT);
-            if ($primary !== '' && (SiteConnectionAddress::canonical($primary) !== SiteConnectionAddress::canonical($address) || $port !== 443)) {
+            if ($peerRejected || ($primary !== ''
+                && !self::matchesPeer($primary, curl_getinfo($curl, CURLINFO_PRIMARY_PORT), $address))) {
                 return ['tls' => ['state' => 'failed', 'reason' => 'peer_mismatch'],
                     'content' => ['state' => 'not_checked', 'reason' => 'tls_not_verified'], 'httpStatus' => null];
             }
@@ -107,5 +121,10 @@ final class SiteConnectionHttps
         } finally {
             unset($curl);
         }
+    }
+
+    private static function matchesPeer(mixed $address, mixed $port, string $expected): bool
+    {
+        return is_string($address) && $port === 443 && SiteConnectionAddress::canonical($address) === $expected;
     }
 }

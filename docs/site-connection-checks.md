@@ -76,7 +76,10 @@ IPv4 is preferred when both families are available; an IPv6-only site is support
 
 The HTTPS request uses port443 and the fixed root filename, pins the selected
 address, verifies the actual peer address, hostname and CA trust, and requires
-TLS1.2 or later. Proxy environment variables, redirects, authentication, cookies
+TLS1.2 or later. On runtimes with the [cURL pre-request callback](https://curl.se/libcurl/c/CURLOPT_PREREQFUNCTION.html),
+SiteCritter also checks the connected address and port before sending the file
+request. Older runtimes retain address pinning and the post-transfer check.
+Proxy environment variables, redirects, authentication, cookies
 and response decompression are disabled. Header/body/connect/total limits apply.
 Only an exact200 response with the current bytes passes the file observation.
 Private, reserved, mapped, transition, documentation and platform-special addresses
