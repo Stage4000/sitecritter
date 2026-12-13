@@ -19,6 +19,12 @@ function builder_starter_catalog_fixture(): array
 }
 
 return [
+    'Replacement review refuses unreadable page lists without issuing an approval' => static function (): void {
+        foreach ([[], ['pages' => [null]]] as $invalid) {
+            test_assert_throws(static fn () => App\Services\BuilderReplacementReview::version($invalid),
+                RuntimeException::class, 'unavailable for template replacement');
+        }
+    },
     'Replacing a design protects edits even when the page count and addresses do not change' => static function (): void {
         [$fixture, $app] = builder_starter_catalog_fixture();
         try {

@@ -109,6 +109,8 @@ test('First-page gallery offers a different read-only demo for every built-in de
     const before = await fixture({control:'empty_pages',path:base});
     await page.goto(origin+base);
     await page.getByRole('link',{name:'Choose a starter design'}).press('Enter');
+    await page.getByText('Adding one page leaves other pages from that design out.',{exact:false}).waitFor();
+    await page.getByText('Before publishing, add any pages the sample links lead to, or edit those links.',{exact:false}).waitFor();
     const previews = page.locator('.starter-sample');
     assert.equal(await previews.count(),10);
     const titles = new Set();

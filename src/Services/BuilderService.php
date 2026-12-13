@@ -787,6 +787,9 @@ class BuilderService
     public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId, ?string $reviewedVersion = null): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (!is_array($context['website'] ?? null)) {
+            throw new RuntimeException('Saved website is not available for template replacement.');
+        }
         $siteId = PlatformSuperAdmin::id($context['website']['id'] ?? null);
         if ($siteId === null) {
             throw new RuntimeException('Saved website is not available for template replacement.');

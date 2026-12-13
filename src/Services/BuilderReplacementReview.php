@@ -9,8 +9,15 @@ final class BuilderReplacementReview
     /** @param array<mixed> $website */
     public static function version(array $website): string
     {
+        if (!is_array($website['pages'] ?? null)) {
+            throw new \RuntimeException('The saved page list is unavailable for template replacement.');
+        }
         $pages = [];
-        foreach ($website['pages'] as $page) {
+        foreach (array_keys($website['pages']) as $key) {
+            if (!is_array($website['pages'][$key])) {
+                throw new \RuntimeException('A saved page is unavailable for template replacement.');
+            }
+            $page = $website['pages'][$key];
             $pages[(int) $page['id']] = [
                 (string) $page['title'], (string) $page['slug'], (int) $page['is_homepage'],
                 (int) $page['current_revision_id'], (int) $page['published_revision_id'],

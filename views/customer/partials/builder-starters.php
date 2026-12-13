@@ -8,6 +8,7 @@
     </summary>
     <div class="starter-body">
         <p>Choose a page to open it in the editor. Your other pages stay in place. Nothing is saved until you save a draft.</p>
+        <p>Adding one page leaves other pages from that design out. Before publishing, add any pages the sample links lead to, or edit those links.</p>
         <div class="starter-search" hidden>
             <label for="starter-search">Find a design or page</label>
             <div class="starter-inputs">

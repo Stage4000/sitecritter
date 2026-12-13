@@ -475,7 +475,7 @@ class BuilderController
         $templateId = CustomerSupportGrants::id($request->bodyInput('template_id'));
         if (!is_string($version) || !preg_match('/\A[a-f0-9]{64}\z/D', $version) || $templateId === null) {
             FlashMessages::add('danger', 'Review the latest pages and choose a design again. Nothing was replaced.');
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder#builder-pages');
+            return $this->app->redirect('/services/' . (int) $request->route('id') . '/builder#builder-pages');
         }
 
         try {
