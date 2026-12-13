@@ -1026,11 +1026,12 @@ class BuilderService
      */
     public function sectionPreviewHtml(int $customerId,int $serviceId,array $section):string
     {
-        $context=$this->websiteForCustomerService($customerId,$serviceId);$website=$context['website'];
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
+        $website = $context['website'];
         $blocks=BuilderBlockStack::parse(json_encode([$section],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),
             (array)($website['assets']??[]),(string)$this->app->config('url',''));
         $website['support_component']=null;
-        return $this->renderPageHtml((string)$website['name'],$website,
+        return $this->renderPageHtml((string) ($website['name'] ?? ''), $website,
             ['id'=>0,'title'=>'Saved section preview','seo_title'=>'Saved section preview','seo_description'=>'','slug'=>'/'],
             ['version'=>2,'sections'=>$blocks],[],true);
     }
@@ -1041,18 +1042,23 @@ class BuilderService
      */
     public function reviewSavedLinks(array $context, mixed $redirects): array
     {
-        $website = $context['website'];
-        $service = $context['service'];
+        ['website' => $website, 'service' => $service] = self::checkedRenderingContext($context);
         $pages = $website['pages'];
+        $serviceId = PlatformSuperAdmin::id($service['id'] ?? null);
+        if ($serviceId === null) {
+            throw new RuntimeException('A saved service is required to review links.');
+        }
         $hosts = [];
-        foreach ($service['domains'] ?? [] as $domain) {
-            if (is_string($domain['domain_name'] ?? null)) {
-                $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
+        if (is_array($service['domains'] ?? null)) {
+            foreach (array_filter($service['domains'], is_array(...)) as $domain) {
+                if (is_string($domain['domain_name'] ?? null)) {
+                    $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
+                }
             }
         }
         $name = $this->renderSiteName($website, $service);
         return (new BuilderLinkReview($this->app->managedContentPaths()))->review(
-            (int) $service['id'], $pages, $hosts, $redirects,
+            $serviceId, $pages, $hosts, $redirects,
             function (array $page, array $schema, array $navigation) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true);
             }
@@ -1066,9 +1072,13 @@ class BuilderService
      */
     public function buildWebsiteRelease(int $customerId, int $serviceId, string $canonicalOrigin, mixed $redirects, array $omitted = []): array
     {
-        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
         $website = $context['website'];
-        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $website['id'], $canonicalOrigin);
+        $websiteId = PlatformSuperAdmin::id($website['id'] ?? null);
+        if ($websiteId === null) {
+            throw new RuntimeException('A saved website is required to build a release.');
+        }
+        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, $websiteId, $canonicalOrigin);
         $name = $this->renderSiteName($website, $context['service']);
         $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
         $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
@@ -1077,7 +1087,7 @@ class BuilderService
         }
 
         return (new BuilderReleaseCandidate($this->app->managedContentPaths()))->build(
-            (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
+            $websiteId, $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
             function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
             },
@@ -1085,6 +1095,19 @@ class BuilderService
             appearance: ['name' => $name, 'accent' => BuilderSiteSettings::accentColor($website['theme']['accent']) ?? '#0d6efd',
                 'footer_text' => (string) $website['theme']['footer_text']]
         );
+    }
+
+    /**
+     * @param array<mixed> $context
+     * @return array{service:array<mixed>, website:array{pages:array<mixed>, theme:array<mixed>, id?:mixed, name?:mixed, assets?:mixed, ...}}
+     */
+    private static function checkedRenderingContext(array $context): array
+    {
+        if (!is_array($context['service'] ?? null) || !is_array($context['website'] ?? null)
+            || !is_array($context['website']['pages'] ?? null) || !is_array($context['website']['theme'] ?? null)) {
+            throw new RuntimeException('Saved website rendering context is not available.');
+        }
+        return ['service' => $context['service'], 'website' => $context['website']];
     }
 
     public function suspendPublishedSiteForService(int $serviceId, string $reason): void
