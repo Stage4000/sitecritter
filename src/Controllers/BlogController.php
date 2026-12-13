@@ -27,20 +27,33 @@ final class BlogController
         $headers = ['Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff'];
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) return $this->app->redirect('/login')->withHeaders($headers);
+            if ($user === null) return $this->app->redirect('/login')->withHeaders($headers);
             $roles = (array) ($user['roles'] ?? []);
             if (in_array('admin', $roles, true)) return $this->app->redirect('/admin')->withHeaders($headers);
             if (!in_array('customer', $roles, true)) throw new \DomainException('Article unavailable.');
             $service = $this->number($request->route('id'), 1);
             $article = $this->number($request->route('articleId'), 1);
             $customer = (int) ($user['customer_id'] ?? 0);
-            $version = $request->route('version');
-            $context = $version === null ? $this->app->blog()->workspace($customer, $service, $article)
-                : $this->app->blog()->version($customer, $service, $article, $this->number($version, 1));
-            $revision = (int) $context['article']['revision'];
-            $format=$request->input('format','text');
-            if(!in_array($format,['text','json'],true))throw new \DomainException('Article source unavailable.');
-            $text=$format==='json'?\App\Services\BlogDraftSource::render($context['article']['content'],$revision):\App\Services\BlogDraftText::render($context['article']['content'], $revision);
+            /** @var mixed $requestedVersion */
+            $requestedVersion = $request->route('version');
+            $sourceRevision = $requestedVersion === null ? null : $this->number($requestedVersion, 1);
+            $context = $sourceRevision === null ? $this->app->blog()->workspace($customer, $service, $article)
+                : $this->app->blog()->version($customer, $service, $article, $sourceRevision);
+            /** @var mixed $savedArticle */
+            $savedArticle = $context['article'] ?? null;
+            if (!is_array($savedArticle) || ($savedArticle['id'] ?? null) !== $article
+                || !is_int($savedArticle['revision'] ?? null) || $savedArticle['revision'] < 1
+                || ($sourceRevision !== null && $savedArticle['revision'] !== $sourceRevision)
+                || !is_array($savedArticle['content'] ?? null)) {
+                throw new \DomainException('Saved article source unavailable.');
+            }
+            $revision = $savedArticle['revision'];
+            $format = $request->input('format', 'text');
+            if ($format !== 'text' && $format !== 'json') {
+                throw new \DomainException('Article source unavailable.');
+            }
+            $text = $format === 'json' ? \App\Services\BlogDraftSource::render($savedArticle['content'], $revision)
+                : \App\Services\BlogDraftText::render($savedArticle['content'], $revision);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404)->withHeaders($headers);
         } catch (\Throwable) {
