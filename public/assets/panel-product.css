@@ -597,6 +597,10 @@
 .site-messages .site-inbox-list-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-block: 0 1rem; }
 .site-messages .site-inbox-list-heading h2 { margin: 0; }
 @media (max-width: 40rem) {
+    .site-messages .site-inbox-toolbar .site-inbox-alert-filter { margin-block: .25rem .625rem; }
+    .site-messages .site-inbox-list-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; margin-block-end: .625rem; }
+    .site-messages .site-inbox-list-heading h2 { font-size: 1.25rem; }
+    .site-messages .site-inbox-list-heading > a { max-inline-size: 48vw; }
     .site-messages .site-inbox-search-row { display: grid; grid-template-columns: minmax(0, 1fr); }
     .site-messages .site-inbox-search-row > :is(input, button) { width: 100%; }
 }
