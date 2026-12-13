@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\StoreCatalogPublicationConflict;
+use App\Services\StoreCatalogPublicationMedia;
 use App\Services\StoreCatalogPublicationService;
 use App\Services\StoreCatalogPublicationValidation;
 use App\Services\StoreCatalogUrls;
@@ -151,15 +152,18 @@ final class StoreCatalogPublicationController
 
     public function previewMedia(Request $request): Response
     {
-        $headers=self::HEADERS+['Content-Security-Policy'=>"default-src 'none'; sandbox"];
+        $headers=self::HEADERS+['Content-Security-Policy'=>"default-src 'none'; sandbox",
+            'X-Content-Type-Options'=>'nosniff', 'Cross-Origin-Resource-Policy'=>'same-origin'];
         if(!in_array($request->method(),['GET','HEAD'],true)) {return new Response('',405,$headers+['Allow'=>'GET, HEAD','Content-Length'=>'0']);}
         try {
             [$scope,$ids,$revision,$fingerprint]=$this->previewContext($request);
             $parts=StoreCatalogUrls::mediaParts($request->route('mediaFilename'));
             $sha=$parts['sha256'];$extension=$parts['extension'];
             $media=(new StoreCatalogPublicationService($this->app))->reviewMedia(...[...$scope,$ids,$revision,$fingerprint,$sha,$extension]);
-            if($media===null) {throw new DomainException();}
-            return new Response($request->method()==='HEAD'?'':$media['bytes'],200,$headers+['Content-Type'=>$media['mime'],'Content-Length'=>(string)strlen($media['bytes'])]);
+            $mime=StoreCatalogPublicationMedia::mime($extension);
+            if($media===null || $mime===null || $media['mime']!==$mime) {throw new DomainException();}
+            return new Response($request->method()==='HEAD'?'':$media['bytes'],200,
+                $headers+['Content-Type'=>$mime,'Content-Length'=>(string)strlen($media['bytes'])]);
         } catch(DomainException|InvalidArgumentException $error) {$status=$error->getCode()===403?403:404;}
         catch(StoreCatalogPublicationConflict) {$status=409;}
         catch(Throwable) {$status=503;}
