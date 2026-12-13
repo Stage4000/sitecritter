@@ -9,6 +9,7 @@ final class BlogConflict extends \RuntimeException
         ?\Throwable $previous = null,
         private readonly ?BlogPlanConflictReason $planReason = null,
         private readonly ?BlogPlannerMoveConflictReason $plannerMoveReason = null,
+        private readonly ?BlogTopicsConflictReason $topicsReason = null,
     ) {
         parent::__construct($message, $code, $previous);
     }
@@ -31,5 +32,16 @@ final class BlogConflict extends \RuntimeException
     {
         return $this->plannerMoveReason?->notice()
             ?? 'The move could not be confirmed. Check the current planner before trying again.';
+    }
+
+    public static function forTopicOrganization(BlogTopicsConflictReason $reason): self
+    {
+        return new self($reason->notice(), topicsReason: $reason);
+    }
+
+    public function topicOrganizationNotice(): string
+    {
+        return $this->topicsReason?->notice()
+            ?? 'We could not confirm the changes. Check the current saved drafts before trying again.';
     }
 }

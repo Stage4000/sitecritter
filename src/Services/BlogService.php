@@ -432,10 +432,10 @@ final class BlogService
                 $proposal = $this->topicChangeProposal($site, $service,
                     $this->topicChangeRows($website, $articles, true), $topic, true);
             } catch (DomainException) {
-                throw new BlogConflict('A selected draft, photo or plan changed. Nothing was organized. Review the current drafts again.');
+                throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftPhotoOrPlanChanged);
             }
             if (!hash_equals($proposal['hash'], $reviewHash)) {
-                throw new BlogConflict('A selected draft, time plan or approval changed. Nothing was organized. Review the current drafts again.');
+                throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftPlanOrApprovalChanged);
             }
             $cancelled = 0;
             $held = 0;
@@ -451,12 +451,12 @@ final class BlogService
                 $updated = $this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW()
                     WHERE id=:article AND website_id=:site AND revision=:old');
                 $updated->execute(['new'=>$revision, 'article'=>$change['id'], 'site'=>$website, 'old'=>$change['revision']]);
-                if ($updated->rowCount() !== 1) throw new BlogConflict('A selected draft changed. Nothing was organized.');
+                if ($updated->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftChanged);
                 if ($change['activePlan']) {
                     $plan = $this->app->db()->pdo()->prepare('UPDATE website_blog_publication_plans SET cancelled=1,
                         plan_version=:new WHERE article_id=:article AND plan_version=:old AND cancelled=0');
                     $plan->execute(['new'=>$change['planVersion']+1, 'article'=>$change['id'], 'old'=>$change['planVersion']]);
-                    if ($plan->rowCount() !== 1) throw new BlogConflict('A selected time plan changed. Nothing was organized.');
+                    if ($plan->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::PlanChanged);
                     $cancelled++;
                     $this->app->audit()->log($actor, 'blog.publication_plan_cancelled', 'website_article', $change['id'],
                         ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$change['planVersion']+1,
@@ -467,7 +467,7 @@ final class BlogService
                         SET status='needs_review',resolved_at_utc=:now
                         WHERE website_id=:site AND article_id=:article AND approval_id=:approval AND status='scheduled'");
                     $approval->execute(['now'=>$resolvedAt, 'site'=>$website, 'article'=>$change['id'], 'approval'=>$change['approvalId']]);
-                    if ($approval->rowCount() !== 1) throw new BlogConflict('A selected approval changed. Nothing was organized.');
+                    if ($approval->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::ApprovalChanged);
                     $held++;
                 }
                 $this->app->audit()->log($actor, 'blog.draft_topic_changed', 'website_article', $change['id'],

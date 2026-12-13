@@ -87,7 +87,7 @@ final class BlogTopicsController
                 }
             } catch (BlogConflict $error) {
                 $status = 409;
-                $notice = $error->getMessage();
+                $notice = $error->topicOrganizationNotice();
             } catch (DomainException $error) {
                 if ($status !== 419) $status = 422;
                 $notice = $error->getMessage();
