@@ -43,6 +43,10 @@ final class Schema
                 id $id, workspace_id BIGINT NOT NULL, conversation_id BIGINT NOT NULL,
                 kind VARCHAR(30) NOT NULL, message_id BIGINT NULL,
                 actor_id BIGINT NULL, version BIGINT NOT NULL, created_at BIGINT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS support_assignment_events (
+                id $id, workspace_id BIGINT NOT NULL, conversation_id BIGINT NOT NULL,
+                assigned_user_id BIGINT NULL, actor_user_id BIGINT NOT NULL,
+                version BIGINT NOT NULL, created_at BIGINT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS support_reads (
                 workspace_id BIGINT NOT NULL, conversation_id BIGINT NOT NULL,
                 user_id BIGINT NOT NULL, message_id BIGINT NOT NULL,
@@ -103,6 +107,16 @@ final class Schema
             }
         } else {
             $db->exec("CREATE INDEX IF NOT EXISTS $eventIndex ON support_events(workspace_id, id)");
+        }
+        foreach (['sc_support_assignment_recipient' => '(workspace_id, assigned_user_id, id)',
+            'sc_support_assignment_ticket' => '(workspace_id, conversation_id, id)'] as $name => $columns) {
+            if ($mysql) {
+                $existing = $db->query("SHOW INDEX FROM support_assignment_events WHERE Key_name='$name'");
+                if ($existing === false) { throw new \RuntimeException('Could not inspect the Support assignment index.'); }
+                if ($existing->fetchColumn() === false) { $db->exec("CREATE INDEX $name ON support_assignment_events$columns"); }
+            } else {
+                $db->exec("CREATE INDEX IF NOT EXISTS $name ON support_assignment_events$columns");
+            }
         }
     }
 }

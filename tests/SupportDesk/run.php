@@ -29,6 +29,10 @@ support_check($db->query('SELECT COUNT(*) FROM support_conversations')->fetchCol
 $activity=$desk->unreadActivity(1,$agent);
 support_check(count($activity['items'])===1 && !$activity['has_more'],'one durable visitor event after retried creation');
 support_check((int)$activity['items'][0]['conversation_id']===$id && !isset($activity['items'][0]['body']),'activity has a ticket reference but no message body');
+support_check($desk->assignmentActivity(1,$agent)['items']===[],'a new unassigned ticket is not a saved assignment');
+support_denied(fn()=>$desk->assignmentActivity(1,$visitor),403);
+support_denied(fn()=>$desk->assignmentActivity(2,$agent),403);
+support_denied(fn()=>$desk->assignmentActivity(1,Actor::agent(2)),403);
 support_denied(fn()=>$desk->unreadActivity(1,$visitor),403);
 support_denied(fn()=>$desk->unreadActivity(2,$agent),403);
 support_denied(fn()=>$desk->unreadActivity(1,Actor::agent(2)),403);
@@ -70,6 +74,21 @@ support_denied(fn()=>$desk->update(1,$id,$agent,$version-1,'pending',1),409);
 support_denied(fn()=>$desk->update(1,$id,$agent,$version,'pending',2),403);
 $c=$desk->update(1,$id,$agent,$version,'resolved',1);
 support_check($c['status']==='resolved','resolve');
+$assignments=$desk->assignmentActivity(1,$agent);
+support_check(count($assignments['items'])===1 && !$assignments['has_more'],'saved assignment appears outside the queue filter');
+support_check((int)$assignments['items'][0]['conversation_id']===$id && $assignments['items'][0]['subject']==='Need help'
+    && !isset($assignments['items'][0]['body']),'assignment activity includes only a scoped ticket reference');
+$beforeAssignment=$desk->history(1,$id,$agent)['ticket'];
+$db->exec("CREATE TRIGGER reject_assignment_event BEFORE INSERT ON support_assignment_events BEGIN SELECT RAISE(FAIL,'synthetic assignment failure'); END");
+try { $desk->update(1,$id,$agent,(int)$beforeAssignment['version'],'resolved',null); throw new RuntimeException('Expected assignment write failure.'); }
+catch (PDOException) { support_check($desk->history(1,$id,$agent)['ticket']===$beforeAssignment,'failed assignment event rolls back the ticket change'); }
+$db->exec('DROP TRIGGER reject_assignment_event');
+$c=$desk->update(1,$id,$agent,(int)$beforeAssignment['version'],'resolved',null);
+support_check($desk->assignmentActivity(1,$agent)['items']===[],'unassignment removes a stale agent activity link');
+$c=$desk->update(1,$id,$agent,(int)$c['version'],'resolved',1);
+support_check(count($desk->assignmentActivity(1,$agent)['items'])===1,'reassignment shows only the latest assignment for a ticket');
+$c=$desk->update(1,$id,$agent,(int)$c['version'],'resolved',1);
+support_check(count($desk->assignmentActivity(1,$agent)['items'])===1,'status-only save does not duplicate assignment activity');
 $desk->send(1,$id,$visitor,'visitor-reopen-01','Still need help');
 support_check($desk->history(1,$id,$agent)['ticket']['status']==='open','reopen on reply');
 support_check(count($desk->unreadActivity(1,$agent)['items'])===2,'visitor reply is a second unread event; agent notes and replies are excluded');
@@ -223,4 +242,11 @@ $desk->update(1,$pendingId,$agent,(int)$reopened['version'],'pending',1);
 $beforeReplay=$desk->history(1,$pendingId,$agent);
 support_check($desk->send(1,$pendingId,$pendingVisitor,'pending-visitor-reply','New update from visitor')['duplicate']===true,'visitor retry is acknowledged once');
 support_check($beforeReplay===$desk->history(1,$pendingId,$agent),'late retry does not undo a newer pending state');
+$inHouse=$desk->start('in-house','in-house-assignment-fixture',bin2hex(random_bytes(32)),'SiteCritter staff request','Private staff workspace message');
+$inHouseId=(int)$inHouse['id'];
+$desk->update(3,$inHouseId,Actor::agent(3),(int)$inHouse['version'],'open',3);
+support_check(count($desk->assignmentActivity(3,Actor::agent(3))['items'])===1,'in-house agent sees their own saved assignment');
+support_check(!in_array($inHouseId,array_map('intval',array_column($desk->assignmentActivity(1,$agent)['items'],'conversation_id')),true),
+    'customer-site assignment list excludes the separate SiteCritter staff workspace');
+support_denied(fn()=>$desk->assignmentActivity(3,$agent),403);
 echo "PASS: ".$GLOBALS['support_assertions']." support security/lifecycle assertions\n";
