@@ -1,6 +1,12 @@
 <?php
 $healthPolicy = new \App\Services\SiteHealthChecklist();
 $healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRenewalWindow ?? null);
+$healthTone = static fn (string $state): string => match ($state) {
+    'failed', 'on hold', 'withdrawn' => 'danger',
+    'pending', 'stale', 'expiring soon', 'not covered' => 'warning',
+    'healthy' => 'success',
+    default => 'neutral',
+};
 $uncoveredBackup = null;
 foreach ($healthChecks as $check) {
     if ($check['title'] === 'Backup record and coverage' && $check['state'] === 'not covered') {
@@ -89,6 +95,29 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <a class="health-next" href="<?= e($uncoveredBackup['action_url']) ?>"><?= e($uncoveredBackup['action_label']) ?></a>
             </section>
         <?php endif; ?>
+        <nav class="health-check-index mb-3" id="site-health-check-index" tabindex="-1" aria-label="Jump to a recorded check">
+            <ul class="list-unstyled mb-0">
+                <?php foreach ($healthChecks as $healthCheckIndex => $check):
+                    $healthLabel = ucfirst((string) $check['state']);
+                    $healthIcon = match ($check['title']) {
+                        'Domain and DNS' => 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q4 12 12 22Q20 12 12 2',
+                        'HTTPS' => 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+                        'Backup record and coverage' => 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+                        default => 'M3 4h18v16H3zM3 9h18M7 6.5h.5M8 13h8M8 16h4',
+                    };
+                ?>
+                    <li>
+                        <a class="health-next" href="#site-health-check-<?= (int) $healthCheckIndex ?>"
+                           aria-label="<?= e($check['title'] . ': ' . $healthLabel) ?>">
+                            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="<?= e($healthIcon) ?>"/></svg>
+                            <span><?= e($check['title']) ?></span>
+                            <strong data-health-tone="<?= $healthTone($check['state']) ?>"><?= e($healthLabel) ?></strong>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
         <details class="site-health-status-guide border rounded p-3 mb-3">
             <summary class="health-manual-summary">What do these statuses mean?</summary>
             <p class="small mt-2 mb-2">Status labels describe saved information. None confirms that your site is ready to launch.</p>
@@ -150,13 +179,6 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
             <?php endif; ?>
         <?php endif; ?>
-        <nav class="mb-3" aria-label="Jump to a recorded check">
-            <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0">
-                <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
-                    <li><a class="health-next border rounded px-2" href="#site-health-check-<?= (int) $healthCheckIndex ?>"><?= e($check['title']) ?>: <?= e(ucfirst((string) $check['state'])) ?></a></li>
-                <?php endforeach; ?>
-            </ul>
-        </nav>
         <?php if ($healthPolicy->deliveryHeld($service)): ?>
             <p>Wait for this website’s hold to clear before sharing its address. <a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review website status</a>.</p>
         <?php else: ?>
@@ -206,7 +228,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
         <ul class="list-unstyled mb-0" aria-label="Recorded check details">
             <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
                 <li class="border rounded p-3 mb-3">
-                    <h3 class="h6 health-check-target" id="site-health-check-<?= (int) $healthCheckIndex ?>" tabindex="-1"><?= e($check['title']) ?> <span class="badge text-bg-light border"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
+                    <h3 class="h6 health-check-target" id="site-health-check-<?= (int) $healthCheckIndex ?>" tabindex="-1"><?= e($check['title']) ?> <span class="badge border" data-health-tone="<?= $healthTone($check['state']) ?>"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
                     <p><?= e($check['description']) ?></p>
                     <p class="small mb-1">Last verification: <?= e($check['verified_at'] ?: 'Not verified here') ?></p>
                     <?php if ($check['recorded_at']): ?><p class="small mb-1"><?= e($check['record_label']) ?>: <?= e($check['recorded_age']) ?> (<?= e($check['recorded_at']) ?>)</p><?php endif; ?>
@@ -243,6 +265,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                             <?php endif; ?>
                         </details>
                     <?php endif; ?>
+                    <div><a class="health-next health-return" href="#site-health-check-index">Back to recorded checks</a></div>
                 </li>
             <?php endforeach; ?>
         </ul>
@@ -256,8 +279,31 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
 </section>
 <style>
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
-.site-health .site-health-priority { border-inline-start: 4px solid var(--dash-action, #b42332) !important; background: var(--bs-tertiary-bg, #f7f5f2); }
-.site-health .site-health-coverage-notice { border-inline-start: 4px solid var(--dash-action, #b42332) !important; background: var(--bs-tertiary-bg, #f7f5f2); }
+.site-health :is(.site-health-priority,.site-health-coverage-notice) {
+    border-inline-start: 4px solid var(--dash-action, #b42332) !important;
+    background: var(--dash-next, var(--health-priority, #fff0f1));
+}
+.site-health .health-check-index { scroll-margin-top:5rem; }
+.site-health .health-check-index:focus-visible { outline:3px solid var(--health-focus,var(--dash-action,#b42332));outline-offset:4px }
+.site-health .health-check-index ul { display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
+.site-health .health-check-index .health-next {
+    display:grid; height:100%; grid-template-columns:auto minmax(0,1fr); gap:.55rem .75rem;
+    align-content:start; padding:1rem; border:1px solid var(--dash-edge,#d8d3da); border-radius:.85rem;
+    text-decoration:none; background:var(--dash-surface,var(--health-panel,#fff));
+}
+.site-health .health-check-index .health-next:is(:hover,:focus-visible) { border-color:currentColor; }
+.site-health .health-check-index .health-next>span { color:var(--dash-ink,var(--health-label,#242126)); font-weight:650; }
+.site-health .health-check-index .health-next:hover>span { text-decoration:underline; }
+.site-health .health-check-index strong { grid-column:2; justify-self:start; }
+.site-health [data-health-tone] {
+    color:var(--dash-muted,#635d66); background:var(--dash-subtle,#f5f3f6);
+    font-size:.85rem; line-height:1.4; padding:.2rem .6rem; border-radius:.5rem;
+}
+.site-health [data-health-tone="danger"] { color:var(--dash-danger,#b42338); background:var(--dash-danger-paper,#fff0f1); }
+.site-health [data-health-tone="warning"] { color:var(--dash-warning-ink,#6c4208); background:var(--dash-warning-paper,#fff3d5); }
+.site-health [data-health-tone="success"] { color:var(--dash-success-ink,#125950); background:var(--dash-success-paper,#def5ee); }
+.site-health .health-return { font-size:.875rem; }
+.site-health li:has(>.health-check-target:target) { border-color:var(--dash-action,#b42332) !important; }
 .site-health .health-check-target, #site-dns-nameservers { scroll-margin-top: 5rem; }
 #site-dns-nameservers:target:focus-visible { outline: 3px solid var(--dash-action, #b42332); outline-offset: 3px; }
 .site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
@@ -275,6 +321,9 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
 /* Keep this read-only checklist legible without changing other workspace panels. */
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .site-health.card{
+        --health-priority: #35242a;
+        --health-panel: #302b33;
+        --health-label: #f6f3f5;
         --bs-border-color: var(--dash-edge, #655c68);
         --bs-card-border-color: var(--bs-border-color);
         --health-focus: var(--dash-action, #ff9ba8);
@@ -287,13 +336,12 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
 :root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next):hover{
         color: var(--dash-action-hover, #ffbdc6);
     }
-:root:not([data-bs-theme]) .site-health .badge.text-bg-light{
-        background-color: var(--dash-subtle, #302b33) !important;
-        color: var(--dash-ink, #f6f3f5) !important; /* Match Bootstrap's text-bg utility priority. */
-    }
 }
 
 :root[data-bs-theme="dark"] .site-health.card{
+        --health-priority: #35242a;
+        --health-panel: #302b33;
+        --health-label: #f6f3f5;
         --bs-border-color: var(--dash-edge, #655c68);
         --bs-card-border-color: var(--bs-border-color);
         --health-focus: var(--dash-action, #ff9ba8);
@@ -305,10 +353,6 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     }
 :root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next):hover{
         color: var(--dash-action-hover, #ffbdc6);
-    }
-:root[data-bs-theme="dark"] .site-health .badge.text-bg-light{
-        background-color: var(--dash-subtle, #302b33) !important;
-        color: var(--dash-ink, #f6f3f5) !important; /* Match Bootstrap's text-bg utility priority. */
     }
 
 </style>

@@ -47,6 +47,12 @@ for (const width of [320, 390, 1280]) {
             assert.equal(requests, before, 'Expanding the checklist must not request another document.');
         };
         await openLaunchChecklist();
+        const captureChecklist = async theme => {
+            if (!process.env.HEALTH_SCREENSHOT_DIR) return;
+            await panel.locator('h2').first().evaluate(el => el.scrollIntoView({block: 'start', behavior: 'instant'}));
+            await page.screenshot({path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `checks-${theme}-${width}.png`)});
+        };
+        await captureChecklist('light');
         const statusGuide = panel.locator('.site-health-status-guide');
         const statusControl = statusGuide.locator('summary');
         const statusTerms = statusGuide.locator('dt');
@@ -124,7 +130,7 @@ for (const width of [320, 390, 1280]) {
         assert.equal(await priority.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('.site-health-status-guide')) & Node.DOCUMENT_POSITION_FOLLOWING)),true,'the next action precedes optional help');
         assert.equal(await priority.getByRole('link').getAttribute('href'), '/services/10#website');
         const jump = panel.getByRole('navigation', { name: 'Jump to a recorded check' });
-        assert.deepEqual(await jump.getByRole('link').allTextContents(), ['Domain and DNS: Stale','HTTPS: Pending','Publish state: Failed','Backup record and coverage: Healthy']);
+        assert.deepEqual(await jump.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('aria-label'))), ['Domain and DNS: Stale','HTTPS: Pending','Publish state: Failed','Backup record and coverage: Healthy']);
         const jumpTo = jump.getByRole('link', { name: 'HTTPS: Pending' });
         await jumpTo.focus();
         assert.ok((await jumpTo.boundingBox()).height >= 44);
@@ -132,6 +138,13 @@ for (const width of [320, 390, 1280]) {
         assert.equal(await page.locator('#site-health-check-1').evaluate(el => el === document.activeElement), true);
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('#site-health-check-1 + p ~ a').evaluate(el => el === document.activeElement), true);
+        const backToChecks = panel.getByRole('link', {name: 'Back to recorded checks'});
+        assert.equal(await backToChecks.count(), 4);
+        await backToChecks.nth(1).press('Enter');
+        await page.waitForURL(url => url.hash === '#site-health-check-index');
+        assert.equal(await jump.evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Tab');
+        assert.equal(await jump.getByRole('link').first().evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Jump links must not make a network request');
         const connection = panel.getByRole('link', { name: 'Review connection history', exact: true });
         assert.equal(await connection.getAttribute('href'), '/services/10/connection?history=1');
@@ -311,7 +324,7 @@ for (const width of [320, 390, 1280]) {
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
-        assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
+        assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('aria-label'))), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
         const unknownConnection = panel.getByRole('link', { name: 'Review connection history', exact: true });
         assert.equal(await unknownConnection.getAttribute('href'), '/services/21/connection?history=1');
         assert.ok((await unknownConnection.boundingBox()).height >= 44);
@@ -446,6 +459,7 @@ for (const width of [320, 390, 1280]) {
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto('https://health.example.test/services/10');
         await openLaunchChecklist();
+        await captureChecklist('dark');
         const dark = await panel.evaluate(root => {
             const parse = color => color.match(/[\d.]+/g).map(Number);
             const luminance = color => parse(color).slice(0, 3).map(c => {
@@ -462,11 +476,24 @@ for (const width of [320, 390, 1280]) {
             action.focus();
             const link = getComputedStyle(action);
             const badge = getComputedStyle(root.querySelector('.badge'));
+            const priority = getComputedStyle(root.querySelector('.site-health-priority'));
+            const shortcut = root.querySelector('.health-check-index a');
+            const tile = getComputedStyle(shortcut);
+            const statuses = [...root.querySelectorAll('[data-health-tone]')].map(el => {
+                const style = getComputedStyle(el);
+                return contrast(style.color, style.backgroundColor);
+            });
             return { surface, heading: contrast(heading.color, surface), link: contrast(link.color, surface),
+                priority: contrast(priority.color, priority.backgroundColor), statuses,
+                priorityAction: contrast(link.color, priority.backgroundColor),
+                shortcut: contrast(getComputedStyle(shortcut.querySelector('span')).color, tile.backgroundColor),
+                icon: contrast(tile.color, tile.backgroundColor),
                 badge: contrast(badge.color, badge.backgroundColor), focus: contrast(link.outlineColor, surface),
                 outline: link.outlineStyle };
         });
         assert.equal(dark.surface, 'rgb(36, 34, 39)');
+        assert.ok(dark.priority >= 4.5 && dark.statuses.length === 8 && dark.statuses.every(ratio => ratio >= 4.5), JSON.stringify(dark));
+        assert.ok(dark.priorityAction >= 4.5 && dark.shortcut >= 4.5 && dark.icon >= 3, JSON.stringify(dark));
         assert.ok(dark.heading >= 4.5 && dark.link >= 4.5 && dark.badge >= 4.5, JSON.stringify(dark));
         assert.ok(dark.focus >= 3 && dark.outline === 'solid', JSON.stringify(dark));
         await guideControl.press('Enter');
@@ -482,9 +509,10 @@ for (const width of [320, 390, 1280]) {
         assert.match(await publication.innerText(), /Last verification: Not verified here/);
         assert.match(await publication.innerText(), /Withdrawal recorded: [^\n]+ UTC/);
         assert.match(await publication.innerText(), /Withdrawal recorded: 30 minutes ago \([^\n]+ UTC\)/);
-        assert.equal(await publication.getByRole('link').getAttribute('href'), '/services/22#website');
+        const reviewWebsite = publication.getByRole('link', {name: 'Review website details', exact: true});
+        assert.equal(await reviewWebsite.getAttribute('href'), '/services/22#website');
         const hosting = page.locator('#website');
-        await Promise.all([page.waitForURL('https://health.example.test/services/22#website'), publication.getByRole('link').press('Enter')]);
+        await Promise.all([page.waitForURL('https://health.example.test/services/22#website'), reviewWebsite.press('Enter')]);
         assert.match(await hosting.innerText(), /enrolled in Builder, but Builder editing isn’t available on this plan/);
         assert.doesNotMatch(await hosting.innerText(), /not enrolled|hosts your custom website/i);
         assert.equal(await hosting.getByRole('link', { name: 'Review the saved publication status' }).getAttribute('href'), '#site-health');
