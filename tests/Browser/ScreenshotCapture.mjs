@@ -39,7 +39,9 @@ if (sectionPreviewFixture) {
 }
 const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'src/View/StoreSavedQuoteView.php', 'src/View/SiteNavigationView.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-builder-section-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/customer-directory.css', 'public/assets/forum-home.css', 'public/assets/scenes/sitecritter-forum-conversations-v1-1536.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-512.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-1024.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-1536.webp', 'public/assets/store-estimates.css', 'public/assets/builder-sections.css', 'views/layouts/app.php', 'src/View/DefaultLayout.php', 'src/View/ArticleSourceImportView.php', 'src/View/StoreWorksheetRecoveryView.php', ...viewSourcePaths(inventory)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
-inputs.push(...ownedSources.map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })));
+const catalogAssets = ['/assets/staff-template-library.css', '/assets/staff-template-library.js', '/assets/admin-catalog.js'];
+inputs.push(...[...ownedSources, ...catalogAssets.map(asset => 'public' + asset)]
+    .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 mkdirSync(output, { recursive: true });
 const result = { version: 1, revision, timestamp: new Date().toISOString(), scope: manifest.scope,
@@ -86,6 +88,12 @@ try {
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-variant-batch.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-variant-batch.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/admin-overview.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/customer-directory.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/customer-directory.css')) });
+                if (url.origin === fixtureOrigin && catalogAssets.includes(url.pathname)) {
+                    return route.fulfill({
+                        contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                        body: readFileSync(resolve(root, 'public' + url.pathname)),
+                    });
+                }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/media-descriptions.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/media-descriptions.css')) });
