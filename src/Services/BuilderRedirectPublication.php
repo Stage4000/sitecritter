@@ -372,11 +372,28 @@ final class BuilderRedirectPublication
         if (strlen($rules) > 8192 || !mb_check_encoding($rules, 'UTF-8') || count($omitted) > 100 || count(array_unique($omitted)) !== count($omitted)) {
             throw new RuntimeException('Use up to 20 plain-text redirect rules and the listed page choices.');
         }
-        $known = array_column($context['website']['pages'], 'id');
-        foreach ($omitted as $id) {
-            if (!in_array($id, array_map('intval', $known), true)) { throw new RuntimeException('Choose pages belonging to this website.'); }
+        /** @var mixed $website */
+        $website = $context['website'] ?? null;
+        if (!is_array($website) || !is_array($website['pages'] ?? null) || !array_is_list($website['pages'])) {
+            throw new RuntimeException('The saved website pages could not be verified.');
         }
-        $context['website']['pages'] = array_values(array_filter($context['website']['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
+        $excluded = array_fill_keys($omitted, true);
+        $known = [];
+        $included = [];
+        foreach ($website['pages'] as $page) {
+            if (!is_array($page) || (!is_string($page['id'] ?? null) && !is_int($page['id'] ?? null))) {
+                throw new RuntimeException('The saved website pages could not be verified.');
+            }
+            $id = filter_var($page['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false || isset($known[$id])) {
+                throw new RuntimeException('The saved website pages could not be verified.');
+            }
+            $known[$id] = true;
+            if (!isset($excluded[$id])) { $included[] = $page; }
+        }
+        if (array_diff_key($excluded, $known) !== []) { throw new RuntimeException('Choose pages belonging to this website.'); }
+        $website['pages'] = $included;
+        $context['website'] = $website;
         $report = $this->app->builder()->reviewSavedLinks($context, $rules);
         if ($report['errors'] !== []) { throw new RuntimeException(implode(' ', $report['errors'])); }
         return $report;
@@ -385,8 +402,11 @@ final class BuilderRedirectPublication
     /** @param array<mixed> $report */
     private function broken(array $report): bool
     {
-        foreach ($report['issues'] as $issue) {
-            if ($issue['reason'] !== 'This address uses a proposed redirect.') { return true; }
+        /** @var mixed $issues */
+        $issues = $report['issues'] ?? null;
+        if (!is_array($issues) || !array_is_list($issues)) { return true; }
+        foreach ($issues as $issue) {
+            if (!is_array($issue) || ($issue['reason'] ?? null) !== 'This address uses a proposed redirect.') { return true; }
         }
         return false;
     }
