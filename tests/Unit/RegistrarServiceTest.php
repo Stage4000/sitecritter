@@ -31,9 +31,9 @@ return [
         $renew = $service->renew('acme-example.com', 2, $purchase['expires_at']);
 
         test_assert_same('active', $purchase['status']);
-        test_assert_true(str_starts_with($purchase['provider_reference'], 'sim-reg-'));
+        test_assert_same('sim-reg-v2-' . hash('sha256', 'acme-example.com'), $purchase['provider_reference']);
         test_assert_same('active', $renew['status']);
-        test_assert_true(str_starts_with($renew['provider_reference'], 'sim-rnw-'));
+        test_assert_same('sim-rnw-v2-' . hash('sha256', 'renew|acme-example.com|2'), $renew['provider_reference']);
         test_assert_true(strtotime((string) $renew['expires_at']) > strtotime((string) $purchase['expires_at']));
     },
     'simulated registrar sync marks expired domains' => static function (): void {
@@ -43,7 +43,7 @@ return [
         $sync = $service->sync('acme-example.com', '2001-01-01 00:00:00');
 
         test_assert_same('expired', $sync['status']);
-        test_assert_true(str_starts_with($sync['provider_reference'], 'sim-sync-'));
+        test_assert_same('sim-sync-v2-' . hash('sha256', 'sync|acme-example.com'), $sync['provider_reference']);
     },
     'namesilo registrar parses availability response through injected api client' => static function (): void {
         test_assert_true(class_exists(RegistrarService::class), 'RegistrarService class is missing.');
@@ -119,5 +119,6 @@ XML
         test_assert_same('active', $result['status']);
         test_assert_same(true, $result['auto_renew']);
         test_assert_true(str_starts_with((string) $result['expires_at'], '2099-12-31'));
+        test_assert_same('namesilo-sync-v2-' . hash('sha256', 'fresh-example.com'), $result['provider_reference']);
     },
 ];
