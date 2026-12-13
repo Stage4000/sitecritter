@@ -64,7 +64,7 @@ class BackupService
                 $query = $pdo->prepare('SELECT customer_id, is_active FROM users WHERE id = :id' . $lock);
                 $query->execute(['id' => $actorUserId]);
                 $actor = $query->fetch(PDO::FETCH_ASSOC);
-                if (!$actor || (int) $actor['customer_id'] !== $customerId || (int) $actor['is_active'] !== 1) {
+                if ($actor === false || (int) $actor['customer_id'] !== $customerId || (int) $actor['is_active'] !== 1) {
                     throw new \DomainException('Service not found.');
                 }
             }
@@ -286,7 +286,7 @@ class BackupService
         $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
         $backupId = (int) ($payload['backup_id'] ?? 0);
         $restore = $this->findRestore($restoreId);
-        if ($serviceId < 1 || $restoreId < 1 || $backupId < 1 || !$restore
+        if ($serviceId < 1 || $restoreId < 1 || $backupId < 1 || $restore === null
             || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
             throw new RuntimeException('Checked release repair request does not match its service and backup.');
         }
@@ -417,7 +417,7 @@ class BackupService
             throw new \DomainException('Checked release repair requires this website’s original configured release binding.');
         }
         $backup = $this->findBackup($backupId, $lock);
-        if (!$backup || (int) $backup['service_id'] !== $serviceId) {
+        if ($backup === null || (int) $backup['service_id'] !== $serviceId) {
             throw new \DomainException('Backup not found for this service.');
         }
         $summary = json_decode((string) $backup['content_summary_json'], true);
@@ -433,7 +433,7 @@ class BackupService
     private function pendingCheckedRestore(PDO $pdo, string $lock, int $serviceId, int $restoreId, int $backupId): ?array
     {
         $restore = $this->findRestore($restoreId, $lock);
-        if (!$restore || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
+        if ($restore === null || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
             throw new \DomainException('Checked release repair request no longer matches its service and backup.');
         }
         if (isset($restore['execution_claim']) || !in_array($restore['status'], ['queued', 'running', 'failed'], true)) {
@@ -510,7 +510,7 @@ class BackupService
 
         $backup = $this->findBackup($backupId);
 
-        if (!$backup) {
+        if ($backup === null) {
             throw new RuntimeException('Backup record not found.');
         }
         if (isset($payload['service_id']) && (int) $payload['service_id'] !== (int) $backup['service_id']) {
@@ -970,7 +970,7 @@ class BackupService
         }
         $service = $this->app->services()->forAdmin($serviceId);
 
-        if (!$service) {
+        if ($service === null) {
             throw new RuntimeException('Service not found for backup snapshot.');
         }
 
@@ -1142,7 +1142,7 @@ class BackupService
         $serviceStatement->execute(['id' => $serviceId]);
         $service = $serviceStatement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$service) {
+        if ($service === false) {
             throw new RuntimeException('Service not found for backup restore.');
         }
 
@@ -1167,9 +1167,9 @@ class BackupService
                 'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1' . $lock
             );
             $currentWebsite->execute(['service_id' => $serviceId]);
-            $existingWebsite = $currentWebsite->fetch(PDO::FETCH_ASSOC) ?: null;
+            $existingWebsite = $currentWebsite->fetch(PDO::FETCH_ASSOC);
 
-            if ($existingWebsite) {
+            if ($existingWebsite !== false) {
                 $websiteId = (int) $existingWebsite['id'];
                 if ($this->hasCheckedReleaseHistory($serviceId)) {
                     throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
@@ -1348,7 +1348,7 @@ class BackupService
         $statement->execute(['id' => $backupId]);
         $backup = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $backup ?: null;
+        return $backup !== false ? $backup : null;
     }
 
     /**
@@ -1402,7 +1402,7 @@ class BackupService
         $statement->execute(['id' => $replicationId]);
         $replication = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $replication ?: null;
+        return $replication !== false ? $replication : null;
     }
 
     private function markOffsiteReplicationRunning(int $replicationId, int $backupId, int $serviceId): void
