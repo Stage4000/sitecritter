@@ -6,6 +6,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\BlogConflict;
 use App\Services\BlogEditorialPlanner;
 use App\Services\BlogPlannerQuery;
@@ -84,7 +86,7 @@ final class BlogPlannerController
             $shiftDays = is_string($rawDays) && strlen($rawDays) <= 4 ? $rawDays : '';
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) throw new DomainException('Your session expired. Reopen the planner to refresh it before reviewing plans.');
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) throw new DomainException('Your session expired. Reopen the planner to refresh it before reviewing plans.');
                 $rawIds = $request->bodyInput('articles');
                 if (!is_array($rawIds)) throw new DomainException('Choose between 1 and 20 saved plans to move.');
                 $selection = BlogEditorialPlanner::selection($rawIds);
@@ -104,7 +106,7 @@ final class BlogPlannerController
                     };
                     $result = $planner->confirmShift($identity['customer'], $identity['service'], $identity['actor'], $site,
                         $selection, $days, $hash, $this->clock, $authorize);
-                    flash('success', $result['moved'] . ' private plans moved. ' . $result['held']
+                    FlashMessages::add('success', $result['moved'] . ' private plans moved. ' . $result['held']
                         . ' recorded release approvals now need a fresh review. The calendar still shows your chosen month.');
                     return new Response('', 303, ['Location'=>$query->url($identity['service'], ['after'=>null]), 'Cache-Control'=>'private, no-store']);
                 }
