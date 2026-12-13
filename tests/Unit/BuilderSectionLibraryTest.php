@@ -99,6 +99,23 @@ return [
             test_assert_true(!str_contains($response['body'],'name="_csrf"'));test_assert_same($saved,builder_sections_rows($f->pdo));test_assert_same($source,builder_sections_source($f));
         });
     },
+    'Section library stale JSON choice returns its fixed recovery notice without mutation' => static function (): void {
+        builder_sections_unit(static function ($f,$model): void {
+            $key = builder_sections_key('stale-json-capture');
+            builder_sections_capture($f,'First name',$key);
+            $id = $model->operation(1,10,1,$key)['sectionId'];
+            $path = '/services/10/builder/sections/'.$id;
+            $original = $f->dispatch('GET',$path,[],['format'=>'json','revision'=>'1']);
+            test_assert_same(200,$original['status']);
+            $model->rename(1,10,1,$id,1,'Second name',builder_sections_key('stale-json-rename'));
+            $before = builder_sections_rows($f->pdo);
+            $stale = $f->dispatch('GET',$path,[],['format'=>'json','revision'=>'1']);
+            test_assert_same(409,$stale['status']);
+            test_assert_same(['ok'=>false,'message'=>'This library entry changed. Keep the page editor open and reload the section choice.'],
+                json_decode($stale['body'],true,16,JSON_THROW_ON_ERROR));
+            test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
     'Section picker keeps valid pages available beside an oversized stored draft' => static function (): void {
         builder_sections_unit(static function ($f,$model):void {
             $page = $f->source->source->contactPageId;
