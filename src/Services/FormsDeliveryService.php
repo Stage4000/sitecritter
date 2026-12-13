@@ -30,7 +30,7 @@ final class FormsDeliveryService
     {
         $service=$this->owned($customerId,$serviceId);$website=$service['website'];
         $row=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>(int)$website['id']]);
-        $bound=$row && (int)$row['service_id']===$serviceId && (int)$row['customer_id']===$customerId;
+        $bound=$row!==false && (int)$row['service_id']===$serviceId && (int)$row['customer_id']===$customerId;
         return ['website_id'=>(int)$website['id'],'service_id'=>$serviceId,'customer_id'=>$customerId,'recipient'=>$bound?(string)$row['recipient']:'','enabled'=>$bound&&(int)$row['enabled']===1,
             'revision'=>(int)($row['revision']??0),'platform_enabled'=>$this->platformEnabled(),'hosting_hold'=>self::deliveryHeld($service),
             'service'=>['id'=>$serviceId,'name'=>(string)$service['name']], 'website'=>['id'=>(int)$website['id'],'name'=>(string)$website['name']],
@@ -62,14 +62,14 @@ final class FormsDeliveryService
                 if ($authorize !== null) $authorize();
             }
             $site=$this->boundSite($customerId,$serviceId);
-            if (!$site) {
+            if ($site === false) {
                 if ($scoped) throw new FormsSettingsAccessDenied('Email settings access changed.');
                 throw new DomainException('This website is not available to your account.');
             }
             if ($scoped && (int)$site['id'] !== $websiteIdentity) { throw new FormsSettingsAccessDenied('Email settings access changed.'); }
             $id=(int)$site['id'];$old=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>$id],true);
             $currentRevision = (int)($old['revision']??0);
-            $bound = !$old || ((int)$old['service_id']===$serviceId && (int)$old['customer_id']===$customerId);
+            $bound = $old === false || ((int)$old['service_id']===$serviceId && (int)$old['customer_id']===$customerId);
             $same = $bound && (string)($old['recipient']??'')===$recipient && ((int)($old['enabled']??0)===1)===$enabled;
             $current = ['revision'=>(string)$currentRevision,'values'=>['recipient'=>$bound?(string)($old['recipient']??''):'','enabled'=>$bound&&(int)($old['enabled']??0)===1],'sending_active'=>$this->platformEnabled()];
             // Scoped HTTP repeats acknowledge existing values without cancelling newer alerts.
@@ -80,7 +80,7 @@ final class FormsDeliveryService
                 throw new FormDeliveryConflict('These settings changed. Reload them before saving.');
             }
             if ($same) { return $current; }
-            if($old){$this->execute('UPDATE form_delivery_settings SET service_id=:service,customer_id=:customer,recipient=:recipient,enabled=:enabled,revision=:revision,updated_at=NOW() WHERE website_id=:id',['service'=>$serviceId,'customer'=>$customerId,'recipient'=>$recipient,'enabled'=>$enabled?1:0,'revision'=>$expectedRevision+1,'id'=>$id]);}
+            if($old!==false){$this->execute('UPDATE form_delivery_settings SET service_id=:service,customer_id=:customer,recipient=:recipient,enabled=:enabled,revision=:revision,updated_at=NOW() WHERE website_id=:id',['service'=>$serviceId,'customer'=>$customerId,'recipient'=>$recipient,'enabled'=>$enabled?1:0,'revision'=>$expectedRevision+1,'id'=>$id]);}
             else{$this->execute('INSERT INTO form_delivery_settings(website_id,service_id,customer_id,recipient,enabled,revision,updated_at) VALUES(:id,:service,:customer,:recipient,:enabled,1,NOW())',['id'=>$id,'service'=>$serviceId,'customer'=>$customerId,'recipient'=>$recipient,'enabled'=>$enabled?1:0]);}
             $this->execute("UPDATE form_delivery_intents SET state='cancelled',updated_at=NOW() WHERE website_id=:id AND state IN ('queued','held','failed_preflight')",['id'=>$id]);
             $this->app->audit()->log($actor,'form.email_settings_saved','website',$id,['enabled'=>$enabled,'revision'=>$expectedRevision+1]);
@@ -92,9 +92,9 @@ final class FormsDeliveryService
     {
         if(!$this->app->db()->pdo()->inTransaction()){throw new RuntimeException('Receipt transaction required.');}
         $site=$this->row('SELECT w.id,s.id AS service_id,s.customer_id,s.status,s.parent_hold_service_id,s.suspension_reason FROM websites w INNER JOIN services s ON s.id=w.service_id WHERE w.id=:website AND s.id=:service',['website'=>$websiteId,'service'=>$serviceId],true);
-        if(!$site){throw new RuntimeException('Website ownership changed.');}
+        if($site===false){throw new RuntimeException('Website ownership changed.');}
         $settings=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>$websiteId],true);
-        $bound=$settings && (int)$settings['service_id']===$serviceId && (int)$settings['customer_id']===(int)$site['customer_id'];
+        $bound=$settings!==false && (int)$settings['service_id']===$serviceId && (int)$settings['customer_id']===(int)$site['customer_id'];
         $enabled=$bound && (int)$settings['enabled']===1;$recipient=$bound?(string)$settings['recipient']:'';
         $state=!$enabled?'disabled':(!FormsDeliveryTransport::validAddress($recipient)?'failed_preflight':($this->platformEnabled()&&!self::deliveryHeld($site)?'queued':'held'));
         $this->execute('INSERT INTO form_delivery_intents(submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at) VALUES(:submission,:website,:service,:customer,:recipient,:revision,:state,0,NOW(),NOW())',
@@ -106,7 +106,7 @@ final class FormsDeliveryService
     {
         $this->owned($customerId,$serviceId);
         $this->transaction(function()use($customerId,$serviceId,$submissionId,$expectedRevision,$actor):void {
-            $site=$this->boundSite($customerId,$serviceId);if(!$site){throw new DomainException('This website is not available.');}
+            $site=$this->boundSite($customerId,$serviceId);if($site===false){throw new DomainException('This website is not available.');}
             $settings=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>(int)$site['id']],true);
             if((int)($settings['revision']??0)!==$expectedRevision){throw new FormDeliveryConflict('Email settings changed. Reload this page.');}
             $intent=$this->row('SELECT * FROM form_delivery_intents WHERE submission_id=:submission AND website_id=:website AND service_id=:service AND customer_id=:customer',
@@ -127,23 +127,23 @@ final class FormsDeliveryService
         $claim=$this->transaction(function()use($job,$transport):?array {
             $id=(int)($job['id']??0);$attempt=(int)($job['attempt_id']??0);
             $current=$this->row('SELECT j.*,a.id AS attempt_id,a.attempt_number,a.worker_name,a.payload_json AS attempt_payload,a.status AS attempt_status FROM jobs j INNER JOIN job_attempts a ON a.job_id=j.id WHERE j.id=:job AND a.id=:attempt',['job'=>$id,'attempt'=>$attempt],true);
-            if(!$current || $current['type']!=='forms.deliver' || $current['status']!=='running' || $current['attempt_status']!=='running'
+            if($current===false || $current['type']!=='forms.deliver' || $current['status']!=='running' || $current['attempt_status']!=='running'
                 || (int)$current['attempts']!==(int)$current['attempt_number'] || $current['reserved_by']!==$current['worker_name']
                 || $current['payload_json']!==$current['attempt_payload'] || $current['payload_json']!==($job['payload_json']??null)
                 || $current['reserved_by']!==($job['reserved_by']??null)){throw new RuntimeException('Email job claim is no longer current.');}
             $payload=json_decode((string)$current['payload_json'],true);
             if(!is_array($payload)||array_keys($payload)!==['intent_id']||!is_int($payload['intent_id'])||$payload['intent_id']<1){throw new RuntimeException('Email job binding is invalid.');}
             $preview=$this->row('SELECT * FROM form_delivery_intents WHERE id=:id AND job_id=:job',['id'=>$payload['intent_id'],'job'=>$id]);
-            if(!$preview){throw new RuntimeException('Email intent does not match its job.');}
+            if($preview===false){throw new RuntimeException('Email intent does not match its job.');}
             // Consistent website/settings/intent order with settings saves and safe retries.
             $site=$this->boundSite((int)$preview['customer_id'],(int)$preview['service_id']);
             $settings=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>(int)$preview['website_id']],true);
             $intent=$this->row('SELECT * FROM form_delivery_intents WHERE id=:id AND job_id=:job',['id'=>$payload['intent_id'],'job'=>$id],true);
-            if(!$intent || $intent['website_id']!==$preview['website_id'] || $intent['customer_id']!==$preview['customer_id'] || $intent['service_id']!==$preview['service_id']){throw new RuntimeException('Email intent binding changed.');}
+            if($intent===false || $intent['website_id']!==$preview['website_id'] || $intent['customer_id']!==$preview['customer_id'] || $intent['service_id']!==$preview['service_id']){throw new RuntimeException('Email intent binding changed.');}
             if($intent['state']==='sending'){$this->state((int)$intent['id'],'unknown');return null;}
             if($intent['state']!=='queued'){return null;}
             $message=$this->receiptForIntent($intent);
-            if(!$site || !$message || !$this->settingsMatch($intent,$settings?:[])){$this->state((int)$intent['id'],'cancelled');return null;}
+            if($site===false || $message===false || !$this->settingsMatch($intent,$settings===false?[]:$settings)){$this->state((int)$intent['id'],'cancelled');return null;}
             if(!$this->platformEnabled() || self::deliveryHeld($site)){$this->state((int)$intent['id'],'held');return null;}
             if((int)$intent['attempts']>=3){$this->state((int)$intent['id'],'cancelled');return null;}
             try{$transport->preflight((string)$intent['recipient']);}catch(Throwable $error){$this->execute("UPDATE form_delivery_intents SET state='failed_preflight',attempts=attempts+1,updated_at=NOW() WHERE id=:id",['id'=>(int)$intent['id']]);return null;}
@@ -192,15 +192,15 @@ final class FormsDeliveryService
      */
     private function settingsMatch(array $intent,array $settings):bool
     {
-        return (int)($settings['enabled']??0)===1 && (int)($settings['service_id']??0)===(int)($intent['service_id']??-1)
+        return is_string($intent['recipient'] ?? null) && (int)($settings['enabled']??0)===1 && (int)($settings['service_id']??0)===(int)($intent['service_id']??-1)
             && (int)($settings['customer_id']??0)===(int)($intent['customer_id']??-1) && (int)($settings['revision']??0)===(int)$intent['config_revision']
-            && ($settings['recipient']??null)===$intent['recipient'] && FormsDeliveryTransport::validAddress((string)$intent['recipient']);
+            && ($settings['recipient']??null)===$intent['recipient'] && FormsDeliveryTransport::validAddress($intent['recipient']);
     }
     /** @return array<mixed> */
     private function owned(int $customer,int $service):array
     {
         $row=$customer>0&&$service>0?$this->app->services()->forCustomer($customer,$service):null;
-        if(!$row||($row['service_type']??null)!=='website_hosting'||!is_array($row['website']??null)){throw new DomainException('This website is not available to your account.');}return $row;
+        if($row===null||($row['service_type']??null)!=='website_hosting'||!is_array($row['website']??null)){throw new DomainException('This website is not available to your account.');}return $row;
     }
     /** @return array<mixed>|false */
     private function boundSite(int $customer,int $service):array|false
