@@ -581,9 +581,14 @@
         const panel = node('details', 'studio-settings');
         panel.append(node('summary', '', 'Block settings'));
         const grid = node('div', 'studio-settings-grid');
+        const initialLayout = block.style?.layout;
+        const illustration = block.type === 'hero' && ['hero-editorial-masthead', 'hero-document-cover', 'hero-consultation-title-rail'].includes(initialLayout)
+            ? check('Show illustration when there is no photo', block.style.illustrated === true, enabled => update('illustrated', enabled))
+            : null;
         const update = (key, value) => {
             block.style = {...defaults, ...block.style, [key]: value};
             if (block.type === 'form' && key === 'layout') block.layout = value;
+            if (illustration && key === 'layout') illustration.hidden = value !== initialLayout;
             canvas.dataset[key] = value;
         };
         const composition = compositionOptions.get(block.style?.layout);
@@ -594,6 +599,7 @@
             select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet']]}[block.type] || [])]), ...currentComposition], value => update('layout', value))
         );
         grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
+        if (illustration) grid.append(illustration);
         if (block.type === 'hero') {
             grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
                 field('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }, {max: 1000}));

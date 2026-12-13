@@ -22,10 +22,10 @@ final class StarterPage
     }
 
     /** @return array<string,mixed> */
-    public static function hero(string $layout, string $heading, string $subheading, string $body, string $label, string $url): array
+    public static function hero(string $layout, string $heading, string $subheading, string $body, string $label, string $url, bool $illustrated = false): array
     {
         return [
-            'type' => 'hero', 'style' => ['layout' => $layout, 'spacing' => 'roomy'],
+            'type' => 'hero', 'style' => ['layout' => $layout, 'spacing' => 'roomy', 'illustrated' => $illustrated],
             'heading' => $heading, 'subheading' => $subheading, 'body' => $body,
             'button' => ['label' => $label, 'url' => $url],
         ];

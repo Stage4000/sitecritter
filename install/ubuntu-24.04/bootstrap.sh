@@ -720,6 +720,8 @@ run_application_bootstrap() {
         application_php "${INSTALLER_RELEASE_PATH}/bin/install-initial-admin.php" create < "${INSTALLER_STATE_DIR}/initial-admin.json"
         rm -- "${INSTALLER_STATE_DIR}/initial-admin.json"
         application_php "${INSTALLER_RELEASE_PATH}/bin/seed-catalog.php"
+    else
+        application_php "${INSTALLER_RELEASE_PATH}/bin/seed-catalog.php" --builder-only
     fi
 
     mark_step_done "app-bootstrap"

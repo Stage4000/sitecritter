@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Services\IndustryStarterCatalog;
+use App\Installer\BuilderStarterLibrary;
 use Tests\Support\BuilderSocialLinksFixture;
+use Tests\Support\BuilderStarterSchema;
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -12,16 +13,16 @@ if (PHP_SAPI !== 'cli') {
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderStarterSchema.php';
 
 $fixture = new BuilderSocialLinksFixture();
 try {
     $app = $fixture->application();
-    $app->db()->pdo()->exec('DROP TABLE template_pages; DROP TABLE templates;
-        CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
-        CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
+    BuilderStarterSchema::prepare($app->db()->pdo());
     $sites = [];
-    foreach (IndustryStarterCatalog::definitions() as $definition) {
-        $id = $app->templates()->createTemplate($definition, null);
+    BuilderStarterLibrary::install($app);
+    foreach ($app->templates()->activeTemplates() as $definition) {
+        $id = (int) $definition['id'];
         $template = $app->templates()->templateWithPages($id);
         if ($template['pages'][0]['content']['version'] !== 2) {
             continue;

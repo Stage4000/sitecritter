@@ -117,8 +117,14 @@ final class TemplatePreviewContent
             if ($content !== []) {
                 $hasHero = $hasHero || $type === 'hero';
                 $hasGallery = $hasGallery || $type === 'gallery';
-                $sample[] = ['type' => $type] + $content + ($v2
-                    ? ['style' => BuilderBlockStack::options(is_array($section['style'] ?? null) ? $section['style'] : [])] : []);
+                if ($v2) {
+                    $content['style'] = BuilderBlockStack::options(is_array($section['style'] ?? null) ? $section['style'] : [], $type);
+                    if (isset($content['style']['illustrated'])) {
+                        // Keep the fictional copy, but show the illustration that ships with this layout.
+                        $content['image_url'] = $content['image_alt'] = '';
+                    }
+                }
+                $sample[] = ['type' => $type] + $content;
             }
         }
         if ($sample === []) {

@@ -1981,6 +1981,9 @@ CSS;
                 if (isset($style['animation'])) {
                     $attrs .= ' data-animation="' . $style['animation'] . '"';
                 }
+                if (isset($style['illustrated']) && ($section['type'] ?? '') === 'hero') {
+                    $attrs .= ' data-illustrated=""';
+                }
                 $html = substr_replace($html, $attrs, $at + strlen('<section'), 0);
             }
             $sectionsHtml .= $html . PHP_EOL;
