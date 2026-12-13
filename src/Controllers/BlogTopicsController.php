@@ -9,6 +9,8 @@ use App\Http\Response;
 use App\Services\BlogConflict;
 use App\Services\BlogTopicDirectory;
 use App\Services\BlogTopicQuery;
+use App\Services\BlogTopicRejected;
+use App\Services\BlogTopicRejection;
 use App\Services\PlatformSuperAdmin;
 use DomainException;
 
@@ -34,10 +36,10 @@ final class BlogTopicsController
         $notice = '';
         try {
             $query = BlogTopicQuery::fromInput($request->only(['topic','unclassified','q','before','topic_after']));
-        } catch (DomainException $error) {
+        } catch (BlogTopicRejected $error) {
             $query = BlogTopicQuery::fromInput([]);
             $status = 422;
-            $notice = $error->getMessage() . ' Showing the newest drafts so you can choose again.';
+            $notice = $error->reason->value . ' Showing the newest drafts so you can choose again.';
         }
         $directory = new BlogTopicDirectory($this->app);
         try {
@@ -59,10 +61,10 @@ final class BlogTopicsController
                 $csrf = $request->bodyInput('_csrf');
                 if (!is_string($csrf) || !verify_csrf($csrf)) {
                     $status = 419;
-                    throw new DomainException('Your session expired. Reopen topic organization to refresh it before making changes.');
+                    throw new BlogTopicRejected(BlogTopicRejection::SessionExpired);
                 }
                 $ids = $request->bodyInput('articles');
-                if (!is_array($ids)) throw new DomainException('Choose between 1 and 20 saved drafts.');
+                if (!is_array($ids)) throw new BlogTopicRejected(BlogTopicRejection::BatchSize);
                 $selection = BlogTopicQuery::selection($ids);
                 $target = BlogTopicQuery::destination($request->bodyInput('topic_action'), $rawDestination);
                 if ($action === 'review') {
@@ -71,7 +73,7 @@ final class BlogTopicsController
                     $site = PlatformSuperAdmin::id($request->bodyInput('website_id'));
                     $hash = $request->bodyInput('review_hash');
                     if ($site === null || !is_string($hash) || $request->bodyInput('confirm_topics') !== '1') {
-                        throw new DomainException('Review the exact topic changes and confirm their effects before continuing.');
+                        throw new BlogTopicRejected(BlogTopicRejection::ConfirmReview);
                     }
                     $authorize = function () use ($request, $identity): void {
                         $fresh = $this->identity($request);
@@ -87,10 +89,13 @@ final class BlogTopicsController
                 }
             } catch (BlogConflict $error) {
                 $status = 409;
-                $notice = $error->getMessage();
-            } catch (DomainException $error) {
+                $notice = $error->topicOrganizationNotice();
+            } catch (BlogTopicRejected $error) {
                 if ($status !== 419) $status = 422;
-                $notice = $error->getMessage();
+                $notice = $error->reason->value;
+            } catch (DomainException) {
+                $status = 422;
+                $notice = 'Topic changes could not be reviewed. Reopen the current drafts and try again.';
             } catch (\Throwable) {
                 $status = 503;
                 $notice = $action === 'confirm'
