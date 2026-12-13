@@ -198,6 +198,10 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) test(`Bu
     await page.waitForFunction(() => document.querySelector('#builder-editor-form').dataset.inlineActive === 'true');
     const initialVersion = await version(page).inputValue();
     await title(page).fill('Saved inline title'); await page.getByRole('textbox', { name: 'Body text', exact: true }).first().fill('Authored inline text');
+    const preview = page.locator('#section-preview');
+    const review = preview.getByRole('link', { name: 'Review saved website' });
+    assert.equal(await preview.locator('[data-preview-warning]').isVisible(), true);
+    assert.equal(await review.isVisible(), false);
     await save(page); await waitIdle(page);
     assert.equal(documents(), 1); assert.equal(posts.length, 1); assert.equal(lastSave(responses).state.page.title, 'Saved inline title');
     assert.notEqual(await version(page).inputValue(), initialVersion);
@@ -208,6 +212,17 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) test(`Bu
     assert.equal(await page.locator('[data-draft-loaded-guidance]').isVisible(), true);
     assert.equal(await page.locator('[data-draft-recovery]').isVisible(), false);
     assert.equal(lastSave(responses).state.events, 1); assert.equal(lastSave(responses).state.audits, 1);
+    await page.getByRole('link', { name: 'Check saved preview' }).press('Enter');
+    await preview.locator('iframe').scrollIntoViewIfNeeded();
+    assert.equal(await preview.evaluate(el => el === document.activeElement), true);
+    assert.equal(await preview.locator('iframe').getAttribute('src'), path + '/preview?reviewed_revision=' + await version(page).inputValue());
+    await preview.frameLocator('iframe').getByText('Authored inline text').first().waitFor({ timeout: 5000 });
+    assert.equal(await review.getAttribute('href'), '/services/10/builder/releases');
+    assert.equal(await preview.locator('[data-preview-warning]').isVisible(), false);
+    if (process.env.BUILDER_DRAFT_SCREENSHOTS) {
+        mkdirSync(process.env.BUILDER_DRAFT_SCREENSHOTS, { recursive: true });
+        await preview.screenshot({ path: resolve(process.env.BUILDER_DRAFT_SCREENSHOTS, `preview-${width}-${theme}.png`) });
+    }
     if (process.env.BUILDER_DRAFT_SCREENSHOTS) { await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); }); mkdirSync(process.env.BUILDER_DRAFT_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: resolve(process.env.BUILDER_DRAFT_SCREENSHOTS, `draft-${width}-${theme}.png`), fullPage: true }); }
 });
 test('Builder preserves newer typing and requires a second explicit save', async t => {
@@ -217,7 +232,11 @@ test('Builder preserves newer typing and requires a second explicit save', async
     await title(page).fill('Newer typing'); await title(page).press('Control+s'); assert.equal(posts.length, 1); release(); await waitIdle(page);
     assert.equal(await title(page).inputValue(), 'Newer typing'); assert.equal(await title(page).evaluate(el => el === document.activeElement), true);
     assert.equal(lastSave(responses).state.page.title, 'First sent draft'); assert.match(await page.locator('#builder-draft-feedback').textContent(), /newer edits are still unsaved/);
+    assert.equal(await page.locator('[data-preview-review]').isVisible(), false);
+    assert.equal(await page.locator('[data-saved-preview-link]').isVisible(), false);
     await save(page); await waitIdle(page); assert.equal(posts.length, 2); assert.equal(lastSave(responses).state.page.title, 'Newer typing');
+    assert.equal(await page.locator('[data-preview-review]').isVisible(), true);
+    assert.equal(await page.locator('#section-preview iframe').getAttribute('src'), path + '/preview?reviewed_revision=' + await version(page).inputValue());
 });
 test('Builder acknowledges canonical metadata rather than leaving an unsaved-looking title and address', async t => {
     const { page, responses } = await environment(t);
@@ -374,6 +393,9 @@ test('Builder stale revision pauses without adopting the peer revision or replay
     const { page, fixture, posts, responses } = await environment(t); const old = await version(page).inputValue();
     const peer = await fixture({ control: 'peer' }); await title(page).fill('Keep my stale draft'); await save(page); await waitPaused(page);
     assert.equal(lastSave(responses).status, 409); assert.equal(await version(page).inputValue(), old);
+    assert.equal(await page.locator('[data-preview-review]').isVisible(), false);
+    assert.equal(await page.locator('[data-saved-preview-link]').isVisible(), false);
+    assert.equal(await page.locator('#section-preview iframe').getAttribute('src'), path + '/preview');
     assert.equal(lastSave(responses).state.page.title, 'Peer saved title'); assert.notEqual(String(peer.state.page.current_revision_id), old);
     await title(page).press('Control+s'); assert.equal(posts.length, 1); assert.equal(await title(page).inputValue(), 'Keep my stale draft');
 });
@@ -519,6 +541,30 @@ test('Saved draft preview remains reachable by keyboard without JavaScript and d
     await link.focus();
     const [popup] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')]);
     await popup.waitForURL(origin + path + '/preview');
+    assert.equal(posts.length, 0);
+});
+test('Desktop preview fits the panel without changing the page breakpoint and supports keyboard zoom', async t => {
+    const { page, posts } = await environment(t);
+    const preview = page.locator('#section-preview');
+    const desktop = preview.getByRole('button', { name: 'Desktop' });
+    await desktop.press('Enter');
+    const expected = Number(await desktop.getAttribute('data-preview-width'));
+    const shell = preview.locator('.builder-preview-shell');
+    const overflow = () => shell.evaluate(el => el.scrollWidth - el.clientWidth);
+    for (const width of [320, 768, 1440]) {
+        await page.setViewportSize({ width, height: 950 });
+        await shell.scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => {
+            const panel = document.querySelector('.builder-preview-shell');
+            return Math.abs(panel.clientWidth - panel.firstElementChild.offsetWidth) <= 1;
+        }, null, { timeout: 3000 });
+        assert.equal(await overflow(), 0);
+        assert.equal(await preview.locator('iframe').evaluate(frame => frame.contentWindow.innerWidth), expected);
+        await preview.getByRole('button', { name: 'Actual size' }).press('Enter');
+        assert.ok(await overflow() > 0);
+        await preview.getByRole('button', { name: 'Fit to panel' }).press('Enter');
+        assert.equal(await overflow(), 0);
+    }
     assert.equal(posts.length, 0);
 });
 test('The wired saved preview exposes device switches and refresh without submitting the editor form', async t => {
