@@ -19,6 +19,18 @@ function managed_snapshot(PDO $db):array {
  $out=[];foreach(['websites','website_pages','website_page_revisions','audit_logs','service_events'] as $table){$out[$table]=$db->query('SELECT * FROM '.$table.' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);}return $out;
 }
 return [
+ 'Malformed saved template records preserve existing pages and logs'=>static function():void {
+  managed_fixture(static function($f,$base,$app,$db):void {
+   $db->exec("ALTER TABLE template_pages ADD COLUMN content_json TEXT NOT NULL DEFAULT '{}'; INSERT INTO templates(id,name,is_active,theme_json) VALUES(7,'Draft starter',1,'{}'); INSERT INTO template_pages(id,template_id,title,slug,is_homepage,sort_order,content_json) VALUES(7,7,'Saved','/new',0,0,'42')");
+   $before=managed_snapshot($db);
+   test_assert_throws(fn()=>$app->builder()->applyTemplate(1,10,7,null),RuntimeException::class,'A saved template page cannot be used for replacement');
+   test_assert_same($before,managed_snapshot($db));
+   test_assert_true(!$db->inTransaction());
+   $db->exec("UPDATE template_pages SET content_json='{}'; UPDATE templates SET theme_json='42'");
+   test_assert_throws(fn()=>$app->builder()->applyTemplate(1,10,7,null),RuntimeException::class,'Saved template records cannot be used for replacement');
+   test_assert_same($before,managed_snapshot($db));
+  });
+ },
  'Managed replacement refuses removal and rename of existing reserved metadata before mutations'=>static function():void {
   managed_fixture(static function($f,$base,$app,$db):void {
    $id=$base->builder()->createPage(1,10,['title'=>'Existing blog','slug'=>'/blog'],null);
