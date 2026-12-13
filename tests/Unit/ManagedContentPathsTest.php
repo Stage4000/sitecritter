@@ -100,4 +100,15 @@ return [
    foreach([fn()=>$app->builder()->publishWebsite(1,10,null),fn()=>$app->builder()->suspendPublishedSiteForService(10,'hold'),fn()=>$app->builder()->restorePublishedSiteForService(10),fn()=>$app->builder()->syncPublishedOutputForService(10)] as $call){test_assert_throws($call,RuntimeException::class,'managed content');test_assert_same($before,managed_snapshot($db));test_assert_same('unchanged root',$f->publishedHtml());test_assert_same('owned generation',$f->publishedHtml('blog/index.html'));}
   });
  },
+ 'Legacy publication refuses incomplete saved drafts before changing metadata or files'=>static function():void {
+  managed_fixture(static function($f,$base,$app,$db):void {
+   $db->exec("UPDATE website_pages SET current_revision_id=99999 WHERE id=".(int)$f->contactPageId);
+   file_put_contents($f->root.'/published/index.html','prior accepted fixture output');
+   $before=managed_snapshot($db);
+   test_assert_throws(fn()=>$base->builder()->publishWebsite(1,10,null),RuntimeException::class,'A saved Builder page or revision could not be verified.');
+   test_assert_same($before,managed_snapshot($db));
+   test_assert_true(!$db->inTransaction());
+   test_assert_same('prior accepted fixture output',$f->publishedHtml());
+  });
+ },
 ];

@@ -539,7 +539,15 @@ class BuilderService
         if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
             throw new RuntimeException('This website uses checked releases. Open Redirects and publish review; legacy publication cannot bypass its checks.');
         }
+        if (!is_array($context['website'] ?? null) || !is_array($context['service'] ?? null)) {
+            throw new RuntimeException('The website editor is unavailable.');
+        }
         $website = $context['website'];
+        $service = $context['service'];
+        $websiteId = PlatformSuperAdmin::id($website['id'] ?? null);
+        if ($websiteId === null || !is_string($website['site_path'] ?? null) || trim($website['site_path']) === '') {
+            throw new RuntimeException('The saved website output is unavailable.');
+        }
         if ($this->selectedGoogleFonts($website) !== null) {
             throw new RuntimeException('Google Fonts require checked publication. Restore the checked release binding or choose device fonts.');
         }
@@ -547,17 +555,16 @@ class BuilderService
         $pdo->beginTransaction();
 
         try {
-            $websiteId = (int) $website['id'];
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
             $pages = $this->listPages($websiteId);
             $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
-            if (!$pages) {
+            if ($pages === []) {
                 throw new RuntimeException('Create at least one page before publishing.');
             }
             $export = [];
-            foreach ($pages as $page) {
-                if (!$page['current_revision_id']) {
+            foreach (array_map(self::legacyPublicationPage(...), $pages) as $page) {
+                if ($page === null) {
                     continue;
                 }
                 $page['published_content'] = BuilderPageAccess::publicSchema($page['current_content_json']) ?: $this->blankSchema($page['title']);
@@ -593,7 +600,7 @@ class BuilderService
             );
             $websiteUpdate->execute([
                 'publish_status' => 'published',
-                'id' => $website['id'],
+                'id' => $websiteId,
             ]);
 
             $event = $pdo->prepare(
@@ -606,7 +613,7 @@ class BuilderService
                 'message' => 'Website content published.',
             ]);
 
-            $this->app->audit()->log($actorUserId, 'builder.website_published', 'website', (int) $website['id'], [
+            $this->app->audit()->log($actorUserId, 'builder.website_published', 'website', $websiteId, [
                 'service_id' => $serviceId,
             ]);
 
@@ -616,7 +623,29 @@ class BuilderService
             throw $throwable;
         }
 
-        $this->renderPublishedSite($context['service'], $website, $export);
+        $this->renderPublishedSite($service, $website, $export);
+    }
+
+    /**
+     * @return array{id:int, current_revision_id:int, title:string, slug:string, current_content_json:string, ...}|null
+     */
+    private static function legacyPublicationPage(mixed $row): ?array
+    {
+        if (!is_array($row)) {
+            throw new RuntimeException('A saved Builder page could not be verified.');
+        }
+        if (in_array($row['current_revision_id'] ?? null, [null, 0, '0'], true)) {
+            return null;
+        }
+        $page = PlatformSuperAdmin::id($row['id'] ?? null);
+        $revision = PlatformSuperAdmin::id($row['current_revision_id']);
+        if ($page === null || $revision === null || !is_string($row['title'] ?? null)
+            || !is_string($row['slug'] ?? null) || BuilderLinkReview::pagePath($row['slug']) === null
+            || !is_string($row['current_content_json'] ?? null)) {
+            throw new RuntimeException('A saved Builder page or revision could not be verified.');
+        }
+        return ['id' => $page, 'current_revision_id' => $revision, 'title' => $row['title'],
+            'slug' => $row['slug'], 'current_content_json' => $row['current_content_json']] + $row;
     }
 
     private function lockBuilderPages(int $website, int $customer, int $service, string $lock, ?int $page = null): void
