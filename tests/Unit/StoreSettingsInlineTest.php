@@ -65,6 +65,20 @@ return [
             test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_store_settings')->fetchColumn());
         });
     },
+    'An invalid saved stock threshold cannot produce a settings receipt or a follow-up write' => static function (): void {
+        with_store_settings_inline(static function ($post, $db, $app, $auth, $send): void {
+            test_assert_same(200, $post()['status']);
+            $db->exec('UPDATE website_store_settings SET low_stock_threshold = -1 WHERE website_id = 20');
+            $before = $db->query('SELECT * FROM website_store_settings')->fetchAll();
+            $get = $send('GET', '/services/10/store/settings', [], 1, ['customer']);
+            test_assert_same(503, $get['status']);
+            test_assert_true(!str_contains($get['body'], 'data-store-settings-snapshot'));
+            $result = $post(['revision'=>'1','low_stock_threshold'=>'9']);
+            test_assert_same(503, $result['status']);
+            test_assert_same(['ok'=>false], $result['json']);
+            test_assert_same($before, $db->query('SELECT * FROM website_store_settings')->fetchAll());
+        });
+    },
     'Store threshold writes recheck active customer and roles under their transaction locks' => static function (): void {
         with_store_settings_inline(static function ($post, $db): void {
             foreach (['UPDATE users SET is_active=0 WHERE id=1','UPDATE users SET customer_id=2 WHERE id=1','DELETE FROM user_roles WHERE user_id=1','INSERT INTO user_roles VALUES(1,2)'] as $change) {
