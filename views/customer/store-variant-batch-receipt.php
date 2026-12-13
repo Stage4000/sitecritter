@@ -1,4 +1,20 @@
-<div class="site-workspace store-variant-batch">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-variant-batch-receipt' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $basePath, $canEdit, $estimatesPath, $hasMessage] = $scope('authUser', 'basePath', 'canEdit', 'estimatesPath', 'hasMessage');
+    [$isolatedSiteNavigationSection, $message, $product, $productsPath, $quotesPath] = $scope('isolatedSiteNavigationSection', 'message', 'product', 'productsPath', 'quotesPath');
+    [$receipt, $row, $service, $settingsPath, $siteNavCurrentAttribute] = $scope('receipt', 'row', 'service', 'settingsPath', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl, $storeNavProductsUrl] = $scope('siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl', 'storeNavProductsUrl');
+    [$storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription, $storePageHeadingId] = $scope('storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription', 'storePageHeadingId');
+    [$storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection, $storeTabUrl] = $scope('storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection', 'storeTabUrl');
+    [$storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs, $variantsPath] = $scope('storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs', 'variantsPath');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><div class="site-workspace store-variant-batch">
     <?php $storePageTitle='Saved variant batch';$storePageDescription='The original creation record for '.$product['name'].'.';$storePageAction=null;require __DIR__.'/partials/store-workspace.php'; ?>
     <link rel="stylesheet" href="/assets/store-variant-batch.css">
     <p role="status"><?= count($receipt['rows']) ?> variants were added at <?= e($receipt['createdAt']) ?> UTC, unavailable with zero stock.</p>

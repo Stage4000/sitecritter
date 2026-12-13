@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/article-planner' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$adjacent, $article, $articleBase, $authUser, $calendarDay] = $scope('adjacent', 'article', 'articleBase', 'authUser', 'calendarDay');
+    [$canConfirm, $canEdit, $change, $clearPlannerSearch, $dayPlans] = $scope('canConfirm', 'canEdit', 'change', 'clearPlannerSearch', 'dayPlans');
+    [$direction, $draft, $drafts, $entry, $hasDraftFilters] = $scope('direction', 'draft', 'drafts', 'entry', 'hasDraftFilters');
+    [$hasMovablePlans, $isToday, $label, $local, $message] = $scope('hasMovablePlans', 'isToday', 'label', 'local', 'message');
+    [$name, $nextAfter, $nextDraftBefore, $notice, $plannerActionsAllowed] = $scope('name', 'nextAfter', 'nextDraftBefore', 'notice', 'plannerActionsAllowed');
+    [$plannerBase, $plannerGroups, $plannerHidden, $plannerMonthName, $plannerState] = $scope('plannerBase', 'plannerGroups', 'plannerHidden', 'plannerMonthName', 'plannerState');
+    [$plannerTimePath, $plans, $query, $review, $selectedId] = $scope('plannerTimePath', 'plans', 'query', 'review', 'selectedId');
+    [$selection, $service, $shiftDays, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selection', 'service', 'shiftDays', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$timing, $todayUrl, $total, $value, $values] = $scope('timing', 'todayUrl', 'total', 'value', 'values');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection, $zone] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection', 'zone');
+}
+?><?php
 $plannerBase = '/services/' . (int)$service['id'] . '/articles/planner';
 $articleBase = '/services/' . (int)$service['id'] . '/articles';
 $plannerState = [];

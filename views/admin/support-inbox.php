@@ -1,4 +1,9 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/support-inbox' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$preferencesEnd, $preferencesStart, $staffInboxGuidance, $staffInboxMarkup, $supportInboxMarkup] = $scope('preferencesEnd', 'preferencesStart', 'staffInboxGuidance', 'staffInboxMarkup', 'supportInboxMarkup');
+}
+?><?php
 // Only the shipped local shell is adapted here. Visitor and standalone markup stay separate.
 $staffInboxMarkup = $supportInboxMarkup;
 $preferencesStart = '<div class="support-preferences" role="group" aria-label="Inbox preferences">';

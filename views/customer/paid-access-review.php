@@ -1,4 +1,17 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-access-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$addedPages, $authUser, $canAcceptPayments, $canEdit, $changes] = $scope('addedPages', 'authUser', 'canAcceptPayments', 'canEdit', 'changes');
+    [$comparisonAllowed, $id, $ids, $label, $message] = $scope('comparisonAllowed', 'id', 'ids', 'label', 'message');
+    [$new, $offer, $offersPath, $old, $pageId] = $scope('new', 'offer', 'offersPath', 'old', 'pageId');
+    [$pageTitles, $pages, $previousOffer, $removedPages, $service] = $scope('pageTitles', 'pages', 'previousOffer', 'removedPages', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 use App\Services\PaidAccessOffers;
 
 $pageTitles = array_column($pages, 'title', 'id');

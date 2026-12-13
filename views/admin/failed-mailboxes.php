@@ -1,4 +1,9 @@
-<div class="container py-4 site-admin site-exception-queue">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/failed-mailboxes' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$before, $invalidCursor, $nextBefore, $record, $rows] = $scope('before', 'invalidCursor', 'nextBefore', 'record', 'rows');
+}
+?><div class="container py-4 site-admin site-exception-queue">
     <header class="site-module-header mb-4">
         <div>
             <p class="site-module-eyebrow">Email operations</p>

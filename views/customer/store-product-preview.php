@@ -1,4 +1,17 @@
-<?php $productPath = $productsPath . '/' . (int) $product['id']; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-product-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $enabled, $label] = $scope('authUser', 'before', 'canEdit', 'enabled', 'label');
+    [$lowStockThreshold, $message, $nextBefore, $option, $previewAccent] = $scope('lowStockThreshold', 'message', 'nextBefore', 'option', 'previewAccent');
+    [$product, $productPath, $productPhoto, $productsPath, $quantity] = $scope('product', 'productPath', 'productPhoto', 'productsPath', 'quantity');
+    [$quoteable, $service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('quoteable', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $variants] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'variants');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $productPath = $productsPath . '/' . (int) $product['id']; ?>
 <div class="site-workspace store-product-preview" style="--accent:<?= e($previewAccent) ?>">
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
     <h1>Product draft preview</h1>

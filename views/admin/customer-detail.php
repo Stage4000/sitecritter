@@ -1,4 +1,11 @@
-<div class="container py-4 site-admin">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/customer-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$billedServiceId, $billedServiceName, $checkoutReview, $customer, $domain] = $scope('billedServiceId', 'billedServiceName', 'checkoutReview', 'customer', 'domain');
+    [$freePlan, $freePlans, $invoice, $invoiceServiceRecord, $rawHostingAccess] = $scope('freePlan', 'freePlans', 'invoice', 'invoiceServiceRecord', 'rawHostingAccess');
+    [$rawHostingApprovalReceipt, $rawHostingOfferState, $service, $subscription, $supportEnabled] = $scope('rawHostingApprovalReceipt', 'rawHostingOfferState', 'service', 'subscription', 'supportEnabled');
+}
+?><div class="container py-4 site-admin">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h3 mb-1"><?= e($customer['name']) ?></h1>

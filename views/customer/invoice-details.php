@@ -1,4 +1,12 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
+    [$initialService, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
+    [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
+    [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
+}
+?><?php
 $back = '/dashboard?invoice_search=%23' . (int) $invoiceNumber . '#invoice-' . (int) $invoiceNumber;
 $statusLabel = match ($invoiceStatus) {
     'paid'=>'Paid', 'unpaid'=>'Unpaid', 'overdue'=>'Overdue',

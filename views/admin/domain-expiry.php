@@ -1,4 +1,12 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/domain-expiry' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$expiryFilter, $filter, $filterLabels, $label, $lastPage] = $scope('expiryFilter', 'filter', 'filterLabels', 'label', 'lastPage');
+    [$option, $page, $params, $queueUrl, $record] = $scope('option', 'page', 'params', 'queueUrl', 'record');
+    [$records, $reviewLabel, $reviewTone, $total, $unavailable] = $scope('records', 'reviewLabel', 'reviewTone', 'total', 'unavailable');
+    [$view] = $scope('view');
+}
+?><?php
 $filter = \App\Services\DomainExpiryQueue::filter($expiryFilter ?? null);
 $queueUrl = static function (string $view, int $page = 1): string {
     $params = ($view !== 'due' ? ['view' => $view] : []) + ($page > 1 ? ['page' => $page] : []);

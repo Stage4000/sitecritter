@@ -1,4 +1,21 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $categories, $categoryFilters] = $scope('authUser', 'before', 'canEdit', 'categories', 'categoryFilters');
+    [$clearSearch, $clearStatus, $entry, $filterError, $filterLabel] = $scope('clearSearch', 'clearStatus', 'entry', 'filterError', 'filterLabel');
+    [$filterValue, $forumAccent, $forumBackToWebsiteTools, $forumCategoriesUrl, $forumPath] = $scope('filterValue', 'forumAccent', 'forumBackToWebsiteTools', 'forumCategoriesUrl', 'forumPath');
+    [$forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack, $forumWorkspaceBase] = $scope('forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack', 'forumWorkspaceBase');
+    [$forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected, $forumWorkspaceTab] = $scope('forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected', 'forumWorkspaceTab');
+    [$forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle, $forumWorkspaceTool] = $scope('forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle', 'forumWorkspaceTool');
+    [$forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection, $message, $nextBefore] = $scope('forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection', 'message', 'nextBefore');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $categoryFilters ??= \App\Services\ForumCategoryFilters::fromInput(null, null, $before ?? null);
 $forumCategoriesUrl = $categoryFilters->listUrl((int) $service['id']);

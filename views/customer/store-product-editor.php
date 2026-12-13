@@ -1,4 +1,22 @@
-<?php $productPath = $productsPath . '/' . ($product['id'] ?? 'new'); ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-product-editor' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canChooseProductPhoto, $canEdit, $estimatesPath, $hasMessage] = $scope('authUser', 'canChooseProductPhoto', 'canEdit', 'estimatesPath', 'hasMessage');
+    [$isolatedSiteNavigationSection, $mediaUrl, $message, $notice, $photo] = $scope('isolatedSiteNavigationSection', 'mediaUrl', 'message', 'notice', 'photo');
+    [$photoAvailable, $photoId, $photoSelectionPending, $product, $productDraftIdentity] = $scope('photoAvailable', 'photoId', 'photoSelectionPending', 'product', 'productDraftIdentity');
+    [$productListLabel, $productListSuffix, $productPath, $productPhoto, $productsPath] = $scope('productListLabel', 'productListSuffix', 'productPath', 'productPhoto', 'productsPath');
+    [$quotesPath, $recovery, $revision, $service, $settingsPath] = $scope('quotesPath', 'recovery', 'revision', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl] = $scope('siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl');
+    [$storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription] = $scope('storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription');
+    [$storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection] = $scope('storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection');
+    [$storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs] = $scope('storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs');
+    [$values, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('values', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $productPath = $productsPath . '/' . ($product['id'] ?? 'new'); ?>
 <div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' || !empty($photoSelectionPending) ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <?php
     $storePageTitle = $product === null ? 'Add product' : 'Edit product draft';

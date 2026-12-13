@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-variant-editor' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $estimatesPath, $hasMessage, $isolatedSiteNavigationSection] = $scope('authUser', 'canEdit', 'estimatesPath', 'hasMessage', 'isolatedSiteNavigationSection');
+    [$message, $notice, $product, $productPath, $productsPath] = $scope('message', 'notice', 'product', 'productPath', 'productsPath');
+    [$quotesPath, $recovery, $revision, $service, $settingsPath] = $scope('quotesPath', 'recovery', 'revision', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $stockHistoryQuery, $stockHistorySuffix, $storeBackToWebsiteTools] = $scope('siteNavigationLinks', 'siteNavigationSection', 'stockHistoryQuery', 'stockHistorySuffix', 'storeBackToWebsiteTools');
+    [$storeHideTabsForPrint, $storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection] = $scope('storeHideTabsForPrint', 'storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection');
+    [$storePageAction, $storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath] = $scope('storePageAction', 'storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath');
+    [$storeTabLabel, $storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner] = $scope('storeTabLabel', 'storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner');
+    [$storeWorkspaceRoles, $storeWorkspaceTabs, $values, $variant, $variantListLabel] = $scope('storeWorkspaceRoles', 'storeWorkspaceTabs', 'values', 'variant', 'variantListLabel');
+    [$variantListSuffix, $variantPath, $variantsPath, $website, $workspaceArticleIndex] = $scope('variantListSuffix', 'variantPath', 'variantsPath', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $variantPath = $variantsPath . '/' . ($variant['id'] ?? 'new');
 $variantListSuffix = $variantListSuffix ?? '';
 parse_str(ltrim($variantListSuffix, '?'), $stockHistoryQuery);

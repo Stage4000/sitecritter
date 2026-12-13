@@ -1,4 +1,23 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-product-list' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $cursor, $draft] = $scope('authUser', 'before', 'canEdit', 'cursor', 'draft');
+    [$estimatesPath, $hasMessage, $hasProductFilters, $isolatedSiteNavigationSection, $keepAvailability] = $scope('estimatesPath', 'hasMessage', 'hasProductFilters', 'isolatedSiteNavigationSection', 'keepAvailability');
+    [$keepSearch, $keepStock, $message, $nextBefore, $productAvailability] = $scope('keepSearch', 'keepStock', 'message', 'nextBefore', 'productAvailability');
+    [$productAvailabilityInvalid, $productId, $productListUrl, $productOptionStock, $productOptionStockInvalid] = $scope('productAvailabilityInvalid', 'productId', 'productListUrl', 'productOptionStock', 'productOptionStockInvalid');
+    [$productSearch, $productSearchInvalid, $products, $productsPath, $query] = $scope('productSearch', 'productSearchInvalid', 'products', 'productsPath', 'query');
+    [$quoteProductListQuery, $quoteProductListSuffix, $quotesPath, $service, $settingsPath] = $scope('quoteProductListQuery', 'quoteProductListSuffix', 'quotesPath', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl] = $scope('siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl');
+    [$storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription] = $scope('storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription');
+    [$storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection] = $scope('storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection');
+    [$storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs] = $scope('storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs');
+    [$value, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('value', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $productSearch = $productSearch ?? '';
 $productAvailability = $productAvailability ?? '';
 $productOptionStock = $productOptionStock ?? '';

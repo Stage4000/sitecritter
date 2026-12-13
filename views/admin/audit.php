@@ -1,4 +1,11 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/audit' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$action, $actionParts, $actor, $area, $context] = $scope('action', 'actionParts', 'actor', 'area', 'context');
+    [$entityId, $entityType, $entries, $entry, $entryCount] = $scope('entityId', 'entityType', 'entries', 'entry', 'entryCount');
+    [$event, $parts] = $scope('event', 'parts');
+}
+?><?php
 $entryCount = count($entries);
 $actionParts = static function (string $action): array {
     $parts = explode('.', $action, 2);

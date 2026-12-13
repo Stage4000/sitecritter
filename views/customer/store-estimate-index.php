@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $currentCopyId, $draft] = $scope('authUser', 'before', 'canEdit', 'currentCopyId', 'draft');
+    [$draftStatus, $draftUrl, $estimateCopyView, $estimateHeading, $estimates] = $scope('draftStatus', 'draftUrl', 'estimateCopyView', 'estimateHeading', 'estimates');
+    [$estimatesPath, $hasMessage, $isolatedSiteNavigationSection, $itemCount, $listSearch] = $scope('estimatesPath', 'hasMessage', 'isolatedSiteNavigationSection', 'itemCount', 'listSearch');
+    [$listSuffix, $message, $newestPath, $nextBefore, $notice] = $scope('listSuffix', 'message', 'newestPath', 'nextBefore', 'notice');
+    [$olderPath, $paused, $productsPath, $quotesPath, $service] = $scope('olderPath', 'paused', 'productsPath', 'quotesPath', 'service');
+    [$settingsPath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint');
+    [$storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction] = $scope('storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction');
+    [$storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel] = $scope('storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel');
+    [$storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles] = $scope('storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles');
+    [$storeWorkspaceTabs, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('storeWorkspaceTabs', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $estimateHeading = 'Multi-item estimates';
 $storePageDescription = 'Collect more than one product or option, then keep a fixed copy of the agreed item terms.';
 $storePageAction = ['href' => $estimatesPath . '/new', 'label' => 'Start an estimate'];

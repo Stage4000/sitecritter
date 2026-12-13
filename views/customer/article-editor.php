@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/article-editor' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$article, $articleDraftListContext, $articleId, $articleListReturnPath, $articleSourcePhotosOmitted] = $scope('article', 'articleDraftListContext', 'articleId', 'articleListReturnPath', 'articleSourcePhotosOmitted');
+    [$articleSourcePreview, $asset, $assets, $authUser, $base] = $scope('articleSourcePreview', 'asset', 'assets', 'authUser', 'base');
+    [$bodyAsset, $bodyChosen, $bodyIndex, $bodyLabel, $bodyLabels] = $scope('bodyAsset', 'bodyChosen', 'bodyIndex', 'bodyLabel', 'bodyLabels');
+    [$bodyPhotoFound, $bodyPrefix, $bodyRich, $bodyRow, $bodyRows] = $scope('bodyPhotoFound', 'bodyPrefix', 'bodyRich', 'bodyRow', 'bodyRows');
+    [$bodyType, $bodyUndo, $canEdit, $draftCopySource, $draftIdentity] = $scope('bodyType', 'bodyUndo', 'canEdit', 'draftCopySource', 'draftIdentity');
+    [$draftListContext, $field, $info, $message, $nextVersionBefore] = $scope('draftListContext', 'field', 'info', 'message', 'nextVersionBefore');
+    [$notice, $recoveryRequired, $revision, $revisions, $saved] = $scope('notice', 'recoveryRequired', 'revision', 'revisions', 'saved');
+    [$savedTopic, $savedTopics, $savedTopicsLimited, $service, $siteNavCurrentAttribute] = $scope('savedTopic', 'savedTopics', 'savedTopicsLimited', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $structuredBody, $topicChoice, $unsaved, $values] = $scope('siteNavigationSection', 'structuredBody', 'topicChoice', 'unsaved', 'values');
+    [$versionHistoryOpen, $versionsBefore, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('versionHistoryOpen', 'versionsBefore', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $articleId=isset($article['id'])?(int)$article['id']:null;
 $base='/services/'.(int)$service['id'].'/articles';
 $recoveryRequired=$recoveryRequired??false;

@@ -1,4 +1,19 @@
-<?php $sectionTitle='Save a section';$sectionDescription='Choose one section from a saved public page. This does not change or publish the page.';$retained=$retained??[]; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-section-capture' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $basePath, $blocks, $canEdit, $candidate] = $scope('authUser', 'basePath', 'blocks', 'canEdit', 'candidate');
+    [$captureField, $errors, $hasMessage, $isolatedSiteNavigationSection, $message] = $scope('captureField', 'errors', 'hasMessage', 'isolatedSiteNavigationSection', 'message');
+    [$mode, $nextPageBefore, $notice, $operationKey, $retained] = $scope('mode', 'nextPageBefore', 'notice', 'operationKey', 'retained');
+    [$sectionBack, $sectionBase, $sectionCurrent, $sectionDescription, $sectionError] = $scope('sectionBack', 'sectionBase', 'sectionCurrent', 'sectionDescription', 'sectionError');
+    [$sectionOperationAction, $sectionOperationKey, $sectionPrimary, $sectionTitle, $service] = $scope('sectionOperationAction', 'sectionOperationKey', 'sectionPrimary', 'sectionTitle', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $source, $sourceBlock, $sourcePage] = $scope('siteNavigationLinks', 'siteNavigationSection', 'source', 'sourceBlock', 'sourcePage');
+    [$sourcePages, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('sourcePages', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $sectionTitle='Save a section';$sectionDescription='Choose one section from a saved public page. This does not change or publish the page.';$retained=$retained??[]; ?>
 <section class="site-workspace section-library">
 <?php require __DIR__.'/partials/builder-sections-header.php'; ?>
 <?php if (($mode??'')==='paused'): ?>

@@ -1,4 +1,13 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/operator-alert' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$actionLabels, $actionPath, $alert, $attemptedAction, $attemptedReason] = $scope('actionLabels', 'actionPath', 'alert', 'attemptedAction', 'attemptedReason');
+    [$before, $decision, $decisions, $detailPath, $entry] = $scope('before', 'decision', 'decisions', 'detailPath', 'entry');
+    [$filter, $filters, $formFingerprint, $formRevision, $history] = $scope('filter', 'filters', 'formFingerprint', 'formRevision', 'history');
+    [$historyHasMore, $notice, $paused, $reasonLabels, $returnPath] = $scope('historyHasMore', 'notice', 'paused', 'reasonLabels', 'returnPath');
+    [$secondary, $stripeEvidence, $time, $timeLabel, $value] = $scope('secondary', 'stripeEvidence', 'time', 'timeLabel', 'value');
+}
+?><?php
 $actionLabels=['acknowledge'=>'Acknowledge alert','resolve'=>'Resolve alert','reopen'=>'Reopen alert'];
 $reasonLabels=['fixed'=>'Reported fixed','no_action'=>'No action needed','superseded'=>'Superseded','needs_review'=>'Needs another review'];
 $timeLabel=static function(?string $value):string {

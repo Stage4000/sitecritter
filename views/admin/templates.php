@@ -1,4 +1,10 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/templates' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$accentValue, $catalogDraft, $catalogUnavailable, $defaultTemplatePages, $error] = $scope('accentValue', 'catalogDraft', 'catalogUnavailable', 'defaultTemplatePages', 'error');
+    [$jsonValue, $paused, $recovering, $templates, $validAccent] = $scope('jsonValue', 'paused', 'recovering', 'templates', 'validAccent');
+}
+?><?php
 $catalogDraft ??= [];
 $catalogUnavailable ??= false;
 $recovering = ($catalogDraft['kind'] ?? '') === 'create_template';

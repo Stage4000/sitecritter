@@ -1,4 +1,18 @@
-<?php $pmTitle = 'Review the current state'; $pmDescription = isset($pm['member']) ? (string) $pm['member']['name'] . ' · Member #' . (int) $pm['member']['id'] : 'Member creation'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-member-recovery' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $hasMessage, $isolatedSiteNavigationSection] = $scope('authUser', 'before', 'canEdit', 'hasMessage', 'isolatedSiteNavigationSection');
+    [$message, $notice, $pm, $pmBackToMember, $pmBase] = $scope('message', 'notice', 'pm', 'pmBackToMember', 'pmBase');
+    [$pmChange, $pmChangeField, $pmChangeIndex, $pmChanges, $pmDescription] = $scope('pmChange', 'pmChangeField', 'pmChangeIndex', 'pmChanges', 'pmDescription');
+    [$pmPath, $pmRetryKey, $pmRetrySuffix, $pmRetryValue, $pmTitle] = $scope('pmPath', 'pmRetryKey', 'pmRetrySuffix', 'pmRetryValue', 'pmTitle');
+    [$retainedChanges, $retryPath, $search, $service, $siteNavCurrentAttribute] = $scope('retainedChanges', 'retryPath', 'search', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $submitted, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('siteNavigationSection', 'submitted', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $pmTitle = 'Review the current state'; $pmDescription = isset($pm['member']) ? (string) $pm['member']['name'] . ' · Member #' . (int) $pm['member']['id'] : 'Member creation'; ?>
 <div class="site-workspace paid-member-workspace">
 <?php require __DIR__ . '/partials/paid-member-workspace.php'; ?>
 <section class="pm-panel"><h2>Continue carefully</h2><p>A failed response does not prove a change failed to save. Check the saved state before making another request.</p>

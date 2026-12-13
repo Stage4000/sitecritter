@@ -1,4 +1,9 @@
-<div class="site-auth">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'auth/reset-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$reset_error, $reset_token, $reset_valid] = $scope('reset_error', 'reset_token', 'reset_valid');
+}
+?><div class="site-auth">
     <section class="site-auth-card" aria-labelledby="reset-heading">
         <p class="site-auth-eyebrow">SiteCritter account</p>
         <h1 id="reset-heading">Choose a new password</h1>

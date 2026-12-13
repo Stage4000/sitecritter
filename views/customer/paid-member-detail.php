@@ -1,4 +1,17 @@
-<?php $pmTitle = (string) $pm['member']['name']; $pmDescription = 'Member #' . (int) $pm['member']['id'] . ' · ' . ($pm['member']['removedAt'] === null ? 'Active member' : 'Removed member'); ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-member-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$accessParams, $accessResultsEmpty, $accessSearch, $authUser, $canEdit] = $scope('accessParams', 'accessResultsEmpty', 'accessSearch', 'authUser', 'canEdit');
+    [$hasMessage, $isolatedSiteNavigationSection, $message, $notice, $pm] = $scope('hasMessage', 'isolatedSiteNavigationSection', 'message', 'notice', 'pm');
+    [$pmBackToMember, $pmBase, $pmDescription, $pmGroup, $pmGroupTitle] = $scope('pmBackToMember', 'pmBase', 'pmDescription', 'pmGroup', 'pmGroupTitle');
+    [$pmPath, $pmPortalUrl, $pmResource, $pmTitle, $service] = $scope('pmPath', 'pmPortalUrl', 'pmResource', 'pmTitle', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('siteNavigationLinks', 'siteNavigationSection', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $pmTitle = (string) $pm['member']['name']; $pmDescription = 'Member #' . (int) $pm['member']['id'] . ' · ' . ($pm['member']['removedAt'] === null ? 'Active member' : 'Removed member'); ?>
 <div class="site-workspace paid-member-workspace">
 <?php require __DIR__ . '/partials/paid-member-workspace.php'; ?>
 <?php if ($pm['canChange']): ?><div class="pm-actions mb-3"><a class="btn btn-primary" href="<?= e($pmPath) ?>/access">Choose access</a><a class="btn btn-outline-primary" href="<?= e($pmPath) ?>/code">Review sign-in code</a></div><?php else: ?><div class="pm-panel"><h2>This member has been removed</h2><p>They cannot sign in or open protected content. To invite someone again, add a new member.</p><a class="site-link" href="<?= e($pmBase) ?>/members#pm-add">Add a member</a></div><?php endif; ?>

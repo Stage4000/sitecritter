@@ -1,4 +1,18 @@
-<section class="site-workspace media-descriptions">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/media-descriptions' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$assets, $authUser, $basePath, $canEdit, $defaultDescription] = $scope('assets', 'authUser', 'basePath', 'canEdit', 'defaultDescription');
+    [$descriptionAsset, $descriptionId, $descriptionRow, $descriptionTitle, $filterLabel] = $scope('descriptionAsset', 'descriptionId', 'descriptionRow', 'descriptionTitle', 'filterLabel');
+    [$filterValue, $hasMessage, $isolatedSiteNavigationSection, $message, $mode] = $scope('filterValue', 'hasMessage', 'isolatedSiteNavigationSection', 'message', 'mode');
+    [$nextBefore, $notice, $operationKey, $rows, $search] = $scope('nextBefore', 'notice', 'operationKey', 'rows', 'search');
+    [$selected, $selectedIds, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selected', 'selectedIds', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$visibleIds, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('visibleIds', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><section class="site-workspace media-descriptions">
 <?php require __DIR__.'/partials/media-descriptions-header.php';require __DIR__.'/partials/media-description-impact.php'; ?>
 <?php if(($mode??'picker')==='picker'): $selectedIds=array_column($selected,'id');$visibleIds=array_column($assets,'id'); ?>
 <h2>Choose up to 24 existing images</h2><p>Search and browse while keeping your selection. The next step captures the current defaults before you start editing.</p>

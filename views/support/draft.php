@@ -1,4 +1,9 @@
-<section class="container py-4">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'support/draft' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$editor, $field, $name, $pageId, $serviceId] = $scope('editor', 'field', 'name', 'pageId', 'serviceId');
+}
+?><section class="container py-4">
     <h1 class="h3"><?= e($editor['title']) ?> – Builder draft</h1>
     <p>Edit the existing page text only. This does not publish the site or change its address, homepage, forms, access, or other settings.</p>
     <?php if ($editor['fields'] === []): ?>

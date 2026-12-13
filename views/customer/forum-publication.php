@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-publication' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $canPrepare, $canPublish] = $scope('authUser', 'before', 'canEdit', 'canPrepare', 'canPublish');
+    [$candidate, $candidates, $entry, $expectedRevision, $forumBackToWebsiteTools] = $scope('candidate', 'candidates', 'entry', 'expectedRevision', 'forumBackToWebsiteTools');
+    [$forumCategoriesUrl, $forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack] = $scope('forumCategoriesUrl', 'forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack');
+    [$forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected] = $scope('forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected');
+    [$forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle] = $scope('forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle');
+    [$forumWorkspaceTool, $forumWorkspaceTools, $freshSelectionUrl, $hasMessage, $isolatedSiteNavigationSection] = $scope('forumWorkspaceTool', 'forumWorkspaceTools', 'freshSelectionUrl', 'hasMessage', 'isolatedSiteNavigationSection');
+    [$message, $nextBefore, $notice, $publicUrl, $publication] = $scope('message', 'nextBefore', 'notice', 'publicUrl', 'publication');
+    [$publicationPath, $publicationPaused, $publicationPausedReason, $search, $selectedId] = $scope('publicationPath', 'publicationPaused', 'publicationPausedReason', 'search', 'selectedId');
+    [$selectedIds, $selection, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selectedIds', 'selection', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $canPrepare = $canPrepare ?? false;
 $selectedIds ??= [];
 $publication ??= null;

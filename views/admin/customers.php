@@ -1,4 +1,10 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/customers' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$app, $authUser, $canManageCustomers, $customer, $customerSearch] = $scope('app', 'authUser', 'canManageCustomers', 'customer', 'customerSearch');
+    [$customerSearchInvalid, $customers] = $scope('customerSearchInvalid', 'customers');
+}
+?><?php
 $customerSearch ??= '';
 $customerSearchInvalid ??= false;
 $canManageCustomers = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser);

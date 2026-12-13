@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/site-connection' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$addressChange, $addressCoverage, $authUser, $canEdit, $change] = $scope('addressChange', 'addressCoverage', 'authUser', 'canEdit', 'change');
+    [$comparison, $comparisonSelected, $connectionActive, $connectionAttemptStates, $connectionBase] = $scope('comparison', 'comparisonSelected', 'connectionActive', 'connectionAttemptStates', 'connectionBase');
+    [$connectionBlocked, $connectionCanCheck, $connectionCanPrepare, $connectionChallenge, $connectionCurrentChallenge] = $scope('connectionBlocked', 'connectionCanCheck', 'connectionCanPrepare', 'connectionChallenge', 'connectionCurrentChallenge');
+    [$connectionHistoryOpen, $connectionLatest, $connectionNotice, $connectionPath, $connectionPaused] = $scope('connectionHistoryOpen', 'connectionLatest', 'connectionNotice', 'connectionPath', 'connectionPaused');
+    [$connectionReasons, $connectionReceipt, $connectionService, $connectionShowObservation, $connectionStates] = $scope('connectionReasons', 'connectionReceipt', 'connectionService', 'connectionShowObservation', 'connectionStates');
+    [$connectionTarget, $connectionTime, $connectionWorkspace, $currentHistory, $detail] = $scope('connectionTarget', 'connectionTime', 'connectionWorkspace', 'currentHistory', 'detail');
+    [$expiryChange, $historyEntry, $historyFilterSuffix, $httpStatus, $kind] = $scope('expiryChange', 'historyEntry', 'historyFilterSuffix', 'httpStatus', 'kind');
+    [$label, $message, $observation, $part, $partDescription] = $scope('label', 'message', 'observation', 'part', 'partDescription');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $step, $title] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'step', 'title');
+    [$unfinished, $value, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('unfinished', 'value', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $connectionService = $connectionWorkspace['service'];
 $connectionBase = '/services/' . (int) $connectionService['id'];
 $connectionPath = $connectionBase . '/connection';

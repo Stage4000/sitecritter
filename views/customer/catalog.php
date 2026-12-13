@@ -1,4 +1,16 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
+    [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
+    [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
+    [$inboxUnitCents, $isDomain, $isEmail, $isRawPilot, $label] = $scope('inboxUnitCents', 'isDomain', 'isEmail', 'isRawPilot', 'label');
+    [$model, $modelRate, $parentService, $perInbox, $plan] = $scope('model', 'modelRate', 'parentService', 'perInbox', 'plan');
+    [$planFragment, $planSectionDescriptions, $planSections, $planType, $plans] = $scope('planFragment', 'planSectionDescriptions', 'planSections', 'planType', 'plans');
+    [$plansBySection, $rateReady, $sectionType, $selectedEmailParent, $signupPlan] = $scope('plansBySection', 'rateReady', 'sectionType', 'selectedEmailParent', 'signupPlan');
+    [$signupPlanId, $signup_plan_id, $signup_trial_links, $type, $websiteHint] = $scope('signupPlanId', 'signup_plan_id', 'signup_trial_links', 'type', 'websiteHint');
+}
+?><?php
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
 

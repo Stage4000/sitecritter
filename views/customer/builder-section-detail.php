@@ -1,4 +1,18 @@
-<?php $sectionTitle=$section['name'];$sectionDescription='Preview this library copy, or manage its name. Pages already using a copy stay unchanged.';$retained=$retained??[]; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-section-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $basePath, $canEdit, $deleteOperationKey, $errors] = $scope('authUser', 'basePath', 'canEdit', 'deleteOperationKey', 'errors');
+    [$hasMessage, $isolatedSiteNavigationSection, $message, $mode, $notice] = $scope('hasMessage', 'isolatedSiteNavigationSection', 'message', 'mode', 'notice');
+    [$operationKey, $retained, $section, $sectionBack, $sectionBase] = $scope('operationKey', 'retained', 'section', 'sectionBack', 'sectionBase');
+    [$sectionCurrent, $sectionDescription, $sectionError, $sectionField, $sectionOperationAction] = $scope('sectionCurrent', 'sectionDescription', 'sectionError', 'sectionField', 'sectionOperationAction');
+    [$sectionOperationKey, $sectionPrimary, $sectionTitle, $service, $siteNavCurrentAttribute] = $scope('sectionOperationKey', 'sectionPrimary', 'sectionTitle', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('siteNavigationSection', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $sectionTitle=$section['name'];$sectionDescription='Preview this library copy, or manage its name. Pages already using a copy stay unchanged.';$retained=$retained??[]; ?>
 <section class="site-workspace section-library">
 <?php require __DIR__.'/partials/builder-sections-header.php'; ?>
 <?php if (($mode??'')==='paused'): ?>

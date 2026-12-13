@@ -1,4 +1,18 @@
-<?php $sectionHasSearch=(string)($search??'')!=='';$sectionTitle='My sections';$sectionCurrent='library';$sectionPrimary=['href'=>$basePath.'/capture','label'=>'Save a section']; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-sections' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $basePath, $canEdit, $errors, $hasMessage] = $scope('authUser', 'basePath', 'canEdit', 'errors', 'hasMessage');
+    [$isolatedSiteNavigationSection, $message, $nextBefore, $notice, $savedSection] = $scope('isolatedSiteNavigationSection', 'message', 'nextBefore', 'notice', 'savedSection');
+    [$search, $sectionBack, $sectionBase, $sectionCurrent, $sectionDescription] = $scope('search', 'sectionBack', 'sectionBase', 'sectionCurrent', 'sectionDescription');
+    [$sectionError, $sectionHasSearch, $sectionPrimary, $sectionTitle, $sections] = $scope('sectionError', 'sectionHasSearch', 'sectionPrimary', 'sectionTitle', 'sections');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php $sectionHasSearch=(string)($search??'')!=='';$sectionTitle='My sections';$sectionCurrent='library';$sectionPrimary=['href'=>$basePath.'/capture','label'=>'Save a section']; ?>
 <section class="site-workspace section-library">
 <?php require __DIR__.'/partials/builder-sections-header.php'; ?>
 <details class="section-help"><summary>How saved sections work</summary><p>Save one section from a saved public page. In another page’s block picker, choose <strong>My sections</strong> to insert a copy. Edit and save that page as usual; publishing remains a separate step.</p><p>Copies are independent. Changing or deleting a library entry never changes a page. Inserting structured blocks needs the enhanced editor; this library works without JavaScript.</p><p>Unused library entries are not included in Builder backups. Copied content is covered only after the ordinary page save. Images remain references to this site’s media; they are not copied into a separate asset backup.</p></details>

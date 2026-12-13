@@ -1,4 +1,23 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/messages-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$alertAttention, $alertAttentionCounts, $archiveView, $attention, $attentionCount] = $scope('alertAttention', 'alertAttentionCounts', 'archiveView', 'attention', 'attentionCount');
+    [$authUser, $batchInbox, $before, $canBatch, $canChangeInbox] = $scope('authUser', 'batchInbox', 'before', 'canBatch', 'canChangeInbox');
+    [$canEdit, $canExportMessages, $clearDates, $clearPage, $clearSearch] = $scope('canEdit', 'canExportMessages', 'clearDates', 'clearPage', 'clearSearch');
+    [$cursor, $filterDatesActive, $folder, $folderCounts, $inboxFilterCount] = $scope('cursor', 'filterDatesActive', 'folder', 'folderCounts', 'inboxFilterCount');
+    [$item, $message, $messageArchiveView, $messageAttention, $messageDates] = $scope('item', 'message', 'messageArchiveView', 'messageAttention', 'messageDates');
+    [$messageFolder, $messageFolderStart, $messageListQuery, $messageListUrl, $messageNotice] = $scope('messageFolder', 'messageFolderStart', 'messageListQuery', 'messageListUrl', 'messageNotice');
+    [$messageOrganize, $messageResetUrl, $messageReview, $messageSearch, $messageSourcePage] = $scope('messageOrganize', 'messageResetUrl', 'messageReview', 'messageSearch', 'messageSourcePage');
+    [$messageWorkspacePath, $messages, $nextBefore, $options, $organize] = $scope('messageWorkspacePath', 'messages', 'nextBefore', 'options', 'organize');
+    [$query, $review, $reviewCount, $reviewCounts, $reviewLabel] = $scope('query', 'review', 'reviewCount', 'reviewCounts', 'reviewLabel');
+    [$reviewListUrl, $reviewValue, $selectableMessages, $service, $siteNavCurrentAttribute] = $scope('reviewListUrl', 'reviewValue', 'selectableMessages', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $url, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationSection', 'url', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageArchiveView = !empty($archiveView);
 $messageAttention = !empty($alertAttention);

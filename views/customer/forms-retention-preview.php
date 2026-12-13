@@ -1,4 +1,10 @@
-<div class="site-workspace site-messages">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$counts, $cutoff, $folder, $historyThrough, $label] = $scope('counts', 'cutoff', 'folder', 'historyThrough', 'label');
+    [$notice, $query, $serviceId] = $scope('notice', 'query', 'serviceId');
+}
+?><div class="site-workspace site-messages">
     <header class="site-module-header">
         <div>
             <p class="site-module-eyebrow">Website messages</p>

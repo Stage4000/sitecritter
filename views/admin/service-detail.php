@@ -1,4 +1,18 @@
-<?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$app, $authUser, $backup, $certificate, $certificateFailure] = $scope('app', 'authUser', 'backup', 'certificate', 'certificateFailure');
+    [$certificateId, $certificateIssuer, $certificateName, $certificateNow, $certificateState] = $scope('certificateId', 'certificateIssuer', 'certificateName', 'certificateNow', 'certificateState');
+    [$certificateStyle, $checkedReleaseBinding, $copy, $domain, $duration] = $scope('certificateStyle', 'checkedReleaseBinding', 'copy', 'domain', 'duration');
+    [$event, $expires, $format, $forwarder, $fullAdminPanel] = $scope('event', 'expires', 'format', 'forwarder', 'fullAdminPanel');
+    [$initialWaiverInvoice, $invoiceCustomer, $issued, $issuedWindow, $job] = $scope('initialWaiverInvoice', 'invoiceCustomer', 'issued', 'issuedWindow', 'job');
+    [$jobId, $latestOffsite, $legacyBackupRestoreBlocked, $legacyRestore, $localBackupVerification] = $scope('jobId', 'latestOffsite', 'legacyBackupRestoreBlocked', 'legacyRestore', 'localBackupVerification');
+    [$mailbox, $nextCheck, $offsiteCopyReview, $offsiteVisibleBackupIds, $page] = $scope('mailbox', 'nextCheck', 'offsiteCopyReview', 'offsiteVisibleBackupIds', 'page');
+    [$record, $releaseId, $restore, $selectedCheckedRelease, $service] = $scope('record', 'releaseId', 'restore', 'selectedCheckedRelease', 'service');
+    [$settingName, $settingValue, $step, $stepLabel, $stepServiceId] = $scope('settingName', 'settingValue', 'step', 'stepLabel', 'stepServiceId');
+    [$stepStatus, $submission, $summary] = $scope('stepStatus', 'submission', 'summary');
+}
+?><?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
 <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
 <div class="alert alert-warning" role="status"><?= ($service['service_type'] ?? null) === 'website_hosting'
     ? 'Runtime ready. Public delivery is held pending frontend acceptance.'

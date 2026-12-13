@@ -1,4 +1,21 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/articles-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$articlePlans, $articles, $articlesPath, $authUser, $before] = $scope('articlePlans', 'articles', 'articlesPath', 'authUser', 'before');
+    [$canEdit, $currentListPath, $destination, $draftPath, $draftTitle] = $scope('canEdit', 'currentListPath', 'destination', 'draftPath', 'draftTitle');
+    [$editQuery, $filterQuery, $filteredPath, $item, $message] = $scope('editQuery', 'filterQuery', 'filteredPath', 'item', 'message');
+    [$newestForTopic, $nextBefore, $notice, $olderArticlesPath, $previewQuery] = $scope('newestForTopic', 'nextBefore', 'notice', 'olderArticlesPath', 'previewQuery');
+    [$releaseQuery, $releaseTogglePath, $releaseToggleQuery, $savedPlan, $savedSummary] = $scope('releaseQuery', 'releaseTogglePath', 'releaseToggleQuery', 'savedPlan', 'savedSummary');
+    [$savedTopic, $savedTopics, $savedTopicsLimited, $selectedBlogState, $selectedBlogVersions] = $scope('savedTopic', 'savedTopics', 'savedTopicsLimited', 'selectedBlogState', 'selectedBlogVersions');
+    [$selectedVersion, $service, $serviceId, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selectedVersion', 'service', 'serviceId', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$titleSearch, $topic, $value, $website, $workspaceArticleIndex] = $scope('titleSearch', 'topic', 'value', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $articlesPath = '/services/' . (int) $service['id'] . '/articles';
 $topic = $topic ?? null;
 $titleSearch = $titleSearch ?? '';

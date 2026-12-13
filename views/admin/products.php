@@ -1,4 +1,15 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/products' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$activeDraft, $canEditProducts, $catalogDraft, $catalogUnavailable, $draftType] = $scope('activeDraft', 'canEditProducts', 'catalogDraft', 'catalogUnavailable', 'draftType');
+    [$editDraft, $editPaused, $editPrice, $editRecovering, $editValue] = $scope('editDraft', 'editPaused', 'editPrice', 'editRecovering', 'editValue');
+    [$error, $field, $hasCreateDraft, $invalidDraftType, $key] = $scope('error', 'field', 'hasCreateDraft', 'invalidDraftType', 'key');
+    [$label, $mailValue, $missingEdit, $paused, $plan] = $scope('label', 'mailValue', 'missingEdit', 'paused', 'plan');
+    [$plans, $prefix, $priceField, $priceValue, $productId] = $scope('plans', 'prefix', 'priceField', 'priceValue', 'productId');
+    [$productType, $productTypes, $recovering, $removalOffered, $saved] = $scope('productType', 'productTypes', 'recovering', 'removalOffered', 'saved');
+    [$storageValue, $type] = $scope('storageValue', 'type');
+}
+?><?php
 $productTypes = [
     'website_hosting' => [
         'label' => 'Website hosting',

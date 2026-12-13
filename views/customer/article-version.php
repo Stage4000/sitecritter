@@ -1,4 +1,18 @@
-<?php $content=(array)$article['content'];$base='/services/'.(int)$service['id'].'/articles/'.(int)$article['id'];$photo=$selectedAsset??null;$photoPath=is_array($photo)?(string)($photo['public_path']??''):'';if(!preg_match('~^/[A-Za-z0-9/_.,-]+$~D',$photoPath)||str_starts_with($photoPath,'//')||str_contains($photoPath,'..')){$photoPath='';} ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/article-version' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$article, $authUser, $base, $canEdit, $canRestore] = $scope('article', 'authUser', 'base', 'canEdit', 'canRestore');
+    [$changedFields, $comparisonLabels, $content, $currentArticleContent, $currentRevision] = $scope('changedFields', 'comparisonLabels', 'content', 'currentArticleContent', 'currentRevision');
+    [$field, $inlinePhotos, $key, $label, $message] = $scope('field', 'inlinePhotos', 'key', 'label', 'message');
+    [$notice, $photo, $photoPath, $selectedAsset, $service] = $scope('notice', 'photo', 'photoPath', 'selectedAsset', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $sourcePhotoUnavailable, $sourceRevision, $website] = $scope('siteNavigationLinks', 'siteNavigationSection', 'sourcePhotoUnavailable', 'sourceRevision', 'website');
+    [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
+    [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $content=(array)$article['content'];$base='/services/'.(int)$service['id'].'/articles/'.(int)$article['id'];$photo=$selectedAsset??null;$photoPath=is_array($photo)?(string)($photo['public_path']??''):'';if(!preg_match('~^/[A-Za-z0-9/_.,-]+$~D',$photoPath)||str_starts_with($photoPath,'//')||str_contains($photoPath,'..')){$photoPath='';} ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1>Review saved version <?= e((string)$sourceRevision) ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
 <?php if(is_array($content['body']??null)||is_array($currentArticleContent['body']??null)): ?><link rel="stylesheet" href="/assets/article-body.css?v=structured-body-1"><?php endif; ?>
