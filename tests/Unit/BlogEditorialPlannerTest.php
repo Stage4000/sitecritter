@@ -134,6 +134,28 @@ return [
             test_assert_same($stable,$f->state());
         } finally {$f->close();}
     },
+    'a scheduled approval without a stored reference prevents a plan move' => static function (): void {
+        $f = new BlogPlannerFixture();
+        try {
+            $id = $f->planned('Scheduled article', '2030-04-10T09:00');
+            $f->approval($id);
+            $planner = new BlogEditorialPlanner($f->app);
+            $review = $planner->reviewShift(1, 10, [$id], 7, $f->clock);
+
+            // Exercise a legacy incomplete approval record using only disposable data.
+            $f->pdo->prepare("UPDATE website_blog_scheduled_releases SET approval_id='' WHERE article_id=?")->execute([$id]);
+            $before = $f->state();
+            test_assert_throws(fn () => $planner->reviewShift(1, 10, [$id], 7, $f->clock), RuntimeException::class);
+            test_assert_throws(
+                fn () => $planner->confirmShift(1, 10, 1, 20, [$id], 7, $review['hash'], $f->clock),
+                RuntimeException::class,
+            );
+            test_assert_same($before, $f->state());
+            test_assert_same(false, $f->pdo->inTransaction());
+        } finally {
+            $f->close();
+        }
+    },
     'a clock gap fold or elapsed replacement blocks the entire reviewed move without partial changes' => static function (): void {
         foreach([['2030-03-03T02:30',7],['2030-10-27T01:30',7],['2030-04-02T09:00',-10]]as[$local,$days]){
             $f=new BlogPlannerFixture();
