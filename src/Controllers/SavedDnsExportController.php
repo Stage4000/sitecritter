@@ -10,7 +10,7 @@ use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
 use App\Services\SavedDnsRecordFilter;
 use App\Services\SavedDnsRecordExport;
-use DomainException;
+use App\Services\SavedDnsExportException;
 use PDO;
 use RuntimeException;
 
@@ -74,8 +74,8 @@ final class SavedDnsExportController
                     $body = SavedDnsRecordExport::json($service, [
                         'records'=>$shown['records'], 'type'=>$shown['type'], 'host'=>$shown['host'], 'zone'=>$shown['zone'], 'notice'=>$shown['notice'],
                     ]);
-                } catch (DomainException $error) {
-                    return $this->message($error->getMessage(),422);
+                } catch (SavedDnsExportException $error) {
+                    return $this->message($error->customerMessage(),422);
                 }
                 return new Response($body,200,self::HEADERS + [
                     'Content-Type'=>'application/json; charset=utf-8',

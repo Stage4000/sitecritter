@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use DomainException;
 use JsonException;
 
 /** A bounded snapshot of the exact saved DNS fields already visible to the customer. */
@@ -17,21 +16,21 @@ final class SavedDnsRecordExport
     public static function json(int $service, array $filter): string
     {
         if ($service < 1 || $filter['notice'] !== '' || $filter['records'] === []) {
-            throw new DomainException('Choose valid filters with at least one saved DNS record.');
+            throw SavedDnsExportException::invalidSelection();
         }
         if (count($filter['records']) > self::MAX_RECORDS) {
-            throw new DomainException('Too many saved records for one download. Narrow the type or host filter, then try again.');
+            throw SavedDnsExportException::tooManyRecords();
         }
         $records = [];
         foreach ($filter['records'] as $record) {
             if (!is_array($record)) {
-                throw new DomainException('A saved record is not available for download.');
+                throw SavedDnsExportException::unavailableRecord();
             }
             $fields = [];
             foreach (['zone_name'=>255, 'type'=>16, 'host'=>255, 'value'=>8192] as $key=>$limit) {
                 $value = $record[$key] ?? null;
                 if (!is_string($value) || strlen($value) > $limit) {
-                    throw new DomainException('A saved record is not available for download.');
+                    throw SavedDnsExportException::unavailableRecord();
                 }
                 $fields[$key] = $value;
             }
@@ -48,10 +47,10 @@ final class SavedDnsRecordExport
                 'service_id'=>$service, 'filter'=>$selection, 'records'=>$records],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n";
         } catch (JsonException) {
-            throw new DomainException('A saved record is not available for download.');
+            throw SavedDnsExportException::unavailableRecord();
         }
         if (strlen($body) > self::MAX_BYTES) {
-            throw new DomainException('The download is too large. Narrow the type or host filter, then try again.');
+            throw SavedDnsExportException::oversized();
         }
         return $body;
     }
@@ -63,7 +62,7 @@ final class SavedDnsRecordExport
         $number = is_int($value) || is_string($value)
             ? filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) : false;
         if (!is_int($number)) {
-            throw new DomainException('A saved record is not available for download.');
+            throw SavedDnsExportException::unavailableRecord();
         }
         return $number;
     }
