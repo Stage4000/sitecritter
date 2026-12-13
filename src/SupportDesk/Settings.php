@@ -136,12 +136,12 @@ final class Settings
             $w=$this->managed($workspace,$u);
             $s=$this->db->prepare('SELECT s.id,s.name,s.origin,s.enabled,s.public_key,COALESCE(b.color,\'#17654b\') AS color
                 FROM support_sites s LEFT JOIN support_site_settings b ON b.site_id=s.id WHERE s.workspace_id=? ORDER BY s.id LIMIT 101');
-            $s->execute([$workspace]);$sites=array_values($s->fetchAll(PDO::FETCH_ASSOC));
+            $s->execute([$workspace]);$sites=$s->fetchAll(PDO::FETCH_ASSOC);
             $s=$this->db->prepare('SELECT u.id,u.name,u.email,m.role,m.active FROM support_members m JOIN users u ON u.id=m.user_id
                 WHERE m.workspace_id=? AND (u.customer_id=? OR (u.customer_id IS NULL AND ? IS NULL)) ORDER BY u.id LIMIT 101');
-            $s->execute([$workspace,$u['customer_id'],$u['customer_id']]);$members=array_values($s->fetchAll(PDO::FETCH_ASSOC));
+            $s->execute([$workspace,$u['customer_id'],$u['customer_id']]);$members=$s->fetchAll(PDO::FETCH_ASSOC);
             $s=$this->db->prepare('SELECT u.id,u.name,u.email FROM users u WHERE u.is_active=1 AND (u.customer_id=? OR (u.customer_id IS NULL AND ? IS NULL)) AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND (r.name=\'admin\' OR (u.customer_id IS NOT NULL AND r.name=\'customer\'))) ORDER BY u.id LIMIT 101');
-            $s->execute([$u['customer_id'],$u['customer_id']]);$candidates=array_values($s->fetchAll(PDO::FETCH_ASSOC));
+            $s->execute([$u['customer_id'],$u['customer_id']]);$candidates=$s->fetchAll(PDO::FETCH_ASSOC);
             if(count($sites)>100||count($members)>100||count($candidates)>100) {throw new SupportError('This workspace needs operator-assisted setup because it exceeds the supported setup size.',409);}
             return ['workspace'=>['id'=>(int)$w['id'],'name'=>$w['name'],'enabled'=>(bool)$w['enabled'],
                 'version'=>(int)$w['config_version'],'recovery_days'=>(int)$w['recovery_days']],
@@ -161,7 +161,26 @@ final class Settings
             if($password===''||strlen($password)>1024||!password_verify($password,(string)$u['password_hash'])){throw new SupportError('Current password was not accepted.',422);}
             $w=$action==='create-workspace'?null:$this->managed($workspace,$u);
             $prior=$this->one('SELECT request_hash,result_json,workspace_id FROM support_admin_operations WHERE user_id=? AND operation_id=?'.$this->lock(),[$user,$operation]);
-            if($prior){$this->managed((int)$prior['workspace_id'],$u);if(!hash_equals((string)$prior['request_hash'],$digest)){throw new SupportError('Operation ID conflict.',409);}return json_decode((string)$prior['result_json'],true,16,JSON_THROW_ON_ERROR);}
+            if($prior!==null){
+                $savedWorkspace=(int)$prior['workspace_id'];
+                $this->managed($savedWorkspace,$u);
+                if(!hash_equals((string)$prior['request_hash'],$digest)){throw new SupportError('Operation ID conflict.',409);}
+                $stored=$prior['result_json']??null;
+                if(!is_string($stored)||strlen($stored)>4096){throw new SupportError('The saved setup receipt is unavailable.',409);}
+                try{$receipt=json_decode($stored,true,16,JSON_THROW_ON_ERROR);}
+                catch(\JsonException){throw new SupportError('The saved setup receipt is unavailable.',409);}
+                if(!is_array($receipt)||($receipt['workspace_id']??null)!==$savedWorkspace
+                    ||!is_int($receipt['version']??null)||$receipt['version']<1
+                    ||array_diff(array_keys($receipt),['workspace_id','version','site_id'])!==[]){
+                    throw new SupportError('The saved setup receipt is unavailable.',409);
+                }
+                $verified=['workspace_id'=>$savedWorkspace,'version'=>$receipt['version']];
+                if(array_key_exists('site_id',$receipt)){
+                    if(!is_int($receipt['site_id'])||$receipt['site_id']<1){throw new SupportError('The saved setup receipt is unavailable.',409);}
+                    $verified['site_id']=$receipt['site_id'];
+                }
+                return $verified;
+            }
             if($w!==null&&(int)$w['config_version']!==$version){throw new SupportError('Settings changed. Reload settings before trying again. Your inputs are kept.',409);}
             if($action==='create-workspace'){
                 $s=$this->db->prepare('SELECT COUNT(*) FROM support_workspaces WHERE customer_id=? OR (customer_id IS NULL AND ? IS NULL)');$s->execute([$u['customer_id'],$u['customer_id']]);
