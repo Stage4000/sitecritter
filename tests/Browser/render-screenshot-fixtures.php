@@ -77,8 +77,17 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $authUser = $role === 'public' ? null : ['name' => 'Synthetic ' . $role, 'roles' => [$role]];
         if ($role === 'admin') { $authUser['id'] = 999; }
         $flashes = [];
-        ob_start();
-        try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        if ($view === 'member/private-page') {
+            $content = \App\View\MemberScreenView::memberPage($data['page'], $data['path']);
+        } elseif ($view === 'member/downloads') {
+            $content = \App\View\MemberScreenView::memberDownloads(
+                $data['website'], $data['path'], $data['csrf'], $data['admitted'],
+                $data['files'] ?? [], $data['pages'] ?? [], $data['notice'],
+            );
+        } else {
+            ob_start();
+            try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        }
         if ($view === 'admin/customer-preview') { return str_replace('<main>', '<main><p>Synthetic preview fixture. No customer access was used.</p>', $content); }
         if (str_starts_with($view, 'member/')) { return str_replace('<main ', '<aside class="container alert alert-warning mt-3">Synthetic member view. No live login or access-grant acceptance.</aside><main ', $content); }
         $content = '<div class="container"><p class="alert alert-warning">Synthetic ' . e($role) . ' view fixture. No live accounts, registrar, billing, mail or hosting acceptance.</p></div>' . $content;

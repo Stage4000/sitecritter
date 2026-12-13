@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { sourceInventory, validateCoverage, sha256 } from './screenshot-inventory.mjs';
+import { sourceInventory, validateCoverage, sha256, viewSourcePaths } from './screenshot-inventory.mjs';
 import { loadFixtureImages } from './screenshot-owned-images.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -37,7 +37,7 @@ if (sectionPreviewFixture) {
     assert.equal(capture.searchParams.get('format'), 'preview');
     assert.match(capture.searchParams.get('source_hash') ?? '', /^[a-f0-9]{64}$/);
 }
-const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'src/View/StoreSavedQuoteView.php', 'src/View/SiteNavigationView.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-builder-section-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/customer-directory.css', 'public/assets/forum-home.css', 'public/assets/scenes/sitecritter-forum-conversations-v1-1536.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-512.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-1024.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-1536.webp', 'public/assets/store-estimates.css', 'public/assets/builder-sections.css', 'views/layouts/app.php', 'src/View/DefaultLayout.php', 'src/View/ArticleSourceImportView.php', 'src/View/StoreWorksheetRecoveryView.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'src/View/StoreSavedQuoteView.php', 'src/View/SiteNavigationView.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-builder-section-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/customer-directory.css', 'public/assets/forum-home.css', 'public/assets/scenes/sitecritter-forum-conversations-v1-1536.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-512.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-1024.webp', 'public/assets/scenes/sitecritter-statistics-guide-v1-1536.webp', 'public/assets/store-estimates.css', 'public/assets/builder-sections.css', 'views/layouts/app.php', 'src/View/DefaultLayout.php', 'src/View/ArticleSourceImportView.php', 'src/View/StoreWorksheetRecoveryView.php', ...viewSourcePaths(inventory)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 inputs.push(...ownedSources.map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');

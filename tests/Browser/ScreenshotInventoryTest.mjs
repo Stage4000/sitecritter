@@ -19,6 +19,14 @@ test('Media description routes and views stay explicitly registered', () => {
     for (const view of ['customer/media-descriptions', 'customer/media-description-review', 'customer/media-description-receipt', 'customer/media-descriptions-unavailable']) assert.ok(actual.views.includes(view));
 });
 
+test('Both named member screens stay in the screenshot inventory', () => {
+    const actual = sourceInventory(root);
+    for (const view of ['member/downloads', 'member/private-page']) {
+        assert.ok(actual.views.includes(view));
+        assert.equal(actual.inlineViews[view], 'src/View/MemberScreenView.php');
+    }
+});
+
 const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', route: '/orders' }], views: ['home'], templateNames: ['Seed'] };
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
@@ -192,7 +200,7 @@ function withRouteSource(source, check) {
         writeFileSync(join(directory, 'bootstrap/app.php'), source);
         writeFileSync(join(directory, 'views/home.php'), '<?php // synthetic view');
         writeFileSync(join(directory, 'src/Services/TemplateService.php'), "$this->createTemplate(['name' => 'Seed']);");
-        check(sourceInventory(directory));
+        check(sourceInventory(directory, { inlineViews: {} }));
     } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 

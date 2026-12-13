@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\View\MemberScreenView;
 use Throwable;
 
 final class MemberDownloadController
@@ -89,7 +90,7 @@ final class MemberDownloadController
             if ($page === null) {
                 return $this->unavailable(404, $head);
             }
-            $html = $head ? '' : $this->app->view()->renderStandalone('member/private-page', ['page' => $page, 'path' => '/my-access/' . $key]);
+            $html = $head ? '' : MemberScreenView::memberPage($page, '/my-access/' . $key);
             return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8'] + self::PRIVATE_HEADERS);
         } catch (Throwable) {
             return $this->unavailable(503, $head);
@@ -136,7 +137,7 @@ final class MemberDownloadController
      */
     private function screen(?string $website, string $path, string $csrf, bool $admitted, array $files, string $notice, int $status, array $pages = []): Response
     {
-        $html = $this->app->view()->renderStandalone('member/downloads', compact('website', 'path', 'csrf', 'admitted', 'files', 'pages', 'notice'));
+        $html = MemberScreenView::memberDownloads($website, $path, $csrf, $admitted, $files, $pages, $notice);
 
         return new Response($html, $status, ['Content-Type' => 'text/html; charset=utf-8'] + self::PRIVATE_HEADERS);
     }
