@@ -5,7 +5,9 @@ if (($template ?? null) === 'admin/trial-offers' && isset($scope) && $scope inst
     [$next, $offer, $offers, $record, $records] = $scope('next', 'offer', 'offers', 'record', 'records');
     [$serviceLabels, $trialLabels, $trialMonitor] = $scope('serviceLabels', 'trialLabels', 'trialMonitor');
 }
-?><?php if (($trialMonitor ?? false) === true): ?>
+require __DIR__ . '/partials/trial-record-style.php';
+?>
+<?php if (($trialMonitor ?? false) === true): ?>
 <?php
 $trialLabels = ['pending' => 'Pending', 'active' => 'Active record', 'converted' => 'Converted', 'canceled' => 'Canceled'];
 $serviceLabels = ['trial_pending' => 'Setup not requested', 'queued' => 'Setup queued', 'provisioning' => 'Setup in progress',
@@ -13,36 +15,55 @@ $serviceLabels = ['trial_pending' => 'Setup not requested', 'queued' => 'Setup q
     'suspended' => 'Suspended', 'suspending' => 'Suspension in progress'];
 $invoiceLabels = ['unpaid' => 'Needs payment', 'paid' => 'Paid', 'waived' => 'Payment waived', 'void' => 'Voided'];
 ?>
-<div class="container py-4 site-admin text-break" style="max-width:64rem">
+<div class="container py-4 site-admin text-break staff-trials">
+    <header class="trial-admin-heading">
+    <p>Website plans</p>
     <h1>Recorded website trials</h1>
-    <p><a href="/admin/trial-offers">Configure trial offers</a> · <a href="/admin/customers">Customers</a></p>
+    <nav aria-label="Trial management">
+        <a href="/admin/trial-offers">Configure trial offers</a>
+        <a href="/admin/customers">Customers</a>
+    </nav>
+    </header>
     <p>Review accepted terms and recorded setup or billing state. Times are UTC. A record or completed setup does not confirm website availability or payment.</p>
-    <form method="get" action="/admin/trial-offers" class="card card-body mb-4">
+    <form method="get" action="/admin/trial-offers" class="card card-body trial-record-filters" role="search" aria-label="Find trial records">
         <input type="hidden" name="view" value="enrollments">
+        <div>
         <label class="form-label" for="trial-customer-search">Customer name or billing email</label>
-        <input class="form-control mb-3" id="trial-customer-search" name="q" value="<?= e($filters['q']) ?>" maxlength="120" autocomplete="off">
+        <input class="form-control" id="trial-customer-search" name="q" value="<?= e($filters['q']) ?>" maxlength="120" autocomplete="off">
+        </div>
+        <div>
         <label class="form-label" for="trial-record-state">Trial records</label>
-        <select class="form-select mb-3" id="trial-record-state" name="state">
+        <select class="form-select" id="trial-record-state" name="state">
             <?php foreach (\App\Services\AdminTrialEnrollments::STATES as $key => $label): ?>
                 <option value="<?= e($key) ?>" <?= $filters['state'] === $key ? 'selected' : '' ?>><?= e($label) ?></option>
             <?php endforeach; ?>
         </select>
-        <div><button class="btn btn-primary" type="submit">Filter trial records</button> <a class="btn btn-outline-secondary" href="/admin/trial-offers?view=enrollments">Clear filters</a></div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-primary" type="submit">Filter trial records</button>
+            <a class="btn btn-outline-secondary" href="/admin/trial-offers?view=enrollments">Clear filters</a>
+        </div>
     </form>
+    <div class="trial-results-heading">
+        <span><?= count($records) ?> <?= count($records) === 1 ? 'record' : 'records' ?> on this page</span>
+        <?php if ($filters['state'] !== 'attention'): ?>
+            <a href="/admin/trial-offers?view=enrollments&amp;state=attention&amp;q=<?= e(rawurlencode($filters['q'])) ?>">Show records needing attention</a>
+        <?php endif; ?>
+    </div>
     <?php if ($filters['state'] === 'attention'): ?><p>Shows missing bound service, subscription or conversion invoice records, failed setup, and trial billing records that no longer agree.</p><?php endif; ?>
     <?php if ($records === []): ?><p role="status">No trial records match these filters.</p><?php endif; ?>
     <div aria-label="Recorded trial results">
     <?php foreach ($records as $record): ?>
         <section class="card card-body mb-3" aria-labelledby="trial-record-<?= $record['customer_id'] ?>">
             <h2 class="h4" id="trial-record-<?= $record['customer_id'] ?>"><?= e($record['customer_name']) ?></h2>
-            <p><?= e($record['billing_email']) ?> · <strong><?= e($trialLabels[$record['state']] ?? 'Unrecognized trial state') ?></strong></p>
+            <p class="trial-record-owner"><?= e($record['billing_email']) ?> <strong><?= e($trialLabels[$record['state']] ?? 'Unrecognized trial state') ?></strong></p>
             <?php if ($record['ended']): ?><p class="text-danger">Trial period ended. Check the recorded billing state; this observation does not issue an invoice.</p><?php endif; ?>
             <?php if ($record['terms'] !== null): ?>
                 <p><?= e($record['terms']['product_name']) ?> / <?= e($record['terms']['plan_name']) ?><br>
                     Accepted <?= e((string)$record['terms']['trial_days']) ?>-day trial, then $<?= e($record['terms']['paid_amount']) ?> USD per month.</p>
             <?php else: ?><p class="text-danger">Accepted terms need review. A verified price or plan cannot be shown from this record.</p><?php endif; ?>
             <?php if (($record['subscription_rate_matches'] ?? null) === false): ?><p class="text-danger">Subscription rate differs from the recorded accepted terms.</p><?php endif; ?>
-            <dl class="mb-2">
+            <dl class="trial-record-facts">
                 <dt>Terms accepted</dt><dd><?= e($record['accepted_at']) ?> UTC</dd>
                 <dt>Recorded trial end</dt><dd><?= e($record['ends_at']) ?> UTC</dd>
                 <dt>Website service</dt><dd><?= $record['service_id'] === null ? 'Service missing or ownership changed' : '#'.e((string)$record['service_id']).' · '.e($serviceLabels[$record['service_state']] ?? 'State needs review') ?></dd>
@@ -65,25 +86,41 @@ $invoiceLabels = ['unpaid' => 'Needs payment', 'paid' => 'Paid', 'waived' => 'Pa
 </div>
 
 <?php else: ?>
-<div class="container py-4 site-admin">
-<h1>Website trial offers</h1>
-<p><a href="/admin/products">Back to products and plans</a></p>
-<p><a href="/admin/trial-offers?view=enrollments">Review recorded customer trials</a></p>
-<p class="alert alert-info"><strong>Preparatory configuration.</strong> Saving an offer here does not enroll a customer or activate trial signup. Trial enrollment and automatic paid billing require their separate integrated workflow and clearly accepted terms.</p>
+<div class="container py-4 site-admin staff-trials">
+<header class="trial-admin-heading">
+    <p>Website plans</p>
+    <h1>Website trial offers</h1>
+    <nav aria-label="Trial management">
+        <a href="/admin/products">Back to products and plans</a>
+        <a href="/admin/trial-offers?view=enrollments">Review recorded customer trials</a>
+    </nav>
+</header>
+<p class="trial-offer-note">Saving an offer here does not enroll a customer or activate trial signup. Customers must request a trial with clearly accepted terms before it can convert to paid billing.</p>
 <p>Offers start disabled. Choose 1–90 days for an existing paid USD monthly website plan. Prices shown below come from the current catalog.</p>
 <?php if ($offers === []): ?><p>No website plans are available. Create a paid website plan in the catalog first.</p><?php endif; ?>
 <?php foreach ($offers as $offer): ?>
 <section class="card card-body mb-3" aria-labelledby="trial-plan-<?= (int) $offer['id'] ?>">
 <h2 id="trial-plan-<?= (int) $offer['id'] ?>" class="h5"><?= e($offer['product_name']) ?> / <?= e($offer['name']) ?></h2>
-<p><?= e((string) $offer['price_monthly']) ?> <?= e((string) $offer['currency']) ?> per month · <?= $offer['enabled'] ? 'Offer enabled in configuration' : 'Offer disabled' ?> · Revision <?= (int) $offer['revision'] ?></p>
+<p class="trial-record-owner">
+    <span><?= e((string) $offer['price_monthly']) ?> <?= e((string) $offer['currency']) ?> per month<?php if ($offer['revision'] > 0): ?>
+        · Revision <?= (int) $offer['revision'] ?><?php endif; ?></span>
+    <strong><?= $offer['enabled'] ? 'Offer enabled in configuration' : 'Offer disabled' ?></strong>
+</p>
 <?php if (!$offer['eligible']): ?><p class="text-danger">This plan is not an active paid USD monthly website plan. Its offer cannot be enabled. An existing offer can still be disabled.</p><?php endif; ?>
-<?php if ($offer['eligible'] || $offer['revision'] > 0): ?>
-<form method="post" action="/admin/trial-offers/<?= (int) $offer['id'] ?>">
+<?php if ($offer['eligible'] || ($offer['enabled'] && $offer['revision'] > 0)): ?>
+<form method="post" action="/admin/trial-offers/<?= (int) $offer['id'] ?>" class="trial-offer-controls" aria-labelledby="trial-plan-<?= (int) $offer['id'] ?>">
 <?= csrf_input() ?><input type="hidden" name="revision" value="<?= (int) $offer['revision'] ?>">
+<?php if ($offer['eligible']): ?>
+<div>
 <label class="form-label" for="trial-days-<?= (int) $offer['id'] ?>">Trial length in days</label>
-<input class="form-control mb-2" style="max-width:12rem" id="trial-days-<?= (int) $offer['id'] ?>" name="trial_days" type="number" min="1" max="90" step="1" value="<?= (int) $offer['trial_days'] ?>" required>
-<label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="enabled" value="1" <?= $offer['enabled'] ? 'checked' : '' ?>><span class="form-check-label">Enable this offer in configuration</span></label>
+<input class="form-control" id="trial-days-<?= (int) $offer['id'] ?>" name="trial_days" type="number" min="1" max="90" step="1" value="<?= (int) $offer['trial_days'] ?>" required>
+</div>
+<label class="form-check"><input class="form-check-input" type="checkbox" name="enabled" value="1" <?= $offer['enabled'] ? 'checked' : '' ?>><span class="form-check-label">Enable this offer in configuration</span></label>
 <button class="btn btn-outline-primary" type="submit">Save trial offer</button>
+<?php else: ?>
+<input type="hidden" name="trial_days" value="<?= (int) $offer['trial_days'] ?>">
+<button class="btn btn-outline-danger" type="submit">Disable this offer</button>
+<?php endif; ?>
 </form>
 <?php endif; ?>
 </section>

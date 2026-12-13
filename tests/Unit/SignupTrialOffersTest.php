@@ -30,7 +30,15 @@ return [
         test_assert_true(str_contains($html,'does not enroll a customer or activate trial signup'));
         test_assert_true(str_contains($html,'clearly accepted terms'));
         test_assert_same(2,substr_count($html,'name="revision"'));
+        test_assert_true(!str_contains($html, 'Revision 0'));
+        test_assert_true(str_contains($html, 'Revision 3'));
         test_assert_true(str_contains($html,'min="1" max="90" step="1"'));
         test_assert_true(str_contains($html,'Its offer cannot be enabled'));
+        test_assert_same(1, substr_count($html, 'name="enabled"'));
+        $retired = explode('action="/admin/trial-offers/2"', $html, 2)[1];
+        test_assert_true(str_contains($retired, 'name="revision" value="3"'));
+        test_assert_true(str_contains($retired, 'type="hidden" name="trial_days" value="90"'));
+        test_assert_true(!str_contains($retired, 'name="enabled"'));
+        test_assert_true(str_contains($retired, '>Disable this offer</button>'));
     },
 ];

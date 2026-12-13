@@ -9,6 +9,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const directory = process.env.SIGNUP_TRIAL_HTML_DIR;
 assert.ok(directory, 'Render real integration HTML with SIGNUP_TRIAL_HTML_DIR first.');
 const css = readFileSync(new URL('../../public/assets/app.css',import.meta.url),'utf8');
+const panel = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 const bootstrap = process.env.FORMS_BOOTSTRAP_CSS ? readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8') : '';
 for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
     test(`explicit native trial acceptance and recorded dates at ${width}px`,{timeout:30000},async t=>{
@@ -30,11 +31,18 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
                     body: html,
                 });
             }
+            if (url.pathname === '/assets/panel-product.css') {
+                return route.fulfill({ contentType: 'text/css', body: panel });
+            }
             if(url.pathname.endsWith('.css')){return route.fulfill({contentType:'text/css',body:url.href.includes('bootstrap')?bootstrap:css});}
             return route.abort();
         });
         const page=await context.newPage();page.setDefaultTimeout(5000);
         await page.goto('https://trial.example.test/trials/1');
+        const stages = page.getByRole('region', { name: 'What happens at trial end' }).getByRole('listitem');
+        assert.equal(await stages.count(), 3);
+        assert.equal(await stages.nth(1).getByText('$12.70 USD per month.').isVisible(), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
         const form=page.locator('form[action="/trials/1"]');
         const consent=form.getByRole('checkbox');
         assert.equal(await consent.isChecked(),false);

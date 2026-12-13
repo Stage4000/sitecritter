@@ -4,14 +4,15 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
     [$accepted, $event, $history, $identity, $planId] = $scope('accepted', 'event', 'history', 'identity', 'planId');
     [$progress, $record, $terms] = $scope('progress', 'record', 'terms');
 }
-?><div class="container py-3 text-break site-trial-page site-workspace" style="max-width:48rem">
+?><div class="container py-3 text-break site-trial-page site-workspace" style="max-width:52rem">
+    <?php require __DIR__ . '/partials/trial-terms-style.php'; ?>
     <?php if (isset($accepted)): ?>
         <header class="site-trial-heading">
-            <p class="site-catalog-kicker">Your plan</p>
+            <p class="site-catalog-kicker">Your plan · <?= e(['pending' => 'Requested', 'active' => 'Active', 'canceled' => 'Canceled', 'converted' => 'Invoiced'][$record['status']] ?? 'Check status') ?></p>
             <h1>Your recorded trial</h1>
             <p><?= e($accepted['product_name']) ?> · <?= e($accepted['plan_name']) ?></p>
         </header>
-        <dl class="site-trial-terms-summary">
+        <dl class="site-trial-terms-summary" aria-label="Accepted terms">
             <dt>Trial starts</dt><dd><time datetime="<?= e(str_replace(' ','T',$accepted['trial_starts_at']).'Z') ?>"><?= e($accepted['trial_starts_at']) ?> UTC</time></dd>
             <dt><?= $record['status']==='canceled' ? 'Original trial end' : 'Trial end' ?></dt><dd><time datetime="<?= e(str_replace(' ','T',$accepted['trial_ends_at']).'Z') ?>"><?= e($accepted['trial_ends_at']) ?> UTC</time></dd>
             <dt>Accepted monthly price after the trial</dt><dd>$<?= e($accepted['paid_amount']) ?> USD per month</dd>
@@ -28,7 +29,7 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
             <p role="status">Your trial is active. If it is still active when it ends, an unpaid invoice will be created automatically. The paid service period starts only after payment. You will not be charged automatically.</p>
         <?php endif; ?>
         <?php if (isset($progress)): ?>
-            <section aria-labelledby="trial-setup-heading" class="border rounded p-3 my-4">
+            <section aria-labelledby="trial-setup-heading" class="trial-card">
                 <h2 id="trial-setup-heading" class="h4"><?= e($progress['label']) ?></h2>
                 <p><?= e($progress['detail']) ?></p>
                 <?php if ($progress['queued_at'] !== null): ?>
@@ -50,7 +51,8 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
             </section>
         <?php endif; ?>
         <?php if (in_array($record['status'],['pending','active'],true)): ?>
-            <form method="post" action="/trials/<?= e((string)$planId) ?>/cancel" class="mt-4">
+            <form method="post" action="/trials/<?= e((string)$planId) ?>/cancel" class="trial-card" aria-labelledby="trial-cancel-heading">
+                <h2 id="trial-cancel-heading" class="h5">End your trial</h2>
                 <?= csrf_input() ?>
                 <input type="hidden" name="trial_identity" value="<?= e($identity) ?>">
                 <input type="hidden" name="terms_sha256" value="<?= e($accepted['terms_sha256']) ?>">
@@ -63,7 +65,7 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
             </form>
         <?php endif; ?>
         <?php if (isset($history) && $history['events'] !== []): ?>
-            <section aria-labelledby="trial-history-heading" class="my-4">
+            <section aria-labelledby="trial-history-heading" class="trial-card">
                 <h2 id="trial-history-heading" class="h4">Recorded trial activity</h2>
                 <ol class="ps-4">
                     <?php foreach ($history['events'] as $event): ?>
@@ -82,14 +84,26 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
             <h1>Review your trial terms</h1>
             <h2 class="h4"><?= e($terms['product_name']) ?> · <?= e($terms['plan_name']) ?></h2>
         </header>
-        <section class="site-billing-note" aria-labelledby="trial-charge-heading">
+        <section class="trial-card" aria-labelledby="trial-charge-heading">
             <h2 id="trial-charge-heading">What happens at trial end</h2>
-            <p>Your <?= e((string)$terms['trial_days']) ?>-day trial begins when you confirm. The exact start and end dates will be recorded and shown on this page.</p>
-            <p><strong>If the trial is still active when it ends, an unpaid invoice is created automatically at $<?= e($terms['paid_amount']) ?> USD per month.</strong></p>
-            <p>You will not be charged automatically. The paid service period starts only after you pay through the invoice’s checkout.</p>
+            <ol class="trial-stages" role="list">
+                <li>
+                    <h3>When you confirm</h3>
+                    <p>Your <?= e((string)$terms['trial_days']) ?>-day trial begins when you confirm. The exact start and end dates will be recorded and shown on this page.</p>
+                </li>
+                <li>
+                    <h3>At the end of the trial</h3>
+                    <p>If the trial is still active when it ends, an unpaid invoice is created automatically at <strong>$<?= e($terms['paid_amount']) ?> USD per month.</strong></p>
+                </li>
+                <li>
+                    <h3>Payment</h3>
+                    <p>You will not be charged automatically. The paid service period starts only after you pay through the invoice’s checkout.</p>
+                </li>
+            </ol>
         </section>
-        <p>One signup trial per customer account, before its first service.</p>
-        <form method="post" action="/trials/<?= e((string)$planId) ?>">
+        <form method="post" action="/trials/<?= e((string)$planId) ?>" class="trial-card" aria-labelledby="trial-confirm-heading">
+            <h2 id="trial-confirm-heading">Confirm your plan</h2>
+            <p>One signup trial per customer account, before its first service.</p>
             <?= csrf_input() ?>
             <input type="hidden" name="trial_identity" value="<?= e($identity) ?>">
             <input type="hidden" name="terms_sha256" value="<?= e($terms['terms_sha256']) ?>">
@@ -100,6 +114,8 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
             <button class="btn btn-primary" type="submit">Accept terms and request trial</button>
         </form>
     <?php endif; ?>
-    <a class="btn btn-outline-secondary mt-3" href="/catalog">Back to plans</a>
-    <a class="btn btn-link mt-3" href="/dashboard">Dashboard</a>
+    <nav aria-label="Trial navigation" class="d-flex flex-wrap gap-2 mt-3">
+        <a class="btn btn-outline-secondary" href="/catalog">Back to plans</a>
+        <a class="site-link d-inline-flex align-items-center px-2" href="/dashboard">Dashboard</a>
+    </nav>
 </div>
