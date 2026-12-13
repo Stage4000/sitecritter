@@ -43,8 +43,8 @@ $connectionBlocked = [
     'service_inactive' => 'New checks are paused while this hosting service is inactive. Existing observations remain available below.',
     'service_held' => 'New checks are paused while this hosting service is on hold. Existing observations remain available below.',
     'challenge_required' => 'Prepare a verification file to check the content served by this website.',
-    'challenge_expired' => 'This verification file has expired. Prepare a replacement and upload it before checking again.',
-    'target_changed' => 'The saved website target has changed. Prepare a replacement verification file for the current domain.',
+    'challenge_expired' => 'This file has expired. Create a new file, upload it, then check again.',
+    'target_changed' => 'The site address changed. Create and upload a new file for this domain.',
     'check_in_progress' => 'A check is in progress. Refresh this page to inspect its result.',
     'cooldown' => 'Please wait before running another check.',
     'rate_limit' => 'This account has reached the hourly check limit. Wait and refresh before trying again.',
@@ -104,7 +104,12 @@ $connectionShowObservation = static function (array $observation, bool $detail =
         <h2 id="connection-target-heading">Saved primary domain</h2>
         <?php if ($connectionTarget === null): ?><p>No single usable primary domain is available.</p><a href="<?= e($connectionBase . '#primary-domain') ?>">Review this website’s domain setup</a>
         <?php else: ?><p class="connection-host"><?= e($connectionTarget['hostname']) ?></p><p class="connection-address"><span>Exact HTTPS address</span> <code><?= e($connectionTarget['httpsUrl']) ?></code></p><p class="connection-muted">This saved address is the target. Opening this page does not contact it.</p><?php endif; ?>
-        <?php if ($connectionWorkspace['blockedReason'] !== null && !($connectionChallenge === null && $connectionCanPrepare && $connectionWorkspace['blockedReason'] === 'challenge_required')): ?><p class="connection-notice" role="status"><?= e($connectionBlocked[$connectionWorkspace['blockedReason']] ?? 'A fresh connection state is needed before continuing.') ?></p><?php endif; ?>
+        <?php if ($connectionWorkspace['blockedReason'] !== null && !($connectionChallenge === null && $connectionCanPrepare && $connectionWorkspace['blockedReason'] === 'challenge_required')): ?>
+            <p class="connection-notice" role="status"><?= e($connectionBlocked[$connectionWorkspace['blockedReason']] ?? 'A fresh connection state is needed before continuing.') ?></p>
+            <?php if ($connectionCanPrepare && $connectionChallenge !== null && in_array($connectionWorkspace['blockedReason'], ['challenge_expired', 'target_changed'], true)): ?>
+                <a class="btn btn-outline-primary connection-recovery-link" href="#connection-replace">Replace file</a>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php if ($connectionTarget !== null && $connectionChallenge === null): ?>
             <p>Prepare a short-lived verification file to place on this website.</p>
             <form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="prepare"><button class="btn btn-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Prepare verification file</button></form>
@@ -176,7 +181,15 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                     <li><h3>Run a connection check</h3><p>The check can take about 10 seconds. It makes a bounded read-only request; it does not change DNS, certificates, mail, publication or backups.</p><form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="check"><input type="hidden" name="challenge_id" value="<?= e($connectionChallenge['id']) ?>"><button class="btn btn-primary" type="submit"<?= $connectionCanCheck ? '' : ' disabled' ?>>Run check</button></form></li>
                 </ol>
             <?php endif; ?>
-            <details class="connection-disclosure"<?= $connectionCurrentChallenge ? '' : ' open' ?>><summary>Replace verification file</summary><p>This prepares a new file. The previous file will no longer be accepted by new checks. It does not remove the old file from your website.</p><form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="reset"><label class="connection-confirm"><input type="checkbox" name="confirm_reset" value="1" required><span>I will upload the replacement file before checking again.</span></label><button class="btn btn-outline-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Prepare replacement file</button></form></details>
+            <details class="connection-disclosure" id="connection-replace"<?= $connectionCurrentChallenge ? '' : ' open' ?>>
+                <summary>Replace file</summary>
+                <p>A new file replaces the old one for future checks. It does not remove the old file from your site.</p>
+                <form method="post" action="<?= e($connectionPath) ?>">
+                    <?php $connectionReceipt(); ?><input type="hidden" name="action" value="reset">
+                    <label class="connection-confirm"><input type="checkbox" name="confirm_reset" value="1" required><span>I will upload the new file before checking again.</span></label>
+                    <button class="btn btn-outline-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Create new file</button>
+                </form>
+            </details>
         <?php endif; ?>
     </section>
     <?php endif; ?>
