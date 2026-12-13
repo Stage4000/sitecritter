@@ -56,7 +56,7 @@ final class CustomerSupportController
                 return $this->denied(403);
             }
             $grant = CustomerSupportGrants::id($request->route('id'));
-            if (!$grant) {
+            if ($grant === null) {
                 return $this->denied(404);
             }
             $this->grants()->revoke($grant, $actor, (int) $customer);
@@ -67,12 +67,12 @@ final class CustomerSupportController
 
     public function code(Request $request): Response
     {
-        return $this->controlled('admin', function (int $actor, ?int $unused) use ($request): Response {
+        return $this->controlled('admin', function (int $actor) use ($request): Response {
             if (!$this->tokenValid($request)) {
                 return $this->denied(403);
             }
             $customer = CustomerSupportGrants::id($request->route('id'));
-            if (!$customer) {
+            if ($customer === null) {
                 return $this->denied(404);
             }
             return $this->render('support/code', [
@@ -84,13 +84,13 @@ final class CustomerSupportController
 
     public function start(Request $request): Response
     {
-        return $this->controlled('admin', function (int $actor, ?int $unused) use ($request): Response {
+        return $this->controlled('admin', function (int $actor) use ($request): Response {
             if (!$this->tokenValid($request) || isset($_SESSION[CustomerSupportGrants::SESSION_KEY])) {
                 return $this->denied(403);
             }
             $grant = CustomerSupportGrants::id($request->bodyInput('grant_id'));
             $customer = CustomerSupportGrants::id($request->route('id'));
-            if (!$grant || !$customer) {
+            if ($grant === null || $customer === null) {
                 return $this->denied(404);
             }
             $_SESSION[CustomerSupportGrants::SESSION_KEY] = $this->grants()->start($grant, $actor, $customer);
@@ -100,7 +100,7 @@ final class CustomerSupportController
 
     public function switchAdmin(Request $request): Response
     {
-        return $this->controlled('admin', function (int $actor, ?int $unused) use ($request): Response {
+        return $this->controlled('admin', function (int $actor) use ($request): Response {
             if (!$this->tokenValid($request) || isset($_SESSION[CustomerSupportGrants::SESSION_KEY])) {
                 return $this->denied(403);
             }
@@ -108,7 +108,7 @@ final class CustomerSupportController
             $workspaceOnly = $request->bodyInput('customer_workspace') === '1' && $rawTarget === null;
             $target = CustomerSupportGrants::id($rawTarget);
             $customer = CustomerSupportGrants::id($request->route('id'));
-            if (!$customer || (!$target && !$workspaceOnly)) {
+            if ($customer === null || ($target === null && !$workspaceOnly)) {
                 return $this->denied(404);
             }
             $_SESSION[CustomerSupportGrants::SESSION_KEY] = $this->grants()->startAdminSwitch($actor, $customer, $target);
@@ -119,7 +119,7 @@ final class CustomerSupportController
 
     public function end(Request $request): Response
     {
-        return $this->controlled('admin', function (int $actor, ?int $unused) use ($request): Response {
+        return $this->controlled('admin', function (int $actor) use ($request): Response {
             if (!$this->tokenValid($request)) {
                 return $this->denied(403);
             }
@@ -140,7 +140,7 @@ final class CustomerSupportController
         }
         $customer = CustomerSupportGrants::id($this->app->auth()->user()['customer_id'] ?? null);
         $id = CustomerSupportGrants::id($request->route('id'));
-        if (!$id || !$customer) {
+        if ($id === null || $customer === null) {
             return $this->denied(404);
         }
         $statement = $this->app->db()->prepare(
@@ -168,7 +168,7 @@ final class CustomerSupportController
         $service = CustomerSupportGrants::id($request->route('id'));
         $page = CustomerSupportGrants::id($request->route('pageId'));
         $session = CustomerSupportGrants::session();
-        if (!$customer || !$service || !$page || !$session || $session['customer_id'] !== $customer) {
+        if ($customer === null || $service === null || $page === null || !$session || $session['customer_id'] !== $customer) {
             return $this->denied(404);
         }
         $drafts = new CustomerSupportDrafts($this->app);
@@ -180,7 +180,7 @@ final class CustomerSupportController
         if ($request->method() === 'POST') {
             $revision = CustomerSupportGrants::id($request->bodyInput('revision_id'));
             $input = $request->bodyInput('text');
-            if (!$this->tokenValid($request) || !$revision || !is_array($input) || $input === []
+            if (!$this->tokenValid($request) || $revision === null || !is_array($input) || $input === []
                 || array_diff_key($input, $editor['fields']) !== []) {
                 return $this->denied(403);
             }
@@ -217,9 +217,9 @@ final class CustomerSupportController
             $identity = $this->app->auth()->refreshRealUser();
             $actor = CustomerSupportGrants::id($identity['id'] ?? null);
             $customer = CustomerSupportGrants::id($identity['customer_id'] ?? null);
-            $roles = $identity['roles'] ?? [];
-            if (!$actor || !in_array($role, $roles, true)
-                || ($role === 'customer' && (!$customer || in_array('admin', $roles, true)))) {
+            $roles = $identity['roles'] ?? null;
+            if ($actor === null || !is_array($roles) || !in_array($role, $roles, true)
+                || ($role === 'customer' && ($customer === null || in_array('admin', $roles, true)))) {
                 return $this->denied(403);
             }
             return $operation($actor, $customer);
