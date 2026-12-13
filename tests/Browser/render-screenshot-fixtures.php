@@ -421,6 +421,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             ]);
         }
         if ($view === 'customer/dashboard') {
+            $data['services'] = [array_replace($service, [
+                'status' => 'active', 'builder_enabled' => 1,
+                'website' => array_replace($context['website'], [
+                    'service_id' => $service['id'], 'builder_enrolled' => 1, 'publish_status' => 'draft',
+                    'pages' => [['id' => $fixture->homePageId, 'title' => 'Studio hours',
+                        'is_homepage' => 1, 'updated_at' => '2026-10-26 09:00:00']],
+                ]),
+            ])];
             $data['subscriptions'] = [[
                 'product_name' => 'Business Email', 'plan_name' => 'Synthetic inbox plan',
                 'status' => 'active', 'service_status' => 'active',
@@ -555,6 +563,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $firstWebsite = $siteOperations['service'];
+    $guide = new App\Services\OnboardingService();
+    $firstWebsite['onboarding'] = $guide->serviceChecklist($firstWebsite);
+    $firstDashboard = array_replace($base, ['services' => [$firstWebsite],
+        'dashboard_onboarding' => $guide->dashboardSummary([$firstWebsite])]);
+    $firstDashboard['dashboard_onboarding']['homepages'] = [['id' => 75, 'name' => 'Summer studio']];
+    $save('state-first-homepage', $render('customer/dashboard', $firstDashboard, 'customer'),
+        ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
     $customOperations = $base;
     $customOperations['service'] = array_replace($service, ['status' => 'active', 'builder_enabled' => 0, 'website' => null]);
     $save('state-custom-website-operations', $render('customer/service-detail', $customOperations, 'customer'),
