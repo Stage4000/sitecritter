@@ -121,9 +121,16 @@ class BuilderService
     /**
      * @return array<mixed>
      */
-    public function createPageDraftForCustomerService(int $customerId, int $serviceId, ?int $templatePageId = null): array
-    {
+    public function createPageDraftForCustomerService(
+        int $customerId,
+        int $serviceId,
+        ?int $templatePageId = null,
+        ?string $designKey = null
+    ): array {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if ($templatePageId !== null && $designKey !== null) {
+            throw new RuntimeException('Choose one starting point for this page.');
+        }
         $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
         $page = $this->blankPageDraft($isFirstPage);
         if (!$isFirstPage) {
@@ -141,8 +148,10 @@ class BuilderService
         $selectedTemplatePage = null;
         $selectedTemplatePageId = 0;
 
-        if ($templatePageId !== null && $templatePageId > 0) {
-            $templatePage = $this->app->templates()->activeTemplatePage($templatePageId);
+        if ($designKey !== null || ($templatePageId !== null && $templatePageId > 0)) {
+            $templatePage = $designKey !== null
+                ? BuilderPageDesigns::page($designKey)
+                : $this->app->templates()->activeTemplatePage($templatePageId);
 
             if ($templatePage === null) {
                 throw new RuntimeException('Template page not found.');
@@ -170,7 +179,8 @@ class BuilderService
 
             $editor = $this->schemaToEditorFields($content);
             $selectedTemplatePageId = (int) $templatePage['id'];
-            $selectedTemplatePage = [
+            // Standalone designs have no entry in the database template selector.
+            $selectedTemplatePage = $designKey !== null ? null : [
                 'template_name' => (string) ($templatePage['template_name'] ?? 'Template'),
                 'page_title' => (string) ($templatePage['title'] ?? 'Page'),
                 'page_slug' => (string) ($templatePage['slug'] ?? '/'),
@@ -193,6 +203,17 @@ class BuilderService
             'preview_viewports' => $this->previewViewports()->presets(),
             'default_preview_viewport' => $this->previewViewports()->defaultPresetId(),
         ];
+    }
+
+    public function previewPageDesign(int $customerId, int $serviceId, string $key): string
+    {
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
+        $page = BuilderPageDesigns::page($key);
+        $website = $context['website'];
+
+        return $this->renderPageHtml(
+            $this->renderSiteName($website, $context['service']), $website, $page, $page['content'], [], true
+        );
     }
 
     /**
@@ -2153,7 +2174,7 @@ HTML;
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
-        $button = $this->publicButton($section['button'] ?? null, 'Learn more');
+        $button = $this->publicHeroButton($section['button'] ?? null);
         $buttonLabel = htmlspecialchars($button['label'], ENT_QUOTES, 'UTF-8');
         $buttonUrl = htmlspecialchars($button['url'], ENT_QUOTES, 'UTF-8');
         $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
@@ -2390,9 +2411,8 @@ HTML;
     {
         $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
         $body = nl2br(HtmlText::escape(trim((string) ($section['body'] ?? ''))));
-        $button = $this->publicButton($section['button'] ?? null);
-        $label = HtmlText::escape($button['label']);
-        $url = HtmlText::escape($button['url']);
+        $label = HtmlText::escape(trim((string) ($section['button']['label'] ?? '')));
+        $url = e($this->safePublicUrl((string) ($section['button']['url'] ?? '')));
         $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
         $bodyHtml = $body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . $body . '</div>';
         $buttonHtml = $label === '' || $url === '' ? '' : '<a class="button builder-cta-button" href="' . $url . '">' . $label . '</a>';
@@ -2840,7 +2860,7 @@ CSS;
     }
 
     /** @return array{label:string,url:string} */
-    private function publicButton(mixed $button, string $defaultLabel = ''): array
+    private function publicHeroButton(mixed $button): array
     {
         if (!is_array($button)) {
             return ['label' => '', 'url' => ''];
@@ -2849,7 +2869,7 @@ CSS;
         /** @var mixed $url */
         $url = $button['url'] ?? null;
         /** @var mixed $label */
-        $label = $button['label'] ?? $defaultLabel;
+        $label = $button['label'] ?? 'Learn more';
         if (!is_string($url) || !is_string($label)) {
             return ['label' => '', 'url' => ''];
         }
