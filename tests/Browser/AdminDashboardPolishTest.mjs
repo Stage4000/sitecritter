@@ -216,6 +216,31 @@ for (const width of [320, 390, 768, 1280]) {
         await Promise.all([page.waitForURL(origin+'/admin/services'),reset.press('Enter')]);
         assert.equal(await stage.inputValue(),'');
         assert.equal(await details.count(),9);
+        const billing = page.getByLabel('Billing status', {exact:true});
+        await billing.selectOption('overdue');
+        await Promise.all([page.waitForURL(url => url.searchParams.get('billing_status') === 'overdue'), submit.press('Enter')]);
+        assert.equal(await billing.inputValue(), 'overdue');
+        assert.deepEqual(await details.evaluateAll(links => links.map(link => link.pathname)), ['/admin/services/112']);
+        const table = page.getByRole('table', {name:'Services table'});
+        const row = table.getByRole('row').last();
+        assert.equal(await row.getByRole('link', {name:'Beta Shop'}).getAttribute('href'), '/admin/customers/2');
+        assert.equal(await row.getByText('Overdue', {exact:true}).isVisible(), true);
+        for (const scale of [100, 200]) {
+            await page.evaluate(value => document.documentElement.style.setProperty('font-size', value + '%', 'important'), scale);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            assert.equal(await row.evaluate(element => [...element.querySelectorAll('th,td,a')].every(cell => {
+                const rect = cell.getBoundingClientRect();
+                return rect.left >= 0 && rect.right <= innerWidth + 1 && cell.scrollWidth <= cell.clientWidth + 1;
+            })), true, 'every service field is readable without a horizontal scroll');
+        }
+        await stage.selectOption('verification');
+        await Promise.all([page.waitForURL(url => url.searchParams.get('launch_stage') === 'verification'), submit.press('Enter')]);
+        assert.equal(await billing.inputValue(), 'overdue');
+        assert.equal(await details.count(), 0);
+        await page.getByText(/No matching services/).waitFor();
+        await Promise.all([page.waitForURL(origin+'/admin/services'), reset.press('Enter')]);
+        assert.equal(await billing.inputValue(), '');
+        assert.equal(await details.count(), 9);
     });
 }
 
