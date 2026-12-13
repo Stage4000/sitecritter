@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if (!isset($argv)) {
+    fwrite(STDERR, "CLI arguments are unavailable.\n");
+    exit(2);
+}
 $options = array_slice($argv, 1);
 if ($options !== [] && $options !== ['--builder-only']) {
     fwrite(STDERR, "Usage: php bin/seed-catalog.php [--builder-only]\n");
