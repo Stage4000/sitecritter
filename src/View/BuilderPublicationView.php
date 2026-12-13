@@ -267,7 +267,7 @@ final class BuilderPublicationView
                 <summary>Check address changes (<?= $redirectCount ?>)</summary>
                 <ul>
                     <?php foreach ($nextRedirects as $from => $to): ?>
-                        <li><code><?= self::escape((string) $from) ?></code> redirects to <code><?= self::escape($to) ?></code></li>
+                        <li><code><?= self::escape($from) ?></code> redirects to <code><?= self::escape($to) ?></code></li>
                     <?php endforeach; ?>
                 </ul>
             </details>
