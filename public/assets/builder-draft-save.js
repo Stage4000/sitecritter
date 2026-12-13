@@ -9,6 +9,9 @@
     const message = feedback?.querySelector('[data-draft-message]');
     const errors = feedback?.querySelector('[data-draft-errors]');
     const recovery = feedback?.querySelector('[data-draft-recovery]');
+    const previewLink = feedback?.querySelector('[data-saved-preview-link]');
+    const previewWarning = form.querySelector('[data-preview-warning]');
+    const review = form.querySelector('[data-preview-review]');
     const buttons = [...form.querySelectorAll('button[type=submit]')].filter(button => button.form === form);
     const service = form.dataset.serviceId, page = form.dataset.pageId;
     const path = '/services/' + service + '/builder/pages/' + page;
@@ -32,11 +35,16 @@
     const update = () => {
         for (const button of buttons) button.disabled = !!pending || paused;
         form.setAttribute('aria-busy', pending ? 'true' : 'false');
-        form.dataset.unsaved = dirty() || !!pending || uncertain ? 'true' : 'false';
+        const changed = dirty();
+        const unsaved = changed || !!pending || uncertain;
+        form.dataset.unsaved = unsaved ? 'true' : 'false';
         form.dataset.draftPaused = paused ? 'true' : 'false';
-        status.className = 'badge ' + (paused || dirty() ? 'text-bg-warning' : pending ? 'text-bg-info' : 'text-bg-secondary');
-        status.textContent = paused ? 'Saving is paused' : pending ? 'Saving draft…' : dirty() ? 'Unsaved changes' : acknowledged ? 'Draft saved' : 'All changes saved';
-        const stale = dirty() || !!pending || uncertain || acknowledged;
+        status.className = 'badge ' + (paused || changed ? 'text-bg-warning' : pending ? 'text-bg-info' : 'text-bg-secondary');
+        status.textContent = paused ? 'Saving is paused' : pending ? 'Saving draft…' : changed ? 'Unsaved changes' : acknowledged ? 'Draft saved' : 'All changes saved';
+        if (previewLink) previewLink.hidden = unsaved || !feedback.classList.contains('site-notice--success');
+        if (previewWarning) previewWarning.hidden = !unsaved;
+        if (review) review.hidden = unsaved;
+        const stale = unsaved || acknowledged;
         const report = form.querySelector('[data-draft-quality-report]');
         const warning = form.querySelector('[data-draft-quality-stale]');
         if (report) report.hidden = stale;
@@ -138,8 +146,9 @@
                 saved = JSON.stringify(JSON.parse(operation.values).map(([name, value]) => [name, metadataFields.includes(name) ? receipt.metadata[name] : value]));
                 for (const field of metadataFields) if (metadataControls[field].value === operation.metadata[field]) metadataControls[field].value = receipt.metadata[field];
                 retained = false; revision.value = receipt.revision; acknowledged = true;
+                form.dispatchEvent(new CustomEvent('builder:draft-saved', { detail: { revision: receipt.revision } }));
                 notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.'
-                    : 'Draft saved. Refresh preview to see it. Your public site has not changed.', 'success');
+                    : 'Draft saved. Your public site has not changed.', 'success');
             } else if (response.status === 413 && result.ok === false && validErrors(result.errors)) {
                 // Size rejection is about the whole draft, not a particular field.
                 notice(result.errors._form || 'This draft is too large to save. Shorten it and choose Save draft again.', 'danger');
