@@ -1023,8 +1023,8 @@ class BuilderService
         }
         $hosts = [];
         if (is_array($service['domains'] ?? null)) {
-            foreach ($service['domains'] as $domain) {
-                if (is_array($domain) && is_string($domain['domain_name'] ?? null)) {
+            foreach (array_filter($service['domains'], is_array(...)) as $domain) {
+                if (is_string($domain['domain_name'] ?? null)) {
                     $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
                 }
             }
