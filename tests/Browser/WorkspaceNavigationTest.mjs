@@ -574,3 +574,47 @@ test('explicit appearance overrides the device across the site panels and articl
         await fits(page);
     }
 });
+
+for (const width of [390, 1024, 1440]) {
+    test(`tool finder preserves the website and unsaved editor changes at ${width}px`, {timeout:45000}, async t => {
+        const {page, editor, responses} = await environment(t,width);
+        await page.goto(origin + editor);
+        const state = responses[0].state;
+        const nav = page.getByRole('navigation',{name:'Website navigation'});
+        const toggle = nav.locator('summary');
+        assert.equal(await toggle.isVisible(),width < 1280);
+        if (width < 1280) {
+            assert.ok((await nav.boundingBox()).height <= 80,'closed website menu leaves space for the editor');
+            await toggle.press('Enter');
+            assert.equal(await nav.getByRole('link',{name:'Edit website'}).isVisible(),true);
+            await toggle.press('Space');
+        }
+        const edit = page.locator('[name="form_heading"]');
+        await edit.fill('Draft note');
+        await edit.press('Control+k');
+        assert.equal(await page.getByRole('dialog').count(),0,'text editing shortcut stays in the field');
+        const trigger=page.getByRole('button',{name:'Find a tool',exact:true});
+        await trigger.press('Control+k');
+        const dialog=page.getByRole('dialog',{name:'Find a tool'});
+        const input=dialog.getByRole('searchbox');
+        await input.fill('builder');
+        assert.equal(await dialog.getByRole('link',{name:'Edit website'}).getAttribute('href'),root+'/builder');
+        await input.fill('messages');
+        assert.equal(await dialog.getByRole('link').getAttribute('href'),root+'/forms');
+        const leave=page.waitForEvent('dialog').then(async warning=>{
+            assert.equal(warning.type(),'beforeunload');
+            await warning.dismiss();
+        });
+        await Promise.all([leave,input.press('Enter')]);
+        assert.equal(page.url(),origin+editor);
+        assert.equal(await edit.inputValue(),'Draft note');
+        const confirm=page.waitForEvent('dialog').then(warning=>warning.accept());
+        await trigger.click();
+        await input.fill('messages');
+        await input.press('ArrowDown');
+        await Promise.all([confirm,page.waitForURL(origin+root+'/forms'),page.keyboard.press('Enter')]);
+        await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+        for(const response of responses) assert.deepEqual(response.state,state);
+        await fits(page);
+    });
+}
