@@ -76,6 +76,13 @@
 .site-product-panel .site-dashboard-service { background: var(--dash-surface); padding: 1.25rem; border-radius: .65rem; }
 .site-dashboard-service h4 { font-size: 1.05rem; font-weight: 700; }
 .site-dashboard-service-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.site-product-panel .site-dashboard-service-actions .btn-outline-secondary { color: var(--dash-ink); border-color: var(--dash-muted); }
+.site-product-panel .site-dashboard-service-actions .btn-outline-secondary:hover { color: var(--dash-ink); background: var(--dash-subtle); }
+.site-product-panel .site-dashboard-service-actions .btn-outline-secondary:focus-visible { color: var(--dash-ink); outline: 3px solid var(--dash-action); outline-offset: 2px; }
+.site-dashboard-content-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-top: .75rem; }
+.site-dashboard-content-shortcuts > span { width: 100%; color: var(--dash-muted); font-size: .75rem; font-weight: 700; letter-spacing: .055em; text-transform: uppercase; }
+.site-dashboard-content-shortcuts a { display: inline-flex; align-items: center; min-height: 44px; color: var(--dash-action); font-size: .875rem; font-weight: 650; text-decoration: underline; text-underline-offset: .15em; }
+.site-dashboard-content-shortcuts a:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
 .site-product-panel .site-dashboard-more summary { display: inline-flex; gap: .5rem; align-items: center; border: 0; padding: .5rem 0; font-size: .82rem; font-weight: 650; }
 .site-dashboard-more summary::after { content: '+'; }
 .site-dashboard-more[open] summary::after { content: '−'; }
