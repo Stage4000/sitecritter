@@ -30,17 +30,13 @@ final class CheckedBuilderReleaseRepair
         $siteLock = $pdo->prepare('SELECT w.id FROM websites w JOIN services s ON s.id = w.service_id
             JOIN plans p ON p.id = s.plan_id WHERE s.id = :service AND s.service_type = \'website_hosting\'' . $lock);
         $siteLock->execute(['service' => $serviceId]);
-        $site = $siteLock->fetchColumn();
-        if ($site === false) {
-            throw new RuntimeException('Checked release repair website is unavailable.');
-        }
-        $site = (int) $site;
+        $site = self::lockedWebsiteId($siteLock->fetchColumn());
         $domainLock = $pdo->prepare('SELECT id FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
         $domainLock->execute(['service' => $serviceId]);
         $domainLock->fetchAll(PDO::FETCH_COLUMN);
         $selectionLock = $pdo->prepare('SELECT selected_release_id FROM website_redirect_drafts WHERE website_id = :website' . $lock);
         $selectionLock->execute(['website' => $site]);
-        $selected = $selectionLock->fetchColumn();
+        $selected = self::selectedReleaseId($selectionLock->fetchColumn());
         $pageLock = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = :website ORDER BY id' . $lock);
         $pageLock->execute(['website' => $site]);
         $pageLock->fetchAll(PDO::FETCH_COLUMN);
@@ -134,5 +130,18 @@ final class CheckedBuilderReleaseRepair
             $insertArtifact->execute(['id' => $release['id'], 'website' => $site, 'payload' => $release['payload_json'],
                 'draft' => $release['draft_json'], 'actor' => $release['actor_user_id'], 'created_at' => $release['created_at']]);
         }
+    }
+
+    private static function lockedWebsiteId(mixed $id): int
+    {
+        if ((!is_int($id) && !is_string($id)) || (int) $id < 1) {
+            throw new RuntimeException('Checked release repair website is unavailable.');
+        }
+        return (int) $id;
+    }
+
+    private static function selectedReleaseId(mixed $id): ?string
+    {
+        return is_string($id) ? $id : null;
     }
 }

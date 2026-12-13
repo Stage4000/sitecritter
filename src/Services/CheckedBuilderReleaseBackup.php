@@ -11,6 +11,13 @@ use PDO;
 use RuntimeException;
 
 /** A same-site backup of one published release and its exact public source revisions. */
+/**
+ * @psalm-type VerifiedReleaseSource = array{page_id:int,revision_id:int,slug:string,title:string,
+ *     seo_title:?string,seo_description:?string,is_homepage:0|1,page_created_at:string,
+ *     revision_number:int,content_json:string,revision_created_at:string,...}
+ * @psalm-type VerifiedReleaseSnapshot = array{website_id:int,service_id:int,customer_id:int,origin:string,
+ *     id:string,payload_json:string,draft_json:string,actor_user_id:int,created_at:string,source:list<VerifiedReleaseSource>,...}
+ */
 final class CheckedBuilderReleaseBackup
 {
     public const SCOPE = 'checked_builder_release';
@@ -93,10 +100,10 @@ final class CheckedBuilderReleaseBackup
                 'source' => $sources,
             ];
             $publication->verifyBackupDestination($context, $artifact);
-            $this->verifyEntry($entry, $pages, $artifact);
+            $verified = array_replace($entry, $this->verifyEntry($entry, $pages, $artifact));
 
             // The legacy reader ignores version numbers. Leave its website field absent.
-            return ['version' => self::VERSION, 'scope' => self::SCOPE, 'checked_release' => $entry];
+            return ['version' => self::VERSION, 'scope' => self::SCOPE, 'checked_release' => $verified];
         }, releaseCapture: true);
     }
 
@@ -105,7 +112,7 @@ final class CheckedBuilderReleaseBackup
      * Live binding and managed paths are read again inside the caller's repair transaction.
      *
      * @param array<mixed> $snapshot
-     * @return array<mixed>
+     * @return VerifiedReleaseSnapshot
      */
     public function validate(int $serviceId, array $snapshot): array
     {
@@ -115,7 +122,12 @@ final class CheckedBuilderReleaseBackup
             throw new RuntimeException('The checked release backup format or service identity is invalid.');
         }
 
-        $artifact = $this->artifact($entry['id'] ?? null, $entry['payload_json'] ?? null);
+        if (!is_string($entry['id'] ?? null) || !is_string($entry['payload_json'] ?? null)) {
+            throw new RuntimeException('The checked release backup artifact is invalid.');
+        }
+        $id = $entry['id'];
+        $payload = $entry['payload_json'];
+        $artifact = $this->artifact($id, $payload);
         $context = $this->siteContext($serviceId);
         $origin = (new BuilderRedirectPublication($this->app))->verifyBackupDestination($context, $artifact);
         if (($entry['website_id'] ?? null) !== (int) $context['website']['id']
@@ -123,8 +135,21 @@ final class CheckedBuilderReleaseBackup
             || ($entry['origin'] ?? null) !== $origin) {
             throw new RuntimeException('The checked release backup belongs to a different website or origin.');
         }
-        $this->verifyEntry($entry, $this->releasePages($artifact, $origin), $artifact);
-        return $entry;
+        $verified = $this->verifyEntry($entry, $this->releasePages($artifact, $origin), $artifact);
+        // Normalize only the known identity keys after comparing them with the live
+        // owned destination; keep the original validated artifact and source bytes.
+        return array_replace($entry, [
+            'id' => $id,
+            'payload_json' => $payload,
+            'website_id' => (int) $context['website']['id'],
+            'service_id' => $serviceId,
+            'customer_id' => (int) $context['service']['customer_id'],
+            'origin' => $origin,
+            'actor_user_id' => $verified['actor_user_id'],
+            'created_at' => $verified['created_at'],
+            'draft_json' => $verified['draft_json'],
+            'source' => $verified['source'],
+        ]);
     }
 
     /** @return array{service:array<mixed>,website:array<mixed>} */
@@ -200,46 +225,55 @@ final class CheckedBuilderReleaseBackup
      * @param array<mixed> $entry
      * @param array<int,array{path:string,revision_id:int}> $pages
      * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
+     * @return array{actor_user_id:int,created_at:string,draft_json:string,source:list<VerifiedReleaseSource>}
      */
-    private function verifyEntry(array $entry, array $pages, array $artifact): void
+    private function verifyEntry(array $entry, array $pages, array $artifact): array
     {
         $actor = $entry['actor_user_id'] ?? null;
         $source = $entry['source'] ?? null;
-        if (!is_int($actor) || $actor < 1 || !$this->isTimestamp($entry['created_at'] ?? null)
+        $created = $entry['created_at'] ?? null;
+        if (!is_int($actor) || $actor < 1 || !is_string($created) || !$this->isTimestamp($created)
             || !is_array($source) || !array_is_list($source) || count($source) !== count($pages)) {
             throw new RuntimeException('The checked release backup metadata or source inventory is invalid.');
         }
-        $this->verifyDraft($entry, $pages, $artifact);
+        $draft = $this->verifyDraft($entry, $pages, $artifact);
 
         $total = 0;
+        $verified = [];
         foreach ($source as $row) {
             if (!is_array($row) || !is_int($row['page_id'] ?? null) || !isset($pages[$row['page_id']])) {
                 throw new RuntimeException('The checked release backup has an unbound source page.');
             }
             $page = $pages[$row['page_id']];
             unset($pages[$row['page_id']]);
-            $this->verifySource($row, $page);
-            $total += strlen($row['content_json']);
+            $safe = $this->verifySource($row['page_id'], $row, $page);
+            $verified[] = $safe;
+            $total += strlen($safe['content_json']);
             if ($total > self::MAX_SOURCE_BYTES) {
                 throw new RuntimeException('The checked release backup source exceeds its size bound.');
             }
         }
+        return ['actor_user_id'=>$actor, 'created_at'=>$created, 'draft_json'=>$draft, 'source'=>$verified];
     }
 
     /** @param array<mixed> $row
      * @param array{path:string,revision_id:int} $page
+     * @return VerifiedReleaseSource
      */
-    private function verifySource(array $row, array $page): void
+    private function verifySource(int $pageId, array $row, array $page): array
     {
         $title = $row['title'] ?? null;
         $revision = $row['revision_number'] ?? null;
         $content = $row['content_json'] ?? null;
+        $pageCreated = $row['page_created_at'] ?? null;
+        $revisionCreated = $row['revision_created_at'] ?? null;
         if (($row['revision_id'] ?? null) !== $page['revision_id'] || ($row['slug'] ?? null) !== $page['path']
             || ($row['is_homepage'] ?? null) !== (int) ($page['path'] === '/')
             || !is_string($title) || trim($title) === '' || !mb_check_encoding($title, 'UTF-8') || mb_strlen($title) > 255
             || !array_key_exists('seo_title', $row) || !$this->nullableText($row['seo_title'], 255)
             || !array_key_exists('seo_description', $row) || !$this->nullableText($row['seo_description'], 65535)
-            || !$this->isTimestamp($row['page_created_at'] ?? null) || !$this->isTimestamp($row['revision_created_at'] ?? null)
+            || !is_string($pageCreated) || !$this->isTimestamp($pageCreated)
+            || !is_string($revisionCreated) || !$this->isTimestamp($revisionCreated)
             || !is_int($revision) || $revision < 1 || $revision > 4294967295
             || !is_string($content) || strlen($content) > self::MAX_SOURCE_BYTES) {
             throw new RuntimeException('The checked release backup source revision metadata is invalid.');
@@ -248,6 +282,13 @@ final class CheckedBuilderReleaseBackup
         if (!is_array($schema['sections'] ?? null) || !array_is_list($schema['sections'])) {
             throw new RuntimeException('The checked release backup has an invalid public source revision.');
         }
+        return array_replace($row, [
+            'page_id'=>$pageId, 'revision_id'=>$page['revision_id'], 'slug'=>$page['path'], 'title'=>$title,
+            'seo_title'=>is_string($row['seo_title']) ? $row['seo_title'] : null,
+            'seo_description'=>is_string($row['seo_description']) ? $row['seo_description'] : null,
+            'is_homepage'=>$page['path']==='/' ? 1 : 0, 'page_created_at'=>$pageCreated,
+            'revision_number'=>$revision, 'content_json'=>$content, 'revision_created_at'=>$revisionCreated,
+        ]);
     }
 
     /**
@@ -255,7 +296,7 @@ final class CheckedBuilderReleaseBackup
      * @param array<int,array{path:string,revision_id:int}> $pages
      * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
      */
-    private function verifyDraft(array $entry, array $pages, array $artifact): void
+    private function verifyDraft(array $entry, array $pages, array $artifact): string
     {
         $raw = $entry['draft_json'] ?? null;
         if (!is_string($raw) || strlen($raw) > 64 * 1024) {
@@ -297,6 +338,7 @@ final class CheckedBuilderReleaseBackup
         if ($errors !== [] || $immutable !== $manifest['redirects']) {
             throw new RuntimeException('The checked release backup draft no longer matches its immutable redirects.');
         }
+        return $raw;
     }
 
     private function nullableText(mixed $value, int $limit): bool
