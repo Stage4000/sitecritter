@@ -64,6 +64,8 @@ class View
             $layoutData['platformDisplayName'] = $brand;
             $appLabel = $brand ?? (string) $this->app->config('name');
             $layoutData['documentTitle'] = $pageLabel === '' ? $appLabel : $pageLabel . ' | ' . $appLabel;
+            $layoutData['signup_plan_id'] = CatalogService::signupPlanId($data['signup_plan_id'] ?? null);
+            $layoutData['staffSupportInbox'] = ($data['staffSupportInbox'] ?? false) === true;
             if (realpath($this->basePath) === dirname(__DIR__, 2) . '/views') {
                 return DefaultLayout::render(
                     $this->app,
@@ -71,14 +73,15 @@ class View
                     $shared['flashes'],
                     $brand,
                     $layoutData['documentTitle'],
-                    CatalogService::signupPlanId($data['signup_plan_id'] ?? null),
-                    ($data['staffSupportInbox'] ?? false) === true,
+                    $layoutData['signup_plan_id'],
+                    $layoutData['staffSupportInbox'],
                     $content,
                 );
             }
         }
 
-        return $this->renderFile($layout, array_merge($data, $shared, $layoutData));
+        // Layouts receive framework state and explicit layout fields, never page-local input.
+        return $this->renderFile($layout, array_merge($shared, $layoutData));
     }
 
     /** @param array<mixed> $data */
