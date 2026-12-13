@@ -707,6 +707,7 @@ final class StoreProductsController
 
     private function handleSettings(Request $request, bool $saving): Response
     {
+        /** @var mixed $accept */
         $accept = $request->header('Accept');
         $json = $saving && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
@@ -724,6 +725,26 @@ final class StoreProductsController
             $serviceId = $this->number($request->route('id'), 1);
             $store = $this->app->storeProducts();
             $context = $store->settingsWorkspace($customerId, $serviceId);
+            /** @var mixed $website */
+            $website = $context['website'] ?? null;
+            /** @var mixed $service */
+            $service = $context['service'] ?? null;
+            /** @var mixed $settings */
+            $settings = $context['settings'] ?? null;
+            /** @var mixed $canEdit */
+            $canEdit = $context['canEdit'] ?? null;
+            if (!is_array($website) || !is_string($website['name'] ?? null)
+                || !is_array($service) || ($service['id'] ?? null) !== $serviceId
+                || !is_bool($canEdit) || !is_array($settings)
+                || !is_int($settings['revision'] ?? null) || $settings['revision'] < 0
+                || !is_int($settings['low_stock_threshold'] ?? null) || $settings['low_stock_threshold'] < 0
+                || $settings['low_stock_threshold'] > StoreProducts::MAX_STOCK_QUANTITY) {
+                throw new \RuntimeException('Saved Store settings could not be verified.');
+            }
+            $websiteId = $this->number($website['id'] ?? null, 1);
+            $websiteName = $website['name'];
+            $savedThreshold = $settings['low_stock_threshold'];
+            $revision = $settings['revision'];
         } catch (DomainException) {
             return $json ? $this->settingsJson(['ok'=>false], 404) : $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -731,10 +752,9 @@ final class StoreProductsController
         }
 
         $settingsPath = '/services/' . $serviceId . '/store/settings';
-        $threshold = (string) $context['settings']['low_stock_threshold'];
-        $revision = (int) $context['settings']['revision'];
-        $identity = StoreSettingsSnapshot::identity($actorId, $customerId, $serviceId, (int) $context['website']['id']);
-        $snapshot = StoreSettingsSnapshot::receipt($identity, $revision, (int) $context['settings']['low_stock_threshold']);
+        $threshold = (string) $savedThreshold;
+        $identity = StoreSettingsSnapshot::identity($actorId, $customerId, $serviceId, $websiteId);
+        $snapshot = StoreSettingsSnapshot::receipt($identity, $revision, $savedThreshold);
         $current = null;
         $notice = '';
         $recovery = false;
@@ -744,6 +764,7 @@ final class StoreProductsController
                 return $json ? $this->settingsJson(['ok'=>false], 403)
                     : new Response('This form belongs to a different account or website. Reopen its saved settings.', 403);
             }
+            /** @var mixed $raw */
             $raw = $request->bodyInput('low_stock_threshold');
             $threshold = is_string($raw) ? $raw : '';
             $expected = null;
@@ -771,7 +792,7 @@ final class StoreProductsController
                     }
                 };
                 $attempted = true;
-                $saved = $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId, (int) $context['website']['id'], $authorize);
+                $saved = $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId, $websiteId, $authorize);
                 if ($json) { return $this->settingsJson(['ok'=>true, 'snapshot'=>StoreSettingsSnapshot::receipt($identity, $saved, $value)]); }
                 FlashMessages::add('success', 'Store settings saved.');
                 return $this->app->redirect($settingsPath);
@@ -800,8 +821,9 @@ final class StoreProductsController
                 $recovery = true;
             }
         }
-        return $this->app->render('customer/store-settings', $context + [
-            'workspaceSection' => 'products', 'settingsPath' => $settingsPath,
+        return $this->app->render('customer/store-settings', [
+            'website' => ['id'=>$websiteId, 'name'=>$websiteName], 'service' => ['id'=>$serviceId],
+            'canEdit' => $canEdit, 'workspaceSection' => 'products', 'settingsPath' => $settingsPath,
             'productsPath' => '/services/' . $serviceId . '/store/products', 'threshold' => $threshold,
             'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
             'settingsSnapshot' => $snapshot, 'currentSettingsSnapshot' => $current,
