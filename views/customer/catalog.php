@@ -227,10 +227,18 @@ foreach (array_keys($plansBySection) as $type) {
                                     </p>
                                 </div>
                             <?php endif; ?>
-                            <?php if ($isRawPilot): ?>
-                                <p class="small text-muted" id="<?= e($planFragment . '-order-help') ?>">Creating the invoice does not charge you or make your site public. Verified payment queues setup. Check your service status for availability.</p>
+                            <?php if (!$freeWebsiteSignup): ?>
+                                <p class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
+                                    <?php if ($isRawPilot): ?>
+                                        Creating the invoice does not charge you or make your site public. Verified payment queues setup. Check your service status for availability.
+                                    <?php elseif ($isEmail): ?>
+                                        Create order generates an invoice for the number of inboxes you choose. No payment is taken now. Email setup starts after payment is confirmed.
+                                    <?php else: ?>
+                                        Create order generates an invoice for this plan. No payment is taken now. Website setup starts after payment is confirmed.
+                                    <?php endif; ?>
+                                </p>
                             <?php endif; ?>
-                            <button class="btn btn-primary w-100" type="submit"<?= $isRawPilot ? ' aria-describedby="' . e($planFragment . '-order-help') . '"' : '' ?><?= $isEmail && !$canConfigureEmail ? ' disabled' : '' ?>>
+                            <button class="btn btn-primary w-100" type="submit"<?= !$freeWebsiteSignup ? ' aria-describedby="' . e($planFragment . '-order-help') . '"' : '' ?><?= $isEmail && !$canConfigureEmail ? ' disabled' : '' ?>>
                                 <?= $isRawPilot ? 'Create raw hosting invoice' : ($freeWebsiteSignup ? 'Start approved free website' : 'Create order') ?>
                             </button>
                         </form>

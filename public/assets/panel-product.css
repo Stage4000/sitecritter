@@ -480,6 +480,17 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
+.site-product-panel .site-catalog-order-impact {
+    margin-block: .8rem 1rem;
+    padding: .75rem .9rem;
+    border-inline-start: 3px solid var(--dash-action);
+    border-radius: .35rem;
+    background: var(--dash-next);
+    color: var(--dash-ink);
+    font-size: .9rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
 .site-product-panel .site-trial-heading { margin-block-end: 1rem; }
 .site-product-panel .site-trial-terms-summary {
     padding: 1rem 1.2rem;
