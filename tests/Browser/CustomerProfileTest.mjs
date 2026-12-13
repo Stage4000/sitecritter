@@ -40,6 +40,15 @@ test('profile native validation and Enter submit send only scoped names and form
     assert.equal(posts[0].get('full_name'), 'Edited Owner');
     assert.equal(posts[0].get('profile_identity'), '1:1');
 });
+test('account password action opens the existing recovery route by keyboard without saving names', async t => {
+    const { page, posts } = await profile(t);
+    const link = page.getByRole('link', { name: 'Request a password reset link' });
+    assert.equal(await link.getAttribute('href'), '/forgot-password');
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL('http://profile.test/forgot-password');
+    assert.equal(posts.length, 0);
+});
 for (const mode of ['profile', 'profile-failed']) {
     test(`${mode} canceled navigation preserves edits and explicit save suppresses the leave prompt`, { timeout: 20000 }, async t => {
         const { page, posts } = await profile(t, mode);
@@ -323,6 +332,7 @@ test('native unconfirmed renders require reload and no-JavaScript keeps the exis
     await native.goto('http://profile.test/account');
     assert.equal(await native.getByRole('button',{name:'Discard unsaved edits',exact:true}).count(),0);
     assert.equal(await native.getByRole('link',{name:'Reload saved names',exact:true}).getAttribute('href'),'/account');
+    assert.equal(await native.getByRole('link',{name:'Request a password reset link'}).getAttribute('href'),'/forgot-password');
 });
 
 test('profile guide is optional and the real workspace CSS reflows at 320px with 200% text', async t => {
