@@ -606,7 +606,7 @@ for (const [width, appearance] of [[320, 'dark'], [1200, 'light']]) {
         const { page, fixture, controls, unexpected } = await environment(t, { width, javascript: true });
         await page.emulateMedia({ colorScheme: appearance });
         if (width === 320) controls.enlargeText = true;
-        await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
+        const seeded = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
         await page.goto(inbox + '?q=Sample+visitor&organize=1');
         const rows = page.locator('input[name="selection[]"]');
         assert.equal(await rows.count(), 25);
@@ -631,6 +631,11 @@ for (const [width, appearance] of [[320, 'dark'], [1200, 'light']]) {
         await rows.nth(0).press('Space');
         await rows.nth(1).press('Space');
         assert.equal(await count.innerText(), '2 of 25 selected on this page.');
+        assert.deepEqual((await fixture({ method: 'GET', path: '/services/10/forms', customer: 1 })).state, seeded.state,
+            'Selecting rows never changes saved messages.');
+        const applying = width === 1200 ? 25 : 2;
+        if (applying === 25) await selectPage.press('Space');
+        assert.equal(await count.innerText(), `${applying} of 25 selected on this page.`);
         await checkWidth(page);
         if (process.env.FORMS_POLISH_SCREENSHOTS) {
             mkdirSync(process.env.FORMS_POLISH_SCREENSHOTS, { recursive: true });
@@ -641,9 +646,10 @@ for (const [width, appearance] of [[320, 'dark'], [1200, 'light']]) {
         assert.equal(new URL(page.url()).hash, '#message-batch-actions');
         assert.equal(await page.locator('#message-batch-actions').evaluate(element => element === document.activeElement), true);
         await archive.press('Enter');
-        await page.getByText('Success: Moved 2 to the archive.', { exact: true }).waitFor();
+        await page.getByText(`Success: Moved ${applying} to the archive.`, { exact: true }).waitFor();
         assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
-        await page.locator('#website-message-25').waitFor();
+        if (applying === 2) await page.locator('#website-message-25').waitFor();
+        else assert.equal(await page.locator('.site-inbox-list .message-card').count(), 2);
         assert.equal(await page.getByRole('button', { name: 'Archive selected messages', exact: true }).isDisabled(), true);
         assert.deepEqual(unexpected, []);
     });
