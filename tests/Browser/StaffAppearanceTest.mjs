@@ -41,6 +41,8 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if(url.pathname==='/assets/customer-directory.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/customer-directory.css',import.meta.url))});
+        if (url.pathname === '/assets/admin-overview.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/admin-overview.css', import.meta.url))});
+        if (url.pathname === '/assets/scenes/sitecritter-statistics-guide-v1-512.webp') return route.fulfill({contentType:'image/webp', body:readFileSync(new URL('../../public/assets/scenes/sitecritter-statistics-guide-v1-512.webp', import.meta.url))});
         if(url.pathname==='/assets/admin-audit.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/admin-audit.css',import.meta.url))});
         if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
         if (invoiceDestination && url.pathname === '/admin/customers/1' && url.searchParams.get('invoice_service') === '10')

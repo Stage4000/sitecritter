@@ -255,6 +255,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'admin/dashboard') {
+            $data['metrics']['services'] = 9;
+            $data['metrics']['customers'] = 2;
+            $data['websiteLaunchCounts'] = ['failed'=>1, 'verification'=>2, 'preparing'=>1, 'payment'=>1];
+        }
         if ($view === 'customer/forms-retention-preview') {
             $data += ['serviceId'=>10, 'cutoff'=>'2026-12-05',
                 'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3,'inbox'=>7,'archive'=>5],

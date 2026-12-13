@@ -4,7 +4,7 @@ if (($template ?? null) === 'admin/dashboard' && isset($scope) && $scope instanc
     [$action, $alert, $alerts, $amount, $destination] = $scope('action', 'alert', 'alerts', 'amount', 'destination');
     [$group, $groupMetrics, $job, $jobs, $key] = $scope('group', 'groupMetrics', 'job', 'jobs', 'key');
     [$label, $largestMonth, $metrics, $month, $paymentHistory] = $scope('label', 'largestMonth', 'metrics', 'month', 'paymentHistory');
-    [$primaryMetrics, $secondaryMetrics] = $scope('primaryMetrics', 'secondaryMetrics');
+    [$primaryMetrics, $secondaryMetrics, $websiteLaunchCounts] = $scope('primaryMetrics', 'secondaryMetrics', 'websiteLaunchCounts');
 }
 ?><?php
 $primaryMetrics = [
@@ -34,18 +34,67 @@ $secondaryMetrics = [
     ],
 ];
 ?>
+<link rel="stylesheet" href="/assets/admin-overview.css">
 <div class="container py-4 site-admin site-admin-overview">
     <header class="site-module-header site-admin-overview-header">
         <div>
             <p class="site-module-eyebrow">Administration</p>
             <h1>Admin dashboard</h1>
-            <p class="site-module-description">Manage customer services and review the work that needs your attention.</p>
+            <nav class="admin-overview-jumps" aria-label="Jump to dashboard section">
+                <a href="#admin-operator-alerts">Alerts</a>
+                <a href="#admin-recent-jobs">Jobs</a>
+                <a href="#admin-platform-details">Platform details</a>
+                <?php if (($paymentHistory ?? null) !== null): ?>
+                    <a href="#admin-payment-history">Payments</a>
+                <?php endif; ?>
+            </nav>
         </div>
         <nav class="site-module-actions" aria-label="Admin quick actions">
             <a class="btn btn-outline-primary" href="/admin/support">Support inbox</a>
             <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
         </nav>
     </header>
+
+    <?php
+    $launchCounts = $websiteLaunchCounts ?? null;
+    $launchRows = [
+        'failed' => 'Setup needs attention',
+        'verification' => 'Awaiting verification',
+        'preparing' => 'Preparing hosting',
+        'payment' => 'Awaiting payment',
+    ];
+    $launchMessage = match (true) {
+        $launchCounts === null => 'Launch counts are unavailable. Open a queue to review its records.',
+        $launchCounts['failed'] > 0 => 'Start with setup failures. Open a website to inspect its last recorded step.',
+        $launchCounts['verification'] > 0 => 'Hosting is prepared for sites awaiting verification. Check public access before sharing an address.',
+        $launchCounts['preparing'] > 0 => 'Hosting work is in progress. Follow the setup steps on each website.',
+        $launchCounts['payment'] > 0 => 'Check the invoice on each website waiting for payment.',
+        default => 'No websites are waiting in these launch queues.',
+    };
+    ?>
+    <section class="admin-launch" aria-labelledby="admin-launch-title">
+        <div class="admin-launch-intro">
+            <div>
+                <h2 id="admin-launch-title">Website launches</h2>
+                <p><?= e($launchMessage) ?></p>
+            </div>
+            <img src="/assets/scenes/sitecritter-statistics-guide-v1-512.webp" alt="" width="144" height="96">
+        </div>
+        <ul class="admin-launch-queues" role="list">
+            <?php foreach ($launchRows as $stage => $stageLabel): ?>
+                <li>
+                    <a href="/admin/services?launch_stage=<?= e($stage) ?>"<?= $stage === 'failed' && !empty($launchCounts[$stage]) ? ' class="admin-launch-failed"' : '' ?>>
+                        <span><?= e($stageLabel) ?></span>
+                        <?php if ($launchCounts !== null): ?>
+                            <strong><?= e((string) $launchCounts[$stage]) ?></strong>
+                        <?php endif; ?>
+                        <span aria-hidden="true">→</span>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+        <p class="admin-launch-note">Counts use saved service records. They don’t check whether a website is live.</p>
+    </section>
 
     <section class="site-admin-metrics mb-4" aria-label="Platform summary">
         <?php foreach ($primaryMetrics as [$key, $label, $destination, $action]): ?>
@@ -100,7 +149,7 @@ $secondaryMetrics = [
             </div>
         </section>
 
-        <section class="card table-card" aria-labelledby="admin-jobs-title">
+        <section class="card table-card" id="admin-recent-jobs" aria-labelledby="admin-jobs-title" tabindex="-1">
             <div class="card-body">
                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
                     <h2 class="h5 mb-0" id="admin-jobs-title">Recent jobs</h2>
@@ -133,7 +182,7 @@ $secondaryMetrics = [
         </section>
     </div>
 
-    <section class="site-admin-secondary-metrics mb-4" aria-labelledby="admin-platform-details-title">
+    <section class="site-admin-secondary-metrics mb-4" id="admin-platform-details" aria-labelledby="admin-platform-details-title" tabindex="-1">
         <h2 class="h5 mb-3" id="admin-platform-details-title">Platform details</h2>
         <div class="row g-3">
             <?php foreach ($secondaryMetrics as $group => $groupMetrics): ?>
@@ -168,7 +217,7 @@ $secondaryMetrics = [
     </section>
 
     <?php if (($paymentHistory ?? null) !== null): ?>
-        <section class="card table-card mb-4" aria-labelledby="admin-payment-history-title">
+        <section class="card table-card mb-4" id="admin-payment-history" aria-labelledby="admin-payment-history-title" tabindex="-1">
             <div class="card-body">
                 <h2 id="admin-payment-history-title" class="h5 mb-2">Recorded Stripe payments (USD)</h2>
                 <p class="text-muted small">Gross USD invoice payments recorded by SiteCritter in the last six billing-calendar months. The current month is partial. Excludes test, unclassified, and inconsistent payment records; does not account for refunds, disputes, fees, or payouts.</p>
