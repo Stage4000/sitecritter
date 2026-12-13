@@ -60,7 +60,7 @@ final class BlogDraftSourceImport
         if (is_array($body)) {
             $textBlocks = [];
             foreach ($body['blocks'] as $block) {
-                if (($block['type'] ?? null) === 'image') { ++$photos; continue; }
+                if ($block['type'] === 'image') { ++$photos; continue; }
                 $textBlocks[] = $block;
             }
             $body = ['format' => 1, 'blocks' => $textBlocks];
