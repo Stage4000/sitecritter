@@ -1114,9 +1114,9 @@ class BackupService
             throw new RuntimeException('This backup does not include website data.');
         }
 
-        foreach ((array) ($website['pages'] ?? []) as $page) {
-            BuilderPageAccess::assertPublic($page['current_content'] ?? null);
-            BuilderPageAccess::assertPublic($page['published_content'] ?? null);
+        foreach (self::restorePageRows($website['pages'] ?? []) as $page) {
+            BuilderPageAccess::assertPublic($page['current_content']);
+            BuilderPageAccess::assertPublic($page['published_content']);
         }
 
         if ($this->hasCheckedReleaseHistory($serviceId)) {
@@ -1126,12 +1126,33 @@ class BackupService
         return $website;
     }
 
+    /** @return list<array{current_content:array<mixed>|null,published_content:array<mixed>|null,title?:mixed,slug?:mixed,seo_title?:mixed,seo_description?:mixed,is_homepage?:mixed,is_published?:mixed,...}> */
+    private static function restorePageRows(mixed $pages): array
+    {
+        if (!is_array($pages)) {
+            throw new RuntimeException('Backup website pages are invalid.');
+        }
+
+        return array_map(static function (mixed $page): array {
+            if (!is_array($page)) {
+                throw new RuntimeException('Backup page record is invalid.');
+            }
+            $current = $page['current_content'] ?? null;
+            $published = $page['published_content'] ?? null;
+            if (($current !== null && !is_array($current)) || ($published !== null && !is_array($published))) {
+                throw new RuntimeException('Backup page content is invalid.');
+            }
+            return ['current_content' => $current, 'published_content' => $published] + $page;
+        }, array_values($pages));
+    }
+
     /**
      * @param array<mixed> $website
      */
     private function restoreWebsiteSnapshot(int $serviceId, array $website): void
     {
-        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, (array) ($website['pages'] ?? []));
+        $pages = self::restorePageRows($website['pages'] ?? []);
+        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $pages);
         $serviceStatement = $this->app->db()->pdo()->prepare(
             'SELECT s.id, c.name AS customer_name
              FROM services s
@@ -1245,7 +1266,7 @@ class BackupService
                  WHERE id = :id'
             );
 
-            foreach (($website['pages'] ?? []) as $page) {
+            foreach ($pages as $page) {
                 $insertPage->execute([
                     'website_id' => $websiteId,
                     'title' => (string) ($page['title'] ?? 'Untitled Page'),
@@ -1258,26 +1279,22 @@ class BackupService
 
                 $pageId = (int) $pdo->lastInsertId();
                 $currentContent = $page['current_content'] ?? $page['published_content'] ?? $this->fallbackPageSchema((string) ($page['title'] ?? 'Untitled Page'));
-                $publishedContent = $page['published_content'] ?? null;
-                $currentRevisionId = null;
+                $publishedContent = $page['published_content'];
                 $publishedRevisionId = null;
+                $insertRevision->execute([
+                    'page_id' => $pageId,
+                    'revision_number' => 1,
+                    'content_json' => json_encode($currentContent, JSON_THROW_ON_ERROR),
+                ]);
+                $currentRevisionId = (int) $pdo->lastInsertId();
 
-                if (is_array($currentContent)) {
-                    $insertRevision->execute([
-                        'page_id' => $pageId,
-                        'revision_number' => 1,
-                        'content_json' => json_encode($currentContent, JSON_THROW_ON_ERROR),
-                    ]);
-                    $currentRevisionId = (int) $pdo->lastInsertId();
-                }
-
-                if (is_array($publishedContent)) {
-                    if ($currentRevisionId !== null && $publishedContent === $currentContent) {
+                if ($publishedContent !== null) {
+                    if ($publishedContent === $currentContent) {
                         $publishedRevisionId = $currentRevisionId;
                     } else {
                         $insertRevision->execute([
                             'page_id' => $pageId,
-                            'revision_number' => $currentRevisionId === null ? 1 : 2,
+                            'revision_number' => 2,
                             'content_json' => json_encode($publishedContent, JSON_THROW_ON_ERROR),
                         ]);
                         $publishedRevisionId = (int) $pdo->lastInsertId();

@@ -19,6 +19,20 @@ function managed_snapshot(PDO $db):array {
  $out=[];foreach(['websites','website_pages','website_page_revisions','audit_logs','service_events'] as $table){$out[$table]=$db->query('SELECT * FROM '.$table.' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);}return $out;
 }
 return [
+ 'Malformed restore page records are refused before changing files or saved pages'=>static function():void {
+  managed_fixture(static function($f,$base,$app,$db):void {
+   $base->builder()->createPage(1,10,['title'=>'Existing page','slug'=>'/existing'],null);
+   $before=managed_snapshot($db);
+   $path=$f->root.'/must-not-create';
+   $restore=new ReflectionMethod(App\Services\BackupService::class,'restoreWebsiteSnapshot');
+   foreach (['not a list', [null], [['slug'=>'/valid','current_content'=>7]], [['slug'=>'/valid','published_content'=>'old text']]] as $pages) {
+    test_assert_throws(fn()=>$restore->invoke($app->backups(),10,['site_path'=>$path,'pages'=>$pages]),RuntimeException::class,'Backup');
+    test_assert_same($before,managed_snapshot($db));
+    test_assert_true(!file_exists($path));
+    test_assert_true(!$db->inTransaction());
+   }
+  });
+ },
  'Malformed saved template records preserve existing pages and logs'=>static function():void {
   managed_fixture(static function($f,$base,$app,$db):void {
    $db->exec("ALTER TABLE template_pages ADD COLUMN content_json TEXT NOT NULL DEFAULT '{}'; INSERT INTO templates(id,name,is_active,theme_json) VALUES(7,'Draft starter',1,'{}'); INSERT INTO template_pages(id,template_id,title,slug,is_homepage,sort_order,content_json) VALUES(7,7,'Saved','/new',0,0,'42')");
