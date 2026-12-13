@@ -41,7 +41,7 @@ class BuilderService
             throw new RuntimeException('This service does not have a website yet.');
         }
 
-        $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $website['theme'] = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
         $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']), $serviceId);
@@ -734,7 +734,7 @@ class BuilderService
             if (!is_array($current)) throw new BuilderSettingsAccessChanged('Website settings access changed. Reopen this website.');
             if ($authorize !== null) $authorize();
             $before = BuilderSettingsSnapshot::forWebsite($current, $serviceId);
-            $beforeTheme = $this->siteSettings()->hydrate($current['theme_json']);
+            $beforeTheme = $this->siteSettings()->hydrateStored($current['theme_json']);
             $theme = $this->siteSettings()->fromInput($input, $beforeTheme, $this->installedGoogleChoices(array_replace($website, ['theme' => $beforeTheme]), $input));
             $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
             $after = BuilderSettingsSnapshot::forWebsite(['id'=>$current['id'], 'name'=>$name, 'theme_json'=>$themeJson], $serviceId);
@@ -1849,7 +1849,7 @@ class BuilderService
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
-        $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $websiteTheme = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';

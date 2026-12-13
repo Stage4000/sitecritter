@@ -47,8 +47,16 @@ class BuilderSiteSettings
         ] + array_fill_keys(array_keys(BuilderTextTypography::settingChoices()), '');
     }
 
+    /** Normalize a saved settings field from an untyped database or workspace row.
+     * @return array<mixed>
+     */
+    public function hydrateStored(mixed $source): array
+    {
+        return $this->hydrate(is_string($source) || is_array($source) ? $source : null);
+    }
+
     /**
-     * @param array<mixed> $source
+     * @param string|array<mixed>|null $source
      * @return array<mixed>
      */
     public function hydrate(string|array|null $source): array
