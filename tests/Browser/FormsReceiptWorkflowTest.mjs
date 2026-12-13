@@ -556,7 +556,8 @@ test('chosen inbox rows archive and restore together by keyboard with no JavaScr
     await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true, seedAlertAttention: true });
     await page.goto(inbox + '?q=Sample+visitor');
     assert.equal(await page.getByRole('checkbox').count(), 0);
-    await page.locator('.site-module-tools > summary').press('Enter');
+    const searchShare = await page.locator('#message-search').evaluate(input => input.getBoundingClientRect().width / input.parentElement.getBoundingClientRect().width);
+    assert.ok(searchShare > .9, 'the phone search field has a full row for a useful query');
     await page.getByRole('link', { name: 'Organize messages', exact: true }).press('Enter');
     await page.getByRole('link', { name: 'Done organizing', exact: true }).waitFor();
     const ids = [
@@ -602,7 +603,6 @@ test('organize mode marks several saved messages reviewed without moving them or
     const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
     await fixture({ method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true });
     await page.goto(inbox+'?q=Sample+visitor');
-    await page.locator('.site-module-tools > summary').press('Enter');
     await page.getByRole('link',{name:'Organize messages',exact:true}).press('Enter');
     const names=['Select message 27 from Sample visitor 27','Select message 26 from Sample visitor 26'];
     for (const name of names) await page.getByRole('checkbox',{name,exact:true}).press('Space');

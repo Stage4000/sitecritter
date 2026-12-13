@@ -61,7 +61,6 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <summary class="btn btn-outline-secondary" aria-label="Message tools">Tools <span aria-hidden="true">⌄</span></summary>
             <div>
                 <?php if (!empty($canChangeInbox)): ?>
-                    <?php if ($messages !== [] && !$messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a><?php endif; ?>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview') ?>">Preview older messages</a>
                 <?php endif; ?>
@@ -184,7 +183,12 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php endif; ?>
         </section>
     <?php else: ?>
-        <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+        <div class="site-inbox-list-heading">
+            <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+            <?php if (!empty($canChangeInbox) && !$messageOrganize): ?>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a>
+            <?php endif; ?>
+        </div>
         <?php if ($before !== null || $nextBefore !== null): ?>
             <nav aria-label="Message page shortcuts">
                 <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Back to newest messages</a><?php endif; ?>
