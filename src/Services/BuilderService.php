@@ -730,12 +730,11 @@ class BuilderService
     public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
-        $website = $context['website'];
-        $template = $this->app->templates()->templateWithPages($templateId);
-
-        if (!$template || !(int) $template['is_active']) {
-            throw new RuntimeException('Template not found.');
+        $siteId = PlatformSuperAdmin::id($context['website']['id'] ?? null);
+        if ($siteId === null) {
+            throw new RuntimeException('Saved website is not available for template replacement.');
         }
+        $template = self::templateReplacementRecords($this->app->templates()->templateWithPages($templateId));
         $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
         $pdo = $this->app->db()->pdo();
@@ -745,7 +744,7 @@ class BuilderService
             $deletePages = $pdo->prepare(
                 'DELETE FROM website_pages WHERE website_id = :website_id'
             );
-            $deletePages->execute(['website_id' => $website['id']]);
+            $deletePages->execute(['website_id' => $siteId]);
 
             $updateWebsite = $pdo->prepare(
                 'UPDATE websites
@@ -754,7 +753,7 @@ class BuilderService
             );
             $updateWebsite->execute([
                 'theme_json' => json_encode(array_merge($this->defaultTheme(), $template['theme']), JSON_THROW_ON_ERROR),
-                'id' => $website['id'],
+                'id' => $siteId,
             ]);
 
             $insertPage = $pdo->prepare(
@@ -771,12 +770,12 @@ class BuilderService
 
             foreach ($template['pages'] as $page) {
                 $insertPage->execute([
-                    'website_id' => $website['id'],
+                    'website_id' => $siteId,
                     'title' => $page['title'],
                     'slug' => $page['slug'],
-                    'seo_title' => $page['seo_title'] ?? $page['title'],
-                    'seo_description' => $page['seo_description'] ?? null,
-                    'is_homepage' => (int) $page['is_homepage'],
+                    'seo_title' => $page['seo_title'],
+                    'seo_description' => $page['seo_description'],
+                    'is_homepage' => $page['is_homepage'],
                 ]);
 
                 $pageId = (int) $pdo->lastInsertId();
@@ -799,7 +798,7 @@ class BuilderService
 
             $this->app->audit()->log($actorUserId, 'builder.template_applied', 'template', $templateId, [
                 'service_id' => $serviceId,
-                'website_id' => $website['id'],
+                'website_id' => $siteId,
             ]);
 
             $pdo->commit();
@@ -807,6 +806,34 @@ class BuilderService
             $pdo->rollBack();
             throw $throwable;
         }
+    }
+
+    /**
+     * @param array<mixed>|null $template
+     * @return array{name:string,theme:array<mixed>,pages:list<array{title:string,slug:string,seo_title:string,seo_description:?string,is_homepage:int,content:array<mixed>}>}
+     */
+    private static function templateReplacementRecords(?array $template): array
+    {
+        if ($template === null || !(int) ($template['is_active'] ?? 0)) {
+            throw new RuntimeException('Template not found.');
+        }
+        if (!is_string($template['name'] ?? null) || !is_array($template['theme'] ?? null) || !is_array($template['pages'] ?? null)) {
+            throw new RuntimeException('Saved template records cannot be used for replacement.');
+        }
+        $pages = [];
+        foreach ($template['pages'] as $page) {
+            if (!is_array($page) || !is_string($page['title'] ?? null) || !is_string($page['slug'] ?? null)
+                || !is_array($page['content'] ?? null) || !in_array($page['is_homepage'] ?? null, [0, 1, '0', '1'], true)) {
+                throw new RuntimeException('A saved template page cannot be used for replacement.');
+            }
+            $pages[] = [
+                'title' => $page['title'], 'slug' => $page['slug'],
+                'seo_title' => is_string($page['seo_title'] ?? null) ? $page['seo_title'] : $page['title'],
+                'seo_description' => is_string($page['seo_description'] ?? null) ? $page['seo_description'] : null,
+                'is_homepage' => (int) $page['is_homepage'], 'content' => $page['content'],
+            ];
+        }
+        return ['name' => $template['name'], 'theme' => $template['theme'], 'pages' => $pages];
     }
 
     public function unpublishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
