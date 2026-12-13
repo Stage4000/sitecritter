@@ -99,7 +99,9 @@ final class BuilderReleaseAssets
             foreach (array_reverse($replacements) as $replacement) {
                 $html = substr_replace($html, $replacement['value'], $replacement['offset'], $replacement['length']);
             }
-            if (self::documentSources($html) !== $expectedSources) {
+            $actualSources = self::documentSources($html);
+            // Compare fixed-size digests of the ordered, exact attribute lists.
+            if (!hash_equals(hash('sha256', serialize($expectedSources), true), hash('sha256', serialize($actualSources), true))) {
                 throw new RuntimeException('Release image attributes changed unexpectedly.');
             }
             $artifact['files'][$file] = $html;
@@ -366,13 +368,21 @@ final class BuilderReleaseAssets
             if (!is_string($bytes) || ($fontType !== null
                 ? !BuilderReleaseFontFiles::isValid($file, $bytes)
                 : !preg_match('~\A(?:(?:[a-z0-9_-]+/)*index\.html|sitemap\.xml|media/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp))\z~D', $file))
-                || $manifest['files'][$file] !== ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)]) {
+                || !self::inventoryEntryMatches($manifest['files'][$file] ?? null, $bytes)) {
                 throw new RuntimeException('Release file checksum or path mismatch.');
             }
             $total += strlen($bytes);
         }
         if ($hasFont !== $hasNotice) { throw new RuntimeException('Release font inventory lacks its matching notices or faces.'); }
         if ($total > 6291456) { throw new RuntimeException('Release inventory exceeds its size bound.'); }
+    }
+
+    private static function inventoryEntryMatches(mixed $entry, string $bytes): bool
+    {
+        return is_array($entry) && array_keys($entry) === ['size', 'sha256']
+            && $entry['size'] === strlen($bytes)
+            && is_string($entry['sha256'])
+            && hash_equals(hash('sha256', $bytes), $entry['sha256']);
     }
 
     /**
