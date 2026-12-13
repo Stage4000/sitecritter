@@ -23,16 +23,24 @@ final class PaidAccessMemberQuery
      */
     public function rows(string$sql,array$params=[]):array{return array_values($this->scope->query($sql,$params)->fetchAll(PDO::FETCH_ASSOC));}
     /**
-     * @return array<string,mixed>
+     * @return array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string}
      */
     public function context(int$c,int$s,int$a,string$lock=''):array
     {
         if(min($c,$s,$a)<1){throw new InvalidArgumentException('Choose a valid member workspace.');}
         try{PaidAccessActor::requireCurrent($this->app->db()->pdo(),$a,$c,$lock);}catch(DomainException){throw new DomainException('Member workspace authority changed.',403);}
-        $website=$this->scope->ownedSite($c,$s,$lock);$id=(int)$website['id'];
+        $website=$this->scope->ownedSite($c,$s,$lock);
+        $id=CustomerSupportGrants::id($website['id']??null);
+        $name=$website['name']??null;
+        if($id===null||!is_string($name)){throw new PaidAccessMemberConflict();}
         $portal=$this->scope->ownedPortal($id,$c,$s,$lock);
-        $key=$portal===null?null:$portal['portal_key'];
-        return['service'=>['id'=>$s],'website'=>['id'=>$id,'name'=>$website['name']],
+        $key=null;
+        if($portal!==null){
+            $storedKey=$portal['portal_key']??null;
+            if(!is_string($storedKey)){throw new PaidAccessMemberConflict();}
+            $key=$storedKey;
+        }
+        return['service'=>['id'=>$s],'website'=>['id'=>$id,'name'=>$name],
             'siteToken'=>PaidAccessMemberSnapshot::hash([$c,$s,$a,$id,$key]),'portalKey'=>$key];
     }
     /**

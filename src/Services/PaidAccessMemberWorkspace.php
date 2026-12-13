@@ -37,10 +37,7 @@ final class PaidAccessMemberWorkspace
         }
         $where=match($state){'active','no-access'=>' AND m.revoked_at IS NULL','removed'=>' AND m.revoked_at IS NOT NULL',default=>''};
         $now=$this->now();
-        /** @var mixed $website */
-        $website=$ctx['website']??null;
-        $websiteId=is_array($website)?($website['id']??null):null;
-        if(!is_int($websiteId)||$websiteId<1){throw new DomainException('Member website unavailable.',404);}
+        $websiteId=$ctx['website']['id'];
         $params=['website'=>$websiteId,'asset_now'=>$now,'page_now'=>$now];
         $reference=trim($search, ' ');
         if (preg_match('/\A#[0-9]+\z/D',$reference)===1) {
@@ -83,10 +80,7 @@ final class PaidAccessMemberWorkspace
     public function detail(int$c,int$s,int$a,int$member,?string$before=null,string$search=''):array
     {
         $ctx=$this->memberContext($c,$s,$a,$member);$search=PaidAccessMemberSelection::search(trim($search, ' '));
-        /** @var mixed $website */
-        $website=$ctx['website']??null;
-        $websiteId=is_array($website)?CustomerSupportGrants::id($website['id']??null):null;
-        if($websiteId===null){throw new PaidAccessMemberConflict();}
+        $websiteId=$ctx['website']['id'];
         $ids=$this->query->candidateIds($websiteId,$search,$before,true,$member);
         $next=count($ids)>20?$this->key($ids[19]):null;$pages=[];$pdfs=[];$history=[];
         foreach(array_slice($ids,0,20)as$id){$row=PaidAccessMemberQuery::publicResource($this->query->resource($websiteId,$member,$id['kind'],$id['id'],$id['generation'],$this->now(),digest:false));
@@ -96,7 +90,7 @@ final class PaidAccessMemberWorkspace
             'canChange'=>$ctx['member']['removedAt']===null,'canIssueCode'=>$ctx['member']['removedAt']===null,'code'=>['state'=>$codeState,'expiresAt'=>$code['expires']]];
     }
     /**
-     * @return array<string,mixed>
+     * @return array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string}
      */
     private function memberContext(int$c,int$s,int$a,int$member,string$lock=''):array
     {
@@ -105,7 +99,7 @@ final class PaidAccessMemberWorkspace
         return$ctx+['member'=>$m,'memberToken'=>PaidAccessMemberSnapshot::hash([$ctx['siteToken'],$m])];
     }
     /**
-     * @param array<string,mixed> $ctx
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
      */
     private function active(array$ctx):void{if($ctx['member']['removedAt']!==null){throw new PaidAccessMemberConflict();}}
     /**
@@ -151,8 +145,8 @@ final class PaidAccessMemberWorkspace
         return$ctx+['reviewKind'=>'access','changes'=>$changes,'rows'=>$plan['rows'],'fingerprint'=>$plan['fingerprint']];
     }
     /**
-     * @param array<string,mixed> $ctx
-     * @param list<array<string,mixed>> $changes
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
+     * @param list<array{kind:string,id:int,generation:int,action:string,days:int,revision:?int}> $changes
      * @return array{rows:list<array<string,mixed>>,fingerprint:string}
      */
     private function plan(array$ctx,array$changes,string$lock):array
