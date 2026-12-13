@@ -41,12 +41,13 @@ final class StoreVariantBatchesController
             $action=$this->text($input['action']);$key=$this->text($input['operation_key']);$revision=$this->id($input['product_revision']);
             if($action==='lookup'){
                 $outcome=$model->operation($customer,$service,$product,$actor,$key,$authorize);
-                return $this->app->redirect($base.'/receipts/'.$outcome['receiptId'],303)->withHeaders(self::HEADERS);
+                return $this->app->redirect($base.'/receipts/'.self::confirmedReceiptId($outcome),303)->withHeaders(self::HEADERS);
             }
             if($action==='create'){
                 $outcome=$model->create($customer,$service,$product,$actor,$input['rows'],$revision,$key,$this->text($input['fingerprint']),$input['confirm']==='1',$authorize);
+                $receiptId=self::confirmedReceiptId($outcome);
                 flash('success',$outcome['replayed']?'This batch was already recorded. No additional variants were created.':'Variants added privately with zero stock and unavailable status.');
-                return $this->app->redirect($base.'/receipts/'.$outcome['receiptId'],303)->withHeaders(self::HEADERS);
+                return $this->app->redirect($base.'/receipts/'.$receiptId,303)->withHeaders(self::HEADERS);
             }
             if($action==='review')return $this->page('review',$model->review($customer,$service,$product,$actor,$input['rows'],$revision,$key,$authorize),$base);
             if(in_array($action,['edit','more'],true)){
@@ -87,6 +88,17 @@ final class StoreVariantBatchesController
     {
         return $this->app->render('customer/store-variant-batch-unavailable',['backUrl'=>$base.'/new','notice'=>$notice],$status)->withHeaders(self::HEADERS);
     }
+    /** @param array<mixed> $outcome */
+    private static function confirmedReceiptId(array $outcome): int
+    {
+        /** @var mixed $id */
+        $id = $outcome['receiptId'] ?? null;
+        if (!is_int($id) || $id < 1 || $id >= PHP_INT_MAX) {
+            throw new \RuntimeException('The completed batch receipt could not be verified.');
+        }
+        return $id;
+    }
+
     private function id(mixed $value):int
     {
         if((!is_string($value)&&!is_int($value))||preg_match('/\A[1-9][0-9]*\z/D',(string)$value)!==1||($id=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>PHP_INT_MAX-1]]))===false)throw new StoreVariantBatchValidation('Use the original saved product and batch references.');return $id;
