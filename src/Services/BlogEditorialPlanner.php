@@ -185,8 +185,8 @@ final class BlogEditorialPlanner
             } catch (DomainException) {
                 throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::DraftOrTimeChanged);
             }
-            // Reject malformed reviews before comparing the exact digest.
-            if (!is_string($review['hash'] ?? null) || !hash_equals($review['hash'], $expectedHash)) {
+            // The proposal has already validated its stored fields; compare its exact digest.
+            if (!hash_equals($review['hash'], $expectedHash)) {
                 throw BlogConflict::forPlannerMove(BlogPlannerMoveConflictReason::SelectionChanged);
             }
             $held = 0;
@@ -215,7 +215,15 @@ final class BlogEditorialPlanner
 
     /** @param array<mixed> $site
      * @param list<array<mixed>> $rows
-     * @return array<mixed> */
+     * @return array{
+     *     website:int, days:int, hash:string,
+     *     changes:list<array{
+     *         id:int,title:string,articleRevision:int,planVersion:int,timezone:string,
+     *         oldLocal:string,oldUtc:string,newLocal:string,newUtc:string,approvalId:?string,
+     *         approvalStatus:mixed,approvedPlanVersion:mixed,approvedUtc:mixed
+     *     }>
+     * }
+     */
     private function proposal(array $site, array $rows, int $days, DateTimeImmutable $now): array
     {
         $changes = [];
@@ -232,19 +240,32 @@ final class BlogEditorialPlanner
             if ($wall === false || $wall->format('Y-m-d\TH:i') !== $row['local_time']) throw new RuntimeException('Stored planned time is invalid.');
             $newLocal = $wall->modify(($days > 0 ? '+' : '') . $days . ' days')->format('Y-m-d\TH:i');
             $check = (new BlogPublicationTimePreview())->check($newLocal, (string)$row['timezone'], $now);
-            if ($check['status'] !== 'unique' || $check['relativeToNow'] !== 'future') {
+            $utc = $check['instants'][0]['utc'] ?? null;
+            if ($check['status'] !== 'unique' || $check['relativeToNow'] !== 'future' || $utc === null) {
                 throw new DomainException('A selected plan would move into a repeated, missing or past local time. Nothing can move until you choose another day offset or review each plan individually.');
             }
+            $approvalId = self::scheduledApprovalId($row['approval_status'] ?? null, $row['approval_id'] ?? null);
             $changes[] = ['id'=>(int)$row['id'], 'title'=>$title, 'articleRevision'=>(int)$row['article_revision'],
                 'planVersion'=>(int)$row['plan_version'], 'timezone'=>(string)$row['timezone'], 'oldLocal'=>(string)$row['local_time'],
                 'oldUtc'=>$this->instant((string)$row['planned_at_utc'])->format('Y-m-d\TH:i:s\Z'),
-                'newLocal'=>$newLocal, 'newUtc'=>$check['instants'][0]['utc'],
-                'approvalId'=>$row['approval_status'] === 'scheduled' ? $row['approval_id'] : null,
+                'newLocal'=>$newLocal, 'newUtc'=>$utc,
+                'approvalId'=>$approvalId,
                 'approvalStatus'=>$row['approval_status'], 'approvedPlanVersion'=>$row['approved_plan_version'],
                 'approvedUtc'=>$row['approved_utc']];
         }
         $hash = hash('sha256', json_encode(['website'=>(int)$site['id'], 'days'=>$days, 'changes'=>$changes], JSON_THROW_ON_ERROR));
         return ['website'=>(int)$site['id'], 'days'=>$days, 'changes'=>$changes, 'hash'=>$hash];
+    }
+
+    private static function scheduledApprovalId(mixed $status, mixed $id): ?string
+    {
+        if ($status !== 'scheduled') {
+            return null;
+        }
+        if (!is_string($id) || $id === '') {
+            throw new RuntimeException('The saved approval could not be identified. No plans were moved.');
+        }
+        return $id;
     }
 
     /** @param list<int> $ids
