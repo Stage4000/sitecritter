@@ -13,7 +13,7 @@ final class BuilderSettingsSnapshot
     public static function forWebsite(array $website, int $service): array
     {
         $settings = new BuilderSiteSettings();
-        $theme = $settings->hydrate($website['theme'] ?? $website['theme_json'] ?? null);
+        $theme = $settings->hydrateStored($website['theme'] ?? $website['theme_json'] ?? null);
         $accent = BuilderSiteSettings::accentColor($theme['accent']) ?? '#0d6efd';
         if (strlen($accent) === 4) $accent = '#' . $accent[1] . $accent[1] . $accent[2] . $accent[2] . $accent[3] . $accent[3];
         $values = ['website_name' => (string) $website['name'], 'accent_color' => strtolower($accent), 'font_pair' => $theme['font_pair']];
