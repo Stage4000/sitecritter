@@ -15,7 +15,7 @@ const panelCss = readFileSync(new URL('../../public/assets/panel-product.css', i
 
 await import("./site-health-held-delivery-cases.mjs");
 
-for (const width of [390, 1280]) {
+for (const width of [320, 390, 1280]) {
     test(`Health overview preserves context and keyboard links at ${width}px`, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
         t.after(() => browser.close());
@@ -120,6 +120,8 @@ for (const width of [390, 1280]) {
         assert.equal(await manual.evaluate(el => el.parentElement.open), true);
         const priority = panel.getByRole('region',{name:'Review first: Publish state'});
         assert.match(await priority.innerText(), /Recorded status: Failed.*This is not a live test/);
+        assert.match(await priority.innerText(), /saved publication reports a failure/);
+        assert.equal(await priority.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('.site-health-status-guide')) & Node.DOCUMENT_POSITION_FOLLOWING)),true,'the next action precedes optional help');
         assert.equal(await priority.getByRole('link').getAttribute('href'), '/services/10#website');
         const jump = panel.getByRole('navigation', { name: 'Jump to a recorded check' });
         assert.deepEqual(await jump.getByRole('link').allTextContents(), ['Domain and DNS: Stale','HTTPS: Pending','Publish state: Failed','Backup record and coverage: Healthy']);
@@ -265,7 +267,7 @@ for (const width of [390, 1280]) {
             await openLaunchChecklist();
             const priorityHeading = panel.getByRole('heading', {name:/^Review first:/});
             if (expectedPriority === null) {
-                assert.equal(await priorityHeading.count(), 0, 'An older failed observation is not a current priority');
+                assert.equal(await priorityHeading.count(),0,'An older failed observation is not a current priority');
             } else {
                 assert.equal(await priorityHeading.innerText(), 'Review first: '+expectedPriority);
             }
@@ -329,7 +331,16 @@ for (const width of [390, 1280]) {
         assert.equal(requests, beforeConnect, 'Setup link only moves focus; it does not submit or dispatch a provider action');
         await page.goto('https://health.example.test/services/23#site-health');
         assert.equal(await panel.isVisible(), true, 'A direct fragment opens the containing disclosure without JavaScript.');
-        assert.equal(await panel.getByRole('heading', { name: /Review first|Publish state/ }).count(), 0);
+        assert.equal(await panel.getByRole('heading', {name:/Review first/}).count(),0);
+        const customCoverage = panel.getByRole('region', {name:'Also check before launch: custom-site backups'});
+        assert.equal(await customCoverage.count(), 1);
+        assert.match(await customCoverage.innerText(), /do not protect this custom website.*separate copy.*restore it before launch/s);
+        assert.equal(await customCoverage.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('.site-health-status-guide')) & Node.DOCUMENT_POSITION_FOLLOWING)),true,'backup safety is visible before optional help');
+        assert.equal(await customCoverage.getByRole('link', {name:'Review backups'}).getAttribute('href'), '/services/23#backups');
+        if (process.env.HEALTH_SCREENSHOT_DIR) {
+            await page.screenshot({path:resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-first-custom-${width}.png`),fullPage:true});
+        }
+        assert.equal(await panel.getByRole('heading', { name: 'Publish state' }).count(), 0);
         const delivery = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^Website delivery/ }) });
         assert.equal(await delivery.locator('.badge').innerText(), 'Unknown');
         const customBackup = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^Backup record and coverage/ }) });
@@ -663,6 +674,9 @@ test('prepared custom hosting stays private without a Builder step at 390px', as
     assert.equal(await panel.getByRole('link',{name:'Open website',exact:true}).count(),0);
     const noCoverage = panel.locator('li').filter({has:page.getByRole('heading',{name:/^Backup record and coverage/})});
     assert.equal(await noCoverage.locator('.badge').innerText(),'Not covered');
+    const coverageNotice = panel.getByRole('region',{name:'Also check before launch: custom-site backups'});
+    assert.match(await coverageNotice.innerText(),/do not protect this custom website.*separate copy.*restore it before launch/s);
+    assert.equal(await coverageNotice.getByRole('link',{name:'Review backups'}).getAttribute('href'),'/services/902#backups');
     const next = prepared.getByRole('link',{name:'Review hosting setup',exact:true});
     await next.focus();
     const before = requests;

@@ -79,6 +79,15 @@ All displayed record times are UTC. The freshness windows are conservative UI
 review prompts, not provider SLAs or proof that an older publication stopped
 working. There is no overall launch-ready score.
 
+The **Review first** cue now appears directly below the checklist introduction,
+with the selected saved check's explanation and direct site-scoped action. A
+custom website's backup marked **Not covered** gets a separate, brief **Also
+check before launch** notice so the owner sees that its files and application
+database require a separate backup and restore plan. This does not compete
+with the site's next setup step or turn an unknown status into a failure.
+Missing verification remains **Unknown** in the checklist; neither notice is
+a launch-ready claim.
+
 ## Validation and boundaries
 
 Focused PHP checks cover missing, invalid and future timestamps, primary-domain
