@@ -303,7 +303,9 @@ final class Desk
             $updated=0;$result=[];
             foreach ($current as $id=>$ticket) {
                 $nextStatus=$status??$ticket['status'];
-                $nextAssigned=$keepAssignment?$ticket['assigned_user_id']:$assigned;
+                $nextAssigned=$keepAssignment
+                    ? ($ticket['assigned_user_id']===null ? null : (int)$ticket['assigned_user_id'])
+                    : $assigned;
                 $sameAssignment=$ticket['assigned_user_id']===null ? $nextAssigned===null
                     : $nextAssigned!==null && (int)$ticket['assigned_user_id']===(int)$nextAssigned;
                 if ($ticket['status']!==$nextStatus || !$sameAssignment) {
