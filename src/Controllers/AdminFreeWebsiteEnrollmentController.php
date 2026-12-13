@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\FreeWebsiteSignup;
 use App\Services\PlatformSuperAdmin;
 use RuntimeException;
@@ -22,7 +24,7 @@ final class AdminFreeWebsiteEnrollmentController
             return new Response('Super admin access is required.', 403);
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return new Response('Invalid session token.', 403);
         }
         $customer = PlatformSuperAdmin::id($request->route('id'));
@@ -33,11 +35,11 @@ final class AdminFreeWebsiteEnrollmentController
         }
         try {
             $created = (new FreeWebsiteSignup($this->app))->approve($customer, $plan, $actor);
-            flash('success', $created ? 'This customer may now start one free website on that plan.' : 'This customer already has an approval for that plan. Its use limit was not reset.');
+            FlashMessages::add('success', $created ? 'This customer may now start one free website on that plan.' : 'This customer already has an approval for that plan. Its use limit was not reset.');
         } catch (\PDOException) {
-            flash('danger', 'Enrollment could not be confirmed. Reload before retrying.');
+            FlashMessages::add('danger', 'Enrollment could not be confirmed. Reload before retrying.');
         } catch (RuntimeException $error) {
-            flash('danger', $error->getMessage());
+            FlashMessages::add('danger', $error->getMessage());
         }
         return $this->app->redirect('/admin/customers/' . $customer, 303);
     }
