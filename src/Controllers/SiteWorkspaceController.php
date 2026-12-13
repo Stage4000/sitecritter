@@ -250,9 +250,9 @@ final class SiteWorkspaceController
                     $saved['revision'] = (int)$current['revision']; $snapshot = $current;
                     $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409; $savePaused = true;
                 } catch (InvalidFormAlertRecipient $exception) {
-                    if ($json) return $this->settingsJson(['ok'=>false,'errors'=>['recipient'=>$exception->getMessage()]],422);
+                    $notice = $exception->customerMessage();
+                    if ($json) return $this->settingsJson(['ok'=>false,'errors'=>['recipient'=>$notice]],422);
                     $recipientInvalid = true;
-                    $notice = $exception->getMessage();
                     $status = 422;
                 } catch (\DomainException) {
                     if ($json) return $this->settingsJson(['ok'=>false,'message'=>'This form could not be verified. Keep your edits and review a fresh copy.'],422);

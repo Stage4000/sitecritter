@@ -46,10 +46,10 @@ final class FormsDeliveryService
             throw new DomainException('Invalid settings revision.');
         }
         if ($enabled && $recipient === '') {
-            throw new InvalidFormAlertRecipient('Enter an email address to receive alerts, or turn email alerts off.');
+            throw InvalidFormAlertRecipient::missing();
         }
         if ($recipient !== '' && !FormsDeliveryTransport::validAddress($recipient)) {
-            throw new InvalidFormAlertRecipient('Enter one valid email address, such as name@example.com.');
+            throw InvalidFormAlertRecipient::invalid();
         }
         $scoped = $websiteIdentity !== null;
         if ($scoped && ($websiteIdentity < 1 || $actor === null || $actor < 1)) { throw new FormsSettingsAccessDenied('Email settings access changed.'); }
