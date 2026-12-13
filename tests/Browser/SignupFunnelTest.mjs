@@ -34,6 +34,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  if(['/assets/public-showcase.css','/assets/public-showcase.js'].includes(url.pathname) || /^\/assets\/builder-demos\/(stay|table|studio)-hero\.webp$/.test(url.pathname))return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
@@ -362,4 +363,112 @@ test(`password recovery stays usable at ${width}px with JavaScript ${javascript}
  await page.waitForURL(origin+'/dashboard');
  assert.equal(await page.getByText('Synthetic dashboard').count(),1);
  assert.equal(requests.filter(r=>r.path==='/reset-password'&&r.method==='POST').length,1);
+});
+
+for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
+ test(`test a design locally and choose a Builder plan by keyboard at ${width}px`, async t => {
+  const {page, requests} = await environment(t, {width, theme});
+  await page.goto(origin);
+  await page.getByRole('link', {name: 'Try a design'}).press('Enter');
+  await page.waitForURL(origin + '/#builder-sample');
+  const screen = page.locator('.sample-screen');
+  const heading = page.locator('[data-sample-heading]');
+  const business = page.locator('[name=example]:checked');
+  const layout = page.locator('[name=example-layout]:checked');
+  const input = page.getByLabel('Edit the headline');
+  await business.press('ArrowRight');
+  assert.equal(await screen.getAttribute('data-scene'), 'table');
+  assert.equal(await screen.getAttribute('data-layout'), 'split');
+  await input.fill('Dinner on the terrace.');
+  await page.locator('.sample-hero img').evaluate(img => img.decode());
+  await noOverflow(page);
+  if (process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR) {
+   mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
+   await page.locator('.home-studio').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, `showroom-${width}.png`)});
+  }
+  const typed = '<img src=x> & friends';
+  await input.fill(typed);
+  assert.equal(await heading.textContent(), typed);
+  assert.equal(await heading.locator('img').count(), 0);
+  await layout.press('ArrowLeft');
+  assert.equal(await screen.getAttribute('data-layout'), 'cover');
+  await business.press('ArrowRight');
+  assert.equal(await screen.getAttribute('data-scene'), 'studio');
+  await page.locator('.sample-hero img').evaluate(img => img.decode());
+  assert.equal(await input.inputValue(), 'Room to think.');
+  await input.fill('X'.repeat(64));
+  await noOverflow(page);
+  if (width === 320) {
+   const scale = await page.addStyleTag({content:'html { font-size: 200%; }'});
+   await noOverflow(page);
+   await scale.evaluate(node => node.remove());
+  }
+  await business.press('ArrowLeft');
+  assert.equal(await input.inputValue(), typed);
+  assert.equal(await screen.getAttribute('data-layout'), 'cover');
+  await page.getByRole('button', {name:'Reset', exact:true}).press('Space');
+  assert.equal(await heading.textContent(), 'A table for friends.');
+  assert.equal(await screen.getAttribute('data-layout'), 'split');
+  assert.equal(requests.length, 1);
+  await page.getByRole('link', {name:'See Builder plans'}).press('Enter');
+  await page.waitForURL(origin + '/#website-plans');
+  assert.equal(await page.locator('.site-home-plan:visible').count(), 1);
+  assert.equal(await page.locator('.site-home-plan:visible a').getAttribute('href'), '/register?plan=22');
+  await page.getByLabel('Only plans with Builder').press('Space');
+  assert.equal(await page.locator('.site-home-plan:visible').count(), 2);
+  await noOverflow(page);
+ });
+}
+
+test('monthly estimates respect inbox limits, exact cents and the hosting-only handoff', async t => {
+ const {page, requests} = await environment(t, {width:320, theme:'dark'});
+ await page.goto(origin);
+ const offer = page.locator('[data-mail-offer]');
+ const count = page.locator('[data-inbox-count]');
+ const totals = page.locator('.home-plan-total:visible');
+ assert.equal(await count.isVisible(), false);
+ await offer.selectOption('24');
+ await count.fill('3');
+ assert.deepEqual(await totals.allTextContents(), ['With email · $24.51 / month', 'With email · $32.51 / month']);
+ await noOverflow(page);
+ if (process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR) {
+  mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
+  await page.locator('#website-plans').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, 'estimate-320.png')});
+ }
+ for (const invalid of ['', '0', '-1', '1.5', '11', '1e1']) {
+  await count.fill(invalid);
+  assert.equal(await count.getAttribute('aria-invalid'), 'true');
+  assert.equal(await totals.count(), 0);
+  assert.match(await page.locator('#home-estimate-note').textContent(), /1 to 10/);
+ }
+ await count.fill('10');
+ assert.equal(await count.getAttribute('aria-invalid'), 'false');
+ assert.match(await totals.first().textContent(), /\$53\.70/);
+ assert.equal(await page.getByRole('link', {name:'Choose Starter'}).getAttribute('href'), '/register?plan=22');
+ await offer.selectOption('');
+ assert.equal(await totals.count(), 0);
+ assert.equal(await count.isEnabled(), false);
+ assert.equal(requests.length, 1);
+});
+
+test('flat monthly email, approval-only hosting and a catalog without Builder', async t => {
+ const {page, fixture} = await environment(t);
+ for (const control of ['approval-plan','flat-mail','no-builder']) await fixture({control});
+ await page.goto(origin);
+ assert.equal(await page.locator('.home-approval a').getAttribute('href'), '/login');
+ assert.doesNotMatch(await page.content(), /Private team name|plan=29|Raw web hosting|plan=28/);
+ assert.equal(await page.locator('.home-studio,[data-builder-filter]').count(), 0);
+ await page.locator('[data-mail-offer]').selectOption('24');
+ assert.equal(await page.locator('[data-inbox-count]').isVisible(), false);
+ assert.deepEqual(await page.locator('.home-plan-total').allTextContents(), ['With email · $24.00 / month', 'With email · $32.00 / month']);
+});
+
+test('without scripts the design is a static example and plan links stay usable', async t => {
+ const {page} = await environment(t, {javascript:false,width:320});
+ await page.goto(origin);
+ assert.equal(await page.locator('.sample-screen').isVisible(), true);
+ assert.equal(await page.locator('.sample-tools').isVisible(), false);
+ assert.equal(await page.locator('[data-price-tools]').isVisible(), false);
+ assert.equal(await page.locator('.site-home-plan:visible a').count(), 2);
+ await noOverflow(page);
 });

@@ -3,19 +3,28 @@
 if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$plan, $plans, $websitePlans] = $scope('plan', 'plans', 'websitePlans');
 }
-?><?php $websitePlans = array_values(array_filter($plans, static fn(array $plan): bool => ($plan['service_type'] ?? '') === 'website_hosting')); ?>
+$comparison = \App\Services\PublicPlanComparison::fromPlans($plans);
+$websitePlans = $comparison['websites'];
+$hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
+?>
+<link rel="stylesheet" href="/assets/public-showcase.css">
+<script defer src="/assets/public-showcase.js"></script>
 <div class="site-home">
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">
             <div class="site-home-intro">
-                <p class="site-home-eyebrow">Hosting, domains, and business email</p>
+                <p class="site-home-eyebrow">Websites · Hosting · Business email</p>
                 <h1 id="home-heading">Hosting without<br><span>the handcuffs.</span></h1>
-                <p class="site-home-lead">Bring your own website. Use Builder when your plan includes it. Keep your hosting, domains, business email, and billing in one workspace.</p>
+                <p class="site-home-lead">Bring a website you already own<?= $hasBuilder ? ' or design one block by block' : '' ?>. Manage your site, domains and business email from one workspace.</p>
                 <div class="site-home-actions">
-                    <a class="site-home-button" href="#website-plans">Explore website plans <span aria-hidden="true">↗</span></a>
-                    <a class="site-home-text-link" href="/register">Create an account</a>
+                    <a class="site-home-button" href="#website-plans">Explore website plans <span aria-hidden="true">↓</span></a>
+                    <?php if ($hasBuilder): ?>
+                        <a class="site-home-text-link" href="#builder-sample">Try a design</a>
+                    <?php else: ?>
+                        <a class="site-home-text-link" href="/register">Create an account</a>
+                    <?php endif; ?>
                 </div>
-                <p class="site-home-note">Account first. Review your plan before you order. <a href="#home-start-heading">See how setup works</a>.</p>
+                <p class="site-home-note">Review your plan before you order. <a href="#home-start-heading">See how setup works</a></p>
             </div>
             <figure class="site-home-illustration" aria-hidden="true">
                 <img class="site-home-scene" src="/assets/scenes/sitecritter-breakthrough-red-v1-512.webp"
@@ -24,35 +33,56 @@ if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\Vi
             </figure>
         </section>
 
-        <section class="site-home-features" aria-label="A connected website workspace">
-            <article><span class="site-home-feature-number" aria-hidden="true">01</span><h2>Bring your own site</h2><p>Choose hosting for your own website, or use Builder when your plan includes it. The editor is your choice.</p></article>
-            <article><span class="site-home-feature-number" aria-hidden="true">02</span><h2>Add email on your terms</h2><p>Add business email to an active website hosting service. Choose the inboxes you need.</p></article>
-            <article><span class="site-home-feature-number" aria-hidden="true">03</span><h2>Keep it all in reach</h2><p>Plans, invoices, service status, and website setup steps. One dashboard to keep track of what’s next.</p></article>
-        </section>
+        <?php if ($hasBuilder) require __DIR__ . '/public/partials/home-design-sample.php'; ?>
 
-        <section class="site-home-plans" id="website-plans" aria-labelledby="website-plans-heading">
+        <section class="site-home-plans" id="website-plans" tabindex="-1" aria-labelledby="website-plans-heading">
             <div class="site-home-section-heading">
-                <div><p class="site-home-eyebrow">Start with a home for your site</p><h2 id="website-plans-heading">Choose your website plan.</h2></div>
-                <p>Business email is added to an active hosting service separately. You’ll review the current details before creating an order.</p>
+                <div><p class="site-home-eyebrow">Plans and pricing</p><h2 id="website-plans-heading">Choose your website plan.</h2></div>
+                <p>Prices are monthly in USD. Domain registration and business email are separate. Review current prices before ordering.</p>
             </div>
             <?php if ($websitePlans === []): ?>
                 <div class="site-home-empty"><h3>Website plans aren’t available right now.</h3><p>You can still create an account and return to review plans later.</p><a class="site-home-button" href="/register">Create an account</a></div>
             <?php else: ?>
+                <?php if ($comparison['email'] || $hasBuilder): ?>
+                    <div class="home-price-tools" data-price-tools hidden>
+                        <?php if ($hasBuilder && in_array(false, array_column($websitePlans, 'builder'), true)): ?>
+                            <label class="home-builder-filter"><input type="checkbox" data-builder-filter> Only plans with Builder</label>
+                        <?php endif; ?>
+                        <?php if ($comparison['email']): ?>
+                            <label>Monthly email estimate
+                                <select data-mail-offer class="form-select">
+                                    <option value="">No email added</option>
+                                    <?php foreach ($comparison['email'] as $offer): ?>
+                                        <option value="<?= $offer['id'] ?>" data-cents="<?= $offer['cents'] ?>" data-limit="<?= $offer['maximum'] ?>"><?= e($offer['name']) ?> · <?= format_money($offer['price']) ?> <?= $offer['maximum'] ? 'per inbox' : 'flat rate' ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <label data-inbox-field hidden>Inboxes
+                                <input class="form-control" data-inbox-count type="number" min="1" step="1" inputmode="numeric" value="1" required aria-describedby="home-estimate-note">
+                            </label>
+                        <?php endif; ?>
+                        <p id="home-estimate-note" role="status"></p>
+                    </div>
+                <?php endif; ?>
                 <div class="site-home-plan-grid">
                     <?php foreach ($websitePlans as $plan): ?>
-                        <article class="site-home-plan">
-                            <p class="site-home-eyebrow"><?= e($plan['product_name']) ?></p>
+                        <article class="site-home-plan" data-host-cents="<?= $plan['cents'] ?>" data-builder="<?= (int) $plan['builder'] ?>">
+                            <p class="site-home-eyebrow"><?= e($plan['product']) ?></p>
                             <h3><?= e($plan['name']) ?></h3>
-                            <p class="site-home-price"><strong><?= format_money($plan['price_monthly']) ?></strong><span> / month</span></p>
+                            <p class="site-home-price"><strong><?= format_money($plan['price']) ?></strong><span> / month</span></p>
+                            <p class="home-plan-total" hidden></p>
                             <ul>
-                                <li><?= e((string) $plan['storage_gb']) ?> GB site storage</li>
-                                <li><?= $plan['builder_enabled'] ? 'Site builder available' : 'Hosting for your own website' ?></li>
+                                <li><?= $plan['storage'] ?> GB site storage</li>
+                                <li><?= $plan['builder'] ? 'Visual Builder included' : 'Bring your own site · No Builder' ?></li>
                                 <li>Website setup and billing dashboard</li>
                             </ul>
                             <a class="site-home-button" href="/register?plan=<?= e((string) $plan['id']) ?>">Choose <?= e($plan['name']) ?></a>
                         </article>
                     <?php endforeach; ?>
                 </div>
+            <?php endif; ?>
+            <?php if ($comparison['approval']): ?>
+                <p class="home-approval">Free website plans require account approval. <a href="/login">Sign in to check your access</a></p>
             <?php endif; ?>
         </section>
 

@@ -1,0 +1,120 @@
+(() => {
+    'use strict';
+
+    function pricing() {
+        const tools = document.querySelector('[data-price-tools]');
+        if (!tools) return;
+        const filter = tools.querySelector('[data-builder-filter]');
+        const mail = tools.querySelector('[data-mail-offer]');
+        if (!filter && !mail) return;
+        const count = tools.querySelector('[data-inbox-count]');
+        const field = tools.querySelector('[data-inbox-field]');
+        const status = tools.querySelector('[role=status]');
+        const cards = Array.from(document.querySelectorAll('[data-host-cents]'));
+        const usd = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+        const money = cents => usd.format(cents / 100);
+
+        function compare() {
+            const offer = mail?.selectedOptions[0];
+            const rate = Number(offer?.dataset.cents || 0);
+            const limit = Number(offer?.dataset.limit || 0);
+            let quantity = 1;
+            let valid = true;
+            if (count) {
+                field.hidden = !limit;
+                count.disabled = !limit;
+                count.max = String(limit);
+                if (limit) {
+                    quantity = Number(count.value);
+                    valid = /^[1-9][0-9]*$/.test(count.value) && count.validity.valid;
+                }
+                count.setAttribute('aria-invalid', String(!valid));
+            }
+            const extra = valid ? quantity * rate : 0;
+            let visible = 0;
+            for (const card of cards) {
+                card.hidden = !!filter?.checked && card.dataset.builder !== '1';
+                if (!card.hidden) visible++;
+                const total = card.querySelector('.home-plan-total');
+                total.hidden = !extra;
+                total.textContent = extra
+                    ? 'With email · ' + money(Number(card.dataset.hostCents) + extra) + ' / month'
+                    : '';
+            }
+            const summary = [];
+            if (filter) summary.push('Showing ' + visible + ' of ' + cards.length + ' website plans.');
+            if (!valid) summary.push('Enter a whole number from 1 to ' + limit + ' to see the estimate.');
+            else if (extra) summary.push('Email adds ' + money(extra) + ' per month. Order it separately after hosting is active.');
+            else if (mail) summary.push('Estimate email costs here. You’ll choose hosting first.');
+            const note = summary.join(' ');
+            if (status.textContent !== note) status.textContent = note;
+        }
+        filter?.addEventListener('change', compare);
+        mail?.addEventListener('change', compare);
+        count?.addEventListener('input', compare);
+        window.addEventListener('pageshow', compare);
+        document.querySelector('[data-see-builder]')?.addEventListener('click', () => {
+            if (filter) filter.checked = true;
+            compare();
+        });
+        compare();
+        tools.hidden = false;
+    }
+
+    function sample() {
+        const studio = document.querySelector('#builder-sample');
+        if (!studio) return;
+        const screen = studio.querySelector('.sample-screen');
+        const heading = studio.querySelector('[data-sample-heading]');
+        const brand = studio.querySelector('[data-sample-brand]');
+        const caption = studio.querySelector('[data-sample-caption]');
+        const photo = screen.querySelector('img');
+        const input = studio.querySelector('#sample-title');
+        const status = studio.querySelector('[data-sample-status]');
+        const scenes = {
+            stay: {brand: brand.textContent, caption: caption.textContent, heading: heading.textContent, layout: 'cover'},
+            table: {brand: 'Fig & Olive', caption: 'A neighbourhood bistro', heading: 'A table for friends.', layout: 'split'},
+            studio: {brand: 'Form Studio', caption: 'Spaces and interiors', heading: 'Room to think.', layout: 'split'},
+        };
+        const drafts = new Map();
+        function currentScene() {
+            return studio.querySelector('[name=example]:checked').value;
+        }
+        function draw() {
+            const key = currentScene();
+            const scene = scenes[key];
+            const draft = drafts.get(key) || scene;
+            brand.textContent = scene.brand;
+            caption.textContent = scene.caption;
+            screen.dataset.scene = key;
+            screen.dataset.layout = draft.layout;
+            studio.querySelector('[name=example-layout][value=' + draft.layout + ']').checked = true;
+            photo.src = '/assets/builder-demos/' + key + '-hero.webp';
+            heading.textContent = draft.heading || scene.heading;
+            input.value = draft.heading;
+        }
+        function edit() {
+            const key = currentScene();
+            const layout = studio.querySelector('[name=example-layout]:checked').value;
+            drafts.set(key, {heading: input.value, layout});
+            screen.dataset.layout = layout;
+            heading.textContent = input.value || scenes[key].heading;
+        }
+        for (const radio of studio.querySelectorAll('[name=example]')) radio.addEventListener('change', () => {
+            draw();
+            status.textContent = brand.textContent + ' preview. ' + heading.textContent;
+        });
+        for (const radio of studio.querySelectorAll('[name=example-layout]')) radio.addEventListener('change', edit);
+        input.addEventListener('input', edit);
+        studio.querySelector('[data-reset-sample]').addEventListener('click', () => {
+            drafts.delete(currentScene());
+            draw();
+            status.textContent = brand.textContent + ' restored to its original design.';
+        });
+        draw();
+        studio.querySelector('.sample-tools').hidden = false;
+    }
+
+    pricing();
+    sample();
+})();
