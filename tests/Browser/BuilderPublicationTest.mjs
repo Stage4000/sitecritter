@@ -443,6 +443,15 @@ test('Builder page filters submit and reopen the same private results on a phone
  const page=await ctx.newPage();await page.goto(base);
  const initial=seen[0], rows=page.locator('.builder-page-row:visible');
  assert.ok(await rows.count()>1);
+ const warningLink=page.getByRole('link',{name:'Show pages with warnings'});
+ await Promise.all([page.waitForURL(base+'?page_quality=warnings#builder-pages-heading'),warningLink.press('Enter')]);
+ assert.ok(await rows.count()>0);
+ for(const row of await rows.all()) {
+   assert.equal(await row.getAttribute('data-page-quality'),'warnings');
+   await row.locator('summary').press('Enter');
+   assert.ok(await row.locator('details li').first().isVisible());
+ }
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const search=page.getByLabel('Find by title or slug',{exact:true});
  const quality=page.getByLabel('Draft quality',{exact:true});
  await search.fill('contact');await quality.selectOption('warnings');
