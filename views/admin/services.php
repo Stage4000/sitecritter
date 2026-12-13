@@ -32,7 +32,7 @@ $olderUrl = $serviceNextBefore === null ? null :
                     <input class="form-control w-auto mw-100" type="search" id="service-search" name="q"
                            maxlength="120" value="<?= e($serviceSearch) ?>" style="min-height:44px"<?= $serviceSearchInvalid ? ' aria-invalid="true" aria-describedby="service-search-error"' : '' ?>>
                     <?php if ($websiteLaunchStages !== []): ?>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mw-100">
                         <label class="form-label mb-0" for="website-launch-stage">Website launch stage</label>
                         <select class="form-select w-auto mw-100" id="website-launch-stage" name="launch_stage" style="min-height:44px" aria-describedby="website-launch-stage-help<?= $websiteLaunchStageInvalid ? ' website-launch-stage-error' : '' ?>"<?= $websiteLaunchStageInvalid ? ' aria-invalid="true"' : '' ?>>
                             <option value="">All services</option>

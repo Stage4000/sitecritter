@@ -6,6 +6,7 @@ use App\Application;
 use App\Controllers\AdminController;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\AdminWebsiteLaunch;
 use App\Services\AuthService;
 
 /** @return array{Application, AuthService} */
@@ -79,6 +80,26 @@ function admin_services_search_ids(string $html): array
 }
 
 return [
+    'launch summary counts match the website queues including failures outside recent work' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $pdo = $app->db()->pdo();
+        test_assert_same(['payment'=>0, 'preparing'=>0, 'verification'=>0, 'failed'=>0], AdminWebsiteLaunch::counts($pdo));
+        admin_services_launch_seed($app);
+        $pdo->exec("INSERT INTO services(id,customer_id,plan_id,name,status,billing_status,updated_at) VALUES
+            (46, 1, 1, 'Older failure', 'failed', 'paid', '2025-10-01'),
+            (47, 1, 1, 'Older setup failure', 'provisioning_failed', 'paid', '2025-10-02'),
+            (48, 1, 1, 'Setting up', 'provisioning', 'paid', '2026-01-01'),
+            (49, 1, 1, 'Restoring service', 'reactivating', 'paid', '2026-01-01');
+            PRAGMA query_only=ON");
+        $counts = AdminWebsiteLaunch::counts($pdo);
+        test_assert_same(['payment'=>1, 'preparing'=>3, 'verification'=>2, 'failed'=>3], $counts);
+        foreach ($counts as $stage => $total) {
+            $response = admin_services_search_request($app, ['launch_stage' => $stage]);
+            $ids = admin_services_search_ids(admin_services_search_result($response, 'body'));
+            test_assert_same($total, count($ids));
+        }
+        test_assert_same(null, AdminWebsiteLaunch::counts(new PDO('sqlite::memory:')));
+    },
     'staff service lookup preserves the directory and finds exact service IDs and literal names' => static function (): void {
         [$app] = admin_services_search_fixture();
         $_SESSION = [];

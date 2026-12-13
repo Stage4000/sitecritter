@@ -14,6 +14,19 @@ const entry = manifest.entries.find(row => row.view === 'admin/dashboard' && row
 assert.ok(entry, 'Include the real admin dashboard view.');
 const html = readFileSync(resolve(directory, entry.file));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+function overviewRoute(route, origin, path) {
+    const url = new URL(route.request().url());
+    if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+        return route.fulfill({body: bootstrap, contentType: 'text/css'});
+    }
+    assert.equal(url.origin, origin);
+    if (url.pathname === path) return route.fulfill({body: html, contentType: 'text/html'});
+    if (url.pathname.startsWith('/assets/')) {
+        return route.fulfill({body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
+            contentType: url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.webp') ? 'image/webp' : 'text/javascript'});
+    }
+    return route.abort();
+}
 let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'}); });
 after(async () => { await browser?.close(); });
@@ -80,22 +93,26 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
         t.after(() => context.close());
         if (javascript) await context.addInitScript(value => localStorage.setItem('sitecritter:appearance', value), theme);
         await context.route('**/*', route => {
-            const request = route.request(), url = new URL(request.url());
-            assert.equal(request.method(), 'GET', 'The overview test must never submit operational work.');
-            if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
-                return route.fulfill({body: bootstrap, contentType: 'text/css'});
-            }
-            assert.equal(url.origin, 'https://admin-polish.example.test');
-            if (url.pathname === '/') return route.fulfill({body: html, contentType: 'text/html'});
-            if (url.pathname.startsWith('/assets/')) {
-                return route.fulfill({body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
-                    contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript'});
-            }
-            return route.abort();
+            assert.equal(route.request().method(), 'GET', 'The overview test must never submit operational work.');
+            return overviewRoute(route, 'https://admin-polish.example.test', '/');
         });
         const page = await context.newPage();
         page.setDefaultTimeout(5000);
         await page.goto('https://admin-polish.example.test/');
+        const queues = page.locator('.admin-launch-queues a');
+        assert.deepEqual(await queues.evaluateAll(links => links.map(link => [
+            link.getAttribute('href'), link.querySelector('strong').textContent, link.getBoundingClientRect().height >= 44,
+        ])), [
+            ['/admin/services?launch_stage=failed', '1', true],
+            ['/admin/services?launch_stage=verification', '2', true],
+            ['/admin/services?launch_stage=preparing', '1', true],
+            ['/admin/services?launch_stage=payment', '1', true],
+        ]);
+        if (width === 1440) assert.ok(await page.locator('.admin-launch img').evaluate(image => image.naturalWidth > 0));
+        const jumps = page.getByRole('navigation', {name:'Jump to dashboard section'});
+        await jumps.getByRole('link', {name:'Jobs', exact:true}).press('Enter');
+        await page.waitForURL('**/#admin-recent-jobs');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'admin-recent-jobs');
         const metrics = page.locator('.site-admin-metrics > a');
         assert.equal(await metrics.count(), 4);
         const minimum = width === 1440 ? 220 : 150;
@@ -141,7 +158,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
 }
 
 
-for (const width of [390, 1280]) {
+for (const width of [320, 390, 768, 1280]) {
     test(`staff finds held website setups by stage and exact service at ${width}px`, {timeout: 15000}, async t => {
         const origin = 'https://launch-admin.example.test';
         const context = await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
@@ -161,9 +178,8 @@ for (const width of [390, 1280]) {
         await context.route('**/*', route => {
             const request = route.request(), url = new URL(request.url());
             assert.equal(request.method(), 'GET');
+            if (url.pathname !== '/admin/services') return overviewRoute(route, origin, '/admin');
             assert.equal(url.origin, origin);
-            if (url.pathname === '/favicon.ico') return route.fulfill({status:204});
-            assert.equal(url.pathname, '/admin/services');
             const result = spawnSync(process.env.PHP_BINARY || 'php', ['-r',phpSource,JSON.stringify(Object.fromEntries(url.searchParams))], {encoding:'utf8'});
             assert.equal(result.status,0,result.stderr);
             assert.equal(result.stderr,'');
@@ -172,11 +188,20 @@ for (const width of [390, 1280]) {
                 body:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + bootstrap + '</style><main>' + response.html + '</main></html>'});
         });
         const page = await context.newPage();
-        await page.goto(origin + '/admin/services');
+        await page.goto(origin + '/admin');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const rows = await page.locator('.admin-launch-queues a').evaluateAll(links =>
+            new Set(links.map(link => link.getBoundingClientRect().y)).size);
+        assert.equal(rows, width < 768 ? 4 : width === 768 ? 2 : 1);
+        const verify = page.getByRole('link', {name:'Awaiting verification 2', exact:true});
+        await Promise.all([page.waitForURL(origin + '/admin/services?launch_stage=verification'), verify.press('Enter')]);
         const stage = page.getByLabel('Website launch stage');
         const search = page.getByRole('searchbox');
         const submit = page.getByRole('button',{name:'Search',exact:true});
         const details = page.getByRole('link',{name:'View details',exact:true});
+        assert.equal(await stage.inputValue(), 'verification');
+        assert.deepEqual(await details.evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['/admin/services/42','/admin/services/40']);
+        await page.goto(origin + '/admin/services');
         assert.equal(await details.count(),9);
         await stage.selectOption('verification');
         await search.fill('Alpha');
