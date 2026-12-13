@@ -223,6 +223,27 @@ $tests = [
             test_assert_same($before,hosting_runtime_files($root));
         });
     },
+    'Unconfirmed hosting suspension and reactivation report fixed service notices' => static function (): void {
+        foreach (['suspend' => 'Service suspension could not be confirmed.',
+            'reactivate' => 'Service reactivation could not be confirmed.'] as $operation => $notice) {
+            hosting_runtime_fixture(static function ($app) use ($operation, $notice): void {
+                $app->provisioning()->handle($app->claimedJob(10));
+                $jobId = $app->operations()->queueSuspend(1, 'Routine fixture hold', null);
+                if ($operation === 'reactivate') {
+                    $app->operations()->handleSuspend($app->claimedJob($jobId));
+                    $jobId = $app->operations()->queueReactivate(1, null);
+                }
+                $app->backend->fail = true;
+                $job = $app->claimedJob($jobId);
+                $worker = $operation === 'suspend' ? 'handleSuspend' : 'handleReactivate';
+                test_assert_throws(static fn () => $app->operations()->{$worker}($job), RuntimeException::class, 'not confirmed');
+                $pdo = $app->db()->pdo();
+                test_assert_same('failed', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
+                test_assert_same([$notice], $pdo->query("SELECT message FROM service_events WHERE service_id=1 AND event_type='failed'")->fetchAll(PDO::FETCH_COLUMN));
+                test_assert_true(in_array($notice, array_column($app->messages->notifications, 'message'), true));
+            });
+        }
+    },
     'Foreign website path fails preflight without altering service or invoking runtime' => static function(): void {
         hosting_runtime_fixture(static function($app,$root): void {
             $pdo=$app->db()->pdo();
