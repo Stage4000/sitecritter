@@ -27,7 +27,10 @@
             <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
             <input type="hidden" name="action" value="sign_in">
             <label class="member-label" for="member-access-code">Sign-in code</label>
-            <input class="member-code" id="member-access-code" type="password" name="code" autocomplete="one-time-code" maxlength="64" required>
+            <div class="member-code-entry">
+                <input class="member-code" id="member-access-code" type="password" name="code" autocomplete="one-time-code" maxlength="64" required>
+                <button class="member-code-toggle" type="button" data-member-code-toggle aria-controls="member-access-code" aria-pressed="false" hidden>Show code</button>
+            </div>
             <button class="member-button" type="submit">Sign in</button>
         </form>
     <?php elseif ($admitted): ?>
@@ -63,5 +66,6 @@
         </form>
     <?php endif; ?>
 </main>
+<?php if ($website !== null && !$admitted): ?><script src="/assets/member-code-visibility.js" defer></script><?php endif; ?>
 </body>
 </html>
