@@ -420,14 +420,14 @@ final class BlogService
         $articles = BlogTopicQuery::selection($articles);
         if ($topic !== '') BlogTopicQuery::label($topic);
         if (preg_match('/\A[a-f0-9]{64}\z/D', $reviewHash) !== 1) {
-            throw new DomainException('Review the topic changes again before confirming them.');
+            throw new BlogTopicRejected(BlogTopicRejection::ReviewHash);
         }
         return BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use (
             $customer, $service, $actor, $website, $articles, $topic, $reviewHash, $authorize
         ): array {
             if ($authorize !== null) $authorize();
             $site = $this->owned($customer, $service, true);
-            if ((int)$site['id'] !== $website) throw new DomainException('This topic review belongs to another website.');
+            if ((int)$site['id'] !== $website) throw new BlogTopicRejected(BlogTopicRejection::ReviewWebsite);
             try {
                 $proposal = $this->topicChangeProposal($site, $service,
                     $this->topicChangeRows($website, $articles, true), $topic, true);
@@ -501,7 +501,7 @@ final class BlogService
             LEFT JOIN website_blog_scheduled_releases s ON s.article_id=a.id AND s.website_id=a.website_id
             WHERE a.website_id=:site AND a.id IN (' . implode(',', $placeholders) . ') ORDER BY a.id'
             . ($lock ? $this->lock() : ''), $parameters);
-        if (count($rows) !== count($articles)) throw new DomainException('One or more selected drafts are unavailable on this website.');
+        if (count($rows) !== count($articles)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
         return $rows;
     }
 
@@ -517,16 +517,16 @@ final class BlogService
         foreach ($rows as $row) {
             $revision = (int)$row['revision'];
             $content = $this->decode((string)$row['content_json']);
-            if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new DomainException('A selected draft cannot receive another saved version.');
+            if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new BlogTopicRejected(BlogTopicRejection::DraftVersion);
             if ($content['category'] === $topic) {
-                throw new DomainException('“' . $content['title'] . '” already has that topic. Leave it unselected and review the other drafts.');
+                throw new BlogTopicRejected(BlogTopicRejection::AlreadyAssigned);
             }
             if ($content['asset_id'] !== null && !in_array($content['asset_id'], $available, true)) {
-                throw new DomainException('A selected draft has an unavailable photo. Review its editor before organizing it.');
+                throw new BlogTopicRejected(BlogTopicRejection::UnavailablePhoto);
             }
             $active = $row['plan_version'] !== null && !(bool)$row['cancelled'];
             if ($active && ((int)$row['plan_version'] < 1 || (int)$row['plan_version'] >= PHP_INT_MAX - 1)) {
-                throw new DomainException('A selected time plan cannot receive another version. Review it individually.');
+                throw new BlogTopicRejected(BlogTopicRejection::PlanVersion);
             }
             $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$content['title'],
                 'oldTopic'=>$content['category'], 'sourceJson'=>(string)$row['content_json'], 'activePlan'=>$active,
