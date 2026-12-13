@@ -16,7 +16,7 @@ function stableContent(before, after) {
     for (const key of ['jobs', 'revisions', 'articles', 'article_revisions', 'published']) assert.deepEqual(after[key], before[key], key);
 }
 
-for (const width of [390, 1440]) for (const colorScheme of ['light', 'dark']) {
+for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', 'dark']) {
     test(`product Media choice keeps unsaved fields and saved preview uses the image at ${width}px (${colorScheme})`, {timeout: 40000}, async t => {
         const env = await environment(t, {viewport: {width, height: 950}, colorScheme});
         const {page, context, control, origin} = env;
@@ -62,12 +62,22 @@ for (const width of [390, 1440]) for (const colorScheme of ['light', 'dark']) {
         assert.equal(await preview.locator('img[src=x]').count(), 0);
         assert.equal(await preview.evaluate(() => window.storePhotoInjected), undefined);
         assert.ok((await preview.getByText('Checkout is not enabled.', {exact: false}).count()) > 0);
+        const draftList = await context.newPage(); await draftList.goto(origin + products);
+        const row = draftList.locator('.store-draft-list li').filter({has: draftList.getByRole('link', {name: fields.name, exact: true})});
+        const thumbnail = row.locator('.store-draft-row__photo img');
+        assert.equal(await thumbnail.getAttribute('src'), `/services/10/media/${asset.id}/image`);
+        assert.equal(await thumbnail.getAttribute('alt'), '', 'Product name beside the photo supplies its accessible label.');
+        await thumbnail.scrollIntoViewIfNeeded();
+        assert.ok(await thumbnail.evaluate(image => image.complete && image.naturalWidth > 0));
+        assert.equal(await draftList.locator('.store-draft-list li').filter({has: draftList.getByRole('link', {name: 'Synthetic mug', exact: true})}).locator('img').count(), 0);
+        assert.equal(await row.evaluate(element => getComputedStyle(element.querySelector('.store-draft-row')).display), 'grid');
         if (process.env.STORE_MEDIA_SCREENSHOT_DIR) {
             mkdirSync(process.env.STORE_MEDIA_SCREENSHOT_DIR, {recursive: true});
             await page.screenshot({path: resolve(process.env.STORE_MEDIA_SCREENSHOT_DIR, `product-editor-${colorScheme}-${width}.png`), fullPage: true});
             await preview.screenshot({path: resolve(process.env.STORE_MEDIA_SCREENSHOT_DIR, `product-preview-${colorScheme}-${width}.png`), fullPage: true});
+            await draftList.screenshot({path: resolve(process.env.STORE_MEDIA_SCREENSHOT_DIR, `product-drafts-${colorScheme}-${width}.png`), fullPage: true});
         }
-        await fits(page); await fits(preview);
+        await fits(page); await fits(preview); await fits(draftList);
     });
 }
 

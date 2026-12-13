@@ -17,7 +17,7 @@ if (PHP_SAPI === 'cli-server') {
     $app = WebsiteMediaFixture::open($root, $origin);
     $request = App\Http\Request::capture();
     $path = $request->path();
-    $assets = ['app.css', 'panel-product.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
+    $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
