@@ -72,7 +72,7 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
             <input class="form-control" id="media-file" type="file" name="asset" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="media-file-help media-upload-feedback">
             <small id="media-file-help">JPG, PNG, GIF or WebP, up to 2 MB. Images stay in this website’s library.</small>
             <figure class="media-upload-preview" data-media-upload-preview hidden>
-                <img alt="" data-media-upload-image>
+                <canvas aria-hidden="true" data-media-upload-image></canvas>
                 <figcaption data-media-upload-caption></figcaption>
             </figure>
             <p class="media-upload-feedback" id="media-upload-feedback" data-media-upload-feedback role="status" aria-live="polite"></p>

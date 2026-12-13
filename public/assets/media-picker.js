@@ -81,20 +81,21 @@
     const uploadForm = upload?.querySelector('[data-media-upload]');
     const fileField = uploadForm?.querySelector('input[type="file"]');
     const preview = uploadForm?.querySelector('[data-media-upload-preview]');
-    const previewImage = preview?.querySelector('[data-media-upload-image]');
+    const previewCanvas = preview?.querySelector('[data-media-upload-image]');
     const previewCaption = preview?.querySelector('[data-media-upload-caption]');
     const uploadFeedback = uploadForm?.querySelector('[data-media-upload-feedback]');
-    if (fileField && preview && previewImage && previewCaption && uploadFeedback) {
-        let previewUrl = null;
+    if (fileField && preview && previewCanvas && previewCaption && uploadFeedback) {
+        let selection = 0;
         const clearPreview = () => {
-            previewImage.removeAttribute('src');
-            if (previewUrl) URL.revokeObjectURL(previewUrl);
-            previewUrl = null;
+            selection++;
+            previewCanvas.width = 0;
+            previewCanvas.height = 0;
             preview.hidden = true;
             previewCaption.textContent = '';
         };
-        fileField.addEventListener('change', () => {
+        fileField.addEventListener('change', async () => {
             clearPreview();
+            const current = selection;
             fileField.setCustomValidity('');
             fileField.removeAttribute('aria-invalid');
             const file = fileField.files?.[0];
@@ -116,14 +117,27 @@
                 return;
             }
             previewCaption.textContent = file.name;
-            preview.hidden = false;
-            uploadFeedback.textContent = 'Selected image: ' + file.name + '. Review the preview, then upload when ready.';
-            previewImage.onerror = () => {
+            uploadFeedback.textContent = 'Preparing a preview of ' + file.name + '…';
+            try {
+                if (typeof createImageBitmap !== 'function') throw new Error('Image preview unavailable');
+                const bitmap = await createImageBitmap(file);
+                try {
+                    if (current !== selection) return;
+                    const scale = Math.min(1, 960 / bitmap.width, 720 / bitmap.height);
+                    if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid image dimensions');
+                    previewCanvas.width = Math.max(1, Math.round(bitmap.width * scale));
+                    previewCanvas.height = Math.max(1, Math.round(bitmap.height * scale));
+                    const context = previewCanvas.getContext('2d');
+                    if (!context) throw new Error('Image preview unavailable');
+                    context.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+                    preview.hidden = false;
+                    uploadFeedback.textContent = 'Selected image: ' + file.name + '. Review the preview, then upload when ready.';
+                } finally { bitmap.close(); }
+            } catch (_) {
+                if (current !== selection) return;
                 clearPreview();
                 uploadFeedback.textContent = 'This image could not be previewed. The upload will be checked after submission.';
-            };
-            previewUrl = URL.createObjectURL(file);
-            previewImage.src = previewUrl;
+            }
         });
         window.addEventListener('pagehide', clearPreview);
     }

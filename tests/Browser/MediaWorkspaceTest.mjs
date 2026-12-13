@@ -359,7 +359,9 @@ test('Media upload previews the chosen image and catches size or type mistakes b
     await feedback.getByText('This image is empty. Choose another image before uploading.').waitFor();
     assert.deepEqual(await control({op: 'state'}), before);
     await file.setInputFiles({name: 'Our visit.webp', mimeType: 'image/webp', buffer: webp});
-    await preview.locator('img').waitFor({state: 'visible'});
+    const canvas = preview.locator('canvas');
+    await canvas.waitFor({state: 'visible'});
+    assert.ok(await canvas.evaluate(el => el.width > 0 && el.height > 0));
     assert.equal(await preview.locator('figcaption').textContent(), 'Our visit.webp');
     assert.equal(await file.evaluate(el => el.validity.customError), false);
     await fits(page);
