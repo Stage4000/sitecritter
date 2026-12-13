@@ -14,6 +14,24 @@ use Tests\Support\BuilderSocialLinksFixture;
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 
 return [
+    'Builder link review refuses incomplete saved rendering records' => static function (): void {
+        $fixture = new BuilderSocialLinksFixture();
+        try {
+            $builder = $fixture->application()->builder();
+            test_assert_throws(
+                static fn () => $builder->reviewSavedLinks(['service' => ['id' => 10], 'website' => ['theme' => []]], ''),
+                RuntimeException::class,
+                'Saved website rendering context is not available',
+            );
+            test_assert_throws(
+                static fn () => $builder->reviewSavedLinks(['service' => ['id' => 0], 'website' => ['theme' => [], 'pages' => []]], ''),
+                RuntimeException::class,
+                'A saved service is required to review links',
+            );
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'same-site links honor default ports encoded characters and stored Builder paths' => static function (): void {
         $fixture = new BuilderSocialLinksFixture();
         try {
