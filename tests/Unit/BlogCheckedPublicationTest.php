@@ -78,6 +78,28 @@ return [
             $f->close();
         }
     },
+    'Copying a saved Blog revision opens only its exact retained text without saving changes' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        try {
+            $id = $f->app->blog()->saveDraft(1, 10, null,
+                ['title' => 'First café notes', 'body' => 'Retained spring sketch.'], 0, 1);
+            $f->app->blog()->saveDraft(1, 10, $id,
+                ['title' => 'Later café notes', 'body' => 'Later private sketch.'], 1, 1);
+            $before = $f->pdo->query('SELECT total_changes()')->fetchColumn();
+            $router = (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
+            $response = $router->dispatch(new \App\Http\Request('GET', '/services/10/articles/new',
+                ['from_article' => (string) $id, 'from_version' => '1'], [], '', []), $f->app);
+            $status = (new ReflectionProperty(\App\Http\Response::class, 'status'))->getValue($response);
+            $html = (new ReflectionProperty(\App\Http\Response::class, 'body'))->getValue($response);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($html, 'Copy of First café notes'));
+            test_assert_true(str_contains($html, 'Retained spring sketch.'));
+            test_assert_true(!str_contains($html, 'Later private sketch.'));
+            test_assert_same($before, $f->pdo->query('SELECT total_changes()')->fetchColumn());
+        } finally {
+            $f->close();
+        }
+    },
     'Owner draft list checks selected versions only on request and treats unverifiable releases as unknown' => static function (): void {
         $f = new BlogCheckedPublicationFixture();
         try {

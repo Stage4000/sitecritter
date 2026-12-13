@@ -337,16 +337,29 @@ final class BlogController
                 $sourceId = $this->number($r->input('from_article'), 1);
                 $sourceVersion = $this->number($r->input('from_version'), 1);
                 $source = $this->app->blog()->version($customer, $service, $sourceId, $sourceVersion);
-                $copied = $source['article']['content'];
-                $copied['title'] = 'Copy of ' . mb_strcut($copied['title'], 0, 192, 'UTF-8');
+                /** @var mixed $sourceArticle */
+                $sourceArticle = $source['article'] ?? null;
+                /** @var mixed $coverUnavailable */
+                $coverUnavailable = $source['sourceCoverUnavailable'] ?? null;
+                /** @var mixed $inlineUnavailable */
+                $inlineUnavailable = $source['sourceInlinePhotosUnavailable'] ?? null;
+                if (!is_array($sourceArticle) || ($sourceArticle['id'] ?? null) !== $sourceId
+                    || ($sourceArticle['revision'] ?? null) !== $sourceVersion
+                    || !is_array($sourceArticle['content'] ?? null) || !is_string($sourceArticle['content']['title'] ?? null)
+                    || !is_bool($coverUnavailable) || !is_bool($inlineUnavailable)) {
+                    throw new \RuntimeException('The saved article copy could not be verified.');
+                }
+                $copied = $sourceArticle['content'];
+                $sourceTitle = $copied['title'];
+                $copied['title'] = 'Copy of ' . mb_strcut($sourceTitle, 0, 192, 'UTF-8');
                 $copied['slug'] = '';
-                if ($source['sourceCoverUnavailable']) {
+                if ($coverUnavailable) {
                     $copied['asset_id'] = null;
                     $copied['alt_text'] = '';
                 }
                 $context['draftCopyValues'] = $copied;
                 $context['draftCopySource'] = ['id'=>$sourceId, 'revision'=>$sourceVersion,
-                    'title'=>$source['article']['content']['title'], 'photoOmitted'=>$source['sourceCoverUnavailable'],'inlinePhotosUnavailable'=>$source['sourceInlinePhotosUnavailable']];
+                    'title'=>$sourceTitle, 'photoOmitted'=>$coverUnavailable, 'inlinePhotosUnavailable'=>$inlineUnavailable];
             }
             $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
             if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
