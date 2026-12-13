@@ -1659,12 +1659,57 @@ test('review saved invoice charges and return to the exact invoice without JavaS
     assert.match(await charges.innerText(),/Website hosting <North>[\s\S]*10.00 USD/);
     assert.match(await charges.innerText(),/Business email \(2 inboxes\)[\s\S]*9.00 USD/);
     assert.equal(await page.locator('main form').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Print or save PDF'}).count(),0);
+    assert.match(await page.locator('main').innerText(),/Use your browser’s Print menu/);
     await fits(page);
     await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
     assert.equal(await page.locator('#invoice-130').count(),1);
     assert.equal(await page.locator('#invoice-129').count(),0);
 });
 
+
+for (const [width, theme, path, expected] of [
+    [320, 'dark', '130?invoice_fixture=difference', /Saved charges add up to 18\.99 USD/],
+    [768, 'light', '125', /2027-01-01 00:00:00 UTC/],
+    [1200, 'dark', '132?invoice_fixture=held', /hold is recorded/],
+]) {
+    test(`invoice print keeps the recorded amounts and context without the account menu at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, invoiceHistory: true});
+        await page.addInitScript(() => {
+            window.printCalls = 0;
+            window.print = () => { window.printCalls++; };
+        });
+        await page.goto(origin + '/billing/invoices/' + path);
+        const invoice = page.getByRole('region', {name: 'Saved invoice', exact: true});
+        const original = await invoice.innerText();
+        assert.match(original, /Invoice total\s+[0-9.]+ USD/);
+        assert.match(original, /Due date\s+2026-12-/);
+        if (path === '125') assert.match(original, /Paid\s+2026-12-01/);
+        await fits(page);
+        const print = page.getByRole('button', {name: 'Print or save PDF'});
+        assert.ok((await print.boundingBox()).height >= 44);
+        assert.equal(await page.evaluate(() => window.printCalls), 0);
+        await print.press('Enter');
+        assert.equal(await page.evaluate(() => window.printCalls), 1);
+        assert.equal(page.url(), origin + '/billing/invoices/' + path);
+        await page.emulateMedia({media: 'print'});
+        for (const selector of ['.site-sidebar', '.site-product-bar', '.site-invoice-actions', '.site-invoice-guide']) {
+            assert.equal(await page.locator(selector).isVisible(), false, selector);
+        }
+        assert.equal(await invoice.isVisible(), true);
+        const copy = await page.locator('body').innerText();
+        assert.equal(await page.locator('.site-invoice-imprint').innerText(), 'SiteCritter');
+        assert.match(copy, expected);
+        assert.match(copy, /Saved charges/);
+        assert.doesNotMatch(copy, /Sign out|Synthetic Owner|PRIVATE_INVOICE_HOLD_NOTE|What does this invoice tell me/);
+        const pdf = await page.pdf({format: 'A4'});
+        assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+        await page.emulateMedia({media: 'screen'});
+        assert.equal(await invoice.innerText(), original);
+        assert.ok(await print.isVisible());
+        await fits(page);
+    });
+}
 
 test('a saved invoice total stays unchanged when recorded charges differ by a cent',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});

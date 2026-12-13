@@ -17,31 +17,37 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
     || isset($openRenewalService) || isset($renewalService);
 ?>
 <div class="site-workspace site-invoice">
-    <link rel="stylesheet" href="/assets/invoice-details.css">
-    <header class="site-invoice-hero">
+    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-print-20261213">
+    <div class="site-invoice-actions">
         <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
+        <button class="btn btn-outline-secondary" id="print-invoice" type="button" hidden>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 13h12v8H6zM16 10.5h2"/>
+            </svg>
+            Print or save PDF
+        </button>
+        <noscript>Use your browser’s Print menu to keep a copy.</noscript>
+    </div>
+    <script src="/assets/invoice-print.js" defer></script>
+    <div class="site-invoice-imprint"></div>
+    <section class="site-invoice-hero" aria-labelledby="invoice-record-heading">
         <div class="site-invoice-hero-body">
             <div>
-                <p class="site-invoice-eyebrow">Saved billing record</p>
+                <p class="site-invoice-eyebrow" id="invoice-record-heading">Saved invoice</p>
                 <h1>Invoice #<?= (int) $invoiceNumber ?></h1>
-                <p>Review the recorded amounts and dates. Viewing this page does not take a payment.</p>
+                <?php if ($invoiceStatus === 'waived'): ?>
+                    <p>No payment was collected for this invoice.</p>
+                <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
+                    <p class="site-invoice-help">Check this invoice on the dashboard for available payment options. Viewing this page does not take a payment.</p>
+                <?php endif; ?>
             </div>
-            <div class="site-invoice-total" aria-label="Invoice summary">
-                <span class="site-invoice-status" data-status="<?= e($invoiceStatus) ?>"><?= e($statusLabel) ?></span>
-                <span>Saved invoice total</span>
-                <strong><?= e($invoiceTotal . ' ' . $currency) ?></strong>
-            </div>
+            <dl class="site-invoice-total">
+                <dt>Status</dt><dd><span class="site-invoice-status" data-status="<?= e($invoiceStatus) ?>"><?= e($statusLabel) ?></span></dd>
+                <dt class="site-invoice-amount">Invoice total</dt><dd><?= e($invoiceTotal . ' ' . $currency) ?></dd>
+                <dt>Due date</dt><dd><?= e($dueAt) ?></dd>
+                <?php if ($invoiceStatus === 'paid' && $paidAt !== ''): ?><dt>Paid</dt><dd><?= e($paidAt) ?></dd><?php endif; ?>
+            </dl>
         </div>
-    </header>
-    <section class="card card-body site-invoice-record" aria-labelledby="invoice-record-heading">
-        <h2 class="h5" id="invoice-record-heading">Saved invoice</h2>
-        <dl>
-            <dt>Status</dt><dd><?= e($statusLabel) ?></dd>
-            <dt>Invoice total</dt><dd><?= e($invoiceTotal . ' ' . $currency) ?></dd>
-            <dt>Due date</dt><dd><?= e($dueAt) ?></dd>
-            <?php if ($invoiceStatus === 'paid' && $paidAt !== ''): ?><dt>Paid</dt><dd><?= e($paidAt) ?></dd><?php endif; ?>
-        </dl>
-        <?php if ($invoiceStatus === 'waived'): ?><p class="mb-0">No payment was collected for this invoice.</p><?php endif; ?>
     </section>
     <?php if ($hasServiceContext): ?><div class="site-invoice-context">
     <?php if (isset($quotedHostingCoverage)): ?>
@@ -128,11 +134,11 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
             </ul>
             <p class="site-invoice-lines-total"><span>Saved invoice total</span><strong><?= e($invoiceTotal . ' ' . $currency) ?></strong></p>
             <?php if (($recordedDifference['state'] ?? null) === 'different'): ?>
-                <p class="small mt-3 mb-0"><strong>Saved charges add up to <?= e($recordedDifference['sum'] . ' ' . $currency) ?>.</strong>
+                <p class="site-invoice-discrepancy"><strong>Saved charges add up to <?= e($recordedDifference['sum'] . ' ' . $currency) ?>.</strong>
                     That is <?= e($recordedDifference['difference'] . ' ' . $currency) ?> <?= e($recordedDifference['direction']) ?> than the saved invoice total.
                     The saved invoice total above has not changed. Contact support with invoice #<?= (int) $invoiceNumber ?> if you need a breakdown.</p>
             <?php elseif (($recordedDifference['state'] ?? null) === 'unavailable'): ?>
-                <p class="small mt-3 mb-0">Some saved amounts could not be compared. The saved invoice total above has not changed.</p>
+                <p class="site-invoice-discrepancy">Some saved amounts could not be compared. The saved invoice total above has not changed.</p>
             <?php endif; ?>
         <?php endif; ?>
     </section>
