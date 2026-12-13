@@ -37,6 +37,10 @@
     white-space: normal;
     font-weight: 650;
 }
+/* Switch both palette colors together, as on other themed panel actions. */
+@media (prefers-reduced-motion: no-preference) {
+    .site-dashboard .dashboard-recent .btn { transition: box-shadow .15s; }
+}
 .site-dashboard .dashboard-recent .btn-outline-secondary {
     border-color: var(--dash-muted);
     color: var(--dash-ink);
