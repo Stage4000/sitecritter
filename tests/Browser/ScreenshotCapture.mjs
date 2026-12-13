@@ -4,6 +4,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sourceInventory, validateCoverage, sha256, viewSourcePaths } from './screenshot-inventory.mjs';
 import { loadFixtureImages } from './screenshot-owned-images.mjs';
+import { inspectRenderedPage, localUiResponse, snapshotUiAssets, supportRead } from './screenshot-local-assets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtureDir = process.env.SCREENSHOT_FIXTURE_DIR;
@@ -23,6 +24,7 @@ const exclusions = validateCoverage(inventory, manifest);
 const pages = new Map(manifest.entries.map(e => [e.id, readFileSync(resolve(fixtureDir, e.file))]));
 for (const entry of manifest.entries) assert.equal(sha256(pages.get(entry.id)), entry.sha256, 'Rendered input drift');
 const fixtureOrigin = 'http://screenshots.invalid';
+const uiAssets = snapshotUiAssets(root);
 const previewFixture = manifest.entries.find(entry => entry.kind === 'route' && entry.route === '/services/{id}/builder/pages/{pageId}/preview');
 if (previewFixture) {
     assert.match(previewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/pages\/[1-9][0-9]*\/preview$/, 'The editor preview requires a concrete local fixture path');
@@ -44,6 +46,13 @@ inputs.push(...[...ownedSources, ...catalogAssets.map(asset => 'public' + asset)
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 mkdirSync(output, { recursive: true });
+const assetSource = 'tests/Browser/screenshot-local-assets.mjs';
+inputs.push({ path: assetSource, sha256: sha256(readFileSync(resolve(root, assetSource))) });
+const recorded = new Set(inputs.map(input => input.path));
+for (const [pathname, asset] of uiAssets) {
+    const path = 'public' + pathname;
+    if (!recorded.has(path)) inputs.push({ path, sha256: sha256(asset.body) });
+}
 const result = { version: 1, revision, timestamp: new Date().toISOString(), scope: manifest.scope,
     source_inputs: inputs, source_manifest_sha256: sha256(JSON.stringify(inputs)), bootstrap_sha256: sha256(bootstrap),
     authentication: 'Explicit synthetic view roles; controller authorization/login are not exercised by this capture.',
@@ -53,6 +62,7 @@ const result = { version: 1, revision, timestamp: new Date().toISOString(), scop
         'Seeded source templates only. Private administrator-created runtime templates are not loaded.',
         'One deterministic default state per GET route and PHP view; not every possible conditional/error/permission state.',
         'No visual baseline is accepted or updated automatically.',
+        'Support screens use an unassigned staff inbox and an unconfigured Builder widget. No support API is contacted.',
     ] };
 let browser;
 try {
@@ -77,6 +87,14 @@ try {
                 if (request.method() !== 'GET') { record.errors.push('Blocked non-GET request');return route.abort(); }
                 if (fixtureImages.has(url.href)) return route.fulfill(fixtureImages.get(url.href));
                 if (url.origin === fixtureOrigin && fixtureImages.has(url.pathname + url.search)) return route.fulfill(fixtureImages.get(url.pathname + url.search));
+                const asset = localUiResponse(uiAssets, fixtureOrigin, url, request.resourceType());
+                if (asset) return route.fulfill(asset);
+                if (uiAssets.has(url.pathname)) {
+                    record.errors.push('Unexpected asset origin or request type for ' + url.pathname);
+                    return route.abort();
+                }
+                const support = supportRead(entry, request, fixtureOrigin);
+                if (support) return route.fulfill({json: support});
                 if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
                 if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
                     return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
@@ -117,9 +135,7 @@ try {
             const response = await page.goto(`${fixtureOrigin}/screen/${entry.id}`, { waitUntil: 'networkidle', timeout: 15000 });
             assert.equal(response.status(), 200);
             await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}' });
-            await page.evaluate(async () => { await document.fonts.ready;await Promise.all([...document.images].map(image => image.decode()));await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
-            record.layout = await page.evaluate(() => ({ body_height: document.body.scrollHeight, body_width: document.body.scrollWidth, horizontal_overflow: document.documentElement.scrollWidth > innerWidth,
-                headings: document.querySelectorAll('h1,h2').length, broken_images: [...document.images].filter(i => !i.complete || i.naturalWidth === 0).length, text_length: document.body.innerText.trim().length }));
+            record.layout = await inspectRenderedPage(page);
             assert.ok(record.layout.text_length > 20 && record.layout.body_height > 50 && record.layout.headings > 0, 'Blank or visibly broken load');
             assert.equal(record.layout.broken_images, 0);
             assert.equal(record.errors.length, 0, 'Browser page/console error');assert.equal(record.missing_assets.length, 0, 'Missing or unexpected external asset');

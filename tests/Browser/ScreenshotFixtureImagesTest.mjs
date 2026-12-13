@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { localUiResponse, snapshotUiAssets, supportRead } from './screenshot-local-assets.mjs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -25,6 +26,63 @@ test('Frozen synthetic image responses preserve real bytes across private and pu
     assert.equal(images.get(privateItem.path).contentType, 'image/png');
     assert.equal(loadFixtureImages({}, directory).size, 0);
 });
+test('Private catalog media matches only the exact reviewed selection and fingerprint', t => {
+    const { directory, item } = fixture(t);
+    const path = '/services/10/store/publication/preview/media/' + sha + '.png';
+    const query = '?selected%5B0%5D=100&selected%5B1%5D=101&selected%5B2%5D=102&expected_revision=0&fingerprint=' + 'a'.repeat(64) + '&selection_q=';
+    const images = loadFixtureImages({ image_assets: [{ ...item, path: path + query }] }, directory);
+    assert.deepEqual(images.get(path + query).body, bytes);
+    assert.equal(images.has(path), false);
+    assert.equal(images.has(path + query.replace('=100', '=103')), false);
+    for (const invalid of [item.path + query, path + query + '&extra=1', path + query.replace('=100', '=103'), path + '?x=1']) {
+        assert.throws(() => loadFixtureImages({ image_assets: [{ ...item, path: invalid }] }, directory));
+    }
+});
+
+test('Local screenshot assets are frozen before navigation and restricted to UI files and resource types', t => {
+    const { directory } = fixture(t);
+    for (const folder of ['assets/builder-demos', 'assets/scenes', 'support']) {
+        mkdirSync(resolve(directory, 'public', folder), {recursive: true});
+    }
+    const script = resolve(directory, 'public/support/inbox.js');
+    writeFileSync(script, 'initial');
+    writeFileSync(resolve(directory, 'public/assets/builder-demos/studio-hero.webp'), bytes);
+    writeFileSync(resolve(directory, 'public/support/index.php'), 'unavailable');
+    symlinkSync(script, resolve(directory, 'public/assets/linked.js'));
+    const assets = snapshotUiAssets(directory);
+    writeFileSync(script, 'changed');
+    const origin = 'http://screenshots.invalid';
+    const lookup = (path, type = 'script') => localUiResponse(assets, origin, new URL(path, origin), type);
+    assert.equal(lookup('/support/inbox.js?v=2').body.toString(), 'initial');
+    assert.equal(lookup('/support/inbox.js', 'document'), null);
+    assert.equal(lookup('/support/index.php'), null);
+    assert.equal(lookup('/assets/linked.js'), null);
+    assert.equal(lookup('https://platform.example.test/support/inbox.js'), null);
+    const demo = '/assets/builder-demos/studio-hero.webp';
+    assert.deepEqual(lookup('https://platform.example.test' + demo, 'image').body, bytes);
+    assert.equal(lookup('https://other.invalid' + demo, 'image'), null);
+});
+
+test('Screenshot support reads are limited to the intended panel, role and exact read URL', () => {
+    const origin = 'http://screenshots.invalid';
+    const admin = {role: 'admin', view: 'admin/support-inbox'};
+    const customer = {role: 'customer', view: 'customer/builder-support-widget'};
+    const read = (path, method = 'GET') => ({
+        url: () => origin + path, method: () => method, resourceType: () => 'fetch',
+    });
+    const inbox = '/support-api.php?action=workspaces&workspace=0';
+    const widget = '/services/10/builder/support';
+    assert.deepEqual(supportRead(admin, read(inbox), origin).workspaces, []);
+    assert.deepEqual(supportRead(customer, read(widget), origin).choices, []);
+    for (const [entry, path, other] of [[admin, inbox, customer], [customer, widget, admin]]) {
+        assert.equal(supportRead(other, read(path), origin), null);
+        assert.equal(supportRead({...entry, role: other.role}, read(path), origin), null);
+        assert.equal(supportRead(entry, read(path + '&extra=1'), origin), null);
+        assert.equal(supportRead(entry, read(path, 'POST'), origin), null);
+        assert.equal(supportRead(entry, read(path), 'https://other.invalid'), null);
+    }
+});
+
 test('Image proofs refuse untrusted paths, labels, MIME, duplicate routes and modified bytes', t => {
     const { directory, item } = fixture(t);
     for (const replacement of [{ file: '../outside.png' }, { path: '/uploads/private.png' }, { mime: 'text/html' },

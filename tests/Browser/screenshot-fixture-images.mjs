@@ -11,7 +11,12 @@ export function loadFixtureImages(manifest, directory) {
     for (const item of items) {
         const builder = item.status === 'synthetic-builder-image-fixture';
         const builderMatch = builder && item.path?.match(/^\/uploads\/service-[1-9][0-9]*\/[a-f0-9]{24}\.(png|jpg|gif|webp)$/);
-        const match = !builder && item.path?.match(/^\/(?:store\/[a-f0-9]{32}|services\/[1-9][0-9]*\/store\/publication\/preview)\/media\/([a-f0-9]{64})\.(png|jpg|gif|webp)$/);
+        // The approved three-product preview uses a pinned selection. Match
+        // the full URL when serving bytes, even if two previews share a photo.
+        const catalogPath = item.path?.startsWith('/services/')
+            ? item.path.replace(/\?selected%5B0%5D=100&selected%5B1%5D=101&selected%5B2%5D=102&expected_revision=0&fingerprint=[a-f0-9]{64}&selection_q=$/, '')
+            : item.path;
+        const match = !builder && catalogPath?.match(/^\/(?:store\/[a-f0-9]{32}|services\/[1-9][0-9]*\/store\/publication\/preview)\/media\/([a-f0-9]{64})\.(png|jpg|gif|webp)$/);
         let extension;
         if (builder) {
             assert.equal(item.origin, 'https://platform.example.test', 'Only the exact synthetic Builder image origin is allowed');
