@@ -199,6 +199,9 @@ $nextAction += [
                     <section class="site-dashboard-group" aria-labelledby="<?= e($sectionId) ?>">
                     <h3 class="h6 mb-2" id="<?= e($sectionId) ?>" tabindex="-1"><?= e($sectionTitle) ?></h3>
                     <?php if ($sectionId === 'websites' && !$inCustomerSupport && $websiteServices): ?>
+                        <?php if (count($websiteServices) > 1): ?>
+                            <a href="/websites" class="btn btn-outline-secondary mb-2">Switch website</a>
+                        <?php endif; ?>
                         <nav class="site-dashboard-tabs site-dashboard-website-filter mb-2" aria-label="Website status">
                             <?php foreach (DashboardWebsiteFilter::OPTIONS as $state => $label): ?>
                                 <a class="site-link" href="<?= e($websiteFilterUrl($state)) ?>"<?= $websiteStatus === $state ? ' aria-current="true"' : '' ?>><?= e($label) ?></a>

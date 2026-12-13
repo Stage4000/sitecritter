@@ -40,6 +40,8 @@ $app->router()->get('/reset-password', [App\Controllers\PasswordRecoveryControll
 $app->router()->post('/reset-password', [App\Controllers\PasswordRecoveryController::class, 'reset']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
+$app->router()->get('/services/{id}/switch-website', [App\Controllers\CustomerController::class, 'websites']);
 $app->router()->get('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
 $app->router()->post('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
 $app->router()->post('/services/{id}/media/descriptions/review', [App\Controllers\MediaDescriptionsController::class, 'review']);
