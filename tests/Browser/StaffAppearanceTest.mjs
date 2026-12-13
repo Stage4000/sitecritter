@@ -35,6 +35,9 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
     const html = entry.html ?? readFileSync(resolve(directory, entry.file), 'utf8');
     await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Appearance checks never submit staff actions');
+        if (url.origin === 'https://staff.example.test' && url.pathname === '/assets/staff-template-library.css') {
+            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/staff-template-library.css', import.meta.url)) });
+        }
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, 'https://staff.example.test');
         if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
