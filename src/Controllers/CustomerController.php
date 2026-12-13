@@ -1135,11 +1135,19 @@ class CustomerController
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
-        $targetState = (string) $request->input('status');
+        $targetState = match ($request->bodyInput('status')) {
+            'active' => 'active',
+            'suspended' => 'suspended',
+            default => null,
+        };
+        if ($targetState === null) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Unsupported mailbox status change.');
+        }
         try {
             $this->app->email()->updateMailboxStatus(
                 (int) $user['customer_id'],
