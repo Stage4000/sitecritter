@@ -218,7 +218,12 @@ final class StoreCatalogPublicationService
     {
         if (preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1 || StoreCatalogPublicationMedia::mime($extension) === null) { return null; }
         $catalog = $this->publicCatalog($key);
-        if ($catalog === null || !$this->references($catalog['snapshot'], $sha256, $extension)) { return null; }
+        /** @var mixed $snapshot */
+        $snapshot = $catalog['snapshot'] ?? null;
+        /** @var mixed $publication */
+        $publication = $catalog['publication'] ?? null;
+        if (!is_array($snapshot) || !is_array($publication) || !is_int($publication['revision'] ?? null)
+            || !$this->references($snapshot, $sha256, $extension)) { return null; }
         $row = $this->query('SELECT m.content,m.mime,m.byte_count FROM store_catalog_publication_media m
             INNER JOIN store_catalog_publications publication ON publication.website_id=m.website_id
             INNER JOIN websites w ON w.id=publication.website_id AND w.service_id=publication.service_id
@@ -227,7 +232,7 @@ final class StoreCatalogPublicationService
             AND publication.state=\'published\' AND ' . PaidAccessWebsite::ELIGIBLE . '
             AND m.sha256=:sha AND m.extension=:extension AND m.byte_count BETWEEN 1 AND ' . StoreCatalogPublicationMedia::MAX_BYTES . '
             AND LENGTH(m.content)=m.byte_count',
-            ['key' => $key, 'revision' => $catalog['publication']['revision'], 'sha' => $sha256, 'extension' => $extension])->fetch(PDO::FETCH_ASSOC);
+            ['key' => $key, 'revision' => $publication['revision'], 'sha' => $sha256, 'extension' => $extension])->fetch(PDO::FETCH_ASSOC);
         return $row === false ? null : $this->image($row, $sha256, $extension);
     }
 
@@ -251,8 +256,14 @@ final class StoreCatalogPublicationService
     /** @param array<mixed> $snapshot */
     private function references(array $snapshot, string $sha, string $extension): bool
     {
-        foreach ($snapshot['products'] as $product) {
-            if ($product['photo'] !== null && $product['photo']['sha256'] === $sha && $product['photo']['extension'] === $extension) { return true; }
+        /** @var mixed $products */
+        $products = $snapshot['products'] ?? null;
+        if (!is_array($products) || !array_is_list($products)) { return false; }
+        foreach ($products as $product) {
+            if (!is_array($product)) { return false; }
+            /** @var mixed $photo */
+            $photo = $product['photo'] ?? null;
+            if (is_array($photo) && ($photo['sha256'] ?? null) === $sha && ($photo['extension'] ?? null) === $extension) { return true; }
         }
         return false;
     }
@@ -262,10 +273,19 @@ final class StoreCatalogPublicationService
      */
     private function image(array $row, string $sha, string $extension): ?array
     {
-        if (!is_string($row['content']) || strlen($row['content']) !== (int) $row['byte_count']
-            || $row['mime'] !== StoreCatalogPublicationMedia::mime($extension)
+        $mime = StoreCatalogPublicationMedia::mime($extension);
+        if ($mime === null || !is_string($row['content'] ?? null)
+            || strlen($row['content']) !== self::storedMediaSize($row['byte_count'] ?? null)
+            || ($row['mime'] ?? null) !== $mime
             || !StoreCatalogPublicationMedia::valid($row['content'], $extension, $sha)) { return null; }
-        return ['bytes' => $row['content'], 'mime' => $row['mime']];
+        return ['bytes' => $row['content'], 'mime' => $mime];
+    }
+
+    private static function storedMediaSize(mixed $size): ?int
+    {
+        if (!is_int($size) && (!is_string($size) || preg_match('/^[1-9][0-9]{0,6}$/D', $size) !== 1)) { return null; }
+        $size = (int) $size;
+        return $size >= 1 && $size <= StoreCatalogPublicationMedia::MAX_BYTES ? $size : null;
     }
 
     /** @param array<string,array{sha256:string,extension:string,mime:string,bytes:string}> $expected */
@@ -276,15 +296,20 @@ final class StoreCatalogPublicationService
         if (count($rows) !== count($expected)) { return false; }
         $total = 0;
         foreach ($rows as $row) {
-            $key = $row['sha256'] . '.' . $row['extension'];
-            $size = (int) $row['byte_count']; $total += $size;
-            if (!isset($expected[$key]) || $size < 1 || $size > StoreCatalogPublicationMedia::MAX_BYTES
-                || $size !== (int) $row['actual_size'] || $total > StoreCatalogPublicationMedia::MAX_TOTAL_BYTES) { return false; }
+            $sha = $row['sha256'] ?? null;
+            $extension = $row['extension'] ?? null;
+            $size = self::storedMediaSize($row['byte_count'] ?? null);
+            if (!is_string($sha) || preg_match('/^[a-f0-9]{64}$/D', $sha) !== 1
+                || !is_string($extension) || StoreCatalogPublicationMedia::mime($extension) === null
+                || $size === null || $size !== self::storedMediaSize($row['actual_size'] ?? null)) { return false; }
+            $key = $sha . '.' . $extension;
+            $total += $size;
+            if (!isset($expected[$key]) || $total > StoreCatalogPublicationMedia::MAX_TOTAL_BYTES) { return false; }
             $stored = $this->query('SELECT content,mime,byte_count FROM store_catalog_publication_media
                 WHERE website_id=:website AND sha256=:sha AND extension=:extension',
-                ['website' => $website, 'sha' => $row['sha256'], 'extension' => $row['extension']])->fetch(PDO::FETCH_ASSOC);
-            if ($stored === false || $this->image($stored, $row['sha256'], $row['extension']) === null
-                || !hash_equals($expected[$key]['bytes'], $stored['content'])) { return false; }
+                ['website' => $website, 'sha' => $sha, 'extension' => $extension])->fetch(PDO::FETCH_ASSOC);
+            $image = $stored === false ? null : $this->image($stored, $sha, $extension);
+            if ($image === null || !hash_equals($expected[$key]['bytes'], $image['bytes'])) { return false; }
         }
         return true;
     }
