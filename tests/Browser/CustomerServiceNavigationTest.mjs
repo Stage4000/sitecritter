@@ -42,6 +42,39 @@ async function openPanelMenu(page){
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
 
+for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1200, 'dark', true]]) {
+    test(`a new site can open a homepage before connecting a domain at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        await page.goto(origin + '/dashboard?first_homepage=designs');
+        const region = page.getByRole('region', {name: 'Design your homepage'});
+        const menu = region.getByRole('combobox', {name: 'Starting design'});
+        assert.equal(await menu.inputValue(), '');
+        await menu.press('ArrowDown');
+        assert.equal(await menu.inputValue(), '75');
+        assert.equal(await menu.locator('option:checked').innerText(), 'Summer studio & workshop');
+        const form = region.locator('form');
+        assert.equal(await form.getAttribute('action'), '/services/22/builder/pages/create');
+        assert.equal(await form.getAttribute('method'), 'get');
+        assert.equal(await form.evaluate(el => new URLSearchParams(new FormData(el)).toString()), 'template_page_id=75');
+        assert.equal(await region.getByRole('link').getAttribute('href'), '/services/22#primary-domain');
+        await fits(page);
+        if (process.env.CUSTOMER_FLOW_SCREENSHOTS) {
+            await region.screenshot({path: resolve(process.env.CUSTOMER_FLOW_SCREENSHOTS, `homepage-${width}.png`)});
+        }
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await fits(page);
+        await page.goto(origin + '/dashboard?first_homepage=blank');
+        assert.equal(await region.getByRole('combobox').count(), 0);
+        assert.ok(await region.getByRole('button',{name:'Open editor'}).isVisible());
+        await page.goto(origin + '/services/22?first_homepage=designs');
+        assert.equal(await region.locator('form').getAttribute('action'), '/services/22/builder/pages/create');
+        assert.equal(await menu.locator('option').count(), 2);
+        await fits(page);
+        await page.goto(origin + '/dashboard?builder_fixture=1');
+        assert.equal(await region.count(), 0);
+    });
+}
+
 for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1200, 'dark', true], [1440, 'light', true]]) test(`dashboard starts content and email work without Builder at ${width}px`, async t => {
     const {page} = await environment(t, {width, theme, javascript});
     await page.goto(origin + '/dashboard?builder_fixture=1');

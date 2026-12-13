@@ -1,0 +1,67 @@
+.first-homepage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: center;
+    margin-block: 1rem 1.5rem;
+    padding: clamp(1rem, 3vw, 2rem);
+    border: 1px solid var(--dash-edge);
+    border-inline-start: .25rem solid var(--dash-action);
+    border-radius: 1rem;
+    background: var(--dash-surface);
+    background-image: linear-gradient(120deg, transparent 45%, color-mix(in srgb, var(--dash-action) 7%, transparent));
+    color: var(--dash-ink);
+    overflow-wrap: anywhere;
+}
+.first-homepage h2 { font-size: clamp(1.35rem, 3.2vw, 2rem); letter-spacing: -.035em; font-weight: 750; }
+.first-homepage .site-dashboard-kicker { margin-bottom: .5rem; }
+#first-homepage-hint { color: var(--dash-muted); max-width: 52ch; }
+.first-homepage form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    align-items: stretch;
+}
+.first-homepage label { flex-basis: 100%; font-size: .875rem; font-weight: 650; }
+.first-homepage .form-select {
+    min-height: 44px;
+    min-width: 0;
+    flex: 1 1 14rem;
+    background-color: var(--dash-surface);
+    border-color: var(--dash-muted);
+    color: var(--dash-ink);
+    text-overflow: ellipsis;
+}
+.first-homepage .btn {
+    min-height: 44px;
+    border: 0;
+    color: var(--dash-on-action);
+    background: var(--dash-action);
+    font-weight: 650;
+    white-space: normal;
+}
+.first-homepage .btn:hover { background: var(--dash-action-hover); color: var(--dash-on-action); }
+.first-homepage .first-homepage-domain {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: .375rem;
+    text-underline-offset: .22em;
+    font-weight: 600;
+    color: var(--dash-action);
+}
+.first-homepage :focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+.first-homepage-art { display: none; }
+@media (max-width: 30rem) {
+    .first-homepage .btn { width: 100%; }
+}
+@media (min-width: 48rem) {
+    .first-homepage { grid-template-columns: minmax(0, 1fr) minmax(9rem, 30%); }
+    .first-homepage-art {
+        display: grid;
+        place-items: center;
+        border-radius: 45% 55% 52% 48%;
+        background: radial-gradient(circle, color-mix(in srgb, var(--dash-action) 21%, transparent) 1px, transparent 1.5px) 0 0 / 13px 13px;
+    }
+    .first-homepage-art img { width: 100%; height: auto; max-width: 22rem; }
+}

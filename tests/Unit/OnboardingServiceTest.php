@@ -5,6 +5,22 @@ declare(strict_types=1);
 use App\Services\OnboardingService;
 
 return [
+    'offer a homepage only for a known empty, enrolled site without displacing domain setup' => static function (): void {
+        $guide = new OnboardingService();
+        $site = ['builder_enrolled'=>1, 'pages'=>[], 'import_jobs'=>[], 'publish_status'=>'draft'];
+        $service = ['id'=>22, 'status'=>'active', 'service_type'=>'website_hosting', 'builder_enabled'=>1,
+            'billing_status'=>'not_required', 'website'=>$site, 'domains'=>[]];
+        $intro = $guide->serviceChecklist($service);
+        test_assert_same(22, $intro['next_step']['homepage_service_id']);
+        test_assert_same('/services/22#primary-domain', $intro['next_step']['action_url']);
+        test_assert_same(22, $guide->dashboardSummary([['onboarding'=>$intro] + $service])['homepage_service_id']);
+        foreach ([['status'=>'suspended'], ['parent_hold_service_id'=>8], ['builder_enabled'=>0],
+            ['domains'=>[['is_primary'=>1]]], ['website'=>['builder_enrolled'=>1]],
+            ['website'=>['pages'=>[['id'=>80]]] + $site], ['website'=>['import_jobs'=>[['status'=>'queued']]] + $site],
+            ['website'=>['published_at'=>'2026-01-01 12:00:00'] + $site], ['website'=>['builder_enrolled'=>0] + $site]] as $change) {
+            test_assert_true(!isset($guide->serviceChecklist($change + $service)['next_step']['homepage_service_id']));
+        }
+    },
     'website onboarding distinguishes paid setup, runtime hold and failure without suggesting another order' => static function (): void {
         $onboarding = new OnboardingService();
         $base = ['id' => 93, 'name' => 'Existing website', 'service_type' => 'website_hosting', 'builder_enabled' => 0, 'billing_status' => 'paid'];

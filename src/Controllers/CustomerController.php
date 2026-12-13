@@ -132,8 +132,31 @@ class CustomerController
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
-            'dashboard_onboarding' => $this->app->onboarding()->dashboardSummary($services),
+            'dashboard_onboarding' => $this->withHomepageChoices($this->app->onboarding()->dashboardSummary($services)),
         ]);
+    }
+
+    /**
+     * Only load starter choices for the one suggested site. Never change access, enrollment or launch status.
+     * @param array<mixed> $step
+     * @return array<mixed>
+     */
+    private function withHomepageChoices(array $step): array
+    {
+        if (!isset($step['homepage_service_id']) || $this->app->auth()->inCustomerSupport()
+            || !\App\Services\PlatformSuperAdmin::isDirectSession()) {
+            return $step;
+        }
+        try {
+            $step['homepages'] = $this->app->db()->query(
+                'SELECT tp.id, t.name FROM template_pages tp JOIN templates t ON t.id = tp.template_id
+                 WHERE t.is_active = 1 AND tp.is_homepage = 1 ORDER BY t.name, tp.id'
+            )->fetchAll(\PDO::FETCH_ASSOC);
+        } catch (\PDOException) {
+            // A catalog outage must leave the original domain action available.
+            return $step;
+        }
+        return $step;
     }
 
     public function catalog(Request $request): Response
@@ -614,6 +637,10 @@ class CustomerController
                 $serviceActivity = \App\Services\ServiceActivity::unavailable();
             }
         }
+        $onboarding = $this->app->onboarding()->serviceChecklist($service);
+        if (is_array($onboarding['next_step'] ?? null)) {
+            $onboarding['next_step'] = $this->withHomepageChoices($onboarding['next_step']);
+        }
         $response = $this->app->render('customer/service-detail', [
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
@@ -642,7 +669,7 @@ class CustomerController
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain'),
                 $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference'),
                 $request->input('mailbox_storage'), $savedMailboxStorage),
-            'onboarding' => $this->app->onboarding()->serviceChecklist($service),
+            'onboarding' => $onboarding,
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
         return $rawPaidCoverage === null && $pendingRawInvoice === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
