@@ -9,6 +9,7 @@ use App\Http\Response;
 use App\Services\BlogConflict;
 use App\Services\BlogEditorialPlanner;
 use App\Services\BlogPlannerQuery;
+use App\Services\BlogPlannerInputNotice;
 use App\Services\BlogPlannerCalendar;
 use App\Services\PlatformSuperAdmin;
 use DateTimeImmutable;
@@ -40,7 +41,7 @@ final class BlogPlannerController
             $query = BlogPlannerQuery::fromInput($request->only(['month','timezone','view','q','topic','cancelled','timing','after','draft_before','day']), $now);
         } catch (DomainException $error) {
             $query = BlogPlannerQuery::fromInput([], $now);
-            $notice = $error->getMessage() . ' Showing this month in UTC so you can choose again.';
+            $notice = BlogPlannerInputNotice::browse($error);
             $status = 422;
         }
         $planner = new BlogEditorialPlanner($this->app);
@@ -111,7 +112,7 @@ final class BlogPlannerController
                 $notice = $error->plannerMoveNotice();
                 $status = 409;
             } catch (DomainException $error) {
-                $notice = $error->getMessage();
+                $notice = BlogPlannerInputNotice::move($error);
                 $status = 422;
             } catch (\Throwable) {
                 $notice = $action === 'move'
