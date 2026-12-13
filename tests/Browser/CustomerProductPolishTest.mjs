@@ -22,7 +22,7 @@ after(async () => {
     }, null, 2) + '\n');
 });
 
-async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer' }) {
+async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false }) {
     const fixtureFile = empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php';
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./' + fixtureFile, import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
@@ -31,7 +31,7 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
     const completed = once(child, 'exit');
     const fixture = path => {
         const next = pending.then(async () => {
-            child.stdin.write(JSON.stringify({ path, ...(empty ? { surface: 'dashboard', mode } : {}) }) + '\n');
+            child.stdin.write(JSON.stringify({ path, websiteStates, ...(empty ? { surface: 'dashboard', mode } : {}) }) + '\n');
             const line = await lines.next();
             assert.equal(line.done, false, stderr);
             return JSON.parse(line.value).html;
@@ -70,6 +70,20 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
     page.on('pageerror', error => errors.push(error.message));
     return { page, requests };
 }
+
+test('dashboard directs a site without a domain to connection and an attached domain to review', async t => {
+    const { page } = await environment(t, { width: 390, javascript: false, websiteStates: true });
+    await page.goto(origin + '/dashboard');
+    const attached = page.getByRole('link', { name: 'Review primary domain', exact: true });
+    const connect = page.getByRole('link', { name: 'Connect or register a domain', exact: true });
+    assert.equal(await page.getByText('Being set up', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('Access paused', { exact: true }).count(), 1);
+    assert.deepEqual(await attached.evaluateAll(links => links.map(link => link.getAttribute('href'))),
+        ['/services/10#primary-domain', '/services/30#primary-domain']);
+    assert.equal(await connect.getAttribute('href'), '/services/31#primary-domain');
+    assert.equal(await page.getByRole('link', { name: 'See domain options', exact: true }).getAttribute('href'), '/services/31#domains');
+    await fit(page);
+});
 
 async function fit(page) {
     const value = await page.evaluate(() => ({ width: innerWidth, pageWidth: document.documentElement.scrollWidth }));
@@ -111,6 +125,12 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
         await fit(page);
         await capture(page, 'dashboard-populated', width, theme);
         const website = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'First website', exact: true }) });
+        assert.equal(await website.first().getByText('Not public yet', { exact: true }).count(), 1,
+            'A prepared runtime must not look publicly ready to a customer.');
+        const primaryDomain = page.getByRole('link', { name: 'Review primary domain', exact: true });
+        assert.equal(await primaryDomain.getAttribute('href'), '/services/10#primary-domain');
+        assert.equal(await page.getByRole('link', { name: 'Connect or register a domain', exact: true }).count(), 0,
+            'An attached domain should lead to review rather than repeat setup.');
         const tools = website.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Website tools$/ }) });
         assert.equal(await tools.evaluate(element => element.open), false);
         await tools.locator('summary').press('Enter');

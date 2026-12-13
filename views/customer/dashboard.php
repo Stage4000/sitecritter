@@ -177,6 +177,18 @@ $nextAction += [
                                 $serviceBase = ($inCustomerSupport ? '/support/services/' : '/services/') . $serviceId;
                                 $type = (string) ($service['service_type'] ?? '');
                                 $status = (string) ($service['status'] ?? '');
+                                $serviceStatusLabel = match ($status) {
+                                    'pending' => 'Order pending',
+                                    'awaiting_payment' => 'Payment needed',
+                                    'queued' => 'Setup queued',
+                                    'provisioning' => 'Being set up',
+                                    'runtime_ready' => 'Not public yet',
+                                    'suspending' => 'Pausing access',
+                                    'suspended' => 'Access paused',
+                                    'reactivating' => 'Restoring access',
+                                    'failed' => 'Needs attention',
+                                    default => ucfirst(str_replace('_', ' ', $status)),
+                                };
                                 $hasWebsite = $type === 'website_hosting' && is_array($service['website'] ?? null);
                                 $builderAvailable = $status === 'active' && \App\Services\BuilderEnrollmentPolicy::allows($service);
                                 $primaryLinks = $type === 'website_hosting'
@@ -194,7 +206,7 @@ $nextAction += [
                                         <p class="text-muted small mb-1"><?= e($service['product_name']) ?> · <?= e($service['plan_name']) ?></p>
                                         <h4 class="h6 mb-1" id="dashboard-service-<?= $serviceId ?>"><?= e((string) ($service['name'] ?? $service['product_name'])) ?></h4>
                                     </div>
-                                    <span class="<?= e(status_class($status)) ?>"><?= e(ucfirst(str_replace('_', ' ', $status))) ?></span>
+                                    <span class="<?= e(status_class($status)) ?>"><?= e($serviceStatusLabel) ?></span>
                                 </div>
                                 <?php if ($inCustomerSupport): ?>
                                     <div class="site-dashboard-links">
@@ -270,14 +282,15 @@ $nextAction += [
                                 <?php $destination = '/services/' . (int) $websiteService['id']; ?>
                                 <article class="site-dashboard-service">
                                     <h4 class="h6"><?= e((string) ($websiteService['name'] ?? $websiteService['product_name'])) ?></h4>
-                                    <?php if (!empty($websiteService['dashboard_domains'])): ?>
+                                    <?php $hasAttachedDomain = !empty($websiteService['dashboard_domains']); ?>
+                                    <?php if ($hasAttachedDomain): ?>
                                         <ul class="mb-2 ps-4"><?php foreach ($websiteService['dashboard_domains'] as $domain): ?><li><?= e((string) $domain) ?></li><?php endforeach; ?></ul>
                                     <?php else: ?>
                                         <p class="small text-muted mb-2"><?= $inCustomerSupport ? 'Open the service to review its domains.' : 'No domains connected.' ?></p>
                                     <?php endif; ?>
                                     <div class="site-dashboard-links">
-                                        <a href="<?= e($destination) ?>#primary-domain">Connect or register a domain</a>
-                                        <a href="<?= e($destination) ?>#domains">Manage connected domains</a>
+                                        <a href="<?= e($destination) ?>#primary-domain"><?= $hasAttachedDomain ? 'Review primary domain' : 'Connect or register a domain' ?></a>
+                                        <a href="<?= e($destination) ?>#domains"><?= $hasAttachedDomain ? 'Manage connected domains' : 'See domain options' ?></a>
                                         <a href="<?= e($destination) ?>#dns-records">View DNS records</a>
                                         <a href="<?= e($destination) ?>#ssl">Manage SSL</a>
                                     </div>
