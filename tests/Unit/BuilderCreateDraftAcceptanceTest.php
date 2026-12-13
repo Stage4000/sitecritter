@@ -89,6 +89,18 @@ return [
             test_assert_same('Template description.', $stored['page']['seo_description']);
             test_assert_same('', $stored['editor']['form_enabled'], 'Unchecked create form must remain disabled.');
             test_assert_true(!str_contains($fixture->application()->builder()->previewHtml(1, 10, $pageId), 'class="contact-form"'));
+            // A secondary template is a valid first page. Keep its source address for context only.
+            $pdo->exec('DELETE FROM website_page_revisions; DELETE FROM website_pages');
+            $first = $app->builder()->createPageDraftForCustomerService(1, 10, 19);
+            test_assert_same('/template', $first['selected_template_page']['page_slug']);
+            test_assert_same('/', $first['page']['slug']);
+            test_assert_same(1, $first['page']['is_homepage']);
+            $app->builder()->createPage(1, 10, array_merge($first['page'], $first['editor']), null);
+            $release = $app->builder()->buildWebsiteRelease(1, 10, 'https://site.customer-1.invalid', '');
+            test_assert_true(str_contains($release['files']['index.html'], 'Template hero'));
+            $next = $app->builder()->createPageDraftForCustomerService(1, 10, 19);
+            test_assert_same('/template', $next['page']['slug']);
+            test_assert_same(0, $next['page']['is_homepage']);
         } finally {
             $fixture->cleanup();
         }

@@ -14,9 +14,9 @@ final class BuilderCatalogLayouts
         .builder-facts[data-layout="ledger"] .builder-fact-list li { border:0; border-block-end:1px solid currentColor; border-radius:0; display:grid; gap:.45rem; padding-block:1rem; }
         .builder-facts[data-layout="ledger"] .builder-fact-list li strong { font-size:1.1rem; }
         .builder-facts[data-layout="ledger"] .builder-fact-list li span { margin:0; }
-        .builder-process[data-layout="timeline"] .builder-structured-list { grid-template-columns:minmax(0,1fr); gap:0; margin-inline-start:1.5rem; border-inline-start:2px solid currentColor; }
-        .builder-process[data-layout="timeline"] .builder-entry { margin-inline-start:1.5rem; position:relative; overflow:visible; border:0; border-radius:0; padding:0 0 2rem; min-height:4rem; }
-        .builder-process[data-layout="timeline"] .builder-entry::before { position:absolute; inset-inline-start:-2.75rem; inset-block-start:.25rem; margin:0; }
+        .builder-process[data-layout="timeline"] .builder-structured-list { grid-template-columns:minmax(0,1fr); gap:0; margin-inline-start:2.75rem; border-inline-start:2px solid currentColor; }
+        .builder-process[data-layout="timeline"] .builder-entry { margin-inline-start:1rem; position:relative; overflow:visible; border:0; border-radius:0; padding:0 0 2rem; min-height:4rem; }
+        .builder-process[data-layout="timeline"] .builder-entry::before { position:absolute; inset-inline-end:calc(100% + 1.5rem); inset-block-start:0; margin:0; font-size:1.25rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
         .builder-process[data-layout="timeline"] .builder-entry-copy { padding:0; }
         .builder-cards[data-layout="featured-deck"] .builder-structured-list { grid-template-columns:minmax(0,1fr); gap:1.25rem; }
         .builder-cards[data-layout="featured-deck"] .builder-entry:first-child { border-width:2px; }
