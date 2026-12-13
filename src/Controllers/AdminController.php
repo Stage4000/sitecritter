@@ -103,11 +103,13 @@ class AdminController
         }
 
         $rawSearch = $request->input('q', '');
-        $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8')
-            ? trim($rawSearch, " \t\r\n")
-            : null;
-        $invalidSearch = $search === null || mb_strlen($search, 'UTF-8') > 120
-            || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
+        if (!is_string($rawSearch) || strlen($rawSearch) > 480 || !mb_check_encoding($rawSearch, 'UTF-8')) {
+            $search = '';
+            $invalidSearch = true;
+        } else {
+            $search = trim($rawSearch, " \t\r\n");
+            $invalidSearch = mb_strlen($search, 'UTF-8') > 120 || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
+        }
         $accountId = null;
         if (!$invalidSearch && preg_match('/^#([0-9]+)$/D', $search, $matches) === 1) {
             $digits = ltrim($matches[1], '0');
