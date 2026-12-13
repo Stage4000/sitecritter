@@ -8,6 +8,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BlogApprovalInbox;
 use App\Services\BlogApprovalQuery;
+use App\Services\BlogApprovalQueryRejected;
 use App\Services\PlatformSuperAdmin;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -31,9 +32,9 @@ final class BlogApprovalsController
             $notice = '';
             $status = 200;
             try { $query = BlogApprovalQuery::fromInput($request->only(['state','q','topic','after'])); }
-            catch (DomainException $error) {
+            catch (BlogApprovalQueryRejected $error) {
                 $query = BlogApprovalQuery::fromInput([]);
-                $notice = $error->getMessage() . ' Showing the first page of recorded approvals so you can choose again.';
+                $notice = $error->reason->value . ' Showing the first page of recorded approvals so you can choose again.';
                 $status = 422;
             }
             $data = (new BlogApprovalInbox($this->app))->overview($customer,$service,$query,
@@ -43,8 +44,22 @@ final class BlogApprovalsController
                 || PlatformSuperAdmin::id($fresh['customer_id'] ?? null)!==$customer
                 || !in_array('customer',(array)($fresh['roles'] ?? []),true)
                 || in_array('admin',(array)($fresh['roles'] ?? []),true)) throw new DomainException('Account changed.');
-            return $this->app->render('customer/article-preview',$data+['approvalInboxMode'=>true,'query'=>$query,'notice'=>$notice,
-                'workspaceSection'=>'articles','workspaceArticleIndex'=>false,'message'=>null],$status)
+            return $this->app->render('customer/article-preview', [
+                'canEdit' => $data['canEdit'],
+                'service' => $data['service'],
+                'website' => $data['website'],
+                'counts' => $data['counts'],
+                'dueCount' => $data['dueCount'],
+                'total' => $data['total'],
+                'entries' => $data['entries'],
+                'nextAfter' => $data['nextAfter'],
+                'approvalInboxMode' => true,
+                'query' => $query,
+                'notice' => $notice,
+                'workspaceSection' => 'articles',
+                'workspaceArticleIndex' => false,
+                'message' => null,
+            ], $status)
                 ->withHeaders(['Cache-Control'=>'private, no-store']);
         } catch (DomainException) {
             return $this->unavailable(404);
