@@ -45,7 +45,7 @@ final class ForumReplyModeration
     {
         $reason = ForumWorkspaceRules::text($reason,500,'Enter a decision reason of 1 to 500 characters.',true);
         if ($revision<0 || $revision>=4294967295 || $threadRevision<1 || $categoryRevision<1) {
-            throw new ForumThreadConflict('Open a fresh copy before confirming this decision.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::ReplyDecisionFormStale);
         }
         try {
             ForumWriteAuthority::run($this->app->db()->pdo(),$customer,$actor,function () use ($customer,$service,$actor,$thread,$reply,$revision,$threadRevision,$categoryRevision,$hidden,$reason): void {
@@ -60,12 +60,12 @@ final class ForumReplyModeration
                     'hidden'=>(int)$hidden,'prior'=>(int)!$hidden,'reason'=>$reason];
                 foreach($params as $name=>$value){$query->bindValue($name,$value,is_int($value)?PDO::PARAM_INT:PDO::PARAM_STR);}
                 $query->execute();
-                if ($query->rowCount()!==1) { throw new ForumThreadConflict('This reply, thread or decision changed. Open a fresh copy and review it before confirming.'); }
+                if ($query->rowCount()!==1) { throw new ForumThreadConflict(ForumThreadConflictReason::ReplyDecisionChanged); }
             },withModeration:true);
         } catch (PDOException $error) {
             $code=(int)($error->errorInfo[1]??0);
             if ($code===1062 || ($code===19 && str_contains($error->getMessage(),'UNIQUE constraint failed'))) {
-                throw new ForumThreadConflict('Another decision was saved. Open a fresh copy to review the current state.');
+                throw new ForumThreadConflict(ForumThreadConflictReason::AnotherReplyDecisionSaved);
             }
             throw $error;
         }

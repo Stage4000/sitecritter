@@ -22,7 +22,7 @@ final class ForumThreadVersions
         $context=$this->app->forumThreads()->workspace($customer,$service,threadId:$thread);
         $history=new ForumThreadHistory($this->app);$current=$history->current($customer,$service,$thread);
         if($current['revision']!==$context['thread']['revision'] || $current['title']!==$context['thread']['title']
-            || $current['body_text']!==$context['thread']['body']) {throw new ForumThreadConflict('The thread changed while opening its history. Open a fresh copy.');}
+            || $current['body_text']!==$context['thread']['body']) {throw new ForumThreadConflict(ForumThreadConflictReason::OpeningHistoryChanged);}
         $selected=$revision===null?null:$history->find($current,$revision);
         if($revision!==null && $selected===null) {throw new DomainException('This saved version is not available in this website history.');}
         return array_replace($context,$history->listing($current,$before),['currentVersion'=>$current,'selectedVersion'=>$selected,'versionsBefore'=>$before]);
@@ -51,14 +51,14 @@ final class ForumThreadVersions
             if($source===null) {throw new DomainException('Saved version unavailable.');}
             $this->expected($current,$source,$expectedThread,$expectedCategory);
             if(!hash_equals($this->fingerprint($customer,$service,$actor,$current,$source),$fingerprint)) {
-                throw new ForumThreadConflict('The reviewed opening or saved version changed. Open a fresh copy and review it again.');
+                throw new ForumThreadConflict(ForumThreadConflictReason::ReviewedVersionChanged);
             }
             $history->capture($current,$actor,'baseline');
             $query=$this->app->db()->pdo()->prepare('UPDATE forum_threads SET title=:title,body_text=:body,revision=revision+1
                 WHERE id=:thread AND revision=:revision AND category_id=:category AND is_locked=:locked');
             $query->execute(['title'=>$source['title'],'body'=>$source['body_text'],'thread'=>$thread,'revision'=>$expectedThread,
                 'category'=>$current['category_id'],'locked'=>$current['is_locked']]);
-            if($query->rowCount()!==1) {throw new ForumThreadConflict('The opening changed. Nothing was restored.');}
+            if($query->rowCount()!==1) {throw new ForumThreadConflict(ForumThreadConflictReason::OpeningRestoreChanged);}
             $history->capture($history->current($customer,$service,$thread,true),$actor,'restored',$sourceRevision);
             return ['threadId'=>$thread,'revision'=>$expectedThread+1,'sourceRevision'=>$sourceRevision];
         },withThread:true,withHistory:true);
@@ -70,7 +70,7 @@ final class ForumThreadVersions
     {
         if($threadRevision<1 || $threadRevision>=ForumThreadHistory::MAX_REVISION || $categoryRevision<1
             || $current['revision']!==$threadRevision || $current['category_revision']!==$categoryRevision || $current['category_archived']) {
-            throw new ForumThreadConflict('The thread or its category changed or is archived. Keep this version open and compare a fresh copy.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::RestoreThreadUnavailable);
         }
         if($source['revision']>=$current['revision']) {throw new InvalidArgumentException('Choose an earlier saved version to restore.');}
     }

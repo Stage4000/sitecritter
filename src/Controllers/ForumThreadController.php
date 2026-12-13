@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumThreadConflict;
+use App\Services\ForumThreadConflictReason;
 use App\Services\ForumWritePermissionChanged;
 use DomainException;
 use InvalidArgumentException;
@@ -167,7 +168,7 @@ final class ForumThreadController
                     return $this->unavailable(403);
                 } catch (ForumThreadConflict $error) {
                     $status = 409;
-                    $notice = $error->getMessage();
+                    $notice = $error->publicNotice();
                 } catch (InvalidArgumentException $error) {
                     $status = 422;
                     $notice = $error->getMessage();
@@ -213,7 +214,7 @@ final class ForumThreadController
             flash('success', $locked ? 'Thread locked.' : 'Thread unlocked.');
         } elseif ($screen === 'edit' && in_array($action, ['finish-followup','reopen-followup'], true)) {
             $version = self::followupVersion($request->bodyInput('followup_revision'));
-            if ($version === false) { throw new ForumThreadConflict('Open a fresh copy of this thread before changing follow-up.'); }
+            if ($version === false) { throw new ForumThreadConflict(ForumThreadConflictReason::FollowupFormStale); }
             $done = $action === 'finish-followup';
             $threads->setFollowup($customerId,$serviceId,$actorId,$threadId,$revision,$categoryRevision,$version,$done);
             \App\Support\FlashMessages::add('success', $done ? 'Thread follow-up marked done.' : 'Thread returned to Needs follow-up.');
@@ -266,7 +267,7 @@ final class ForumThreadController
         try {
             return $this->id($value);
         } catch (DomainException) {
-            throw new ForumThreadConflict('Open a fresh copy of this page before making a change.');
+            throw new ForumThreadConflict(ForumThreadConflictReason::ChangeFormStale);
         }
     }
 

@@ -6,6 +6,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumThreadConflict;
+use App\Services\ForumThreadConflictReason;
 use App\Services\ForumThreadHistory;
 use App\Services\ForumThreadVersions;
 use App\Services\ForumWritePermissionChanged;
@@ -53,7 +54,7 @@ final class ForumThreadVersionsController
                         $context=$model->reviewRestore($customer,$service,$actor,$thread,$version,$expected,$category);$mode='review';
                     } elseif($request->bodyInput('action')==='restore-version') {
                         $fingerprint=$request->bodyInput('fingerprint');
-                        if(!is_string($fingerprint) || preg_match('/\A[a-f0-9]{64}\z/D',$fingerprint)!==1) {throw new ForumThreadConflict('Open a fresh review before confirming this restore.');}
+                        if(!is_string($fingerprint) || preg_match('/\A[a-f0-9]{64}\z/D',$fingerprint)!==1) {throw new ForumThreadConflict(ForumThreadConflictReason::RestoreReviewStale);}
                         $authorize=function()use($actor,$customer):void {
                             $fresh=$this->app->auth()->refreshUser();$roles=(array)($fresh['roles']??[]);
                             if((int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer
