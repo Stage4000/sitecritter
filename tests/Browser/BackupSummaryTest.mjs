@@ -21,7 +21,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
@@ -56,6 +56,20 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
         assert.match(await page.locator('#backup-request-coverage').innerText(),/Builder content and settings only/);
         assert.equal(await summary.isVisible(),true);
         assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
+        if(scenario.startsWith('completion-')){
+            const ordered = scenario==='completion-order';
+            const reference = ordered ? 41 : 44;
+            assert.match(await summary.innerText(), ordered
+                ? /Last recorded backup completion\s+Completed 2026-12-02 06:15:00/
+                : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00; completion time not recorded/);
+            assert.match(await summary.innerText(), /Latest entry\s+Failed/);
+            assert.doesNotMatch(await summary.innerText(), /9999-01-01|2026-02-30/);
+            await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
+            await page.locator(`#backup-record-${reference}:focus`).waitFor();
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.deepEqual(unexpected,[]);
+            return;
+        }
         if(scenario==='unstarted'){
             for (const region of [summary, page.locator('#restore-request-7')]) {
                 assert.match(await region.innerText(), /This restore did not start/);
