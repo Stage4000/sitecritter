@@ -37,6 +37,12 @@ final class BuilderPublicationController
                 $revision = filter_var($request->bodyInput('revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
                 $action = $request->bodyInput('action');
+                // A moved-page shortcut is a submitter of the redirect form, so the
+                // owner's current text and page choices travel with the suggestion.
+                if ($request->bodyInput('stage_move') !== null) {
+                    if ($action !== null) { throw new RuntimeException('Choose one release action at a time.'); }
+                    $action = 'stage_suggestion';
+                }
                 if ($action === 'save' || $action === 'stage_suggestion') {
                     $rules = $request->bodyInput('redirects');
                     $omitted = $request->bodyInput('omitted') ?? [];
@@ -46,13 +52,13 @@ final class BuilderPublicationController
                         $value = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                         if ($value === false) { throw new RuntimeException('Choose pages from this website.'); } $ids[] = $value;
                     }
-                    if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) { $submitted = ['rules' => $rules, 'omitted' => $ids]; }
+                    if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) {
+                        // A failed save must not rebase the owner's older text onto another tab's revision.
+                        $submitted = ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
+                    }
                     if ($action === 'stage_suggestion') {
-                        $choice = $request->bodyInput('suggestion');
+                        $choice = $request->bodyInput('stage_move') ?? $request->bodyInput('suggestion');
                         if ($submitted === null) { throw new RuntimeException('Keep the redirect text within 8 KiB before adding a suggestion.'); }
-                        $submitted['stage']=true;
-                        // A stale staged response must not silently upgrade the owner's expected revision.
-                        $submitted['revision']=$revision;
                         if (!is_string($choice)) { throw new RuntimeException('Choose a listed address change to add to the unsaved text.'); }
                         $staged=$publication->stageSuggestion($customer,$service,$revision,$choice,$rules,$ids);
                         $submitted['rules']=$staged['rules'];
