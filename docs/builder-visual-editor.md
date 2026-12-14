@@ -34,6 +34,26 @@ to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Start a new page
+
+Choose **Browse designs** on an empty canvas or **Pages → New from design**
+while editing. Choose **Blank page** if you want to add sections yourself.
+Search by business or page name. When page sets are available, filter by
+**One-page designs** or **Page sets**. In the search box, press Down to focus
+the first match or Enter to preview it.
+
+Select an individual page to see it in **Fit**, **Desktop** or **Phone** view.
+The preview is read-only. Press Escape to return to the results. **Use this
+design** opens one editable page. If you have unsaved changes, the new page
+opens in a separate tab so you can return to the original draft.
+
+In **Page setup**, name the page and check its address. For a new page that
+isn't the homepage, you can accept a suggested address based on its title or
+type your own. Choosing one page from a set leaves the rest of your site
+alone. Check links to other pages before publishing, since you may need to
+create those destinations or point the links to existing pages.
+Choose **Create page** to save the draft. Publishing is a separate step.
+
 ## Choose where a button goes
 
 Choose **Content → Edit link** on a button, card or pricing package. Search

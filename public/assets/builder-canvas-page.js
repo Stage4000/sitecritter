@@ -104,10 +104,34 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
         [name, form.querySelector('[name="' + name + '"]:not([type=hidden])')]));
     const heading = dialog.querySelector('[data-canvas-page]');
     const addressHelp = find('#visual-address-help');
+    const suggestion = find('[data-address-suggestion]');
+    const taken = new Set(Array.from(dialog.querySelectorAll('#visual-pages .visual-page-list a small'),
+        address => address.textContent.trim().toLowerCase().replace(/\/+$/, '')));
     const menuHelp = find('#visual-menu-help');
     const result = find('.visual-page-result');
     const syncAccent = connectAccent(panel, fields.accent_color, sources.accent_color.value, signal);
     let previousAddress = '';
+
+    // A suggestion is always optional. Only an explicit click changes the URL,
+    // and the server remains authoritative for conflicts and reserved paths.
+    function suggestAddress() {
+        if (!suggestion) return;
+        const words = sources.title.value.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
+            .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 72).replace(/^-|-$/g, '');
+        const base = '/' + words;
+        let address = base;
+        let n = 2;
+        while (taken.has(address)) address = base + '-' + n++;
+        suggestion.hidden = !words || sources.is_homepage.checked || sources.slug.value.trim() === address;
+        suggestion.dataset.addressSuggestion = address;
+        suggestion.textContent = 'Use ' + address;
+    }
+
+    suggestion?.addEventListener('click', () => {
+        fields.slug.value = suggestion.dataset.addressSuggestion;
+        fields.slug.focus();
+        fields.slug.dispatchEvent(new Event('input', {bubbles: true}));
+    }, {signal});
 
     function updateAddress() {
         const home = sources.is_homepage.checked;
@@ -150,6 +174,7 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
             syncAccent();
         }
         if (!name || ['slug', 'is_homepage', 'hide_from_navigation'].includes(name)) updateAddress();
+        if (!name || ['title', 'slug', 'is_homepage'].includes(name)) suggestAddress();
         if (!name || name === 'title' || name === 'seo_title') {
             find('[data-page-result-title]').textContent = sources.seo_title.value.trim() || title;
         }
@@ -226,12 +251,12 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
     // Read the form after it reconciles the receipt with any newer typing.
     form.addEventListener('builder:draft-saved', read, {signal});
 
-    function open() {
+    function open(focusTitle = true) {
         read();
         reflectErrors();
         panel.hidden = false;
         panel.scrollTop = 0;
-        fields.title.focus({preventScroll: true});
+        if (focusTitle) fields.title.focus({preventScroll: true});
     }
 
     function close() {

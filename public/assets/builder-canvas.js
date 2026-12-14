@@ -2,10 +2,10 @@ import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
 import {createInspector} from './builder-canvas-inspector.js?v=7';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=3';
+import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
-import {createPageSettings} from './builder-canvas-page.js?v=3';
+import {createPageSettings} from './builder-canvas-page.js?v=4';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=3';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
@@ -110,7 +110,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         },
     });
 
-    function showPage(open) {
+    function showPage(open, focusTitle = true) {
         if ((sidebar.dataset.view === 'page') === open) return;
         setup.setAttribute('aria-pressed', String(open));
         sidebar.setAttribute('aria-label', open ? 'Page setup' : 'Block settings');
@@ -118,7 +118,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             inline.commit();
             tools.hide();
             sidebar.dataset.view = 'page';
-            pageSettings.open();
+            pageSettings.open(focusTitle);
         } else {
             pageSettings.close();
             delete sidebar.dataset.view;
@@ -664,7 +664,12 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             requestPreview(event.detail?.entriesChanged === true);
         }, {signal});
         requestPreview(true);
-        if (picker.disabled) add.focus();
+        if (picker.disabled) {
+            // Put useful settings in the empty inspector without opening the
+            // phone keyboard before the owner has chosen a starting point.
+            if (form.dataset.pageId === '0') showPage(true, false);
+            add.focus();
+        }
         dialog.scrollTop = 0;
     } catch (error) {
         close();

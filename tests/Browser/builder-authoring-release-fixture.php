@@ -53,6 +53,11 @@ try {
         if(array_key_exists('actor',$input))$auth->actor=$input['actor'];
         if(isset($input['control'])){
             switch($input['control']){
+                case 'installed_page_sets':
+                    require_once dirname(__DIR__).'/Support/BuilderStarterSchema.php';
+                    Tests\Support\BuilderStarterSchema::prepare($pdo);
+                    App\Installer\BuilderStarterLibrary::install($app);
+                    break;
                 // Opt-in real catalog for expanded native Site-tools contrast checks.
                 // Default publication/authoring fixtures retain their original empty catalog.
                 case 'template_catalog':

@@ -130,7 +130,7 @@ final class BuilderPublicationView
                 <a href="#redirect-draft">Return to your edits</a>
             <?php elseif ($savedPages === []): ?>
                 <h2 id="builder-release-state">Start with a homepage</h2>
-                <a href="/services/<?= $serviceId ?>/builder/pages/create">Create your first page</a>
+                <a href="/services/<?= $serviceId ?>/builder/pages/create#design">Create your first page</a>
             <?php elseif (!$checked): ?>
                 <h2 id="builder-release-state">Review needs attention</h2>
                 <a href="#saved-link-checks">See what needs fixing</a>

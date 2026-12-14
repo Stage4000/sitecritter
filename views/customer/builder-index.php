@@ -50,7 +50,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <?php else: ?>
                 <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>Preview designs</a>
             <?php endif; ?>
-            <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
+            <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create#design">Create page</a>
         </header>
         <dl class="site-builder-overview-status" aria-label="Saved Builder status">
             <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
@@ -157,7 +157,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Start from scratch or customize one of the designs below. Your homepage starts as a draft. Saving does not change the live site.</p>
                     <div class="builder-first-actions">
-                        <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                        <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create#design">Create your first page</a>
                         <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>View one-page designs</a>
                     </div>
                     <div class="builder-first-options">
@@ -635,7 +635,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 <div class="card-body">
                     <h2 class="h5 mb-2">Start with blocks</h2>
                     <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
-                    <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
+                    <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create#design">Build a page with blocks</a>
                     <?php if ($website['available_templates']): ?>
                         <a class="btn btn-outline-primary" href="#builder-starters" data-open-starters>Browse page starters</a>
                     <?php endif; ?>

@@ -28,9 +28,14 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
         const writes = () => requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas').map(r => r.result.status);
         const previews = () => requests.filter(r => r.path === base + '/canvas').length;
         await page.goto(origin + base + '/pages/' + path + '#design');
-        if (path === 'create') await dialog.locator('.visual-blank').waitFor();
-        else await ready();
-        await open();
+        if (path === 'create') {
+            await dialog.locator('.visual-blank').waitFor();
+            assert.ok(await panel.isVisible());
+            assert.ok(await dialog.locator('[data-canvas-add]').evaluate(el => el.matches(':focus')));
+        } else {
+            await ready();
+            await open();
+        }
         return {page, dialog, panel, field, ready, state, open, writes, previews};
     }
 

@@ -165,23 +165,28 @@ class BuilderController
         $design = $request->input('design');
         $preview = $request->input('design_preview');
         $source = $request->only(['copy_page_id', 'template_page_id']);
+        $templatePageId = CustomerSupportGrants::id($source['template_page_id']);
         if ($design !== null || $preview !== null) {
             $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
                 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
                 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
                     . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"];
-            if (!is_string($design) || !isset(\App\Services\BuilderPageDesigns::directory()[$design])
-                || $source['copy_page_id'] !== null || $source['template_page_id'] !== null
+            $service = CustomerSupportGrants::id($request->route('id'));
+            $templatePreview = $design === null && $preview === '1' && $templatePageId !== null;
+            $standalone = is_string($design) && isset(\App\Services\BuilderPageDesigns::directory()[$design])
+                && $source['template_page_id'] === null;
+            if ($service === null || (!$standalone && !$templatePreview) || $source['copy_page_id'] !== null
                 || ($preview !== null && $preview !== '1')) {
                 return new Response('Page design unavailable.', 404, $headers);
             }
             if ($preview === '1') {
                 try {
-                    $html = $this->app->builder()->previewPageDesign(
-                        (int) $user['customer_id'], (int) $request->route('id'), $design
-                    );
+                    $customer = (int) $user['customer_id'];
+                    $html = $templatePageId !== null
+                        ? $this->app->builder()->previewTemplatePage($customer, $service, $templatePageId)
+                        : $this->app->builder()->previewPageDesign($customer, $service, $design);
                     return new Response($html, 200, $headers);
-                } catch (RuntimeException) {
+                } catch (RuntimeException | \DomainException | \JsonException) {
                     return new Response('Page design unavailable.', 404, $headers);
                 }
             }
@@ -189,7 +194,6 @@ class BuilderController
         $copySelected = $source['copy_page_id'] !== null;
         $templateSelected = !in_array($source['template_page_id'], [null, '', '0', 0], true);
         $copyPageId = CustomerSupportGrants::id($source['copy_page_id']);
-        $templatePageId = CustomerSupportGrants::id($source['template_page_id']);
         if (($copySelected && $copyPageId === null) || ($templateSelected && $templatePageId === null)
             || ($copySelected && $templateSelected)) {
             FlashMessages::add('danger', 'Choose one available page or start with a blank page.');

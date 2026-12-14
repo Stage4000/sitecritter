@@ -2,13 +2,56 @@
 
 declare(strict_types=1);
 
+use App\Installer\BuilderStarterLibrary;
 use App\Services\BuilderBlockStack;
 use App\Services\BuilderPageDesigns;
 use Tests\Support\BuilderPublicationFixture;
+use Tests\Support\BuilderStarterSchema;
 
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderStarterSchema.php';
 
 return [
+    'Canvas previews read the selected active template in the right site and never apply its other pages' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $app = $fixture->app;
+            $db = $app->db()->pdo();
+            BuilderStarterSchema::prepare($db);
+            BuilderStarterLibrary::install($app);
+            $builder = $app->builder();
+            $revision = $fixture->publish();
+            $before = $builder->websiteForCustomerService(1, 10)['website'];
+            $choices = $before['template_page_options'];
+            test_assert_count(57, $choices);
+            $seen = [];
+            foreach ($choices as $choice) {
+                $id = (int) $choice['page_id'];
+                $draft = $builder->createPageDraftForCustomerService(1, 10, $id);
+                $preview = $builder->previewTemplatePage(1, 10, $id);
+                test_assert_true(str_contains(html_entity_decode($preview, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                    $draft['editor']['hero_heading']));
+                test_assert_true(str_contains($preview, 'data-builder-block'));
+                test_assert_true(!str_contains($preview, '<form '));
+                test_assert_true(!str_contains($preview, 'data-canvas-block='));
+                foreach ($draft['block_stack'] ?? [] as $block) {
+                    test_assert_true(str_contains($preview, 'data-layout="' . $block['style']['layout'] . '"'));
+                }
+                $seen[$id] = $choice['template_id'];
+            }
+            test_assert_count(19, array_unique($seen));
+            $id = array_key_first($seen);
+            test_assert_throws(fn () => $builder->previewTemplatePage(2, 10, $id), RuntimeException::class);
+            test_assert_throws(fn () => $builder->previewTemplatePage(1, 10, 0), RuntimeException::class);
+            test_assert_throws(fn () => $builder->previewTemplatePage(1, 10, 9999), RuntimeException::class);
+            $db->prepare('UPDATE templates SET is_active = 0 WHERE id = ?')->execute([$seen[$id]]);
+            test_assert_throws(fn () => $builder->previewTemplatePage(1, 10, $id), RuntimeException::class);
+            test_assert_same($before['pages'], $builder->websiteForCustomerService(1, 10)['website']['pages']);
+            test_assert_same($revision, $fixture->publication->selected(1, 10)['id']);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'Each design is an editable, self-contained homepage through checked release' => static function (): void {
         $seen = [];
         foreach (BuilderPageDesigns::directory() as $key => $design) {
@@ -76,7 +119,7 @@ return [
                 $fixture->cleanup();
             }
         }
-        test_assert_same(22, count($seen));
+        test_assert_same(47, count($seen));
     },
     'An existing website keeps its homepage, access boundary and releases when exploring designs' => static function (): void {
         $fixture = new BuilderPublicationFixture();

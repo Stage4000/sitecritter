@@ -12,6 +12,10 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             {design: 'stay', template_page_id: '2'},
             {design: ['studio']}, {design: 'missing'}, {design_preview: '1'},
             {design: 'supper', design_preview: ['1']},
+            {template_page_id: '1', design: 'studio', design_preview: '1'},
+            {template_page_id: '1', copy_page_id: '2', design_preview: '1'},
+            ...['0', '01', '7x', ['7'], '1234567890123456789012', '9999'].map(id =>
+                ({template_page_id: id, design_preview: '1'})),
         ]) {
             const result = await call({path: create, query});
             assert.equal(result.status, 404);
@@ -72,13 +76,14 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.getByRole('link', {name: 'Preview designs', exact: true}).press('Enter');
         assert.equal(await gallery.evaluate(el => el.open), true);
         const designs = gallery.locator('[data-page-design]');
-        assert.equal(await designs.count(), 5);
+        const keys = ['supper', 'stay', 'studio', 'workshop', 'advisory', 'gather', 'rooms', 'materials', 'office-hours', 'residency'];
+        assert.deepEqual(await designs.evaluateAll(nodes => nodes.map(node => node.dataset.pageDesign)), keys);
         assert.deepEqual(requests.filter(r => r.path === create), []);
         const open = designs.first().locator('.design-preview');
         await open.press('Enter');
         const dialog = page.getByRole('dialog', {name: 'Design preview'});
         const frame = dialog.frameLocator('iframe');
-        for (let i = 0; i < 5; ++i) {
+        for (let i = 0; i < keys.length; ++i) {
             const item = designs.nth(i);
             if (i) await dialog.getByRole('button', {name: 'Next page'}).press('Enter');
             await dialog.locator('iframe').waitFor();
@@ -107,6 +112,10 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
         assert.equal(await page.locator('#page-accent').inputValue(), '#315842');
+        const editor = page.locator('dialog.visual-editor[open]');
+        await editor.frameLocator('[data-canvas-preview] iframe:visible').getByRole('heading', {name: 'Rooms with a point of view.'}).waitFor();
+        await editor.locator('[data-canvas-done]').press('Enter');
+        await editor.waitFor({state: 'hidden'});
         const first = page.locator('.studio-card').first();
         if (!await first.evaluate(el => el.open)) await first.locator(':scope > summary').press('Enter');
         const heading = 'Bespoke rooms and lighting';
@@ -114,11 +123,11 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         const untouched = await call({path: base});
         assert.deepEqual(untouched.pages, []);
         assert.equal(untouched.audits, before.audits);
-        assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET').map(r => r.path), [base + '/canvas']);
 
         await page.locator('#builder-save-button').press('Enter');
         await page.waitForURL(/\/builder\/pages\/[0-9]+$/);
-        const saved = requests.filter(r => r.method === 'POST');
+        const saved = requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas');
         assert.equal(saved.length, 1);
         assert.equal(saved[0].result.status, 302);
         assert.equal(saved[0].result.headers.Location, new URL(page.url()).pathname);
