@@ -3,6 +3,8 @@
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=1">
     <template data-page-destinations>
         <?php foreach (($website['pages'] ?? []) as $destination): ?>
             <?php

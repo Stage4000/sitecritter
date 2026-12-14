@@ -1,0 +1,120 @@
+// Only the visual inspector shows one entry at a time. All edits and actions
+// still belong to the page form, which gets its original groups back on exit.
+function entryPicker(list) {
+    const parent = list.parentElement;
+    const footer = parent.querySelector('.studio-item-footer');
+    const guidance = parent.querySelector('.studio-item-guidance');
+    const singular = list.dataset.itemName;
+    const noun = singular.toLowerCase();
+    const nav = document.createElement('div');
+    nav.className = 'visual-item-picker';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Edit ' + noun);
+    const picker = document.createElement('div');
+    picker.className = 'visual-item-choice';
+    const tips = document.createElement('details');
+    tips.className = 'visual-item-tips';
+    if (guidance) {
+        const summary = document.createElement('summary');
+        summary.textContent = 'About ' + noun + 's';
+        tips.append(summary, guidance);
+        parent.append(tips);
+    }
+    const next = arrow('Next ' + noun, 1);
+    const previous = arrow('Previous ' + noun, -1);
+    picker.append(previous, select, next);
+    nav.append(footer, picker);
+    list.before(nav);
+    parent.classList.add('visual-item-editor');
+    let entries = [];
+    let expanded = [];
+
+    function arrow(label, delta) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'studio-button';
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.addEventListener('click', () => {
+            choose(select.selectedIndex + delta);
+            if (button.disabled) select.focus();
+        });
+        return button;
+    }
+
+    function choose(index) {
+        if (!entries[index]) return;
+        list.dataset.itemIndex = String(index);
+        select.selectedIndex = index;
+        previous.disabled = index === 0;
+        next.disabled = index === entries.length - 1;
+        entries.forEach((entry, i) => {
+            entry.hidden = i !== index;
+            if (entry.tagName === 'DETAILS') entry.open = i === index;
+        });
+    }
+    select.addEventListener('change', () => choose(select.selectedIndex));
+
+    function sync() {
+        const rebuilt = entries.length !== list.childElementCount || entries[0] !== list.children[0];
+        if (rebuilt) {
+            entries = Array.from(list.children);
+            expanded = entries.map(entry => entry.open);
+            select.replaceChildren();
+            for (const [index, entry] of entries.entries()) {
+                const commands = entry.querySelector('.studio-item-actions');
+                const fields = entry.querySelector('.studio-entry-fields') || entry;
+                fields.querySelector('.studio-field').before(commands);
+                select.add(new Option('', String(index)));
+            }
+        }
+        picker.hidden = !entries.length;
+        for (const [i, entry] of entries.entries()) {
+            const title = entry.querySelector('[data-entry-property="name"]') ?? entry.querySelector('[data-entry-property]');
+            const name = title.value.trim().replace(/\s+/g, ' ');
+            const label = singular + ' ' + (i + 1) + ' · ' + (name || 'Add details');
+            if (select.options[i].textContent !== label) select.options[i].textContent = label;
+        }
+        if (rebuilt) choose(Number(list.dataset.itemIndex));
+    }
+
+    function release() {
+        for (const [index, entry] of entries.entries()) {
+            entry.hidden = false;
+            if (entry.tagName === 'DETAILS') entry.open = expanded[index];
+            const actions = entry.querySelector('.studio-item-actions');
+            actions.parentElement.append(actions);
+        }
+        if (guidance) parent.prepend(guidance);
+        list.after(footer);
+        parent.classList.remove('visual-item-editor');
+        nav.remove();
+        tips.remove();
+    }
+
+    function reveal(control) {
+        const index = entries.indexOf(control.closest('[data-editor-entry]'));
+        if (index >= 0) choose(index);
+    }
+
+    return {list, sync, release, reveal};
+}
+
+export function connectItemPicker(fields) {
+    let picker;
+    return {
+        sync() {
+            const list = fields.querySelector('.studio-item-list');
+            if (picker?.list !== list) {
+                picker?.release();
+                picker = list ? entryPicker(list) : null;
+            }
+            picker?.sync();
+        },
+        reveal(control) { picker?.reveal(control); },
+        release() {
+            picker?.release();
+            picker = null;
+        },
+    };
+}

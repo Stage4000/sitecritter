@@ -63,6 +63,7 @@
     const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
     const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     const assets = parse(studio.querySelector('[data-studio-media]').textContent, []);
+    const mediaBindings = new WeakMap();
     let stack = parse(payload.value, []);
     if (!Array.isArray(stack)) return;
     stack = stack.filter(item => item && allowed.includes(item.type));
@@ -358,7 +359,7 @@
             palette.dispatchEvent(new Event('builder:palette-closed'));
         }
     }
-    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0, property = '' } = {}) {
+    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0, property = '', entries = false } = {}) {
         const label = node('label', 'studio-field ' + className);
         label.append(node('span', 'studio-label', title));
         const input = node(area ? 'textarea' : 'input');
@@ -370,12 +371,12 @@
         if (placeholder) input.placeholder = placeholder;
         input.addEventListener('compositionstart', () => { typingGroup = null; composing.add(input); });
         input.addEventListener('compositionend', () => {
-            change(input.value); sync(true, input);
+            change(input.value); sync(true, input, entries);
             composing.delete(input); typingGroup = null;
         });
         input.addEventListener('input', event => {
             change(input.value);
-            sync(true, event.inputType === 'historyUndo' || event.inputType === 'historyRedo' ? null : input);
+            sync(true, event.inputType === 'historyUndo' || event.inputType === 'historyRedo' ? null : input, entries);
         });
         input.addEventListener('blur', () => { typingGroup = null; });
         label.append(input);
@@ -448,12 +449,30 @@
                 && !url.pathname.toLowerCase().endsWith('.svg') ? url.pathname : '';
         } catch { return ''; }
     }
+    // Keep per-use settings in the same order as the original URL list. A
+    // manual edit can repeat a URL, so match occurrences in their input order.
+    function galleryItems(block, paths) {
+        const previous = block.items ?? [];
+        if (block.photo_settings) {
+            const byPath = new Map();
+            for (let i = previous.length - 1; i >= 0; i--) {
+                if (!byPath.has(previous[i])) byPath.set(previous[i], []);
+                byPath.get(previous[i]).push(block.photo_settings[i]);
+            }
+            const photos = paths.map(path => byPath.get(path)?.pop() ?? null);
+            if (photos.some(Boolean)) block.photo_settings = photos;
+            else delete block.photo_settings;
+        }
+        block.items = paths;
+    }
+
     function mediaEditor(block, owner = block) {
         const target = node('div', 'studio-media');
         const thumbnails = node('div', 'studio-images');
         const controls = node('details', 'studio-media-controls');
         const multi = block.type === 'gallery';
-        if (multi) block.items = (block.items || []).filter(Boolean);
+        if (multi && (!block.items || block.items.some(value => !value))) galleryItems(block, (block.items || []).filter(Boolean));
+        let replacing = null;
         controls.append(node('summary', '', multi ? 'Add images or edit their URLs' : 'Edit image'));
         const render = () => {
             thumbnails.replaceChildren();
@@ -475,17 +494,9 @@
                     const label = node('span', '', 'Image ' + (index + 1));
                     label.tabIndex = -1;
                     label.dataset.photoFocus = '';
-                    const move = to => {
-                        const [item] = block.items.splice(index, 1);
-                        block.items.splice(to, 0, item);
-                        updateGallery(to, 'Image moved to position ' + (to + 1) + '.');
-                    };
-                    const up = button('←', () => move(index - 1));
-                    const down = button('→', () => move(index + 1));
-                    const remove = button('Remove', () => {
-                        block.items.splice(index, 1);
-                        updateGallery(Math.min(index, block.items.length - 1), 'Image removed.');
-                    });
+                    const up = button('←', () => moveImage(index, index - 1));
+                    const down = button('→', () => moveImage(index, index + 1));
+                    const remove = button('Remove', () => moveImage(index, null));
                     up.disabled = index === 0;
                     down.disabled = index === photos.length - 1;
                     up.setAttribute('aria-label', 'Move image ' + (index + 1) + ' earlier');
@@ -498,19 +509,67 @@
             });
             if (!thumbnails.childNodes.length) thumbnails.append(node('div', 'studio-visual-placeholder', multi ? 'Add photos below' : 'Image area'));
         };
-        const setImages = value => { if (multi) block.items = lineList(value); else block.image_url = value; render(); };
+        const setImages = value => {
+            if (multi) galleryItems(block, lineList(value));
+            else {
+                if (block.image_url !== value) delete block.image_focus;
+                block.image_url = value;
+            }
+            render();
+        };
         const inputLabel = field(multi ? 'Image URLs, one per line (up to 12)' : 'Image URL', multi ? (block.items || []).join('\n') : block.image_url, setImages,
-            {area: multi, max: multi ? 12000 : 1000, placeholder: '/uploads/… or https://…'});
+            {area: multi, entries: multi, max: multi ? 12000 : 1000, placeholder: '/uploads/… or https://…'});
         const input = inputLabel.querySelector('input,textarea');
         let descriptionInput = null;
-        const updateGallery = (position, message) => {
+        function replaceAt(index) {
+            replacing = index === null ? null : {index, path: block.items[index]};
+            inputLabel.hidden = Boolean(replacing);
+            if (replacing) controls.dataset.replacePhoto = String(index);
+            else delete controls.dataset.replacePhoto;
+            controls.querySelector('summary').textContent = replacing ? 'Replace image ' + (index + 1) : 'Add images or edit their URLs';
+            controls.open = Boolean(replacing);
+            controls.dispatchEvent(new Event('builder:photo-mode', {bubbles: true}));
+        }
+        controls.addEventListener('toggle', () => {
+            if (!controls.open && replacing) replaceAt(null);
+        });
+        function updateGallery(position, message) {
             input.value = block.items.join('\n');
-            sync(true, null, true); render();
+            if (replacing) replaceAt(null);
+            render();
+            sync(true, null, true);
             const label = thumbnails.querySelectorAll('[data-photo-focus]')[position];
-            if (label) label.focus();
-            else controls.querySelector('summary').focus();
+            if (!thumbnails.hidden) (label || controls.querySelector('summary')).focus();
             setStatus(message);
-        };
+        }
+        function moveImage(index, position) {
+            if (index < 0 || index >= block.items.length) return;
+            if (position !== null && (position < 0 || position >= block.items.length || position === index)) return;
+            for (const key of ['items', 'photo_settings']) {
+                if (!block[key]) continue;
+                const list = block[key].slice();
+                const [item] = list.splice(index, 1);
+                if (position !== null) list.splice(position, 0, item);
+                if (key === 'photo_settings' && !list.some(Boolean)) delete block[key];
+                else block[key] = list;
+            }
+            if (position === null) updateGallery(Math.min(index, block.items.length - 1), 'Image removed.');
+            else updateGallery(position, 'Image moved to position ' + (position + 1) + '.');
+        }
+        function replaceImage(path) {
+            if (!replacing || block.items[replacing.index] !== replacing.path || block.items.includes(path)) return false;
+            const {index} = replacing;
+            const paths = block.items.slice();
+            paths[index] = path;
+            block.items = paths;
+            if (block.photo_settings) {
+                block.photo_settings[index] = null;
+                if (!block.photo_settings.some(Boolean)) delete block.photo_settings;
+            }
+            updateGallery(index, 'Image replaced. Check its description before saving.');
+            controls.dispatchEvent(new CustomEvent('builder:photo-replaced', {detail: index, bubbles: true}));
+            return true;
+        }
         controls.append(inputLabel);
         if (assets.length) {
             controls.append(select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], (path, picker) => {
@@ -524,6 +583,10 @@
                 picker.value = '';
                 const paths = lineList(input.value);
                 if (paths.includes(path)) { setStatus('This image is already in the gallery.'); return false; }
+                if (replacing) {
+                    replaceImage(path);
+                    return false; // updateGallery has already recorded the change.
+                }
                 if (paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
                 input.value = [...paths, path].join('\n');
                 setImages(input.value);
@@ -536,12 +599,14 @@
             browse.href = '/services/' + service + '/media'; browse.target = '_blank'; browse.rel = 'noopener';
             browse.addEventListener('click', event => {
                 if (!window.SiteCritterMediaPicker) return;
+                const original = replacing;
                 const opened = window.SiteCritterMediaPicker.open(service, asset => {
-                    if (!stack.includes(owner) || !input.isConnected) return false;
+                    if (!stack.includes(owner) || !input.isConnected || original !== replacing) return false;
                     const paths = multi ? lineList(input.value) : [];
                     if (multi && paths.includes(asset.public_path)) return 'gallery-duplicate';
-                    if (multi && paths.length >= 12) return 'gallery-full';
+                    if (multi && !replacing && paths.length >= 12) return 'gallery-full';
                     if (!assets.some(item => item.path === asset.public_path)) assets.push({path: asset.public_path, label: asset.original_name});
+                    if (replacing) return replaceImage(asset.public_path);
                     if (multi) paths.push(asset.public_path);
                     input.value = multi ? paths.join('\n') : asset.public_path;
                     let longDescription = false;
@@ -568,6 +633,7 @@
         }
         render();
         target.append(thumbnails, controls);
+        mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, sameOriginImage, field, itemCommand, sync});
         return target;
     }
     function itemCommand(label, path, action, disabled = false) {
@@ -593,6 +659,7 @@
         const noun = singular.toLowerCase();
         const editor = node('div', className);
         const rows = node('div', 'studio-item-list');
+        rows.dataset.itemName = singular;
         const footer = node('div', 'studio-item-footer');
         const count = node('span');
         const feedback = node('span', 'visually-hidden');
@@ -645,6 +712,7 @@
 
         function render(focus) {
             rows.replaceChildren();
+            rows.dataset.itemIndex = String(Math.max(0, focus));
             items.forEach((item, index) => {
                 const group = row(item, index + 1, actions(index));
                 group.dataset.editorEntry = String(index);
@@ -1510,12 +1578,12 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=4'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=5'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
-                    form, list, payload, template: canvasTemplate,
+                    form, list, payload, template: canvasTemplate, mediaBindings,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),

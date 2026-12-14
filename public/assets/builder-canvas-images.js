@@ -9,8 +9,9 @@ export function connectImageChoices(dialog, signal, service) {
     function choices(details) {
         const select = details.querySelector('select');
         if (!select) return;
-        const input = details.querySelector('input,textarea');
+        const input = details.querySelector('.studio-field input, .studio-field textarea');
         const gallery = input.tagName === 'TEXTAREA';
+        const replacing = details.hasAttribute('data-replace-photo');
         const assets = Array.from(select.options).filter(option => local.test(option.value));
         if (!assets.length) return;
 
@@ -32,7 +33,7 @@ export function connectImageChoices(dialog, signal, service) {
         let used = paths();
 
         function paintSelection() {
-            const full = gallery && used.length >= 12;
+            const full = gallery && !replacing && used.length >= 12;
             if (!gallery) select.value = assets.find(option => option.value === used[0])?.value || '';
             for (const tile of grid.children) {
                 const chosen = used.includes(tile.dataset.siteImage);
@@ -50,7 +51,7 @@ export function connectImageChoices(dialog, signal, service) {
                 tile.type = 'button';
                 tile.dataset.siteImage = option.value;
                 tile.title = option.label;
-                tile.setAttribute('aria-label', (gallery ? 'Add ' : 'Use ') + option.label);
+                tile.setAttribute('aria-label', (replacing ? 'Replace with ' : gallery ? 'Add ' : 'Use ') + option.label);
                 const image = document.createElement('img');
                 image.alt = '';
                 image.loading = 'lazy';
@@ -173,5 +174,11 @@ export function connectImageChoices(dialog, signal, service) {
             event.target.scrollIntoView({block: 'nearest'});
         }
     }, {capture: true, signal});
+    fields.addEventListener('builder:photo-mode', event => {
+        const details = event.target;
+        rows.get(details)?.panel.remove();
+        rows.delete(details);
+        sync();
+    }, {signal});
     return {sync, release};
 }
