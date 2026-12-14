@@ -16,22 +16,22 @@ try {
     if (!is_array($site) || !is_string($site['name'] ?? null)) {throw new RuntimeException();}
     $name=$site['name'];
     $savedOrigin=$site['origin']??null;
-    $origin=Settings::origin($savedOrigin);
+    $widgetParentOrigin=Settings::origin($savedOrigin);
     // Match the already-canonical origin used for the widget's server-side access checks.
-    if ($origin!==$savedOrigin) {throw new RuntimeException();}
+    if ($widgetParentOrigin!==$savedOrigin) {throw new RuntimeException();}
     $savedRecoveryDays=$site['recovery_days']??0;
     $recoveryDays=(is_string($savedRecoveryDays)||is_int($savedRecoveryDays))
         ? filter_var($savedRecoveryDays,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>30]]) : false;
     $recoveryDays=$recoveryDays===false?0:$recoveryDays;
     $color=Settings::color($site['color']??null);$ink=Settings::ink($color);$nonce=bin2hex(random_bytes(16));
-    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'nonce-".$nonce."'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ".$origin);
+    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'nonce-".$nonce."'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ".$widgetParentOrigin);
 } catch (Throwable) {
     http_response_code(404);header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
     echo 'Support is currently unavailable.';exit;
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=htmlspecialchars($name,ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-polish-2"><style nonce="<?=$nonce?>">body.site-support-visitor{--visitor-solid:<?=$color?>;--visitor-on-solid:<?=$ink?>}.site-support-visitor>header{background:<?=$color?>;color:<?=$ink?>}</style></head>
-<body class="site-support-visitor" data-parent-origin="<?=htmlspecialchars($origin,ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=$recoveryDays?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($name,ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
+<body class="site-support-visitor" data-parent-origin="<?=htmlspecialchars($widgetParentOrigin,ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=$recoveryDays?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($name,ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
 <p id="connection-status" class="support-hint support-connection-status" role="status" aria-live="polite" aria-atomic="true"></p>
 <noscript><p class="support-widget-note">Turn on JavaScript to send a message or reopen a saved conversation.</p></noscript>
