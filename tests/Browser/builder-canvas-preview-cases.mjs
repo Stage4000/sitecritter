@@ -218,10 +218,11 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         assert.ok(await drawer.locator('#visual-pages-note').isHidden());
         assert.equal(await home.getAttribute('target'), null);
         await page.keyboard.press('Escape');
-        assert.ok(await drawer.isHidden());
-        assert.ok(await field('title').isVisible());
+        await drawer.waitFor({state: 'hidden'});
+        await field('title').waitFor({state: 'visible'});
         await page.keyboard.press('Escape');
-        assert.ok(await dialog.locator('#visual-section').isVisible());
+        // Wait for the native dialog cancel handler to restore Block settings.
+        await dialog.locator('#visual-section').waitFor({state: 'visible'});
     });
 
     test('Canvas page tools and preview remain reachable at compact widths, 200% text and landscape', async t => {
