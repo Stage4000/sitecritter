@@ -10,10 +10,10 @@ final class BuilderPricingBlock
 {
     /** @param array<mixed> $section
      * @param callable(string):string $safeUrl */
-    public static function render(array $section, callable $safeUrl): string
+    public static function render(array $section, callable $safeUrl, bool $canvas = false): string
     {
         $cards = '';
-        foreach (array_slice(is_array($section['plans'] ?? null) ? $section['plans'] : [], 0, 6) as $plan) {
+        foreach (array_slice(is_array($section['plans'] ?? null) ? $section['plans'] : [], 0, 6) as $position => $plan) {
             if (!is_array($plan)) continue;
             $heading = self::text($plan['heading'] ?? null);
             $price = self::text($plan['price'] ?? null);
@@ -33,7 +33,8 @@ final class BuilderPricingBlock
             $label = self::text($button['label'] ?? null);
             $url = $safeUrl(self::text($button['url'] ?? null));
             $action = $label === '' || $url === '' ? '' : '<a class="builder-price-action" href="' . e($url) . '"' . BuilderTextTypography::attribute($planStyles, 'button') . '>' . e($label) . '</a>';
-            $cards .= '<article class="builder-price-card' . ($featured ? ' builder-price-card--featured' : '') . '">'
+            $marker = $canvas ? ' data-canvas-entry="' . $position . '"' : '';
+            $cards .= '<article class="builder-price-card' . ($featured ? ' builder-price-card--featured' : '') . '"' . $marker . '>'
                 . ($badge === '' ? '' : '<p class="builder-price-badge"' . BuilderTextTypography::attribute($planStyles, 'badge') . '>' . HtmlText::escape($badge) . '</p>')
                 . '<h3' . BuilderTextTypography::attribute($planStyles, 'heading') . '>' . HtmlText::escape($heading) . '</h3><p class="builder-price-value"' . BuilderTextTypography::attribute($planStyles, 'price') . '>' . HtmlText::escape($price) . '</p>'
                 . ($unit === '' ? '' : '<p class="builder-price-unit"' . BuilderTextTypography::attribute($planStyles, 'unit') . '>' . HtmlText::escape($unit) . '</p>')
