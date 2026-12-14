@@ -1,5 +1,19 @@
-<svg class="starter-art" viewBox="0 0 360 144" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
-    <?php switch (strtolower(trim((string) $starter['category']))):
+<?php
+$starterCategory = strtolower(trim((string) $starter['category']));
+$starterIllustration = match ($starterCategory) {
+    'consulting' => 'advisory-hero',
+    'automotive repair' => 'auto-hero',
+    'lodging and tourism' => 'stay-hero',
+    'food and catering' => 'table-detail',
+    default => null,
+};
+?>
+<?php if ($starterIllustration !== null): ?>
+<img class="starter-art" loading="lazy" decoding="async" width="360" height="144" alt=""
+     style="aspect-ratio:5/2;object-fit:cover" src="/assets/builder-demos/<?= e($starterIllustration) ?>.webp">
+<?php else: ?>
+<svg class="starter-art" viewBox="0 0 360 144" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <?php switch ($starterCategory):
         case 'consultants and freelancers': ?>
             <path fill="#202849" d="M0 0h360v144H0z"/>
             <circle fill="#fb8765" cx="278" cy="72" r="65"/>
@@ -72,9 +86,54 @@
             <path fill="#fef0d4" d="m216 34 33-13 39 99-33 13z"/>
             <path stroke="#f4c779" stroke-width="5" d="M70 45h24m-24 8h24m18 65h24m20-55h21m18 41h14"/>
             <path fill="#713928" d="M0 133h360v11H0z"/>
+        <?php break; case 'arts and education': ?>
+            <path fill="#f9d6a4" d="M0 0h360v144H0z"/>
+            <circle fill="#f2a14f" cx="225" cy="74" r="60"/>
+            <path fill="#5a2e35" d="M0 111h360v33H0z"/>
+            <path fill="#b74423" d="M73 119Q43 83 81 52L99 37V15h49v22l18 15q38 31 8 67z"/>
+            <path stroke="#f9d6a4" fill="none" stroke-width="5" d="M69 66q54 20 109 0M65 79q58 19 117 0"/>
+            <path fill="#175854" d="M178 79h112q0 50-56 50t-56-50"/>
+            <path stroke="#175854" stroke-width="12" fill="none" d="M282 87q42 0 15 20h-21"/>
+            <path stroke="#fff3d9" stroke-width="3" fill="none" d="M223 65q12-10 0-20t0-20m20 40q12-10 0-20t0-20"/>
+        <?php break; case 'flowers and events': ?>
+            <path fill="#ffe0d7" d="M0 0h360v144H0z"/>
+            <path fill="#195949" d="M134 144q-69-6-89-78 80-1 89 78m62 0q42-85 111-78-19 77-111 78"/>
+            <path stroke="#195949" stroke-width="6" fill="none" d="m148 144 23-73m8 73 55-93"/>
+            <g transform="translate(154 60) rotate(25)" fill="#c42c4d">
+                <ellipse rx="22" ry="54"/><ellipse rx="54" ry="22"/>
+                <circle fill="#fbbf40" r="16"/>
+            </g>
+            <path fill="#ff925c" d="M202 16l26 12 11-22 13 22 25-12q0 55-37 55t-38-55"/>
+            <circle cx="69" cy="33" r="13" fill="#f8b436"/>
+        <?php break; case 'live music': ?>
+            <path fill="#232034" d="M0 0h360v144H0z"/>
+            <path stroke="#ffab88" stroke-width="6" d="M18 53v38m16-54v70m16-88v106m16-72v38m16-25v12m16-39v66m16-50v34"/>
+            <circle fill="#da6645" cx="225" cy="72" r="94"/>
+            <circle fill="#231c36" cx="225" cy="72" r="67"/>
+            <g fill="none" stroke="#696186" stroke-width="2">
+                <circle cx="225" cy="72" r="56"/><circle cx="225" cy="72" r="49"/><circle cx="225" cy="72" r="42"/>
+            </g>
+            <circle fill="#ffd576" cx="225" cy="72" r="26"/>
+            <circle fill="#231c36" cx="225" cy="72" r="5"/>
+            <path fill="none" stroke="#ffe8cd" stroke-width="7" stroke-linejoin="round" d="M330 0v63l-35 36"/>
+        <?php break; case 'creative studios': ?>
+            <path fill="#215050" d="M0 0h360v144H0z"/>
+            <path stroke="#559c8a" stroke-width="24" d="M18 0v144M66 0v144M114 0v144M162 0v144M210 0v144M258 0v144M306 0v144M354 0v144"/>
+            <path stroke="#f5cc84" stroke-width="24" d="M0 24h360M0 72h360M0 120h360"/>
+            <path stroke="#215050" stroke-width="24" stroke-dasharray="24 72" stroke-dashoffset="-6" d="M0 24h360M0 120h360M48 72h312"/>
+            <path fill="#d95135" d="M130 72q50-77 100 0-50 77-100 0"/>
+            <circle cx="180" cy="72" r="15" fill="#fff4d0"/>
+        <?php break; case 'travel and lodging': ?>
+            <path fill="#ffe8c2" d="M0 0h360v144H0z"/>
+            <circle fill="#ed7951" cx="211" cy="49" r="34"/>
+            <path fill="#669989" d="M0 91 79 29l62 57 37-34 68 48 53-68 61 51v61H0z"/>
+            <path fill="#123f41" d="M0 54q101 76 209 39 113-40 151 9v42H0z"/>
+            <path fill="#ffd280" d="M123 144q-4-24 68-31 35-4 8-17 82 11 9 27-35 8-25 21z"/>
+            <path fill="#123f41" d="m15 84 16-67 16 67zm28 4 14-39 14 39zm258-8 13-58 13 58zm25 5 14-73 14 73z"/>
         <?php break; default: ?>
             <path fill="#342b49" d="M0 0h360v144H0z"/>
             <circle cx="121" cy="72" r="57" fill="#f3ab96"/>
             <path fill="#f8e4cd" d="m185 15 114 114H185z"/>
     <?php endswitch; ?>
 </svg>
+<?php endif; ?>
