@@ -2174,8 +2174,9 @@ HTML;
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
-        $buttonLabel = htmlspecialchars(trim((string) ($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $button = $this->publicHeroButton($section['button'] ?? null);
+        $buttonLabel = htmlspecialchars($button['label'], ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars($button['url'], ENT_QUOTES, 'UTF-8');
         $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
 
         if ($blockHeading !== null) {
@@ -2856,6 +2857,24 @@ CSS;
         }
 
         return $messages;
+    }
+
+    /** @return array{label:string,url:string} */
+    private function publicHeroButton(mixed $button): array
+    {
+        if (!is_array($button)) {
+            return ['label' => '', 'url' => ''];
+        }
+
+        /** @var mixed $url */
+        $url = $button['url'] ?? null;
+        /** @var mixed $label */
+        $label = $button['label'] ?? 'Learn more';
+        if (!is_string($url) || !is_string($label)) {
+            return ['label' => '', 'url' => ''];
+        }
+
+        return ['label' => trim($label), 'url' => $this->safePublicUrl($url)];
     }
 
     private function safePublicUrl(string $url, string $fallback = ''): string
