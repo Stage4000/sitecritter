@@ -1,13 +1,15 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
-import {createInspector} from './builder-canvas-inspector.js?v=5';
+import {createInspector} from './builder-canvas-inspector.js?v=6';
 import {createCanvasTools} from './builder-canvas-tools.js?v=3';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=1';
-import {createPageSettings} from './builder-canvas-page.js?v=2';
-import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=2';
-import {connectCanvasSave} from './builder-canvas-save.js?v=2';
-import {browseLayouts} from './builder-canvas-layouts.js?v=1';
+import {createPageSettings} from './builder-canvas-page.js?v=3';
+import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=3';
+import {connectCanvasSave} from './builder-canvas-save.js?v=3';
+import {connectMobileDock} from './builder-canvas-dock.js?v=1';
+import {connectReleasePanel} from './builder-canvas-release.js?v=1';
+import {browseLayouts} from './builder-canvas-layouts.js?v=2';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
@@ -31,6 +33,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     const lifetime = new AbortController();
     const {signal} = lifetime;
     const render = createRenderer(form, payload);
+    connectMobileDock(dialog, signal);
 
     let index = read().index;
     let card;
@@ -138,10 +141,22 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             picker.focus();
         },
     });
-    connectPagePreview({
-        dialog, render, signal,
-        prepare() { inline.commit(); tools.hide(); mover?.cancel(); },
+    function prepare() {
+        inline.commit();
+        tools.hide();
+        mover?.cancel();
+    }
+    const publish = connectReleasePanel({
+        form, dialog, saving, read, signal, prepare,
+        frame: () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
+            ? activeFrame?.contentDocument : null,
+        select(next) {
+            inspect(next);
+            inspector.show('content');
+            picker.focus();
+        },
     });
+    connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     const browse = find('[data-browse-layouts]');
     browse.addEventListener('click', () => {
         inline.commit();
@@ -195,7 +210,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         visibility.setAttribute('aria-label', visibility.title);
         visibility.setAttribute('aria-pressed', String(Boolean(block?.draft)));
         tools.update();
-        inspector.syncImages();
+        inspector.syncFields();
     }
 
     // An incomplete section has no public HTML. Mark only the selected gap,
@@ -538,7 +553,16 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     }
 
     function shortcuts(event) {
-        if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+        if (event.defaultPrevented || event.isComposing) return;
+        // Browsers can make repeated dialog cancel events non-cancelable.
+        // Dismiss the active drawer before Escape reaches the outer dialog.
+        if (event.key === 'Escape' && event.target.closest('dialog') === dialog
+            && (tools.open || sidebar.dataset.view === 'page')) {
+            event.preventDefault();
+            cancelAction();
+            return;
+        }
+        if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
         const key = event.key.toLowerCase();
         if (key === 's') {
             event.preventDefault();
@@ -572,7 +596,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     find('[data-canvas-done]').addEventListener('click', close);
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
-        cancelAction();
+        if (event.cancelable) cancelAction();
+        else close();
     });
     function cancelAction() {
         if (inline.active) inline.cancel();

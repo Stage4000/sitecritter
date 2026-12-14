@@ -1,11 +1,14 @@
 <template data-canvas-dialog>
-    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=1">
     <template data-page-destinations>
         <?php foreach (($website['pages'] ?? []) as $destination): ?>
             <?php
@@ -44,7 +47,13 @@
                     <button type="button" data-canvas-undo aria-label="Undo block change" title="Undo block change" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 10l6 6M3 10h11c4 0 6 2 6 6v3"/></svg></button>
                     <button type="button" data-canvas-redo aria-label="Redo block change" title="Redo block change" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l6 6-6 6m6-6H10c-4 0-6 2-6 6v3"/></svg></button>
                     <button type="button" data-canvas-review aria-haspopup="dialog" aria-label="Preview page" title="Preview page" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span>Preview</span></button>
-                    <button type="button" class="studio-primary" data-canvas-save></button>
+                    <button type="button" class="studio-primary" data-canvas-save>
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 3h12l5 5v13H3V3h1Zm3 0v6h9V3m-9 18v-8h10v8"/></svg>
+                    </button>
+                    <button type="button" data-canvas-publish aria-label="Review before publishing" title="Review before publishing" aria-haspopup="dialog">
+                        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+                        <span>Publish</span>
+                    </button>
                 </div>
             </div>
             <div data-canvas-save-issue hidden>
@@ -187,6 +196,8 @@
             </div>
         </template>
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
+        <?php require __DIR__ . '/builder-canvas-links.php'; ?>
+        <?php require __DIR__ . '/builder-canvas-release.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">
                 <button type="button" data-review-back class="studio-button" aria-label="Back to editor" title="Back to editor">
@@ -217,7 +228,13 @@
                     <button type="button" class="studio-button" data-review-retry hidden>Try again</button>
                 </div>
             </div>
-            <p id="review-disclaimer">Preview of your edits. Links and forms are off. Nothing is saved or published.</p>
+            <footer class="visual-review-next">
+                <p id="review-disclaimer">Preview only. Links and forms are off.</p>
+                <button type="button" data-review-next aria-haspopup="dialog" hidden>
+                    <span>Review to publish</span>
+                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+                </button>
+            </footer>
         </dialog>
         <p id="visual-notice" class="visually-hidden">Choose a block on the page or in the block settings. Back keeps your edits on this page. Save to keep a draft.</p>
     </dialog>

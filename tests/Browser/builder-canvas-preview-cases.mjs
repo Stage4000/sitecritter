@@ -115,6 +115,19 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         await noWrites();
     });
 
+    test('Canvas whole-page preview starts at the chosen device and keeps preview resizing separate', async t => {
+        const {dialog, review, result, loaded, command, noWrites} = await editor(t, '1');
+        await dialog.locator('[data-device="390"]').click();
+        await command('review');
+        await loaded();
+        assert.equal(await result.locator('html').evaluate(el => el.clientWidth), 390);
+        await review.locator('[data-review-size="1200"]').click();
+        assert.equal(await result.locator('html').evaluate(el => el.clientWidth), 1200);
+        await review.locator('[data-review-back]').click();
+        assert.equal(await dialog.locator('[data-device="390"]').getAttribute('aria-pressed'), 'true');
+        await noWrites();
+    });
+
     test('Canvas whole-page preview discards failed and superseded documents without disturbing unsaved typing', async t => {
         const {dialog, page, loaded, command, review, result, noWrites} = await editor(t);
         let mode = 'fail';
@@ -187,7 +200,8 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         await page.waitForURL(origin + base + '/pages/create#design');
         await dialog.locator('.visual-blank').waitFor();
         assert.ok(await dialog.locator('[data-canvas-review]:visible').isDisabled());
-        await dialog.locator('[data-blank-add]').press('Enter');
+        await command('publish');
+        await dialog.locator('[data-release-preview]').filter({hasText: 'Add a block'}).press('Enter');
         assert.ok(await dialog.locator('[data-palette-search]').isVisible());
         await noWrites();
     });
@@ -226,7 +240,13 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
     });
 
     test('Canvas page tools and preview remain reachable at compact widths, 200% text and landscape', async t => {
-        const {dialog, page, review, command, loaded, noWrites} = await editor(t);
+        const {dialog, page, review, command, loaded, ready, field, noWrites} = await editor(t);
+        // A long title and the unsaved status compete with both action groups
+        // on a short screen when the device switcher stays in the header.
+        await command('setup');
+        await field('title').fill('Studio workshop '.repeat(7));
+        await dialog.locator('[data-page-back]').click();
+        await ready();
         function inaccessible(nodes) {
             const bad = [];
             for (const el of nodes) {
@@ -241,7 +261,8 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
             return bad;
         }
         for (const [width, height, font] of [
-            [1440, 940, 100], [1200, 800, 200], [768, 900, 200], [667, 375, 100], [390, 844, 100], [320, 568, 200],
+            [1440, 940, 100], [1200, 800, 200], [768, 900, 200], [736, 476, 200], [667, 375, 100],
+            [667, 375, 200], [640, 360, 200], [390, 844, 100], [320, 568, 200],
         ]) {
             await page.setViewportSize({width, height});
             await page.evaluate(size => { document.documentElement.style.fontSize = size + '%'; }, font);
@@ -282,7 +303,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         const editor = page.locator('dialog.visual-editor');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByText('Before opening the editor').waitFor();
         const count = loads.length;
-        assert.deepEqual([...loads].sort(), ['design', 'items', 'layouts', 'library', 'page', 'page', 'photos', 'workflow']
+        assert.deepEqual([...loads].sort(), ['design', 'dock', 'items', 'layouts', 'library', 'links', 'page', 'page', 'photos', 'release', 'workflow']
             .map(name => '/assets/builder-canvas-' + name + '.css'), 'only the failed stylesheet is retried');
         await editor.locator('[data-canvas-done]').click();
         await open.press('Enter');

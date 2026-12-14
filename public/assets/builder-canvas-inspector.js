@@ -1,6 +1,7 @@
 import {connectImageChoices} from './builder-canvas-images.js?v=3';
 import {connectPhotoTools} from './builder-canvas-photos.js?v=2';
 import {connectItemPicker} from './builder-canvas-items.js?v=2';
+import {connectLinkSettings} from './builder-canvas-links.js?v=1';
 import {connectDesign} from './builder-canvas-design.js?v=1';
 
 // These are the controls bound to the block stack. Leave a marker for each
@@ -111,6 +112,7 @@ export function createInspector(dialog, signal, service, mediaBindings, designOp
     const items = connectItemPicker(fields);
     const tabs = dialog.querySelectorAll('[data-panel]');
     const content = fields.querySelector('[data-panel-body="content"]');
+    const links = connectLinkSettings(dialog, content, signal);
     const design = fields.querySelector('[data-panel-body="design"]');
     const browse = fields.querySelector('[data-browse-layouts]');
     const empty = fields.querySelector('.visual-empty-settings');
@@ -125,6 +127,7 @@ export function createInspector(dialog, signal, service, mediaBindings, designOp
     for (const button of tabs) button.addEventListener('click', () => show(button.dataset.panel));
 
     function release() {
+        links.release();
         items.release();
         photos.release();
         images.release();
@@ -178,10 +181,11 @@ export function createInspector(dialog, signal, service, mediaBindings, designOp
         reveal(field || first || content.querySelector('button, input, textarea'));
     }
 
-    function syncImages() {
+    function syncFields() {
         items.sync();
+        links.sync();
         photos.sync();
         images.sync();
     }
-    return {display, release, reveal, show, startBlock, syncImages, paintSelection: appearance.paintSelection};
+    return {display, release, reveal, show, startBlock, syncFields, paintSelection: appearance.paintSelection};
 }

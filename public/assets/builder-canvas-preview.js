@@ -96,7 +96,7 @@ export function makeReadOnly(doc) {
 
 // The preview is a second modal. Closing it restores the same inspector,
 // block selection and scroll position, even after a failed or cancelled load.
-export function connectPagePreview({dialog, render, signal, prepare}) {
+export function connectPagePreview({dialog, render, signal, prepare, publish, device}) {
     const review = dialog.querySelector('[data-page-review]');
     const viewport = review.querySelector('.visual-preview');
     const note = review.querySelector('[data-review-note]');
@@ -105,6 +105,7 @@ export function connectPagePreview({dialog, render, signal, prepare}) {
     const back = review.querySelector('[data-review-back]');
     const widths = review.querySelectorAll('[data-review-size]');
     const label = review.querySelector('[data-review-width]');
+    const next = review.querySelector('[data-review-next]');
     const observer = new ResizeObserver(resize);
     let size = 'fit';
     let current;
@@ -117,6 +118,7 @@ export function connectPagePreview({dialog, render, signal, prepare}) {
         current?.abort();
         current = null;
         viewport.replaceChildren();
+        next.hidden = true;
     }
 
     function close() {
@@ -162,6 +164,7 @@ export function connectPagePreview({dialog, render, signal, prepare}) {
             frame.style.visibility = '';
             viewport.setAttribute('aria-busy', 'false');
             note.hidden = true;
+            next.hidden = false;
         }, {once: true});
         frame.srcdoc = html;
         viewport.replaceChildren(frame);
@@ -200,7 +203,9 @@ export function connectPagePreview({dialog, render, signal, prepare}) {
         review.querySelector('[data-review-title]').textContent = dialog.querySelector('[data-canvas-page]').textContent;
         review.showModal();
         back.focus();
-        choose('fit');
+        // Respect the width explicitly chosen for the canvas. Preview-only
+        // switches never change the author's working layout.
+        choose(device() || 'fit');
         observer.observe(viewport);
         load();
     }));
@@ -210,6 +215,10 @@ export function connectPagePreview({dialog, render, signal, prepare}) {
         event.preventDefault();
         event.stopPropagation();
         close();
+    });
+    next.addEventListener('click', () => {
+        close();
+        publish();
     });
     back.addEventListener('click', close);
     retry.addEventListener('click', load);

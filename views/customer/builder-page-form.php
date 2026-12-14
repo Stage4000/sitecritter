@@ -280,8 +280,15 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                             <?php endif; ?>
                         </div>
                         <div class="mb-3">
+                            <?php
+                            // Older drafts accept #rgb. A native color input needs #rrggbb or it silently submits black.
+                            $pageAccent = \App\Services\BuilderSiteSettings::accentColor($editor['accent_color'] ?? null) ?? '#0d6efd';
+                            if (strlen($pageAccent) === 4) {
+                                $pageAccent = '#' . $pageAccent[1] . $pageAccent[1] . $pageAccent[2] . $pageAccent[2] . $pageAccent[3] . $pageAccent[3];
+                            }
+                            ?>
                             <label class="form-label" for="page-accent">Accent color</label>
-                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e($pageAccent) ?>">
                         </div>
 </details></section>
         <div class="card table-card mb-4 builder-action-bar">

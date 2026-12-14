@@ -2,7 +2,11 @@
 
 Open **Edit** from Builder or **Content** from the page form. The editor shows the
 page beside **Block settings**. On a narrow phone the settings dock below the
-page. The back arrow returns to the full page form with your edits intact.
+page. Drag the divider or use its arrow keys to give either pane more room.
+On a phone, tap the handle to switch between a larger panel and an even
+split. The up and down buttons adjust the height in smaller steps.
+Escape cancels a drag or closes the open drawer. The back arrow returns
+to the full page form with your edits intact.
 
 ## Build a page
 
@@ -31,6 +35,18 @@ page. The back arrow returns to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Choose where a button goes
+
+Choose **Content → Edit link** on a button, card or pricing package. Search
+for a saved page by name or address, or choose the contact form if one is
+enabled on this page. Use **Web** for a site path or web address, **Email**
+for a recipient or **Phone** for a number. Check the destination and choose
+**Apply link**. Each applied change can be undone separately.
+
+**Site links** and the direct link field are also available. Cancel or press
+Escape to leave the original link untouched. The chooser does not open the
+destination. A saved page may still need to be included in your release.
+
 ## Edit an item or photo
 
 For cards, questions, packages, steps, quotes and facts, use the selector in
@@ -48,6 +64,16 @@ description, write one for this placement or explicitly mark it decorative.
 For supported local images, open **Image focus** and choose the part of the
 photo to keep in view when a layout crops it. Click, drag, or use the arrow
 keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
+
+## Choose the page accent
+
+Open **Page setup** and pick a swatch, use the color picker or type a
+six-digit hex value. The sample shows the contrast of black or white text
+on the solid accent. Check the actual result in the preview. **Reset**
+restores the color the page had when you opened the editor.
+
+Under **Search listing**, a blank page description uses the website’s
+default description if one is set.
 
 ## Adjust a section’s appearance
 
@@ -80,6 +106,19 @@ style lasts until the visual editor closes.
    without applying anything. Save the draft separately when ready.
 
 ## Preview, save and publish
+
+1. **Preview** opens a read-only page at the device width you chose. Try
+   other widths without changing the editing canvas. Use **Review to publish**
+   here or **Publish** in the editor to see the next steps.
+2. Check the page address and menu visibility. Expand the list of omitted
+   blocks to edit a draft-only or incomplete section. The list uses the
+   current canvas when available. Website review checks the saved site.
+3. Choose **Create page** for a new draft, or **Save draft** to keep your
+   changes. After creating a page, open **Publish** again. If a save fails,
+   correct the field or compare with the saved copy before continuing.
+4. Choose **Review website** to check all saved pages and links. Approval
+   and **Publish checked release** are separate actions on that screen.
+   Members-only pages are available for owner preview only.
 
 | Action | What you see | What changes |
 | --- | --- | --- |
