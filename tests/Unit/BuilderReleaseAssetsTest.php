@@ -7,6 +7,31 @@ use Tests\Support\BlogReleaseMediaFixture;
 require_once dirname(__DIR__) . '/Support/BuilderReleaseAssetsFixture.php';
 
 return [
+    'Builder snapshots reject malformed saved inventory metadata before capturing a photo' => static function (): void {
+        $fixture = new BlogReleaseMediaFixture(true);
+        try {
+            $artifact = builder_release_asset_snapshot($fixture);
+            $assets = new BuilderReleaseAssets($fixture->app);
+            $path = '/uploads/service-10/photo.png';
+            $row = ['website_id' => 20, 'public_path' => $path];
+            $context = ['service' => ['id' => 10], 'website' => ['id' => 20, 'assets' => [$row]]];
+            $artifact['files'] = ['index.html' => '<img src="' . $path . '">'];
+            BuilderReleaseAssets::verify($assets->snapshot($artifact, $context));
+            $matching = $context;
+            $matching['website']['assets'][] = $row;
+            test_assert_same($assets->snapshot($artifact, $context), $assets->snapshot($artifact, $matching));
+            foreach (['invalid', [$row, ['website_id' => 21, 'public_path' => $path]], [['website_id' => 20, 'public_path' => 10]]] as $records) {
+                $invalid = $context;
+                $invalid['website']['assets'] = $records;
+                test_assert_throws(fn () => $assets->snapshot($artifact, $invalid), RuntimeException::class, 'upload inventory is invalid');
+            }
+            $invalid = $context;
+            $invalid['service']['id'] = null;
+            test_assert_throws(fn () => $assets->snapshot($artifact, $invalid), RuntimeException::class, 'verified checked website');
+            $artifact['manifestJson'] = '"not a release manifest"';
+            test_assert_throws(fn () => $assets->snapshot($artifact, $context), RuntimeException::class, 'Release manifest is invalid');
+        } finally { $fixture->close(); }
+    },
     'Builder release inventory requires the recorded byte length and exact digest' => static function (): void {
         $fixture = new BlogReleaseMediaFixture(true);
         try {
