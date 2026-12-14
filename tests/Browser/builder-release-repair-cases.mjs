@@ -86,13 +86,14 @@ export function registerReleaseRepairCases(dependencies) {
     dependencies.test('Rechecking the release keeps CSRF and ownership checks and never rebases an older redirect form', async t => {
         const call = dependencies.bridge(t);
         const start = await call({fixtureMovedDestination: true});
+        const redirectRules = ['/rooms -> /suites', '/earlier -> /'];
         const fields = {_csrf: 'publication-fixture-token', revision: start.revision,
-            redirects: '/rooms -> /suites\n/earlier -> /', omitted: ['4', '3']};
+            redirects: redirectRules.join('\n'), omitted: ['4', '3']};
         const saved = await call({method: 'POST', form: {...fields, action: 'save'}});
         assert.equal(saved.status, 200);
         const recheck = (updates = {}, customer = 1) => call({method: 'POST', customer,
             form: {...fields, revision: saved.revision, action: 'recheck', ...updates}});
-        const current = await recheck({omitted: ['3', '4'], redirects: fields.redirects.replace('\n', '\r\n')});
+        const current = await recheck({omitted: ['3', '4'], redirects: redirectRules.join('\r\n')});
         assert.equal(current.status, 200);
         assert.match(current.body, /data-workspace-unsaved="false"/);
         assert.match(current.body, /value="publish"/);
