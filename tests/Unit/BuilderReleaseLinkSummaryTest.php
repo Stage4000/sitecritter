@@ -48,5 +48,13 @@ return [
         test_assert_true(str_contains($checks, 'Path moved. Update the link target.'));
         test_assert_true(!str_contains($checks, 'No link issues found'));
         test_assert_true(!str_contains($checks, '<help>'));
+
+        $sharedIssues = [$issues[0], array_replace($issues[1], ['destination' => '/old-a'])];
+        $shared = $render(['issues' => $sharedIssues, 'scanned_pages' => 2] + $base);
+        test_assert_same(1, substr_count($shared, '<li class="release-link-group"'));
+        test_assert_same(1, substr_count($shared, '<code>/old-a</code>'));
+        test_assert_true(preg_match('/1 destination across\s+2 saved pages/', $shared) === 1);
+        test_assert_same(1, substr_count($shared, 'href="/services/317/builder/pages/45">'));
+        test_assert_same(1, substr_count($shared, 'href="/services/317/builder/pages/46">'));
     },
 ];
