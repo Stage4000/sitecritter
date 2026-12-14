@@ -62,10 +62,10 @@ final class BuilderPublicationController
                 } elseif ($action === 'revert') {
                     $publication->revert($customer, $service, (int) $user['id'], $revision);
                     $notice = 'Redirect draft restored from the selected release. Published routes have not changed.';
-                } elseif ($action === 'publish' && ($candidate = self::confirmedSelection($request, 'candidate')) !== null) {
+                } elseif ($action === 'publish' && ($candidate = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('candidate'))) !== null) {
                     $publication->publish($customer, $service, (int) $user['id'], $revision, $candidate);
                     $notice = 'Checked release selected. Host activation and production deployment remain held.';
-                } elseif ($action === 'rollback' && ($release = self::confirmedSelection($request, 'release')) !== null) {
+                } elseif ($action === 'rollback' && ($release = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('release'))) !== null) {
                     $publication->rollback($customer, $service, (int) $user['id'], $revision, $release);
                     $notice = 'Previous verified release selected. Current editor drafts have not changed.';
                 } elseif ($action === 'withdraw' && $request->bodyInput('confirm') === '1') {
@@ -113,12 +113,8 @@ final class BuilderPublicationController
         return $value;
     }
 
-    private static function confirmedSelection(Request $request, string $field): ?string
+    private static function confirmedSelection(mixed $confirmation, mixed $value): ?string
     {
-        if ($request->bodyInput('confirm') !== '1') {
-            return null;
-        }
-        $value = $request->bodyInput($field);
-        return is_string($value) ? $value : null;
+        return $confirmation === '1' && is_string($value) ? $value : null;
     }
 }
