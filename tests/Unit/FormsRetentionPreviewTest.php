@@ -4,6 +4,18 @@ declare(strict_types=1);
 use App\Services\FormsRetentionPreview;
 
 return [
+    'Forms age shortcuts use the saved UTC calendar rather than a device-local day' => static function (): void {
+        $now = new DateTimeImmutable('2026-02-28T23:30:00-08:00');
+        $shortcuts = FormsRetentionPreview::dateShortcuts($now);
+        test_assert_same([
+            ['days'=>30, 'before'=>'2026-01-30'],
+            ['days'=>90, 'before'=>'2025-12-01'],
+            ['days'=>365, 'before'=>'2025-03-01'],
+        ], $shortcuts);
+        foreach ($shortcuts as $shortcut) {
+            test_assert_same($shortcut['before'], FormsRetentionPreview::cutoff($shortcut['before'], $now));
+        }
+    },
     'Forms age preview strictly checks a completed saved-calendar cutoff' => static function (): void {
         $now = new DateTimeImmutable('2026-12-08T23:00:00Z');
         test_assert_same(null,FormsRetentionPreview::cutoff(null,$now));
