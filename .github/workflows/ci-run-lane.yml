@@ -523,9 +523,10 @@ jobs:
           node --test tests/Browser/BlogEditorialPlannerTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
+          # AdminDashboardPolish always consumes the real-view HTML manifest.
+          mkdir "$WORKSPACE_APPEARANCE_HTML_DIR"
+          php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
           if [[ "$REPEAT_COMPAT_APPEARANCE" == true ]]; then
-            mkdir "$WORKSPACE_APPEARANCE_HTML_DIR"
-            php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
             node --test tests/Browser/WorkspaceAppearanceTest.mjs
             node --test tests/Browser/StaffAppearanceTest.mjs
             node --test tests/Browser/PanelFieldLabelsTest.mjs
