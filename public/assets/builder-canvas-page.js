@@ -114,10 +114,16 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
 
     panel.addEventListener('input', edit, {signal});
     panel.addEventListener('change', edit, {signal});
-    // Native focus may reveal just the first line of a multiline field.
-    fields.seo_description.addEventListener('focus', () => {
-        fields.seo_description.scrollIntoView({block: 'nearest'});
-    }, {signal});
+    // The editor and inspector can both scroll on a short screen. A save
+    // notice can shrink the inspector after focus has already settled.
+    function revealFocusedField() {
+        const field = panel.querySelector('[data-page-field]:focus');
+        field?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }
+    panel.addEventListener('focusin', revealFocusedField, {signal});
+    const size = new ResizeObserver(revealFocusedField);
+    size.observe(panel);
+    signal.addEventListener('abort', () => size.disconnect(), {once: true});
     find('[data-page-back]').addEventListener('click', back, {signal});
     find('[data-page-advanced]').addEventListener('click', advanced, {signal});
     // A save receipt can normalize the address and fill an empty search title.

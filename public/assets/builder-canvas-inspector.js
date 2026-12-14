@@ -1,4 +1,4 @@
-import {connectImageChoices} from './builder-canvas-images.js?v=1';
+import {connectImageChoices} from './builder-canvas-images.js?v=2';
 
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
@@ -105,6 +105,7 @@ export function createInspector(dialog, signal, service) {
     const tabs = dialog.querySelectorAll('[data-panel]');
     const content = fields.querySelector('[data-panel-body="content"]');
     const design = fields.querySelector('[data-panel-body="design"]');
+    const browse = fields.querySelector('[data-browse-layouts]');
     const empty = fields.querySelector('.visual-empty-settings');
     const restore = [];
 
@@ -124,6 +125,7 @@ export function createInspector(dialog, signal, service) {
     function display(card) {
         release();
         empty.hidden = Boolean(card);
+        browse.hidden = !card;
         for (const button of tabs) button.disabled = !card;
         if (!card) return;
 
@@ -137,6 +139,9 @@ export function createInspector(dialog, signal, service) {
         for (const field of settings.querySelectorAll('[data-design-choices]')) {
             restore.push(choices(field));
         }
+        const layout = settings.querySelector('[data-layout-options]');
+        restore.push(mount(browse, settings));
+        layout.after(browse);
         fields.scrollTop = 0;
     }
 

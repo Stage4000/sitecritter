@@ -2,12 +2,6 @@ import assert from 'node:assert/strict';
 
 export function registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base}) {
     async function session(t, {path = '2', hold, keepPages = false} = {}) {
-        // Let in-flight canvas and saved-preview requests finish before closing the fixture.
-        let page;
-        t.after(async () => {
-            await page?.close();
-            await page?.context().unrouteAll({behavior: 'wait'});
-        });
         const first = path.startsWith('create');
         const call = fixture(t);
         if (first && !keepPages) await call({path: base, control: 'empty_pages'});
@@ -17,7 +11,7 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
             return result;
         };
         const {context, requests, unexpected} = await mount(t, serve, {width: first ? 320 : 1440, js: true, dark: first});
-        page = await context.newPage();
+        const page = await context.newPage();
         page.setDefaultTimeout(9000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
@@ -110,6 +104,44 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
         await dialog.locator('[data-canvas-add]:focus').waitFor();
         assert.equal(previews(), 0);
         assert.deepEqual(writes(), []);
+    });
+
+    test('Canvas page settings keep the focused field in view on short phones and after a rejected save', async t => {
+        const {page, dialog, field, state, open, writes} = await session(t);
+        const visibleFocus = name => page.waitForFunction(key => {
+            const field = document.activeElement;
+            if (field?.dataset.pageField !== key) return false;
+            const panel = field.closest('[data-visual-page]').getBoundingClientRect();
+            const box = field.getBoundingClientRect();
+            return box.top >= Math.max(0, panel.top) - 1 && box.bottom <= Math.min(innerHeight, panel.bottom) + 1;
+        }, name);
+
+        // In landscape the editor itself can scroll as well as its inspector.
+        await dialog.locator('[data-page-back]').press('Enter');
+        await page.setViewportSize({width: 568, height: 320});
+        await open();
+        await visibleFocus('title');
+
+        await page.setViewportSize({width: 320, height: 568});
+        const slug = field('slug');
+        for (const size of ['100%', '200%']) {
+            await dialog.locator('[data-page-back]').press('Enter');
+            await page.evaluate(font => document.documentElement.style.fontSize = font, size);
+            await open();
+            await slug.fill('/');
+            await visibleFocus('slug');
+            await slug.press('Control+s');
+            await state('error');
+            assert.equal(await slug.getAttribute('aria-invalid'), 'true');
+            await visibleFocus('slug');
+            await slug.fill('/visit');
+            await state('dirty');
+        }
+        await slug.press('Control+s');
+        await state('saved');
+        await visibleFocus('slug');
+        assert.equal(await slug.inputValue(), '/visit');
+        assert.deepEqual(writes(), [422, 422, 200]);
     });
 
     test('Canvas page settings catches missing new-page details without leaving the selected block', async t => {
