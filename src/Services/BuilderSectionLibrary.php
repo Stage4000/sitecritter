@@ -28,12 +28,50 @@ final class BuilderSectionLibrary
             throw new BuilderSectionValidationException(BuilderSectionValidationReason::SearchTooLong);
         }
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($search,$before):array {
-            $sql='SELECT * FROM website_builder_sections WHERE website_id=:website';$parameters=['website'=>$context['website']['id']];
-            if($search!=='') { $sql.=" AND name LIKE :search ESCAPE '!'";$parameters['search']='%'.strtr($search,['!'=>'!!','%'=>'!%','_'=>'!_']).'%'; }
-            if($before!==null) { if($before<1)throw new DomainException('Section page unavailable.');$sql.=' AND id<:before';$parameters['before']=$before; }
+            $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+            $bytes = $mysql ? 'OCTET_LENGTH(block_json)' : 'LENGTH(CAST(block_json AS BLOB))';
+            $sql = 'SELECT id, revision, name, source_page_id, source_revision_id, source_revision_number,
+                source_position, source_title, created_at, updated_at, block_sha256,
+                CASE WHEN ' . $bytes . '<=' . BuilderPageSubmission::MAX_BYTES . ' THEN block_json END AS block_json
+                FROM website_builder_sections WHERE website_id=:website';
+            $parameters = ['website' => $context['website']['id']];
+            if ($before !== null) {
+                if ($before < 1) throw new DomainException('Section page unavailable.');
+                $sql .= ' AND id<:before';
+                $parameters['before'] = $before;
+            }
+            if ($search !== '') {
+                // Match only the four labels visible on a card. Never search a raw
+                // block (bodies, image addresses, form copy and links are private).
+                $literal = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                $heading = "CASE WHEN JSON_VALID(block_json) THEN JSON_EXTRACT(block_json, '$.heading') END";
+                $type = "CASE WHEN JSON_VALID(block_json) THEN JSON_EXTRACT(block_json, '$.type') END";
+                if ($mysql) {
+                    $heading = 'JSON_UNQUOTE(' . $heading . ')';
+                    $type = 'JSON_UNQUOTE(' . $type . ')';
+                }
+                $fields = [
+                    'name' => 'name', 'source' => 'source_title', 'heading' => $heading,
+                    'type' => "CASE " . $type . " WHEN 'form' THEN 'Contact form'
+                        WHEN 'cta' THEN 'Call to action (CTA)' ELSE " . $type . ' END',
+                ];
+                $matches = [];
+                foreach ($fields as $key => $field) {
+                    $matches[] = 'LOWER(' . $field . ') LIKE LOWER(:' . $key . ") ESCAPE '!'";
+                    $parameters[$key] = $literal;
+                }
+                $sql = 'SELECT * FROM (' . $sql . ') AS site_sections WHERE (' . implode(' OR ', $matches) . ')';
+            }
             $query=$pdo->prepare($sql.' ORDER BY id DESC LIMIT 26');$query->execute($parameters);$rows=$query->fetchAll(PDO::FETCH_ASSOC);
             $next=null;if(count($rows)>25) { array_pop($rows);$next=(int)$rows[24]['id']; }
-            return $context+['sections'=>array_map(fn(array $row):array=>$this->summary($row),$rows),
+            $sections = $sectionCues = [];
+            foreach ($rows as $row) {
+                $block = $this->storedBlock($row);
+                $sections[] = $this->summary($row, $block);
+                $sectionCues[(int) $row['id']] = $this->cue($block);
+            }
+            // Native review cues stay separate from the editor's JSON contract.
+            return $context+['sections'=>$sections,'sectionCues'=>$sectionCues,
                 'search'=>$search,'before'=>$before,'nextBefore'=>$next];
         });
     }
@@ -83,43 +121,26 @@ final class BuilderSectionLibrary
     public function captureContext(int $customer,int $service,int $actor,?int $page=null,?int $position=null,?int $pageBefore=null,?callable $authorize=null):array
     {
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$page,$position,$pageBefore):array {
-            $byteLength = self::sourceByteLength($pdo);
-            $sql='SELECT p.id,p.title,p.current_revision_id AS currentRevisionId,r.revision_number AS revisionNumber,
-                CASE WHEN r.content_json IS NOT NULL AND '.$byteLength.'<='.self::MAX_SOURCE_BYTES.' THEN 1 ELSE 0 END AS within_limit
-                FROM website_pages p INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
-                WHERE p.website_id=:website';
-            $parameters=['website'=>$context['website']['id']];
-            if($pageBefore!==null) { if($pageBefore<1)throw new DomainException('Saved page unavailable.');$sql.=' AND p.id<:before';$parameters['before']=$pageBefore; }
-            $query=$pdo->prepare($sql.' ORDER BY p.id DESC LIMIT 26');$query->execute($parameters);$pages=$query->fetchAll(PDO::FETCH_ASSOC);
-            $next=null;if(count($pages)>25) { array_pop($pages);$next=(int)$pages[24]['id']; }
-            // Fetch and inspect one bounded immutable revision at a time. The
-            // page list must not buffer every page's complete JSON.
-            $content=$pdo->prepare('SELECT r.content_json FROM website_page_revisions r
-                WHERE r.id=? AND r.page_id=? AND '.$byteLength.'<='.self::MAX_SOURCE_BYTES);
-            foreach($pages as &$choice) {
-                $choice['eligible']=false;$choice['issue']='Save this page using the block editor first.';
-                $withinLimit=(int)$choice['within_limit']===1;
-                unset($choice['within_limit']);
-                if(!$withinLimit) { $choice['issue']='This saved page is too large to inspect.'; continue; }
-                try {
-                    $content->execute([$choice['currentRevisionId'],$choice['id']]);
-                    try {
-                        $eligibility=self::sourceEligibility($content->fetchColumn());
-                    } finally { $content->closeCursor(); }
-                    $choice=array_replace($choice,$eligibility);
-                }catch(Throwable) { $choice['issue']='This saved page could not be verified.'; }
+            if ($pageBefore !== null && $pageBefore < 1) throw new DomainException('Saved page unavailable.');
+            // A section choice or preview already identifies its page. Do not
+            // fetch 25 other revisions when moving between those previews.
+            $pages = $page === null ? self::pageChoices($pdo, $context['website']['id'], $pageBefore) : [];
+            $next = null;
+            if (count($pages) > 25) {
+                array_pop($pages);
+                $next = (int) $pages[24]['id'];
             }
-            unset($choice);
             $source=null;$blocks=[];$candidate=null;
             if($page!==null) {
                 $saved=$this->source($pdo,$context['website']['id'],$page);$source=$saved['source'];
                 foreach($saved['blocks'] as $index=>$raw) {
                     $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$raw,false);
                     $hash=hash('sha256',self::json($block));
-                    $blocks[]=['position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],'hash'=>$hash];
+                    $cue = $this->cue($block);
+                    $blocks[]=['position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],'hash'=>$hash,'cue'=>$cue];
                     if($position===$index) { $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$raw,true);
                         $candidate=['block'=>$block,'hash'=>$hash,'position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],
-                            'suggestedName'=>self::suggestedName($block['heading'],$block['type'])]; }
+                            'cue'=>$cue,'suggestedName'=>self::suggestedName($block['heading'],$block['type'])]; }
                 }
                 if($position!==null && $candidate===null)throw new BuilderSectionConflict(BuilderSectionConflictReason::SourceUnavailableAtPosition);
             }
@@ -169,7 +190,12 @@ final class BuilderSectionLibrary
             $row=$this->row($pdo,$context['website']['id'],$id);$block=$this->storedBlock($row);$available=true;$notice='';
             try { $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$block,true); }
             catch(BuilderSectionValidationException $error) { $available=false;$notice=$error->customerMessage(); }
-            return $context+['section'=>$this->summary($row)+['block'=>$block,'available'=>$available,'availabilityNotice'=>$notice]];
+            return $context + ['section' => $this->summary($row) + [
+                'block' => $block, 'available' => $available, 'availabilityNotice' => $notice, 'cue' => $this->cue($block),
+                'recentPages' => $available
+                    ? self::recentPages($pdo, $context['website']['id'], (int) $row['source_page_id'], $block['type'] === 'form')
+                    : [],
+            ]];
         });
     }
 
@@ -286,7 +312,77 @@ final class BuilderSectionLibrary
         return ['source'=>['id'=>(int)$row['id'],'title'=>(string)$row['title'],'currentRevisionId'=>(int)$row['current_revision_id'],'revisionNumber'=>(int)$row['revision_number']], 'blocks'=>$blocks];
     }
 
-    /** @return array{eligible:bool,issue:string} */
+    /**
+     * Only immutable revisions belonging to this site can supply page shortcuts.
+     * Never buffer a page of revision bodies together.
+     *
+     * @return list<array<mixed>>
+     */
+    private static function pageChoices(PDO $pdo, int $website, ?int $before, bool $recent = false): array
+    {
+        $bytes = self::sourceByteLength($pdo);
+        $limit = $recent ? BuilderPageSubmission::MAX_BYTES : self::MAX_SOURCE_BYTES;
+        $sql = 'SELECT p.id,p.title,p.current_revision_id AS currentRevisionId,r.revision_number AS revisionNumber,
+            CASE WHEN r.content_json IS NOT NULL AND ' . $bytes . '<=' . $limit . ' THEN 1 ELSE 0 END AS within_limit
+            FROM website_pages p INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
+            WHERE p.website_id=:website';
+        $parameters = ['website' => $website];
+        if ($before !== null) {
+            $sql .= ' AND p.id<:before';
+            $parameters['before'] = $before;
+        }
+        $query = $pdo->prepare($sql . ($recent ? ' ORDER BY r.id DESC LIMIT 6' : ' ORDER BY p.id DESC LIMIT 26'));
+        $query->execute($parameters);
+        $pages = $query->fetchAll(PDO::FETCH_ASSOC);
+        $content = $pdo->prepare('SELECT r.content_json FROM website_page_revisions r
+            WHERE r.id=? AND r.page_id=? AND ' . $bytes . '<=' . $limit);
+        $choices = [];
+        foreach ($pages as $index => $choice) {
+            $choice['eligible'] = false;
+            $choice['issue'] = 'This saved page could not be verified.';
+            $withinLimit = (int) $choice['within_limit'] === 1;
+            unset($choice['within_limit']);
+            if ($index === 25) {
+                $choices[] = $choice; // Pagination sentinel only.
+                break;
+            }
+            if (!$withinLimit) {
+                $choice['issue'] = 'This saved page is too large to inspect.';
+            } else {
+                $content->execute([$choice['currentRevisionId'], $choice['id']]);
+                try {
+                    $choice = array_replace($choice, self::sourceEligibility($content->fetchColumn()));
+                } catch (Throwable) {
+                    // Keep unverified pages unavailable without hiding adjacent choices.
+                } finally {
+                    $content->closeCursor();
+                }
+            }
+            $choices[] = $choice;
+        }
+        return $choices;
+    }
+
+    /** Convenience links only. The editor checks the actual current draft again
+     * when the owner explicitly inserts a copy, including any unsaved edits.
+     *
+     * @return list<array{id:int,title:string}>
+     */
+    private static function recentPages(PDO $pdo, int $website, int $original, bool $form): array
+    {
+        $links = [];
+        foreach (self::pageChoices($pdo, $website, null, true) as $page) {
+            if (!$page['eligible'] || (int) $page['id'] === $original
+                || $page['sectionCount'] >= BuilderBlockStack::MAX_BLOCKS || ($form && $page['hasForm'])) {
+                continue;
+            }
+            $links[] = ['id' => (int) $page['id'], 'title' => (string) $page['title']];
+            if (count($links) === 3) break;
+        }
+        return $links;
+    }
+
+    /** @return array{eligible:bool,issue:string,sectionCount?:int,hasForm?:bool} */
     private static function sourceEligibility(mixed $raw): array
     {
         /** @var mixed $schema */
@@ -295,8 +391,13 @@ final class BuilderSectionLibrary
             return ['eligible'=>false,'issue'=>'Members-only pages are not reusable public sections.'];
         }
         $sections=is_array($schema)?BuilderBlockStack::stored($schema):null;
-        $eligible=$sections!==null && $sections!==[] && count($sections)<=BuilderBlockStack::MAX_BLOCKS;
-        return ['eligible'=>$eligible,'issue'=>$eligible?'':'Save this page using the block editor first.'];
+        if ($sections === null || $sections === [] || count($sections) > BuilderBlockStack::MAX_BLOCKS) {
+            return ['eligible' => false, 'issue' => 'Save this page using the block editor first.'];
+        }
+        return [
+            'eligible' => true, 'issue' => '', 'sectionCount' => count($sections),
+            'hasForm' => in_array('form', array_column($sections, 'type'), true),
+        ];
     }
 
     private static function sourceByteLength(PDO $pdo): string
@@ -357,11 +458,36 @@ final class BuilderSectionLibrary
         $block=json_decode($json,true,16,JSON_THROW_ON_ERROR);if(!is_array($block) || !is_string($block['type']??null) || !is_string($block['heading']??null))throw new RuntimeException('Saved section could not be verified.');return $block;
     }
 
-    /** @param array<mixed> $row
-     * @return array<mixed> */
-    private function summary(array $row):array
+    /** Give the library a structural cue without serializing authored content or URLs.
+     * @param array<string,mixed> $block
+     * @return array{items:int,remoteImages:bool}
+     */
+    private function cue(array $block): array
     {
-        $block=$this->storedBlock($row);self::validateName((string)$row['name']);
+        $paths = [];
+        self::imagePaths($block, $paths);
+        $uploads = rtrim((string) $this->app->config('url', ''), '/') . '/uploads/';
+        $remote = false;
+        foreach ($paths as $path) {
+            if ($path !== '' && !str_starts_with($path, '/uploads/') && !str_starts_with($path, $uploads)
+                && !BuilderLibraryMedia::known($path)) {
+                $remote = true;
+                break;
+            }
+        }
+        $key = match ($block['type']) {
+            'process' => 'steps', 'pricing' => 'plans', 'faq' => 'entries',
+            'testimonials' => 'quotes', 'facts' => 'facts', default => 'items',
+        };
+        return ['items' => is_array($block[$key] ?? null) ? count($block[$key]) : 0, 'remoteImages' => $remote];
+    }
+
+    /** @param array<mixed> $row
+     * @param array<string,mixed>|null $verified
+     * @return array<mixed> */
+    private function summary(array $row, ?array $verified = null):array
+    {
+        $block=$verified??$this->storedBlock($row);self::validateName((string)$row['name']);
         return ['id'=>(int)$row['id'],'revision'=>(string)$row['revision'],'name'=>(string)$row['name'],'type'=>$block['type'],'heading'=>$block['heading'],
             'sourcePageId'=>(int)$row['source_page_id'],'sourceRevisionId'=>(int)$row['source_revision_id'],'sourceRevisionNumber'=>(int)$row['source_revision_number'],
             'sourcePosition'=>(int)$row['source_position'],'sourceTitle'=>(string)$row['source_title'],'createdAt'=>(string)$row['created_at'],'updatedAt'=>(string)$row['updated_at'],'blockHash'=>(string)$row['block_sha256']];
