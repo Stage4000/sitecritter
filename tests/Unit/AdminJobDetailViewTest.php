@@ -35,6 +35,36 @@ function adminMaintenanceSweepFixture(Tests\Support\SiteConnectionFixture $fixtu
     $write->execute(['dns.reconcile_sweep','queued','{"trigger":"system-scheduler"}',$then,'2099-12-09 10:00:00',null,4]);
 }
 
+/** Real admin routes with repeated tasks, incomplete evidence and deliberately private diagnostics. */
+function adminJobInspectionFixture(): Tests\Support\SiteConnectionFixture
+{
+    $fixture = adminJobsReviewFixture();
+    $pdo = $fixture->pdo;
+    $pdo->exec("CREATE TABLE job_attempts(id INTEGER, job_id INTEGER, attempt_number INTEGER,
+            status TEXT, worker_name TEXT, error_message TEXT, started_at TEXT, finished_at TEXT);
+        CREATE TABLE provisioning_steps(id INTEGER, job_id INTEGER, service_id INTEGER,
+            step_key TEXT, status TEXT, started_at TEXT, completed_at TEXT);
+        UPDATE jobs SET type='backup.create' WHERE id>1;
+        UPDATE jobs SET type='service.provision', attempts=3, status='failed' WHERE id IN (60,58);
+        UPDATE jobs SET status='failed' WHERE id=59;
+        UPDATE jobs SET status='running',reserved_by='worker-02' WHERE id=57;
+        UPDATE jobs SET status='queued',attempts=0 WHERE id=56;
+        INSERT INTO job_attempts VALUES
+            (1,60,1,'interrupted','worker-01','PRIVATE_WORKER_DETAILS','2026-12-07 09:18:10','2026-12-07 09:18:14'),
+            (2,60,2,'requeued','worker-02','PRIVATE_LEGACY_ATTEMPT','2026-12-07 09:20:00','2026-12-07 09:20:05'),
+            (3,60,3,'failed','worker-01','A database operation failed while processing this job.','2026-12-07 09:24:00','2026-12-07 09:25:29'),
+            (4,59,1,'failed','worker-03','PRIVATE_LAST_ERROR','2026-12-07 09:20:00','2026-12-07 09:20:05');
+        INSERT INTO provisioning_steps VALUES
+            (1,60,17,'filesystem.ensure_site_structure','completed','2026-12-07 09:24:00','2026-12-07 09:24:06'),
+            (2,60,17,'runtime.ensure_active','failed','2026-12-07 09:24:25',NULL),
+            (3,60,18,'PRIVATE_STEP','failed','2026-12-07 09:24:47',NULL);");
+    $pdo->prepare('UPDATE jobs SET id=9223372036854775807, type=?, reserved_by=? WHERE id=2')
+        ->execute([str_repeat('legacy.', 14) . '<b>sample</b>', str_repeat('worker-', 30)]);
+    $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=60')
+        ->execute(['{"service_id":17,"website_id":24,"private":"PRIVATE_PAYLOAD"}']);
+    return $fixture;
+}
+
 return [
     'admin job detail renders provisioning step timeline when available' => static function (): void {
         $_SESSION = [];
@@ -182,5 +212,61 @@ return [
             }
             test_assert_same($before,$fixture->rows('jobs'));
         } finally { $fixture->close(); }
+    },
+    'Admin jobs show only the current failure and keep older evidence in the timeline' => static function (): void {
+        $fixture = adminJobInspectionFixture();
+        try {
+            $pdo = $fixture->pdo;
+            $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+            [$status, $headers, $view] = $fixture->dispatch('GET', '/admin/jobs/60', query:['from'=>'failed-task']);
+            test_assert_same(200, $status);
+            test_assert_same('no-referrer', $headers['Referrer-Policy']);
+            test_assert_true(str_contains($view, 'href="#job-step-1"'));
+            test_assert_true(str_contains($view, 'Only failures and requeues (2)'));
+            test_assert_true(str_contains($view, 'Only failed steps (1)'));
+            test_assert_true(str_contains($view, '1m 29s'));
+            test_assert_true(!str_contains($view, 'PRIVATE_'));
+            test_assert_true(!str_contains($view, '09:24:47'));
+            test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
+
+            // A failed step from a previous attempt must not displace the latest evidence.
+            $pdo->exec("UPDATE provisioning_steps SET started_at='2026-12-07 09:20:01' WHERE id=2");
+            [, , $stale] = $fixture->dispatch('GET', '/admin/jobs/60');
+            test_assert_true(!str_contains($stale, 'href="#job-step-1"'));
+            test_assert_true(str_contains($stale, 'href="#job-attempt-1"'));
+            test_assert_true(str_contains($stale, 'Prepare website runtime'));
+            $pdo->exec("UPDATE jobs SET status='completed' WHERE id=60");
+            [, , $recovered] = $fixture->dispatch('GET', '/admin/jobs/60');
+            test_assert_true(!str_contains($recovered, 'class="job-next-check"'));
+            test_assert_true(str_contains($recovered, 'Prepare website runtime'));
+            [, , $redacted] = $fixture->dispatch('GET', '/admin/jobs/59');
+            test_assert_true(!str_contains($redacted, 'PRIVATE_'));
+            test_assert_true(str_contains($redacted, 'This attempt recorded an error. Private details are withheld.'));
+            [, , $unknown] = $fixture->dispatch('GET', '/admin/jobs/58');
+            test_assert_true(str_contains($unknown, 'No attempts have been recorded.'));
+            test_assert_true(!str_contains($unknown, 'href="#job-attempt-1"'));
+        } finally {
+            $fixture->close();
+        }
+    },
+    'Admin failure hint needs a matching attempt and consistent step dates' => static function (): void {
+        $attempt = ['status'=>'failed', 'attempt_number'=>'3', 'started_at'=>'2026-12-07 08:00:00',
+            'finished_at'=>'2026-12-07 08:05:00'];
+        $step = ['status'=>'Failed', 'started_at'=>'2026-12-07 08:04:00', 'completed_at'=>'2026-12-07 08:04:30'];
+        test_assert_same('step', \App\Services\JobPresentation::failureTarget(3, $attempt, $step));
+        test_assert_same(null, \App\Services\JobPresentation::failureTarget(4, $attempt, $step));
+        test_assert_same(null, \App\Services\JobPresentation::failureTarget(3, ['status'=>'completed'] + $attempt, $step));
+        foreach ([['started_at'=>'yesterday'], ['completed_at'=>'2026-12-07 07:59:59'],
+            ['completed_at'=>'2026-12-07 08:05:01'], ['status'=>'Completed']] as $changed) {
+            test_assert_same('attempt', \App\Services\JobPresentation::failureTarget(3, $attempt, $changed + $step));
+        }
+    },
+    'Administrator job duration requires a valid ordered pair of saved timestamps' => static function (): void {
+        $start = '2026-12-07 09:00:00';
+        test_assert_same('0s', \App\Services\JobPresentation::elapsed($start, $start));
+        test_assert_same('26h 1m 3s', \App\Services\JobPresentation::elapsed($start, '2026-12-08T12:01:03+01:00'));
+        foreach ([null, '', 'yesterday', '2026-02-30 12:00:00', '2026-12-07 08:59:59'] as $end) {
+            test_assert_same(null, \App\Services\JobPresentation::elapsed($start, $end));
+        }
     },
 ];
