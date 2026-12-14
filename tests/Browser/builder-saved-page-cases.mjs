@@ -85,7 +85,8 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
             await page.keyboard.press('Escape');
             await dialog.waitFor({state:'hidden'});
             // The native close event disposes the preview after the dialog becomes hidden.
-            await frame.waitFor({state:'detached'});
+            // Use the DOM locator: the accessible dialog is no longer discoverable.
+            await page.locator('dialog iframe').waitFor({state:'detached'});
             assert.ok(await browse.evaluate(el => el === document.activeElement));
             assert.equal(await page.locator('dialog iframe').count(), 0);
 
@@ -98,7 +99,8 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
             await dialog.getByRole('button', {name: 'Close', exact: true}).press('Enter');
             await dialog.waitFor({state:'hidden'});
             // The native close event disposes the preview after the dialog becomes hidden.
-            await frame.waitFor({state:'detached'});
+            // Use the DOM locator: the accessible dialog is no longer discoverable.
+            await page.locator('dialog iframe').waitFor({state:'detached'});
             assert.ok(await quick.evaluate(el => el === document.activeElement));
             await page.getByRole('checkbox', {name: 'Unpublished changes'}).check();
             assert.ok(await browse.isDisabled());
