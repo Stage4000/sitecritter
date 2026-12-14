@@ -487,6 +487,13 @@ for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
   const business = page.locator('[name=example]:checked');
   const layout = page.locator('[name=example-layout]:checked');
   const input = page.getByLabel('Edit the headline');
+  const name = page.getByLabel('Site name', {exact:true});
+  const brand = screen.locator('[data-sample-brand]');
+  const facts = page.getByRole('checkbox', {name:'Show quick facts'});
+  const device = page.locator('[name=example-device]:checked');
+  await page.keyboard.press('Tab');
+  assert.equal(await device.isVisible(), width >= 768);
+  assert.equal(await (width >= 768 ? device : business).evaluate(el => el === document.activeElement), true);
   await business.press('ArrowRight');
   assert.equal(await screen.getAttribute('data-scene'), 'table');
   assert.equal(await screen.getAttribute('data-layout'), 'split');
@@ -497,7 +504,31 @@ for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
    mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
    await page.locator('.home-studio').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, `showroom-${width}.png`)});
   }
+  const photo = screen.locator('.sample-hero img');
+  const copy = screen.locator('.sample-copy');
+  if (width >= 768) {
+   const desktop = await screen.boundingBox();
+   const left = await copy.boundingBox();
+   assert.ok(left.x + left.width <= (await photo.boundingBox()).x + 1, 'Photo beside text');
+   await device.press('ArrowRight');
+   assert.equal(await device.inputValue(), 'phone');
+   assert.ok(await device.evaluate(el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el.parentElement).outlineWidth) >= 2));
+   assert.ok((await screen.boundingBox()).width < desktop.width);
+  } else {
+   await page.getByRole('link', {name:'Preview', exact:true}).press('Enter');
+   await page.waitForURL(origin + '/#sample-preview');
+   assert.ok(await screen.evaluate(el => el === document.activeElement && el.getBoundingClientRect().top >= 0));
+  }
+  const top = await photo.boundingBox();
+  assert.ok(top.y + top.height <= (await copy.boundingBox()).y + 1, 'Photo above text on phones');
+  assert.equal(await heading.textContent(), 'Dinner on the terrace.');
+  assert.match(await screen.locator('dl:visible').innerText(), /Kitchen/);
+  await facts.press('Space');
+  assert.equal(await screen.locator('dl:visible').count(), 0);
   const typed = '<img src=x> & friends';
+  await name.fill(typed);
+  assert.equal(await brand.textContent(), typed);
+  assert.equal(await brand.locator('img').count(), 0);
   await input.fill(typed);
   assert.equal(await heading.textContent(), typed);
   assert.equal(await heading.locator('img').count(), 0);
@@ -507,19 +538,34 @@ for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
   assert.equal(await screen.getAttribute('data-scene'), 'studio');
   await page.locator('.sample-hero img').evaluate(img => img.decode());
   assert.equal(await input.inputValue(), 'Room to think.');
+  assert.equal(await name.inputValue(), 'Form Studio');
+  assert.match(await screen.locator('dl:visible').innerText(), /Designers/);
+  await name.fill('W'.repeat(32));
   await input.fill('X'.repeat(64));
   await noOverflow(page);
-  if (width === 320) {
-   const scale = await page.addStyleTag({content:'html { font-size: 200%; }'});
-   await noOverflow(page);
-   await scale.evaluate(node => node.remove());
-  }
+  const scale = await page.addStyleTag({content:'html { font-size: 200%; }'});
+  await noOverflow(page);
+  assert.deepEqual(await page.locator('.sample-workbench, .sample-screen, .sample-screen *').evaluateAll(nodes =>
+   nodes.filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.outerHTML.slice(0, 90))), []);
+  assert.ok(await screen.locator('dl:visible dt').evaluateAll(labels =>
+   labels.length === 3 && labels.every(label => label.clientHeight <= parseFloat(getComputedStyle(label).lineHeight) + 1)),
+   'Quick facts labels stay readable at 200% text');
+  await scale.evaluate(node => node.remove());
   await business.press('ArrowLeft');
+  assert.equal(await name.inputValue(), typed);
   assert.equal(await input.inputValue(), typed);
+  assert.equal(await facts.isChecked(), false);
   assert.equal(await screen.getAttribute('data-layout'), 'cover');
   await page.getByRole('button', {name:'Reset', exact:true}).press('Space');
   assert.equal(await heading.textContent(), 'A table for friends.');
+  assert.equal(await name.inputValue(), 'Fig & Olive');
+  assert.equal(await facts.isChecked(), true);
   assert.equal(await screen.getAttribute('data-layout'), 'split');
+  if (width >= 768) {
+   await device.press('ArrowLeft');
+   assert.equal(await device.inputValue(), 'desktop');
+   assert.ok((await photo.boundingBox()).x > (await copy.boundingBox()).x);
+  }
   assert.equal(requests.length, 1);
   await page.getByRole('link', {name:'See Builder plans'}).press('Enter');
   await page.waitForURL(origin + '/#website-plans');
@@ -530,6 +576,29 @@ for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
   await noOverflow(page);
  });
 }
+
+test('only the chosen plan follows a Builder sample into signup', async t => {
+ const {page, requests} = await environment(t, {width:1440, theme:'dark'});
+ await page.goto(origin);
+ await page.getByRole('link', {name:'Try a design'}).click();
+ await page.getByLabel('Site name', {exact:true}).fill('Fern & Pine');
+ await page.getByLabel('Edit the headline').fill('Make room for nature.');
+ await page.getByRole('radio', {name:'Phone', exact:true}).check();
+ await page.locator('.sample-hero img').evaluate(img => img.decode());
+ if (process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR) {
+  mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
+  await page.locator('.home-studio').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, 'showroom-phone.png')});
+ }
+ await page.getByRole('link', {name:'See Builder plans'}).click();
+ await page.getByRole('link', {name:'Choose Starter'}).click();
+ await page.waitForURL(origin + '/register?plan=22');
+ assert.equal(await page.getByLabel('Business name', {exact:true}).inputValue(), '');
+ assert.doesNotMatch(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])), /Fern|nature/);
+ await register(page);
+ await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+ assert.doesNotMatch(JSON.stringify(requests), /Fern|nature/);
+ assert.equal(requests.filter(r => r.method === 'POST').length, 1);
+});
 
 test('monthly estimates respect inbox limits, exact cents and the hosting-only handoff', async t => {
  const {page, requests} = await environment(t, {width:320, theme:'dark'});
@@ -579,6 +648,7 @@ test('without scripts the design is a static example and plan links stay usable'
  await page.goto(origin);
  assert.equal(await page.locator('.sample-screen').isVisible(), true);
  assert.equal(await page.locator('.sample-tools').isVisible(), false);
+ assert.equal(await page.locator('.sample-devices').isVisible(), false);
  assert.equal(await page.locator('[data-price-tools]').isVisible(), false);
  assert.equal(await page.locator('.site-home-plan:visible a').count(), 2);
  await noOverflow(page);

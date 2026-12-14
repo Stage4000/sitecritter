@@ -45,6 +45,19 @@ $r=new App\Services\BlogReleaseRenderer();foreach(['foreign','collision','path',
 $s=blog_release_snapshot();$s['selected']['content']['asset_id']=5;$s['selected']['media']=['asset_id'=>5,'website_id'=>20,'service_id'=>10,'path'=>'/uploads/service-10/photo.jpg','sha256'=>str_repeat('a',64)];$a=$r->render($s);test_assert_true(str_contains($a['files']['first/index.html'],'/uploads/service-10/photo.jpg'));$s['selected']['media']['website_id']=21;test_assert_throws(fn()=>$r->render($s),DomainException::class);},
 'Blog release escapes content metadata and navigation while preserving readable plain text'=>static function():void{
 $s=blog_release_snapshot();$s['selected']['content']['body']='<script>alert(1)</script>';$s['selected']['content']['title']='"><script>Title</script>';$s['publication']['navigation'][0]['label']='<img src=x>';$s['publication']['theme']['footer_text']='<iframe>footer</iframe>';$a=(new App\Services\BlogReleaseRenderer())->render($s);foreach($a['files'] as $html){test_assert_true(!str_contains($html,'<script>')&&!str_contains($html,'<iframe>')&&!str_contains($html,'<img src=x>'));}test_assert_true(str_contains($a['files']['first/index.html'],'&lt;script&gt;alert(1)&lt;/script&gt;'));},
+ 'Blog topic inventory rejects malformed snapshots without dropping valid uncategorized articles' => static function(): void {
+    $renderer = new App\Services\BlogReleaseRenderer();
+    test_assert_same([], $renderer->topicInventory([['id' => 1, 'content' => []]]));
+    foreach (['article', ['id' => 1, 'content' => 'content']] as $malformed) {
+        try {
+            $renderer->topicInventory([$malformed]);
+        } catch (DomainException $error) {
+            test_assert_same('Invalid snapshot structure.', $error->getMessage());
+            continue;
+        }
+        throw new RuntimeException('Malformed article snapshot was accepted.');
+    }
+ },
  'Checked Blog topic archives use exact selected labels and distinct stable paths'=>static function():void {
     $snapshot = blog_release_snapshot();
     $snapshot['publication']['layout'] = ['layout' => 'feature', 'showDetails' => true, 'revision' => 1];
