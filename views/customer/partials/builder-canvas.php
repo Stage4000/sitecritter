@@ -1,4 +1,7 @@
 <template data-canvas-dialog>
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=1">
     <template data-page-destinations>
         <?php foreach (($website['pages'] ?? []) as $destination): ?>
             <?php
@@ -35,6 +38,7 @@
                 <div class="visual-finish">
                     <button type="button" data-canvas-undo aria-label="Undo block change" title="Undo block change" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 10l6 6M3 10h11c4 0 6 2 6 6v3"/></svg></button>
                     <button type="button" data-canvas-redo aria-label="Redo block change" title="Redo block change" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l6 6-6 6m6-6H10c-4 0-6 2-6 6v3"/></svg></button>
+                    <button type="button" data-canvas-review aria-haspopup="dialog" aria-label="Preview page" title="Preview page" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span>Preview</span></button>
                     <button type="button" class="studio-primary" data-canvas-save></button>
                 </div>
             </div>
@@ -51,8 +55,12 @@
                 <button type="button" data-canvas-layers title="Page layers" aria-expanded="false" aria-controls="visual-layers">
                     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Layers</span>
                 </button>
-                <button type="button" data-canvas-setup title="Return to the page title, address and navigation settings">
-                    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7M9 17h5"/></svg><span>Page setup</span>
+                <button type="button" data-canvas-pages title="Site pages" aria-expanded="false" aria-controls="visual-pages">
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h9l4 4v11H8zM16 3v5h5M4 7v14h12M11.5 11h6m-6 3h4"/></svg><span>Pages</span>
+                </button>
+                <button type="button" data-canvas-review aria-haspopup="dialog" aria-label="Preview page" title="Preview page" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span>Preview</span></button>
+                <button type="button" data-canvas-setup aria-controls="visual-inspector" aria-pressed="false" title="Page setup">
+                    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 10.5 22.5 13.5 19.9 13.5 18.6 16.5 20.5 18.4 18.4 20.5 16.5 18.6 13.5 19.9 13.5 22.5 10.5 22.5 10.5 19.9 7.5 18.6 5.6 20.5 3.5 18.4 5.4 16.5 4.1 13.5 1.5 13.5 1.5 10.5 4.1 10.5 5.4 7.5 3.5 5.6 5.6 3.5 7.5 5.4 10.5 4.1 10.5 1.5 13.5 1.5 13.5 4.1 16.5 5.4 18.4 3.5 20.5 5.6 18.6 7.5 19.9 10.5Z"/><circle cx="12" cy="12" r="3.5"/></svg><span>Page setup</span>
                 </button>
             </div>
             <div class="visual-stage">
@@ -92,6 +100,7 @@
                     </div>
                     <div data-palette-slot></div>
                 </section>
+                <?php require __DIR__ . '/builder-canvas-pages.php'; ?>
                 <section id="visual-layers" class="visual-layers" aria-labelledby="visual-layer-title" hidden>
                     <div class="visual-layer-head">
                         <h3 id="visual-layer-title">Page layers</h3>
@@ -136,8 +145,58 @@
                     <button type="button" data-canvas-visibility aria-label="Keep selected block in draft only" title="Keep selected block in draft only" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/><path class="visual-hidden-eye" d="M3 3l18 18" stroke-width="2.5"/></svg></button>
                     <button type="button" data-canvas-remove aria-label="Remove selected block" title="Remove selected block"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 6l1 15h10l1-15M10 10v7m4-7v7M9 6V3h6v3"/></svg></button>
                 </div>
+                <?php require __DIR__ . '/builder-canvas-page.php'; ?>
             </aside>
         </div>
+        <template data-site-images>
+            <div class="visual-site-images" role="group" aria-label="Images from this site">
+                <div class="visual-image-head">
+                    <strong>Site images</strong>
+                    <div data-image-turn>
+                        <button type="button" aria-label="Previous images" title="Previous images">
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+                        </button>
+                        <button type="button" aria-label="Next images" title="Next images">
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <div data-image-grid></div>
+                <span data-image-note role="status"></span>
+            </div>
+        </template>
+        <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
+            <header class="review-toolbar">
+                <button type="button" data-review-back class="studio-button" aria-label="Back to editor" title="Back to editor">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg>
+                    <span>Edit page</span>
+                </button>
+                <h2 id="page-review-heading">Page preview<span data-review-title aria-hidden="true"></span></h2>
+                <div role="group" aria-label="Preview width" class="review-devices">
+                    <?php foreach ([
+                        'fit' => ['Fit', 'M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M4 12h16m-3-3 3 3-3 3M7 9l-3 3 3 3'],
+                        '1200' => ['Desktop', 'M3 4h18v13H3zM12 17v3m-4 0h8'],
+                        '768' => ['Tablet', 'M5 3h14v18H5zM11 18h2'],
+                        '390' => ['Phone', 'M7 3h10v18H7zM11 18h2'],
+                    ] as $size => [$name, $icon]): ?>
+                        <button type="button" data-review-size="<?= e((string) $size) ?>" aria-label="<?= e($name) ?>"
+                                title="<?= e($name) ?><?= $size === 'fit' ? '' : ' · ' . (int) $size . ' px' ?>">
+                            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="<?= e($icon) ?>"/></svg>
+                            <span><?= e($name) ?></span>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+                <span data-review-width aria-live="polite"></span>
+            </header>
+            <div class="review-stage">
+                <div class="visual-preview" aria-busy="true"></div>
+                <div data-review-note hidden>
+                    <p data-review-state role="status"></p>
+                    <button type="button" class="studio-button" data-review-retry hidden>Try again</button>
+                </div>
+            </div>
+            <p id="review-disclaimer">Preview of your edits. Links and forms are off. Nothing is saved or published.</p>
+        </dialog>
         <p id="visual-notice" class="visually-hidden">Choose a block on the page or in the block settings. Back keeps your edits on this page. Save to keep a draft.</p>
     </dialog>
 </template>
