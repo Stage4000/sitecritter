@@ -138,9 +138,16 @@ final class BuilderSectionLibrary
                     $hash=hash('sha256',self::json($block));
                     $cue = $this->cue($block);
                     $blocks[]=['position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],'hash'=>$hash,'cue'=>$cue];
-                    if($position===$index) { $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$raw,true);
-                        $candidate=['block'=>$block,'hash'=>$hash,'position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],
-                            'cue'=>$cue,'suggestedName'=>self::suggestedName($block['heading'],$block['type'])]; }
+                    if($position===$index) {
+                        $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$raw,true);
+                        $type=$block['type'] ?? null;
+                        $heading=$block['heading'] ?? null;
+                        if (!is_string($type) || !is_string($heading)) {
+                            throw new BuilderSectionConflict(BuilderSectionConflictReason::SourceUnavailableAtPosition);
+                        }
+                        $candidate=['block'=>$block,'hash'=>$hash,'position'=>$index,'type'=>$type,'heading'=>$heading,
+                            'cue'=>$cue,'suggestedName'=>self::suggestedName($heading,$type)];
+                    }
                 }
                 if($position!==null && $candidate===null)throw new BuilderSectionConflict(BuilderSectionConflictReason::SourceUnavailableAtPosition);
             }
