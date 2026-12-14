@@ -2,12 +2,6 @@ import assert from 'node:assert/strict';
 
 export function registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base}) {
     async function session(t, {path = '2', hold, keepPages = false} = {}) {
-        // Let in-flight canvas and saved-preview requests finish before closing the fixture.
-        let page;
-        t.after(async () => {
-            await page?.close();
-            await page?.context().unrouteAll({behavior: 'wait'});
-        });
         const first = path.startsWith('create');
         const call = fixture(t);
         if (first && !keepPages) await call({path: base, control: 'empty_pages'});
@@ -17,7 +11,7 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
             return result;
         };
         const {context, requests, unexpected} = await mount(t, serve, {width: first ? 320 : 1440, js: true, dark: first});
-        page = await context.newPage();
+        const page = await context.newPage();
         page.setDefaultTimeout(9000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
