@@ -5,13 +5,13 @@ export function createRenderer(form, payload) {
     if (!/^[1-9]\d*$/.test(service)) throw new Error('Missing website');
     const field = name => form.elements.namedItem(name);
 
-    return async function render(signal, wholePage = false) {
+    return async function render(signal, wholePage = false, blocks = payload.value) {
         const body = new URLSearchParams({
             _csrf: field('_csrf').value,
             page_id: form.dataset.pageId,
             title: field('title').value,
             accent_color: field('accent_color').value,
-            block_stack_json: payload.value,
+            block_stack_json: blocks,
         });
         if (wholePage) {
             body.set('view', 'page');
@@ -82,6 +82,18 @@ export function localImages(doc) {
     }
 }
 
+export function makeReadOnly(doc) {
+    localImages(doc);
+    doc.querySelectorAll('form, input, textarea, button, select').forEach(control => {
+        control.removeAttribute('action');
+        control.inert = true;
+    });
+    doc.querySelectorAll('a').forEach(link => {
+        link.removeAttribute('href');
+        link.removeAttribute('target');
+    });
+}
+
 // The preview is a second modal. Closing it restores the same inspector,
 // block selection and scroll position, even after a failed or cancelled load.
 export function connectPagePreview({dialog, render, signal, prepare}) {
@@ -145,15 +157,7 @@ export function connectPagePreview({dialog, render, signal, prepare}) {
                 fail('Page preview unavailable. Return to the editor or try again.');
                 return;
             }
-            localImages(doc);
-            doc.querySelectorAll('form, input, textarea, button, select').forEach(control => {
-                control.removeAttribute('action');
-                control.inert = true;
-            });
-            doc.querySelectorAll('a').forEach(link => {
-                link.removeAttribute('href');
-                link.removeAttribute('target');
-            });
+            makeReadOnly(doc);
             doc.addEventListener('keydown', shortcuts);
             frame.style.visibility = '';
             viewport.setAttribute('aria-busy', 'false');

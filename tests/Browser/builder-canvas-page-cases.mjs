@@ -112,6 +112,44 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
         assert.deepEqual(writes(), []);
     });
 
+    test('Canvas page settings keep the focused field in view on short phones and after a rejected save', async t => {
+        const {page, dialog, field, state, open, writes} = await session(t);
+        const visibleFocus = name => page.waitForFunction(key => {
+            const field = document.activeElement;
+            if (field?.dataset.pageField !== key) return false;
+            const panel = field.closest('[data-visual-page]').getBoundingClientRect();
+            const box = field.getBoundingClientRect();
+            return box.top >= Math.max(0, panel.top) - 1 && box.bottom <= Math.min(innerHeight, panel.bottom) + 1;
+        }, name);
+
+        // In landscape the editor itself can scroll as well as its inspector.
+        await dialog.locator('[data-page-back]').press('Enter');
+        await page.setViewportSize({width: 568, height: 320});
+        await open();
+        await visibleFocus('title');
+
+        await page.setViewportSize({width: 320, height: 568});
+        const slug = field('slug');
+        for (const size of ['100%', '200%']) {
+            await dialog.locator('[data-page-back]').press('Enter');
+            await page.evaluate(font => document.documentElement.style.fontSize = font, size);
+            await open();
+            await slug.fill('/');
+            await visibleFocus('slug');
+            await slug.press('Control+s');
+            await state('error');
+            assert.equal(await slug.getAttribute('aria-invalid'), 'true');
+            await visibleFocus('slug');
+            await slug.fill('/visit');
+            await state('dirty');
+        }
+        await slug.press('Control+s');
+        await state('saved');
+        await visibleFocus('slug');
+        assert.equal(await slug.inputValue(), '/visit');
+        assert.deepEqual(writes(), [422, 422, 200]);
+    });
+
     test('Canvas page settings catches missing new-page details without leaving the selected block', async t => {
         const {page, dialog, field, ready, writes} = await session(t, {path: 'create?design=studio', keepPages: true});
         const save = dialog.locator('[data-canvas-save]');

@@ -1,14 +1,15 @@
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
-import {createInspector} from './builder-canvas-inspector.js?v=2';
+import {createInspector} from './builder-canvas-inspector.js?v=3';
 import {createCanvasTools} from './builder-canvas-tools.js?v=2';
 import {createBlockMover} from './builder-canvas-move.js?v=1';
-import {createPageSettings} from './builder-canvas-page.js?v=1';
-import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=1';
+import {createPageSettings} from './builder-canvas-page.js?v=2';
+import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=2';
+import {browseLayouts} from './builder-canvas-layouts.js?v=1';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, finish}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, finish}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -117,6 +118,22 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         dialog, render, signal,
         prepare() { inline.commit(); tools.hide(); mover?.cancel(); },
     });
+    const browse = find('[data-browse-layouts]');
+    browse.addEventListener('click', () => {
+        inline.commit();
+        tools.hide();
+        mover?.cancel();
+        const block = read().blocks[index];
+        if (!block || block.draft) return;
+        browseLayouts({
+            dialog, render, signal, payload, index, block, size,
+            choices: layouts.choices(block.kind),
+            apply(next) {
+                changeStack(() => layouts.replace(next));
+                browse.focus();
+            },
+        });
+    });
 
     function resize() {
         // Keep a full desktop layout on laptops. If the workspace shrinks,
@@ -147,6 +164,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         add.title = add.disabled ? 'A page can have up to 30 blocks' : 'Add a block before or after this one';
         find('[data-canvas-layers]').disabled = !count;
         copy.disabled = !card || card.querySelector('[data-block-action="duplicate"]').disabled;
+        browse.hidden = !block || block.draft;
         remove.disabled = !card;
         visibility.disabled = !card?.querySelector('[data-block-action="visibility"]');
         visibility.title = block?.draft ? 'Include selected block in next publish' : 'Keep selected block in draft only';
@@ -507,7 +525,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             event.preventDefault();
             event.stopPropagation();
             saving.save();
-        } else if (!event.target.closest('input,textarea,select,[contenteditable]') && (key === 'z' || key === 'y')) {
+        } else if ((event.target === picker || !event.target.closest('input,textarea,select,[contenteditable]'))
+            && (key === 'z' || key === 'y')) {
             event.preventDefault();
             step(key === 'y' || event.shiftKey ? 1 : -1);
         }
@@ -564,12 +583,14 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             event.preventDefault();
             event.returnValue = '';
         }, {signal});
-        form.addEventListener('builder:block-change', () => {
+        form.addEventListener('builder:block-change', event => {
             // Insertions replace the source cards immediately after this event.
             // The picker owns reselecting the inserted block once those exist.
             if (changingStack || read().blocks.length !== picker.options.length || picker.disabled) return;
             updateControls();
-            requestPreview();
+            // Entries use source indices too. After moving a card, the previous
+            // frame would send a click to another card until the next response.
+            requestPreview(event.detail?.entriesChanged === true);
         }, {signal});
         requestPreview(true);
         if (picker.disabled) add.focus();

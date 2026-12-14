@@ -52,7 +52,7 @@
 }
 .visual-page-group .visual-page-switch + p { margin-top: .1rem; }
 .visual-page-group .studio-field input:read-only { background: var(--studio-wash); }
-.visual-page-group textarea { scroll-margin-block: 6px; }
+[data-visual-page] [data-page-field] { scroll-margin-block: 6px; }
 .visual-page-group .studio-field [aria-invalid=true] { border-color: var(--dash-danger, var(--studio-accent)); }
 .visual-page-switch { padding-block: .4rem; justify-content: space-between; }
 .visual-page-switch:has(:enabled), .visual-page-accent, .visual-page-search summary { cursor: pointer; }

@@ -7,6 +7,9 @@ import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
 import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
 import {registerCanvasLibraryCases} from './builder-canvas-library-cases.mjs';
+import {registerCanvasLayoutCases} from './builder-canvas-layout-cases.mjs';
+import {registerCanvasPhotoCases} from './builder-canvas-photo-cases.mjs';
+import {registerCanvasItemsCases} from './builder-canvas-items-cases.mjs';
 import {registerDesignCases} from './builder-design-cases.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -71,7 +74,10 @@ registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasMoveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasPhotoCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasItemsCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasLibraryCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasLayoutCases({test, fixture, mount, origin, publicOrigin, base});
 
 for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:true}])test(`saved structured content through preview review exact delivery and rollback ${options.width} ${options.js?'JS dark':'native noJS'}`,async t=>{
  const call=fixture(t);const saved=await save(call);assert.equal(saved.managedUploads,true);assert.equal(saved.selectedId,null);

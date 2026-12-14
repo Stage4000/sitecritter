@@ -13,8 +13,11 @@ page. The back arrow returns to the full page form with your edits intact.
    heading or starts another line in a paragraph. Tab applies the text.
    Escape cancels the current text edit.
 3. Use **Content** for structured items, links, images and form fields.
+   Move, duplicate or remove an individual question, fact, card, step, quote
+   or package inside its block. Edit the copy independently of the original.
    Selecting an image on the page opens its controls. Pick a thumbnail or
-   choose an upload from the list. Check the image description after replacing a photo.
+   choose an upload from the list. Larger collections include search and
+   paging. Check the image description after replacing a photo.
 4. Use **Design** for the block’s background, spacing, layout and text styles.
    The selected block menu also reaches incomplete and draft-only blocks.
 5. Drag the numbered handle to a placement line. Escape cancels the move.
@@ -25,6 +28,18 @@ page. The back arrow returns to the full page form with your edits intact.
    listing. Change an established homepage from Builder’s homepage workflow.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
+
+## Try a different layout
+
+1. Select the block, then open **Design → Browse layouts**. The list contains
+   layouts for that kind of block. Search by task or title and use **Arrow
+   Down** to reach the results.
+2. Choose a layout to preview it with your current text, links and photos in
+   context. Check desktop, tablet and phone widths. Toggle **Original** to
+   compare with the current layout. This step leaves the draft untouched.
+3. Return to the candidate and choose **Use layout** to apply it. **Undo**
+   restores the previous design. **Cancel** or **Escape** closes the browser
+   without applying anything. Save the draft separately when ready.
 
 ## Preview, save and publish
 

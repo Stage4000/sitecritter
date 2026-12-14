@@ -1,7 +1,8 @@
 <template data-canvas-dialog>
-    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <template data-page-destinations>
         <?php foreach (($website['pages'] ?? []) as $destination): ?>
             <?php
@@ -33,6 +34,7 @@
                 <div class="visual-devices" role="group" aria-label="Canvas width">
                     <button type="button" data-device="fit" aria-pressed="true" aria-label="Fit" title="Fit available width"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M4 12h16m-3-3 3 3-3 3M7 9l-3 3 3 3"/></svg><span>Fit</span></button>
                     <button type="button" data-device="1200" aria-pressed="false" aria-label="Desktop" title="Desktop · 1200 px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm8 13v3m-4 0h8"/></svg><span>Desktop</span></button>
+                    <button type="button" data-device="768" aria-pressed="false" aria-label="Tablet" title="Tablet · 768 px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5zM11 18h2"/></svg><span>Tablet</span></button>
                     <button type="button" data-device="390" aria-pressed="false" aria-label="Phone" title="Phone · 390 px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM11 18h2"/></svg><span>Phone</span></button>
                 </div>
                 <div class="visual-finish">
@@ -136,7 +138,12 @@
                 <div class="visual-fields">
                     <p class="visual-empty-settings">Add a block to edit its content and design here.</p>
                     <div data-panel-body="content"></div>
-                    <div data-panel-body="design" hidden></div>
+                    <div data-panel-body="design" hidden>
+                        <button type="button" class="studio-button" data-browse-layouts aria-haspopup="dialog" hidden>
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 3h10v8H3zM17 3h4v8h-4zM3 15h5v6H3zM12 15h9v6h-9z"/></svg>
+                            Browse layouts
+                        </button>
+                    </div>
                 </div>
                 <div class="visual-arrange" role="group" aria-label="Selected block actions">
                     <button type="button" data-canvas-up aria-label="Move selected block up" title="Move selected block up"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
@@ -152,6 +159,16 @@
             <div class="visual-site-images" role="group" aria-label="Images from this site">
                 <div class="visual-image-head">
                     <strong>Site images</strong>
+                    <span data-image-count role="status"></span>
+                </div>
+                <div class="visual-image-tools">
+                    <div class="visual-image-search studio-field">
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                        <input type="search" aria-label="Search site images" placeholder="Find by name" autocomplete="off" maxlength="180">
+                        <button type="button" data-image-clear aria-label="Clear image search" title="Clear image search" hidden>
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18 18 6"/></svg>
+                        </button>
+                    </div>
                     <div data-image-turn>
                         <button type="button" aria-label="Previous images" title="Previous images">
                             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
@@ -165,6 +182,7 @@
                 <span data-image-note role="status"></span>
             </div>
         </template>
+        <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">
                 <button type="button" data-review-back class="studio-button" aria-label="Back to editor" title="Back to editor">
