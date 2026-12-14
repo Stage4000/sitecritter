@@ -218,8 +218,12 @@ final class AdminOperatorAlertsController
      */
     private function detailResponse(array $detail,array $filters,?int $before,int $status=200,array $recovery=[]): Response
     {
-        $id=(int)$detail['alert']['id']; $suffix=OperatorAlertFilters::suffix($filters,$before);
-        if (is_array($detail['alert'] ?? null) && ($detail['alert']['isStripeReconciliation'] ?? false) === true) {
+        $alert=$detail['alert'] ?? null;
+        if (!is_array($alert) || !is_int($alert['id'] ?? null) || $alert['id'] < 1) {
+            return $this->unavailable(503);
+        }
+        $id=$alert['id']; $suffix=OperatorAlertFilters::suffix($filters,$before);
+        if (($alert['isStripeReconciliation'] ?? false) === true) {
             try {
                 $detail['stripeEvidence'] = StripeReconciliationEvidence::forAlert($this->app->db()->pdo(), $id);
             } catch (Throwable) {
@@ -231,7 +235,7 @@ final class AdminOperatorAlertsController
             'filters'=>$filters,'before'=>$before,'returnPath'=>'/admin/alerts'.$suffix,
             'detailPath'=>'/admin/alerts/'.$id.$suffix,'actionPath'=>'/admin/alerts/'.$id.'/triage',
             'notice'=>'','paused'=>false,'attemptedAction'=>null,'attemptedReason'=>null,
-            'formRevision'=>$detail['alert']['revision'],'formFingerprint'=>$detail['alert']['fingerprint'],
+            'formRevision'=>$alert['revision'] ?? null,'formFingerprint'=>$alert['fingerprint'] ?? null,
         ],$status)->withHeaders(self::HEADERS);
     }
 
