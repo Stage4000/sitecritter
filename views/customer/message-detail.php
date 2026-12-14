@@ -5,7 +5,8 @@ if (($template ?? null) === 'customer/message-detail' && isset($scope) && $scope
     [$canEdit, $canExportMessages, $delivery_settings, $emailAlertFailedBeforeSending, $message] = $scope('canEdit', 'canExportMessages', 'delivery_settings', 'emailAlertFailedBeforeSending', 'message');
     [$messageArchiveView, $messageCanCall, $messageCanReplyByEmail, $messageDates, $messageDialNumber] = $scope('messageArchiveView', 'messageCanCall', 'messageCanReplyByEmail', 'messageDates', 'messageDialNumber');
     [$messageEmailState, $messageIsArchived, $messageIsReviewed, $messageListQuery, $messageListSuffix] = $scope('messageEmailState', 'messageIsArchived', 'messageIsReviewed', 'messageListQuery', 'messageListSuffix');
-    [$messageMatchesList, $messageNotice, $messagePhone, $messageReplyAddress, $messageReturnAnchor] = $scope('messageMatchesList', 'messageNotice', 'messagePhone', 'messageReplyAddress', 'messageReturnAnchor');
+    [$messageMatchesList, $messageNotice, $messagePhone, $messageReplyAddress] = $scope('messageMatchesList', 'messageNotice', 'messagePhone', 'messageReplyAddress');
+    [$batchInbox, $messagePagePosition, $messageReturnBefore] = $scope('batchInbox', 'messagePagePosition', 'messageReturnBefore');
     [$messageReview, $messageSearch, $messageSourcePage, $messageWorkspacePath, $newerMessageId] = $scope('messageReview', 'messageSearch', 'messageSourcePage', 'messageWorkspacePath', 'newerMessageId');
     [$olderMessageId, $samePageQuery, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('olderMessageId', 'samePageQuery', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
     [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
@@ -32,27 +33,109 @@ $messageCanCall = ($canChangeInbox ?? false)
 $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
-$messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
-    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]);
+$messageListParameters = [
+    'view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
+    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch,
+    'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through,
+    'review'=>$messageReview ?: null, 'organize'=>!empty($batchInbox) ? '1' : null,
+];
+$messageListQuery = http_build_query($messageListParameters);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
-// Do not target the row when a move or alert-state change excluded it from these results.
-$messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageArchiveView
-    && ($messageReview === '' || ($messageReview === 'reviewed') === $messageIsReviewed)
-    && (empty($alertAttention) || (bool) ($message['email_needs_attention'] ?? in_array($messageEmailState, ['failed_preflight', 'unknown', 'queue_stopped', 'queue_delayed'], true)))
-    && ($before === null || (int)$message['id'] < $before)
-    && ($messageSourcePage === null || (int)($message['recorded_page_id'] ?? 0) === $messageSourcePage)
-    && ($messageDates?->includes((string)$message['created_at']) ?? true);
-$messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message['id'] : '';
+$messageReturnQuery = http_build_query(array_replace($messageListParameters, ['before'=>$messageReturnBefore ?? $before]));
+$messageReturnUrl = $messageWorkspacePath . ($messageReturnQuery !== '' ? '?' . $messageReturnQuery : '')
+    . (!empty($messageMatchesList) ? '#website-message-' . (int)$message['id'] : '');
+$messageScope = [$messageArchiveView ? 'Archive' : 'Inbox'];
+if ($messageReview !== '') { $messageScope[] = $messageReview === 'reviewed' ? 'Reviewed' : 'Needs review'; }
+if (!empty($alertAttention)) { $messageScope[] = 'Failed or unconfirmed alerts'; }
+if ($messageSearch !== '') { $messageScope[] = 'Search results'; }
+if ($messageSourcePage !== null) { $messageScope[] = 'One website page'; }
+if ($messageDates?->from !== null) { $messageScope[] = 'From ' . $messageDates->from; }
+if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageDates->through; }
 ?>
-<div class="site-workspace site-messages">
+<div class="site-workspace site-messages site-message-detail">
+    <style>
+        .site-message-detail .site-module-header > div:first-child { flex-basis: 21rem; }
+        .site-message-detail .site-module-header { gap: .4rem 1rem; }
+        .site-message-detail .site-module-header h1 { text-wrap: balance; }
+        .site-message-detail .site-message-queue,
+        .site-message-detail .site-message-status,
+        .site-message-detail .site-message-actions,
+        .site-message-detail .site-message-links {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .5rem 1rem;
+        }
+        .site-message-detail .site-message-queue {
+            justify-content: space-between;
+            padding-block-end: 1rem;
+            border-bottom: 1px solid var(--dash-edge);
+            margin-bottom: 1rem;
+        }
+        .site-message-detail .site-message-queue p { margin: 0; font-size: .875rem; color: var(--dash-muted); }
+        .site-message-detail .site-message-queue strong { display: block; font-size: 1rem; color: var(--dash-ink); }
+        .site-message-detail .site-message-status { justify-content: space-between; gap: .4rem; margin-bottom: 1rem; }
+        .site-message-detail .site-message-status p { margin: 0; }
+        .site-message-detail .site-message-status strong { color: var(--dash-ink); }
+        .site-message-detail .site-message-links { gap: .25rem 1.4rem; }
+        .site-message-detail .site-message-links a {
+            display: inline-flex;
+            align-items: center;
+            min-block-size: 44px;
+            font-size: .875rem;
+            text-underline-offset: .2em;
+        }
+        .site-message-detail .site-message-actions {
+            border-top: 1px solid var(--dash-edge);
+            margin-top: .75rem;
+            padding-top: 1rem;
+            gap: .75rem;
+        }
+        .site-message-detail .site-message-actions form { margin: 0; }
+        .site-message-detail .site-message-actions > a { margin-inline-start: auto; }
+        @media (max-width: 35.99rem) {
+            .site-message-detail .site-message-queue > nav,
+            .site-message-detail .site-message-actions > *,
+            .site-message-detail .site-message-actions button { inline-size: 100%; }
+            .site-message-detail .site-message-queue .btn { flex: 1 1 6rem; }
+        }
+    </style>
     <header class="site-module-header">
         <div><p class="site-module-eyebrow"><?= e($website['name']) ?></p><h1>Message from <?= e($message['submitted_name']) ?></h1></div>
-        <a class="btn btn-outline-secondary" href="<?= e($messageWorkspacePath . $messageListSuffix . $messageReturnAnchor) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
+        <a class="btn btn-outline-secondary" href="<?= e($messageReturnUrl) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <article class="site-message-reader">
+    <?php if (isset($messageMatchesList)): ?>
+        <div class="site-message-queue">
+            <p id="message-results-context">
+                <strong><?= match (true) {
+                    !$messageMatchesList => 'This message is outside these results',
+                    !isset($newerMessageId) && !isset($olderMessageId) => 'Only message on this page',
+                    !isset($olderMessageId) => 'Last message in these results',
+                    isset($messagePagePosition) => 'Message ' . (int)$messagePagePosition . ' on this page',
+                    default => 'Older messages',
+                } ?></strong>
+                <?= e(implode(' · ', $messageScope)) ?>
+            </p>
+            <?php if (isset($newerMessageId) || isset($olderMessageId)): ?>
+                <nav aria-label="Read another website message" class="d-flex flex-wrap gap-2">
+                    <?php if (isset($newerMessageId)): ?>
+                        <a class="btn btn-outline-secondary" aria-label="Previous newer matching message" aria-describedby="message-results-context"
+                           href="<?= e($messageWorkspacePath . '/' . $newerMessageId . $messageListSuffix) ?>"><span aria-hidden="true">←</span> Newer</a>
+                    <?php endif; ?>
+                    <?php if (isset($olderMessageId)): ?>
+                        <a class="btn btn-outline-secondary" aria-label="Next older matching message" aria-describedby="message-results-context"
+                           href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Older <span aria-hidden="true">→</span></a>
+                    <?php endif; ?>
+                </nav>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+    <div class="site-message-status">
         <p class="site-message-folder"><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
         <p class="site-message-folder">Review status: <strong><?= $messageIsReviewed ? 'Reviewed' : 'Needs review' ?></strong></p>
+    </div>
     <section class="mb-3" aria-labelledby="submitted-website-message">
         <h2 id="submitted-website-message">Message</h2>
         <div class="message-body"><?= e($message['submitted_message']) ?></div>
@@ -71,47 +154,46 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
             <?php endif; ?>
         </dd>
     </dl>
-    <?php if ((int)($message['recorded_page_id'] ?? 0) > 0): ?>
-        <?php $samePageQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null,
-            'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch,
-            'source_page'=>(int)$message['recorded_page_id'], 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]); ?>
-        <a class="site-link" href="<?= e($messageWorkspacePath . '?' . $samePageQuery) ?>">Messages from this page in this folder</a>
-    <?php endif; ?>
     <?php if ($messageCanReplyByEmail): ?>
         <p class="site-message-reply"><a class="btn btn-primary" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a><span> in your usual email app. This does not send an email automatically and is separate from a form alert.</span></p>
     <?php else: ?>
         <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
     <?php endif; ?>
-    <?php if ($canChangeInbox ?? false): ?>
-    <p class="mb-3"><a class="site-link" href="<?= e($messageWorkspacePath . '/' . (int)$message['id'] . '/download') ?>">Download message text (.txt)</a></p>
-    <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/review-status' . $messageListSuffix) ?>">
-        <?= csrf_input() ?>
-        <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
-        <button class="btn btn-outline-primary mb-3" type="submit" name="action" value="<?= $messageIsReviewed ? 'needs' : 'reviewed' ?>" style="min-height:44px">
-            <?= $messageIsReviewed ? 'Mark as needing review' : 'Mark as reviewed' ?>
-        </button>
-    </form>
-    <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
-        <?= csrf_input() ?>
-        <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
-        <button class="btn btn-outline-primary mb-3" type="submit" name="action" value="<?= $messageIsArchived ? 'restore' : 'archive' ?>" style="min-height:44px">
-            <?= $messageIsArchived ? 'Restore to inbox' : 'Archive message' ?>
-        </button>
-    </form>
-    <?php endif; ?>
+    <div class="site-message-links">
+        <?php if ((int)($message['recorded_page_id'] ?? 0) > 0): ?>
+            <?php $samePageQuery = http_build_query(array_replace($messageListParameters, [
+                'before'=>null, 'source_page'=>(int)$message['recorded_page_id'],
+            ])); ?>
+            <a href="<?= e($messageWorkspacePath . '?' . $samePageQuery) ?>">Messages from this page in this folder</a>
+        <?php endif; ?>
+        <?php if ($canChangeInbox ?? false): ?>
+            <a href="<?= e($messageWorkspacePath . '/' . (int)$message['id'] . '/download') ?>">Download message text (.txt)</a>
+        <?php endif; ?>
+    </div>
+    <div class="site-message-actions">
+        <?php if ($canChangeInbox ?? false): ?>
+            <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/review-status' . $messageListSuffix) ?>">
+                <?= csrf_input() ?>
+                <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
+                <button class="btn btn-outline-primary" type="submit" name="action" value="<?= $messageIsReviewed ? 'needs' : 'reviewed' ?>">
+                    <?= $messageIsReviewed ? 'Mark as needing review' : 'Mark as reviewed' ?>
+                </button>
+            </form>
+            <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
+                <?= csrf_input() ?>
+                <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="<?= $messageIsArchived ? 'restore' : 'archive' ?>">
+                    <?= $messageIsArchived ? 'Restore to inbox' : 'Archive message' ?>
+                </button>
+            </form>
+        <?php endif; ?>
+        <?php if (isset($olderMessageId)): ?>
+            <a class="btn btn-outline-secondary" href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Read next message <span aria-hidden="true">→</span></a>
+        <?php else: ?>
+            <a class="btn btn-outline-secondary" href="<?= e($messageReturnUrl) ?>">Return to results</a>
+        <?php endif; ?>
+    </div>
     </article>
-    <?php if (isset($newerMessageId) || isset($olderMessageId)): ?>
-        <nav aria-label="Read another website message" class="mb-3 d-flex flex-wrap gap-2">
-            <?php if (isset($newerMessageId)): ?>
-                <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
-                    href="<?= e($messageWorkspacePath . '/' . $newerMessageId . $messageListSuffix) ?>">Previous newer matching message</a>
-            <?php endif; ?>
-            <?php if (isset($olderMessageId)): ?>
-                <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
-                    href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Next older matching message</a>
-            <?php endif; ?>
-        </nav>
-    <?php endif; ?>
     <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
         <summary>Email alert details <span class="site-message-alert-label"><?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed'], true) || !empty($message['email_can_retry']) ? 'Review needed' : 'View status' ?></span></summary>
         <div>
