@@ -3,21 +3,24 @@
 if (($template ?? null) === 'auth/forgot-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$recovery_available] = $scope('recovery_available');
 }
-?><div class="site-auth">
+require __DIR__ . '/partials/entry-style.php';
+?>
+<div class="site-auth site-auth-entry">
     <section class="site-auth-card" aria-labelledby="recovery-heading">
-        <p class="site-auth-eyebrow">Account recovery</p>
         <h1 id="recovery-heading">Reset your password</h1>
+        <div class="entry-notices" data-entry-notices></div>
         <?php if ($recovery_available): ?>
-            <p class="site-auth-intro" id="recovery-help">Enter the email you use to sign in. The reset link works once and expires in 30 minutes.</p>
+            <p class="site-auth-intro" id="recovery-help">Use the email address on your account. The reset link works once and expires in 30 minutes.</p>
             <form class="site-auth-form" method="post" action="/forgot-password">
                 <?= csrf_input() ?>
-                <div class="mb-3">
+                <div class="entry-field">
                     <label class="form-label" for="recovery-email">Email address</label>
-                    <input class="form-control" type="email" id="recovery-email" name="email" autocomplete="email" maxlength="255" aria-describedby="recovery-help" required>
+                    <input class="form-control" type="email" id="recovery-email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                           maxlength="255" pattern=".+@.+\..+" title="Use a complete email address like name@example.com" aria-describedby="recovery-help" required>
                 </div>
                 <button class="btn site-auth-submit w-100" type="submit">Send reset link</button>
             </form>
-            <p class="site-auth-alternate">If the email does not arrive, check your spam folder or ask support for help.</p>
+            <p class="entry-delivery"><strong>Waiting for a link?</strong> Check your spam folder and the spelling of your email address. Contact support if you still need help.</p>
         <?php else: ?>
             <p class="site-auth-intro">Email recovery is unavailable right now. Please contact SiteCritter support for help signing in.</p>
         <?php endif; ?>
@@ -25,3 +28,4 @@ if (($template ?? null) === 'auth/forgot-password' && isset($scope) && $scope in
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
+<script src="/assets/registration.js?v=entry-20261214" defer></script>
