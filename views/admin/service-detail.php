@@ -15,6 +15,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
     $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser);
     $invoiceCustomer = \App\Services\CustomerSupportGrants::id($service['customer_id'] ?? null);
     $recordId = \App\Services\CustomerSupportGrants::id($service['id'] ?? null);
+    $invoiceUrl = \App\Services\AdminServiceReview::invoices($service);
     $serviceSteps = array_values($service['provisioning_steps'] ?? []);
     $failedSteps = [];
     foreach ($serviceSteps as $index => $step) {
@@ -25,19 +26,28 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
     }
     $failureNumber = 0;
 ?>
-<div class="container py-4 site-admin staff-service-record">
+<div class="container py-4 site-admin staff-service-record" data-service-record="<?= (int) $recordId ?>">
 <?php require __DIR__ . '/partials/service-record-style.php'; ?>
-    <header class="service-record-heading">
+    <script src="/assets/service-review.js" defer></script>
+    <header class="service-record-heading" id="service-readiness" tabindex="-1">
         <div>
-            <p class="service-record-id">Service #<?= (int) $recordId ?></p>
+            <p class="service-record-id">
+                Service #<?= (int) $recordId ?>
+                <?php if (!empty($service['updated_at'])): ?><span>Updated <?= e((string) $service['updated_at']) ?></span><?php endif; ?>
+            </p>
             <h1><?= e($service['name']) ?></h1>
             <p class="text-muted mb-0"><?= e($service['product_name']) ?> · <?= e($service['plan_name']) ?></p>
         </div>
-        <a class="btn btn-outline-secondary" href="/admin/services">Back to services</a>
+        <a class="btn btn-outline-secondary" data-service-back href="/admin/services">Back to services</a>
+        <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
+            <p class="alert alert-warning mb-0" role="status"><?= ($service['service_type'] ?? null) === 'website_hosting'
+                ? 'Runtime ready. Public delivery is held pending frontend acceptance.'
+                : 'Service has a prepared status. Verify its delivery state before treating it as active.' ?></p>
+        <?php endif; ?>
     </header>
     <dl class="service-record-state">
         <div>
-            <dt>Customer</dt>
+            <dt>Customer<?= $invoiceCustomer !== null ? ' #' . $invoiceCustomer : '' ?></dt>
             <dd><?php if ($invoiceCustomer !== null): ?>
                 <a href="/admin/customers/<?= $invoiceCustomer ?>"><?= e($service['customer_name']) ?></a>
             <?php else: ?>
@@ -45,7 +55,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
             <?php endif; ?></dd>
         </div>
         <div><dt>Status</dt><dd><span class="<?= e(status_class($service['status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', $service['status']))) ?></span></dd></div>
-        <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', $service['billing_status']))) ?></span></dd></div>
+        <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(\App\Services\AdminServiceBilling::label($service['billing_status'])) ?></span></dd></div>
         <div><dt>Builder in plan</dt><dd><?= (int) $service['builder_enabled'] === 1 ? 'Included' : 'Not included' ?></dd></div>
     </dl>
     <nav class="service-record-jumps" aria-label="Service sections" id="service-sections" tabindex="-1">
@@ -61,12 +71,10 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
         <a href="#saved-backups">Backups</a>
         <a href="#service-restores">Restores</a>
         <a href="#service-email">Email</a>
+        <?php if (!empty($service['mail_forwarders'])): ?><a href="#service-forwarders">Forwarders</a><?php endif; ?>
+        <?php if (!empty($service['website']['recent_submissions'])): ?><a href="#service-forms">Forms</a><?php endif; ?>
+        <?php if (!empty($service['website']['import_jobs'])): ?><a href="#service-imports">Imports</a><?php endif; ?>
     </nav>
-<?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
-<div class="alert alert-warning" role="status"><?= ($service['service_type'] ?? null) === 'website_hosting'
-    ? 'Runtime ready. Public delivery is held pending frontend acceptance.'
-    : 'Service has a prepared status. Verify its delivery state before treating it as active.' ?></div>
-<?php endif; ?>
 
     <?php if (!empty($initialWaiverInvoice)): ?>
         <section class="card table-card mb-4" aria-labelledby="initial-waiver-title">
@@ -92,14 +100,13 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
         </section>
     <?php endif; ?>
 
-    <div class="card table-card mb-4">
+    <div class="card table-card mb-4 service-operations">
         <div class="card-body">
-            <div class="row gy-4 gx-0 gx-lg-3 align-items-end">
+            <div class="row gy-4 gx-0 gx-lg-3 align-items-center">
                 <div class="col-lg-7">
                     <h2 class="h5 mb-2">Service operations</h2>
-                    <?php if ($invoiceCustomer !== null): ?>
-                        <a class="site-link d-inline-flex align-items-center mb-2" style="min-height:44px"
-                            href="/admin/customers/<?= $invoiceCustomer ?>?invoice_service=<?= (int) $service['id'] ?>#customer-invoices">Review invoices for this service</a>
+                    <?php if ($invoiceUrl !== null): ?>
+                        <a class="site-link" href="<?= e($invoiceUrl) ?>">Review invoices for this service</a>
                     <?php endif; ?>
                     <?php if ($service['suspension_reason']): ?>
                         <div class="small text-muted mb-2">Suspension reason: <?= e($service['suspension_reason']) ?></div>
@@ -224,7 +231,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                             <div class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div>
-                                        <div class="fw-semibold"><?= e($event['event_type']) ?></div>
+                                        <div class="fw-semibold"><?= e(ucfirst(str_replace('_', ' ', $event['event_type']))) ?></div>
                                         <div class="small text-muted"><?= e(\App\Services\BackupActivityCopy::display((string) $event['event_type'], (string) $event['message'])) ?></div>
                                     </div>
                                     <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
@@ -238,6 +245,13 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3" id="provisioning-steps" tabindex="-1">Provisioning steps</h2>
+                    <div class="service-setup-context">
+                        <div>
+                            <a href="#service-readiness">Service #<?= (int) $recordId ?> · <?= e($service['name']) ?></a>
+                            <p><?= e($service['customer_name']) ?> · <?= e(ucfirst(str_replace('_', ' ', $service['status']))) ?></p>
+                        </div>
+                        <a data-service-back href="/admin/services">Back to services</a>
+                    </div>
                     <div class="vstack gap-3">
                         <?php if (empty($service['provisioning_steps'])): ?>
                             <p class="text-muted mb-0">No provisioning step telemetry recorded yet.</p>
@@ -486,7 +500,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Recent form submissions</h2>
+                    <h2 class="h5 mb-3" id="service-forms" tabindex="-1">Recent form submissions</h2>
                     <div class="vstack gap-3">
                         <?php if (empty($service['website']) || empty($service['website']['recent_submissions'])): ?>
                             <p class="text-muted mb-0">No form submissions recorded.</p>
@@ -550,7 +564,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Forwarders</h2>
+                    <h2 class="h5 mb-3" id="service-forwarders" tabindex="-1">Forwarders</h2>
                     <div class="vstack gap-3">
                         <?php if (!$service['mail_forwarders']): ?>
                             <p class="text-muted mb-0">No forwarders configured.</p>
@@ -567,7 +581,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Import jobs</h2>
+                    <h2 class="h5 mb-3" id="service-imports" tabindex="-1">Import jobs</h2>
                     <div class="vstack gap-3">
                         <?php if (empty($service['website']) || empty($service['website']['import_jobs'])): ?>
                             <p class="text-muted mb-0">No import jobs recorded.</p>
