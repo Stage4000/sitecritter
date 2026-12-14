@@ -1,6 +1,11 @@
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
+import {createInspector} from './builder-canvas-inspector.js?v=1';
+import {createCanvasTools} from './builder-canvas-tools.js?v=1';
+import {connectCanvasSave} from './builder-canvas-save.js?v=1';
+
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft, and receives only the current block stack and two presentation fields.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, finish}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, finish}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -8,18 +13,17 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     const preview = find('[data-canvas-preview]');
     const status = find('[data-canvas-status]');
     const retry = find('[data-canvas-retry]');
-    const save = find('[data-canvas-save]');
-    const submit = form.querySelector('#builder-save-button');
-    const saving = new MutationObserver(() => { save.disabled = submit.disabled; });
     const undo = find('[data-canvas-undo]');
     const redo = find('[data-canvas-redo]');
     const up = find('[data-canvas-up]');
     const down = find('[data-canvas-down]');
     const add = find('[data-canvas-add]');
-    const expand = find('[data-canvas-expand]');
-    const inspector = find('.visual-inspector');
+    const visibility = find('[data-canvas-visibility]');
+    const copy = find('[data-canvas-duplicate]');
+    const remove = find('[data-canvas-remove]');
     const devices = dialog.querySelectorAll('[data-device]');
     const lifetime = new AbortController();
+    const {signal} = lifetime;
     const service = form.dataset.serviceId;
     if (!/^[1-9]\d*$/.test(service)) throw new Error('Missing website');
 
@@ -31,12 +35,42 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     let delay;
     let generation = 0;
     let size = 'fit';
-
+    let changingStack = false;
+    let refreshAfterTyping = false;
+    const inspector = createInspector(dialog, signal);
+    const inline = createCanvasTextEditor({
+        save: () => saving.save(),
+        onActiveChange(active, dirty) {
+            saving.editing(active && dirty);
+            // A late response must never replace an active caret. An interrupted
+            // refresh is still due even if the author cancels inline editing.
+            if (active && preview.getAttribute('aria-busy') === 'true') {
+                cancelRefresh();
+                refreshAfterTyping = true;
+                preview.setAttribute('aria-busy', 'false');
+            }
+            if (!active && refreshAfterTyping) requestPreview();
+        },
+    });
+    const saving = connectCanvasSave({form, dialog, close, commit: inline.commit, signal});
+    const tools = createCanvasTools({
+        dialog, library, read, signal, commit: inline.commit,
+        pick(next) { inspect(next); picker.focus(); },
+        reorder(from, to) {
+            changeStack(() => move(from, to));
+        },
+        inserted() {
+            rebuild(read().index);
+            inspector.show('content');
+            requestPreview(true);
+            picker.focus();
+        },
+    });
     function resize() {
         preview.style.maxWidth = size === 'fit' ? 'none' : size + 'px';
         const available = preview.clientWidth;
         if (!available) return;
-        const width = size === 'fit' ? available : Number(size);
+        const width = size === 'fit' ? Math.max(320, available) : Number(size);
         const scale = Math.min(1, available / width);
         const height = Math.floor(preview.clientHeight / scale);
         preview.style.setProperty('--frame-width', width + 'px');
@@ -47,67 +81,93 @@ export function openCanvas({form, list, payload, template, read, select, move, r
 
     function updateControls() {
         const state = read();
+        const block = state.blocks[index];
+        const count = state.blocks.length;
         const option = picker.options[index];
-        if (option && option.textContent !== state.labels[index]) option.textContent = state.labels[index];
+        if (block && option && option.textContent !== state.labels[index]) option.textContent = state.labels[index];
+        find('[data-block-count]').textContent = count ? (index + 1) + ' / ' + count : '0 / 30';
         undo.disabled = !state.undo;
         redo.disabled = !state.redo;
-        up.disabled = index === 0;
-        down.disabled = index === state.labels.length - 1;
-        add.disabled = state.labels.length >= 30;
+        up.disabled = !index;
+        down.disabled = index >= count - 1;
+        add.disabled = count >= 30;
+        add.title = add.disabled ? 'A page can have up to 30 blocks' : 'Add a block before or after this one';
+        find('[data-canvas-layers]').disabled = !count;
+        copy.disabled = !card || card.querySelector('[data-block-action="duplicate"]').disabled;
+        remove.disabled = !card;
+        visibility.disabled = !card?.querySelector('[data-block-action="visibility"]');
+        visibility.title = block?.draft ? 'Include selected block in next publish' : 'Keep selected block in draft only';
+        visibility.setAttribute('aria-label', visibility.title);
+        visibility.setAttribute('aria-pressed', String(Boolean(block?.draft)));
+        tools.update();
+    }
+
+    // An incomplete section has no public HTML. Mark only the selected gap,
+    // in source order, without inventing a sample block or altering the draft.
+    function guideFor(doc, block) {
+        const help = {
+            faq: 'Add a question and its answer.',
+            facts: 'Enter a value and a label for the first fact.',
+            process: 'Give the first step a heading and a description.',
+            cards: 'Give the first card a heading and a description.',
+            testimonials: 'Enter a quote and the name of the person who said it.',
+            pricing: 'Name the first package and add its price.',
+            gallery: 'Choose a photo for this gallery.',
+            features: 'Add your highlights, one per line.',
+            form: 'Turn on “Show this contact form” in Content.',
+        };
+        const guide = doc.createElement('button');
+        guide.type = 'button';
+        guide.tabIndex = -1;
+        guide.dataset.canvasGuide = '';
+        const title = doc.createElement('strong');
+        title.textContent = block.type + ' · ' + (block.draft ? 'Draft only' : 'Set up this block');
+        const detail = block.draft ? 'This block stays off the published page. Edit its content or change its visibility.'
+            : help[block.kind] || 'Add a heading or text to see your content here.';
+        guide.append(title, detail);
+        const main = doc.querySelector('main');
+        const next = [...main.querySelectorAll(':scope > [data-canvas-block]')]
+            .find(node => Number(node.dataset.canvasBlock) > index);
+        main.insertBefore(guide, next || null);
+        return guide;
     }
 
     function selectInPreview(scroll) {
         const doc = activeFrame?.contentDocument;
-        if (!doc) return;
+        if (!doc || activeFrame.inert) return;
+        doc.querySelector('[data-canvas-guide]')?.remove();
         doc.querySelector('[data-selected]')?.removeAttribute('data-selected');
         const target = doc.querySelector('[data-canvas-block="' + index + '"]');
-        if (target) {
-            if (!inspector.hidden) target.setAttribute('data-selected', '');
-            if (scroll) doc.defaultView.scrollTo(0, target.offsetTop);
-        }
+        const block = read().blocks[index];
+        if (!block) return;
+        target?.setAttribute('data-selected', '');
+        const selected = target || guideFor(doc, block);
+        if (scroll) selected.scrollIntoView({block: 'start'});
+        alignInsert(doc);
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
-        if (inspector.hidden) {
-            status.textContent = 'Content preview · Links and forms are off.';
-            return;
-        }
-        status.textContent = target ? 'Select a block on the page to edit it.' : 'This block is hidden or has no visible content.';
-    }
-
-    function toggleInspector() {
-        inspector.hidden = !inspector.hidden;
-        dialog.classList.toggle('preview-only', inspector.hidden);
-        expand.title = inspector.hidden ? 'Show editing controls' : 'Hide editing controls';
-        expand.setAttribute('aria-label', expand.title);
-        expand.setAttribute('aria-expanded', String(!inspector.hidden));
-        resize();
-        selectInPreview(true);
-    }
-
-    // Move the existing controls. Copying values would lose composition state,
-    // undo grouping, in-flight media choices and the typed block bindings.
-    function releaseFields() {
-        if (card) card.append(...fields.children);
-        card = null;
+        status.textContent = target ? 'Click text to edit. Select other elements for settings.'
+            : block.draft ? 'Draft only. This block won’t be published.'
+            : 'Complete this block in Content.';
     }
 
     function inspect(next, scroll = true) {
-        releaseFields();
+        inline.commit();
+        tools.hide();
         index = next;
         select(index);
         picker.value = String(index);
-        card = list.children[index];
-        fields.append(card.querySelector('.studio-canvas'), card.querySelector('.studio-settings'));
-        fields.scrollTop = 0;
-        inspector.scrollTop = 0;
+        card = read().blocks.length ? list.children[index] : null;
+        inspector.display(card);
         updateControls();
         selectInPreview(scroll);
     }
 
     function rebuild(next) {
         const {labels} = read();
-        if (!labels.length) { close(); return; }
         picker.replaceChildren(...labels.map((label, i) => new Option(label, String(i))));
-        inspect(Math.min(next, labels.length - 1));
+        picker.disabled = !labels.length;
+        if (picker.disabled) picker.add(new Option('No blocks yet', '0'));
+        inspect(Math.max(0, Math.min(next, labels.length - 1)));
     }
 
     function cancelRefresh() {
@@ -118,30 +178,24 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         pendingFrame = null;
     }
 
-    function close(insert = false) {
-        if (lifetime.signal.aborted) return;
+    function close() {
+        if (signal.aborted) return;
+        inline.commit();
+        tools.hide();
         lifetime.abort();
         cancelRefresh();
         observer.disconnect();
-        saving.disconnect();
-        releaseFields();
+        disposeFrame();
+        inspector.release();
         dialog.close();
         dialog.remove();
-        finish(index, insert);
-    }
-
-    function saveDraft() {
-        if (!submit || submit.disabled) return;
-        close();
-        // Restore every field before the existing validation and save handlers run.
-        submit.click();
+        finish(index);
     }
 
     function failed(message, canRetry = true) {
         preview.setAttribute('aria-busy', 'false');
         retry.hidden = !canRetry;
-        activeFrame?.remove();
-        activeFrame = null;
+        disposeFrame();
         status.textContent = message;
     }
 
@@ -172,7 +226,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         return group.querySelector('[data-entry-property="' + field + '"]') ?? group.querySelector('[data-entry-property]');
     }
 
-    function focusProperty(target) {
+    function propertyFor(target) {
         let control = entryControl(target);
         if (!control && target.closest('.gallery-card')) {
             const photos = target.closest('.gallery-grid')?.querySelectorAll('.gallery-card');
@@ -193,12 +247,17 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             }
         }
         control ??= fields.querySelector('.studio-heading-field input');
-        if (!control) return;
-        for (let node = control.parentElement; node && node !== fields; node = node.parentElement) {
-            if (node.tagName === 'DETAILS') node.open = true;
-        }
-        control.focus({preventScroll: true});
-        control.scrollIntoView({block: 'nearest'});
+        return control;
+    }
+
+    function alignInsert(doc) {
+        const button = doc.querySelector('[data-visual-add]');
+        if (!button) return;
+        const target = doc.querySelector('[data-selected]');
+        button.hidden = !target || add.disabled;
+        if (button.hidden) return;
+        const bottom = target.getBoundingClientRect().bottom + doc.defaultView.scrollY;
+        button.style.top = Math.max(0, Math.min(bottom - 22, doc.body.offsetHeight - 44)) + 'px';
     }
 
     function display(html, version, scroll) {
@@ -223,8 +282,14 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             style.textContent = [
                 '[data-canvas-block] a { cursor: inherit }',
                 '.canvas-image-note { display: grid; place-items:center; text-align:center; padding:1rem; min-height:7rem; background:#f1ecea; color:#372f31; border:1px dashed currentColor; border-radius:1rem; font:600 .95rem/1.4 system-ui }',
-                'body:has([data-selected]) [data-canvas-block]:hover { outline: 2px dashed #b51b34; outline-offset: -3px }',
-                '[data-canvas-block][data-selected] { outline: 3px solid #c32440; outline-offset: -3px; box-shadow: inset 0 0 0 4px #fff }',
+                '[data-canvas-block]:not([data-selected]):hover { outline: 2px dashed #b51b34; outline-offset: -3px }',
+                '[data-canvas-block][data-selected] { outline: 2px solid #c32440; outline-offset: -2px; box-shadow: inset 0 0 0 3px #fff }',
+                '[data-visual-add] { position: absolute; z-index: 10; margin:0; padding:0; color:#fff; background:#bb1834; border:3px solid white; box-shadow:0 2px 8px #24162035; cursor:pointer; font:400 27px/1 system-ui; border-radius:50%; width:44px; height:44px; left:50%; transform:translateX(-50%) }',
+                '[data-canvas-guide] { box-sizing:border-box; display:grid; place-content:center; gap:.4rem; width:calc(100% - 2rem); margin:1rem; min-height:10rem; padding:1rem; border:2px dashed #bb1834; border-radius:.75rem; background:#fff6f7; color:#5a3842; cursor:pointer; font:400 .95rem/1.45 system-ui; text-align:center; overflow-wrap:anywhere }',
+                '[data-canvas-guide] strong { color:#a11530; font:650 1rem/1.35 system-ui }',
+                '[data-visual-add]:hover { background:#86122a }',
+                '[data-visual-add][hidden] { display:none }',
+                canvasTextStyles,
             ].join('\n');
             doc.head.append(style);
             // The preview policy permits local images only. Keep the editing
@@ -250,17 +315,49 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 el.removeAttribute('href');
                 el.removeAttribute('action');
             });
+            // Keep the insertion affordance out of the actual page sections.
+            // The same command is always reachable from the main toolbar.
+            const insert = doc.createElement('button');
+            insert.type = 'button';
+            insert.textContent = '+';
+            insert.title = 'Add block here';
+            insert.dataset.visualAdd = '';
+            insert.tabIndex = -1;
+            insert.hidden = true;
+            doc.body.append(insert);
+            const position = new ResizeObserver(() => alignInsert(doc));
+            position.observe(doc.body);
+            frame.addEventListener('canvas-dispose', () => position.disconnect(), {once: true});
             doc.addEventListener('click', event => {
+                if (event.target.closest('[data-canvas-text]')) return;
                 event.preventDefault();
+                if (frame !== activeFrame || frame.inert) return;
+                inline.commit();
+                if (event.target === insert) { tools.openLibrary(); return; }
+                if (event.target.closest('[data-canvas-guide]')) {
+                    tools.hide();
+                    inspector.startBlock(read().blocks[index]);
+                    return;
+                }
                 const target = event.target.closest('[data-canvas-block]');
-                if (!target || version !== generation) return;
+                if (!target) return;
                 const question = event.target.closest('.builder-faq-entries summary');
                 if (question) question.parentElement.open = !question.parentElement.open;
-                if (inspector.hidden) return;
                 const id = Number(target.dataset.canvasBlock);
-                if (!Number.isInteger(id) || id < 0 || id >= list.children.length) return;
-                inspect(id, false);
-                focusProperty(event.target);
+                if (!Number.isInteger(id) || id < 0 || id >= read().blocks.length) return;
+                if (index !== id) inspect(id, false);
+                tools.hide();
+                const control = propertyFor(event.target);
+                inspector.show('content');
+                if (!control || !inline.begin(event.target, target, control)) inspector.reveal(control);
+            });
+            doc.addEventListener('keydown', event => {
+                if (event.target.closest('[data-canvas-text]')) return;
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    if (tools.open) tools.hide();
+                    else close();
+                } else shortcuts(event);
             });
             if (!scroll && activeFrame) {
                 for (const question of activeFrame.contentDocument.querySelectorAll('details[open] summary[data-canvas-entry]')) {
@@ -270,7 +367,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 }
             }
             const previousY = activeFrame?.contentWindow.scrollY ?? 0;
-            activeFrame?.remove();
+            disposeFrame();
             activeFrame = frame;
             pendingFrame = null;
             frame.style.visibility = '';
@@ -322,9 +419,35 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
     }
 
+    function disposeFrame() {
+        if (!activeFrame) return;
+        activeFrame.dispatchEvent(new Event('canvas-dispose'));
+        activeFrame.remove();
+        activeFrame = null;
+    }
+
     function requestPreview(immediate = false) {
         cancelRefresh();
+        if (inline.active) {
+            refreshAfterTyping = true;
+            return;
+        }
+        refreshAfterTyping = false;
         retry.hidden = true;
+        const empty = !read().blocks.length;
+        find('.visual-blank').hidden = !empty;
+        preview.hidden = empty;
+        if (empty) {
+            disposeFrame();
+            preview.setAttribute('aria-busy', 'false');
+            status.textContent = 'Empty page';
+            find('[data-canvas-width]').textContent = '';
+            return;
+        }
+        // After reordering, positions in the old document no longer identify
+        // the same blocks. Do not accept selection from that old document.
+        if (immediate && activeFrame) activeFrame.inert = true;
+        resize();
         preview.setAttribute('aria-busy', 'true');
         status.textContent = activeFrame ? 'Updating preview…' : 'Preparing preview…';
         const version = generation;
@@ -332,51 +455,78 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         else delay = setTimeout(() => refresh(version, !activeFrame), 420);
     }
 
-    function changeOrder(next) {
-        releaseFields();
-        move(index, next);
-        rebuild(next);
+    function changeStack(action) {
+        inline.commit();
+        tools.hide();
+        inspector.release();
+        changingStack = true;
+        try {
+            action();
+        } finally {
+            changingStack = false;
+            rebuild(read().index);
+        }
         requestPreview(true);
+        if (!card) add.focus();
+        else if (dialog.querySelector(':focus')?.disabled || !dialog.querySelector(':focus')) picker.focus();
     }
+
     function step(direction) {
-        releaseFields();
-        restoreHistory(direction);
-        rebuild(read().index);
-        if (dialog.open) requestPreview(true);
+        if (!(direction > 0 ? redo : undo).disabled) changeStack(() => restoreHistory(direction));
     }
-    expand.addEventListener('click', toggleInspector);
-    picker.addEventListener('change', () => inspect(Number(picker.value)));
-    up.addEventListener('click', () => changeOrder(index - 1));
-    down.addEventListener('click', () => changeOrder(index + 1));
-    undo.addEventListener('click', () => step(-1));
-    redo.addEventListener('click', () => step(1));
-    add.addEventListener('click', () => close(true));
-    retry.addEventListener('click', () => requestPreview(true));
-    save.hidden = !submit;
-    if (submit) {
-        save.textContent = submit.textContent.trim();
-        save.disabled = submit.disabled;
-        save.addEventListener('click', saveDraft);
-    }
-    find('[data-canvas-done]').addEventListener('click', () => close());
-    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
-    dialog.addEventListener('keydown', event => {
-        if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+
+    function shortcuts(event) {
+        if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
         const key = event.key.toLowerCase();
         if (key === 's') {
             event.preventDefault();
             event.stopPropagation();
-            saveDraft();
-        } else if (!event.target.closest('input,textarea,select') && (key === 'z' || key === 'y')) {
+            saving.save();
+        } else if (!event.target.closest('input,textarea,select,[contenteditable]') && (key === 'z' || key === 'y')) {
             event.preventDefault();
-            const forward = key === 'y' || event.shiftKey;
-            if (!(forward ? redo : undo).disabled) step(forward ? 1 : -1);
+            step(key === 'y' || event.shiftKey ? 1 : -1);
         }
+    }
+
+    dialog.classList.toggle('visual-no-links', form.elements.namedItem('access_visibility')?.value === 'members');
+    dialog.style.setProperty('--site-accent', form.elements.namedItem('accent_color').value);
+    find('[data-canvas-page]').textContent = form.elements.namedItem('title').value.trim() || 'Untitled page';
+    find('[data-canvas-setup]').addEventListener('click', () => {
+        close();
+        form.elements.namedItem('title').focus({preventScroll: true});
+        form.querySelector('#builder-page-identity').scrollIntoView({block: 'center'});
     });
-    devices.forEach(button => button.addEventListener('click', () => {
-        size = button.dataset.device;
-        devices.forEach(control => control.setAttribute('aria-pressed', String(control === button)));
+    picker.addEventListener('change', () => inspect(Number(picker.value)));
+    up.addEventListener('click', () => changeStack(() => move(index, index - 1)));
+    down.addEventListener('click', () => changeStack(() => move(index, index + 1)));
+    for (const [button, name] of [[copy, 'duplicate'], [visibility, 'visibility'], [remove, 'remove']]) {
+        button.addEventListener('click', () => {
+            // Reuse the original command with its per-type restrictions, history
+            // and focus target instead of implementing a parallel editing model.
+            const action = card?.querySelector('[data-block-action="' + name + '"]');
+            if (action && !action.disabled) changeStack(() => action.click());
+        });
+    }
+    undo.addEventListener('click', () => step(-1));
+    redo.addEventListener('click', () => step(1));
+    retry.addEventListener('click', () => requestPreview(true));
+    find('[data-canvas-done]').addEventListener('click', close);
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (inline.active) inline.cancel();
+        else if (tools.open) tools.hide();
+        else close();
+    });
+    dialog.addEventListener('keydown', shortcuts);
+    function setDevice(width) {
+        size = width;
+        devices.forEach(control => control.setAttribute('aria-pressed', String(control.dataset.device === size)));
         resize();
+    }
+    devices.forEach(button => button.addEventListener('click', () => {
+        inline.commit();
+        tools.hide();
+        setDevice(button.dataset.device);
         selectInPreview(true);
     }));
     const observer = new ResizeObserver(resize);
@@ -384,14 +534,26 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     try {
         dialog.showModal();
         rebuild(index);
-        resize();
+        // On a laptop the inspector consumes enough width to trigger the
+        // site's tablet breakpoints. Show desktop at scale when it is legible.
+        const available = preview.clientWidth;
+        setDevice(available >= 750 && available < 1200 ? '1200' : 'fit');
         observer.observe(preview);
-        if (submit) saving.observe(submit, {attributes: true, attributeFilter: ['disabled']});
+        window.addEventListener('beforeunload', event => {
+            if (!inline.dirty) return;
+            event.preventDefault();
+            event.returnValue = '';
+        }, {signal});
         form.addEventListener('builder:block-change', () => {
+            // Insertions replace the source cards immediately after this event.
+            // The picker owns reselecting the inserted block once those exist.
+            if (changingStack || read().blocks.length !== picker.options.length || picker.disabled) return;
             updateControls();
             requestPreview();
-        }, {signal: lifetime.signal});
+        }, {signal});
         requestPreview(true);
+        if (picker.disabled) add.focus();
+        dialog.scrollTop = 0;
     } catch (error) {
         close();
         throw error;
