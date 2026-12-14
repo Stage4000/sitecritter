@@ -81,7 +81,8 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await shortlist.getAttribute('aria-pressed'), 'true');
         assert.deepEqual(requests.filter(r => r.path === create), []);
 
-        await gallery.getByRole('link', {name: 'Preview The listening room'}).press('Enter');
+        const opener = gallery.getByRole('link', {name: 'Preview The listening room', exact: true});
+        await opener.press('Enter');
         const dialog = page.getByRole('dialog', {name: 'Design preview'});
         assert.equal(await dialog.locator('option').count(), 2);
         const frame = dialog.frameLocator('iframe');
@@ -91,6 +92,8 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.match(await dialog.locator('[data-edit-preview]').getAttribute('href'), /design=studio#/);
         await page.keyboard.press('Escape');
         await dialog.waitFor({state: 'hidden'});
+        await page.locator('dialog iframe').waitFor({state: 'detached'});
+        assert.equal(await opener.evaluate(el => el === document.activeElement), true);
 
         await pick('The listening room').press('Space');
         assert.equal(await shown.count(), 1);
