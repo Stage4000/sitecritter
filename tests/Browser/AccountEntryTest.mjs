@@ -1,0 +1,306 @@
+import {after, before, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
+import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
+
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
+const origin = 'https://signup.example.test';
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const fixture = fileURLToPath(new URL('./signup-funnel-fixture.php', import.meta.url));
+let browser;
+before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'}); });
+after(async () => browser?.close());
+
+// Exercise the same disposable SQLite router as SignupFunnelTest. Keep only
+// request counts and database totals in the test log, never submitted values.
+async function visit(t, width, colorScheme, javaScriptEnabled = true) {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fixture]);
+    const lines = createInterface({input: child.stdout, crlfDelay: Infinity})[Symbol.asyncIterator]();
+    const done = once(child, 'exit');
+    let stderr = '';
+    child.stderr.on('data', data => { stderr += data; });
+    const page = await browser.newPage({
+        viewport: {width, height: width <= 390 ? 844 : 960}, colorScheme,
+        javaScriptEnabled, reducedMotion: 'reduce', serviceWorkers: 'block',
+    });
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    let pending = Promise.resolve();
+    t.after(async () => {
+        await page.unrouteAll({behavior: 'wait'});
+        await page.close();
+        await pending;
+        child.stdin.end();
+        assert.equal((await done)[0], 0, stderr);
+        assert.deepEqual(errors, []);
+    });
+    assert.equal(JSON.parse((await lines.next()).value).ready, true);
+    const dispatch = input => {
+        const response = pending.then(async () => {
+            child.stdin.write(JSON.stringify(input) + '\n');
+            const line = await lines.next();
+            assert.equal(line.done, false, stderr);
+            return JSON.parse(line.value);
+        });
+        pending = response.then(() => {}, () => {});
+        return response;
+    };
+    const posts = [];
+    let state;
+    await page.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({contentType:'text/css', body:bootstrap});
+        }
+        assert.equal(url.origin, origin);
+        if (url.pathname === '/favicon.ico') return route.fulfill({status:204});
+        if (url.pathname.startsWith('/assets/')) {
+            assert.equal(request.method(), 'GET');
+            assert.match(url.pathname, /^\/assets\/[a-zA-Z0-9_./-]+\.(css|js|webp|svg)$/);
+            return route.fulfill({path:fileURLToPath(new URL('../../public' + url.pathname, import.meta.url))});
+        }
+        assert.ok(request.isNavigationRequest());
+        assert.ok(['/register','/login','/forgot-password','/reset-password','/catalog'].includes(url.pathname));
+        if (request.method() === 'POST') posts.push(url.pathname);
+        const result = await dispatch({
+            method: request.method(), path: url.pathname + url.search,
+            form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
+        });
+        state = result.state;
+        assert.equal(result.session_retains_password, false);
+        assert.deepEqual([state.services, state.invoices, state.jobs], [1, 0, 0]);
+        if (result.headers.Location) {
+            const target = new URL(result.headers.Location, url);
+            assert.equal(target.origin, origin);
+            assert.ok([302, 303].includes(result.status));
+            // Intercept the next document locally too. A real HTTP redirect bypasses Chromium interception.
+            return route.fulfill({status:200, contentType:'text/html', headers:{refresh:'0; url=' + target.href}, body:''});
+        }
+        return route.fulfill({status:result.status, headers:result.headers, contentType:'text/html', body:result.body});
+    });
+    return {page, posts, state:() => state, go:path => page.goto(origin + path), dispatch};
+}
+
+async function fits(page) {
+    const issues = await page.locator('.site-auth-entry').evaluate(root => {
+        const list = [];
+        if (document.documentElement.scrollWidth > innerWidth) list.push('document');
+        for (const item of root.querySelectorAll('button, a, input, h1, h2, .form-text, .alert, label')) {
+            const box = item.getBoundingClientRect();
+            if (!box.height || !box.width) continue;
+            if (box.left < -1 || box.right > innerWidth + 1) list.push(item.id || item.className);
+            // A centered, oversized column can clip text on the left without
+            // increasing scrollWidth. Check every line against both edges.
+            if (item.matches('h1,h2')) {
+                const frame = item.closest('.site-auth-story,.site-auth-card').getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(item);
+                for (const line of range.getClientRects()) {
+                    if (line.left < Math.max(0, frame.left) - 1 || line.right > Math.min(innerWidth, frame.right) + 1) {
+                        list.push('clipped text ' + item.id);
+                    }
+                }
+            }
+            if (item.matches('.entry-field button,.entry-summary button,.site-auth-submit,.entry-forgot') && box.height < 44) {
+                list.push('short target ' + item.className);
+            }
+            for (const id of (item.getAttribute('aria-describedby') || '').split(' ').filter(Boolean)) {
+                if (!document.getElementById(id)) list.push('missing ' + id);
+            }
+        }
+        return list;
+    });
+    assert.deepEqual(issues, []);
+}
+
+for (const width of [1024, 1200]) for (const scripts of [false, true]) {
+    test('Both account columns fit double text at ' + width + 'px with scripts ' + scripts, async t => {
+        const {page, go, dispatch} = await visit(t, width, scripts ? 'light' : 'dark', scripts);
+        const check = async () => {
+            await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+            assert.equal(await page.locator('#site-auth-story-heading').isVisible(), true);
+            await fits(page);
+        };
+        for (const path of ['/register?plan=22', '/login?plan=22', '/forgot-password']) {
+            await go(path);
+            await check();
+        }
+        await page.locator('#recovery-email').fill('existing@example.invalid');
+        await page.locator('.site-auth-submit').press('Enter');
+        await page.locator('.site-notice--success').waitFor();
+        const {token} = await dispatch({control:'last-reset-token'});
+        assert.ok(token);
+        await go('/reset-password?token=' + token);
+        await check();
+        await go('/reset-password?token=expired');
+        await check();
+    });
+}
+
+for (const [width, scheme] of [[320,'light'], [390,'dark'], [768,'light'], [1200,'dark'], [1440,'light']]) {
+    test('Registration errors offer keyboard shortcuts and preserve the plan at ' + width + 'px', async t => {
+        const {page, posts, go, state} = await visit(t, width, scheme);
+        await go('/register?plan=22');
+        const submit = page.getByRole('button', {name:'Create account', exact:true});
+        const company = page.getByLabel('Business name', {exact:true});
+        const fullName = page.getByLabel('Full name', {exact:true});
+        const email = page.getByLabel('Email', {exact:true});
+        const password = page.getByLabel('Password', {exact:true});
+        if (width <= 390) assert.ok(await submit.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+        assert.equal(await page.locator('form[action="/register"]').evaluate(el => el.noValidate), false);
+        await company.fill('   ');
+        await email.fill('owner@invalid');
+        await password.fill('short');
+        await page.getByRole('button', {name:'Show password'}).press('Enter');
+        await submit.press('Enter');
+        const summary = page.locator('.entry-summary');
+        await page.locator('.entry-summary:focus').waitFor();
+        assert.equal(await password.getAttribute('type'), 'password');
+        assert.equal(await page.locator('.entry-field input[aria-invalid=true]').count(), 4);
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Business name','Full name','Email','Password']);
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Enter');
+        assert.equal(await company.evaluate(el => el === document.activeElement), true);
+        await company.fill('Juniper Grove');
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        await fits(page);
+        await summary.getByRole('button', {name:'Email'}).press('Enter');
+        assert.equal(await email.evaluate(el => el === document.activeElement), true);
+        await email.fill('owner@example.invalid');
+        assert.equal(await email.getAttribute('aria-invalid'), null);
+        assert.equal(await summary.getByRole('button').count(), 2);
+        await fullName.fill('River Brooks');
+        assert.equal(await summary.isHidden(), true);
+        await submit.press('Enter');
+        await page.locator('#register-password:focus').waitFor();
+        assert.equal(await password.getAttribute('aria-describedby'), 'register-password-hint');
+        await password.fill('synthetic corrected phrase');
+        assert.equal(await page.locator('input[aria-invalid=true]').count(), 0);
+        assert.equal(await page.locator('form [name=plan]').inputValue(), '22');
+        await page.emulateMedia({forcedColors:'active'});
+        await fits(page);
+        assert.deepEqual(posts, []);
+        if (width === 390) {
+            await submit.press('Enter');
+            await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+            assert.deepEqual(posts, ['/register']);
+            assert.deepEqual([state().users, state().customers], [2, 2]);
+        }
+    });
+}
+
+test('An existing customer can follow the registration error directly to their original plan', async t => {
+    const {page, posts, go, state} = await visit(t, 390, 'dark');
+    await go('/register?plan=22');
+    await page.locator('#register-company-name').fill('Juniper Grove');
+    await page.locator('#register-full-name').fill('River Brooks');
+    await page.locator('#register-email').fill('existing@example.invalid');
+    await page.locator('#register-password').fill('SYNTHETIC-FUNNEL-PASSWORD');
+    await page.locator('.site-auth-submit').press('Enter');
+    await page.locator('.entry-notices [role=alert]:focus').waitFor();
+    assert.equal(await page.getByRole('alert').count(), 1);
+    assert.equal(await page.locator('#register-password').inputValue(), '');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('href'), '/login?plan=22');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin + '/login?plan=22');
+    assert.equal(await page.locator('#login-email').inputValue(), 'existing@example.invalid');
+    await page.locator('#login-password').fill('SYNTHETIC-FUNNEL-PASSWORD');
+    await page.locator('.site-auth-submit').press('Enter');
+    await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+    assert.deepEqual(posts, ['/register', '/login']);
+    assert.equal(state().users, 1);
+    assert.equal(state().customers, 1);
+});
+
+test('Failed sign-in preserves the support return without attributing rejection to a field', async t => {
+    const {page, posts, go} = await visit(t, 320, 'light');
+    await go('/login?support_return=app');
+    await page.locator('#login-email').fill('existing@example.invalid');
+    await page.locator('#login-password').fill('incorrect');
+    await page.locator('.site-auth-submit').press('Enter');
+    await page.locator('.entry-notices [role=alert]:focus').waitFor();
+    assert.match(await page.getByRole('alert').innerText(), /Invalid email or password/);
+    assert.equal(await page.locator('input[aria-invalid=true]').count(), 0);
+    assert.equal(await page.locator('#login-password').inputValue(), '');
+    assert.equal(await page.locator('input[name=support_return]').inputValue(), 'app');
+    assert.equal(await page.locator('input[name=plan]').count(), 0);
+    await fits(page);
+    await page.locator('#login-email').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'login-password');
+    await page.getByRole('link', {name:'Forgot your password?'}).press('Enter');
+    await page.waitForURL(origin + '/forgot-password');
+    assert.deepEqual(posts, ['/login']);
+});
+
+test('Recovery keeps its instructions, generic acknowledgement and separate length and matching rules', async t => {
+    const {page, posts, go, dispatch} = await visit(t, 390, 'light');
+    await go('/forgot-password');
+    const email = page.locator('#recovery-email');
+    const submit = page.locator('.site-auth-submit');
+    await email.fill('owner@invalid');
+    await submit.press('Enter');
+    await page.locator('#recovery-email:focus').waitFor();
+    assert.equal(await email.getAttribute('aria-describedby'), 'recovery-email-error recovery-help');
+    assert.match(await page.locator('#recovery-email-error').innerText(), /complete email address/);
+    assert.deepEqual(posts, []);
+    await email.fill('unknown@example.invalid');
+    assert.equal(await email.getAttribute('aria-describedby'), 'recovery-help');
+    await submit.press('Enter');
+    await page.locator('.entry-notices [role=status]:focus').waitFor();
+    const message = await page.locator('.entry-notices').innerText();
+    assert.equal((await dispatch({control:'last-reset-token'})).token, null);
+    await email.fill('existing@example.invalid');
+    await submit.press('Enter');
+    await page.locator('.entry-notices [role=status]:focus').waitFor();
+    assert.equal(await page.locator('.entry-notices').innerText(), message);
+    const {token} = await dispatch({control:'last-reset-token'});
+    assert.ok(token);
+    await go('/reset-password?token=' + token);
+    const first = page.locator('#reset-new-password');
+    const second = page.locator('#reset-confirm-password');
+    await first.fill('short');
+    await second.fill('short');
+    await submit.press('Enter');
+    await page.locator('.entry-summary:focus').waitFor();
+    assert.equal(await first.getAttribute('aria-describedby'), 'reset-length');
+    await first.fill('synthetic correction');
+    await second.fill('different synthetic password');
+    await submit.press('Enter');
+    assert.equal(await second.getAttribute('aria-invalid'), 'true');
+    await second.fill('synthetic correction');
+    assert.equal(await second.getAttribute('aria-invalid'), null);
+    assert.equal(await second.getAttribute('aria-describedby'), 'reset-match');
+    assert.equal(await page.locator('#reset-match').innerText(), 'Passwords match.');
+    await fits(page);
+    assert.deepEqual(posts, ['/forgot-password', '/forgot-password']);
+});
+
+test('Without scripts, failed signup and expired recovery links retain native routes at double text size', async t => {
+    const {page, posts, go} = await visit(t, 320, 'dark', false);
+    await go('/register?plan=22');
+    await page.locator('#register-company-name').fill('Juniper Grove');
+    await page.locator('#register-full-name').fill('River Brooks');
+    await page.locator('#register-email').fill('existing@example.invalid');
+    await page.locator('#register-password').fill('SYNTHETIC-FUNNEL-PASSWORD');
+    await page.locator('.site-auth-submit').press('Enter');
+    await page.getByRole('alert').waitFor();
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+    assert.equal(await page.locator('.entry-summary').count(), 0);
+    assert.equal(await page.locator('[data-auth-password-toggle]').isHidden(), true);
+    assert.equal(await page.locator('#register-password').inputValue(), '');
+    assert.equal(await page.locator('.site-auth-alternate a').getAttribute('href'), '/login?plan=22');
+    await fits(page);
+    await go('/reset-password?token=expired');
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+    assert.equal(await page.locator('form[action="/reset-password"]').count(), 0);
+    assert.equal(await page.getByRole('link', {name:'Request another link'}).getAttribute('href'), '/forgot-password');
+    await fits(page);
+    assert.deepEqual(posts, ['/register']);
+});
