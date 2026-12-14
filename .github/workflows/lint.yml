@@ -78,7 +78,7 @@ jobs:
       profile: ${{ matrix.profile }}
       lane: ${{ matrix.lane }}
       # Keep the named lanes and required 'ci' result. Skip only work inside this workflow.
-      run_lane: ${{ (matrix.profile == 'standard' && matrix.lane == 'Browser A') || (needs.scope.outputs.docs_only != 'true' && (startsWith(matrix.lane, 'Backend') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), format('{0}/{1}', matrix.profile, matrix.lane)) || (matrix.profile == 'standard' && matrix.lane == 'Browser Appearance' && contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'compatibility/Browser A')))) }}
+      run_lane: ${{ (matrix.profile == 'standard' && matrix.lane == 'Browser A') || (needs.scope.outputs.docs_only != 'true' && (startsWith(matrix.lane, 'Backend') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), format('{0}/{1}', matrix.profile, matrix.lane)) || (matrix.profile == 'standard' && matrix.lane == 'Browser Appearance' && contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'compatibility/Browser A')) || (matrix.lane == 'Browser B' && (contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser B') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'compatibility/Browser B'))))) }}
       browser_smoke: ${{ matrix.profile == 'standard' && matrix.lane == 'Browser A' && !contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') }}
       browser_full_a: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser A') }}
       run_static_checks: ${{ matrix.profile == 'standard' }}
@@ -86,6 +86,7 @@ jobs:
       # First-attempt branch pushes already cover this same audit in Browser Appearance.
       repeat_compat_appearance: ${{ !(github.event_name == 'push' && github.ref_type == 'branch' && github.run_attempt == '1') }}
       exhaustive_builder_interactions: ${{ !(github.event_name == 'push' && github.ref_type == 'branch' && github.run_attempt == '1') }}
+      partition_builder_renders: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.run_attempt == '1' }}
 
   # Keep the existing required check name even when a lane fails or is cancelled.
   ci:

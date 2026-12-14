@@ -30,6 +30,10 @@ on:
         description: Keyboard-test every Builder catalog entry instead of two per category.
         type: boolean
         default: true
+      partition_builder_renders:
+        description: Divide catalog render shards between both Browser B lanes.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -564,13 +568,13 @@ jobs:
           node --test tests/Browser/OperatorAlertTriageTest.mjs
           node --test tests/Browser/StoreCatalogPublicationTest.mjs
 
-      - name: Run the full authored block render matrix
+      - name: Run authored block render matrix
         if: inputs.lane == 'Browser B'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
-        run: node tests/Browser/BuilderAuthoredCatalogCi.mjs
+        run: BUILDER_RENDER_MATRIX_PART=${{ inputs.partition_builder_renders && inputs.profile || 'full' }} node tests/Browser/BuilderAuthoredCatalogCi.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
