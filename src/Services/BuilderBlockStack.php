@@ -260,7 +260,7 @@ final class BuilderBlockStack
 
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
-     * @return array{layout:string,tone:string,spacing:string,animation?:'soft-fade'|'rise',illustrated?:true} */
+     * @return array{layout:string,tone:string,spacing:string,space_top?:string,space_bottom?:string,animation?:'soft-fade'|'rise',illustrated?:true} */
     public static function options(array $raw, ?string $type = null): array
     {
         $layout = self::optionString($raw['layout'] ?? null);
@@ -270,7 +270,7 @@ final class BuilderBlockStack
             'layout' => is_string($layout) && (in_array($layout, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($layout, $type)) ? $layout : 'stacked',
             'tone' => is_string($tone) && in_array($tone, ['light', 'tint', 'dark'], true) ? $tone : 'light',
             'spacing' => is_string($spacing) && in_array($spacing, ['compact', 'normal', 'roomy'], true) ? $spacing : 'normal',
-        ] + self::motionOptions($raw) + (
+        ] + BuilderBlockSpacing::options($raw) + self::motionOptions($raw) + (
             ($type === null || $type === 'hero') && ($raw['illustrated'] ?? null) === true
             && in_array($raw['layout'] ?? null, ['hero-editorial-masthead', 'hero-document-cover', 'hero-consultation-title-rail'], true)
                 ? ['illustrated' => true] : []

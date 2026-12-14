@@ -2109,6 +2109,12 @@ CSS;
                 if (isset($style['animation'])) {
                     $attrs .= ' data-animation="' . $style['animation'] . '"';
                 }
+                if (isset($style['space_top'])) {
+                    $attrs .= ' data-space-top="' . $style['space_top'] . '"';
+                }
+                if (isset($style['space_bottom'])) {
+                    $attrs .= ' data-space-bottom="' . $style['space_bottom'] . '"';
+                }
                 if (isset($style['illustrated']) && ($section['type'] ?? '') === 'hero') {
                     $attrs .= ' data-illustrated=""';
                 }
@@ -2128,6 +2134,9 @@ CSS;
         }
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
+        }
+        if ($canvas || ($v2 && str_contains($sectionsHtml, 'data-space-'))) {
+            $blocksCss .= BuilderBlockSpacing::css($sectionsHtml, $canvas);
         }
         if (str_contains($sectionsHtml, 'class="gallery-caption"')) {
             $blocksCss .= <<<'CSS'
@@ -2677,8 +2686,9 @@ HTML;
         return BuilderCatalogLayouts::css() . <<<'CSS'
         .builder-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
-        [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
-        [data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
+        /* A layout supplies Standard. Explicit presets override its outer padding. */
+        section[data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
+        section[data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
         [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
         [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
         [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --builder-ink: #f1f7fb; --muted: #d4e2eb; }

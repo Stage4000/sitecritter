@@ -66,7 +66,7 @@ final class BuilderProjectDraftPage
             if (array_key_exists('style',$source)) {
                 if (!$source['style'] instanceof stdClass) { throw new DomainException('Invalid editable Builder styles.'); }
                 $style = get_object_vars($source['style']);
-                if (array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
+                if (array_diff_key($style,self::PROJECT_STYLES) !== []) {
                     throw new DomainException('Invalid editable Builder styles.');
                 }
                 foreach ($style as $key=>$value) {
@@ -246,6 +246,11 @@ final class BuilderProjectDraftPage
         }
         return $value;
     }
+
+    public const PROJECT_STYLES = [
+        'layout'=>true, 'tone'=>true, 'spacing'=>true, 'animation'=>true,
+        'space_top'=>true, 'space_bottom'=>true,
+    ];
 
     /** @param array<mixed> $style */
     public static function requireStylePreserved(array $style, mixed $type): void

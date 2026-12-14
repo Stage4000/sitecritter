@@ -1,6 +1,7 @@
 import {connectImageChoices} from './builder-canvas-images.js?v=3';
-import {connectPhotoTools} from './builder-canvas-photos.js?v=1';
-import {connectItemPicker} from './builder-canvas-items.js?v=1';
+import {connectPhotoTools} from './builder-canvas-photos.js?v=2';
+import {connectItemPicker} from './builder-canvas-items.js?v=2';
+import {connectDesign} from './builder-canvas-design.js?v=1';
 
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
@@ -23,10 +24,11 @@ function choices(field) {
         const choice = document.createElement('button');
         choice.type = 'button';
         choice.dataset.value = option.value;
-        choice.textContent = option.label;
+        // Authored layouts can use their own light paper color.
+        choice.textContent = group.dataset.kind === 'tone' && option.value === 'light' ? 'Light' : option.label;
         choice.setAttribute('aria-pressed', String(option.selected));
         choice.addEventListener('click', () => {
-            if (select.value === option.value) return;
+            if (select.value === option.value && !field.hasAttribute('data-custom')) return;
             select.value = option.value;
             select.dispatchEvent(new Event('change', {bubbles: true}));
             for (const button of options) button.setAttribute('aria-pressed', String(button === choice));
@@ -100,7 +102,8 @@ function connectPanelWidth(dialog, signal) {
     });
 }
 
-export function createInspector(dialog, signal, service, mediaBindings) {
+export function createInspector(dialog, signal, service, mediaBindings, designOptions) {
+    const appearance = connectDesign(dialog, designOptions);
     const images = connectImageChoices(dialog, signal, service);
     const photos = connectPhotoTools(dialog, mediaBindings);
     connectPanelWidth(dialog, signal);
@@ -145,6 +148,7 @@ export function createInspector(dialog, signal, service, mediaBindings) {
         for (const field of settings.querySelectorAll('[data-design-choices]')) {
             restore.push(choices(field));
         }
+        restore.push(appearance.mount(settings));
         const layout = settings.querySelector('[data-layout-options]');
         restore.push(mount(browse, settings));
         layout.after(browse);
@@ -179,5 +183,5 @@ export function createInspector(dialog, signal, service, mediaBindings) {
         photos.sync();
         images.sync();
     }
-    return {display, release, reveal, show, startBlock, syncImages};
+    return {display, release, reveal, show, startBlock, syncImages, paintSelection: appearance.paintSelection};
 }
