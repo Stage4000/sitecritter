@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+use App\SupportDesk\Settings;
 $app=require dirname(__DIR__).'/bootstrap/app.php';
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -12,16 +13,25 @@ try {
         LEFT JOIN support_site_settings b ON b.site_id=s.id LEFT JOIN support_workspace_settings cfg ON cfg.workspace_id=w.id
         WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1');
     $s->execute([$key]);$site=$s->fetch(PDO::FETCH_ASSOC);
-    if (!$site||!preg_match('#^https://[a-z0-9.-]+(?::[0-9]+)?$#D',$site['origin'])) {throw new RuntimeException();}
-    $color=App\SupportDesk\Settings::color($site['color']);$ink=App\SupportDesk\Settings::ink($color);$nonce=bin2hex(random_bytes(16));
-    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'nonce-".$nonce."'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ".$site['origin']);
+    if (!is_array($site) || !is_string($site['name'] ?? null)) {throw new RuntimeException();}
+    $name=$site['name'];
+    $savedOrigin=$site['origin']??null;
+    $origin=Settings::origin($savedOrigin);
+    // Match the already-canonical origin used for the widget's server-side access checks.
+    if ($origin!==$savedOrigin) {throw new RuntimeException();}
+    $savedRecoveryDays=$site['recovery_days']??0;
+    $recoveryDays=(is_string($savedRecoveryDays)||is_int($savedRecoveryDays))
+        ? filter_var($savedRecoveryDays,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>30]]) : false;
+    $recoveryDays=$recoveryDays===false?0:$recoveryDays;
+    $color=Settings::color($site['color']??null);$ink=Settings::ink($color);$nonce=bin2hex(random_bytes(16));
+    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'nonce-".$nonce."'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ".$origin);
 } catch (Throwable) {
     http_response_code(404);header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
     echo 'Support is currently unavailable.';exit;
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-polish-2"><style nonce="<?=$nonce?>">body.site-support-visitor{--visitor-solid:<?=$color?>;--visitor-on-solid:<?=$ink?>}.site-support-visitor>header{background:<?=$color?>;color:<?=$ink?>}</style></head>
-<body class="site-support-visitor" data-parent-origin="<?=htmlspecialchars($site['origin'],ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=(int)$site['recovery_days']?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
+<title><?=htmlspecialchars($name,ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-polish-2"><style nonce="<?=$nonce?>">body.site-support-visitor{--visitor-solid:<?=$color?>;--visitor-on-solid:<?=$ink?>}.site-support-visitor>header{background:<?=$color?>;color:<?=$ink?>}</style></head>
+<body class="site-support-visitor" data-parent-origin="<?=htmlspecialchars($origin,ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=$recoveryDays?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($name,ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
 <p id="connection-status" class="support-hint support-connection-status" role="status" aria-live="polite" aria-atomic="true"></p>
 <noscript><p class="support-widget-note">Turn on JavaScript to send a message or reopen a saved conversation.</p></noscript>
@@ -31,7 +41,7 @@ try {
 <p id="support-message-note" class="support-widget-note">Describe what you need help with. Don’t include passwords or send payment details.</p>
 <button type="submit">Send message</button></form>
 <p class="support-widget-note">This browser can retain access for up to 24 hours. If it cannot keep access, leave this page open. No attachments in this version.</p>
-<?php if((int)$site['recovery_days']>0): ?>
+<?php if($recoveryDays>0): ?>
 <details id="recovery-details"><summary>Save or use a recovery code</summary>
 <p>A saved recovery code can reopen this ticket after the browser key expires. Keep it private, separately from this browser. A typed email cannot restore history.</p>
 <button id="prepare-kit" type="button">Prepare a recovery code before the first message</button>
