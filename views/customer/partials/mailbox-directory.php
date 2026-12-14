@@ -9,7 +9,9 @@
     $storageClear = array_filter(['mailbox_search'=>$emailDirectory['mailboxQuery'], 'mailbox_state'=>$emailDirectory['mailboxState'],
         'mailbox_domain'=>$emailDirectory['mailboxDomain'], 'forwarder_search'=>$emailDirectory['forwarderQuery']],
         static fn (string $value): bool => $value !== '');
-    $storageOpen = ['mailbox_storage'=>'review'] + array_intersect_key($storageClear, ['forwarder_search'=>true]);
+    $storageAll = ['mailbox_storage'=>'review'] + array_intersect_key($storageClear, ['forwarder_search'=>true]);
+    $storageOpen = ['mailbox_storage'=>'review'] + $storageClear;
+    $hasMailboxFilters = $storageOpen !== $storageAll;
     $storageUrl = static fn (array $params): string => $storagePath
         . ($params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986)) . '#saved-mailboxes';
     ?>
@@ -18,10 +20,14 @@
         <p class="small mb-1"><?= (int) $emailDirectory['storageWarnings'] ?> <?= (int) $emailDirectory['storageWarnings'] === 1 ? 'mailbox has' : 'mailboxes have' ?> a recent saved storage warning. Unmeasured and older readings are not counted. This is not a live delivery check.</p>
         <?php if (empty($emailDirectory['storageReview'])): ?>
             <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
-               href="<?= e($storageUrl($storageOpen)) ?>">Show mailboxes with storage warnings</a>
+               href="<?= e($storageUrl($storageOpen)) ?>"><?= $hasMailboxFilters ? 'Show storage warnings in these results' : 'Show mailboxes with storage warnings' ?></a>
         <?php else: ?>
             <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
                href="<?= e($storageUrl($storageClear)) ?>">Clear storage review filter</a>
+            <?php if ($hasMailboxFilters): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                   href="<?= e($storageUrl($storageAll)) ?>">Show all storage warnings</a>
+            <?php endif; ?>
         <?php endif; ?>
     </section>
 <?php endif; ?>
