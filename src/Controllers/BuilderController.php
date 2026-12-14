@@ -360,8 +360,18 @@ class BuilderController
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Saving could not be confirmed. Keep this copy open and compare the saved page before retrying.'], 503, $requestId);
             return $this->pageSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Your submitted edits are below. Check the saved page before trying again.'], 503);
         }
-        FlashMessages::add('success', $mode === 'create' ? 'Page created. Open it to start editing content.' : 'Draft saved.');
-        return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId);
+        // A new visual draft gets its permanent page ID here. Only a bounded
+        // block number can influence the fragment of the fixed local address.
+        $fragment = $mode === 'create' ? $this->canvasPositionFragment($request->input('canvas_position')) : '';
+        FlashMessages::add('success', $mode === 'create' ? 'Page created. Your changes are saved as a draft.' : 'Draft saved.');
+        return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId . $fragment);
+    }
+
+    private function canvasPositionFragment(mixed $position): string
+    {
+        return is_string($position) && preg_match('/\A(?:[1-9]|[12][0-9]|30)\z/', $position) === 1
+            ? '#design-' . $position
+            : '';
     }
 
     /** @param array<mixed> $body */
