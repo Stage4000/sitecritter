@@ -30,7 +30,12 @@ const ids = nonHeroes.map(({id}) => id).sort();
 const shards = Array.from({length:Math.min(10, ids.length)}, () => []);
 ids.forEach((id, index) => shards[index % shards.length].push(id));
 assert.deepEqual(shards.flat().sort(), ids, 'every non-hero is in exactly one shard');
-console.log(JSON.stringify({designs:ids.length, heroesCoveredSeparately:allIds.length-ids.length, shardSizes:shards.map(list=>list.length), galleryAdmitted}));
+const part = process.env.BUILDER_RENDER_MATRIX_PART || 'full';
+assert.ok(['full', 'standard', 'compatibility'].includes(part), 'unknown authored render matrix partition');
+const selectedShards = shards.map((ids, index) => ({ids, index})).filter(({index}) =>
+    part === 'full' || index % 2 === (part === 'standard' ? 0 : 1));
+assert.ok(selectedShards.length > 0, 'the authored render partition must run real work');
+console.log(JSON.stringify({designs:ids.length, heroesCoveredSeparately:allIds.length-ids.length, shardSizes:shards.map(list=>list.length), part, selectedShards:selectedShards.map(({index})=>index+1), selectedDesigns:selectedShards.reduce((sum,{ids})=>sum+ids.length,0), galleryAdmitted}));
 
 if (process.argv.length > 2) {
     assert.deepEqual(process.argv.slice(2), ['--plan'], 'unknown render runner arguments');
@@ -40,12 +45,12 @@ if (process.argv.length > 2) {
     let index = 0;
     let failed = false;
     async function worker() {
-        while (!failed && index < shards.length) {
-            const shard = index++;
-            console.log('Starting authored render shard ' + (shard+1) + '/' + shards.length);
+        while (!failed && index < selectedShards.length) {
+            const shard = selectedShards[index++];
+            console.log('Starting authored render shard ' + (shard.index+1) + '/' + shards.length);
             const child = spawn(process.execPath, ['--test', suite], {
                 cwd:root,
-                env:{...process.env, BUILDER_AUTHORED_IDS:shards[shard].join(',')},
+                env:{...process.env, BUILDER_AUTHORED_IDS:shard.ids.join(',')},
                 stdio:'inherit',
             });
             const passed = await new Promise(resolve => {
@@ -56,12 +61,12 @@ if (process.argv.length > 2) {
                 child.once('exit', (code, signal) => resolve(code === 0 && signal === null));
             });
             if (!passed) {
-                console.error('Authored render shard ' + (shard+1) + ' failed.');
+                console.error('Authored render shard ' + (shard.index+1) + ' failed.');
                 failed = true;
             }
         }
     }
     await Promise.all([worker(), worker()]);
     assert.equal(failed, false, 'all authored block render shards must pass');
-    assert.equal(index, shards.length, 'all authored render shards ran');
+    assert.equal(index, selectedShards.length, 'all selected authored render shards ran');
 }
