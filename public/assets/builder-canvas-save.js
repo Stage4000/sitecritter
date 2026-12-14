@@ -1,6 +1,6 @@
 // The form owns validation, the request, its receipt and the leave guard.
 // The visual editor reflects those decisions even if it opens mid-request.
-export function connectCanvasSave({form, dialog, close, commit, signal}) {
+export function connectCanvasSave({form, dialog, close, commit, signal, missing}) {
     const submit = form.querySelector('#builder-save-button');
     const status = form.querySelector('#builder-save-status');
     const feedback = form.querySelector('#builder-draft-feedback');
@@ -16,9 +16,17 @@ export function connectCanvasSave({form, dialog, close, commit, signal}) {
     function save() {
         if (signal.aborted || !submit || submit.disabled || form.dataset.draftPaused === 'true') return;
         commit();
-        // The page form is inert under the modal. Native navigation and
-        // validation must be able to reach the original fields, including Title.
-        if (form.dataset.pageId === '0') {
+        const isNew = form.dataset.pageId === '0';
+        // Keep missing page details beside the draft. The original fields own
+        // validity and the native fallback still handles the rest of the form.
+        if (isNew || form.dataset.inlineActive === 'true') {
+            const name = ['title', 'slug'].find(key => form.elements.namedItem(key).validity.valueMissing);
+            if (name) {
+                missing(name);
+                return;
+            }
+        }
+        if (isNew) {
             const position = dialog.querySelector('#visual-section').selectedIndex + 1;
             close();
             // Keep the return position out of serialized drafts and subsequent

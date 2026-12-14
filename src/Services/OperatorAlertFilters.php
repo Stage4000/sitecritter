@@ -8,17 +8,36 @@ use InvalidArgumentException;
 
 final class OperatorAlertFilters
 {
+    public const DEFAULTS = ['state'=>'unresolved', 'severity'=>'all', 'source'=>'all', 'number'=>'', 'since'=>'all'];
+
+    /** @param array<string,string> $filters */
+    public static function suffix(array $filters, ?int $before = null): string
+    {
+        $query = [];
+        foreach (self::DEFAULTS as $key => $default) {
+            if (isset($filters[$key]) && $filters[$key] !== $default) {
+                $query[$key] = $filters[$key];
+            }
+        }
+        if ($before !== null) { $query['before'] = $before; }
+        return $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+
     /** @param array<mixed> $input
      * @return array{state:string,severity:string,source:string,number:string,since:string}
      */
     public static function normalize(array $input = []): array
     {
-        if (array_diff(array_keys($input), ['state', 'severity', 'source', 'number', 'since']) !== []) {
+        if (array_diff_key($input, self::DEFAULTS) !== []) {
             throw new InvalidArgumentException('Choose the recorded alert filters shown on this page.');
         }
         $state = self::choice($input['state'] ?? 'unresolved', ['unresolved', 'open', 'acknowledged', 'resolved', 'all']);
         $severity = self::choice($input['severity'] ?? 'all', ['all', 'info', 'warning', 'error', 'critical']);
-        $source = self::choice($input['source'] ?? 'all', ['all', 'job_queue', 'other']);
+        $source = $input['source'] ?? 'all';
+        if (!is_string($source) || (!in_array($source, ['all', 'job_queue', 'other'], true)
+            && OperatorAlertPatterns::jobType($source) === null)) {
+            throw new InvalidArgumentException('Choose a valid recorded source.');
+        }
         $since = self::choice($input['since'] ?? 'all', ['all', '7d', '30d']);
         $number = $input['number'] ?? '';
         if ($number !== '') { $number = (string) self::positive($number); }
