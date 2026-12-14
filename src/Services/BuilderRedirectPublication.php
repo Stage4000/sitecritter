@@ -30,7 +30,8 @@ final class BuilderRedirectPublication
      *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
      *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
      *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
-     *     selected_only_page_paths:list<string>
+     *     selected_only_page_paths:list<string>,
+     *     selected_routing:array{origin:string,redirects:list<array{from:non-empty-string,to:string}>}|null
      * }
      */
     public function context(int $customer, int $service): array
@@ -57,10 +58,12 @@ final class BuilderRedirectPublication
         $context['selected_error'] = null;
         $context['selected_page_bindings'] = null;
         $context['selected_only_page_paths'] = [];
+        $context['selected_routing'] = null;
         if ($state['selected_release_id'] !== null) {
             try {
                 $selected = $this->release($site, $state['selected_release_id']);
                 $manifest = self::selectedPages($selected['manifestJson']);
+                $routing = self::routingFields($selected['manifestJson']);
                 /** @var array{pages:list<array{id:int|string,slug:string,current_revision_id?:int|string|null}>} $website */
                 $website = $context['website'];
                 /** @var array<int,array{path:string,revision:int}> $selectedPages */
@@ -87,6 +90,7 @@ final class BuilderRedirectPublication
                     }
                 }
                 $context['selected_page_bindings'] = $selectedPages;
+                $context['selected_routing'] = ['origin' => $routing['site']['origin'], 'redirects' => $routing['redirects']];
                 $context['selected_only_page_paths'] = array_column(array_diff_key($selectedPages, $currentIds), 'path');
             } catch (RuntimeException | \JsonException) {
                 // Keep recovery reachable without exposing backend exception details.
