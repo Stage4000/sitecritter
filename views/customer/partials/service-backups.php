@@ -11,6 +11,7 @@
                 ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
             $latestRecordedCompletion = null;
             $newestCompletedWithoutTime = null;
+            $clock = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
             foreach ($service['backups'] as $entry) {
                 if (($entry['status'] ?? null) !== 'completed') {
                     continue;
@@ -21,7 +22,9 @@
                     continue;
                 }
                 $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new \DateTimeZone('UTC'));
-                if ($date === false || $date->format('Y-m-d H:i:s') !== $value || substr($value, 0, 4) === '0000') {
+                $requestedAt = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+                if ($date === false || $date->format('Y-m-d H:i:s') !== $value || substr($value, 0, 4) === '0000'
+                    || $requestedAt === null || $date < $requestedAt || $date > $clock) {
                     continue;
                 }
                 if ($latestRecordedCompletion === null || strcmp($value, $latestRecordedCompletion) > 0) {

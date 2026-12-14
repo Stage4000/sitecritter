@@ -63,7 +63,7 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
                 ? /Last recorded backup completion\s+Completed 2026-12-02 06:15:00/
                 : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00; completion time not recorded/);
             assert.match(await summary.innerText(), /Latest entry\s+Failed/);
-            assert.doesNotMatch(await summary.innerText(), /9999-01-01|2026-02-30/);
+            assert.doesNotMatch(await summary.innerText(), /9999-01-01|9999-12-31|2026-02-30|2026-12-02 06:20:00/);
             await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
             await page.locator(`#backup-record-${reference}:focus`).waitFor();
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
