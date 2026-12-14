@@ -1147,9 +1147,10 @@ class BuilderService
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.
      * A new page (0) cannot inherit private pictures from an existing draft.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu Only requested for whole-page previews.
      */
     public function canvasPreview(
-        int $customer, int $service, int $pageId, string $stack, string $title, string $accent
+        int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null
     ): string {
         $pdo = $this->app->db()->pdo();
         $find = $pdo->prepare(<<<'SQL'
@@ -1179,11 +1180,55 @@ class BuilderService
             'content_mode' => 'blocks', 'block_stack_json' => $stack, 'accent_color' => $accent,
         ], $site, is_array($current) ? $current : []);
 
+        $path = trim($menu['path'] ?? '/');
+        $page = [
+            'id' => $pageId, 'title' => trim($title), 'seo_title' => '', 'seo_description' => '',
+            'slug' => $path === '' ? '' : $this->normalizeSlug($path),
+        ];
+        $links = [];
+        if ($menu !== null && $menu['visibility'] !== 'members'
+            && is_array($current) && !array_key_exists('page_access', $current)) {
+            $links = $this->canvasMenu((int) $site['id'], $page, $menu['visibility'] === 'visible');
+        }
+
         return $this->renderPageHtml(
-            (string) $site['name'], $site,
-            ['id' => $pageId, 'title' => $title, 'seo_title' => '', 'seo_description' => '', 'slug' => '/'],
-            $schema, [], true, canvas: true
+            $this->renderSiteName($site, []), $site, $page, $schema, $links, true,
+            canvas: $menu === null, canvasPage: $menu !== null
         );
+    }
+
+    /**
+     * Only the open page is unsaved. Use its existing menu position, and keep
+     * private or unreadable revisions out of the surrounding navigation.
+     * @param array{id:int,title:string,seo_title:string,seo_description:string,slug:string} $page
+     * @return list<array<mixed>>
+     */
+    private function canvasMenu(int $websiteId, array $page, bool $listed): array
+    {
+        $home = $page['slug'] === '/';
+        $links = $home ? [$page] : [];
+        /** @var mixed $saved */
+        foreach ($this->listPages($websiteId) as $saved) {
+            if (!is_array($saved) || !isset($saved['id'])) {
+                continue;
+            }
+            if ((int) $saved['id'] === $page['id']) {
+                if (!$home && $listed) {
+                    $links[] = $page;
+                }
+                continue;
+            }
+            $raw = $saved['current_content_json'] ?? null;
+            /** @var mixed $content */
+            $content = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($content) && !array_key_exists('page_access', $content)) {
+                $links[] = $saved;
+            }
+        }
+        if (!$home && $listed && $page['id'] === 0) {
+            $links[] = $page;
+        }
+        return $links;
     }
 
     /** The library uses the real block renderer, with the current same-site theme.
@@ -1910,7 +1955,8 @@ class BuilderService
         string $accessPreview = '',
         string $canonical = '',
         string $sampleHome = '',
-        bool $canvas = false
+        bool $canvas = false,
+        bool $canvasPage = false
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
@@ -2100,12 +2146,15 @@ HTML;
         // These markers exist only inside the isolated editor. Use source
         // positions, since a hidden form or draft-only block has no output.
         $canvasHead = '';
-        if ($canvas) {
+        if ($canvas || $canvasPage) {
             $canvasHead = <<<'HTML'
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
 HTML;
-            $previewBanner = $footerHtml = '';
+            $previewBanner = '';
+        }
+        if ($canvas) {
+            $footerHtml = '';
             $blocksCss .= 'body > header {display:none} [data-canvas-block] {animation:none!important;cursor:pointer}';
         }
 

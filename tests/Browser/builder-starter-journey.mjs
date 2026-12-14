@@ -85,6 +85,7 @@ export async function starterJourney(t, browser, root, origin, output) {
     await workspace.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible').locator('.hero').waitFor();
     // Page setup still offers the original form after entering through the visual editor.
     await workspace.getByRole('button', {name: 'Page setup'}).press('Enter');
+    await workspace.locator('[data-page-advanced]').press('Enter');
     await page.waitForURL(/\/builder\/pages\/\d+$/);
     const editor = page.url();
     const heading = page.locator('.studio-heading-field input').first();

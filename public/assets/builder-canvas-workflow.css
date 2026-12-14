@@ -1,0 +1,327 @@
+.visual-editor .visual-tools [data-canvas-review] { display: none; }
+.visual-editor .visual-finish [data-canvas-review] {
+    margin-inline-start: .3rem;
+    border-color: var(--studio-line);
+    font-size: .85rem;
+}
+@container visual (min-width: 22em) {
+    .visual-identity [data-canvas-page] { display: block; }
+}
+@container visual (max-width: 77em) {
+    .visual-top { grid-template-columns: minmax(0,1fr) auto auto; }
+    .visual-editor .visual-devices button, .visual-editor .visual-finish button { padding-inline: .35rem; }
+    .visual-devices button span, .visual-finish [data-canvas-review] span { display: none; }
+}
+@container visual (max-width: 48em) {
+    .visual-editor .visual-top { gap: .35rem; padding-inline: .5rem; }
+    .visual-editor .visual-finish button { padding-inline: 5px; }
+    .visual-editor .visual-finish [data-canvas-save] { margin-left: 2px; }
+    .visual-editor .visual-finish [data-canvas-review] { margin-left: 0; }
+    .visual-editor .visual-finish [data-save-full] { display: none; }
+    .visual-editor .visual-finish [data-save-compact] { display: inline; }
+}
+@media (max-width: 639px), (max-width: 735px) and (min-height: 476px) {
+    .visual-editor .visual-tools [data-canvas-review] { display: inline-flex; }
+    .visual-editor .visual-finish [data-canvas-review] { display: none; }
+    .visual-editor .visual-tools {
+        min-width: 0;
+        grid-column: 1 / -1;
+        justify-self: start;
+        max-width: 62%;
+    }
+    .visual-editor .visual-devices { grid-column: 1 / -1; justify-self: end; }
+    .visual-editor .visual-tools button, .visual-editor .visual-devices button {
+        width: clamp(32px, calc((100vw - 28px) / 8), 44px);
+        min-width: 0;
+    }
+    .visual-editor .visual-tools button span, .visual-editor .visual-devices button span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+}
+
+@media (min-width: 640px) and (max-height: 475px) {
+    .visual-editor .visual-tools {
+        gap: 4px;
+        padding-block: 6px;
+    }
+    .visual-editor .visual-tools button {
+        height: 44px;
+        min-height: 44px;
+        padding: 4px;
+    }
+    .visual-tools button span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+}
+
+/* A deliberate switch to read-only mode. It has its own width and scrolling
+   context so inspecting a phone layout never moves the editing canvas. */
+.visual-editor [data-page-review][open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    overscroll-behavior: contain;
+    color: var(--studio-ink);
+    background: var(--studio-wash);
+}
+.visual-editor [data-page-review]::backdrop { background: var(--studio-wash); }
+.review-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: clamp(.35rem, 1.5vw, 1.15rem);
+    align-items: center;
+    border-bottom: var(--canvas-rule);
+    background: var(--studio-surface);
+    padding: .65rem var(--canvas-inset);
+    min-width: 0;
+}
+.review-toolbar h2 {
+    line-height: 1.4;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: -.025em;
+    margin: 0;
+    min-width: 0;
+}
+.review-toolbar [data-review-title], .review-toolbar [data-review-width] {
+    font-size: .81rem;
+    font-weight: 500;
+    letter-spacing: normal;
+    color: var(--studio-muted);
+}
+.review-toolbar [data-review-title] {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin-top: .15rem;
+}
+.review-toolbar [data-review-width] { font-variant-numeric: tabular-nums; text-align: right; min-width: 8ch; }
+.review-devices {
+    display: flex;
+    align-items: center;
+    background: var(--studio-wash);
+    padding: 3px;
+    border-radius: .75rem;
+}
+.review-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    font-size: .84rem;
+    font-weight: 650;
+    min-width: 44px;
+    min-height: 44px;
+    padding: .4rem .9rem;
+}
+.review-devices button {
+    border-radius: .6rem;
+    background: transparent;
+    color: var(--studio-muted);
+    border: 1px solid transparent;
+}
+.review-devices [aria-pressed=true] {
+    color: var(--studio-accent);
+    background: var(--studio-surface);
+    border-color: var(--studio-line);
+    box-shadow: 0 1px 3px var(--studio-shadow);
+}
+.review-devices button:hover { color: var(--studio-accent); }
+.review-stage {
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+    display: grid;
+    padding: var(--canvas-inset) var(--canvas-inset) 0;
+    background-image: radial-gradient(var(--studio-line) .7px, transparent .8px);
+    background-size: 14px 14px;
+}
+.review-stage [data-review-note] {
+    position: absolute;
+    inset: var(--canvas-inset) var(--canvas-inset) 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    background: var(--studio-surface);
+    color: var(--studio-muted);
+    text-align: center;
+    padding: var(--canvas-inset);
+    overflow: auto;
+}
+#review-disclaimer {
+    font-size: .81rem;
+    color: var(--studio-muted);
+    text-align: center;
+    padding: .65rem var(--canvas-inset);
+    margin: 0;
+    overflow: auto;
+    max-height: 16dvh;
+}
+@container visual (max-width: 62em) {
+    .review-devices button { padding-inline: .3rem; }
+    .review-devices button span { display: none; }
+}
+@container visual (max-width: 38em) {
+    .review-stage { padding: 0; }
+    .review-stage .visual-preview { border-radius: 0; }
+    .review-toolbar { gap: .25rem; padding: .25rem 6px; grid-template-columns: auto 1fr auto; }
+    .review-toolbar h2 {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+    .review-toolbar [data-review-back] { padding-inline: 5px; }
+    .review-toolbar [data-review-back] span { display: none; }
+    .review-devices { justify-self: center; }
+    #review-disclaimer { padding: .35rem 8px; font-size: .75rem; }
+}
+@container visual (max-width: 21em) {
+    .review-toolbar [data-review-width] { font-size: 12px; min-width: 7ch; }
+}
+
+/* Match the layer drawer without letting its drag targets leak into the page list. */
+#visual-pages {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 1;
+    background: var(--studio-surface);
+    box-shadow: 8px 0 18px var(--studio-shadow);
+    width: min(22rem,100%);
+    border-right: var(--canvas-rule);
+    padding: var(--canvas-inset);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+#visual-pages [data-page-count], #visual-pages-note {
+    margin: .6rem 0;
+    font-size: .84rem;
+    color: var(--studio-muted);
+}
+.visual-page-list {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: .45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.visual-page-list :is(button,a) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    text-align: left;
+    gap: .2rem .6rem;
+    width: 100%;
+    min-height: 44px;
+    border: var(--canvas-rule);
+    border-radius: .75rem;
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    font-size: .89rem;
+    padding: .75rem;
+    text-decoration: none;
+}
+.visual-page-list :is(button,a):hover, .visual-page-list [aria-current] {
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+}
+.visual-page-list span {
+    grid-area: 1/2/3/3;
+    font-size: .74rem;
+    font-weight: 650;
+    color: var(--studio-accent);
+}
+.visual-page-list small {
+    grid-area: 2/1;
+    color: var(--studio-muted);
+    font-size: .8rem;
+}
+.visual-page-list :is(strong, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#visual-pages a:focus-visible { outline: 3px solid var(--studio-accent); outline-offset: 2px; }
+#visual-pages [data-page-create] {
+    display: flex;
+    justify-content: center;
+    gap: .4rem;
+    align-items: center;
+    width: 100%;
+    font-size: .875rem;
+    text-decoration: none;
+    margin-top: .7rem;
+}
+@container visual (max-width: 38em) {
+    #visual-pages { padding: 12px; }
+    .visual-page-list :is(button,a) { padding: .45rem; grid-template-columns: minmax(0,1fr); }
+    .visual-page-list span { grid-area: 3/1; }
+}
+
+/* Show only one page of thumbnails in the open media group. */
+.visual-site-images {
+    min-width: 0;
+    margin-block-end: .85rem;
+    font-size: .83rem;
+}
+.visual-image-head, [data-image-turn] {
+    display: flex;
+    gap: .3rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.visual-image-head { justify-content: space-between; margin-bottom: .45rem; }
+.visual-site-images button {
+    position: relative;
+    padding: 0;
+    min-height: 44px;
+    border: var(--canvas-rule);
+    border-radius: .55rem;
+    background: var(--studio-wash);
+    overflow: hidden;
+    color: var(--studio-ink);
+}
+.visual-site-images [data-image-turn] button { width: 44px; }
+.visual-site-images button:enabled:hover, .visual-site-images button[aria-pressed=true] { border-color: var(--studio-accent); }
+.visual-site-images [data-image-grid] {
+    display: grid;
+    gap: .42rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.visual-site-images [data-image-grid] button {
+    min-width: 0;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    font-size: .75rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.visual-site-images [data-image-grid] img { width: 100%; height: 100%; object-fit: cover; }
+.visual-site-images [data-image-grid] button[aria-pressed=true]::after {
+    content: "✓" / "";
+    position: absolute;
+    bottom: 3px;
+    right: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid var(--studio-surface);
+    background: var(--studio-accent);
+    color: var(--studio-active);
+    font: 700 14px/20px system-ui;
+}
+.visual-site-images [data-image-note]:not(:empty) { display: block; margin-top: .45rem; color: var(--studio-muted); }
