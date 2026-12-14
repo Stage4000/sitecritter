@@ -106,6 +106,10 @@ class BuilderSiteSettings
         if ($header !== null) {
             $normalized['site_header'] = $header->values();
         }
+        $footer = BuilderSiteFooter::stored($settings['site_footer'] ?? null);
+        if ($footer !== null) {
+            $normalized['site_footer'] = $footer->values();
+        }
         return $normalized;
     }
 
@@ -127,7 +131,7 @@ class BuilderSiteSettings
             throw new \RuntimeException('Choose one of the listed website content languages.');
         }
         $websiteName = trim((string) ($input['website_name'] ?? ''));
-        $businessName = trim((string) ($input['business_name'] ?? ''));
+        $businessName = trim((string) ($input['business_name'] ?? $current['business_name']));
 
         $textStyles = [];
         foreach (BuilderTextTypography::settingChoices($installed) as $key => $choices) {
@@ -151,7 +155,7 @@ class BuilderSiteSettings
             'social_links' => array_key_exists('social_links', $input)
                 ? $this->parseSocialLinks(is_string($input['social_links']) ? $input['social_links'] : '')
                 : $current['social_links'],
-        ] + $textStyles + array_intersect_key($current, ['site_header' => true]);
+        ] + $textStyles + array_intersect_key($current, ['site_header' => true, 'site_footer' => true]);
     }
 
     /**

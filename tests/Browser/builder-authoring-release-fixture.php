@@ -41,6 +41,7 @@ try {
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
     $router->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->post('/services/{id}/builder/header', [App\Controllers\BuilderSectionsController::class, 'header']);
+    $router->post('/services/{id}/builder/footer', [App\Controllers\BuilderSectionsController::class, 'footer']);
     $router->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
     $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
         (new App\Controllers\TemplatePreviewController($app))->show($request));

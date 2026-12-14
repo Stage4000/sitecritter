@@ -1169,11 +1169,11 @@ class BuilderService
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.
      * A new page (0) cannot inherit private pictures from an existing draft.
-     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu For whole-page previews and editors with a custom header.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu For whole-page previews and editors with a shared design.
      */
     public function canvasPreview(
         int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null,
-        ?BuilderSiteHeader $header = null, bool $editableHeader = false
+        ?BuilderSiteHeader $header = null, bool $editableDesign = false, ?BuilderFooterEdit $footer = null
     ): string {
         $pdo = $this->app->db()->pdo();
         $find = $pdo->prepare(<<<'SQL'
@@ -1207,6 +1207,11 @@ class BuilderService
             $theme['site_header'] = $header->values();
             $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR);
         }
+        if ($footer !== null) {
+            $theme = (object) $this->siteSettings()->hydrateStored($site['theme_json'] ?? null);
+            $footer->apply($theme);
+            $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR);
+        }
         $schema = $this->submittedDraftSchema([
             'content_mode' => 'blocks', 'block_stack_json' => $stack, 'accent_color' => $accent,
         ], $site, is_array($current) ? $current : []);
@@ -1224,7 +1229,7 @@ class BuilderService
 
         return $this->renderPageHtml(
             $this->renderSiteName($site, []), $site, $page, $schema, $links, true,
-            canvas: $menu === null || $editableHeader, canvasPage: $menu !== null
+            canvas: $menu === null || $editableDesign, canvasPage: $menu !== null
         );
     }
 
@@ -2206,6 +2211,8 @@ HTML;
         }
         $header = BuilderSiteHeader::stored($websiteTheme['site_header'] ?? null);
         $customHeader = !$demo && (!$canvas || $canvasPage) && $header !== null && $header->layout !== 'original';
+        $footer = BuilderSiteFooter::stored($websiteTheme['site_footer'] ?? null);
+        $customFooter = !$demo && (!$canvas || $canvasPage) && $footer !== null && $footer->layout !== 'original';
         if ($canvas) {
             $footerHtml = '';
             $blocksCss .= ($customHeader ? '' : 'body > header {display:none} ')
@@ -2229,6 +2236,10 @@ HTML;
             $headerHtml = BuilderHeaderRenderer::html($header, $siteNameText, $navPages, (string) ($page['slug'] ?? ''),
                 $contentLanguage, $this->assetUrl($header->logo));
             $blocksCss .= BuilderHeaderRenderer::styles($header, $this->accentTextColor($header->color));
+        }
+        if ($customFooter) {
+            $footerHtml = BuilderFooterRenderer::html($footer, $siteNameText, $websiteTheme, $navPages);
+            $blocksCss .= BuilderFooterRenderer::styles($footer, $this->accentTextColor($footer->color));
         }
 
         return <<<HTML

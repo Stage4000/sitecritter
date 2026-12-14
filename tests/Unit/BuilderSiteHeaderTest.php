@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Services\BuilderHeaderEditor;
+use App\Services\BuilderSiteDesignEditor;
 use App\Services\BuilderHeaderRenderer;
 use App\Services\BuilderPageValidationException;
 use App\Services\BuilderSettingsAccessChanged;
@@ -78,7 +78,7 @@ return [
             $first = $fixture->publish();
             $selected = $fixture->publication->selectedDelivery(1, 10);
             $revisions = $db->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll();
-            $editor = new BuilderHeaderEditor($app);
+            $editor = new BuilderSiteDesignEditor($app);
             $read = static fn (): array => $editor->read(1, 1, 10, '1:1:10:20');
             $before = $read();
             test_assert_same('original', $before['design']['layout']);
@@ -130,7 +130,7 @@ return [
         $fixture = new BuilderPublicationFixture();
         try {
             $app = $fixture->app;
-            $editor = new BuilderHeaderEditor($app);
+            $editor = new BuilderSiteDesignEditor($app);
             $version = $editor->read(1, 1, 10, '1:1:10:20')['version'];
             $save = static fn (BuilderSiteHeader $header) => $editor->save(1, 1, 10, '1:1:10:20', $version, $header, $authorizeHeader);
             foreach ([[1, 2, 10, '1:2:10:20'], [1, 1, 11, '1:1:11:20'], [2, 1, 10, '1:1:10:20']] as $scope) {
@@ -155,7 +155,7 @@ return [
         $fixture = new BuilderPublicationFixture();
         try {
             $app = $fixture->app;
-            $editor = new BuilderHeaderEditor($app);
+            $editor = new BuilderSiteDesignEditor($app);
             $db = $app->db()->pdo();
             $path = '/uploads/service-10/birch.png';
             $db->exec("INSERT INTO website_assets (website_id,public_path) VALUES (20,'$path')");
@@ -183,7 +183,7 @@ return [
     'A fresh access check and a late audit failure both roll the header and event back' => static function () use ($custom, $authorizeHeader): void {
         $fixture = new BuilderPublicationFixture();
         try {
-            $editor = new BuilderHeaderEditor($fixture->app);
+            $editor = new BuilderSiteDesignEditor($fixture->app);
             $before = $editor->read(1, 1, 10, '1:1:10:20');
             $db = $fixture->app->db()->pdo();
             $events = $db->query('SELECT COUNT(*) FROM service_events')->fetchColumn();

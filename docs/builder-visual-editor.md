@@ -75,6 +75,26 @@ Use **Show saved** to compare before choosing **Save header**. Saving
 Header changes apply across the site. Save any edits to the current page
 separately, then review and publish a checked release to update the live site.
 
+## Design the site footer
+
+Choose **Pages → Site footer** or select a custom footer on the canvas.
+Try Columns for a directory, Spotlight for a prominent invitation or Card
+for a compact ending. Leave the headline blank to use your business name.
+
+- **Details** shares your business name, contact information and footer note
+  with Website settings. Turn off contact details to hide them and opening
+  hours in this footer without deleting the information.
+- **Links** lets you feature one saved public page as a button and choose
+  up to eight page links. Use the arrows or **Alt + ↑** and **Alt + ↓** to
+  reorder them. A featured page appears only once. Links follow page
+  renames and disappear when a page leaves the site menu. Add public
+  profiles here or hide them for this footer.
+
+Use **Show saved** to compare changes. **Save footer** saves the shared
+design separately from your page draft. Saving **Original** removes the
+custom layout while keeping saved business details and profiles. Review
+and publish a checked release to update the visitor site.
+
 ## Choose where a button goes
 
 Choose **Content → Edit link** on a button, card or pricing package. Search

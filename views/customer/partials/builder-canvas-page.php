@@ -47,6 +47,7 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
             <p id="visual-menu-help" hidden></p>
             <?php if ($sectionLibraryAllowed): ?>
                 <button type="button" data-site-header class="studio-button" aria-haspopup="dialog">Header &amp; menu</button>
+                <button type="button" data-site-footer class="studio-button" aria-haspopup="dialog">Site footer</button>
             <?php endif; ?>
         </div>
         <?php $headerAccent = false; require __DIR__ . '/builder-accent-controls.php'; ?>

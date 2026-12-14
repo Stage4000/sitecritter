@@ -1,42 +1,9 @@
 import assert from 'node:assert/strict';
+import {siteDesignHarness} from './builder-site-design-harness.mjs';
 
-export function registerCanvasHeaderCases({test, fixture, mount, origin, publicOrigin, base}) {
-    const endpoint = base + '/header';
-    const token = 'authoring-release-token';
-    const scope = '1:1:10:20';
-    const original = {operation: 'read', identity: scope, _csrf: token};
-    const send = (call, form = original) => call({method: 'POST', path: endpoint, form});
-
-    async function open(t, width = 1440, path = 'create?design=gather') {
-        const call = fixture(t);
-        const before = await call({path: base});
-        const {context, unexpected, requests} = await mount(t, call, {width, js: true, dark: width < 500});
-        const page = await context.newPage();
-        page.setDefaultTimeout(8500);
-        const errors = [];
-        page.on('pageerror', e => errors.push(e.message));
-        t.after(() => {
-            assert.deepEqual(unexpected, []);
-            assert.deepEqual(errors, []);
-        });
-        await page.goto(origin + base + '/pages/' + path + '#design');
-        const editor = page.locator('.visual-editor[open]');
-        const panel = editor.locator('.site-header-editor[open]');
-        const frame = panel.frameLocator('[data-header-preview] iframe:visible');
-        const opener = editor.locator('#visual-pages [data-site-header]');
-        const ready = () => panel.locator('[data-header-preview][aria-busy=false] iframe:visible').waitFor();
-        const launch = async () => {
-            await editor.locator('[data-canvas-pages]:visible').press('Enter');
-            await opener.press('Enter');
-            await ready();
-        };
-        const save = async () => {
-            await panel.locator('[data-header-save]:enabled').press('Enter');
-            await panel.getByText(/Header saved/).waitFor();
-            await ready();
-        };
-        return {page, editor, panel, opener, frame, ready, save, launch, call, requests, before};
-    }
+export function registerCanvasHeaderCases(options) {
+    const {test, fixture, origin, publicOrigin, base} = options;
+    const {open, endpoint, original, send} = siteDesignHarness(options, 'header');
 
     test('Site header preserves unsaved text, reorders saved links, compares and saves only the shared header', async t => {
         const {page, editor, panel, opener, frame, ready, save, launch, call, before, requests} = await open(t);
@@ -47,13 +14,13 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         await launch();
         const nav = frame.locator('header nav');
         const links = nav.locator('.links a');
-        await panel.locator('[data-header-layout=journal]').press('Enter');
+        await panel.locator('[data-design-layout=journal]').press('Enter');
         await panel.locator('[data-header-brand]').fill('Town & Field');
         await ready();
         assert.ok((await nav.locator('.brand').innerText()).includes('Town & Field'));
         assert.equal(await frame.locator('h1').textContent(), 'Keep this draft');
         assert.equal(await frame.locator('a[href],form,script').count(), 0);
-        await panel.locator('[data-header-tab=menu]').press('Enter');
+        await panel.locator('[data-design-tab=menu]').press('Enter');
         const label = panel.getByRole('textbox', {name: 'Menu label for Contact'});
         await label.fill('Reserve');
         await label.press('Alt+ArrowUp');
@@ -63,11 +30,11 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         await panel.locator('[data-header-action]').selectOption({label: 'Reserve'});
         await ready();
         assert.deepEqual(await links.allTextContents(), ['Home', 'The garden room', 'Reserve']);
-        await panel.locator('[data-header-compare]').press('Enter');
+        await panel.locator('[data-design-compare]').press('Enter');
         await ready();
-        assert.equal(await panel.locator('[data-header-save]').isDisabled(), true);
+        assert.equal(await panel.locator('[data-design-save]').isDisabled(), true);
         assert.deepEqual(await links.allTextContents(), ['Home', 'Contact', 'The garden room']);
-        await panel.locator('[data-header-compare]').press('Enter');
+        await panel.locator('[data-design-compare]').press('Enter');
         await ready();
         await save();
         await page.keyboard.press('Escape');
@@ -87,7 +54,7 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         await block.locator('header .brand').click();
         await ready();
         assert.equal(await panel.locator('[data-header-brand]').inputValue(), 'Town & Field');
-        await panel.locator('[data-header-close]').press('Enter');
+        await panel.locator('[data-design-close]').press('Enter');
         const second = await page.context().newPage();
         second.setDefaultTimeout(8500);
         await second.goto(origin + base + '/pages/1#design');
@@ -99,7 +66,7 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         const {panel, frame, launch, ready, save, call} = await open(t, 390);
         await launch();
         const hex = panel.getByRole('textbox', {name: 'Brand hex color'});
-        const color = panel.locator('[data-header-custom]');
+        const color = panel.locator('[data-design-custom]');
         const accent = await color.inputValue();
         const match = panel.getByRole('button', {name: 'Match page'});
         assert.equal(await match.getAttribute('aria-disabled'), 'true');
@@ -109,7 +76,7 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         assert.equal(await hex.getAttribute('aria-invalid'), 'true');
         await hex.press('Escape');
         assert.equal(await hex.inputValue(), '#F68A42');
-        assert.ok(await panel.locator('[data-header-confirm]').isHidden());
+        assert.ok(await panel.locator('[data-design-confirm]').isHidden());
         await hex.fill('032C47');
         await hex.press('Enter');
         await ready();
@@ -120,9 +87,9 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         await ready();
         await save();
         assert.equal(JSON.parse((await send(call)).body).snapshot.design.color, accent);
-        await panel.locator('[data-header-layout=original]').press('Enter');
+        await panel.locator('[data-design-layout=original]').press('Enter');
         await ready();
-        assert.match(await panel.locator('[data-header-message]').innerText(), /removes custom branding/);
+        assert.match(await panel.locator('[data-design-message]').innerText(), /removes custom branding/);
         assert.equal(await frame.locator('header.sc-header').count(), 0);
         await save();
         assert.equal(JSON.parse((await send(call)).body).snapshot.design.layout, 'original');
@@ -131,8 +98,8 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
     test('Site header selects a local logo, publishes reviewed media and keeps visitor navigation usable without scripts', async t => {
         const {page, panel, editor, frame, ready, save, launch} = await open(t, 1440, '1');
         await launch();
-        await panel.locator('[data-header-layout=island]').click();
-        await panel.locator('[data-header-tone=ink]').click();
+        await panel.locator('[data-design-layout=island]').click();
+        await panel.locator('[data-design-tone=ink]').click();
         await panel.locator('[data-header-brand]').fill('Birch Studio');
         await panel.locator('[data-header-mark=logo]').press('Enter');
         const picker = editor.locator('.visual-media[open]');
@@ -143,16 +110,16 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         await ready();
         await frame.locator('nav .brand img').evaluate(el => el.decode());
         assert.equal(await frame.locator('nav .brand img').getAttribute('alt'), 'Birch Studio');
-        await panel.locator('[data-header-tab=menu]').press('Enter');
+        await panel.locator('[data-design-tab=menu]').press('Enter');
         await panel.locator('[data-header-action]').selectOption('2');
-        await panel.locator('[data-header-tab=notice]').press('Enter');
+        await panel.locator('[data-design-tab=notice]').press('Enter');
         await panel.locator('[data-header-notice]').fill('Spring dates are open');
         await panel.locator('[data-header-notice-page]').selectOption('2');
         await ready();
         assert.equal(await frame.locator('header .sc-notice').textContent(), 'Spring dates are open');
         assert.equal(await frame.locator('header .sc-notice').getAttribute('href'), null);
         await save();
-        await panel.locator('[data-header-close]').press('Enter');
+        await panel.locator('[data-design-close]').press('Enter');
         await page.goto(origin + base + '/releases');
         await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
         await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
@@ -228,20 +195,20 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         const field = panel.locator('[data-header-brand]');
         await field.fill('This phone');
         await ready();
-        await panel.locator('[data-header-save]').press('Enter');
-        await panel.locator('[data-header-conflict]').waitFor();
+        await panel.locator('[data-design-save]').press('Enter');
+        await panel.locator('[data-design-conflict]').waitFor();
         assert.equal(await field.inputValue(), 'This phone');
-        assert.ok(await panel.locator('[data-header-save]').isDisabled());
+        assert.ok(await panel.locator('[data-design-save]').isDisabled());
         await page.keyboard.press('Escape');
-        await panel.locator('[data-header-keep]').press('Enter');
+        await panel.locator('[data-design-keep]').press('Enter');
         assert.equal(await field.inputValue(), 'This phone');
-        await panel.locator('[data-header-reload]').press('Enter');
-        await panel.locator('[data-header-conflict]').waitFor({state: 'hidden'});
+        await panel.locator('[data-design-reload]').press('Enter');
+        await panel.locator('[data-design-conflict]').waitFor({state: 'hidden'});
         await ready();
         assert.equal(await field.inputValue(), 'Newer edit');
         await field.fill('Discard me');
         await page.keyboard.press('Escape');
-        await panel.locator('[data-header-discard]').click();
+        await panel.locator('[data-design-discard]').click();
         assert.equal(JSON.parse((await send(call)).body).snapshot.design.brand, 'Newer edit');
     });
 
@@ -284,7 +251,7 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
             assert.equal(result.status, 200);
             await route.abort('connectionreset');
         }, {times: 1});
-        await panel.locator('[data-header-save]').press('Enter');
+        await panel.locator('[data-design-save]').press('Enter');
         await panel.getByText('Save could not be confirmed.', {exact: false}).waitFor();
         const committed = await send(call);
         assert.equal(committed.audits, before.audits + 1);
@@ -305,7 +272,7 @@ export function registerCanvasHeaderCases({test, fixture, mount, origin, publicO
         await page.route(origin + endpoint, route => route.fulfill({json: {conflict: false, snapshot: {
             ...snapshot, identity: '1:1:11:21', version: 'f'.repeat(64),
         }}}), {times: 1});
-        await panel.locator('[data-header-save]').press('Enter');
+        await panel.locator('[data-design-save]').press('Enter');
         await panel.getByText('Save could not be confirmed.', {exact: false}).waitFor();
         assert.equal(await field.inputValue(), 'Willow House');
         assert.equal((await send(call)).audits, before.audits);
