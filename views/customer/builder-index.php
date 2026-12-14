@@ -684,6 +684,12 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         const changes = document.getElementById('builder-changes-only');
         const quality = document.getElementById('builder-page-quality');
         const preview = document.querySelector('[data-browse-pages]');
+        // Preserve ordinary page setup links when the visual workspace is unsupported.
+        if (window.HTMLDialogElement?.prototype.showModal && window.ResizeObserver && window.CSS?.supports('container-type: size')) {
+            for (const edit of document.querySelectorAll('[data-edit-page]')) {
+                edit.setAttribute('href', edit.getAttribute('href') + '#design');
+            }
+        }
         const tools = document.querySelector('.builder-tools-panel');
         document.querySelector('[data-open-site-tools]')?.addEventListener('click', () => {
             if (tools) tools.open = true;
