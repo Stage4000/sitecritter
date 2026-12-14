@@ -215,15 +215,27 @@ class FormService
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
         $olderMessage = $newerMessage = null;
+        $messageMatchesList = $messagePagePosition = null;
+        $messageReturnBefore = $before;
         if ($includeOlder && $submissionId !== null) {
-            // Both links use the same exact inbox scope and one saved alert cutoff.
-            // They read IDs only and preserve any upper bound from the original page.
+            // Use the same scope, filters and alert cutoff as the list. Including the
+            // current ID tests membership with the database's search semantics.
             $older = $this->executeInboxQuery($pdo, 'SELECT m.id' . $scopeSql . $inboxSql
                 . ' AND m.id<:current ORDER BY m.id DESC LIMIT 1', $baseBindings + $inboxBindings + ['current'=>$submissionId]);
-            $newer = $this->executeInboxQuery($pdo, 'SELECT m.id' . $scopeSql . $inboxSql
-                . ' AND m.id>:current ORDER BY m.id ASC LIMIT 1', $baseBindings + $inboxBindings + ['current'=>$submissionId]);
             $olderMessage = CustomerSupportGrants::id($older->fetchColumn());
-            $newerMessage = CustomerSupportGrants::id($newer->fetchColumn());
+            $newerIds = $this->executeInboxQuery($pdo, 'SELECT m.id' . $scopeSql . $inboxSql
+                . ' AND m.id>=:current ORDER BY m.id ASC LIMIT ' . (self::INBOX_PAGE_SIZE + 1),
+                $baseBindings + $inboxBindings + ['current'=>$submissionId])->fetchAll(PDO::FETCH_COLUMN);
+            $messageMatchesList = CustomerSupportGrants::id($newerIds[0] ?? null) === $submissionId;
+            $newerMessage = CustomerSupportGrants::id($newerIds[$messageMatchesList ? 1 : 0] ?? null);
+            $newerCount = count($newerIds) - (int)$messageMatchesList;
+            if ($newerCount >= self::INBOX_PAGE_SIZE) {
+                // Reopen at this row (or its successor after a move). Keep the
+                // original cursor for Newer so it can cross the page boundary.
+                $messageReturnBefore = $newerMessage;
+            } elseif ($messageMatchesList) {
+                $messagePagePosition = $newerCount + 1;
+            }
         }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {
@@ -248,6 +260,7 @@ class FormService
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? ($messages[0] ?? null) : null, 'olderMessageId'=>$olderMessage, 'newerMessageId'=>$newerMessage,
+            'messageMatchesList'=>$messageMatchesList, 'messagePagePosition'=>$messagePagePosition, 'messageReturnBefore'=>$messageReturnBefore,
             'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
