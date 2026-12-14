@@ -1,13 +1,19 @@
 <?php
 declare(strict_types=1);
 
-$renderTrialBilling = static function (string $state): string {
+use App\Services\TrialProgress;
+
+$renderTrialBilling = static function (string $state, ?string $databaseNow = null): string {
     $accepted = [
         'product_name' => 'Website hosting', 'plan_name' => 'Starter', 'paid_amount' => '12.70',
         'trial_starts_at' => '2026-12-01 12:00:00', 'trial_ends_at' => '2026-12-15 12:00:00',
         'terms_sha256' => str_repeat('a', 64),
     ];
     $record = ['status' => $state, 'canceled_at' => $state === 'canceled' ? '2026-12-05 10:00:00' : null];
+    if ($databaseNow !== null) {
+        $record['database_now'] = $databaseNow;
+        $progress = TrialProgress::summarize($record, $accepted);
+    }
     $identity = '1:2';
     $planId = 7;
     ob_start();
@@ -16,6 +22,20 @@ $renderTrialBilling = static function (string $state): string {
 };
 
 return [
+    'At the recorded end, status changes without claiming an invoice or removing cancellation' => static function () use ($renderTrialBilling): void {
+        foreach (['pending', 'active'] as $state) {
+            $before = $renderTrialBilling($state, '2026-12-15 11:59:59');
+            test_assert_true(!str_contains($before, 'Your trial period has ended.'));
+            $atEnd = $renderTrialBilling($state, '2026-12-15 12:00:00');
+            test_assert_true(str_contains($atEnd, 'Your trial period has ended.'));
+            test_assert_true(!str_contains($atEnd, 'Your trial is active.'));
+            test_assert_true(!str_contains($atEnd, 'Your trial request is recorded.'));
+            test_assert_true(!str_contains($atEnd, 'an invoice was created'));
+            test_assert_true(!str_contains($atEnd, '/dashboard#invoices'));
+            test_assert_true(!str_contains($atEnd, 'action="/trials/7/setup"'));
+            test_assert_true(str_contains($atEnd, 'action="/trials/7/cancel"'));
+        }
+    },
     'Converted trial links directly to recorded invoices without starting checkout or claiming payment' => static function () use ($renderTrialBilling): void {
         $html = $renderTrialBilling('converted');
         $document = new DOMDocument();
