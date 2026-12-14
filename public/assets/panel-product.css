@@ -758,7 +758,7 @@
     gap: .5rem;
 }
 .panel-finder label { font-size: 1.15rem; font-weight: 750; }
-.panel-finder button {
+.panel-finder header button {
     display: grid;
     place-items: center;
     width: 44px;
@@ -837,10 +837,65 @@
     .panel-finder input { margin-bottom: .8rem; }
 }
 @media (max-width: 30rem) {
-    .panel-find-trigger:not([hidden]) { justify-content: center; width: 44px; }
+    .panel-find-trigger:not([hidden]) { justify-content: center; width: 44px; padding-inline: 10px; }
     .panel-find-trigger span { display: none; }
-    .panel-finder { margin-block-start: .75rem; }
     .panel-finder a small { display: none; }
+}
+
+/* Keep scope controls separate from navigation results in the tool finder. */
+.panel-finder .panel-find-filters:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    padding: 0 1rem .8rem;
+}
+.panel-finder :is(.panel-find-filters button,[data-reset-find]) {
+    min-height: 44px;
+    padding: .4rem .85rem;
+    font-weight: 600;
+    font-size: .875rem;
+    border: 1px solid var(--dash-edge, var(--bs-border-color));
+    border-radius: .65rem;
+    background: var(--dash-surface, var(--bs-body-bg));
+    color: var(--dash-ink, var(--bs-body-color));
+    max-width: 100%;
+}
+.panel-finder :is(.panel-find-filters button,[data-reset-find]):is([aria-pressed=true],:hover,:focus-visible) {
+    color: var(--dash-action, currentColor);
+    background: var(--dash-next, var(--bs-secondary-bg));
+    border-color: currentColor;
+}
+.panel-finder [data-reset-find] { margin: 0 1rem 1rem; }
+.panel-finder a .site-nav-icon {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    flex-shrink: 0;
+}
+.panel-finder a span { min-width: 0; }
+@media (max-width: 30rem) {
+    .panel-finder {
+        width: calc(100% - 16px);
+        max-height: calc(100dvh - 24px);
+        margin-block-start: 12px;
+        border-radius: 16px;
+    }
+    .panel-finder header { padding-inline: 14px 6px; }
+    .panel-finder label { font-size: 1.05rem; }
+    .panel-finder input {
+        width: calc(100% - 28px);
+        margin-inline: 14px;
+        padding: .5rem 10px;
+    }
+    .panel-finder .panel-find-filters:not([hidden]) { gap: 5px; padding: 0 10px 10px; }
+    .panel-finder .panel-find-filters button { padding-inline: 8px; flex: auto; }
+    .panel-finder .panel-find-results { padding-inline: 5px; }
+    .panel-finder section { padding: 6px; }
+    .panel-finder h2 { padding-inline: 6px; }
+    .panel-finder a:not([hidden]) { gap: 9px; padding-inline: 6px; }
+    .panel-finder a::after { width: 8px; height: 8px; }
+    .panel-finder p { padding: .6rem 14px; }
+    .panel-finder [data-reset-find] { margin: 0 14px 14px; max-width: calc(100% - 28px); }
 }
 
 /* Keep page actions high in the workspace between the phone menu and the
