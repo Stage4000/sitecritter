@@ -771,6 +771,7 @@ $('test-notification').onclick=()=>{
   testNotificationTimer=window.setTimeout(closeTestNotification,6000);
   status.textContent='Test requested. If no alert appears, check your device notification settings. Your inbox still receives updates.';
  }catch{
+  stopNotifications('Browser notifications are unavailable. Use the inbox.');
   status.textContent='This browser could not show a test alert. Your inbox still receives updates.';
  }
 };

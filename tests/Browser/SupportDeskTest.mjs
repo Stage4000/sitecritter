@@ -187,6 +187,34 @@ test('foreground test alert uses no ticket data and respects opt-in and quiet mo
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(fixture('counts'),before);
 });
+test('foreground test alert turns off foreground alerts if this browser cannot show them', {timeout:30000}, async t=>{
+    const {visitor,agent,origin,fixture}=await environment(t,320);
+    await create(visitor);
+    await agent.addInitScript(()=>{
+        window.sampleConstructorCalls=0;window.samplePermissionRequests=0;
+        class RefusedNotification {
+            static permission='granted';
+            static async requestPermission(){window.samplePermissionRequests++;return 'granted'}
+            constructor(){window.sampleConstructorCalls++;throw new DOMException('Synthetic notification refusal','NotSupportedError')}
+        }
+        Object.defineProperty(window,'Notification',{value:RefusedNotification,configurable:true});
+    });
+    await open(agent,origin);
+    const before=fixture('counts');
+    const enable=agent.getByRole('button',{name:'Enable notifications',exact:true});
+    const sample=agent.getByRole('button',{name:'Try a test alert',exact:true});
+    await enable.press('Enter');
+    await agent.getByRole('button',{name:'Disable notifications',exact:true}).waitFor();
+    await sample.press('Enter');
+    const explanation=agent.locator('#test-notification-status');
+    assert.match(await explanation.innerText(),/could not show a test alert/);
+    assert.equal(await enable.isVisible(),true,'An unavailable alert must not leave the browser marked as enabled.');
+    assert.match(await agent.locator('#notification-status').innerText(),/unavailable.*Use the inbox/);
+    await sample.press('Enter');
+    assert.match(await explanation.innerText(),/Enable notifications in this window/);
+    assert.deepEqual(await agent.evaluate(()=>[window.sampleConstructorCalls,window.samplePermissionRequests]),[1,0]);
+    assert.equal(fixture('counts'),before);
+});
 test('fixture retries a loopback backend bind collision without changing the visitor origin', {timeout:30000}, async t => {
     const occupied = net.createServer(socket => socket.destroy());
     occupied.listen(0, '127.0.0.1');
