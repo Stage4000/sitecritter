@@ -164,14 +164,14 @@ class BuilderController
 
         $design = $request->input('design');
         $preview = $request->input('design_preview');
-        $copyPageId = $request->input('copy_page_id');
+        $source = $request->only(['copy_page_id', 'template_page_id']);
         if ($design !== null || $preview !== null) {
             $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
                 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
                 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
                     . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"];
             if (!is_string($design) || !isset(\App\Services\BuilderPageDesigns::directory()[$design])
-                || $copyPageId !== null || $request->input('template_page_id') !== null
+                || $source['copy_page_id'] !== null || $source['template_page_id'] !== null
                 || ($preview !== null && $preview !== '1')) {
                 return new Response('Page design unavailable.', 404, $headers);
             }
@@ -186,18 +186,26 @@ class BuilderController
                 }
             }
         }
-        $templatePageId = (int) $request->input('template_page_id', 0);
+        $copySelected = $source['copy_page_id'] !== null;
+        $templateSelected = !in_array($source['template_page_id'], [null, '', '0', 0], true);
+        $copyPageId = CustomerSupportGrants::id($source['copy_page_id']);
+        $templatePageId = CustomerSupportGrants::id($source['template_page_id']);
+        if (($copySelected && $copyPageId === null) || ($templateSelected && $templatePageId === null)
+            || ($copySelected && $templateSelected)) {
+            FlashMessages::add('danger', 'Choose one available page or start with a blank page.');
+            return $this->app->redirect('/services/' . (int) $request->route('id') . '/builder');
+        }
 
         try {
-            if (is_string($copyPageId) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $copyPageId) === 1 && $templatePageId === 0) {
+            if ($copyPageId !== null) {
                 $context = $this->app->builder()->copyPageDraftForCustomerService(
-                    (int) $user['customer_id'], (int) $request->route('id'), (int) $copyPageId
+                    (int) $user['customer_id'], (int) $request->route('id'), $copyPageId
                 );
             } else {
                 $context = $this->app->builder()->createPageDraftForCustomerService(
                     (int) $user['customer_id'],
                     (int) $request->route('id'),
-                    $templatePageId > 0 ? $templatePageId : null,
+                    $templatePageId,
                     $design
                 );
             }
@@ -354,11 +362,16 @@ class BuilderController
         }
         // A new visual draft gets its permanent page ID here. Only a bounded
         // block number can influence the fragment of the fixed local address.
-        $block = $request->input('canvas_position');
-        $fragment = $mode === 'create' && is_string($block) && preg_match('/\A(?:[1-9]|[12][0-9]|30)\z/', $block) === 1
-            ? '#design-' . $block : '';
+        $fragment = $mode === 'create' ? $this->canvasPositionFragment($request->input('canvas_position')) : '';
         FlashMessages::add('success', $mode === 'create' ? 'Page created. Your changes are saved as a draft.' : 'Draft saved.');
         return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId . $fragment);
+    }
+
+    private function canvasPositionFragment(mixed $position): string
+    {
+        return is_string($position) && preg_match('/\A(?:[1-9]|[12][0-9]|30)\z/', $position) === 1
+            ? '#design-' . $position
+            : '';
     }
 
     /** @param array<mixed> $body */
