@@ -1218,9 +1218,10 @@ class BuilderService
                 }
                 continue;
             }
-            $raw = $saved['current_content_json'] ?? null;
             /** @var mixed $content */
-            $content = is_string($raw) ? json_decode($raw, true) : null;
+            $content = is_string($saved['current_content_json'] ?? null)
+                ? json_decode($saved['current_content_json'], true)
+                : null;
             if (is_array($content) && !array_key_exists('page_access', $content)) {
                 $links[] = $saved;
             }

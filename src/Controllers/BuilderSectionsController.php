@@ -56,7 +56,14 @@ final class BuilderSectionsController
         if (mb_strlen($title) > 255) {
             return new Response('{"message":"Shorten the page title to 255 characters to preview your edits."}', 422, $headers);
         }
-        $view = $request->bodyInput('view') ?? 'blocks';
+        $view = match ($request->bodyInput('view')) {
+            null, 'blocks' => 'blocks',
+            'page' => 'page',
+            default => null,
+        };
+        if ($view === null) {
+            return new Response('{}', 422, $headers);
+        }
         $menu = null;
         if ($view === 'page') {
             $path = $request->bodyInput('path');
@@ -69,8 +76,6 @@ final class BuilderSectionsController
                 return new Response('{"message":"Shorten the page address to 255 characters to preview your edits."}', 422, $headers);
             }
             $menu = ['path' => trim($path), 'visibility' => $visibility];
-        } elseif ($view !== 'blocks') {
-            return new Response('{}', 422, $headers);
         }
         if (strlen($stack) + strlen($title) + strlen($accent) + strlen($menu['path'] ?? '') > \App\Services\BuilderPageSubmission::MAX_BYTES) {
             return new Response('{}', 413, $headers);
