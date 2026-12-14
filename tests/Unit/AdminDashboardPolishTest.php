@@ -100,6 +100,18 @@ return [
         test_assert_true(str_contains($html, 'href="/admin/jobs/71"'));
         test_assert_true(str_contains($html, 'Recorded operator'));
     },
+    'recent failures link to the filtered job queue without implying a platform total' => static function (): void {
+        $base = ['type' => 'apply.policy', 'attempts' => 1, 'updated_at' => '2026-12-03 09:00:00'];
+        $rows = [$base + ['id' => 86, 'status' => 'running']];
+        test_assert_true(!str_contains(admin_dashboard_polish_render(['jobs' => $rows]), '?job_status=failed'));
+        $rows[] = $base + ['id' => 85, 'status' => 'failed'];
+        $rows[] = $base + ['id' => 84, 'status' => 'failed'];
+        $html = admin_dashboard_polish_render(['jobs' => $rows]);
+        test_assert_true(str_contains($html, '2 failed jobs in this list'));
+        test_assert_same(1, substr_count($html, 'href="/admin/jobs?job_status=failed"'));
+        test_assert_same(3, substr_count($html, '1 attempt<'));
+        test_assert_true(strpos($html, 'Job #86') < strpos($html, 'Job #85'));
+    },
     'recent jobs expose an explicit record link and empty work has a useful state' => static function (): void {
         $empty = admin_dashboard_polish_render();
         test_assert_true(str_contains($empty, 'No recent jobs to show'));
