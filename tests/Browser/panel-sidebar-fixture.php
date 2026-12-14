@@ -45,7 +45,14 @@ while (($line = fgets(STDIN)) !== false) {
     ];
     $_SERVER['REQUEST_URI'] = $input['path'] ?? '/dashboard';
     $content = '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>';
-    if (($input['surface'] ?? '') === 'dashboard') {
+    if (($input['surface'] ?? '') === 'website') {
+        $content = \App\View\SiteNavigationView::render(
+            serviceId: 10, serviceType: 'website_hosting', authUser: $app->sidebarUser,
+            workspaceSection: 'overview', canEdit: !empty($input['builder']),
+            workspaceBuilderEditor: false, workspaceArticleIndex: false, workspaceForumEditor: false,
+            workspaceProductsIndex: false, workspaceOfferIndex: false, workspaceHasSiteRecord: true, hasMessage: false
+        ) . $content;
+    } elseif (($input['surface'] ?? '') === 'dashboard') {
         parse_str((string) parse_url($input['path'] ?? '/dashboard', PHP_URL_QUERY), $invoiceQuery);
         $invoices = [];
         $showInvoiceFixture = !empty($input['invoiceFixture']);
