@@ -161,8 +161,12 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         assert.equal(await search.inputValue(), 'restaurant menu');
         assert.ok(await menu.evaluate(el => document.activeElement === el));
         await menu.press('Enter');
+        // Reopening starts a fresh preview. The link has no destination until it loads.
+        await use.waitFor();
+        const destination = origin + create + '?template_page_id=7#design';
+        assert.equal(await use.getAttribute('href'), destination);
         await use.press('Enter');
-        await page.waitForURL(origin + create + '?template_page_id=7#design');
+        await page.waitForURL(destination);
         await ready();
         assert.equal(await editor.frameLocator('[data-canvas-preview] iframe:visible').locator('h1').textContent(), heading);
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/menu');
