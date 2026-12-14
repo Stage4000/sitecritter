@@ -447,3 +447,82 @@ test('tool finder stays out of support sessions and does not present a dead butt
         assert.equal(await page.getByRole('dialog').count(),0);
     }
 });
+
+for (const width of [320, 390, 768, 1440]) {
+    test('tool finder scopes results to real website and workspace links at ' + width, async t => {
+        const {page} = await environment(t, {surface: 'website', builder: true, width, path: '/services/10',
+            colorScheme: width === 320 || width === 1440 ? 'dark' : 'light'});
+        if (width === 320) await page.addStyleTag({content:'html{font-size:200%}'});
+        const trigger = page.getByRole('button', {name: 'Find a tool'});
+        const bounds = await trigger.boundingBox();
+        assert.ok(bounds.width >= 44 && bounds.height >= 44);
+        assert.equal((await trigger.locator('svg').boundingBox()).width, 18);
+        await trigger.press('Enter');
+        const dialog = page.getByRole('dialog', {name: 'Find a tool'});
+        const search = dialog.getByRole('searchbox');
+        const links = dialog.getByRole('link');
+        const hrefs = () => links.evaluateAll(items => items.map(a => a.getAttribute('href')));
+        const all = await hrefs();
+        const scope = dialog.getByRole('group', {name: 'Search in'});
+        const site = scope.getByRole('button', {name: 'This website'});
+        const workspace = scope.getByRole('button', {name: 'Workspace'});
+        const fits = async () => {
+            await widthCheck(page);
+            assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+            assert.ok(await links.evaluateAll(items => items.every(el =>
+                el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height >= 44)));
+        };
+        await fits();
+        // A name match in Workspace must outrank a partial match in This website.
+        await search.fill('  EMAIL  ');
+        assert.deepEqual(await hrefs(), ['/dashboard#email','/services/10/forms/email-settings','/services/10#business-email']);
+        await search.press('ArrowDown');
+        assert.equal(await links.first().evaluate(el => el === document.activeElement), true);
+        await site.press('Enter');
+        assert.equal(await site.getAttribute('aria-pressed'), 'true');
+        assert.equal(await search.evaluate(el => el === document.activeElement), true);
+        assert.deepEqual(await hrefs(), ['/services/10/forms/email-settings','/services/10#business-email']);
+        for (const [query, destination] of [
+            ['upload   photos', '/media'], ['publish', '/builder/releases'],
+            ['edit pages', '/builder'], ['traffic', '/statistics'], ['blog posts', '/articles'],
+            ['contact submissions', '/forms'], ['certificate', '#ssl'],
+        ]) {
+            await search.fill(query);
+            assert.deepEqual(await hrefs(), ['/services/10' + destination], query);
+            await fits();
+        }
+        await workspace.press('Enter');
+        assert.equal(await links.count(), 0);
+        assert.match(await dialog.getByRole('status').textContent(), /No matching/);
+        await dialog.getByRole('button', {name: 'Show all tools'}).press('Enter');
+        assert.deepEqual(await hrefs(), all);
+        assert.equal(await search.inputValue(), '');
+        assert.equal(await search.evaluate(el => el === document.activeElement), true);
+        await search.fill('ssl');
+        await search.press('Enter');
+        await page.waitForURL(origin + '/services/10#ssl');
+        await dialog.waitFor({state: 'detached'});
+    });
+}
+
+test('tool finder aliases respect customer, staff, owner and Builder availability', async t => {
+    for (const [options, queries, missing] of [
+        [{mode: 'staff', path: '/admin/services'}, [['tickets','/admin/support'],['clients','/admin/customers']], ['photos','plans','team','password']],
+        [{mode: 'owner', path: '/admin'}, [['pricing','/admin/products'],['queue','/admin/jobs']], ['media','password']],
+        [{mode: 'customer', surface: 'website', path: '/services/10', builder: false},
+            [['reset password','/account'],['receipts','/dashboard#invoices']], ['upload photos','edit pages','tickets','clients']],
+    ]) {
+        const {page} = await environment(t, options);
+        await page.getByRole('button', {name: 'Find a tool'}).press('Enter');
+        const dialog = page.getByRole('dialog');
+        const search = dialog.getByRole('searchbox');
+        for (const [query, href] of queries) {
+            await search.fill(query);
+            assert.equal(await dialog.getByRole('link').getAttribute('href'), href);
+        }
+        for (const query of missing) {
+            await search.fill(query);
+            assert.equal(await dialog.getByRole('link').count(), 0, query);
+        }
+    }
+});
