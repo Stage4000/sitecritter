@@ -30,7 +30,7 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-gallery-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-2">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
@@ -38,10 +38,43 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <script type="application/json" data-builder-composition-catalog><?= json_encode(\App\Services\BuilderCompositionCatalog::snapshot(), $studioJson) ?></script>
     <script type="application/json" data-builder-authored-catalog><?= json_encode(\App\View\BuilderBlockPreviews::forPicker(\App\Services\BuilderAuthoredCatalog::snapshot()), $studioJson) ?></script>
     <div class="studio-intro">
-        <div><h2 id="block-studio-title">Page content</h2>
-            <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
-        <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
+        <?php if ($sectionLibraryAllowed): ?>
+            <svg class="studio-workspace-art" viewBox="0 0 124 88" width="124" height="88" fill="none" aria-hidden="true">
+                <path d="m4 25 104-21 12 56L16 82z" fill="currentColor" opacity=".13"/>
+                <rect x="10" y="10" width="103" height="66" rx="5" fill="var(--studio-surface)" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M10 22h103m-27 0v54" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M17 16h1m5 0h1m5 0h1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <rect x="16" y="28" width="64" height="32" rx="2" fill="var(--studio-selected)" stroke="currentColor"/>
+                <path d="M21 37h22m-22 6h16m-16 22h42m-42 5h32" stroke="var(--studio-ink)" stroke-width="2" stroke-linecap="round"/>
+                <rect x="21" y="49" width="12" height="5" rx="2" fill="currentColor"/>
+                <path d="M50 55V44a12 12 0 0 1 24 0v11z" fill="currentColor" opacity=".25"/>
+                <path d="m50 54 8-9 4 4 7-9 5 5v10H50Z" fill="currentColor" opacity=".65"/>
+                <path d="M92 30h15m-15 6h15m-15 10h15m-15 6h15" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="101" cy="69" r="13" fill="currentColor"/>
+                <path d="M95 69h12m-6-6v12" stroke="var(--studio-active)" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        <?php endif; ?>
+        <div class="studio-intro-copy">
+            <h2 id="block-studio-title">Page content</h2>
+            <p class="studio-canvas-intro">Edit text on the page. Use block settings for photos, buttons and layout.</p>
+            <p class="studio-manual-intro">Add a block or open one below to edit it. Save your draft before leaving.</p>
+            <p role="status" data-canvas-error hidden></p>
+        </div>
+        <div class="studio-start-actions">
+            <?php if ($sectionLibraryAllowed): ?>
+                <button type="button" class="studio-button studio-primary" aria-haspopup="dialog" data-canvas-open hidden>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <rect x="2" y="3" width="20" height="17" rx="3"/><path d="M2 8h20M15 8v12M6 12h5M6 15h3"/>
+                    </svg>
+                    Visual editor
+                </button>
+            <?php endif; ?>
+            <button class="studio-button" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
+        </div>
     </div>
+    <?php if ($sectionLibraryAllowed): ?>
+        <?php require __DIR__ . '/builder-canvas.php'; ?>
+    <?php endif; ?>
     <div class="studio-history" role="group" aria-label="Block edit history" aria-describedby="block-history-help">
         <button class="studio-button" type="button" data-history-undo aria-controls="block-studio-list" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo block change</button>
         <button class="studio-button" type="button" data-history-redo aria-controls="block-studio-list" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Redo block change</button>
@@ -167,7 +200,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-gallery-1" defer></script>
+<script src="/assets/block-studio.js?v=visual-canvas-3" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>
