@@ -136,7 +136,7 @@ final class StoreCheckoutDrafts
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $source = $this->source($customerId, $serviceId, (int) $catalog['website']['id'], $productId, $variantId);
-        return $catalog + ['source' => $source, 'eligibility' => $this->availability($source)];
+        return ['source' => $source, 'eligibility' => $this->availability($source)] + $catalog;
     }
 
     public function save(
@@ -237,7 +237,7 @@ final class StoreCheckoutDrafts
         ];
     }
 
-    /** @param array{product_available:bool,has_variants:bool,variant_revision:?int,variant_available:bool,stock_quantity:?int} $source */
+    /** @param EstimateSource $source */
     private function availability(array $source): string
     {
         if (!$source['product_available']) {

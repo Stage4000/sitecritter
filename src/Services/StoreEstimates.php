@@ -26,7 +26,7 @@ final class StoreEstimates
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return array{before?:?int,lines?:list<array<string,mixed>>,...} */
+    /** @return array{before?:?int,lines?:list<array<mixed>>,...} */
     public function workspace(int $customer, int $service, ?int $id = null, ?int $before = null, ?int $copyBefore = null, string $search = ''): array
     {
         $catalog = $this->app->storeProducts()->workspace($customer, $service);
@@ -38,7 +38,7 @@ final class StoreEstimates
                 $before = null;
                 $estimateId = filter_var(ltrim($reference[1], '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                 if ($estimateId === false) {
-                    return array_replace($catalog, ['estimates' => [], 'before' => null, 'nextBefore' => null]);
+                    return ['estimates' => [], 'before' => null, 'nextBefore' => null] + $catalog;
                 }
                 $cursor = ' AND e.id = :reference';
                 $parameters['reference'] = $estimateId;
@@ -60,7 +60,7 @@ final class StoreEstimates
                 FROM website_store_estimates e
                 WHERE e.website_id=:website AND e.customer_id=:customer' . $cursor . ' ORDER BY e.id DESC LIMIT 26', $parameters);
             $next = count($items) > self::PAGE_SIZE ? (int) $items[self::PAGE_SIZE - 1]['id'] : null;
-            return array_replace($catalog, ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next]);
+            return ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next] + $catalog;
         }
         $draft = $this->draft($site, $customer, $id);
         $lines = $this->lines($site, $customer, $id);
@@ -80,12 +80,12 @@ final class StoreEstimates
         $saved = $this->rows('SELECT id FROM website_store_estimate_copies
             WHERE estimate_id=:estimate AND website_id=:website AND customer_id=:customer AND draft_revision=:revision',
             $this->scope($site, $customer) + ['estimate' => $id, 'revision' => (int) $draft['revision']])[0] ?? null;
-        return $catalog + ['estimate' => $draft, 'lines' => $lines, 'totalMinor' => $total,
+        return ['estimate' => $draft, 'lines' => $lines, 'before' => null, 'totalMinor' => $total,
             'copies' => array_slice($copies, 0, self::PAGE_SIZE), 'copyBefore' => $copyBefore, 'nextCopyBefore' => $nextCopy,
-            'currentCopyId' => $saved === null ? null : (int) $saved['id']];
+            'currentCopyId' => $saved === null ? null : (int) $saved['id']] + $catalog;
     }
 
-    /** @return array{lines:list<array<string,mixed>>,totalMinor:int,...} */
+    /** @return array{lines:list<array<mixed>>,totalMinor:int,...} */
     public function copy(int $customer, int $service, int $estimate, int $copy): array
     {
         $catalog = $this->app->storeProducts()->workspace($customer, $service);
@@ -105,7 +105,7 @@ final class StoreEstimates
         foreach ($lines as $index => $line) {
             if ((int) $line['line_number'] !== $index + 1) { throw new RuntimeException('Saved estimate lines could not be verified.'); }
         }
-        return $catalog + ['savedEstimate' => $saved, 'lines' => $lines, 'totalMinor' => $total];
+        return ['savedEstimate' => $saved, 'lines' => $lines, 'totalMinor' => $total] + $catalog;
     }
 
     /** Exact immutable amounts only; omit the private title, notes, and SKUs. */
@@ -360,7 +360,7 @@ final class StoreEstimates
         return $draft;
     }
 
-    /** @return list<array<string,mixed>> */
+    /** @return list<array<mixed>> */
     private function lines(int $site, int $customer, int $id): array
     {
         return $this->rows('SELECT * FROM website_store_estimate_lines WHERE estimate_id=:estimate AND website_id=:website AND customer_id=:customer ORDER BY id',
