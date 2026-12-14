@@ -1,42 +1,139 @@
-/* The image and its empty or unavailable state open the same media controls. */
-.visual-fields .studio-images:has(> .photo-change) { display: block; position: relative; margin-bottom: .45rem; }
-.visual-fields .studio-images:has(> .photo-change:not([data-preview])) > :not(.photo-change) { display: none; }
+/* The thumbnail is a single replacement target. Keep the description and
+   removal actions separate so replacing a photo never removes it by mistake. */
+.visual-fields .photo-single {
+    position: relative;
+    container: photo / inline-size;
+    color: var(--studio-ink);
+}
+.photo-single .studio-images {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--studio-wash);
+    border-radius: .7rem;
+}
+.photo-single .studio-images:has(> .photo-change:not([data-preview])) > :not(.photo-change) { display: none; }
+.photo-single .studio-photo { position: absolute; inset: 0; }
+.visual-fields .photo-single .studio-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    object-fit: cover;
+    border-radius: .7rem;
+}
 .visual-fields .photo-change {
+    position: relative;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
+    flex-direction: column;
+    gap: .4rem;
     width: 100%;
-    min-height: 44px;
-    gap: .35rem;
-    padding: .5rem;
+    min-height: 84px;
     border: 1px dashed var(--studio-line);
-    border-radius: .65rem;
+    border-radius: .7rem;
+    padding: .65rem;
     background: var(--studio-wash);
     color: var(--studio-muted);
-    font-size: .83rem;
+    font-size: .84rem;
     overflow-wrap: anywhere;
 }
-.photo-change > span:empty { display: none; }
-.photo-change > span:last-child {
+.photo-source, .photo-info, .visual-fields .photo-info .studio-button {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+}
+.photo-source {
     color: var(--studio-accent);
     font-weight: 650;
+    line-height: 1.35;
 }
+.photo-single :is(.photo-source, .photo-info) svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.75;
+    fill: none;
+}
+.photo-note:empty { display: none; }
 .visual-fields .photo-change[data-preview] {
-    position: absolute;
-    inset: 0;
-    justify-content: end;
+    aspect-ratio: 2.15;
+    flex-direction: row;
     align-items: end;
-    border: 1px solid transparent;
-    background: transparent;
+    justify-content: end;
+    border-style: solid;
+    border-color: transparent;
+    background: linear-gradient(transparent 55%, rgb(16 12 24 / .22));
 }
-.photo-change[data-preview] > span:last-child {
-    background: rgb(18 17 24 / .83);
-    border-radius: .45rem;
-    padding: .3rem .5rem;
+@media (max-width: 735px) {
+    /* Leave room below the thumbnail for both actions in the phone dock. */
+    @container photo (min-width: 17rem) {
+        .visual-fields .photo-change[data-preview] { aspect-ratio: 3.2; max-height: 148px; }
+    }
+}
+.photo-change[data-preview] :is(.photo-source, .photo-note) {
+    background: rgb(18 17 24 / .84);
+    border-radius: .5rem;
+    padding: .4rem .55rem;
     color: white;
 }
+.photo-change[data-preview] .photo-note {
+    font-size: .74rem;
+    font-variant-numeric: tabular-nums;
+    margin-inline-end: auto;
+    white-space: nowrap;
+}
 .visual-fields .photo-change:hover { border-color: var(--studio-accent); }
+.visual-fields .photo-info {
+    justify-content: space-between;
+    padding-block: .2rem;
+    border-bottom: var(--canvas-rule);
+}
+.visual-fields .photo-info .studio-button {
+    min-height: 44px;
+    padding: .35rem;
+    font-size: .82rem;
+    color: inherit;
+    background: transparent;
+    border-color: transparent;
+}
+.visual-fields .photo-info .studio-button:hover {
+    background: var(--studio-wash);
+    color: var(--studio-accent);
+}
+.photo-info .photo-alt {
+    flex: none;
+    font-size: .7rem;
+    letter-spacing: .025em;
+    font-weight: 700;
+    line-height: 1.3;
+    padding: .12em .32em;
+    border: 1px solid currentColor;
+    border-radius: .35rem;
+}
+.photo-info button:first-child span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+.visual-fields .photo-info button.studio-button:last-child {
+    flex: none;
+    justify-content: center;
+    min-width: 44px;
+    color: var(--studio-accent);
+}
+@container photo (max-width: 17rem) {
+    .photo-info button:last-child span, .photo-change[data-preview] .photo-note { display: none; }
+}
+@media (forced-colors: active) {
+    .photo-change[data-preview] :is(.photo-source, .photo-note) { background: ButtonFace; color: ButtonText; }
+}
 
 /* Gallery controls live inside the resizable inspector, including its phone dock. */
 .visual-fields .photo-gallery {

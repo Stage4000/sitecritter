@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerCanvasMediaCases} from './builder-canvas-media-cases.mjs';
 
 export function registerCanvasGalleryCases({test, fixture, mount, origin, publicOrigin, base}) {
     const first = '/assets/builder-demos/studio-hero.webp';
@@ -41,8 +42,10 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         const access = editor.getByRole('combobox', {name: 'Accessibility', exact: true});
         await page.goto(origin + path + '#design');
         await ready();
-        return {page, editor, frame, stack, ready, writes, photo, command, focus, caption, access};
+        return {page, editor, frame, stack, ready, writes, photo, command, focus, caption, access, call};
     }
+
+    registerCanvasMediaCases({test, open, origin, publicOrigin, base});
 
     test('Gallery captions, decorative images, focus and keyboard order survive undo, saving and checked publication', async t => {
         const {page, editor, frame, stack, ready, writes, photo, command, focus, caption, access} = await open(t);

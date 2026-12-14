@@ -36,6 +36,7 @@ try {
         public function auth():AuthService{return $this->identity;}
     };
     $router=$app->router();
+    $router->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
     $router->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
     $router->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
