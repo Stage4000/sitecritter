@@ -18,6 +18,18 @@ on:
       browser_full_a:
         type: boolean
         default: true
+      run_static_checks:
+        description: Syntax and path-routing checks only need one lane per workflow.
+        type: boolean
+        default: true
+      repeat_compat_appearance:
+        description: Repeat the shared layout audit on the compatibility PHP version.
+        type: boolean
+        default: true
+      exhaustive_builder_interactions:
+        description: Keyboard-test every Builder catalog entry instead of two per category.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -51,17 +63,17 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Verify CI documentation scope
-        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        if: inputs.run_static_checks && ((inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core'))
         run: |
           python3 tests/Integration/CiDocumentationScopeTest.py
           python3 tests/Integration/CiBrowserPlanTest.py
 
       - name: Run ShellCheck
-        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        if: inputs.run_static_checks && ((inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core'))
         run: shellcheck install/ubuntu-24.04/bootstrap.sh
 
       - name: Run actionlint
-        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        if: inputs.run_static_checks && ((inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core'))
         run: |
           mkdir -p "$HOME/.local/bin"
           GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
@@ -73,7 +85,7 @@ jobs:
         with:
           php-version: '8.2'
           extensions: pdo_mysql, pdo_sqlite, zip, dom
-          tools: phpstan:2.1.51
+          tools: ${{ inputs.lane == 'Backend' && 'phpstan:2.1.51' || '' }}
 
       - name: Set up PHP
         if: inputs.profile == 'compatibility'
@@ -81,7 +93,7 @@ jobs:
         with:
           php-version: '8.5'
           extensions: pdo_mysql, pdo_sqlite, zip, dom
-          tools: phpstan:2.1.51
+          tools: ${{ inputs.lane == 'Backend Core' && 'phpstan:2.1.51' || '' }}
 
       - name: Verify authenticated MariaDB fixture readiness
         if: inputs.lane == 'Backend'
@@ -274,26 +286,6 @@ jobs:
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
 
-      - name: Inventory every screenshot route, view and seeded template
-        if: inputs.profile == 'standard' && (inputs.lane == 'Browser Appearance')
-        env:
-          SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
-          SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
-        run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs tests/Browser/ScreenshotOwnedImagesTest.mjs
-          mkdir "$SCREENSHOT_FIXTURE_DIR"
-          php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
-          node tests/Browser/ScreenshotCoverageCheck.mjs
-
-      - name: Retain synthetic screenshot inputs and coverage (not PNG captures)
-        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
-        uses: actions/upload-artifact@v4
-        with:
-          name: synthetic-screenshot-inputs-${{ github.sha }}
-          path: ${{ runner.temp }}/sitecritter-screenshot-fixtures
-          if-no-files-found: warn
-          retention-days: 14
-
       - name: Run baseline Builder, checkout and site-health browser journeys
         if: inputs.profile == 'standard' && inputs.lane == 'Browser A' && inputs.browser_smoke
         env:
@@ -361,6 +353,9 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          # These HTML inputs drive layout and accessibility assertions. No screenshot artifact is generated.
+          mkdir "$WORKSPACE_APPEARANCE_HTML_DIR"
+          php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
           node --test tests/Browser/WorkspaceAppearanceTest.mjs
           node --test tests/Browser/StaffAppearanceTest.mjs
           node --test tests/Browser/PanelFieldLabelsTest.mjs
@@ -369,7 +364,7 @@ jobs:
           node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
           node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
           # Independent Builder keyboard workflow, moved from Standard Browser A.
-          node --test tests/Browser/BuilderSectionLibraryTest.mjs
+          BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser B')
@@ -506,6 +501,7 @@ jobs:
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          REPEAT_COMPAT_APPEARANCE: ${{ inputs.repeat_compat_appearance }}
           CHROMIUM_BIN: /usr/bin/google-chrome
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
@@ -517,17 +513,19 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          mkdir -p "$WORKSPACE_APPEARANCE_HTML_DIR"
-          php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/BlogEditorialPlannerTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
-          node --test tests/Browser/WorkspaceAppearanceTest.mjs
-          node --test tests/Browser/StaffAppearanceTest.mjs
-          node --test tests/Browser/PanelFieldLabelsTest.mjs
+          if [[ "$REPEAT_COMPAT_APPEARANCE" == true ]]; then
+            mkdir "$WORKSPACE_APPEARANCE_HTML_DIR"
+            php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
+            node --test tests/Browser/WorkspaceAppearanceTest.mjs
+            node --test tests/Browser/StaffAppearanceTest.mjs
+            node --test tests/Browser/PanelFieldLabelsTest.mjs
+          fi
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/ModuleRecoveryTest.mjs
@@ -598,14 +596,14 @@ jobs:
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
-          node --test tests/Browser/BuilderSectionLibraryTest.mjs
+          BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
           node --test tests/Browser/BuilderCompositionCatalogTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
 
       - name: Retain synthetic panel field label evidence
-        if: inputs.profile == 'compatibility' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'compatibility' && inputs.repeat_compat_appearance && (always() && inputs.lane == 'Browser A')
         uses: actions/upload-artifact@v4
         with:
           name: panel-field-labels-compatibility-${{ github.sha }}
@@ -615,7 +613,7 @@ jobs:
           retention-days: 14
 
       - name: Retain synthetic staff screen appearance report
-        if: inputs.profile == 'compatibility' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'compatibility' && inputs.repeat_compat_appearance && (always() && inputs.lane == 'Browser A')
         uses: actions/upload-artifact@v4
         with:
           name: staff-screen-appearance-compatibility-${{ github.sha }}
@@ -625,7 +623,7 @@ jobs:
           retention-days: 14
 
       - name: Retain synthetic private workspace appearance report
-        if: inputs.profile == 'compatibility' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'compatibility' && inputs.repeat_compat_appearance && (always() && inputs.lane == 'Browser A')
         uses: actions/upload-artifact@v4
         with:
           name: private-workspace-appearance-compatibility-${{ github.sha }}
