@@ -571,7 +571,10 @@ for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
   await page.waitForURL(origin + '/#website-plans');
   assert.equal(await page.locator('.site-home-plan:visible').count(), 1);
   assert.equal(await page.locator('.site-home-plan:visible a').getAttribute('href'), '/register?plan=22');
-  await page.getByLabel('Only plans with Builder').press('Space');
+  const builderType = page.getByRole('radio', {name: 'Use Builder'});
+  assert.equal(await builderType.isChecked(), true);
+  await builderType.press('ArrowLeft');
+  assert.equal(await page.getByRole('radio', {name: 'All plans'}).isChecked(), true);
   assert.equal(await page.locator('.site-home-plan:visible').count(), 2);
   await noOverflow(page);
  });
@@ -631,13 +634,58 @@ test('monthly estimates respect inbox limits, exact cents and the hosting-only h
  assert.equal(requests.length, 1);
 });
 
+for (const width of [320, 768, 1440]) test('Compare hosting needs, recover an empty match and keep the email estimate at ' + width, async t => {
+    const {page, requests} = await environment(t, {width, theme: width === 320 ? 'dark' : 'light'});
+    await page.goto(origin);
+    const intent = name => page.getByRole('radio', {name, exact: true});
+    const capacity = page.getByRole('combobox', {name: 'Min. storage', exact: true});
+    const offer = page.getByRole('combobox', {name: 'Email estimate', exact: true});
+    const count = page.getByLabel('Inboxes', {exact: true});
+    const visible = page.locator('.site-home-plan:visible');
+    const totals = visible.locator('.home-plan-total');
+    await offer.selectOption('24');
+    await count.fill('3');
+    assert.match(await page.locator('#home-estimate-note').innerText(), /3 × \$4.17 = \$12.51/);
+    await capacity.selectOption('25');
+    assert.equal(await visible.count(), 1);
+    assert.equal(await visible.getByRole('heading').innerText(), 'Your own site');
+    await intent('Use Builder').press('Space');
+    assert.equal(await visible.count(), 0);
+    const reset = page.getByRole('button', {name: 'Show all website plans'});
+    assert.ok(await reset.isVisible());
+    await noOverflow(page);
+    await reset.press('Enter');
+    assert.ok(await intent('All plans').evaluate(e => e.checked && document.activeElement === e));
+    assert.equal(await capacity.inputValue(), '0');
+    assert.equal(await count.inputValue(), '3');
+    assert.deepEqual(await totals.allTextContents(), ['With email · $24.51 / month', 'With email · $32.51 / month']);
+    await intent('Bring a site').press('Space');
+    assert.equal(await visible.count(), 1);
+    assert.equal(await visible.locator('a').getAttribute('href'), '/register?plan=23');
+    await capacity.selectOption('25');
+    await page.getByRole('link', {name:'See Builder plans'}).press('Enter');
+    assert.ok(await intent('Use Builder').isChecked());
+    assert.equal(await capacity.inputValue(), '0');
+    assert.equal(await visible.locator('a').getAttribute('href'), '/register?plan=22');
+    assert.equal(await totals.innerText(), 'With email · $24.51 / month');
+    await noOverflow(page);
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+    await noOverflow(page);
+    assert.ok(await page.locator('.home-plan-intent label').evaluateAll(options =>
+        options.every(option => option.scrollWidth <= option.clientWidth + 1)));
+    assert.equal(requests.length, 1);
+    await visible.locator('a').press('Enter');
+    await page.waitForURL(origin + '/register?plan=22');
+    assert.equal(await page.locator('[name=plan]').inputValue(), '22');
+});
+
 test('flat monthly email, approval-only hosting and a catalog without Builder', async t => {
  const {page, fixture} = await environment(t);
  for (const control of ['approval-plan','flat-mail','no-builder']) await fixture({control});
  await page.goto(origin);
  assert.equal(await page.locator('.home-approval a').getAttribute('href'), '/login');
  assert.doesNotMatch(await page.content(), /Private team name|plan=29|Raw web hosting|plan=28/);
- assert.equal(await page.locator('.home-studio,[data-builder-filter]').count(), 0);
+ assert.equal(await page.locator('.home-studio,.home-plan-intent').count(), 0);
  await page.locator('[data-mail-offer]').selectOption('24');
  assert.equal(await page.locator('[data-inbox-count]').isVisible(), false);
  assert.deepEqual(await page.locator('.home-plan-total').allTextContents(), ['With email · $24.00 / month', 'With email · $32.00 / month']);
