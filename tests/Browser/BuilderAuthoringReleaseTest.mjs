@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerCanvasCases} from './builder-canvas-cases.mjs';
 import {registerDesignCases} from './builder-design-cases.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -42,7 +43,7 @@ async function mount(t,call,options){
   let result;
   if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
   else if(url.origin===origin&&url.pathname==='/uploads/service-10/sample.png')result=await call({photo:true});
-  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/preview)?)?)?$/.test(url.pathname)){
+  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/canvas|\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/preview)?)?)?$/.test(url.pathname)){
    const params=new URLSearchParams(request.postData()||''),form=Object.fromEntries(params);for(const name of ['omitted'])if(params.has(name+'[]'))form[name]=params.getAll(name+'[]');
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }else{unexpected.push(url.href);return route.abort();}
@@ -56,6 +57,7 @@ async function mount(t,call,options){
  return {context,requests,unexpected};
 }
 registerDesignCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasCases({test, fixture, mount, origin, publicOrigin, base});
 
 for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:true}])test(`saved structured content through preview review exact delivery and rollback ${options.width} ${options.js?'JS dark':'native noJS'}`,async t=>{
  const call=fixture(t);const saved=await save(call);assert.equal(saved.managedUploads,true);assert.equal(saved.selectedId,null);
