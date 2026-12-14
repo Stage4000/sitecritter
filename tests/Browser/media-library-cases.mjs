@@ -166,13 +166,21 @@ test('Photo inspector handles an unavailable preview and retries before prefilli
     const {page, control, origin} = await environment(t, {viewport: {width: 390, height: 844}});
     const mug = await control({op: 'seed', service: 10, name: 'Mug.png', description: 'A porcelain cup.'});
     const before = await control({op: 'state'});
-    let offline = false;
-    await page.route('**' + library + '/' + mug.id + '/image', route => offline
-        ? route.fulfill({status: 503, body: 'Unavailable'}) : route.continue());
     await page.goto(origin + library + '?native_product=1');
     const first = link(page, 'Preview image: Mug.png');
     await first.locator('img').evaluate(img => img.decode());
-    offline = true;
+    // Keep the decoded thumbnail, but force a separate authorized preview
+    // request so in-memory image reuse cannot skip the synthetic outage.
+    const previewUrl = await first.evaluate(anchor => {
+        const url = new URL(anchor.href);
+        url.searchParams.set('synthetic-preview', '1');
+        anchor.href = url.href;
+        return url.href;
+    });
+    let attempts = 0;
+    await page.route(previewUrl, route => ++attempts === 1
+        ? route.fulfill({status: 503, headers: {'cache-control': 'no-store'}, body: 'Unavailable'})
+        : route.continue());
     await first.press('Enter');
     const dialog = preview(page);
     const retry = button(dialog, 'Retry preview');
@@ -181,9 +189,10 @@ test('Photo inspector handles an unavailable preview and retries before prefilli
     assert.equal(await dialog.locator('img').count(), 0);
     assert.equal(await button(dialog, 'Next image').count(), 0);
     await fits(page);
-    offline = false;
+    assert.equal(attempts, 1);
     await retry.press('Enter');
     await usePhoto(dialog, 'Use this photo');
+    assert.equal(attempts, 2);
     await page.getByText('Photo selected. Save the product draft to keep this change.', {exact: true}).waitFor();
     assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), String(mug.id));
     assert.deepEqual(await control({op: 'state'}), before);
