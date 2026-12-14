@@ -87,6 +87,7 @@ try {
     $router->get('/catalog', [CustomerController::class, 'catalog']);
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
+    $router->post($base . '/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->post($base . '/templates/apply', [BuilderController::class, 'applyTemplate']);
     $router->get($base . '/pages/{pageId}', [BuilderController::class, 'editPage']);
     $router->post($base . '/pages/{pageId}', [BuilderController::class, 'updatePage']);

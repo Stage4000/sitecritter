@@ -56,24 +56,31 @@ export function registerCanvasCases({test, fixture, mount, origin, publicOrigin,
             const width = el.ownerDocument.defaultView.innerWidth;
             return {width, overflow: el.scrollWidth > width};
         });
+        if (width === 1440) assert.deepEqual(await viewport(), {width: 1200, overflow: false});
+        await button('Fit').press('Enter');
         const fit = await viewport();
         for (const [device, size] of [['Phone', 390], ['Desktop', 1200], ['Fit', fit.width]]) {
             await button(device).press('Enter');
             assert.deepEqual(await viewport(), {width: size, overflow: false});
             assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
         }
-        await button('Hide editing controls').press('Enter');
-        await first.locator('a.button').first().click();
-        assert.equal(page.url(), create);
-        await button('Show editing controls').press('Enter');
+        const inspector = dialog.getByRole('complementary', {name: 'Block settings'});
+        await inspector.waitFor();
         for (const [part, selector] of [
             ['.lead', '.studio-subheading-field input'], ['.content-copy', '.studio-body-field textarea'],
-            ['a.button', '.studio-link-field input'], ['img', '.studio-media-controls summary'],
             ['h1', '.studio-heading-field input'],
         ]) {
             await first.locator(part).first().click();
+            const input = frame.locator('[data-canvas-text]');
+            assert.equal(await input.inputValue(), await inspector.locator(selector).inputValue(), part);
+            await input.press('Escape');
+            assert.ok(await inspector.isVisible());
+        }
+        for (const [part, selector] of [['a.button', '.studio-link-field input'], ['img', '.studio-media-controls summary']]) {
+            await first.locator(part).first().click();
             assert.ok(await page.evaluate(selector => document.activeElement.matches(selector), selector), part);
         }
+        assert.equal(page.url(), create);
         const heading = 'Sunlit rooms & custom furniture';
         await dialog.locator('.studio-heading-field input').fill(heading);
         await waitForPreview(dialog);
@@ -97,12 +104,12 @@ export function registerCanvasCases({test, fixture, mount, origin, publicOrigin,
         await page.locator('[data-canvas-open]').press('Enter');
         await waitForPreview(dialog);
         await button('Create page').press('Enter');
-        await page.waitForURL(/\/builder\/pages\/[0-9]+$/);
+        await page.waitForURL(/\/builder\/pages\/[0-9]+#design-1$/);
         const saves = requests.filter(r => r.method === 'POST' && r.path !== canvas);
         assert.equal(saves.length, 1);
         assert.equal(saves[0].result.status, 302);
         assert.equal(saves[0].result.selectedId, null);
-        await page.goto(page.url() + '/preview');
+        await page.goto(page.url().split('#')[0] + '/preview');
         await page.getByRole('heading', {name: heading}).waitFor();
         assert.equal(await page.locator('[data-canvas-block]').count(), 0);
         if (width === 1440) {
@@ -179,8 +186,10 @@ export function registerCanvasCases({test, fixture, mount, origin, publicOrigin,
         assert.equal((await call({path: base})).audits, saved.audits);
         const response = page.waitForResponse(request => request.url() === origin + base + '/pages/1' && request.request().method() === 'POST');
         await dialog.getByRole('button', {name: 'Save draft'}).press('Enter');
-        await response;
-        await dialog.waitFor({state: 'hidden'});
+        assert.equal((await response).status(), 200);
+        await dialog.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        assert.ok(await dialog.isVisible(), 'Saving a draft keeps the selected block open');
+        assert.equal(await dialog.locator('[data-entry-property=price]').last().inputValue(), '$90');
         const state = await call({path: base + '/pages/1/preview'});
         assert.equal(state.selectedId, null);
         assert.ok(state.body.includes('$90'));
@@ -219,7 +228,8 @@ export function registerCanvasCases({test, fixture, mount, origin, publicOrigin,
         await dialog.waitFor({state: 'hidden'});
         assert.equal(await page.locator('.studio-card .studio-heading-field input').first().inputValue(), heading);
         await open.press('Enter');
-        await dialog.getByRole('button', {name: 'Add after'}).press('Enter');
+        await dialog.locator('[data-canvas-add]').press('Enter');
+        assert.equal(await dialog.locator('[data-place=after]').getAttribute('aria-pressed'), 'true');
         await page.locator('[data-palette-search]').waitFor();
         assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue())[0].heading, heading);
         assert.ok(requests.filter(r => r.method === 'POST').every(r => r.path === canvas));
