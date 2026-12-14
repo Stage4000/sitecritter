@@ -449,7 +449,7 @@ final class SiteWorkspaceController
                 includeSavedAlertRecipient: $detail && $directOwner);
             $context['canChangeInbox'] = $canChangeInbox;
             $context['canExportMessages'] = $directOwner;
-            $context['batchInbox'] = !$detail && $request->input('organize') === '1';
+            $context['batchInbox'] = $canChangeInbox && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
@@ -473,7 +473,7 @@ final class SiteWorkspaceController
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
             'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request),
             'received_from'=>$dates?->from, 'received_through'=>$dates?->through,
-            'organize'=>$submission === null && $request->input('organize') === '1' ? '1' : null]);
+            'organize'=>$request->input('organize') === '1' ? '1' : null]);
         return '/services/' . $service . '/forms' . ($submission !== null ? '/' . $submission : '') . ($query !== '' ? '?' . $query : '');
     }
 
