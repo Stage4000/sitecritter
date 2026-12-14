@@ -22,7 +22,6 @@ use Throwable;
 final class AdminOperatorAlertsController
 {
     private const HEADERS = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
-    private const DEFAULTS = ['state'=>'unresolved', 'severity'=>'all', 'source'=>'all', 'number'=>'', 'since'=>'all'];
 
     public function __construct(private readonly Application $app) {}
 
@@ -49,11 +48,9 @@ final class AdminOperatorAlertsController
             $before=$this->cursor($request->input('before'));
             $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
             return $this->app->render('admin/operator-alerts',$listing+[
-                'queuePath'=>'/admin/alerts',
                 'requestReferencesEnabled'=>$this->app->config('platform_failure_capture', false) === true,
-                'filterSuffix'=>$this->suffix($filters),
-                'detailSuffix'=>$this->suffix($filters,$before),
-                'filtersActive'=>$filters!==self::DEFAULTS,
+                'filterSuffix'=>OperatorAlertFilters::suffix($filters),
+                'detailSuffix'=>OperatorAlertFilters::suffix($filters,$before),
             ])->withHeaders(self::HEADERS);
         } catch (InvalidArgumentException) { return $this->unavailable(422); }
         catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
@@ -155,7 +152,7 @@ final class AdminOperatorAlertsController
         try {
             $actor=$this->actor(); $id=$this->positive($request->route('id'));
             $filters=$this->filters($request); $before=$this->cursor($request->input('before'));
-            $detail=(new OperatorAlertQueueService($this->app))->detail($actor,$id);
+            $detail=(new OperatorAlertQueueService($this->app))->detail($actor,$id,$filters,$before);
             return $this->detailResponse($detail,$filters,$before);
         } catch (InvalidArgumentException) { return $this->unavailable(422); }
         catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
@@ -167,7 +164,7 @@ final class AdminOperatorAlertsController
 
     private function change(Request $request, bool $legacy): Response
     {
-        $actor=null; $id=null; $filters=self::DEFAULTS; $before=null; $revision=null; $fingerprint=null; $action=null; $reason=null;
+        $actor=null; $id=null; $filters=OperatorAlertFilters::DEFAULTS; $before=null; $revision=null; $fingerprint=null; $action=null; $reason=null;
         try {
             $actor=$this->actor(); $id=$this->positive($request->route('id'));
             $token=$request->bodyInput('_csrf');
@@ -221,7 +218,7 @@ final class AdminOperatorAlertsController
      */
     private function detailResponse(array $detail,array $filters,?int $before,int $status=200,array $recovery=[]): Response
     {
-        $id=(int)$detail['alert']['id']; $suffix=$this->suffix($filters,$before);
+        $id=(int)$detail['alert']['id']; $suffix=OperatorAlertFilters::suffix($filters,$before);
         if (is_array($detail['alert'] ?? null) && ($detail['alert']['isStripeReconciliation'] ?? false) === true) {
             try {
                 $detail['stripeEvidence'] = StripeReconciliationEvidence::forAlert($this->app->db()->pdo(), $id);
@@ -251,7 +248,7 @@ final class AdminOperatorAlertsController
     {
         $read=fn(string $key):mixed=>$post?$request->bodyInput($key):$request->input($key);
         $result=[];
-        foreach (self::DEFAULTS as $key=>$default) {
+        foreach (OperatorAlertFilters::DEFAULTS as $key=>$default) {
             $raw=$read($key); if ($raw===null) { $raw=$default; }
             $result[$key]=$raw;
         }
@@ -259,17 +256,9 @@ final class AdminOperatorAlertsController
     }
 
     /** @param array<string,string> $filters */
-    private function suffix(array $filters,?int $before=null): string
-    {
-        $query=[];
-        foreach(self::DEFAULTS as $key=>$default) { if($filters[$key]!==$default) { $query[$key]=$filters[$key]; } }
-        if($before!==null) { $query['before']=$before; }
-        return $query===[]?'':'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986);
-    }
-    /** @param array<string,string> $filters */
     private function redirect(int $id,array $filters,?int $before): Response
     {
-        return new Response('',303,self::HEADERS+['Location'=>'/admin/alerts/'.$id.$this->suffix($filters,$before)]);
+        return new Response('',303,self::HEADERS+['Location'=>'/admin/alerts/'.$id.OperatorAlertFilters::suffix($filters,$before)]);
     }
     private function positive(mixed $value): int
     {
