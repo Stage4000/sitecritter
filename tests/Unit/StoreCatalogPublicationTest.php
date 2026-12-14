@@ -49,6 +49,26 @@ return[
             test_assert_throws(fn()=>$f->service()->publish(1,10,1,[100,101,102],0,$r['fingerprint'],true),StoreCatalogPublicationConflict::class);
         }finally{$f->close();}
     },
+    'Private reselection keeps a removed approved product reference without changing the public copy' => static function (): void {
+        $f = new StoreCatalogPublicationFixture();
+        try {
+            $service = $f->service();
+            $review = $f->review([100, 102]);
+            $approved = $service->publish(1, 10, 1, [100, 102], 0, $review['fingerprint'], true);
+            $f->pdo->exec('DELETE FROM website_store_products WHERE id=102');
+            $before = store_catalog_test_state($f);
+            $workspace = $service->workspace(1, 10, 1);
+            test_assert_same([100, 102], $workspace['publication']['productIds']);
+            test_assert_same([100, 102], array_column($workspace['selection'], 'id'));
+            $missing = $workspace['selection'][1];
+            test_assert_same($review['snapshot']['products'][1]['name'], $missing['name']);
+            test_assert_same(false, $missing['eligible']);
+            test_assert_same(false, $missing['photo']);
+            test_assert_same(0, $missing['optionCount']);
+            test_assert_same($review['snapshot'], $service->publicCatalog($approved['key'])['snapshot']);
+            test_assert_same($before, store_catalog_test_state($f));
+        } finally { $f->close(); }
+    },
     'Store catalog managed release uploads symlink supports review private public photo delivery and withdrawal' => static function():void{
         $f=new StoreCatalogPublicationFixture();try{
             $link=$f->managedUploads();test_assert_true(is_link($link));test_assert_same($link,$f->app->config('paths.uploads'));test_assert_same(realpath($f->root.'/shared/uploads'),realpath($link));
