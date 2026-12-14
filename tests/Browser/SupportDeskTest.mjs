@@ -95,6 +95,21 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
     return { context, visitor, agent, origin, fixture, directory };
 }
 
+test('widget uses its exact saved origin and refuses invalid saved configuration', {timeout:30000}, async t=>{
+    const {context,origin,fixture}=await environment(t,320);
+    const widget=origin+'/support-widget.php?site=browser-site-000001';
+    const valid=await context.request.get(widget);
+    assert.equal(valid.status(),200);
+    assert.ok(valid.headers()['content-security-policy'].endsWith('frame-ancestors '+origin));
+    assert.ok((await valid.text()).includes('data-parent-origin="'+origin+'"'));
+
+    fixture('invalid-widget-origin');
+    const invalid=await context.request.get(widget);
+    assert.equal(invalid.status(),404);
+    assert.ok(invalid.headers()['content-security-policy'].endsWith("frame-ancestors 'none'"));
+    assert.equal(await invalid.text(),'Support is currently unavailable.');
+});
+
 test('browser readiness checks local capability without asking permission or showing an alert', {timeout:30000}, async t=>{
     const {context,agent,origin,fixture}=await environment(t,320);
     await context.addInitScript(()=>{
