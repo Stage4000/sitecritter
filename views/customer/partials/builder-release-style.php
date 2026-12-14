@@ -9,8 +9,14 @@
     .publication-workspace :is(button,input,textarea,a,select,summary) { min-height: 44px; max-width: 100%; }
     .publication-workspace :is(a,summary) { text-underline-offset: .2em; }
     .publication-workspace :focus-visible { outline: 3px solid var(--builder-stage-accent); outline-offset: 3px; }
-    .publication-workspace :is(h2,textarea) { scroll-margin-top: 1rem; }
-    .publication-workspace code { white-space: normal; color: inherit; }
+    .publication-workspace :is(h2,textarea,.release-link-group) { scroll-margin-top: 1rem; }
+    .publication-workspace code {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        color: inherit;
+    }
     .publication-workspace label { display: block; margin-block: .5rem; font-weight: 600; }
     .publication-workspace label:has(input[type=checkbox]) {
         display: flex !important;
@@ -27,6 +33,16 @@
         accent-color: var(--builder-stage-accent);
     }
     .publication-workspace button { margin-block: .25rem; }
+    /* Use the existing compact website menu between the phone layout and the desktop rail. */
+    @media (min-width: 768px) and (max-width: 79.999rem) {
+        .site-product-panel .publication-workspace > .site-navigation {
+            padding: 0;
+            border: 0;
+            margin-block: .75rem 1.25rem;
+        }
+        .site-product-panel .publication-workspace > .site-navigation .site-navigation-wide { display: none; }
+        .site-product-panel .publication-workspace > .site-navigation .site-navigation-compact { display: block; min-width: 0; }
+    }
     .publication-workspace .release-review-heading {
         display: grid;
         grid-template-columns: minmax(0, 1fr) min(24%, 11rem);
@@ -40,7 +56,7 @@
     .release-back { font-size: .9rem; text-decoration: none; }
     .publication-workspace .site-builder-release-summary {
         padding: var(--release-space);
-        background: linear-gradient(125deg, transparent 77%, var(--builder-stage-next) 77%) var(--builder-stage-surface);
+        background: var(--builder-stage-surface);
         border-inline-start-width: 1px;
     }
     .release-next, .release-steps, .release-impact {
@@ -50,7 +66,28 @@
         align-items: center;
         gap: .45rem 1rem;
     }
-    .publication-workspace .release-next h2 { margin: 0; font-size: 1.2rem; letter-spacing: -.02em; }
+    .publication-workspace .release-next h2 {
+        display: flex;
+        gap: .6rem;
+        align-items: center;
+        margin: 0;
+        font-size: 1.2rem;
+        letter-spacing: -.02em;
+    }
+    .release-next h2::before {
+        content: "";
+        width: .7rem;
+        height: .7rem;
+        flex: none;
+        border-radius: 50%;
+        background: var(--dash-success-ink);
+        box-shadow: 0 0 0 .25rem var(--dash-success-paper);
+        margin-inline: .25rem;
+    }
+    [data-needs-review=true] .release-next h2::before {
+        background: var(--dash-warning-ink);
+        box-shadow: 0 0 0 .25rem var(--dash-warning-paper);
+    }
     .publication-workspace .site-builder-release-summary .release-next a {
         padding: .5rem 1rem;
         border-radius: .65rem;
@@ -71,6 +108,7 @@
         list-style: none;
     }
     .release-counts strong { font-variant-numeric: tabular-nums; color: var(--builder-stage-accent); }
+    .publication-workspace .release-counts .release-changes span { display: inline; min-height: 0; font-weight: 600; }
     .release-review-status {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -81,6 +119,13 @@
         font-size: .95rem;
     }
     .release-review-status dt { font-size: .8rem; color: var(--dash-muted); }
+    .release-review-status > div:only-child {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: .25rem .65rem;
+    }
     .release-review-status dd { margin: .125rem 0 0; font-weight: 600; }
     .publication-workspace .release-review-status dd span { display: inline; min-height: 0; }
     .release-scope { font-size: .875rem; color: var(--dash-muted); margin: 0 0 .5rem; }
@@ -129,6 +174,30 @@
     .release-page-copy { min-width: 0; flex: 1 1 17rem; }
     .release-page-copy > div { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: center; }
     .release-page-copy p { margin: .25rem 0 0; color: var(--dash-muted); font-size: .875rem; }
+    .release-page-links, .release-inventory a, .release-checks a {
+        display: inline-flex;
+        align-items: center;
+        font-size: .9rem;
+        font-weight: 600;
+    }
+    .release-page-issues summary { cursor: pointer; padding-block: .65rem; font-size: .9rem; font-weight: 600; }
+    .release-page-issues a { display: flex; flex-wrap: wrap; gap: .25rem; }
+    .release-inventory { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; margin-bottom: .5rem; }
+    .release-page-diff {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .45rem .95rem;
+        margin: .65rem 0 0;
+    }
+    .release-page-diff div { min-width: 0; }
+    .release-page-diff dt, .release-page-diff small, .release-link-sources small {
+        display: block;
+        font-size: .815rem;
+        color: var(--dash-muted);
+    }
+    .release-page-diff dd { margin: .15rem 0 0; font-size: .94rem; }
+    .release-page-diff div:first-child code { color: var(--builder-stage-ink); }
+    .release-page-diff code { font-size: .95rem; font-weight: 600; }
     .release-page-tag {
         padding: .2rem .575rem;
         border: 1px solid var(--builder-stage-edge);
@@ -172,6 +241,86 @@
     .release-address-list strong { display: block; color: var(--dash-warning-ink); }
     .release-address-list button { white-space: normal; overflow-wrap: anywhere; font-size: .9rem; }
     .release-addresses .release-review-advanced { padding: 0; border: 0; margin: 1rem 0 0; }
+    .publication-workspace .release-check-heading, .release-link-sources li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .35rem .85rem;
+    }
+    .publication-workspace .release-check-heading { margin-bottom: .65rem; }
+    .publication-workspace .release-check-heading h2 { margin: 0; font-size: 1.2rem; }
+    .publication-workspace .release-checks button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .45rem;
+        font-size: .9rem;
+        white-space: normal;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+    .release-check-heading button svg { flex: none; }
+    .publication-workspace .release-check-heading :is(p,button) { margin: 0; }
+    .publication-workspace .release-checks p { margin: .35rem 0; font-size: .92rem; max-inline-size: 76ch; }
+    .publication-workspace .release-checks :is(.release-check-heading p,.release-check-guide,.release-check-scope) {
+        font-size: .86rem;
+        color: var(--dash-muted);
+    }
+    .publication-workspace .release-checks :is(.release-check-error,.release-check-advice) {
+        padding: .6rem .8rem;
+        max-inline-size: none;
+        border-radius: .6rem;
+        font-weight: 500;
+        background: var(--dash-warning-paper);
+        color: var(--dash-warning-ink);
+    }
+    .publication-workspace .release-checks .release-check-advice {
+        background: var(--dash-success-paper);
+        color: var(--dash-success-ink);
+    }
+    .release-check-list, .release-link-sources { padding: 0; list-style: none; margin: 0; }
+    .release-check-list { display: grid; gap: .9rem; margin: .8rem 0; }
+    .release-link-group {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch;
+        border: 1px solid var(--builder-stage-edge);
+        border-radius: .8rem;
+        overflow-wrap: anywhere;
+    }
+    .release-link-group:target { border-color: var(--builder-stage-accent); }
+    .release-link-route {
+        padding: .9rem 1rem;
+        background: var(--dash-canvas);
+        border-radius: .8rem .8rem 0 0;
+    }
+    .release-link-route h3 {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .25rem .65rem;
+        align-items: center;
+        font-weight: 650;
+        font-size: 1.08rem;
+        margin: 0;
+    }
+    .release-link-route h3 code { font-size: 1rem; }
+    .site-product-panel .publication-workspace .release-link-route h3 code:first-child { color: var(--builder-stage-ink); }
+    .release-link-route svg { color: var(--dash-muted); }
+    .release-link-route .release-optional { color: var(--dash-success-ink); font-weight: 600; }
+    .release-link-sources { align-self: center; padding-inline: 1rem; }
+    .release-link-sources li { padding-block: .75rem; gap: .15rem .65rem; }
+    .release-link-sources li > div { flex: 1 1 9rem; min-width: 0; }
+    .release-link-sources a { gap: .35rem; padding-inline: .7rem; border: 1px solid var(--builder-stage-edge); border-radius: .65rem; }
+    .release-link-sources a:hover { background: var(--builder-stage-next); }
+    .site-product-panel .publication-workspace .release-link-sources small code { font-size: inherit; color: inherit; }
+    .release-link-sources small { margin-top: .2rem; }
+    .release-link-sources li + li { border-block-start: 1px solid var(--builder-stage-edge); }
+    .release-link-sources bdi { font-weight: 630; }
+    @container publish (min-width: 44rem) {
+        .release-link-group { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+        .release-link-route { border-radius: .8rem 0 0 .8rem; }
+    }
     .publication-workspace .site-builder-release-stage > :last-child { margin-bottom: 0; }
     .release-review-advanced {
         margin-block: .75rem;
@@ -197,10 +346,14 @@
         .release-impact { padding-top: .75rem; gap: 0; }
         .release-steps ol { width: 100%; }
         .publication-workspace .release-review-select > button { width: 100%; }
+        .publication-workspace .release-checks button { width: 100%; }
+        .release-link-route, .release-link-sources { padding-inline: .8rem; }
+        .release-inventory { gap: 0 .8rem; }
     }
     @container publish (max-width: 19rem) {
         .publication-workspace .release-review-heading { grid-template-columns: 1fr; }
         .release-review-heading img { display: none; }
         .release-review-heading h1 { line-height: 1.15; }
+        .release-page-diff { grid-template-columns: minmax(0,1fr); }
     }
 </style>

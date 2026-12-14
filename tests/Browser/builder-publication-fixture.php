@@ -57,6 +57,25 @@ try {
             continue;
         }
         $auth->customer=array_key_exists('customer',$input)?$input['customer']:1;
+        if ($service === 10 && ($input['fixtureMovedDestination'] ?? false) === true) {
+            $app->db()->pdo()->exec("UPDATE websites SET name='Tide House' WHERE id=20");
+            $room = ['title'=>'Guest suites', 'slug'=>'/rooms', 'hero_heading'=>'Sleep by the sea', 'hero_body'=>'Four rooms on the north shore.'];
+            $app->builder()->saveDraft(1, 10, $fixture->source->contactPageId, $room, null);
+            $app->builder()->saveDraft(1, 10, $fixture->source->homePageId, [
+                'title'=>'Home', 'slug'=>'/', 'is_homepage'=>1, 'hero_heading'=>'Tide House', 'hero_body'=>'Stay a little longer.',
+                'button_label'=>'Explore our rooms', 'button_url'=>'/rooms',
+            ], null);
+            $app->builder()->createPage(1, 10, [
+                'title'=>'Weekend guide', 'slug'=>'/guide', 'hero_heading'=>'Two days by the water', 'hero_body'=>'A walking guide for guests.',
+                'button_label'=>'Plan your stay', 'button_url'=>'/rooms',
+            ], null);
+            $fixture->publish();
+            $target = ($input['fixtureLongMove'] ?? false) === true ? '/' . str_repeat('s', 190) : '/suites';
+            $app->builder()->saveDraft(1, 10, $fixture->source->contactPageId, ['slug'=>$target] + $room, null);
+            $app->builder()->createPage(1, 10, [
+                'title'=>'Terrace dining', 'slug'=>'/terrace', 'hero_heading'=>'Breakfast outside', 'hero_body'=>'Our morning menu.',
+            ], null);
+        }
         if ($service === 10 && ($input['selectInitialFixtureRelease'] ?? false) === true) {
             $fixture->publish();
         }

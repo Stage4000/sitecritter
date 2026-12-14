@@ -39,9 +39,11 @@ return [
             ['page_id' => 46, 'page_title' => 'Services & <help>', 'path' => '/team/services', 'destination' => '/old-b', 'reason' => 'Path moved.', 'repair' => 'Update the link target.'],
         ];
         $checks = $render(['issues' => $issues, 'scanned_pages' => 2] + $base);
-        test_assert_same(2, substr_count($checks, '<li class="alert alert-warning">'));
-        test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/45">Edit Services &amp; &lt;help&gt; (/services)</a>'));
-        test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/46">Edit Services &amp; &lt;help&gt; (/team/services)</a>'));
+        test_assert_same(2, substr_count($checks, '<li class="release-link-group"'));
+        test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/45">'));
+        test_assert_true(str_contains($checks, 'Services &amp; &lt;help&gt; (/services) in a new tab'));
+        test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/46">'));
+        test_assert_true(str_contains($checks, 'Services &amp; &lt;help&gt; (/team/services) in a new tab'));
         test_assert_true(str_contains($checks, '/old-b</code>'));
         test_assert_true(str_contains($checks, 'Path moved. Update the link target.'));
         test_assert_true(!str_contains($checks, 'No link issues found'));

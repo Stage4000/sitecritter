@@ -15,6 +15,7 @@ use RuntimeException;
 final class BuilderLinkReview
 {
     public const MAX_PAGES = 100;
+    public const REDIRECT_ADVICE = 'This address uses a proposed redirect.';
     private const MAX_ISSUES = 100;
     private const MAX_REDIRECTS = 20;
     private const MAX_HOPS = 5;
@@ -111,7 +112,7 @@ final class BuilderLinkReview
                         $reason = 'The proposed destination has no matching section.';
                         $repair = 'Choose an existing section at ' . $final . ' or link to the whole page.';
                     } else {
-                        $reason = 'This address uses a proposed redirect.';
+                        $reason = self::REDIRECT_ADVICE;
                         $repair = 'Link directly to ' . $final . ($fragment === '' ? '' : '#' . rawurlencode($fragment)) . '.';
                     }
                 } elseif ($destination === null || !isset($eligiblePaths[$destination])) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\View;
 
+use App\Services\BuilderLinkReview;
 use App\Support\CsrfToken;
 use RuntimeException;
 
@@ -100,15 +101,53 @@ final class BuilderPublicationView
         $changedRows = $added + $updated + $removed - count($selectedOnlyPaths);
         $addressChanges = array_diff_key($affected, array_flip($selectedOnlyPaths));
 
+        // One route can be used by several buttons. Show its remedy once, retaining
+        // each source page and link label so an editor can also fix the links directly.
+        $linkGroups = $pageLinks = [];
+        $blockingCount = 0;
+        usort($releaseIssues, static fn (array $left, array $right): int => $left['optional'] <=> $right['optional']);
+        foreach ($releaseIssues as $issue) {
+            $path = $issue['destination'];
+            if (!$issue['optional']) { ++$blockingCount; }
+            if (!isset($linkGroups[$path])) {
+                $linkGroups[$path] = [
+                    'id' => 'release-link-' . (count($linkGroups) + 1), 'destination' => $path,
+                    'optional' => $issue['optional'],
+                    'reason' => $issue['reason'], 'repair' => $issue['repair'], 'sources' => [], 'move' => null,
+                ];
+            }
+            $linkGroups[$path]['sources'][] = $issue;
+            $pageLinks[$issue['page_id']][] = [
+                'id' => $linkGroups[$path]['id'], 'label' => $issue['label'], 'destination' => $path, 'optional' => $issue['optional'],
+            ];
+        }
+        $prioritizeLinks = $blockingCount > 0 && !$checked && $submitted === null && $selected_error === null;
+        if ($prioritizeLinks && $selectedId !== null && $report !== null && $report['complete'] && !$report['hasErrors']) {
+            foreach (self::choices($context['link_repair_tokens'] ?? null) as $token => $line) {
+                if (($suggestionChoices[$token] ?? null) !== $line) {
+                    continue;
+                }
+                $parts = explode(' -> ', $line, 2);
+                if (count($parts) === 2 && isset($linkGroups[$parts[0]]) && !$linkGroups[$parts[0]]['optional']) {
+                    $linkGroups[$parts[0]]['move'] = ['token' => $token, 'to' => $parts[1]];
+                }
+            }
+        }
+        $issueCount = count($releaseIssues);
+        $basePath = '/services/' . $serviceId . '/builder';
         ob_start();
         try {
+            // Surface blocking links first. Otherwise retain the normal pages → checks → confirmation order.
+            require __DIR__ . '/../../views/customer/partials/builder-release-checks.php';
+            $linkCheckMarkup = (string) ob_get_contents();
+            ob_clean();
 ?>
 <div class="container py-4 site-workspace publication-workspace" data-workspace-unsaved="<?= $submitted !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= self::escape((string) $draftRevision) ?>">
     <?php require __DIR__ . '/../../views/customer/partials/builder-release-style.php'; ?>
     <?= SiteNavigationView::render($serviceId, $serviceType, $actor, 'redirects', true, false, false, false, false, false, null, false) ?>
     <header class="site-module-header site-builder-release-header release-review-heading">
         <div>
-            <a class="release-back" href="/services/<?= $serviceId ?>/builder">
+            <a class="release-back" href="<?= self::escape($basePath) ?>">
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
                 Back to Builder
             </a>
@@ -120,7 +159,8 @@ final class BuilderPublicationView
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?></div><?php endif; ?>
     <?php if ($publication_notice !== null): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
-    <section class="site-builder-release-summary" aria-labelledby="builder-release-state">
+    <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
+        data-needs-review="<?= !$checked || $submitted !== null || $selected_error !== null ? 'true' : 'false' ?>">
         <div class="release-next">
             <?php if ($selected_error !== null): ?>
                 <h2 id="builder-release-state">Check your release history</h2>
@@ -131,11 +171,14 @@ final class BuilderPublicationView
             <?php elseif ($savedPages === []): ?>
                 <h2 id="builder-release-state">Start with a homepage</h2>
                 <a href="/services/<?= $serviceId ?>/builder/pages/create">Create your first page</a>
+            <?php elseif ($prioritizeLinks): ?>
+                <h2 id="builder-release-state"><?= $blockingCount ?> saved <?= $blockingCount === 1 ? 'link needs' : 'links need' ?> review</h2>
+                <a href="#saved-link-checks">See what needs fixing</a>
             <?php elseif (!$checked): ?>
                 <h2 id="builder-release-state">Review needs attention</h2>
                 <a href="#saved-link-checks">See what needs fixing</a>
             <?php elseif ($releaseIssues !== []): ?>
-                <h2 id="builder-release-state">Check the flagged links</h2>
+                <h2 id="builder-release-state"><?= $issueCount ?> <?= $issueCount === 1 ? 'link uses a redirect' : 'links use redirects' ?></h2>
                 <a href="#saved-link-checks">Inspect links</a>
             <?php elseif ($alreadySelected): ?>
                 <h2 id="builder-release-state">This version is already selected</h2>
@@ -150,7 +193,7 @@ final class BuilderPublicationView
                 <li><strong><?= $pageCount ?></strong> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</li>
                 <li><strong><?= $redirectCount ?></strong> <?= $redirectCount === 1 ? 'redirect' : 'redirects' ?></li>
                 <?php if ($comparePages): ?>
-                    <li>Page changes vs. selection · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
+                    <li class="release-changes"><span>Page changes vs. selection</span> · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
                 <?php endif; ?>
             </ul>
         <?php endif; ?>
@@ -159,17 +202,19 @@ final class BuilderPublicationView
                 <strong>
                     <?php if ($originChanged): ?>The website address will change
                     <?php elseif ($uncovered): ?><?= $uncovered ?> previous <?= $uncovered === 1 ? 'address has' : 'addresses have' ?> no destination
-                    <?php else: ?><?= count($affected) ?> previous <?= count($affected) === 1 ? 'address changes' : 'addresses change' ?>
+                    <?php else: ?><?= count($affected) ?> previous <?= count($affected) === 1 ? 'address will change' : 'addresses will change' ?>
                     <?php endif; ?>
                 </strong>
                 <a href="#release-addresses">Review address changes</a>
             </div>
         <?php endif; ?>
         <dl class="release-review-status" aria-label="Website release status">
+            <?php if ($reviewOrigin !== null): ?>
             <div>
                 <dt>Website address</dt>
-                <dd><span><?= $reviewOrigin !== null ? self::escape($reviewOrigin) : 'Available after checks pass' ?></span></dd>
+                <dd><span><?= self::escape($reviewOrigin) ?></span></dd>
             </div>
+            <?php endif; ?>
             <div>
                 <dt>Current selection</dt>
                 <dd><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : (!$checked ? 'A saved release is selected' : ($alreadySelected ? 'The reviewed release is selected' : 'A different release is selected'))) ?></dd>
@@ -178,8 +223,9 @@ final class BuilderPublicationView
         <p class="release-scope">Selecting a release does not activate hosting or check the live site.</p>
         <nav class="release-steps" aria-label="Publishing steps">
             <ol role="list">
-                <li><a href="#release-saved-pages">Saved pages</a></li>
+                <?php if (!$prioritizeLinks): ?><li><a href="#release-saved-pages">Saved pages</a></li><?php endif; ?>
                 <li><a href="#saved-link-checks" aria-label="Jump to saved link checks">Link checks</a></li>
+                <?php if ($prioritizeLinks): ?><li><a href="#release-saved-pages">Saved pages</a></li><?php endif; ?>
                 <li><?php if ($submitted !== null): ?><a href="#redirect-draft">Save or discard unsaved redirects</a>
                     <?php elseif ($canSelect): ?><a href="#checked-release-confirmation">Review checked release</a>
                     <?php else: ?><span>No checked release ready</span><?php endif; ?>
@@ -188,9 +234,10 @@ final class BuilderPublicationView
             <a href="#redirect-draft">Edit redirect draft</a>
         </nav>
     </section>
+    <?php if ($prioritizeLinks): ?><?= $linkCheckMarkup ?><?php endif; ?>
     <section class="release-pages" aria-labelledby="release-saved-pages">
         <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
-        <p>Preview each saved version. If you edit a page, reopen this review.</p>
+        <p>Preview or edit a page in a new tab. After saving, return here and recheck your pages.</p>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
         <?php if ($comparePages && $changedRows > 0 && count($savedPages) > $changedRows): ?>
             <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only</label>
@@ -217,22 +264,53 @@ final class BuilderPublicationView
                     default => 'Unchanged',
                 };
             ?>
-            <li<?= $changed ? ' data-page-change' : '' ?>>
+            <li<?= $changed ? ' data-page-change' : '' ?> id="release-page-<?= $id ?>" tabindex="-1">
                 <div class="release-page-copy">
                     <div>
                         <strong><?= self::escape($page['title']) ?></strong>
                         <span class="release-page-tag"><?= $badge ?></span>
                     </div>
+                    <?php if ($changed): ?>
+                    <dl class="release-page-diff">
+                        <div>
+                            <dt>Selected</dt>
+                            <dd><?php if ($selectedPage === null): ?>Not included
+                                <?php else: ?><code><?= self::escape($selectedPage['path']) ?></code> <small>Revision <?= $selectedPage['revision'] ?></small><?php endif; ?>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>In this review</dt>
+                            <dd><?php if ($pageBinding === null): ?>Not included
+                                <?php else: ?><code><?= self::escape($pageBinding['path']) ?></code> <small>Revision <?= $pageBinding['revision'] ?></small><?php endif; ?>
+                            </dd>
+                        </div>
+                    </dl>
+                    <?php else: ?>
                     <p><code><?= self::escape($page['slug']) ?></code>
                         <?php if ($pageBinding !== null): ?> · Saved revision <?= $pageBinding['revision'] ?><?php endif; ?>
                     </p>
+                    <?php endif; ?>
                     <?php if ($selected_page_bindings !== null): ?>
-                        <p class="<?= $changed || ($selectedPage !== null && !$savedMatches) ? 'release-page-prior' : 'visually-hidden' ?>" data-release-page-state="<?= $selectedPage === null ? 'absent' : ($savedMatches ? 'matches' : 'different') ?>">
+                        <p class="<?= !$changed && $selectedPage !== null && !$savedMatches ? 'release-page-prior' : 'visually-hidden' ?>" data-release-page-state="<?= $selectedPage === null ? 'absent' : ($savedMatches ? 'matches' : 'different') ?>">
                             <?php if ($selectedPage === null): ?>Not in the selected release.
                             <?php elseif ($savedMatches): ?>This saved draft matches the selected release.
                             <?php else: ?>The selected release uses a different saved version at <code><?= self::escape($selectedPage['path']) ?></code>.
                             <?php endif; ?>
                         </p>
+                    <?php endif; ?>
+                    <?php if (isset($pageLinks[$id][1])): ?>
+                        <details class="release-page-issues">
+                            <summary><?= count($pageLinks[$id]) ?> link checks</summary>
+                            <?php foreach ($pageLinks[$id] as $link): ?>
+                                <a class="release-page-links" href="#<?= self::escape($link['id']) ?>">
+                                    <bdi><?= self::escape($link['label']) ?></bdi> · <code><?= self::escape($link['destination']) ?></code>
+                                </a>
+                            <?php endforeach; ?>
+                        </details>
+                    <?php elseif (isset($pageLinks[$id][0])): ?>
+                        <a class="release-page-links" href="#<?= self::escape($pageLinks[$id][0]['id']) ?>">
+                            1 link <?= $pageLinks[$id][0]['optional'] ? 'using a redirect' : 'to review' ?><span class="visually-hidden"> on <?= self::escape($page['title']) ?></span>
+                        </a>
                     <?php endif; ?>
                 </div>
                 <div class="release-page-actions">
@@ -303,36 +381,19 @@ final class BuilderPublicationView
         <?php endif; ?>
     </section>
     <?php endif; ?>
-    <section class="site-builder-release-stage" aria-labelledby="saved-link-checks"><h2 id="saved-link-checks" tabindex="-1">Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
-        <?php if (isset($report) && !$report['complete']): ?>
-            <p>The link check did not finish. It may have missed issues.</p>
-        <?php elseif (isset($report) && !$report['hasErrors'] && $report['issues'] === []): ?>
-            <?php if (($report['scanned_pages'] ?? null) === 0): ?>
-                <p>No pages were checked. Save a public page in Builder and make sure it’s not left out of the next release.</p>
-                <a class="d-inline-flex align-items-center" href="/services/<?= self::escape((string) $serviceId) ?>/builder">Open this site’s Builder</a>
-            <?php elseif ($release_error === null && ($report['scanned_pages'] ?? 0) > 0): ?>
-                <p>No link issues found on the <?= $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
-            <?php endif; ?>
-        <?php endif; ?>
-        <?php if ($releaseIssues !== []): ?>
-            <ul class="list-unstyled" role="list">
-                <?php foreach ($releaseIssues as $issue): ?>
-                    <li class="alert alert-warning">
-                        <p class="mb-1"><strong><?= self::escape($issue['page_title']) ?></strong> (<code><?= self::escape($issue['path']) ?></code>)</p>
-                        <p class="mb-1">Link: <code><?= self::escape($issue['destination']) ?></code></p>
-                        <p class="mb-1"><?= self::escape($issue['reason']) ?> <?= self::escape($issue['repair']) ?></p>
-                        <a class="d-inline-flex align-items-center" href="/services/<?= self::escape((string) $serviceId) ?>/builder/pages/<?= self::escape((string) $issue['page_id']) ?>">Edit <?= self::escape($issue['page_title']) ?> (<?= self::escape($issue['path']) ?>)</a>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-        <?php endif; ?>
-        <?php if ($release_error !== null): ?><p role="alert" class="alert alert-warning"><?= self::escape($release_error) ?></p><?php endif; ?>
-    </section>
+    <?php if (!$prioritizeLinks): ?><?= $linkCheckMarkup ?><?php endif; ?>
     <?php if ($canSelect): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= self::escape((string) $serviceId) ?>/builder/releases">
         <h2 id="checked-release-confirmation" tabindex="-1"><?= $alreadySelected ? 'Keep or reselect this release' : 'Select this saved website release' ?></h2>
         <?php if ($alreadySelected): ?>
             <p>This release is already selected. No further action is needed here.</p>
         <?php endif; ?>
+        <nav class="release-inventory" aria-label="Review before selecting">
+            <a href="#release-saved-pages"><?= $pageCount ?> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</a>
+            <?php if ($addressChanges !== [] || $selectedOnlyPaths !== [] || $originChanged): ?>
+                <a href="#release-addresses">Address changes</a>
+            <?php endif; ?>
+            <a href="#saved-link-checks"><?= $issueCount === 0 ? 'Saved link checks' : ($issueCount === 1 ? '1 redirected link' : $issueCount . ' redirected links') ?></a>
+        </nav>
         <p>This selects the reviewed files and saved redirects together. It does not activate hosting or deploy a live site.</p>
         <?php if ($uncovered || $originChanged): ?>
             <div class="release-impact needs-review">
@@ -556,7 +617,7 @@ final class BuilderPublicationView
         return $releases;
     }
 
-    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,destination:string,reason:string,repair:string}>,scanned_pages:?int}|null */
+    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,optional:bool}>,scanned_pages:?int}|null */
     private static function report(mixed $value): ?array
     {
         if (!is_array($value)) {
@@ -572,6 +633,8 @@ final class BuilderPublicationView
                 return ['complete' => false, 'hasErrors' => true, 'issues' => $issues, 'scanned_pages' => null];
             }
             $issues[] = ['page_id' => $id, 'page_title' => $row['page_title'], 'path' => $row['path'],
+                'label' => self::text($row['label'] ?? null) ?? 'Link',
+                'optional' => $row['reason'] === BuilderLinkReview::REDIRECT_ADVICE,
                 'destination' => $row['destination'], 'reason' => $row['reason'], 'repair' => $row['repair']];
         }
         return ['complete' => ($value['complete'] ?? false) === true,
