@@ -571,6 +571,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $save('state-first-visit', $render('customer/dashboard', $base, 'customer'),
+        ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
     $firstWebsite = $siteOperations['service'];
     $guide = new App\Services\OnboardingService();
     $firstWebsite['onboarding'] = $guide->serviceChecklist($firstWebsite);
