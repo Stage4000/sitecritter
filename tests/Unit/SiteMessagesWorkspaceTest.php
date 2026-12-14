@@ -150,6 +150,49 @@ return [
             test_assert_same(57,(int)$app->forms()->workspace(1,10,null,57)['message']['id']);
         } finally {$fixture->cleanup();}
     },
+    'Reading beyond the first page resumes at a matching receipt without counting or moving unrelated messages' => static function (): void {
+        [$fixture, $app, $pdo] = site_messages_fixture();
+        try {
+            $pdo->exec("UPDATE website_form_submissions SET submitted_name='Schedule 100%_!' WHERE id % 2=1;
+                UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id=55;
+                UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=53;
+                PRAGMA query_only=ON;");
+            $forms = $app->forms();
+            $dates = App\Services\FormInboxDateRange::fromInput('2026-10-31', '2026-10-31');
+            $read = static fn (int $id): array => $forms->workspace(1, 10, before:57, submissionId:$id,
+                messageSearch:'100%_!', sourcePage:$fixture->contactPageId, dates:$dates, review:'needs', includeOlder:true);
+            $first = $read(51);
+            test_assert_same(true, $first['messageMatchesList']);
+            test_assert_same(1, $first['messagePagePosition']);
+            test_assert_same(null, $first['newerMessageId']);
+            test_assert_same(49, $first['olderMessageId']);
+            $edge = $read(3);
+            test_assert_same(25, $edge['messagePagePosition']);
+            test_assert_same(57, $edge['messageReturnBefore']);
+            test_assert_same(1, $edge['olderMessageId']);
+            $past = $read(1);
+            test_assert_same(true, $past['messageMatchesList']);
+            test_assert_same(null, $past['messagePagePosition']);
+            test_assert_same(3, $past['newerMessageId']);
+            test_assert_same(null, $past['olderMessageId']);
+            test_assert_same(3, $past['messageReturnBefore']);
+            test_assert_same(57, $past['before']);
+            test_assert_same([1], array_map('intval', array_column($past['messages'], 'id')));
+            foreach ([57,55,53,2] as $id) {
+                $excluded = $read($id);
+                test_assert_same(false, $excluded['messageMatchesList']);
+                test_assert_same(null, $excluded['messagePagePosition']);
+            }
+            test_assert_same(3, $read(2)['newerMessageId']);
+            test_assert_same(1, $read(2)['olderMessageId']);
+            $unfiltered = $forms->workspace(1, 10, submissionId:2, includeOlder:true);
+            test_assert_same(3, $unfiltered['messageReturnBefore']);
+            test_assert_same(null, $unfiltered['before']);
+            test_assert_throws(fn () => $forms->workspace(2, 10, submissionId:2, includeOlder:true), RuntimeException::class);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'Alert attention filters scoped lists before paging and preserves the selected folder' => static function (): void {
         [$fixture,$app,$pdo]=site_messages_fixture();
         try {
@@ -209,7 +252,7 @@ return [
             test_assert_same([53],array_map('intval',array_column($archive['messages'],'id')));
             test_assert_same([57,54],array_map('intval',array_column($forms->exportMessages(1,10,false,true,'',null,
                 App\Services\FormInboxDateRange::fromInput('',''),''),'id')));
-            $detail=$forms->workspace(1,10,submissionId:57,alertAttention:true);
+            $detail=$forms->workspace(1,10,submissionId:57,alertAttention:true,includeOlder:true);
             test_assert_same('sending',$detail['message']['email_state']);
             test_assert_same(false,$detail['message']['email_can_retry']);
             extract($detail);
