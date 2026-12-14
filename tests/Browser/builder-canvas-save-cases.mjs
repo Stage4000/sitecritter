@@ -189,6 +189,9 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
         await page.locator('#builder-page-title').fill('');
         await open();
         await save.press('Enter');
+        await dialog.locator('[data-page-field=title]:focus:invalid').waitFor();
+        assert.ok(await dialog.isVisible());
+        await dialog.locator('[data-page-advanced]').press('Enter');
         await page.locator('#builder-page-title:focus:invalid').waitFor();
         assert.equal(saves().length, 0);
         await page.locator('#builder-page-title').fill('   ');

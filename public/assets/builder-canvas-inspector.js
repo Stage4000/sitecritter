@@ -1,3 +1,5 @@
+import {connectImageChoices} from './builder-canvas-images.js?v=1';
+
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
 function mount(target, destination) {
@@ -96,7 +98,8 @@ function connectPanelWidth(dialog, signal) {
     });
 }
 
-export function createInspector(dialog, signal) {
+export function createInspector(dialog, signal, service) {
+    const images = connectImageChoices(dialog, signal, service);
     connectPanelWidth(dialog, signal);
     const fields = dialog.querySelector('.visual-fields');
     const tabs = dialog.querySelectorAll('[data-panel]');
@@ -114,6 +117,7 @@ export function createInspector(dialog, signal) {
     for (const button of tabs) button.addEventListener('click', () => show(button.dataset.panel));
 
     function release() {
+        images.release();
         while (restore.length) restore.pop()();
     }
 
@@ -158,5 +162,5 @@ export function createInspector(dialog, signal) {
         reveal(field || first || content.querySelector('button, input, textarea'));
     }
 
-    return {display, release, reveal, show, startBlock};
+    return {display, release, reveal, show, startBlock, syncImages: images.sync};
 }

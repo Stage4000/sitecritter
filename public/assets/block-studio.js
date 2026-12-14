@@ -1429,13 +1429,29 @@
     const contentLink = document.querySelector('[data-builder-content-link]');
     const designTarget = /^#design(?:-([1-9]|[12][0-9]|30))?$/;
     if (canPreview) {
+        // Inert template links keep the classic and no-JS forms independent of
+        // the editor bundle. Wait for the whole workspace before moving fields.
+        const styles = Array.from(canvasTemplate.content.querySelectorAll('link[rel="stylesheet"]'),
+            source => source.cloneNode());
+        const loadStyle = link => new Promise((resolve, reject) => {
+            if (link.sheet) { resolve(); return; }
+            link.onload = resolve;
+            link.onerror = () => {
+                link.remove();
+                reject(new Error('Visual editor stylesheet unavailable'));
+            };
+            // Place overrides after the shared block-studio.css on this form.
+            if (!link.isConnected) studio.before(link);
+        });
         const openDesign = async () => {
             if (canvasButton.disabled) return;
             canvasButton.disabled = true;
             const unavailable = studio.querySelector('[data-canvas-error]');
             unavailable.hidden = true;
             try {
-                const {openCanvas} = await import('/assets/builder-canvas.js?v=2');
+                const [{openCanvas}] = await Promise.all([
+                    import('/assets/builder-canvas.js?v=3'), ...styles.map(loadStyle),
+                ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
