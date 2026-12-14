@@ -30,7 +30,7 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-gallery-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-1">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
@@ -40,8 +40,74 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <div class="studio-intro">
         <div><h2 id="block-studio-title">Page content</h2>
             <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
-        <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
+        <div class="studio-start-actions">
+            <?php if ($sectionLibraryAllowed): ?>
+                <button type="button" class="studio-button" aria-haspopup="dialog" data-canvas-open hidden>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <rect x="2" y="3" width="20" height="17" rx="3"/><path d="M2 8h20M15 8v12M6 12h5M6 15h3"/>
+                    </svg>
+                    Visual editor
+                </button>
+            <?php endif; ?>
+            <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
+        </div>
     </div>
+    <?php if ($sectionLibraryAllowed): ?>
+        <template data-canvas-dialog>
+            <dialog class="block-studio visual-editor" aria-labelledby="visual-editor-title" aria-describedby="visual-notice">
+                <div class="visual-top">
+                    <div class="visual-identity">
+                        <button type="button" data-canvas-done class="studio-button" aria-label="Back to page editor" title="Back to page editor">
+                            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                        </button>
+                        <div><h2 id="visual-editor-title">Visual editor</h2><p id="visual-notice">Back keeps your edits on this page. Save to keep a draft.</p></div>
+                    </div>
+                    <div class="visual-devices" role="group" aria-label="Canvas width">
+                        <button type="button" data-device="fit" aria-pressed="true">Fit</button>
+                        <button type="button" data-device="390" aria-pressed="false">Phone</button>
+                        <button type="button" data-device="1200" aria-pressed="false">Desktop</button>
+                    </div>
+                    <div class="visual-finish">
+                        <button type="button" class="studio-button" data-canvas-undo aria-label="Undo block change" title="Undo block change" disabled>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5-6 6 6 6M4 11h10a6 6 0 0 1 6 6v2"/></svg>
+                        </button>
+                        <button type="button" class="studio-button" data-canvas-redo aria-label="Redo block change" title="Redo block change" disabled>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5 6 6-6 6M20 11H10a6 6 0 0 0-6 6v2"/></svg>
+                        </button>
+                        <button type="button" class="studio-button studio-primary" data-canvas-save></button>
+                    </div>
+                </div>
+                <div class="visual-workspace">
+                    <div class="visual-stage">
+                        <div class="visual-summary">
+                            <span data-canvas-status role="status"></span>
+                            <span data-canvas-width></span>
+                            <button type="button" data-canvas-expand aria-controls="visual-inspector" aria-expanded="true" aria-label="Hide editing controls" title="Hide editing controls">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" data-expand-icon/>
+                                    <path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3" data-collapse-icon/>
+                                </svg>
+                            </button>
+                            <button type="button" data-canvas-retry hidden>Try again</button>
+                        </div>
+                        <div class="visual-preview" aria-busy="true" data-canvas-preview></div>
+                    </div>
+                    <div class="visual-inspector" id="visual-inspector">
+                        <div class="visual-controls">
+                            <label for="visual-section">Selected block</label>
+                            <select id="visual-section" autofocus></select>
+                            <div class="visual-arrange">
+                                <button type="button" class="studio-button" data-canvas-up aria-label="Move selected block up">↑ Up</button>
+                                <button type="button" class="studio-button" data-canvas-down aria-label="Move selected block down">↓ Down</button>
+                                <button type="button" class="studio-button" data-canvas-add>Add after</button>
+                            </div>
+                        </div>
+                        <div class="visual-fields"></div>
+                    </div>
+                </div>
+            </dialog>
+        </template>
+    <?php endif; ?>
     <div class="studio-history" role="group" aria-label="Block edit history" aria-describedby="block-history-help">
         <button class="studio-button" type="button" data-history-undo aria-controls="block-studio-list" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo block change</button>
         <button class="studio-button" type="button" data-history-redo aria-controls="block-studio-list" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Redo block change</button>
@@ -167,7 +233,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-gallery-1" defer></script>
+<script src="/assets/block-studio.js?v=visual-canvas-1" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>
