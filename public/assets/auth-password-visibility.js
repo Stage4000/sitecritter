@@ -8,19 +8,18 @@
             || button.form !== field.form) {
             continue;
         }
-        const hide = () => {
-            field.type = 'password';
-            button.textContent = 'Show password';
+        const reveal = visible => {
+            field.type = visible ? 'text' : 'password';
+            button.textContent = visible ? 'Hide' : 'Show';
+            button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
         };
-        button.addEventListener('click', () => {
-            if (field.type === 'password') {
-                field.type = 'text';
-                button.textContent = 'Hide password';
-            } else {
-                hide();
-            }
-        });
+        const hide = () => reveal(false);
+        hide();
+        button.addEventListener('click', () => reveal(field.type === 'password'));
         field.form.addEventListener('submit', hide);
+        // Invalid native fields stop the submit event from firing.
+        field.form.addEventListener('invalid', hide, true);
+        field.form.addEventListener('reset', hide);
         reset.push(hide);
         button.hidden = false;
     }
@@ -46,7 +45,7 @@
             : filled && equal && password.validity.valid ? 'Passwords match.' : '';
         if (status.textContent !== message) status.textContent = message;
         if (mismatch) confirmation.setAttribute('aria-invalid', 'true');
-        else confirmation.removeAttribute('aria-invalid');
+        else if (!confirmation.hasAttribute('data-entry-invalid')) confirmation.removeAttribute('aria-invalid');
         return !mismatch;
     }
 
