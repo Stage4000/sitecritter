@@ -68,60 +68,76 @@
         const heading = studio.querySelector('[data-sample-heading]');
         const brand = studio.querySelector('[data-sample-brand]');
         const caption = studio.querySelector('[data-sample-caption]');
+        const place = studio.querySelector('[data-sample-place]');
         const photo = screen.querySelector('img');
-        const input = studio.querySelector('#sample-title');
+        const siteName = studio.querySelector('#sample-name');
+        const title = studio.querySelector('#sample-title');
+        const facts = studio.querySelector('[data-show-facts]');
         const status = studio.querySelector('[data-sample-status]');
         const scenes = {
-            stay: {brand: brand.textContent, caption: caption.textContent, heading: heading.textContent, layout: 'cover'},
-            table: {brand: 'Fig & Olive', caption: 'A neighbourhood bistro', heading: 'A table for friends.', layout: 'split'},
-            studio: {brand: 'Form Studio', caption: 'Spaces and interiors', heading: 'Room to think.', layout: 'split'},
+            stay: {brand: brand.textContent, caption: caption.textContent, heading: heading.textContent, place: place.textContent, layout: 'cover'},
+            table: {brand: 'Fig & Olive', caption: 'Dinner & drinks', heading: 'A table for friends.', place: 'Portland, OR', layout: 'split'},
+            studio: {brand: 'Form Studio', caption: 'Interior design', heading: 'Room to think.', place: 'Brooklyn, NY', layout: 'split'},
         };
         const drafts = new Map();
-        function renderText(element, value) {
-            element.replaceChildren(document.createTextNode(value));
-        }
         function currentScene() {
             const value = studio.querySelector('[name=example]:checked')?.value;
             return value === 'table' || value === 'studio' ? value : 'stay';
         }
+        function preview(key, draft) {
+            brand.textContent = draft.brand.trim() || scenes[key].brand;
+            heading.textContent = draft.heading.trim() || scenes[key].heading;
+            screen.dataset.layout = draft.layout;
+            for (const row of screen.querySelectorAll('[data-facts]')) {
+                row.hidden = !draft.facts || row.dataset.facts !== key;
+            }
+        }
         function draw() {
             const key = currentScene();
             const scene = scenes[key];
-            const draft = drafts.get(key) || scene;
-            renderText(brand, scene.brand);
-            renderText(caption, scene.caption);
-            screen.dataset.scene = key;
-            screen.dataset.layout = draft.layout;
+            const draft = drafts.get(key) || {...scene, facts: true};
+            caption.textContent = scene.caption;
+            place.textContent = scene.place;
+            if (screen.dataset.scene !== key) {
+                photo.src = '/assets/builder-demos/' + key + '-hero.webp';
+                screen.dataset.scene = key;
+            }
+            siteName.placeholder = scene.brand;
+            title.placeholder = scene.heading;
+            siteName.value = draft.brand;
+            title.value = draft.heading;
+            facts.checked = draft.facts;
             for (const option of studio.querySelectorAll('[name=example-layout]')) {
                 option.checked = option.value === draft.layout;
             }
-            switch (key) {
-                case 'table': photo.src = '/assets/builder-demos/table-hero.webp'; break;
-                case 'studio': photo.src = '/assets/builder-demos/studio-hero.webp'; break;
-                default: photo.src = '/assets/builder-demos/stay-hero.webp';
-            }
-            renderText(heading, draft.heading || scene.heading);
-            input.value = draft.heading;
+            preview(key, draft);
         }
         function edit() {
             const key = currentScene();
-            const layout = studio.querySelector('[name=example-layout]:checked').value;
-            drafts.set(key, {heading: input.value, layout});
-            screen.dataset.layout = layout;
-            renderText(heading, input.value || scenes[key].heading);
+            const draft = {
+                brand: siteName.value,
+                heading: title.value,
+                layout: studio.querySelector('[name=example-layout]:checked').value,
+                facts: facts.checked,
+            };
+            drafts.set(key, draft);
+            preview(key, draft);
         }
         for (const radio of studio.querySelectorAll('[name=example]')) radio.addEventListener('change', () => {
             draw();
-            renderText(status, brand.textContent + ' preview. ' + heading.textContent);
+            status.textContent = brand.textContent + ' preview. ' + heading.textContent;
         });
         for (const radio of studio.querySelectorAll('[name=example-layout]')) radio.addEventListener('change', edit);
-        input.addEventListener('input', edit);
+        facts.addEventListener('change', edit);
+        siteName.addEventListener('input', edit);
+        title.addEventListener('input', edit);
         studio.querySelector('[data-reset-sample]').addEventListener('click', () => {
             drafts.delete(currentScene());
             draw();
-            renderText(status, brand.textContent + ' restored to its original design.');
+            status.textContent = brand.textContent + ' restored to its original design.';
         });
         draw();
+        studio.querySelector('.sample-devices').hidden = false;
         studio.querySelector('.sample-tools').hidden = false;
     }
 
