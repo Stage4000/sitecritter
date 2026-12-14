@@ -23,7 +23,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
     [$workspaceSection] = $scope('workspaceSection');
 }
 ?><div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-gallery-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-1">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>

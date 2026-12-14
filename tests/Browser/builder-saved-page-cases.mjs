@@ -85,6 +85,7 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
             await page.keyboard.press('Escape');
             await dialog.waitFor({state:'hidden'});
             assert.ok(await browse.evaluate(el => el === document.activeElement));
+            await page.locator('dialog iframe').waitFor({state:'detached'});
             assert.equal(await page.locator('dialog iframe').count(), 0);
 
             await page.getByLabel('Find by title or slug').fill('contact');
