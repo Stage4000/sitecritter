@@ -76,6 +76,18 @@ return [
         test_assert_same($expected, $rows());
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='dns_reconciled'")->fetchColumn());
     },
+    'malformed required records fail before a DNS template can be used' => static function (): void {
+        $policy = new DnsRecordTemplatePolicy();
+        $required = $policy->requiredMailRecords('example.test', 'mail.example.test', '203.0.113.25', 'test-key');
+        $mx = $required[1];
+        foreach ([null, ['type' => 'MX'], array_replace($mx, ['priority' => '10']),
+            array_replace($mx, ['value' => ['mail.example.test']])] as $invalid) {
+            test_assert_throws(fn () => $policy->missingRecords([$mx], [$mx, $invalid]),
+                UnexpectedValueException::class, 'invalid record');
+        }
+        test_assert_same([$mx], $policy->missingRecords([null, array_replace($mx, ['priority' => '10'])], [$mx]));
+        test_assert_same([], $policy->missingRecords([null, $mx], [$mx]));
+    },
     'missing record detection is idempotent' => static function (): void {
         test_assert_true(class_exists(DnsRecordTemplatePolicy::class), 'DnsRecordTemplatePolicy class is missing.');
 
