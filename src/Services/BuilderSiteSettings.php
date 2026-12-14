@@ -102,6 +102,10 @@ class BuilderSiteSettings
                 $normalized[$key] = '';
             }
         }
+        $header = BuilderSiteHeader::stored($settings['site_header'] ?? null);
+        if ($header !== null) {
+            $normalized['site_header'] = $header->values();
+        }
         return $normalized;
     }
 
@@ -147,7 +151,7 @@ class BuilderSiteSettings
             'social_links' => array_key_exists('social_links', $input)
                 ? $this->parseSocialLinks(is_string($input['social_links']) ? $input['social_links'] : '')
                 : $current['social_links'],
-        ] + $textStyles;
+        ] + $textStyles + array_intersect_key($current, ['site_header' => true]);
     }
 
     /**

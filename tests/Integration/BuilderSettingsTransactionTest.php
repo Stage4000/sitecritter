@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Services\BuilderHeaderEditor;
+use App\Services\BuilderSiteHeader;
 use App\Services\BuilderPageValidationException;
 use App\Services\BuilderSettingsTransaction;
 use App\Services\BuilderDraftTransaction;
@@ -64,15 +66,31 @@ if (($argv[1] ?? '') === '--settings-race-worker') {
     exit(0);
 }
 
+if (($argv[1] ?? '') === '--header-race-worker') {
+    [$database, $version, $design] = array_slice($argv, 2);
+    test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
+    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    $result = (new BuilderHeaderEditor($app))->save(1, 1, 10, '1:1:10:20', $version,
+        BuilderSiteHeader::fromRequest($design), static function (): void {});
+    echo $result['conflict'] ? "conflict\n" : "saved\n";
+    exit(0);
+}
+
 /** @param list<list<string>> $requests */
-function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests, bool $settings = false): array
+function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests, string $mode = 'draft'): array
 {
+    $waitingFor = match ($mode) {
+        'draft' => 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE',
+        'settings' => 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE',
+        'header' => 'SELECT w.id, w.service_id, w.name, w.theme_json%FROM websites w JOIN services s%FOR UPDATE',
+    };
     $workers = [];
     $pdo->beginTransaction();
     try {
         $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
         foreach ($requests as $request) {
-            $process = proc_open([PHP_BINARY, __FILE__, $settings ? '--settings-race-worker' : '--draft-race-worker', $database, ...$request],
+            $process = proc_open([PHP_BINARY, __FILE__, '--' . $mode . '-race-worker', $database, ...$request],
                 [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
             test_assert_true(is_resource($process), 'Could not start builder race worker.');
             fclose($pipes[0]);
@@ -81,7 +99,7 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
         $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE ?");
         $deadline = microtime(true) + 8;
         do {
-            $check->execute([$database, $settings ? 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE' : 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE']);
+            $check->execute([$database, $waitingFor]);
             $waiting = (int) $check->fetchColumn();
             $check->closeCursor();
             if ($waiting === count($requests)) { break; }
@@ -174,7 +192,7 @@ try {
     echo "[PASS] MariaDB ambient transaction remains owned by its caller\n"; $passed++;
 
     $snapshot = App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10);
-    $outcomes = run_builder_draft_race($pdo, $server, $database, [[$snapshot['version'],'First concurrent site'],[$snapshot['version'],'Second concurrent site']], settings:true);
+    $outcomes = run_builder_draft_race($pdo, $server, $database, [[$snapshot['version'],'First concurrent site'],[$snapshot['version'],'Second concurrent site']], 'settings');
     test_assert_same(1, count(array_filter($outcomes, static fn($s)=>str_starts_with($s,'saved:'))));
     test_assert_same(1, count(array_filter($outcomes, static fn($s)=>$s==='conflict')));
     test_assert_same(1, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='website_settings_updated'")->fetchColumn());
@@ -231,6 +249,26 @@ try {
     test_assert_same($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = ' . $older)->fetchColumn(),
         $pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id = p.current_revision_id WHERE p.id = ' . $page)->fetchColumn());
     echo "[PASS] Two simultaneous draft restores append exactly one new design revision and one audit record\n"; $passed++;
+
+    $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
+    $headers = new BuilderHeaderEditor($app);
+    $initial = $headers->read(1, 1, 10, '1:1:10:20');
+    $design = $initial['design'];
+    $revisions = $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn();
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        [$initial['version'], json_encode(['layout' => 'studio'] + $design, JSON_THROW_ON_ERROR)],
+        [$initial['version'], json_encode(['layout' => 'journal'] + $design, JSON_THROW_ON_ERROR)],
+    ], 'header'));
+    $winner = $headers->read(1, 1, 10, '1:1:10:20');
+    test_assert_true(in_array($winner['design']['layout'], ['studio', 'journal'], true));
+    $retry = $headers->save(1, 1, 10, '1:1:10:20', $initial['version'],
+        BuilderSiteHeader::fromRequest(json_encode($winner['design'], JSON_THROW_ON_ERROR)), static function (): void {});
+    test_assert_same(['conflict' => false, 'snapshot' => $winner], $retry);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+    $pdo->exec("UPDATE websites SET theme_json='{}' WHERE id=20");
+    echo "[PASS] Concurrent site headers commit once and retry without changing a page revision\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
 

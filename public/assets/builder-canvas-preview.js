@@ -5,7 +5,7 @@ export function createRenderer(form, payload) {
     if (!/^[1-9]\d*$/.test(service)) throw new Error('Missing website');
     const field = name => form.elements.namedItem(name);
 
-    return async function render(signal, wholePage = false, blocks = payload.value) {
+    return async function render(signal, {view = 'blocks', blocks = payload.value, header = null} = {}) {
         const body = new URLSearchParams({
             _csrf: field('_csrf').value,
             page_id: form.dataset.pageId,
@@ -13,8 +13,9 @@ export function createRenderer(form, payload) {
             accent_color: field('accent_color').value,
             block_stack_json: blocks,
         });
-        if (wholePage) {
-            body.set('view', 'page');
+        if (view !== 'blocks') {
+            body.set('view', view);
+            if (header) body.set('header', JSON.stringify(header));
             body.set('path', field('slug').value);
             body.set('menu', field('access_visibility')?.value === 'members' ? 'members'
                 : form.querySelector('#builder-page-hide-navigation').checked ? 'hidden' : 'visible');
@@ -181,7 +182,7 @@ export function connectPagePreview({dialog, render, signal, prepare, publish, de
         if (retry === document.activeElement) back.focus();
         retry.hidden = true;
         try {
-            const {issue, html} = await render(request.signal, true);
+            const {issue, html} = await render(request.signal, {view: 'page'});
             if (current !== request) return;
             if (issue) fail(issue, false);
             else display(html, request);

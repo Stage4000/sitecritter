@@ -54,6 +54,27 @@ alone. Check links to other pages before publishing, since you may need to
 create those destinations or point the links to existing pages.
 Choose **Create page** to save the draft. Publishing is a separate step.
 
+## Design the site header
+
+Open **Pages → Header & menu** or select a custom header on the canvas.
+Check the design against your current page in **Fit**, **Desktop** or **Phone**.
+
+- In **Design**, try Studio, Journal or Island. Set a brand name, use
+  initials or pick a logo from this site's images. For **Show logo only**,
+  the brand name provides the accessible description. Choose **Match page**
+  to copy this page's current accent to the shared header.
+- In **Menu links**, shorten labels without changing page titles. Clear a
+  label to use the title again. Use the arrows or **Alt + ↑** and **Alt + ↓**
+  to reorder links. A featured button stays last. New pages appear here once
+  they're saved, public and included in the site menu.
+- In **Notice**, add a short message above the header. You can link it to a
+  menu page. If that page leaves the menu, the linked notice disappears too.
+
+Use **Show saved** to compare before choosing **Save header**. Saving
+**Original** removes the custom header, menu overrides and notice.
+Header changes apply across the site. Save any edits to the current page
+separately, then review and publish a checked release to update the live site.
+
 ## Choose where a button goes
 
 Choose **Content → Edit link** on a button, card or pricing package. Search

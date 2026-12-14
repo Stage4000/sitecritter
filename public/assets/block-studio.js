@@ -1685,12 +1685,12 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=9'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=10'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
-                    form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps,
+                    form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps, rememberUpload,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),
