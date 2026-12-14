@@ -20,7 +20,8 @@ export function registerPricingCases({test,environment,newPage,addBlock,keyboard
   return card;
  }
  async function openSavedPricing(page) {
-  await page.getByRole('navigation',{name:'Page editing steps'}).getByRole('link',{name:'2. Content',exact:true}).click();
+  // This suite exercises the page form. Content now opens the visual workspace.
+  await page.locator('#block-studio').scrollIntoViewIfNeeded();
   const card=page.locator('.studio-card').first();if(!await card.evaluate(el=>el.open))await card.locator(':scope>summary').click();
  }
  async function save(e) {

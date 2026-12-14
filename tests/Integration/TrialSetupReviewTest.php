@@ -145,6 +145,10 @@ try {
     $page = $dispatch(); $save('history', $page[1]);
     test_assert_true(str_contains($page[1], 'Earlier recorded activity')); test_assert_true(!str_contains($page[1], 'hidden.env'));
     test_assert_true(!str_contains($page[1], 'unknown_private_event'));
+    $earlier = $dispatch('GET', [], ['before_event' => (string)$first['history']['next']]);
+    test_assert_same(200, $earlier[0]); $save('earlier', $earlier[1]);
+    test_assert_true(!str_contains($earlier[1], 'Earlier recorded activity'));
+    test_assert_true(!str_contains($earlier[1], 'hidden.env'));
     test_assert_same(409, $dispatch('GET', [], ['before_event' => ['bad']])[0]);
     test_assert_same(409, $dispatch('GET', [], ['before_event' => '999999'])[0]);
     $_SESSION['auth_user_id'] = 3;
