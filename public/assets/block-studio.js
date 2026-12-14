@@ -3,6 +3,11 @@
     const studio = document.getElementById('block-studio');
     const form = document.getElementById('builder-editor-form');
     if (!studio || !form) return;
+    const canvasButton = studio.querySelector('[data-canvas-open]');
+    const canvasTemplate = studio.querySelector('[data-canvas-dialog]');
+    const canPreview = canvasButton && canvasTemplate && typeof HTMLDialogElement !== 'undefined'
+        && HTMLDialogElement.prototype.showModal && typeof ResizeObserver !== 'undefined'
+        && window.CSS?.supports?.('container-type: size');
     const mode = studio.querySelector('[data-stack-mode]');
     const payload = studio.querySelector('[data-stack-input]');
     const list = studio.querySelector('[data-stack-list]');
@@ -153,6 +158,7 @@
     function setStatus(message) { status.textContent = message; }
     function sync(changed = true, typing = null) {
         payload.value = JSON.stringify(stack);
+        if (canPreview) canvasButton.hidden = !stack.length;
         if (changed) {
             mode.value = 'blocks';
             remember(typing);
@@ -336,12 +342,13 @@
             paletteButton = null;
         }
     }
-    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0 } = {}) {
+    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0, property = '' } = {}) {
         const label = node('label', 'studio-field ' + className);
         label.append(node('span', 'studio-label', title));
         const input = node(area ? 'textarea' : 'input');
         if (area) input.rows = lines || 3;
         else input.type = 'text';
+        if (property) input.dataset.entryProperty = property;
         input.maxLength = max;
         input.value = value || '';
         if (placeholder) input.placeholder = placeholder;
@@ -517,10 +524,11 @@
             entries.replaceChildren();
             block.entries.forEach((entry, index) => {
                 const group = node('fieldset', 'studio-faq-row');
+                group.dataset.editorEntry = String(index);
                 group.append(node('legend', '', 'Question ' + (index + 1)));
                 group.append(
-                    field('Question ' + (index + 1), entry.question, value => { entry.question = value; }, {max:160, placeholder:'What would someone ask?'}),
-                    field('Answer ' + (index + 1), entry.answer, value => { entry.answer = value; }, {area:true,max:1800,placeholder:'Answer in plain language.'}),
+                    field('Question ' + (index + 1), entry.question, value => { entry.question = value; }, {property:'question',max:160, placeholder:'What would someone ask?'}),
+                    field('Answer ' + (index + 1), entry.answer, value => { entry.answer = value; }, {property:'answer',area:true,max:1800,placeholder:'Answer in plain language.'}),
                     button('Remove question ' + (index + 1), () => {
                         block.entries.splice(index, 1); sync(); render(Math.min(index, block.entries.length - 1));
                         setStatus('FAQ question removed.');
@@ -548,9 +556,10 @@
             block.facts.forEach((fact, index) => {
                 const n = index + 1;
                 const group = node('fieldset', 'studio-fact-row');
+                group.dataset.editorEntry = String(index);
                 group.append(node('legend', '', 'Fact ' + n),
-                    field('Value ' + n, fact.value, value => { fact.value = value; }, {max:30, placeholder:'e.g. 24 hours'}),
-                    field('Label ' + n, fact.label, value => { fact.label = value; }, {max:60, placeholder:'e.g. Typical turnaround'}),
+                    field('Value ' + n, fact.value, value => { fact.value = value; }, {property:'value',max:30, placeholder:'e.g. 24 hours'}),
+                    field('Label ' + n, fact.label, value => { fact.label = value; }, {property:'label',max:60, placeholder:'e.g. Typical turnaround'}),
                     button('Remove fact ' + n, () => {
                         block.facts.splice(index, 1); sync(); render(Math.min(index, block.facts.length - 1));
                         setStatus('Quick fact removed.');
@@ -585,21 +594,22 @@
             block[key].forEach((item, index) => {
                 const n = index + 1;
                 const group = node('details', 'studio-entry');
+                group.dataset.editorEntry = String(index);
                 group.open = focus === index || (focus === null && index === 0);
                 const summary = node('summary', '', singular + ' ' + n + (item.heading || item.name ? ': ' + (item.heading || item.name) : ' · Add details'));
                 group.append(summary);
                 const fields = node('div', 'studio-entry-fields');
                 if (type === 'testimonials') {
-                    fields.append(field('Quote ' + n + ' text', item.quote, value => { item.quote = value; }, {area:true,max:1000}),
-                        field('Quote ' + n + ' attribution', item.name, value => { item.name = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {max:80}),
-                        field('Quote ' + n + ' role or organization (optional)', item.role, value => { item.role = value; }, {max:120}));
+                    fields.append(field('Quote ' + n + ' text', item.quote, value => { item.quote = value; }, {property:'quote',area:true,max:1000}),
+                        field('Quote ' + n + ' attribution', item.name, value => { item.name = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {property:'name',max:80}),
+                        field('Quote ' + n + ' role or organization (optional)', item.role, value => { item.role = value; }, {property:'role',max:120}));
                 } else {
-                    fields.append(field(singular + ' ' + n + ' heading', item.heading, value => { item.heading = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {max:120}),
-                        field(singular + ' ' + n + ' description', item.body, value => { item.body = value; }, {area:true,max:1000}));
+                    fields.append(field(singular + ' ' + n + ' heading', item.heading, value => { item.heading = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {property:'heading',max:120}),
+                        field(singular + ' ' + n + ' description', item.body, value => { item.body = value; }, {property:'body',area:true,max:1000}));
                 }
                 if (type === 'cards') {
                     const action = node('details', 'studio-entry-action'); action.append(node('summary', '', 'Optional card link'));
-                    action.append(field('Card ' + n + ' button text', item.button?.label, value => { item.button = {...item.button,label:value}; }, {max:60}),
+                    action.append(field('Card ' + n + ' button text', item.button?.label, value => { item.button = {...item.button,label:value}; }, {property:'button',max:60}),
                         field('Card ' + n + ' button link', item.button?.url, value => { item.button = {...item.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
                     fields.append(action);
                 }
@@ -636,18 +646,19 @@
             editor.replaceChildren(node('p', 'studio-item-guidance', 'Describe your own packages and prices. A package appears publicly after its name and price are filled in. Buttons link to an existing page or contact form.'));
             block.plans.forEach((plan, index) => {
                 const n = index + 1, group = node('details', 'studio-entry');
+                group.dataset.editorEntry = String(index);
                 group.open = focus === index || (focus === null && index === 0);
                 const summary = node('summary', '', 'Package ' + n + (plan.heading ? ': ' + plan.heading : ' · Add details'));
                 const fields = node('div', 'studio-entry-fields');
-                fields.append(field('Package ' + n + ' name', plan.heading, value => { plan.heading = value; summary.textContent = 'Package ' + n + (value ? ': ' + value : ' · Add details'); }, {max:120}),
-                    field('Package ' + n + ' price', plan.price, value => { plan.price = value; }, {max:60,placeholder:'e.g. $99 or Contact for a quote'}),
-                    field('Package ' + n + ' price note (optional)', plan.unit, value => { plan.unit = value; }, {max:60,placeholder:'e.g. per session or one-time'}),
-                    field('Package ' + n + ' description (optional)', plan.body, value => { plan.body = value; }, {area:true,max:1000}),
-                    field('Package ' + n + ' features (one per line, up to 12)', Array.isArray(plan.features) ? plan.features.join('\n') : '', value => { plan.features = value.split('\n').filter(line => line.trim() !== ''); }, {area:true,max:4000}),
+                fields.append(field('Package ' + n + ' name', plan.heading, value => { plan.heading = value; summary.textContent = 'Package ' + n + (value ? ': ' + value : ' · Add details'); }, {property:'heading',max:120}),
+                    field('Package ' + n + ' price', plan.price, value => { plan.price = value; }, {property:'price',max:60,placeholder:'e.g. $99 or Contact for a quote'}),
+                    field('Package ' + n + ' price note (optional)', plan.unit, value => { plan.unit = value; }, {property:'unit',max:60,placeholder:'e.g. per session or one-time'}),
+                    field('Package ' + n + ' description (optional)', plan.body, value => { plan.body = value; }, {property:'body',area:true,max:1000}),
+                    field('Package ' + n + ' features (one per line, up to 12)', Array.isArray(plan.features) ? plan.features.join('\n') : '', value => { plan.features = value.split('\n').filter(line => line.trim() !== ''); }, {property:'features',area:true,max:4000}),
                     check('Highlight package ' + n, plan.featured === true, value => { plan.featured = value; }),
-                    field('Package ' + n + ' badge (optional)', plan.badge, value => { plan.badge = value; }, {max:60,placeholder:'e.g. For growing teams'}));
+                    field('Package ' + n + ' badge (optional)', plan.badge, value => { plan.badge = value; }, {property:'badge',max:60,placeholder:'e.g. For growing teams'}));
                 const action = node('details', 'studio-entry-action');action.append(node('summary', '', 'Optional package link'));
-                action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {max:60}),
+                action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {property:'button',max:60}),
                     field('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
                 fields.append(action);
                 const typography = node('details', 'studio-plan-typography');
@@ -693,7 +704,7 @@
         grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
         if (illustration) grid.append(illustration);
         if (block.type === 'hero') {
-            grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
+            grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {className:'studio-link-field', max: 26}),
                 field('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }, {max: 1000}));
         }
         if (block.type === 'form') {
@@ -817,8 +828,8 @@
             const jump = outlineList.children[index]?.querySelector('button');
             if (jump) jump.textContent = outlineText(block, index);
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
-        if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
-        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {className:'studio-subheading-field', max:220, placeholder:'A short introduction'}));
+        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {className:'studio-body-field',area:true,max:5000,placeholder:'Add your own text'}));
         const typography = node('details', 'studio-entry');
         typography.append(node('summary', '', 'Text styles'));
         typography.append(fontStyle(block, 'Heading style', 'heading'));
@@ -828,7 +839,7 @@
         if (block.type === 'form') typography.append(fontStyle(block, 'Introduction style', 'intro'));
         copyFields.append(typography);
         if (block.type === 'cta') copyFields.append(
-            field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {max:26,placeholder:'Tell visitors what to do next'}),
+            field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {className:'studio-link-field',max:26,placeholder:'Tell visitors what to do next'}),
             field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
@@ -1358,6 +1369,39 @@
         setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
+    if (canPreview) {
+        canvasButton.addEventListener('click', async () => {
+            if (canvasButton.disabled) return;
+            canvasButton.disabled = true;
+            try {
+                const {openCanvas} = await import('/assets/builder-canvas.js?v=1');
+                if (!stack.length || !studio.isConnected) return;
+                if (!palette.hidden) setPalette(false);
+                openCanvas({
+                    form, list, payload, template: canvasTemplate,
+                    read: () => ({
+                        index: Math.max(0, stack.indexOf(activeBlock)),
+                        labels: stack.map(outlineText),
+                        undo: !historyUndo.disabled, redo: !historyRedo.disabled,
+                    }),
+                    select(index) { activeBlock = stack[index]; },
+                    move, restoreHistory,
+                    finish(index, insert) {
+                        if (stack.length) {
+                            focusCard(index);
+                            if (insert) list.children[index].querySelector('[data-insert-after]').click();
+                        } else paletteTriggers[0].focus();
+                        if (!insert) setStatus('Back in the page editor. Save your draft to keep any changes.');
+                    }
+                });
+            } catch {
+                setStatus('Visual editor unavailable. Continue editing the blocks below.');
+            } finally {
+                canvasButton.disabled = false;
+            }
+        });
+    }
+
     sync(false);
     remember();
     draw();
