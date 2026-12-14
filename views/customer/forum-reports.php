@@ -115,7 +115,24 @@ $detailSuffix = '?' . http_build_query($detailQuery);
                         <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span>
                     </div>
                     <p class="forum-description mb-0"><?= e($item['reason']) ?></p>
+                    <?php
+                        $reportedAt = \App\Support\SavedTimestamp::parse($item['created_at'] ?? null);
+                        $decisionAt = \App\Support\SavedTimestamp::parse($item['current_decision_at'] ?? null);
+                        if ($reportedAt !== null && $decisionAt !== null && $decisionAt < $reportedAt) {
+                            $decisionAt = null;
+                        }
+                    ?>
                     <p class="small text-body-secondary mb-0" id="report-reference-<?= (int) $item['id'] ?>">Report #<?= (int) $item['id'] ?></p>
+                    <?php if ($reportedAt !== null || $decisionAt !== null): ?>
+                        <p class="small text-body-secondary mb-0 d-flex flex-wrap column-gap-3 row-gap-1">
+                            <?php if ($reportedAt !== null): ?>
+                                <span>Reported <time data-report-time="reported" datetime="<?= e($reportedAt->format('Y-m-d\TH:i:s')) ?>"><?= e($reportedAt->format('M j, Y H:i')) ?></time></span>
+                            <?php endif; ?>
+                            <?php if ($decisionAt !== null): ?>
+                                <span><?= $resolved ? 'Resolved' : 'Reopened' ?> <time data-report-time="decision" datetime="<?= e($decisionAt->format('Y-m-d\TH:i:s')) ?>"><?= e($decisionAt->format('M j, Y H:i')) ?></time></span>
+                            <?php endif; ?>
+                        </p>
+                    <?php endif; ?>
                     <div><a class="site-link" href="<?= e($queuePath . '/' . (int) $item['id'] . $detailSuffix) ?>" aria-describedby="report-reference-<?= (int) $item['id'] ?>" aria-label="Review report for <?= e($item['thread_title']) ?>">Review report</a></div>
                 </li>
             <?php endforeach; ?>

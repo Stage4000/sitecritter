@@ -60,7 +60,7 @@ final class ForumReportService
             $params['category'] = $categoryId;
         }
         $reports = $search->error !== '' ? [] : $this->query(
-            'SELECT r.id, r.reason, r.created_at, t.title AS thread_title'
+            'SELECT r.id, r.reason, r.created_at, d.created_at AS current_decision_at, t.title AS thread_title'
             . ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION
             . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND COALESCE(d.is_resolved, 0) = :resolved'
             . $categoryScope . $matching . $cursor . ($oldestFirst ? ' ORDER BY r.id ASC' : ' ORDER BY r.id DESC')

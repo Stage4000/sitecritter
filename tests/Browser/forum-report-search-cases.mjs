@@ -15,6 +15,12 @@ export function registerForumReportSearchCases({test, assert, environment, keybo
         await keyboard(page,page.getByRole('button',{name:'Search reports',exact:true}));
         await page.waitForURL(reports+'?state=open&q=100%25_%21&sort='+(oldest?'oldest':'newest'));
         assert.equal(await page.getByRole('link',{name:'Review report for Triage subject',exact:true}).count(),25);
+        const firstId=oldest?1:27;
+        const firstRow=page.locator('#report-reference-'+firstId).locator('..');
+        const savedReported=initial.reports.find(row=>Number(row.id)===firstId).created_at;
+        assert.equal(await firstRow.locator('time[data-report-time="reported"]').getAttribute('datetime'),savedReported.replace(' ','T'));
+        assert.match(await firstRow.innerText(),/Reported [A-Z][a-z]{2}/);
+        assert.equal(await firstRow.locator('time[data-report-time="decision"]').count(),0);
         await fits(page);
         if(process.env.FORUM_REPORT_SEARCH_EVIDENCE) await page.screenshot({path:process.env.FORUM_REPORT_SEARCH_EVIDENCE+'/queue-'+width+'.png',fullPage:true});
         await keyboard(page,page.getByRole('link',{name:oldest?'Newer reports':'Older reports',exact:true}));
@@ -37,6 +43,11 @@ export function registerForumReportSearchCases({test, assert, environment, keybo
         const state=await fixture({path:root+'/reports?state=resolved&q=100%25_%21'});
         assert.deepEqual(state.reports,initial.reports);
         assert.equal(state.reportDecisions.length,initial.reportDecisions.length+1);
+        const resolvedRow=page.locator('#report-reference-'+(oldest?26:2)).locator('..');
+        const last=state.reportDecisions.at(-1);
+        assert.equal(await resolvedRow.locator('time[data-report-time="decision"]').getAttribute('datetime'),last.created_at.replace(' ','T'));
+        assert.match(await resolvedRow.innerText(),/Resolved [A-Z][a-z]{2}/);
+        assert.doesNotMatch(await resolvedRow.innerText(),/Reviewed from filtered results/);
         await page.locator('html').evaluate(el=>el.style.fontSize='200%');
         await fits(page);
     });
