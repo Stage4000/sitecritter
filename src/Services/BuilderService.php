@@ -217,9 +217,16 @@ class BuilderService
         if (!is_array($editor) || !is_array($page) || ($draft['selected_template_page_id'] ?? null) !== $templatePageId) {
             throw new RuntimeException('Template page not found.');
         }
-        $blocks = $draft['block_stack'] ?? BuilderEditorBlocks::fromFields(
-            $editor, $this->sectionLayout()->orderFromInput($editor['section_order'] ?? null)
-        );
+        /** @var mixed $blocks */
+        $blocks = $draft['block_stack'] ?? null;
+        if (!is_array($blocks)) {
+            /** @var mixed $sectionOrder */
+            $sectionOrder = $editor['section_order'] ?? null;
+            if ($sectionOrder !== null && !is_string($sectionOrder)) {
+                throw new RuntimeException('Template page section order is unavailable.');
+            }
+            $blocks = BuilderEditorBlocks::fromFields($editor, $this->sectionLayout()->orderFromInput($sectionOrder));
+        }
         return $this->canvasPreview(
             $customerId, $serviceId, 0, json_encode($blocks, JSON_THROW_ON_ERROR),
             (string) $page['title'], (string) $editor['accent_color'],
