@@ -15,6 +15,7 @@ final class OperatorAlertQueueService
 {
     private const PAGE_SIZE = 25;
     private const MAX_REVISION = 4294967295;
+    private const FROM = ' FROM operator_alerts oa LEFT JOIN operator_alert_triage_heads h ON h.alert_id=oa.id';
     private const ROWS = 'SELECT oa.id,oa.status AS legacy_status,oa.source,oa.severity,oa.job_id,oa.created_at,
         oa.acknowledged_at,oa.acknowledged_by_user_id,
         SHA2(COALESCE(oa.title,\'\'),256) AS title_digest,
@@ -23,20 +24,40 @@ final class OperatorAlertQueueService
         EXISTS(SELECT 1 FROM jobs j WHERE j.id=oa.job_id) AS job_available,
         h.revision AS head_revision,h.state AS head_state,h.first_acknowledged_at,h.first_acknowledged_by_user_id,
         h.resolution_code,h.last_action,h.last_reason,h.last_actor_user_id,h.last_expected_revision,
-        h.last_request_fingerprint,h.last_source_fingerprint,h.last_receipt_fingerprint
-        FROM operator_alerts oa LEFT JOIN operator_alert_triage_heads h ON h.alert_id=oa.id';
+        h.last_request_fingerprint,h.last_source_fingerprint,h.last_receipt_fingerprint' . self::FROM;
 
     public function __construct(private readonly Application $app)
     {
     }
 
     /** @param array<mixed> $filters
-     * @return array<mixed>
+     * @return array<string,mixed>
      */
     public function listing(int $actor, array $filters = [], ?int $before = null): array
     {
         $this->authority($actor);
         $filters = OperatorAlertFilters::normalize($filters);
+        [$selection, $params] = $this->pageSql($filters, $before);
+        /** @var list<array<mixed>> $rows PDO::FETCH_ASSOC returns a row list. */
+        $rows = $this->query(self::ROWS . $selection, $params)->fetchAll(PDO::FETCH_ASSOC);
+        $hasOlder = count($rows) > self::PAGE_SIZE;
+        $alerts = array_map(OperatorAlertProjection::alert(...), array_slice($rows, 0, self::PAGE_SIZE));
+        $types = $this->jobTypes($alerts);
+        foreach ($alerts as $key => $alert) {
+            $alerts[$key]['jobLabel'] = self::jobLabel($alert, $types);
+        }
+        return ['filters' => $filters, 'alerts' => $alerts, 'before' => $before,
+            'patterns' => OperatorAlertPatterns::group($alerts, $types),
+            'nextBefore' => $hasOlder ? $alerts[self::PAGE_SIZE - 1]['id'] : null];
+    }
+
+    /**
+     * Both the queue and the detail reader use the same normalized filters and page boundary.
+     * @param array<string,string> $filters
+     * @return array{string,array<string,int|string>}
+     */
+    private function pageSql(array $filters, ?int $before, bool $newerPage = false): array
+    {
         if ($before !== null && $before < 1) { throw new InvalidArgumentException('Choose a valid recorded alert page.'); }
         $where = [];
         $params = [];
@@ -51,8 +72,15 @@ final class OperatorAlertQueueService
         }
         if ($filters['source'] !== 'all') {
             $source = ($mysql ? 'BINARY oa.source' : 'oa.source COLLATE BINARY') . '=:source';
-            $where[] = $filters['source'] === 'job_queue' ? $source : '(oa.source IS NULL OR NOT (' . $source . '))';
+            $where[] = $filters['source'] === 'other' ? '(oa.source IS NULL OR NOT (' . $source . '))' : $source;
             $params['source'] = 'job_queue';
+            $jobType = OperatorAlertPatterns::jobType($filters['source']);
+            if ($jobType !== null) {
+                // A known type refines the job queue only. Unrelated sources can also carry a job ID.
+                $type = $mysql ? 'BINARY j.type' : 'j.type COLLATE BINARY';
+                $where[] = 'EXISTS (SELECT 1 FROM jobs j WHERE j.id=oa.job_id AND ' . $type . '=:job_type)';
+                $params['job_type'] = $jobType;
+            }
         }
         if ($filters['number'] !== '') {
             $where[] = '(oa.id=:alert_number OR oa.job_id=:job_number)';
@@ -64,22 +92,32 @@ final class OperatorAlertQueueService
             $params['since'] = gmdate('Y-m-d H:i:s', time() - ($filters['since'] === '7d' ? 7 : 30) * 86400);
             $params['now'] = gmdate('Y-m-d H:i:s');
         }
-        if ($before !== null) { $where[] = 'oa.id < :before'; $params['before'] = $before; }
-        /** @var list<array<mixed>> $rows PDO::FETCH_ASSOC returns a row list. */
-        $rows = $this->query(self::ROWS . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
-            . ' ORDER BY oa.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $params)->fetchAll(PDO::FETCH_ASSOC);
-        $hasOlder = count($rows) > self::PAGE_SIZE;
-        $alerts = array_map(OperatorAlertProjection::alert(...), array_slice($rows, 0, self::PAGE_SIZE));
-        return ['filters' => $filters, 'alerts' => $alerts, 'before' => $before,
-            'patterns' => $this->patterns($alerts),
-            'nextBefore' => $hasOlder ? $alerts[self::PAGE_SIZE - 1]['id'] : null];
+        if ($before !== null) {
+            $where[] = $newerPage ? 'oa.id >= :before' : 'oa.id < :before';
+            $params['before'] = $before;
+        }
+        $order = $newerPage ? ' ASC' : ' DESC';
+        return [($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
+            . ' ORDER BY oa.id' . $order . ' LIMIT ' . (self::PAGE_SIZE + 1), $params];
+    }
+
+    /**
+     * @param array<mixed> $alert
+     * @param array<int,string> $types
+     */
+    private static function jobLabel(array $alert, array $types): ?string
+    {
+        if ($alert['source'] !== 'job_queue' || $alert['jobAvailable'] !== true) {
+            return null;
+        }
+        return OperatorAlertPatterns::label($types[(int) $alert['jobId']] ?? '');
     }
 
     /**
      * @param list<array<mixed>> $alerts
-     * @return list<array{label:string,severity:string,count:int,first:?string,last:?string,highestAlertId:int}>
+     * @return array<int,string>
      */
-    private function patterns(array $alerts): array
+    private function jobTypes(array $alerts): array
     {
         $ids = [];
         foreach ($alerts as $alert) {
@@ -87,7 +125,7 @@ final class OperatorAlertQueueService
                 $ids[(int)$alert['jobId']] = (int)$alert['jobId'];
             }
         }
-        if (count($alerts) < 2 || $ids === []) {
+        if ($ids === []) {
             return [];
         }
         // The IDs come only from the already capped, authorized page. Never
@@ -104,19 +142,76 @@ final class OperatorAlertQueueService
                 $types[(int)$row['id']] = $row['type'];
             }
         }
-        return OperatorAlertPatterns::group($alerts,$types);
+        return $types;
     }
 
-    /** @return array<mixed> */
-    public function detail(int $actor, int $alertId): array
+    /**
+     * @param array<string,string> $filters
+     * @return list<int>
+     */
+    private function pageIds(array $filters, ?int $before, bool $newerPage = false): array
+    {
+        [$selection, $params] = $this->pageSql($filters, $before, $newerPage);
+        /** @var list<int|string> $rows PDO::FETCH_COLUMN returns a list of numeric IDs. */
+        $rows = $this->query('SELECT oa.id' . self::FROM . $selection, $params)->fetchAll(PDO::FETCH_COLUMN);
+        return array_map('intval', $rows);
+    }
+
+    /**
+     * A decision can remove an alert from the current filter. Locate the surrounding
+     * records by ID even when the alert itself no longer has a position on the page.
+     * @param array<mixed> $filters
+     * @return array{count:int,position:?int,newer:?array{id:int,before:?int},older:?array{id:int,before:?int}}
+     */
+    private function navigation(int $id, array $filters, ?int $before): array
+    {
+        $filters = OperatorAlertFilters::normalize($filters);
+        $ids = $this->pageIds($filters, $before);
+        $count = min(count($ids), self::PAGE_SIZE);
+        $newer = $older = $position = null;
+        foreach ($ids as $index => $candidate) {
+            if ($candidate < $id) {
+                // The lookahead record is the first match on the older page.
+                $older = ['id' => $candidate, 'before' => $index === self::PAGE_SIZE ? $ids[$index - 1] : $before];
+                break;
+            }
+            if ($index < $count) {
+                if ($candidate > $id) {
+                    $newer = ['id' => $candidate, 'before' => $before];
+                } else {
+                    $position = $index + 1;
+                }
+            }
+        }
+        if ($newer === null && $before !== null && $id < $before) {
+            // At the top of an older page, read one page in reverse to recover the
+            // previous cursor. The boundary itself may no longer match the filter.
+            $previous = $this->pageIds($filters, $before, true);
+            if (isset($previous[0])) {
+                $newer = ['id' => $previous[0], 'before' => $previous[self::PAGE_SIZE] ?? null];
+            }
+        }
+        return ['count' => $count, 'position' => $position, 'newer' => $newer, 'older' => $older];
+    }
+
+    /**
+     * @param array<mixed>|null $filters
+     * @return array<mixed>
+     */
+    public function detail(int $actor, int $alertId, ?array $filters = null, ?int $before = null): array
     {
         $this->authority($actor);
         $alert = OperatorAlertProjection::alert($this->row($alertId));
         $rows = $this->query('SELECT id,action,from_state,to_state,reason,actor_user_id,created_at
             FROM operator_alert_triage_events WHERE alert_id=:alert ORDER BY id DESC LIMIT ' . (self::PAGE_SIZE + 1),
             ['alert' => $alertId])->fetchAll(PDO::FETCH_ASSOC);
-        return ['alert' => $alert, 'history' => array_map(OperatorAlertProjection::history(...), array_slice($rows, 0, self::PAGE_SIZE)),
+        $detail = ['alert' => $alert, 'history' => array_map(OperatorAlertProjection::history(...), array_slice($rows, 0, self::PAGE_SIZE)),
             'historyHasMore' => count($rows) > self::PAGE_SIZE];
+        if ($filters !== null) {
+            $detail['alert']['jobLabel'] = self::jobLabel($alert, $this->jobTypes([$alert]));
+            $detail['navigation'] = $this->navigation($alertId, $filters, $before);
+        }
+        return $detail;
     }
 
     /** @return array<mixed> */

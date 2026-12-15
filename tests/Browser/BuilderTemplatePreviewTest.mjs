@@ -188,6 +188,27 @@ test('a registered owner edits, previews and publishes a starter after fixture a
     await starterJourney(t, browser, root, origin, output);
 });
 
+test('a customer’s long headings and links reflow at 200% text on a small phone', async t => {
+    const fixture = render('restaurant', 'light', 'normal');
+    const {page} = await mount(t, fixture, 320, 'light');
+    await page.goto(origin + '/templates/12/preview');
+    // Use an ordinary site without a demo skin. The editor permits unbroken names.
+    await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+        document.querySelector('.hero h1').textContent = 'Neighborhood dining';
+        document.querySelector('section h2').textContent = 'Highlights';
+        document.querySelector('nav .brand').textContent = 'NeighborhoodKitchen';
+    });
+    const widths = await page.evaluate(() => ({
+        viewport: innerWidth,
+        page: document.documentElement.scrollWidth,
+        clipped: [...document.querySelectorAll('.hero h1, section h2, nav .brand')]
+            .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent),
+    }));
+    assert.equal(widths.page, widths.viewport);
+    assert.deepEqual(widths.clipped, []);
+});
+
 test('editable industry starters fit phones, tablets and desktops in demo and checked output', async t => {
     const run = spawnSync(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/industry-starter-fixture.php')], {
         encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,

@@ -36,7 +36,7 @@ $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
 $backupStatusInput = $argv[5] ?? null;
-if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'manual-receipt'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'manual-receipt', 'completion-order', 'completion-unrecorded'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -71,6 +71,17 @@ $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
 if ($scenario === 'manual-receipt') {
     $manual_backup_pending = true;
     $service['backups'] = [['id'=>43, 'backup_type'=>'daily'] + $older, ['id'=>42] + $queued, ['id'=>41] + $failed];
+    $service['backup_restores'] = [];
+}
+if ($scenario === 'completion-order' || $scenario === 'completion-unrecorded') {
+    $service['backups'] = [
+        ['id'=>45, 'completed_at'=>'9999-01-01 00:00:00'] + $failed,
+        ['id'=>44, 'created_at'=>'2026-12-03 05:00:00', 'completed_at'=>'2026-02-30 05:16:00'] + $older,
+        ['id'=>43, 'created_at'=>'2026-12-02 06:30:00', 'completed_at'=>'2026-12-02 06:20:00'] + $older,
+        ['id'=>42, 'completed_at'=>$scenario === 'completion-order' ? '2026-12-02 05:16:00' : null] + $older,
+        ['id'=>41, 'created_at'=>'2026-12-01 04:30:00', 'completed_at'=>$scenario === 'completion-order' ? '2026-12-02 06:15:00' : null] + $older,
+        ['id'=>40, 'created_at'=>'2026-12-01 03:00:00', 'completed_at'=>'9999-12-31 12:00:00'] + $older,
+    ];
     $service['backup_restores'] = [];
 }
 if ($scenario === 'counts') {

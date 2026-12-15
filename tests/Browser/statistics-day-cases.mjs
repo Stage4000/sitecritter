@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+const origin = 'https://statistics.example.test';
+const report = origin + '/services/10/statistics';
+const saved = report + '?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC';
+const fixture = fileURLToPath(new URL('./statistics-fixture.php', import.meta.url));
+
+async function session(t, chromium, options) {
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+    t.after(() => browser.close());
+    const page = await browser.newPage({serviceWorkers: 'block', reducedMotion: 'reduce', ...options});
+    const requests = [];
+    const errors = [];
+    let mode = 'saved-compare';
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        requests.push(url.href);
+        assert.equal(request.method(), 'GET');
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({contentType: 'text/css', body: readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
+        }
+        assert.equal(url.origin, origin);
+        if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+        if (url.pathname.startsWith('/assets/')) {
+            const types = {css:'text/css', js:'text/javascript', webp:'image/webp', svg:'image/svg+xml'};
+            assert.match(url.pathname, /^\/assets\/[a-zA-Z0-9_./-]+\.(css|js|webp|svg)$/);
+            return route.fulfill({contentType: types[url.pathname.split('.').pop()],
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
+        assert.equal(url.pathname, '/services/10/statistics');
+        const result = spawnSync(process.env.PHP_BINARY || 'php', [fixture, url.pathname + url.search, mode], {encoding:'utf8'});
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stderr, '');
+        const response = JSON.parse(result.stdout);
+        if (response.writes !== undefined) {
+            assert.equal(response.writes, 0);
+            assert.equal(response.observations, 0);
+            assert.equal(response.headers['Referrer-Policy'], 'no-referrer');
+        }
+        return route.fulfill({status:response.status, headers:response.headers, contentType:'text/html', body:response.html});
+    });
+    t.after(() => assert.deepEqual(errors, []));
+    const open = async (source, url = report) => {
+        mode = source;
+        const response = await page.goto(url);
+        assert.equal(response.status(), 200);
+    };
+    return {open, page, requests};
+}
+
+async function fits(page) {
+    const issues = await page.locator('#statistics').evaluate(root => {
+        const problems = [];
+        if (document.documentElement.scrollWidth > innerWidth) problems.push('Page overflow');
+        for (const item of root.querySelectorAll('input, select, a, button, summary, td, th[scope=row]')) {
+            const box = item.getBoundingClientRect();
+            if (!box.width || !box.height) continue;
+            if (box.left < -1 || box.right > innerWidth + 1) problems.push(item.outerHTML.slice(0, 90));
+        }
+        return problems;
+    });
+    assert.deepEqual(issues, []);
+}
+
+export function registerStatisticsDayCases(chromium) {
+    for (const [width, colorScheme] of [[320,'dark'], [390,'light'], [768,'dark'], [1200,'light'], [1440,'dark']]) {
+        test(`Inspect saved traffic by day at ${width}px in ${colorScheme}`, async t => {
+            const {page, open, requests} = await session(t, chromium, {viewport:{width, height:900}, colorScheme, hasTouch:true});
+            await open('saved-compare', saved);
+            const reader = page.locator('[data-day-caption]');
+            const day = page.getByLabel('Inspect traffic by day');
+            const earlier = page.getByRole('button', {name:'Earlier day'});
+            const later = page.getByRole('button', {name:'Later day'});
+            const selected = page.locator('.stats-chart:not(.stats-chart-prior) .stats-day');
+            const fields = reader.locator('dd');
+            assert.ok((await page.locator('.stats-value').first().boundingBox()).y < 850, 'Show the totals on the first screen');
+            assert.equal(await day.inputValue(), '1');
+            assert.deepEqual(await fields.allTextContents(), ['18','12','18 more']);
+            assert.match(await reader.innerText(), /Compared with 0 views on 30 Sep 2026/);
+            assert.equal(await later.getAttribute('aria-disabled'), 'true');
+            const arrows = await Promise.all([earlier.boundingBox(), later.boundingBox()]);
+            assert.equal(arrows[0].y, arrows[1].y, 'Keep both arrows together');
+            assert.equal(arrows[0].y, (await day.boundingBox()).y, 'Keep the arrows beside the selected day');
+            assert.ok(arrows.every(box => box.width >= 44 && box.height >= 44));
+            const bars = await page.locator('.stats-day > div').evaluateAll(nodes => nodes.map(node => {
+                const box = node.getBoundingClientRect();
+                return {left:box.left, right:box.right, top:box.top, bottom:box.bottom};
+            }));
+            assert.equal(bars.length, 4);
+            assert.equal(bars[1].bottom, bars[2].bottom, 'Both series share the baseline');
+            assert.ok(bars[0].right <= bars[2].left && bars[2].right <= bars[1].left && bars[1].right <= bars[3].left,
+                'Each selected day sits beside its own previous day');
+            const before = requests.length;
+            await earlier.press('Enter');
+            assert.equal(await earlier.evaluate(button => button === document.activeElement), true);
+            assert.deepEqual(await fields.allTextContents(), ['0','0','6 fewer']);
+            assert.match(await reader.innerText(), /Compared with 6 views on 29 Sep 2026/);
+            await earlier.press('Space');
+            assert.equal(await day.inputValue(), '0');
+            await later.press('Enter');
+            assert.equal(await day.inputValue(), '1');
+            await day.press('Home');
+            assert.equal(await day.inputValue(), '0');
+            await selected.nth(1).tap();
+            assert.equal(await day.inputValue(), '1');
+            await selected.first().tap();
+            assert.equal(await selected.first().evaluate(el => el.classList.contains('is-inspected')), true);
+            assert.equal(await day.inputValue(), '0');
+            await fits(page);
+            const filters = page.locator('[data-statistics-filters]');
+            const toggle = page.locator('[data-statistics-toggle]');
+            assert.equal(await filters.isHidden(), true);
+            await toggle.press('Enter');
+            const period = page.getByLabel('Period', {exact:true});
+            assert.equal(await period.evaluate(el => el === document.activeElement), true);
+            await period.press('Escape');
+            assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
+            assert.equal(await filters.isHidden(), true);
+            assert.equal(requests.length, before, 'Inspecting dates never transmits a request');
+            await reader.getByRole('link', {name:'View this day only'}).press('Enter');
+            await page.waitForURL(url => url.searchParams.get('end') === '2026-10-01');
+            assert.equal(page.url(), saved.replace('end=2026-10-02','end=2026-10-01'));
+            assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
+            assert.equal(await day.count(), 0, 'Single days do not offer previous and next samples within the chart');
+            assert.equal(await page.locator('.stats-peak').count(), 0);
+            await open('ready');
+            assert.equal(await day.inputValue(), '5');
+            const ticks = page.locator('.stats-ticks span');
+            assert.deepEqual(await ticks.allTextContents(), ['Sun 1','Mon 2','Tue 3','Wed 4','Thu 5','Fri 6','Sat 7']);
+            assert.equal(await ticks.nth(5).isVisible(), true);
+            const baselines = await ticks.locator('small').evaluateAll(labels => labels.map(el => el.getBoundingClientRect().top));
+            assert.equal(new Set(baselines).size, 1, 'Keep all date labels aligned');
+            assert.equal(await page.locator('.stats-spark').count(), 2);
+            assert.match(await page.locator('.stats-peak').innerText(), /Fri, 6 Nov/);
+            assert.equal(await page.locator('#statistics-traffic-table').evaluate(el => el.open), false);
+            await page.getByRole('link', {name:'Go to the Traffic data table'}).press('Enter');
+            assert.equal(await page.locator('#statistics-traffic-table').evaluate(el => el.open && el === document.activeElement), true);
+            await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+            await page.locator('#statistics-paired-days summary').press('Enter');
+            await page.locator('#statistics-visitor-comparison summary').press('Enter');
+            await toggle.press('Enter');
+            await fits(page);
+            await page.emulateMedia({forcedColors:'active'});
+            await fits(page);
+        });
+    }
+
+    test('Inspecting a gap shows unavailable values without inventing a comparison or a ranking', async t => {
+        const {page, open, requests} = await session(t, chromium, {viewport:{width:320,height:900}});
+        await open('partial');
+        const day = page.getByLabel('Inspect traffic by day');
+        await day.selectOption('2');
+        assert.deepEqual(await page.locator('[data-day-caption] dd').allTextContents(), ['Unavailable','Unavailable']);
+        assert.equal(await page.locator('.stats-peak,.stats-spark,[data-day-reference],.stats-chart-wrap.is-paired').count(), 0);
+        assert.equal(await page.locator('[data-day-report]').getAttribute('href'), null);
+        await open('saved-compare', report + '?period=custom&start=2026-10-01&end=2026-10-31&timezone=UTC');
+        assert.equal(await page.locator('.stats-chart:not(.stats-chart-prior) .stats-day').count(), 31);
+        const before = requests.length;
+        await day.press('Home');
+        assert.deepEqual(await page.locator('[data-day-caption] dd').allTextContents(), ['0','0']);
+        assert.equal(await page.locator('[data-day-report]').isVisible(), true);
+        await day.press('End');
+        assert.deepEqual(await page.locator('[data-day-caption] dd').allTextContents(), ['Unavailable','Unavailable']);
+        assert.equal(await page.locator('[data-day-report]').getAttribute('href'), null);
+        assert.equal(requests.length, before);
+        await fits(page);
+        await open('empty');
+        assert.equal(await page.locator('.stats-legend span').innerText(), '0 views on every verified day');
+        assert.equal(await page.locator('.stats-peak,.stats-spark,.stats-bar').count(), 0);
+        assert.deepEqual(await page.locator('[data-day-caption] dd').allTextContents(), ['0','0','No change']);
+        await open('custom-hosting');
+        assert.equal(await day.count(), 0);
+        assert.equal(await page.locator('.stats-peak,.stats-spark').count(), 0);
+        await page.getByRole('link', {name:'Statistics for custom websites'}).press('Enter');
+        assert.equal(await page.locator('#statistics-custom-hosting').evaluate(el => el === document.activeElement), true);
+    });
+
+    test('A saved peak and the exact table work without scripts, including doubled text', async t => {
+        const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
+        await open('saved-compare', saved);
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        assert.equal(await page.locator('[data-day-controls]').isHidden(), true);
+        assert.equal(await page.locator('#statistics-filters').isVisible(), true);
+        assert.equal(await page.locator('#statistics-traffic-table table').isVisible(), true);
+        await fits(page);
+        await page.getByRole('link',{name:'Open day report'}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('start') === '2026-10-02');
+        assert.equal(page.url(), saved.replace('start=2026-10-01','start=2026-10-02'));
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['12','18']);
+    });
+}
