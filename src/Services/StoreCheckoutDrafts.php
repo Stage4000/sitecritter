@@ -8,6 +8,10 @@ use App\Application;
 use DomainException;
 use PDO;
 
+/**
+ * @phpstan-type EstimateSource array{product_name:string,product_revision:int,variant_name:?string,variant_revision:?int,sku:string,price:string,product_available:bool,variant_available:bool,stock_quantity:?int,has_variants:bool}
+ * @psalm-type EstimateSource array{product_name:string,product_revision:int,variant_name:?string,variant_revision:?int,sku:string,price:string,product_available:bool,variant_available:bool,stock_quantity:?int,has_variants:bool}
+ */
 final class StoreCheckoutDrafts
 {
     private const PAGE_SIZE = 25;
@@ -127,12 +131,12 @@ final class StoreCheckoutDrafts
         return is_string($value) && preg_match('/\A[a-f0-9]{64}\z/D', $value) === 1 ? $value : null;
     }
 
-    /** @return array<mixed> */
+    /** @return array{source:EstimateSource,eligibility:string,...} */
     public function estimate(int $customerId, int $serviceId, int $productId, ?int $variantId = null): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $source = $this->source($customerId, $serviceId, (int) $catalog['website']['id'], $productId, $variantId);
-        return $catalog + ['source' => $source, 'eligibility' => $this->availability($source)];
+        return ['source' => $source, 'eligibility' => $this->availability($source)] + $catalog;
     }
 
     public function save(
@@ -197,9 +201,7 @@ final class StoreCheckoutDrafts
         );
     }
 
-    /** @return array{product_name:string,product_revision:int,variant_name:?string,variant_revision:?int,sku:string,
-     *     price:string,product_available:bool,variant_available:bool,stock_quantity:?int,has_variants:bool}
-     */
+    /** @return EstimateSource */
     private function source(int $customerId, int $serviceId, int $websiteId, int $productId, ?int $variantId, string $lock = ''): array
     {
         $scope = ['website' => $websiteId, 'service' => $serviceId, 'customer' => $customerId, 'product' => $productId];
@@ -235,7 +237,7 @@ final class StoreCheckoutDrafts
         ];
     }
 
-    /** @param array{product_available:bool,has_variants:bool,variant_revision:?int,variant_available:bool,stock_quantity:?int} $source */
+    /** @param EstimateSource $source */
     private function availability(array $source): string
     {
         if (!$source['product_available']) {

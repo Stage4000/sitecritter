@@ -36,7 +36,7 @@ final class BuilderProjectDraftPage
         $assets = $routes = $blocks = [];
         $textFields = ['eyebrow','heading','subheading','body','caption'];
         $linkLabels = ['cta_url_route'=>['cta_label'],'button_url_route'=>['button_label','button_text'],'link_url_route'=>[]];
-        $known = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_asset','image_alt'],...array_values($linkLabels)),true);
+        $known = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_asset','image_alt','image_focus'],...array_values($linkLabels)),true);
         foreach ($page['blocks'] as $rawBlock) {
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
@@ -51,7 +51,8 @@ final class BuilderProjectDraftPage
             $isCards = ($source['type'] ?? null) === 'cards';
             $isGallery = ($source['type'] ?? null) === 'gallery';
             $fields = match ($source['type'] ?? null) {
-                'cards', 'gallery' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true],
+                'cards' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true],
+                'gallery' => ['type'=>true,'heading'=>true,'style'=>true,'items'=>true,'photo_settings'=>true],
                 'faq' => ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true],
                 default => $known,
             };
@@ -80,6 +81,10 @@ final class BuilderProjectDraftPage
             $hasImage = array_key_exists('image_asset',$source);
             if ($hasImage !== array_key_exists('image_alt',$source)) {
                 throw new DomainException('An editable Builder image placement needs its explicit text alternative.');
+            }
+            if (array_key_exists('image_focus', $source)) {
+                if (!$hasImage) { throw new DomainException('An image focus point requires a picture.'); }
+                $block['image_focus'] = BuilderImageSettings::focus($source['image_focus']);
             }
             if ($hasImage) {
                 $asset = self::reference($source['image_asset'] ?? null,$declaredAssets);
@@ -123,6 +128,9 @@ final class BuilderProjectDraftPage
                     $assets[$picture] = true;
                     $block['items'][] = $picture;
                 }
+                if (array_key_exists('photo_settings', $source)) {
+                    $block['photo_settings'] = self::photoSettings($source['photo_settings'], count($items));
+                }
             }
             if ($isCards) {
                 $items = $source['items'] ?? null;
@@ -133,13 +141,17 @@ final class BuilderProjectDraftPage
                 foreach ($items as $rawItem) {
                     if (!$rawItem instanceof stdClass) { throw new DomainException('Each editable card must be an object.'); }
                     $item = get_object_vars($rawItem);
-                    if (array_diff_key($item,['heading'=>true,'body'=>true,'image_asset'=>true,'image_alt'=>true,'button'=>true]) !== []) {
+                    if (array_diff_key($item,['heading'=>true,'body'=>true,'image_asset'=>true,'image_alt'=>true,'image_focus'=>true,'button'=>true]) !== []) {
                         throw new DomainException('An editable card has unsupported fields.');
                     }
                     $card = ['heading'=>self::text($item['heading'] ?? null),'body'=>self::text($item['body'] ?? null)];
                     $hasImage = array_key_exists('image_asset',$item);
                     if ($hasImage !== array_key_exists('image_alt',$item)) {
                         throw new DomainException('An editable card image placement needs its explicit text alternative.');
+                    }
+                    if (array_key_exists('image_focus', $item)) {
+                        if (!$hasImage) { throw new DomainException('A card focus point requires a picture.'); }
+                        $card['image_focus'] = BuilderImageSettings::focus($item['image_focus']);
                     }
                     if ($hasImage) {
                         $asset = self::reference($item['image_asset'] ?? null,$declaredAssets);
@@ -205,6 +217,24 @@ final class BuilderProjectDraftPage
             $result[] = ['question'=>$question,'answer'=>$answer];
         }
         return $result;
+    }
+
+    /** @return list<array{alt?:string,caption?:string,focus?:array{int,int}}|null> */
+    public static function photoSettings(mixed $raw, int $count): array
+    {
+        $photos = BuilderImageSettings::gallery($raw, $count);
+        if (!is_array($raw) || array_filter($photos) === []) {
+            throw new DomainException('An editable Gallery needs at least one photo setting when specified.');
+        }
+        foreach ($photos as $index => $photo) {
+            $source = (array) $raw[$index];
+            foreach (['alt', 'caption'] as $key) {
+                if (array_key_exists($key, $source) && self::text($source[$key]) !== ($photo[$key] ?? null)) {
+                    throw new DomainException('An editable Gallery contains text that cannot be preserved.');
+                }
+            }
+        }
+        return $photos;
     }
 
     public static function text(mixed $value): string

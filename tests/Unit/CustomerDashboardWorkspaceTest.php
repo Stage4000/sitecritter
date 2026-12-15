@@ -3,6 +3,59 @@
 declare(strict_types=1);
 
 return [
+    'only the first eligible website gets the shortcut to the shared design gallery' => static function (): void {
+        $render = static function (array $step, bool $support = false): string {
+            $subscriptions = $invoices = $notifications = [];
+            $inCustomerSupport = $support;
+            $services = [[
+                'id' => 17, 'service_type' => 'website_hosting', 'product_name' => 'Hosting', 'plan_name' => 'Studio',
+                'status' => 'active', 'billing_status' => 'paid', 'builder_enabled' => 1, 'website' => ['builder_enrolled' => 1],
+            ]];
+            $dashboard_onboarding = $step;
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+        $step = ['homepage_service_id' => 17, 'homepages' => [], 'action_url' => '/services/17#primary-domain'];
+        $html = $render($step);
+        test_assert_same(1, substr_count($html, 'href="/services/17/builder#builder-designs"'));
+        test_assert_true(str_contains($html, 'action="/services/17/builder/pages/create" method="get"'));
+        test_assert_true(str_contains($html, 'href="/services/17#primary-domain"'));
+        $catalog = \App\Services\BuilderPageDesigns::directory();
+        test_assert_true(str_contains($html, 'Browse ' . count($catalog) . ' one-page designs'));
+        foreach (array_slice(array_keys($catalog), 0, 3) as $key) {
+            $path = '/assets/builder-demos/start-' . $key . '.webp';
+            test_assert_true(str_contains($html, 'src="' . $path . '"'));
+            test_assert_true(is_file(dirname(__DIR__, 2) . '/public' . $path));
+        }
+        foreach ([$render($step, true), $render([])] as $other) {
+            test_assert_true(!str_contains($other, '/builder#builder-designs'));
+            test_assert_true(!str_contains($other, '/assets/builder-demos/start-'));
+        }
+    },
+    'first-visit guide never replaces billing recovery or saved account activity' => static function (): void {
+        $render = static function (array $notifications, mixed $invoiceSearchInput = null): string {
+            $subscriptions = $invoices = $services = [];
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+        test_assert_true(str_contains($render([]), 'id="first-website-guide"'));
+        $filtered = $render([], 'Studio & Co.');
+        test_assert_true(!str_contains($filtered, 'id="first-website-guide"'));
+        test_assert_true(str_contains($filtered, 'value="Studio &amp; Co."'));
+        $activity = $render([['subject' => 'Welcome', 'message' => 'Saved message', 'created_at' => '2026-12-01 10:00:00']]);
+        test_assert_true(str_contains($activity, 'Saved message'));
+        test_assert_true(!str_contains($activity, 'id="first-website-guide"'));
+    },
     'payment reminder stays visible when invoice history is filtered and resets to the payment queue' => static function (): void {
         $services = $subscriptions = $notifications = [];
         $invoices = [
