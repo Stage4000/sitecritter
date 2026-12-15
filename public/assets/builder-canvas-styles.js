@@ -1,0 +1,63 @@
+// The controls edit a copy owned by the site dialog. No block or form
+// mutations, even when we preview an example on an empty page.
+export function styleFields({find, all, choose, edit}) {
+    const looks = new Map([...all('[data-style-look]')].map(button => [button, JSON.parse(button.dataset.lookValues)]));
+    const keys = ['palette', 'source', 'font', 'buttons', 'width'];
+    const original = {palette: 'original', font: 'original', source: 'page', buttons: 'original', width: 'standard'};
+    let draft, savedColor;
+
+    for (const [button, values] of looks) {
+        button.addEventListener('click', () => {
+            Object.assign(draft, values);
+            edit();
+        });
+    }
+
+    function options(key) {
+        return ['[data-style-' + key + ']', 'style' + key[0].toUpperCase() + key.slice(1)];
+    }
+
+    for (const key of keys) {
+        const [selector, attr] = options(key);
+        for (const button of all(selector)) {
+            button.addEventListener('click', () => {
+                draft[key] = button.dataset[attr];
+                if (key === 'source' && draft.source === 'page') draft.color = savedColor;
+                edit();
+            });
+        }
+    }
+    find('[data-style-reset]').addEventListener('click', () => {
+        Object.assign(draft, original, {color: savedColor});
+        edit();
+    });
+
+    return {
+        install(snapshot, copy) {
+            draft = copy;
+            savedColor = snapshot.design.color;
+        },
+        sync() {
+            for (const key of keys) choose(...options(key), draft[key]);
+            for (const [button, values] of looks) {
+                const matches = Object.keys(values).every(key => values[key] === draft[key]);
+                button.setAttribute('aria-pressed', String(matches));
+            }
+            find('.visual-page-accent').hidden = draft.source === 'page';
+            find('[data-style-source-note]').textContent = draft.source === 'page'
+                ? 'Each page uses the accent in its page settings.'
+                : 'One accent replaces page colors across the site. Switch back at any time to use your saved page colors.';
+            find('[data-style-reset]').disabled = Object.keys(original).every(key => draft[key] === original[key]);
+        },
+    };
+}
+
+// This is a preview payload only. It cannot enter the page history or a save.
+export const exampleBlocks = JSON.stringify([
+    {type: 'hero', heading: 'A place to make things.', body: 'Join a workshop or spend an afternoon in the studio.',
+        image_url: '/assets/builder-demos/studio-hero.webp', image_alt: 'Sunlit studio with plants',
+        button: {label: 'Explore the studio', url: '/'}, style: {layout: 'split', tone: 'light'}},
+    {type: 'content', heading: 'Open studio', body: 'Drop in on Saturdays to meet our makers and see what’s on the workbench.',
+        style: {tone: 'tint'}},
+    {type: 'cta', heading: 'Plan your visit', button: {label: 'Get directions', url: '/'}, style: {tone: 'dark'}},
+]);

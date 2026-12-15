@@ -1,7 +1,7 @@
 <?php
 $siteDesignIdentity = (int) ($authUser['id'] ?? 0) . ':' . (int) ($service['customer_id'] ?? $authUser['customer_id'] ?? 0)
     . ':' . (int) $service['id'] . ':' . (int) ($website['id'] ?? 0);
-foreach (['header' => 'Header & menu', 'footer' => 'Site footer'] as $sitePart => $partTitle): ?>
+foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'Site styles'] as $sitePart => $partTitle): ?>
 <template data-site-design="<?= $sitePart ?>">
     <dialog class="site-design-editor site-<?= $sitePart ?>-editor" aria-labelledby="site-design-title" data-identity="<?= e($siteDesignIdentity) ?>">
         <div class="site-design-bar">
@@ -19,6 +19,7 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer'] as $sitePart =
         <div class="site-design-canvas">
             <div class="site-design-caption">
                 <span data-design-width></span>
+                <?php if ($sitePart === 'styles'): ?><span data-style-example hidden>Sample page</span><?php endif; ?>
                 <button type="button" data-design-compare aria-pressed="false" hidden>Show saved</button>
             </div>
             <div class="visual-preview" data-design-preview aria-label="<?= ucfirst($sitePart) ?> preview" aria-busy="true"></div>
@@ -43,6 +44,8 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer'] as $sitePart =
                 <legend class="visually-hidden">Shared website <?= $sitePart ?></legend>
                 <?php if ($sitePart === 'header'): ?>
                     <?php require __DIR__ . '/builder-canvas-header.php'; ?>
+                <?php elseif ($sitePart === 'styles'): ?>
+                    <?php require __DIR__ . '/builder-canvas-styles.php'; ?>
                 <?php else: ?>
                     <?php require __DIR__ . '/builder-canvas-footer.php'; ?>
                 <?php endif; ?>

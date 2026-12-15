@@ -1173,7 +1173,8 @@ class BuilderService
      */
     public function canvasPreview(
         int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null,
-        ?BuilderSiteHeader $header = null, bool $editableDesign = false, ?BuilderFooterEdit $footer = null
+        ?BuilderSiteHeader $header = null, bool $editableDesign = false, ?BuilderFooterEdit $footer = null,
+        ?BuilderSiteStyles $styles = null
     ): string {
         $pdo = $this->app->db()->pdo();
         $find = $pdo->prepare(<<<'SQL'
@@ -1207,9 +1208,10 @@ class BuilderService
             $theme['site_header'] = $header->values();
             $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR);
         }
-        if ($footer !== null) {
+        if ($footer !== null || $styles !== null) {
             $theme = (object) $this->siteSettings()->hydrateStored($site['theme_json'] ?? null);
-            $footer->apply($theme);
+            $footer?->apply($theme);
+            $styles?->apply($theme);
             $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR);
         }
         $schema = $this->submittedDraftSchema([
@@ -2001,7 +2003,9 @@ class BuilderService
         $websiteTheme = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
-        $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
+        $accent = ($websiteTheme['site_styles']['source'] ?? '') === 'site'
+            ? BuilderSiteSettings::fullAccent($websiteTheme['accent'])
+            : BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
@@ -2090,7 +2094,8 @@ HTML;
         $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
         $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
         $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
-        $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
+        $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme)
+            . BuilderSiteStyles::css($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . HtmlText::escape($accessPreview) . ' simulation') . '</div>' : '';

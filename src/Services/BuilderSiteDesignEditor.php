@@ -10,8 +10,8 @@ use PDO;
 use RuntimeException;
 
 /**
- * Shared header and footer writes lock the same site row, but version only
- * the fields each editor owns. Neither operation updates a page revision.
+ * Shared design writes lock the same site row, but version only the fields
+ * each editor owns. They never update a page revision.
  *
  * @phpstan-import-type MenuLink from BuilderSiteHeader
  * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,design:array<string,mixed>,logoUnavailable?:bool,headerColor?:string}
@@ -20,11 +20,13 @@ final class BuilderSiteDesignEditor
 {
     public function __construct(private readonly Application $app) {}
 
-    /** @return Snapshot */
-    public function read(int $actor, int $customer, int $service, string $identity, bool $footer = false): array
+    /** @param 'header'|'footer'|'styles' $part
+     *  @return Snapshot
+     */
+    public function read(int $actor, int $customer, int $service, string $identity, string $part = 'header'): array
     {
-        $site = $this->site($actor, $customer, $service, $identity, '');
-        return $this->snapshot($site, $identity, $footer, '');
+        $site = $this->site($actor, $customer, $service, $identity, '', $part !== 'styles');
+        return $this->snapshot($site, $identity, $part, '');
     }
 
     /**
@@ -33,18 +35,22 @@ final class BuilderSiteDesignEditor
      */
     public function save(
         int $actor, int $customer, int $service, string $identity, string $version,
-        BuilderSiteHeader|BuilderFooterEdit $edit, callable $authorize
+        BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit, callable $authorize
     ): array {
         $db = $this->app->db()->pdo();
         return BuilderSettingsTransaction::run($db, function () use ($db, $actor, $customer, $service, $identity, $version, $edit, $authorize): array {
             $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $site = $this->site($actor, $customer, $service, $identity, $lock);
+            $part = match (true) {
+                $edit instanceof BuilderSiteStyles => 'styles',
+                $edit instanceof BuilderFooterEdit => 'footer',
+                default => 'header',
+            };
+            $site = $this->site($actor, $customer, $service, $identity, $lock, $part !== 'styles');
             $authorize();
-            $footer = $edit instanceof BuilderFooterEdit;
-            $before = $this->snapshot($site, $identity, $footer, $lock);
+            $before = $this->snapshot($site, $identity, $part, $lock);
             $id = (int) $site['id'];
             $theme = $this->theme($site);
-            if ($edit instanceof BuilderFooterEdit) {
+            if (!$edit instanceof BuilderSiteHeader) {
                 $edit->apply($theme);
             } elseif ($edit->layout === 'original') {
                 unset($theme->site_header);
@@ -52,7 +58,7 @@ final class BuilderSiteDesignEditor
                 $theme->site_header = $edit->values();
             }
             $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $after = $this->snapshot($site, $identity, $footer, $lock);
+            $after = $this->snapshot($site, $identity, $part, $lock);
             if (!hash_equals($before['version'], $version) && $before['version'] !== $after['version']) {
                 return ['conflict' => true, 'snapshot' => $before];
             }
@@ -62,7 +68,7 @@ final class BuilderSiteDesignEditor
                     && isset($edit->details['social_links']) !== isset($before['design']['details']['social_links'])) {
                     throw new InvalidArgumentException('Check the saved profiles in Website settings before changing them.');
                 }
-            } elseif ($edit->layout !== 'original') {
+            } elseif ($edit instanceof BuilderSiteHeader && $edit->layout !== 'original') {
                 $requested = array_column($edit->items, 'id');
                 $available = array_column($before['pages'], 'id');
                 sort($requested, SORT_STRING);
@@ -79,17 +85,18 @@ final class BuilderSiteDesignEditor
             }
             $db->prepare('UPDATE websites SET theme_json=?, updated_at=NOW() WHERE id=? AND service_id=?')
                 ->execute([$site['theme_json'], $id, $service]);
+            $section = $part === 'header' ? 'header and menu' : $part;
             $db->prepare("INSERT INTO service_events (service_id,event_type,message,created_at) VALUES (?,'website_settings_updated',?,NOW())")
-                ->execute([$service, $footer ? 'Website footer updated.' : 'Website header and menu updated.']);
+                ->execute([$service, "Website {$section} updated."]);
             $this->app->audit()->log($actor, 'builder.website_settings_updated', 'website', $id, [
-                'service_id' => $service, 'section' => $footer ? 'footer' : 'header',
+                'service_id' => $service, 'section' => $part,
             ]);
             return ['conflict' => false, 'snapshot' => $after];
         });
     }
 
     /** @return array<mixed> */
-    private function site(int $actor, int $customer, int $service, string $identity, string $lock): array
+    private function site(int $actor, int $customer, int $service, string $identity, string $lock, bool $withMenu): array
     {
         $db = $this->app->db()->pdo();
         $query = $db->prepare(<<<'SQL'
@@ -103,6 +110,9 @@ final class BuilderSiteDesignEditor
         $site = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($site) || $identity !== $actor . ':' . $customer . ':' . $service . ':' . $site['id']) {
             throw new BuilderSettingsAccessChanged('Reopen the website to edit the design.');
+        }
+        if (!$withMenu) {
+            return $site;
         }
         $pages = $db->prepare(<<<'SQL'
             SELECT p.id,p.title,p.slug,p.is_homepage,r.content_json AS current_content_json
@@ -134,16 +144,21 @@ final class BuilderSiteDesignEditor
     /** @param array<mixed> $site
      *  @return Snapshot
      */
-    private function snapshot(array $site, string $identity, bool $footer, string $lock): array
+    private function snapshot(array $site, string $identity, string $part, string $lock): array
     {
         $theme = $this->theme($site);
         $values = json_decode(json_encode($theme, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        $name = (string) $site['name'];
+        if ($part === 'styles') {
+            $design = BuilderSiteStyles::forEditor($values);
+            $version = hash('sha256', json_encode(['styles', $identity, $design], JSON_THROW_ON_ERROR));
+            return compact('identity', 'version', 'name', 'design') + ['pages' => []];
+        }
         $raw = $values['site_header'] ?? null;
         $header = BuilderSiteHeader::stored($raw) ?? BuilderSiteHeader::original();
         /** @var list<MenuLink> $pages */
         $pages = $site['pages'];
-        $name = (string) $site['name'];
-        if ($footer) {
+        if ($part === 'footer') {
             $design = BuilderFooterEdit::forEditor($values, $pages);
             $headerColor = $header->layout === 'original' ? '' : $header->color;
             $fields = array_intersect_key($values, $design['details'] + ['site_footer' => true]);

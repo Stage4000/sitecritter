@@ -124,7 +124,7 @@ async function mount(t,call,options){
   else if(url.origin===origin&&url.pathname==='/services/10/media/picker'&&request.method()==='GET'){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }
-  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/canvas|\/header|\/footer|\/sections(?:\/examples\/[a-z0-9-]+)?|\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/preview)?)?)?$/.test(url.pathname)){
+  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/canvas|\/header|\/footer|\/styles|\/sections(?:\/examples\/[a-z0-9-]+)?|\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/preview)?)?)?$/.test(url.pathname)){
    const params=new URLSearchParams(request.postData()||''),form=Object.fromEntries(params);for(const name of ['omitted'])if(params.has(name+'[]'))form[name]=params.getAll(name+'[]');
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }else{unexpected.push(url.href);return route.abort();}

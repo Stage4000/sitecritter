@@ -1,6 +1,6 @@
-/* The header and footer use independent settings and live previews. */
-.visual-new-actions :is([data-site-header],[data-site-footer]) { flex: 1 1 8rem; }
-.visual-page-group :is([data-site-header],[data-site-footer]) { width: 100%; }
+/* Shared designs have independent settings and live previews. */
+.visual-new-actions :is([data-site-header],[data-site-footer],[data-site-styles]) { flex: 1 1 8rem; }
+.visual-page-group :is([data-site-header],[data-site-footer],[data-site-styles]) { width: 100%; }
 .visual-summary .visual-site-action { display: none; }
 @container visual (min-width: 67em) {
     .visual-summary .visual-site-action[data-site-footer] { margin-inline-start: 0; }

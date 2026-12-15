@@ -271,12 +271,12 @@ try {
     test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
     echo "[PASS] Concurrent site headers commit once and retry without changing a page revision\n"; $passed++;
 
-    $footer = $headers->read(1, 1, 10, '1:1:10:20', true);
+    $footer = $headers->read(1, 1, 10, '1:1:10:20', 'footer');
     test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
         [$footer['version'], json_encode(['layout' => 'card'] + $footer['design'], JSON_THROW_ON_ERROR)],
         [$footer['version'], json_encode(['layout' => 'columns'] + $footer['design'], JSON_THROW_ON_ERROR)],
     ], 'footer'));
-    $latest = $headers->read(1, 1, 10, '1:1:10:20', true);
+    $latest = $headers->read(1, 1, 10, '1:1:10:20', 'footer');
     test_assert_true(in_array($latest['design']['layout'], ['card', 'columns'], true));
     test_assert_same($winner, $headers->read(1, 1, 10, '1:1:10:20'));
     test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());

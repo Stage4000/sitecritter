@@ -1,8 +1,8 @@
-import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=5';
+import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=6';
 
 // Render with the current tab's typed blocks. No site changes are written
 // while comparing layouts, switching devices or opening the phone menu.
-export function sitePreview({part, panel, render, signal, shortcuts, ready}) {
+export function sitePreview({part, panel, render, blocks, signal, shortcuts, ready}) {
     const viewport = panel.querySelector('[data-design-preview]');
     const sizes = panel.querySelectorAll('[data-design-size]');
     const width = panel.querySelector('[data-design-width]');
@@ -60,7 +60,7 @@ export function sitePreview({part, panel, render, signal, shortcuts, ready}) {
         const unavailable = 'Preview unavailable. Check your connection and try again.';
         timeout = setTimeout(() => failed(unavailable), 15000);
         try {
-            const result = await render(current, {view: 'page', [part]: design});
+            const result = await render(current, {view: 'page', blocks, [part]: design});
             if (current.aborted) return;
             if (result.issue) return failed(result.issue);
             const frame = previewFrame('Site ' + part + ' preview');
@@ -69,12 +69,14 @@ export function sitePreview({part, panel, render, signal, shortcuts, ready}) {
                 if (current.aborted) return;
                 const doc = frame.contentDocument;
                 if (!doc?.querySelector('body > header nav') || !doc.querySelector('body > main') ||
-                    doc.querySelector('script,form') || (design.layout !== 'original' &&
+                    doc.querySelector('script,form') || (part !== 'styles' && design.layout !== 'original' &&
                         !doc.querySelector('body > ' + (part === 'footer' ? 'footer.sf-' : 'header.sc-') + design.layout))) {
                     failed(unavailable);
                     return;
                 }
                 clearTimeout(timeout);
+                const previous = viewport.querySelector('iframe:not([hidden])')?.contentWindow;
+                const scroll = part === 'styles' && previous?.scrollY;
                 makeReadOnly(doc);
                 doc.addEventListener('keydown', shortcuts);
                 frame.hidden = false;
@@ -83,6 +85,7 @@ export function sitePreview({part, panel, render, signal, shortcuts, ready}) {
                 empty.hidden = part !== 'footer' || !!doc.querySelector('body > footer');
                 viewport.setAttribute('aria-busy', 'false');
                 resize();
+                if (scroll) frame.contentWindow.scrollTo(0, scroll);
                 ready(true);
             };
             frame.srcdoc = result.html;

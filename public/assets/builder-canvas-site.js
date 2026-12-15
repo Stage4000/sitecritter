@@ -1,5 +1,6 @@
-import {sitePreview} from './builder-canvas-site-preview.js?v=1';
-import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=1';
+import {sitePreview} from './builder-canvas-site-preview.js?v=2';
+import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=2';
+import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=1';
 import {headerFields} from './builder-canvas-header.js?v=2';
 import {footerFields} from './builder-canvas-footer.js?v=1';
 import {connectAccent} from './builder-canvas-page.js?v=6';
@@ -14,7 +15,7 @@ export function connectSiteDesign(context) {
         dialog.append(panel);
         editDesign(context, part, panel, opener);
     }
-    for (const part of ['header','footer']) {
+    for (const part of ['header','footer','styles']) {
         for (const opener of dialog.querySelectorAll('[data-site-' + part + ']')) {
             opener.addEventListener('click', () => open(part, opener), {signal});
         }
@@ -22,8 +23,9 @@ export function connectSiteDesign(context) {
     return open;
 }
 
-function editDesign({dialog, form, render, signal, rememberUpload, saved}, part, panel, opener) {
+function editDesign({dialog, form, render, signal, rememberUpload, saved, read}, part, panel, opener) {
     const footer = part === 'footer';
+    const styles = part === 'styles';
     const lifetime = new AbortController();
     const find = selector => panel.querySelector(selector);
     const all = selector => panel.querySelectorAll(selector);
@@ -34,14 +36,16 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved}, part,
     const compare = find('[data-design-compare]');
     const conflict = find('[data-design-conflict]');
     const custom = find('[data-design-custom]');
-    const pageColor = form.elements.namedItem('accent_color').value;
+    const pageColor = (!styles && form.dataset.siteAccent) || form.elements.namedItem('accent_color').value;
     const syncColor = connectAccent(panel, custom, pageColor, lifetime.signal, 'Match page accent');
     const store = siteStore(form, panel.dataset.identity, part);
-    const fields = (footer ? footerFields : headerFields)({
+    const fields = ({header: headerFields, footer: footerFields, styles: styleFields})[part]({
         dialog, form, panel, signal: lifetime.signal, rememberUpload, store,
         find, all, choose, edit, message, active: () => panel.open && !pending,
     });
-    const preview = sitePreview({panel, part, render, signal: lifetime.signal, shortcuts, ready(value) {
+    const sample = styles && read().blocks.every(block => block.draft);
+    if (sample) find('[data-style-example]').hidden = false;
+    const preview = sitePreview({panel, part, render, blocks: sample ? exampleBlocks : undefined, signal: lifetime.signal, shortcuts, ready(value) {
         rendered = value;
         controls();
     }});
@@ -132,7 +136,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved}, part,
         custom.value = draft.color;
         panel.style.setProperty('--site-accent', draft.color);
         syncColor();
-        find('[data-design-original]').hidden = draft.layout !== 'original';
+        if (!styles) find('[data-design-original]').hidden = draft.layout !== 'original';
         fields.sync();
         invalid = draft.layout === 'original' ? '' : fields.validation?.() || '';
     }
@@ -170,7 +174,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved}, part,
         if (lifetime.signal.aborted) return;
         pending = false;
         if (result.snapshot) {
-            if (current) saved(part, result.snapshot.design.layout);
+            if (current) saved(part, result.snapshot.design);
             install(result.snapshot);
             return;
         }
@@ -190,8 +194,9 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved}, part,
         pending = false;
         if (result.snapshot) {
             install(result.snapshot);
-            saved(part, current.design.layout);
-            message((footer ? 'Footer' : 'Header') + ' saved. Publish a checked release to update the visitor site.');
+            saved(part, current.design);
+            const label = styles ? 'Site styles' : footer ? 'Footer' : 'Header';
+            message(label + ' saved. Publish a checked release to update the visitor site.');
             find('[data-design-close]').focus();
             return;
         }
