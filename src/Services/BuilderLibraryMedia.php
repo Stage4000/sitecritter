@@ -187,12 +187,16 @@ final class BuilderLibraryMedia
         }
     }
 
-    /** @return list<array{path:string,title:string,alt:string}> */
+    /**
+     * @return list<array{path:string,title:string,alt:string}>
+     * @psalm-api Called by the Builder canvas media PHP partial.
+     */
     public static function illustrations(): array
     {
         $choices = [];
         foreach (self::FILES as $path => $file) {
-            $choices[] = ['path' => $path, 'title' => $file['title'], 'alt' => $file['alternative']];
+            $title = $file['title'] ?? ucwords(str_replace('-', ' ', basename($file['file'], '.webp')));
+            $choices[] = ['path' => $path, 'title' => $title, 'alt' => $file['alternative']];
         }
         return $choices;
     }

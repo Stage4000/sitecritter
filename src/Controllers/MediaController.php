@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderMediaPlacements;
 use App\Services\CustomerSupportGrants;
 use App\Services\WebsiteMedia;
+use App\Support\CsrfToken;
 use DomainException;
 use Throwable;
 
@@ -69,7 +70,7 @@ final class MediaController
         catch (Throwable) { return $this->unavailable(503); }
         try {
             $token = $request->bodyInput('_csrf');
-            if (!is_string($token) || !verify_csrf($token)) {
+            if (!is_string($token) || !CsrfToken::verify($token)) {
                 throw new DomainException('Your session needs refreshing. Open Media in a new tab before trying the upload again.');
             }
             $description = $request->bodyInput('alt_text') ?? '';
@@ -120,6 +121,7 @@ final class MediaController
     /**
      * The visual editor browses the same private collection as Media. Do not
      * redirect a fetch to the login screen or return the workspace view model.
+     * @psalm-api Registered as an HTTP action in bootstrap/app.php.
      */
     public function picker(Request $request): Response
     {
@@ -142,11 +144,11 @@ final class MediaController
             if (!is_string($search) || !$this->validSearch($search)) {
                 return $this->pickerJson(['error' => 'Use a shorter image name or description to search.'], 422);
             }
-            $cursor = $request->input('before');
-            $before = CustomerSupportGrants::id($cursor);
-            if ($cursor !== null && $before === null) {
+            $before = CustomerSupportGrants::id($request->input('before'));
+            if ($request->input('before') !== null && $before === null) {
                 return $this->pickerJson(['error' => 'Return to the first page of images and try again.'], 422);
             }
+            /** @var array{assets:list<array{id:int,original_name:string,alt_text:string,public_path:?string,available:bool}>,nextBefore:?int} $workspace */
             $workspace = $this->media()->workspace($customer, $service, $user, $search, $before);
             $assets = [];
             foreach ($workspace['assets'] as $asset) {
@@ -165,7 +167,7 @@ final class MediaController
     private function pickerUpload(Request $request, int $customer, int $service, int $user): Response
     {
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return $this->pickerJson(['error' => 'Your session needs refreshing. Open Media in a new tab and try again.'], 403);
         }
         $media = $this->media();
@@ -210,7 +212,7 @@ final class MediaController
         $actor = $this->customer();
         if ($actor instanceof Response || array_intersect((array) ($actor['roles'] ?? []), ['support', 'support_agent']) !== []
             || ($actor['support_mode'] ?? null) === 'admin_switch'
-            || array_key_exists(CustomerSupportGrants::SESSION_KEY, (array) ($_SESSION ?? []))) {
+            || array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])) {
             return null;
         }
         return [$this->number($actor['customer_id'] ?? null), $this->number($actor['id'] ?? null)];
