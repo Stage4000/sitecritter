@@ -109,6 +109,8 @@ final class LocalMobilityServices
 [data-builder-block][data-layout="section-content-local-shuttle-plan-a-trip-fold"] .builder-reading-after{grid-area:3/1}
 [data-builder-block][data-layout="section-content-local-shuttle-plan-a-trip-fold"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:2/2/span 2/3;max-width:41rem;justify-self:center;margin:0}
 [data-builder-block][data-layout="section-facts-neighborhood-shuttle-arrival-board"] .builder-fact-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr);align-items:end}
+[data-builder-block][data-layout="section-facts-neighborhood-shuttle-arrival-board"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-neighborhood-shuttle-arrival-board"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 [data-builder-block][data-layout="section-facts-neighborhood-shuttle-arrival-board"] .builder-fact-list>li:nth-child(2){padding-block:1.65rem .78rem}
 [data-builder-block][data-layout="section-cta-local-ride-access-request-step"]>.shell{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 [data-builder-block][data-layout="section-cta-local-ride-access-request-step"] h2{grid-column:1/-1}
@@ -147,7 +149,7 @@ final class LocalMobilityServices
 [data-builder-block][data-layout="section-content-ride-transfer-connection-reading-note"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/1/span 2/2;align-self:center;max-width:32rem;margin:0}
 [data-builder-block][data-layout="section-content-ride-transfer-connection-reading-note"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-ride-change-message-lines"] .builder-fact-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
-[data-builder-block][data-layout="section-facts-ride-change-message-lines"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.65rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-ride-change-message-lines"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.65rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-neighborhood-shuttle-pretrip-pins"] .feature-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
 [data-builder-block][data-layout="section-features-neighborhood-shuttle-pretrip-pins"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-shared-ride-items-and-guest-policy"] .builder-faq-entries.row{grid-template-columns:repeat(3,minmax(0,1fr))}

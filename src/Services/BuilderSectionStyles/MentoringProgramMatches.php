@@ -111,7 +111,7 @@ final class MentoringProgramMatches
 [data-builder-block][data-layout="section-content-mentor-program-first-conversation-map"] .builder-reading-before{grid-area:2/1/3/7}
 [data-builder-block][data-layout="section-content-mentor-program-first-conversation-map"] .builder-reading-after{grid-area:2/7/3/-1}
 [data-builder-block][data-layout="section-facts-mentor-program-meeting-details-list"] .builder-fact-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
-[data-builder-block][data-layout="section-facts-mentor-program-meeting-details-list"] .builder-fact-list>li:nth-child(3){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.65rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-mentor-program-meeting-details-list"] .builder-fact-list>li:is(:nth-child(3),:only-child,:last-child:nth-child(2n+4)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.65rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-mentor-match-question-before-signup"]>.shell{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
 [data-builder-block][data-layout="section-cta-mentor-match-question-before-signup"] h2{grid-area:1/1}
 [data-builder-block][data-layout="section-cta-mentor-match-question-before-signup"]>.shell .content-copy{grid-area:2/1}
@@ -152,6 +152,7 @@ final class MentoringProgramMatches
 [data-builder-block][data-layout="section-facts-mentor-program-coordinator-check-in-keys"] .builder-fact-list>li:nth-child(2){grid-column:span 5}
 [data-builder-block][data-layout="section-facts-mentor-program-coordinator-check-in-keys"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-mentor-program-coordinator-check-in-keys"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-mentor-program-coordinator-check-in-keys"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-mentoring-program-first-cycle-agreement"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-mentoring-program-first-cycle-agreement"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-mentor-program-changing-match-help"]>.shell{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start;gap:.84rem}

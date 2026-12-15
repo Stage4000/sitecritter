@@ -72,6 +72,8 @@ final class HospitalityEditions
  [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-unit{text-align:end}
  [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-action{justify-self:start}
  [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-pricing-list.row,[data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list.row,[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+ [data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
  [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-action{margin-block-start:auto}
  [data-builder-block][data-layout="section-gallery-stay-room-contact-rail"] .gallery-grid{grid-template-columns:minmax(0,8fr) minmax(0,4fr);align-items:start}
  [data-builder-block][data-layout="section-gallery-stay-room-contact-rail"] .gallery-grid>*:first-child{grid-row:span 2}
