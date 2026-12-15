@@ -28,6 +28,12 @@ final class CsrfToken
         return self::matches($_SESSION['_csrf_token'] ?? null, $token);
     }
 
+    /** Compare raw form input without coercing values or creating a session token. */
+    public static function verifyInput(mixed $token): bool
+    {
+        return is_string($token) && self::verify($token);
+    }
+
     private static function matches(mixed $expected, ?string $token): bool
     {
         return is_string($token) && $token !== '' && is_string($expected) && $expected !== '' && hash_equals($expected, $token);

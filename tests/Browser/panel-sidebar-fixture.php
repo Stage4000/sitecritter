@@ -65,6 +65,17 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 3, 'status' => 'unpaid', 'due_at' => '2026-04-26 00:00:00'] + $detail,
             ];
         }
+        $services = [];
+        if (!empty($input['websiteFixture'])) {
+            $site = [
+                'name' => 'Workshop', 'product_name' => 'Hosting', 'plan_name' => 'Website',
+                'service_type' => 'website_hosting', 'billing_status' => 'paid', 'builder_enabled' => 0,
+            ];
+            $services = [
+                ['id' => 10, 'status' => 'active', 'dashboard_domains' => ['workshop.example.test', 'studio.example.test']] + $site,
+                ['id' => 13, 'status' => 'suspended', 'dashboard_domains' => ['archive.example.test']] + $site,
+            ];
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', [
             'invoiceFilterInput' => $invoiceQuery['invoice_status'] ?? null,
             'invoiceSearchInput' => $invoiceQuery['invoice_search'] ?? null,
@@ -72,7 +83,8 @@ while (($line = fgets(STDIN)) !== false) {
             'invoiceServiceInput' => $invoiceQuery['invoice_service'] ?? null,
             'invoiceDueThroughInput' => $invoiceQuery['invoice_due_through'] ?? null,
             'serviceSearch' => \App\Services\DashboardServiceSearch::query($invoiceQuery['service_search'] ?? null),
-            'services' => [], 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],
+            'websiteStatus' => $invoiceQuery['website_status'] ?? null,
+            'services' => $services, 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],
             'stripe_checkout_enabled' => $showInvoiceFixture,
         ]);
     } elseif (($input['surface'] ?? '') === 'catalog') {
