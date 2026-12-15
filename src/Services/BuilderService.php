@@ -2129,6 +2129,16 @@ CSS;
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
         }
+        if (str_contains($sectionsHtml, 'class="gallery-caption"')) {
+            $blocksCss .= <<<'CSS'
+            .gallery-grid > .gallery-card:has(> .gallery-caption) {
+                display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0;
+            }
+            .gallery-grid .gallery-card > .gallery-caption {
+                margin:.55em 0 .2em; text-align:start; font-size:.9em; line-height:1.45; overflow-wrap:anywhere;
+            }
+            CSS;
+        }
 
         $footerHtml = '';
         if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
@@ -2285,7 +2295,7 @@ HTML;
         $subheadingHtml = $subheading !== '' ? '<p class="lead"' . BuilderTextTypography::attribute($section, 'subheading', $blockHeading !== null) . '>' . $subheading . '</p>' : '';
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
-        $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
+        $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null, $section['image_focus'] ?? null);
         $button = $this->publicHeroButton($section['button'] ?? null);
         $buttonLabel = htmlspecialchars($button['label'], ENT_QUOTES, 'UTF-8');
         $buttonUrl = htmlspecialchars($button['url'], ENT_QUOTES, 'UTF-8');
@@ -2327,7 +2337,7 @@ HTML;
     {
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
-        $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null);
+        $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null, $section['image_focus'] ?? null);
         if ($heading === '' && $body === '' && $image === '') {
             return '';
         }
@@ -2393,14 +2403,23 @@ HTML;
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
-        foreach ((array) ($section['items'] ?? []) as $image) {
+        foreach ((array) ($section['items'] ?? []) as $index => $image) {
             if (!is_string($image) || trim($image) === '') {
                 continue;
             }
             $src = $this->assetUrl($image);
-            $demoAlt = $demo ? ($section['image_alts'][$image] ?? null) : null;
-            $alt = is_string($demoAlt) ? $demoAlt : $this->imageAlternative($image, $website);
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"></div>';
+            $photo = self::galleryPhotoEntry($section['photo_settings'] ?? null, $index);
+            $alt = self::photoText($photo['alt'] ?? null)
+                ?? ($demo ? self::photoText($section['image_alts'][$image] ?? null) : null)
+                ?? $this->imageAlternative($image, $website);
+            $focus = BuilderImageSettings::attribute($photo['focus'] ?? null);
+            $caption = trim(self::photoText($photo['caption'] ?? null) ?? '');
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8')
+                . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"' . $focus . '>';
+            if ($caption !== '') {
+                $items .= '<p class="gallery-caption">' . HtmlText::escape($caption) . '</p>';
+            }
+            $items .= '</div>';
         }
         if ($heading === '' && $items === '') {
             return '';
@@ -2508,14 +2527,29 @@ HTML;
 HTML;
     }
 
+    /** @return array<array-key, mixed> */
+    private static function galleryPhotoEntry(mixed $settings, int|string $index): array
+    {
+        if (is_array($settings) && is_array($settings[$index] ?? null)) {
+            return $settings[$index];
+        }
+        return [];
+    }
+
+    private static function photoText(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
     /** @param array<mixed> $website */
-    private function blockImageHtml(string $imageUrl, array $website, mixed $alt): string
+    private function blockImageHtml(string $imageUrl, array $website, mixed $alt, mixed $focus): string
     {
         if ($imageUrl === '') {
             return '';
         }
         $description = is_string($alt) ? $alt : $this->imageAlternative($imageUrl, $website);
-        return '<div class="hero-image"><img src="' . e($this->assetUrl($imageUrl)) . '" alt="' . e($description) . '"></div>';
+        return '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8')
+            . '" alt="' . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '"' . BuilderImageSettings::attribute($focus) . '></div>';
     }
 
     /** @param array<mixed> $section */
@@ -2626,7 +2660,8 @@ HTML;
                 $description = $entry['image_alt'] ?? null;
                 $alt = is_string($description) ? $description : $this->imageAlternative($source, $website);
                 $image = '<img class="builder-entry-image" src="' . e($this->assetUrl($source)) . '" alt="' . e($alt)
-                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async">';
+                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async"'
+                    . BuilderImageSettings::attribute($entry['image_focus'] ?? null) . '>';
             }
             if ($type === 'testimonials') {
                 $role = trim((string) ($entry['role'] ?? ''));

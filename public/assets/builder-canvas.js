@@ -1,5 +1,5 @@
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
-import {createInspector} from './builder-canvas-inspector.js?v=3';
+import {createInspector} from './builder-canvas-inspector.js?v=4';
 import {createCanvasTools} from './builder-canvas-tools.js?v=2';
 import {createBlockMover} from './builder-canvas-move.js?v=1';
 import {createPageSettings} from './builder-canvas-page.js?v=2';
@@ -9,7 +9,7 @@ import {browseLayouts} from './builder-canvas-layouts.js?v=1';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, finish}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, finish}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -54,7 +54,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
         if (!active && deferredRefresh) requestPreview();
     }
-    const inspector = createInspector(dialog, signal, form.dataset.serviceId);
+    const inspector = createInspector(dialog, signal, form.dataset.serviceId, mediaBindings);
     const inline = createCanvasTextEditor({
         save: () => saving.save(),
         onActiveChange(active, dirty) {
@@ -306,7 +306,11 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             const photos = target.closest('.gallery-grid')?.querySelectorAll('.gallery-card');
             if (photos) {
                 const position = Array.from(photos).indexOf(target.closest('.gallery-card'));
-                control = fields.querySelectorAll('[data-photo-focus]')[position];
+                control = fields.querySelectorAll('[data-visual-photo]')[position];
+                if (control && target.closest('.gallery-caption')) {
+                    control.click();
+                    control = fields.querySelector('[data-photo-caption] input');
+                }
             }
         }
         if (!control) {

@@ -1,4 +1,6 @@
-import {connectImageChoices} from './builder-canvas-images.js?v=2';
+import {connectImageChoices} from './builder-canvas-images.js?v=3';
+import {connectPhotoTools} from './builder-canvas-photos.js?v=1';
+import {connectItemPicker} from './builder-canvas-items.js?v=1';
 
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
@@ -98,10 +100,12 @@ function connectPanelWidth(dialog, signal) {
     });
 }
 
-export function createInspector(dialog, signal, service) {
+export function createInspector(dialog, signal, service, mediaBindings) {
     const images = connectImageChoices(dialog, signal, service);
+    const photos = connectPhotoTools(dialog, mediaBindings);
     connectPanelWidth(dialog, signal);
     const fields = dialog.querySelector('.visual-fields');
+    const items = connectItemPicker(fields);
     const tabs = dialog.querySelectorAll('[data-panel]');
     const content = fields.querySelector('[data-panel-body="content"]');
     const design = fields.querySelector('[data-panel-body="design"]');
@@ -118,6 +122,8 @@ export function createInspector(dialog, signal, service) {
     for (const button of tabs) button.addEventListener('click', () => show(button.dataset.panel));
 
     function release() {
+        items.release();
+        photos.release();
         images.release();
         while (restore.length) restore.pop()();
     }
@@ -148,6 +154,7 @@ export function createInspector(dialog, signal, service) {
     function reveal(control) {
         show('content');
         if (!control) return;
+        items.reveal(control);
         for (let node = control.parentElement; node && node !== fields; node = node.parentElement) {
             if (node.tagName === 'DETAILS') node.open = true;
         }
@@ -167,5 +174,10 @@ export function createInspector(dialog, signal, service) {
         reveal(field || first || content.querySelector('button, input, textarea'));
     }
 
-    return {display, release, reveal, show, startBlock, syncImages: images.sync};
+    function syncImages() {
+        items.sync();
+        photos.sync();
+        images.sync();
+    }
+    return {display, release, reveal, show, startBlock, syncImages};
 }

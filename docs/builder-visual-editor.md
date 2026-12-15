@@ -29,6 +29,22 @@ page. The back arrow returns to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Edit an item or photo
+
+For cards, questions, packages, steps, quotes and facts, use the selector in
+**Content** or the arrows beside it to switch items. Only the selected item's
+fields appear. Duplicate, move or remove it using the controls above its fields.
+
+Select a gallery photo on the page or use **←** and **→** on a thumbnail.
+Use **Alt + ←** or **Alt + →** to move the photo with its caption, description
+and focus point. **Replace** keeps its position and clears those settings.
+Captions are visible below the photo. Under **Accessibility**, keep the library
+description, write one for this placement or explicitly mark it decorative.
+
+For supported local images, open **Image focus** and choose the part of the
+photo to keep in view when a layout crops it. Click, drag, or use the arrow
+keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
+
 ## Try a different layout
 
 1. Select the block, then open **Design → Browse layouts**. The list contains
