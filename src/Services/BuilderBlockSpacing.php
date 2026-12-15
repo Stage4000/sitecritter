@@ -25,12 +25,17 @@ final class BuilderBlockSpacing
         $scale = self::scale();
         $options = [];
         foreach (['space_top', 'space_bottom'] as $key) {
-            $value = $raw[$key] ?? null;
-            if (is_string($value) && isset($scale[$value])) {
+            $value = self::token($raw[$key] ?? null);
+            if ($value !== null && isset($scale[$value])) {
                 $options[$key] = $value;
             }
         }
         return $options;
+    }
+
+    private static function token(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     /** The editor previews any step while dragging. Static pages need only
@@ -39,7 +44,7 @@ final class BuilderBlockSpacing
     {
         $css = '';
         foreach (self::scale() as $token => $size) {
-            $padding = 'clamp(' . ($size / 32) . 'rem,calc(' . $size . ' * 100vw / 1200),' . ($size / 16) . 'rem)';
+            $padding = 'clamp(' . (string) ($size / 32) . 'rem,calc(' . (string) $size . ' * 100vw / 1200),' . (string) ($size / 16) . 'rem)';
             foreach (['top', 'bottom'] as $edge) {
                 $attribute = 'data-space-' . $edge . '="' . $token . '"';
                 if ($canvas || str_contains($html, $attribute)) {
