@@ -87,6 +87,7 @@ final class BuilderPublicationController
         if (!$write && $request->input('from_preview') !== null) {
             // This hint can only warn. Approval still requires the current
             // server-generated candidate and the existing confirmed POST.
+            /** @var mixed $previous */
             $previous = $request->input('from_preview');
             if (!is_string($previous) || ($context['candidate']['id'] ?? null) !== $previous) {
                 $error = 'The saved website changed after your preview. Check the current pages and links again before approving.';

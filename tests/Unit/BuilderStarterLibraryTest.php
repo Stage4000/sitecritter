@@ -58,6 +58,47 @@ return [
             $fixture->cleanup();
         }
     },
+    'each installed design pairs every draft link with the matching isolated page preview' => static function (): void {
+        $fixture = new BuilderSocialLinksFixture();
+        try {
+            $app = $fixture->application();
+            BuilderStarterSchema::prepare($app->db()->pdo());
+            BuilderStarterLibrary::install($app);
+            $website = $app->builder()->websiteForCustomerService(1, 10)['website'];
+            $service = ['id' => 10];
+            $mode = 'create';
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/partials/builder-starters.php';
+                $html = (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+            $doc = new DOMDocument();
+            $doc->loadHTML('<meta charset="utf-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new DOMXPath($doc);
+            test_assert_same(0, $xpath->query('//form')->length);
+            $rows = $xpath->query('//li[@data-starter-page]');
+            test_assert_same(count($website['template_page_options']), $rows->length);
+            $index = 0;
+            foreach ($website['available_templates'] as $template) {
+                $id = (int) $template['id'];
+                $source = $app->templates()->templateWithPages($id);
+                foreach ($template['page_options'] as $option) {
+                    $pageId = (int) $option['page_id'];
+                    $links = $xpath->query('./a', $rows->item($index++));
+                    test_assert_same(2, $links->length);
+                    test_assert_same('/services/10/builder/pages/create?template_page_id=' . $pageId, $links->item(0)->getAttribute('href'));
+                    test_assert_same('/templates/' . $id . '/preview?page=' . $pageId, $links->item(1)->getAttribute('href'));
+                    test_assert_same('noopener noreferrer', $links->item(1)->getAttribute('rel'));
+                    test_assert_true($app->builder()->templatePreview($source, $pageId) !== null);
+                }
+            }
+            test_assert_same($website['pages'], $app->builder()->websiteForCustomerService(1, 10)['website']['pages']);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'an upgrade preserves existing and disabled templates and never reapplies them to sites' => static function (): void {
         $fixture = new BuilderSocialLinksFixture();
         try {

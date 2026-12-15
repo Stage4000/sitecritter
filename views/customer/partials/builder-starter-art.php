@@ -1,5 +1,19 @@
-<svg class="starter-art" viewBox="0 0 360 144" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
-    <?php switch (strtolower(trim((string) $starter['category']))):
+<?php
+$starterCategory = strtolower(trim((string) $starter['category']));
+$starterIllustration = match ($starterCategory) {
+    'consulting' => 'advisory-hero',
+    'automotive repair' => 'auto-hero',
+    'lodging and tourism' => 'stay-hero',
+    'food and catering' => 'table-detail',
+    default => null,
+};
+?>
+<?php if ($starterIllustration !== null): ?>
+<img class="starter-art" loading="lazy" decoding="async" width="360" height="144" alt=""
+     style="aspect-ratio:5/2;object-fit:cover" src="/assets/builder-demos/<?= e($starterIllustration) ?>.webp">
+<?php else: ?>
+<svg class="starter-art" viewBox="0 0 360 144" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <?php switch ($starterCategory):
         case 'consultants and freelancers': ?>
             <path fill="#202849" d="M0 0h360v144H0z"/>
             <circle fill="#fb8765" cx="278" cy="72" r="65"/>
@@ -180,3 +194,4 @@
             <path fill="#f8e4cd" d="m185 15 114 114H185z"/>
     <?php endswitch; ?>
 </svg>
+<?php endif; ?>

@@ -10,6 +10,8 @@ use InvalidArgumentException;
  * Presentation and saved page references only. Business details and profiles
  * continue to come from Website settings, including after a later settings save.
  *
+ * @psalm-import-type MenuLink from BuilderSiteHeader
+ * @psalm-import-type MenuItem from BuilderSiteHeader
  * @phpstan-import-type MenuLink from BuilderSiteHeader
  * @phpstan-import-type MenuItem from BuilderSiteHeader
  */
@@ -45,28 +47,40 @@ final class BuilderSiteFooter
             || !is_string($raw['color'] ?? null) || !preg_match('/\A#[0-9a-fA-F]{6}\z/D', $raw['color'])) {
             return null;
         }
+        $layout = (string) $raw['layout'];
+        $tone = (string) $raw['tone'];
+        $copy = [];
         foreach (['headline' => 100, 'summary' => 280, 'hours' => 200, 'actionLabel' => 48] as $name => $max) {
-            if (!self::text($raw[$name] ?? null, $max, $name === 'hours' || $name === 'summary')) {
+            /** @var mixed $value */
+            $value = $raw[$name] ?? null;
+            if (!self::text($value, $max, $name === 'hours' || $name === 'summary')) {
                 return null;
             }
+            $copy[$name] = trim($value);
         }
         $action = $raw['action'] ?? null;
         if (!is_string($action) || ($action !== '' && !self::pageId($action))
-            || ($action === '' && trim($raw['actionLabel']) !== '')) {
+            || ($action === '' && $copy['actionLabel'] !== '')) {
             return null;
         }
         $items = [];
         $ids = [];
         foreach ($raw['items'] as $item) {
-            if (!is_array($item) || count($item) !== 2 || !self::pageId($item['id'] ?? null)
-                || isset($ids[$item['id']]) || !self::text($item['label'] ?? null, 48)) {
+            if (!is_array($item) || count($item) !== 2) {
                 return null;
             }
-            $ids[$item['id']] = true;
-            $items[] = ['id' => $item['id'], 'label' => trim($item['label'])];
+            /** @var mixed $id */
+            $id = $item['id'] ?? null;
+            /** @var mixed $label */
+            $label = $item['label'] ?? null;
+            if (!is_string($id) || !self::pageId($id) || isset($ids[$id]) || !self::text($label, 48)) {
+                return null;
+            }
+            $ids[$id] = true;
+            $items[] = ['id' => $id, 'label' => trim($label)];
         }
-        return new self($raw['layout'], $raw['tone'], strtolower($raw['color']), trim($raw['headline']),
-            trim($raw['summary']), trim($raw['hours']), $action, trim($raw['actionLabel']), $items,
+        return new self($layout, $tone, strtolower($raw['color']), $copy['headline'],
+            $copy['summary'], $copy['hours'], $action, $copy['actionLabel'], $items,
             $raw['showContact'], $raw['showSocial']);
     }
 
@@ -75,6 +89,7 @@ final class BuilderSiteFooter
         return is_string($id) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $id) === 1;
     }
 
+    /** @psalm-assert-if-true string $value */
     public static function text(mixed $value, int $limit, bool $multiline = false): bool
     {
         return is_string($value) && mb_check_encoding($value, 'UTF-8') && mb_strlen($value, 'UTF-8') <= $limit

@@ -47,6 +47,7 @@ final class BuilderSectionsController
         if ($user === null || !$this->direct($user)) {
             return new Response('{}', 403, $headers);
         }
+        /** @var mixed $candidate */
         $candidate = $request->input('candidate');
         try {
             $customer = $this->id($user['customer_id'] ?? null);
@@ -58,8 +59,10 @@ final class BuilderSectionsController
         }
         // Review pins the entire release. The editor knows only its last
         // confirmed page revision. Never fall back to an unpinned preview.
-        if ($candidate === null ? ($page === null || $revision === null)
-            : ($page !== null || $revision !== null || !is_string($candidate) || !preg_match('/\A[a-f0-9]{64}\z/D', $candidate))) {
+        if ($candidate === null) {
+            if ($page === null || $revision === null) return new Response('{}', 400, $headers);
+        } elseif (!is_string($candidate) || preg_match('/\A[a-f0-9]{64}\z/D', $candidate) !== 1
+            || $page !== null || $revision !== null) {
             return new Response('{}', 400, $headers);
         }
         try {
@@ -109,8 +112,9 @@ final class BuilderSectionsController
                 || !preg_match('/\A[a-f0-9]{64}\z/D', $version)) {
                 return new Response('{}', 422, $headers);
             }
-            $input = $request->bodyInput('design');
-            $edit = $footer ? BuilderFooterEdit::fromRequest($input) : BuilderSiteHeader::fromRequest($input);
+            $edit = $footer
+                ? BuilderFooterEdit::fromRequest($request->bodyInput('design'))
+                : BuilderSiteHeader::fromRequest($request->bodyInput('design'));
             $result = $editor->save($actor, $customer, $service, $identity, $version, $edit,
                 function () use ($actor, $customer): void {
                     $fresh = $this->app->auth()->refreshUser();
