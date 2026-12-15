@@ -154,6 +154,7 @@ final class HeritageHouseVisits
 [data-builder-block][data-layout="section-facts-historic-collection-reading-room-slip"] .builder-fact-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-facts-historic-collection-reading-room-slip"] .builder-fact-list>li:is(:first-child,:nth-child(4)){grid-column:span 8}
 [data-builder-block][data-layout="section-facts-historic-collection-reading-room-slip"] .builder-fact-list>li:is(:nth-child(2),:nth-child(3)){grid-column:span 4}
+[data-builder-block][data-layout="section-facts-historic-collection-reading-room-slip"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-heritage-volunteer-opening-room-checks"] .feature-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 [data-builder-block][data-layout="section-features-heritage-volunteer-opening-room-checks"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-house-museum-photo-and-note-policy"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.8rem}
