@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {setTimeout as pause} from 'node:timers/promises';
 import {registerDraftComparison} from './blog-draft-comparison-cases.mjs';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
@@ -135,24 +136,19 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
             page.waitForURL(url=>url.hash==='#article-draft-2', {waitUntil:'domcontentloaded'}),
             back.press('Enter'),
         ]);
-        try {
-            await page.waitForFunction(() => document.activeElement?.id === 'article-draft-2');
-        } catch (error) {
-            // Report actual native focus and the keyboard starting point; never focus the target ourselves.
-            const beforeTab = await page.evaluate(() => {
-                const active = document.activeElement;
-                const target = document.getElementById('article-draft-2');
-                return {hash: location.hash, ready: document.readyState, hasFocus: document.hasFocus(),
-                    visibility: document.visibilityState, active: {tag: active?.tagName, id: active?.id},
-                    target: {present: Boolean(target), visible: Boolean(target?.getClientRects().length),
-                        tabindex: target?.getAttribute('tabindex')}};
-            });
-            await page.keyboard.press('Tab');
-            const afterTab = await page.evaluate(() => ({tag: document.activeElement?.tagName,
-                id: document.activeElement?.id, label: document.activeElement?.getAttribute('aria-label')}));
-            throw new Error('Native fragment focus not confirmed: ' + JSON.stringify({beforeTab, afterTab}), {cause: error});
-        }
+        // Check DOM focus from the test runner: this page disables JavaScript, so
+        // an in-page polling loop can stall even after Chromium moves focus.
+        const expires=performance.now()+5000;
+        let active;
+        do {
+            active=await page.evaluate(()=>({id:document.activeElement?.id,tag:document.activeElement?.tagName}));
+            if(active.id==='article-draft-2'||performance.now()>=expires)break;
+            await pause(30);
+        } while(true);
+        assert.equal(active.id,'article-draft-2','Native fragment focus: '+JSON.stringify(active));
         assert.equal(await page.locator('#article-draft-2').evaluate(el=>el===document.activeElement),true);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Edit draft: Tip 2');
         assert.equal(await page.locator('article.message-card').count(),2);await fits(page);
     });
 }
