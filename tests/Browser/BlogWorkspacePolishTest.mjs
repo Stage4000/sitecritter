@@ -30,7 +30,7 @@ async function open(t,width,theme){
         if(['/assets/app.css','/assets/panel-product.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,url.pathname+url.search],{encoding:'utf8'}));
         const head='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css">';
-        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><main id="sitecritter-app-main">'+result.html+'</main></body></html>'});
+        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><div class="site-panel-shell"><aside aria-hidden="true"></aside><main id="sitecritter-app-main">'+result.html+'</main></div></body></html>'});
     });
     const page=await context.newPage();page.setDefaultTimeout(5000);return page;
 }
