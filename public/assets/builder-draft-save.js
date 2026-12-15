@@ -12,6 +12,9 @@
     const previewLink = feedback?.querySelector('[data-saved-preview-link]');
     const previewWarning = form.querySelector('[data-preview-warning]');
     const review = form.querySelector('[data-preview-review]');
+    const revisions = form.querySelector('[data-revision-actions]');
+    const restoreExplanation = form.querySelector('[data-restore-explanation]');
+    const restorePaused = form.querySelector('[data-restore-paused]');
     const buttons = [...form.querySelectorAll('button[type=submit]')].filter(button => button.form === form);
     const service = form.dataset.serviceId, page = form.dataset.pageId;
     const path = '/services/' + service + '/builder/pages/' + page;
@@ -52,6 +55,11 @@
         if (warning) warning.hidden = !stale;
         const guidance = form.querySelector('[data-draft-loaded-guidance]');
         if (guidance) guidance.hidden = !stale;
+        // The native restore form pins the revision at page load. Never offer
+        // to overwrite newer edits or post that obsolete receipt after a save.
+        if (revisions) revisions.disabled = stale;
+        if (restoreExplanation) restoreExplanation.hidden = stale;
+        if (restorePaused) restorePaused.hidden = !stale;
     };
     const clearErrors = () => {
         errors.replaceChildren(); errors.hidden = true;

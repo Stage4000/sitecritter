@@ -39,6 +39,14 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
                 </svg>
                 Site styles
             </button>
+            <?php if ($canvasHasHistory): ?>
+                <button type="button" data-history-open class="studio-button" aria-haspopup="dialog">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/>
+                    </svg>
+                    Page history
+                </button>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
     <p id="visual-pages-note" role="status" hidden></p>
