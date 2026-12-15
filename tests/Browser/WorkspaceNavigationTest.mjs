@@ -146,6 +146,30 @@ async function menu(page) {
     }
     return page.getByRole('navigation', { name: 'Website navigation', exact: true });
 }
+for (const [width, javaScriptEnabled] of [[768, false], [1200, true], [1280, false]]) {
+    test(`Message and release tools keep the website switcher within reach at ${width}px`, async t => {
+        const { page } = await environment(t, width, { javaScriptEnabled });
+        for (const [path, tool] of [['/forms', 'messages'], ['/builder/releases', 'redirects']]) {
+            assert.equal((await page.goto(origin + root + path)).status(), 200);
+            const menu = page.getByRole('navigation', { name: 'Website navigation' });
+            const toggle = menu.locator('summary');
+            const link = menu.getByRole('link', { name: 'Switch website', exact: true });
+            assert.equal(await toggle.isVisible(), width < 1280);
+            if (width < 1280) {
+                assert.ok((await menu.boundingBox()).height <= 80, 'a closed menu leaves the main action in view');
+                await toggle.press('Enter');
+            }
+            assert.equal(await link.isVisible(), true);
+            assert.equal(await link.getAttribute('href'), root + '/switch-website?tool=' + tool);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            if (width < 1280) {
+                await toggle.press('Space');
+                assert.equal(await link.isVisible(), false);
+            }
+        }
+    });
+}
+
 for (const width of [390, 1440]) {
     test(`design editor to content and Back preserves site and interrupted edits at ${width}px`, { timeout: 60000 }, async t => {
         const { page, fixture, editor, responses } = await environment(t, width);

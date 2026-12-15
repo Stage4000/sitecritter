@@ -29,6 +29,73 @@ final class BuilderSectionsController
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
 
+    /**
+     * Render this tab's blocks or the whole page. Neither the submitted fields nor the
+     * resulting document enter a draft revision, session flash or release.
+     * @psalm-api
+     */
+    public function canvas(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+        ];
+        $user = $this->app->auth()->refreshUser();
+        $token = $request->bodyInput('_csrf');
+        if ($user === null || !$this->direct($user) || !is_string($token) || !CsrfToken::verify($token)) {
+            return new Response('{}', 403, $headers);
+        }
+        $stack = $request->bodyInput('block_stack_json');
+        $title = $request->bodyInput('title');
+        $accent = $request->bodyInput('accent_color');
+        if (!is_string($stack) || !is_string($title) || !is_string($accent)
+            || !mb_check_encoding($title, 'UTF-8')
+            || !preg_match('/\A#[a-f0-9]{6}\z/iD', $accent)) {
+            return new Response('{}', 422, $headers);
+        }
+        if (mb_strlen($title) > 255) {
+            return new Response('{"message":"Shorten the page title to 255 characters to preview your edits."}', 422, $headers);
+        }
+        $view = match ($request->bodyInput('view')) {
+            null, 'blocks' => 'blocks',
+            'page' => 'page',
+            default => null,
+        };
+        if ($view === null) {
+            return new Response('{}', 422, $headers);
+        }
+        $menu = null;
+        if ($view === 'page') {
+            $path = $request->bodyInput('path');
+            $visibility = $request->bodyInput('menu');
+            if (!is_string($path) || !mb_check_encoding($path, 'UTF-8')
+                || !in_array($visibility, ['visible', 'hidden', 'members'], true)) {
+                return new Response('{}', 422, $headers);
+            }
+            if (mb_strlen($path) > 255) {
+                return new Response('{"message":"Shorten the page address to 255 characters to preview your edits."}', 422, $headers);
+            }
+            $menu = ['path' => trim($path), 'visibility' => $visibility];
+        }
+        if (strlen($stack) + strlen($title) + strlen($accent) + strlen($menu['path'] ?? '') > \App\Services\BuilderPageSubmission::MAX_BYTES) {
+            return new Response('{}', 413, $headers);
+        }
+        try {
+            $html = $this->app->builder()->canvasPreview(
+                $this->id($user['customer_id'] ?? null), $this->id($request->route('id')),
+                $this->id($request->bodyInput('page_id'), 0), $stack, $title, $accent, $menu
+            );
+            return new Response(json_encode(['html' => $html], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+        } catch (\App\Services\BuilderPageValidationException $error) {
+            $message = $error->errors['block_stack_json'] ?? 'Check your block settings before previewing.';
+            return new Response(json_encode(['message' => $message], JSON_THROW_ON_ERROR | JSON_HEX_TAG), 422, $headers);
+        } catch (\PDOException | \JsonException) {
+            return new Response('{}', 503, $headers);
+        } catch (DomainException | \RuntimeException) {
+            return new Response('{}', 404, $headers);
+        }
+    }
+
     /** @psalm-api Read-only catalog preview for a direct customer using the site's saved theme. */
     public function example(Request $request): Response
     {

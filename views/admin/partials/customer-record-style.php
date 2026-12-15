@@ -1,6 +1,6 @@
 <style>
 .account-record { container-type: inline-size; overflow-wrap: anywhere; }
-.account-record [tabindex="-1"] { scroll-margin-block-start: 1rem; }
+.account-record [tabindex="-1"] { scroll-margin-block-start: 5rem; }
 .account-record [tabindex="-1"]:focus { outline: 3px solid var(--dash-action); outline-offset: 3px; }
 .account-record :is(.record-header, .record-panel) {
     background: var(--dash-surface);
@@ -21,7 +21,7 @@
     gap: 1rem;
     margin: 0;
     border-radius: 1rem 1rem 0 0;
-    background: linear-gradient(125deg, var(--dash-surface) 72%, var(--dash-next) 72%);
+    background: linear-gradient(125deg, transparent 78%, var(--dash-next) 78% 82%, transparent 82% 83%, var(--dash-next) 83%) var(--dash-surface);
 }
 .account-record .record-identity { display: flex; align-items: center; gap: 1rem; min-inline-size: 0; }
 .account-record .record-identity svg { flex: none; color: var(--dash-action); }
@@ -49,12 +49,68 @@
 .account-record .record-reviews {
     color: var(--dash-danger);
     background: var(--dash-danger-paper);
-    padding: .6rem 1rem;
+    padding: .45rem 1rem;
+    font-size: .9rem;
+    gap: .25rem .75rem;
     border-inline-start: 4px solid currentColor;
     border-radius: .5rem;
     margin-bottom: 1.25rem;
 }
 .account-record .record-reviews a:not(.btn) { color: inherit; }
+.account-record .record-finder {
+    padding: .85rem clamp(1rem, 2.4cqi, 1.6rem);
+    margin-bottom: 1rem;
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-edge);
+    border-radius: 1rem;
+    min-inline-size: 0;
+}
+.account-record .record-finder:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+    align-items: center;
+    gap: .35rem 1rem;
+}
+.account-record .record-finder label { font-size: .925rem; font-weight: 700; }
+.account-record .record-finder-controls { display: flex; flex-wrap: wrap; gap: .55rem; }
+.account-record .record-finder-controls input { flex: 1 1 8rem; min-inline-size: 0; min-block-size: 44px; }
+.account-record .record-finder-controls button { min-block-size: 44px; }
+.account-record .record-finder :is(p, ul) { grid-column: 1 / -1; }
+.account-record .record-finder p { font-size: .875rem; margin: 0; color: var(--dash-muted); }
+.account-record .record-finder ul:empty { display: none; }
+.account-record .record-finder [role=status]:empty { position: absolute; }
+.account-record a.record-match-return {
+    display: flex;
+    align-items: center;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    color: var(--dash-action);
+    font-weight: 650;
+    font-size: .875rem;
+    text-underline-offset: .2em;
+}
+@container (width > 42rem) {
+    .account-record .record-finder-controls { grid-column: 2; grid-row: 1 / 3; }
+    .account-record #account-lookup-help { grid-column: 1; }
+}
+.account-record .record-finder ul:not(:empty) {
+    display: grid;
+    gap: .5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.account-record .record-finder ul a {
+    display: flex;
+    align-items: center;
+    padding: .6rem .8rem;
+    block-size: 100%;
+    background: var(--dash-subtle);
+    color: var(--dash-action);
+    font-weight: 650;
+    border-radius: .55rem;
+    text-underline-offset: .2rem;
+}
+.account-record .record-finder :is(a, input, button):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
+.account-record .record-services li:target { background: var(--dash-next); }
 .account-record .record-panel h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 1rem; }
 .account-record .record-services li {
     display: grid;
@@ -72,8 +128,25 @@
 .account-record .record-status dd { margin: 0; }
 .account-record .record-actions { font-size: .875rem; font-weight: 650; }
 .account-record .record-actions [aria-current] { text-decoration-thickness: .15rem; }
-.account-record .status-pill { line-height: 1.35; font-size: .8rem; }
-.account-record .status-overdue { color: var(--dash-danger); background: var(--dash-danger-paper); }
+.account-record .status-pill { max-inline-size: 100%; white-space: normal; line-height: 1.35; font-size: .8rem; }
+.account-record :is(.status-overdue, .status-provisioning_failed, .status-activation_failed) { color: var(--dash-danger); background: var(--dash-danger-paper); }
+.account-record .record-invoice-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem 1rem;
+    margin-bottom: .65rem;
+}
+.account-record .record-invoice-heading h2 { margin: 0; }
+.account-record .record-invoice-heading a {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    flex-wrap: wrap;
+    font-size: .9rem;
+    font-weight: 600;
+}
 .account-record .record-filter {
     justify-content: space-between;
     margin-bottom: .75rem;
@@ -113,6 +186,11 @@
     .account-record .record-invoices td:nth-child(4)::before { content: "Status" / ""; }
     .account-record .record-invoices td:nth-child(5)::before { content: "Total" / ""; }
     .account-record .record-invoices td:nth-child(6)::before { content: "Due" / ""; }
+}
+@container (max-width: 42rem) {
+    .account-record .record-finder:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+    .account-record :is(.record-jumps, .record-reviews, .record-finder) { margin-bottom: .75rem; }
+    .account-record .record-invoice-heading a { justify-content: start; gap: .15rem .4rem; }
 }
 @container (max-width: 35rem) {
     .account-record .record-services li, .account-record .record-related { grid-template-columns: minmax(0, 1fr); }

@@ -9,7 +9,7 @@ use App\Services\BuilderRedirectPublication;
 use Tests\Support\BuilderPublicationFixture;
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require dirname(__DIR__).'/bootstrap.php';
-require dirname(__DIR__).'/Support/BuilderPublicationFixture.php';
+require dirname(__DIR__).'/Support/BuilderSectionLibraryFixture.php';
 $fixture=new BuilderPublicationFixture();
 try {
     $root=$fixture->source->root;$shared=$root.'/shared/uploads';$managed=$root.'/releases/current/public/uploads';
@@ -17,6 +17,7 @@ try {
     $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABJUlEQVR4nO3RUUlFARQF0ZvEYEbwywxGMsErYBUzmEI2zFkwAQbW8/b+qXDP/ED/GuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4z8fr+3K/P1/tAO8NAAMGDBgw4IvNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBjwWeA/ewuZpkQRwmUAAAAASUVORK5CYII=',true);$photo=$shared.'/service-10/sample.png';file_put_contents($photo,$png);
     $config=$fixture->app->config();$config['paths']['uploads']=$managed;
     $pdo=$fixture->app->db()->pdo();
+    Tests\Support\BuilderSectionLibraryFixture::createSectionTables($pdo);
     $pdo->exec("ALTER TABLE website_assets ADD COLUMN original_name TEXT;ALTER TABLE website_assets ADD COLUMN size_bytes INTEGER;ALTER TABLE website_assets ADD COLUMN created_at TEXT;INSERT INTO website_assets(id,website_id,public_path,stored_name,alt_text) VALUES(1,20,'/uploads/service-10/sample.png','sample.png','Private library metadata');INSERT INTO users VALUES(2,'Other owner',2,1),(3,'Admin',1,1);INSERT INTO user_roles VALUES(2,1),(3,2);UPDATE website_assets SET original_name='Synthetic sample.png',size_bytes=350,created_at='2026-12-04 00:00:00' WHERE id=1");
     $auth=new class($pdo) extends AuthService {
         public ?int $actor=1;
@@ -35,7 +36,10 @@ try {
         public function auth():AuthService{return $this->identity;}
     };
     $router=$app->router();
+    $router->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
+    $router->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
+    $router->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
     $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
         (new App\Controllers\TemplatePreviewController($app))->show($request));
