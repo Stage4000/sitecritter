@@ -151,6 +151,7 @@ final class LanguageAccessServices
 [data-builder-block][data-layout="section-facts-bilingual-event-room-source-ledger"] .builder-fact-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-facts-bilingual-event-room-source-ledger"] .builder-fact-list>li:is(:first-child,:nth-child(4)){grid-column:span 7}
 [data-builder-block][data-layout="section-facts-bilingual-event-room-source-ledger"] .builder-fact-list>li:is(:nth-child(2),:nth-child(3)){grid-column:span 5}
+[data-builder-block][data-layout="section-facts-bilingual-event-room-source-ledger"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-subtitles-playback-device-strip"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-subtitles-playback-device-strip"] .feature-list>li:is(:first-child,:nth-child(4)){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-translated-page-maintenance-ledger"] .builder-faq-entries.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}

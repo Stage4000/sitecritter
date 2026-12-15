@@ -148,6 +148,7 @@ final class SpecialtyShowroomDemos
 [data-builder-block][data-layout="section-facts-showroom-delivery-and-collection-logistics"] .builder-fact-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-facts-showroom-delivery-and-collection-logistics"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-showroom-delivery-and-collection-logistics"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-showroom-delivery-and-collection-logistics"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-furniture-showroom-demo-checks"] .feature-list.row{grid-template-columns:repeat(12,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-furniture-showroom-demo-checks"] .feature-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-features-furniture-showroom-demo-checks"] .feature-list>li:first-child{grid-column:span 5}

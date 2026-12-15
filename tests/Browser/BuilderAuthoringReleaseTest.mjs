@@ -1,8 +1,24 @@
 import assert from 'node:assert/strict';
 import {registerCanvasCases} from './builder-canvas-cases.mjs';
+import {registerCanvasDockCases} from './builder-canvas-dock-cases.mjs';
+import {registerCanvasLinksCases} from './builder-canvas-links-cases.mjs';
+import {registerCanvasAppearanceCases} from './builder-canvas-appearance-cases.mjs';
 import {registerCanvasWorkspaceCases} from './builder-canvas-workspace-cases.mjs';
 import {registerCanvasTextCases} from './builder-canvas-text-cases.mjs';
 import {registerCanvasSaveCases} from './builder-canvas-save-cases.mjs';
+import {registerCanvasReleaseCases} from './builder-canvas-release-cases.mjs';
+import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
+import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
+import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
+import {registerCanvasLibraryCases} from './builder-canvas-library-cases.mjs';
+import {registerCanvasLayoutCases} from './builder-canvas-layout-cases.mjs';
+import {registerCanvasPhotoCases} from './builder-canvas-photo-cases.mjs';
+import {registerCanvasGalleryCases} from './builder-canvas-gallery-cases.mjs';
+import {registerCanvasItemsCases} from './builder-canvas-items-cases.mjs';
+import {registerCanvasSelectionCases} from './builder-canvas-selection-cases.mjs';
+import {registerCanvasActionCases} from './builder-canvas-actions-cases.mjs';
+import {registerCanvasDesignCases} from './builder-canvas-design-cases.mjs';
+import {registerCanvasGeometryCases} from './builder-canvas-geometry-cases.mjs';
 import {registerDesignCases} from './builder-design-cases.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -17,11 +33,55 @@ const root=new URL('../../',import.meta.url),origin='https://platform.example.te
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true});});
 after(async()=>{await browser?.close();});
-function fixture(t){
- const php=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./builder-authoring-release-fixture.php',import.meta.url))],{stdio:['pipe','pipe','pipe']});
- const lines=createInterface({input:php.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';php.stderr.setEncoding('utf8').on('data',s=>stderr+=s);const done=once(php,'exit');let pending=Promise.resolve();
- t.after(async()=>{php.stdin.end();const[code]=await done;assert.equal(code,0,stderr);assert.equal(stderr,'');});
- return input=>{const result=pending.then(async()=>{php.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const value=JSON.parse(line.value);return {...value,bytes:Buffer.from(value.bodyBase64,'base64'),body:Buffer.from(value.bodyBase64,'base64').toString('utf8')};});pending=result.catch(()=>{});return result;};
+// A test can wrap its PHP handler and may open several tabs. Keep their
+// lifetimes tied to the test, even when the wrapper delays a response.
+const contextsByTest = new WeakMap();
+
+async function closeContext(context) {
+    try {
+        // Stop new requests before removing the interceptors. In-flight image
+        // and preview handlers still need the PHP process to read their replies.
+        await Promise.all(context.pages().map(page => page.close()));
+        await context.unrouteAll({behavior: 'wait'});
+    } finally {
+        await context.close();
+    }
+}
+
+function fixture(t) {
+    const contexts = [];
+    contextsByTest.set(t, contexts);
+    const file = fileURLToPath(new URL('./builder-authoring-release-fixture.php', import.meta.url));
+    const php = spawn(process.env.PHP_BINARY || 'php', [file], {stdio: ['pipe', 'pipe', 'pipe']});
+    const lines = createInterface({input: php.stdout, crlfDelay: Infinity})[Symbol.asyncIterator]();
+    let stderr = '';
+    php.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
+    const done = once(php, 'exit');
+    let pending = Promise.resolve();
+    t.after(async () => {
+        try {
+            for (const context of contexts) await closeContext(context);
+        } finally {
+            await pending;
+            php.stdin.end();
+            const [code] = await done;
+            assert.equal(code, 0, stderr);
+            assert.equal(stderr, '');
+        }
+    });
+
+    return input => {
+        const result = pending.then(async () => {
+            php.stdin.write(JSON.stringify(input) + '\n');
+            const line = await lines.next();
+            assert.equal(line.done, false, stderr || 'Builder fixture closed before returning a response');
+            const value = JSON.parse(line.value);
+            const bytes = Buffer.from(value.bodyBase64, 'base64');
+            return {...value, bytes, body: bytes.toString('utf8')};
+        });
+        pending = result.catch(() => {});
+        return result;
+    };
 }
 const blocks=(heading='Design with care')=>[
  {type:'cards',heading:'Our services',items:[{heading,body:'A practical synthetic project.',image_url:'/uploads/service-10/sample.png',image_alt:'Synthetic project photo',button:{label:'Discuss a project',url:'/contact'}}]},
@@ -34,7 +94,8 @@ async function save(call,title='Design studio',heading='Design with care'){
  assert.equal(response.status,302,response.body);assert.equal(response.headers.Location,base+'/pages/1');return response;
 }
 async function mount(t,call,options){
- const context=await browser.newContext({viewport:{width:options.width,height:950},javaScriptEnabled:options.js,colorScheme:options.dark?'dark':'light',reducedMotion:'reduce'});t.after(()=>context.close());
+ const context=await browser.newContext({viewport:{width:options.width,height:950},javaScriptEnabled:options.js,colorScheme:options.dark?'dark':'light',reducedMotion:'reduce'});
+ contextsByTest.get(t).push(context);
  const requests=[],unexpected=[];
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -46,6 +107,9 @@ async function mount(t,call,options){
   let result;
   if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
   else if(url.origin===origin&&url.pathname==='/uploads/service-10/sample.png')result=await call({photo:true});
+  else if(url.origin===origin&&url.pathname==='/services/10/media/picker'&&request.method()==='GET'){
+   result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),headers:{HTTP_ACCEPT:request.headers().accept||''}});
+  }
   else if(url.origin===origin&&/^\/services\/10\/builder(?:\/canvas|\/sections(?:\/examples\/[a-z0-9-]+)?|\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/preview)?)?)?$/.test(url.pathname)){
    const params=new URLSearchParams(request.postData()||''),form=Object.fromEntries(params);for(const name of ['omitted'])if(params.has(name+'[]'))form[name]=params.getAll(name+'[]');
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
@@ -59,11 +123,50 @@ async function mount(t,call,options){
  });
  return {context,requests,unexpected};
 }
+test('Builder drains a pending image request before closing the PHP fixture', {timeout: 15000}, async t => {
+    const call = fixture(t);
+    let started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const serve = async input => {
+        // Hold a real fixture read until the page closes, as with a lazy preview.
+        const closed = once(page, 'close');
+        started();
+        await closed;
+        return call(input);
+    };
+    const {context, requests, unexpected} = await mount(t, serve, {width: 768, js: true});
+    const page = await context.newPage();
+    await page.setContent('<img alt="" src="' + origin + '/uploads/service-10/sample.png">', {waitUntil: 'domcontentloaded'});
+    await waiting;
+    assert.equal(requests.length, 0);
+    t.after(() => {
+        assert.deepEqual(unexpected, []);
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].result.status, 200);
+    });
+});
+
 registerDesignCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasDockCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasLinksCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasAppearanceCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasWorkspaceCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasTextCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasReleaseCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasMoveCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasPhotoCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasGalleryCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasItemsCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasSelectionCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasActionCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasGeometryCases({test, fixture, mount, origin, base});
+registerCanvasLibraryCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasLayoutCases({test, fixture, mount, origin, publicOrigin, base});
 
 for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:true}])test(`saved structured content through preview review exact delivery and rollback ${options.width} ${options.js?'JS dark':'native noJS'}`,async t=>{
  const call=fixture(t);const saved=await save(call);assert.equal(saved.managedUploads,true);assert.equal(saved.selectedId,null);

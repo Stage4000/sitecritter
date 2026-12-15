@@ -65,8 +65,10 @@ export function registerPricingCases({test,environment,newPage,addBlock,keyboard
   await page.getByRole('navigation',{name:'Page editing steps'}).getByRole('link',{name:'3. Saved preview',exact:true}).click();
   const preview=page.frameLocator('iframe[title="Page preview"]');await preview.getByRole('heading',{name:'Starter <session>',exact:true}).waitFor();
   assert.equal(await preview.getByRole('link',{name:'Ask & book',exact:true}).getAttribute('href'),'/contact');
-  const frame=page.frames().find(f=>f.url().endsWith('/preview'));assert.ok(frame);await frame.evaluate(()=>document.documentElement.style.fontSize='200%');
-  assert.equal(await frame.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const documentRoot=preview.locator('html');
+  assert.equal(await documentRoot.evaluate(el=>el.ownerDocument.URL),origin+saved+'/preview?embedded=1');
+  await documentRoot.evaluate(el=>{el.style.fontSize='200%';});
+  assert.equal(await documentRoot.evaluate(el=>el.scrollWidth<=innerWidth),true);
   assert.ok(await preview.getByText('Small groups',{exact:true}).isVisible());
   assert.equal(await preview.getByRole('heading',{name:'Workshop packages',exact:true}).getAttribute('data-text-style'),'display');
   assert.equal(await preview.getByRole('heading',{name:'Starter <session>',exact:true}).getAttribute('data-text-style'),'heading');

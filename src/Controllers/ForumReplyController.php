@@ -53,8 +53,7 @@ final class ForumReplyController
         }
         if ($posted && $available) {
             try {
-                $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+                if (!CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
                     $notice = 'Your session changed. Open a fresh copy and compare your reply before trying again.';
                     $status = 403; $paused = true;
                 } else {

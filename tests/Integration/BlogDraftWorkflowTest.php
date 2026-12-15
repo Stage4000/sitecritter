@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Services\BlogDraftFilter;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
@@ -235,7 +236,21 @@ try {
     $checkedBlog->select(1, 10, 1, $article, 1, 0, $first['id']);
     $current = $checkedBlog->selectedDelivery(1, 10);
     test_assert_true(str_contains($current['files']['blog/disposable-article/index.html'], 'Exact first body.'));
+    $connection = $checkedApp->db()->pdo();
+    $emulation = $connection->getAttribute(PDO::ATTR_EMULATE_PREPARES);
+    $connection->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+    $compare = static fn(BlogDraftFilter $group) => $checkedApp->blog()->workspace(
+        1, 10, includeTopics: true, titleSearch: '#' . $article, releaseFilter: $group);
+    $matching = $compare(BlogDraftFilter::Matching);
+    test_assert_same([$article], array_column($matching['articles'], 'id'));
+    test_assert_same(['all' => 1, 'changed' => 0, 'missing' => 0, 'matching' => 1], $matching['releaseCounts']);
     $checkedApp->blog()->saveDraft(1, 10, $article, ['title' => 'Disposable article', 'body' => 'Exact second body.'], 1, 1);
+    test_assert_same([], $compare(BlogDraftFilter::Matching)['articles']);
+    $changed = $compare(BlogDraftFilter::Changed);
+    test_assert_same([$article], array_column($changed['articles'], 'id'));
+    test_assert_same(['all' => 1, 'changed' => 1, 'missing' => 0, 'matching' => 0], $changed['releaseCounts']);
+    $connection->setAttribute(PDO::ATTR_EMULATE_PREPARES, $emulation);
+    echo "[PASS] MariaDB draft comparison checks the selected revision with native prepared statements\n";$passed++;
     test_assert_same($current, $checkedBlog->selectedDelivery(1, 10));
     $secondRelease = $checkedBlog->prepare(1, 10, 1, $article, 2);
     $checkedBlog->select(1, 10, 1, $article, 2, 1, $secondRelease['id']);

@@ -72,6 +72,8 @@ final class NeighborhoodEditions
 [data-builder-block][data-layout="section-cards-neighborhood-directory-contact-ladders"] .builder-structured-list>.builder-entry{border-block-end:.45rem solid var(--nb-line)}
 @container neighborhood (min-width:46em){
  [data-builder-block][data-layout="section-facts-neighborhood-hours-arch"] .builder-fact-list.row,[data-builder-block][data-layout="section-pricing-membership-contribution-ledger"] .builder-pricing-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-facts-neighborhood-hours-arch"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+ [data-builder-block][data-layout="section-facts-neighborhood-hours-arch"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
  [data-builder-block][data-layout="section-cards-donation-dropoff-counter-rhythm"] .builder-structured-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:stretch}
  [data-builder-block][data-layout="section-cards-donation-dropoff-counter-rhythm"] .builder-structured-list>.builder-entry:first-child{grid-row:span 2}
  [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row,[data-builder-block][data-layout="section-features-library-volunteer-starter-routes"] .feature-list.row,[data-builder-block][data-layout="section-cards-neighborhood-directory-contact-ladders"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}

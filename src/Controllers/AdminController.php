@@ -1101,17 +1101,20 @@ class AdminController
         return $id === false ? null : $id;
     }
 
+    /** @psalm-api Dispatcher entry point for GET /admin/audit. */
     public function audit(Request $request): Response
     {
+        $private = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer'];
         try {
-            $entries = $this->app->audit()->recent(50);
+            $history = $this->app->audit()->history($request->only(['q', 'entity', 'entity_id', 'actor', 'before', 'after']));
         } catch (RuntimeException) {
-            return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
+            return $this->app->render('admin/audit', ['auditUnavailable' => true, 'entries' => []], 503)->withHeaders($private);
+        }
+        if ($history === null) {
+            return new Response('Super admin access required.', 403, $private);
         }
 
-        return new Response($this->app->view()->render('admin/audit', compact('entries')), 200, [
-            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return $this->app->render('admin/audit', $history, $history['auditErrors'] === [] ? 200 : 422)->withHeaders($private);
     }
 
     /**

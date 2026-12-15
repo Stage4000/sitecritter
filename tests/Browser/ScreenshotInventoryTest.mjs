@@ -44,11 +44,19 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'views/customer/builder-project-source-review.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
-        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0);
+        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/customer/websites.php')) ? 2 : 0);
+    if (existsSync(resolve(root, 'views/customer/websites.php'))) {
+        for (const route of ['/websites', '/services/{id}/switch-website']) {
+            assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+        }
+        assert.ok(actual.views.includes('customer/websites'));
+    }
     const recoveryGets = existsSync(resolve(root, 'src/Controllers/PasswordRecoveryController.php')) ? 2 : 0;
     const projectImage = actual.routes.find(r => r.method === 'GET' && r.route === '/services/{id}/builder/project-media/{assetId}');
     assert.ok(projectImage && !isHtmlRoute(projectImage), 'Private project media is binary, never a screenshot route.');
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 125 + addedHtmlGets + recoveryGets);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 126 + addedHtmlGets + recoveryGets);
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/media/picker' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/catalog.csv' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}/summary' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}' && isHtmlRoute(r)));
@@ -276,15 +284,21 @@ test('Only registered binary PDF handlers can bypass rendered page coverage', ()
         /Binary download route handler changed/);
 });
 
-test('Only the explicit Builder JSON handler bypasses HTML captures', () => {
-    const route = '/services/{id}/builder/support';
-    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
-    withRouteSource(prefix + "[App\\Controllers\\BuilderController::class, 'supportWidget']);", actual => {
-        const excluded = validateCoverage(actual, fixture());
-        assert.equal(excluded[0].status, 'excluded-json-api');
-    });
-    for (const handler of ["[App\\Controllers\\OtherController::class, 'supportWidget']", "[App\\Controllers\\BuilderController::class, 'index']", '$handler']) {
-        assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /JSON route handler changed/);
+test('Only the registered Builder and Media JSON handlers bypass HTML captures', () => {
+    for (const [route, controller, action] of [
+        ['/services/{id}/builder/support', 'BuilderController', 'supportWidget'],
+        ['/services/{id}/media/picker', 'MediaController', 'picker'],
+    ]) {
+        const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
+        const handler = "[App\\Controllers\\" + controller + "::class, '" + action + "']";
+        withRouteSource(prefix + handler + ');', actual => {
+            const [excluded] = validateCoverage(actual, fixture());
+            assert.equal(excluded.status, 'excluded-json-api');
+            assert.match(excluded.reason, controller === 'MediaController' ? /MediaPickerTest/ : /SupportBuilderTest/);
+        });
+        for (const changed of [handler.replace(controller, 'OtherController'), handler.replace(action, 'index'), '$handler']) {
+            assert.throws(() => withRouteSource(prefix + changed + ');', () => {}), /JSON route handler changed/);
+        }
     }
 });
 

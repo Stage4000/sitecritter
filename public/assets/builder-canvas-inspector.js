@@ -1,3 +1,9 @@
+import {connectImageChoices} from './builder-canvas-images.js?v=4';
+import {connectPhotoTools} from './builder-canvas-photos.js?v=3';
+import {connectItemPicker} from './builder-canvas-items.js?v=2';
+import {connectLinkSettings} from './builder-canvas-links.js?v=1';
+import {connectDesign} from './builder-canvas-design.js?v=1';
+
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
 function mount(target, destination) {
@@ -19,10 +25,11 @@ function choices(field) {
         const choice = document.createElement('button');
         choice.type = 'button';
         choice.dataset.value = option.value;
-        choice.textContent = option.label;
+        // Authored layouts can use their own light paper color.
+        choice.textContent = group.dataset.kind === 'tone' && option.value === 'light' ? 'Light' : option.label;
         choice.setAttribute('aria-pressed', String(option.selected));
         choice.addEventListener('click', () => {
-            if (select.value === option.value) return;
+            if (select.value === option.value && !field.hasAttribute('data-custom')) return;
             select.value = option.value;
             select.dispatchEvent(new Event('change', {bubbles: true}));
             for (const button of options) button.setAttribute('aria-pressed', String(button === choice));
@@ -96,12 +103,18 @@ function connectPanelWidth(dialog, signal) {
     });
 }
 
-export function createInspector(dialog, signal) {
+export function createInspector(dialog, signal, form, mediaBindings, designOptions) {
+    const appearance = connectDesign(dialog, designOptions);
+    const images = connectImageChoices(dialog, signal, form, mediaBindings);
+    const photos = connectPhotoTools(dialog, mediaBindings);
     connectPanelWidth(dialog, signal);
     const fields = dialog.querySelector('.visual-fields');
+    const items = connectItemPicker(fields);
     const tabs = dialog.querySelectorAll('[data-panel]');
     const content = fields.querySelector('[data-panel-body="content"]');
+    const links = connectLinkSettings(dialog, content, signal);
     const design = fields.querySelector('[data-panel-body="design"]');
+    const browse = fields.querySelector('[data-browse-layouts]');
     const empty = fields.querySelector('.visual-empty-settings');
     const restore = [];
 
@@ -114,12 +127,17 @@ export function createInspector(dialog, signal) {
     for (const button of tabs) button.addEventListener('click', () => show(button.dataset.panel));
 
     function release() {
+        links.release();
+        items.release();
+        photos.release();
+        images.release();
         while (restore.length) restore.pop()();
     }
 
     function display(card) {
         release();
         empty.hidden = Boolean(card);
+        browse.hidden = !card;
         for (const button of tabs) button.disabled = !card;
         if (!card) return;
 
@@ -133,12 +151,17 @@ export function createInspector(dialog, signal) {
         for (const field of settings.querySelectorAll('[data-design-choices]')) {
             restore.push(choices(field));
         }
+        restore.push(appearance.mount(settings));
+        const layout = settings.querySelector('[data-layout-options]');
+        restore.push(mount(browse, settings));
+        layout.after(browse);
         fields.scrollTop = 0;
     }
 
     function reveal(control) {
         show('content');
         if (!control) return;
+        items.reveal(control);
         for (let node = control.parentElement; node && node !== fields; node = node.parentElement) {
             if (node.tagName === 'DETAILS') node.open = true;
         }
@@ -158,5 +181,11 @@ export function createInspector(dialog, signal) {
         reveal(field || first || content.querySelector('button, input, textarea'));
     }
 
-    return {display, release, reveal, show, startBlock};
+    function syncFields() {
+        items.sync();
+        links.sync();
+        photos.sync();
+        images.sync();
+    }
+    return {display, release, reveal, show, startBlock, syncFields, drop: images.drop, paintSelection: appearance.paintSelection};
 }

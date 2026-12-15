@@ -22,13 +22,28 @@ final class StarterPage
     }
 
     /** @return array<string,mixed> */
-    public static function hero(string $layout, string $heading, string $subheading, string $body, string $label, string $url, bool $illustrated = false): array
-    {
+    public static function hero(
+        string $layout,
+        string $heading,
+        string $subheading,
+        string $body,
+        string $label,
+        string $url,
+        bool $illustrated = false,
+        string $tone = 'light',
+        string $spacing = 'roomy',
+    ): array {
         return [
-            'type' => 'hero', 'style' => ['layout' => $layout, 'spacing' => 'roomy', 'illustrated' => $illustrated],
+            'type' => 'hero', 'style' => ['layout' => $layout, 'tone' => $tone, 'spacing' => $spacing, 'illustrated' => $illustrated],
             'heading' => $heading, 'subheading' => $subheading, 'body' => $body,
             'button' => ['label' => $label, 'url' => $url],
         ];
+    }
+
+    /** @return array{image_url:string,image_alt:string} */
+    public static function artwork(string $path): array
+    {
+        return ['image_url' => $path, 'image_alt' => BuilderLibraryMedia::alternative($path)];
     }
 
     /** @return array<string,mixed> */

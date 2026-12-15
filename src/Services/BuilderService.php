@@ -1147,9 +1147,10 @@ class BuilderService
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.
      * A new page (0) cannot inherit private pictures from an existing draft.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu Only requested for whole-page previews.
      */
     public function canvasPreview(
-        int $customer, int $service, int $pageId, string $stack, string $title, string $accent
+        int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null
     ): string {
         $pdo = $this->app->db()->pdo();
         $find = $pdo->prepare(<<<'SQL'
@@ -1179,11 +1180,56 @@ class BuilderService
             'content_mode' => 'blocks', 'block_stack_json' => $stack, 'accent_color' => $accent,
         ], $site, is_array($current) ? $current : []);
 
+        $path = trim($menu['path'] ?? '/');
+        $page = [
+            'id' => $pageId, 'title' => trim($title), 'seo_title' => '', 'seo_description' => '',
+            'slug' => $path === '' ? '' : $this->normalizeSlug($path),
+        ];
+        $links = [];
+        if ($menu !== null && $menu['visibility'] !== 'members'
+            && is_array($current) && !array_key_exists('page_access', $current)) {
+            $links = $this->canvasMenu((int) $site['id'], $page, $menu['visibility'] === 'visible');
+        }
+
         return $this->renderPageHtml(
-            (string) $site['name'], $site,
-            ['id' => $pageId, 'title' => $title, 'seo_title' => '', 'seo_description' => '', 'slug' => '/'],
-            $schema, [], true, canvas: true
+            $this->renderSiteName($site, []), $site, $page, $schema, $links, true,
+            canvas: $menu === null, canvasPage: $menu !== null
         );
+    }
+
+    /**
+     * Only the open page is unsaved. Use its existing menu position, and keep
+     * private or unreadable revisions out of the surrounding navigation.
+     * @param array{id:int,title:string,seo_title:string,seo_description:string,slug:string} $page
+     * @return list<array<mixed>>
+     */
+    private function canvasMenu(int $websiteId, array $page, bool $listed): array
+    {
+        $home = $page['slug'] === '/';
+        $links = $home ? [$page] : [];
+        /** @var mixed $saved */
+        foreach ($this->listPages($websiteId) as $saved) {
+            if (!is_array($saved) || !isset($saved['id'])) {
+                continue;
+            }
+            if ((int) $saved['id'] === $page['id']) {
+                if (!$home && $listed) {
+                    $links[] = $page;
+                }
+                continue;
+            }
+            /** @var mixed $content */
+            $content = is_string($saved['current_content_json'] ?? null)
+                ? json_decode($saved['current_content_json'], true)
+                : null;
+            if (is_array($content) && !array_key_exists('page_access', $content)) {
+                $links[] = $saved;
+            }
+        }
+        if (!$home && $listed && $page['id'] === 0) {
+            $links[] = $page;
+        }
+        return $links;
     }
 
     /** The library uses the real block renderer, with the current same-site theme.
@@ -1910,7 +1956,8 @@ class BuilderService
         string $accessPreview = '',
         string $canonical = '',
         string $sampleHome = '',
-        bool $canvas = false
+        bool $canvas = false,
+        bool $canvasPage = false
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
@@ -2062,6 +2109,12 @@ CSS;
                 if (isset($style['animation'])) {
                     $attrs .= ' data-animation="' . $style['animation'] . '"';
                 }
+                if (isset($style['space_top'])) {
+                    $attrs .= ' data-space-top="' . $style['space_top'] . '"';
+                }
+                if (isset($style['space_bottom'])) {
+                    $attrs .= ' data-space-bottom="' . $style['space_bottom'] . '"';
+                }
                 if (isset($style['illustrated']) && ($section['type'] ?? '') === 'hero') {
                     $attrs .= ' data-illustrated=""';
                 }
@@ -2082,6 +2135,19 @@ CSS;
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
         }
+        if ($canvas || ($v2 && str_contains($sectionsHtml, 'data-space-'))) {
+            $blocksCss .= BuilderBlockSpacing::css($sectionsHtml, $canvas);
+        }
+        if (str_contains($sectionsHtml, 'class="gallery-caption"')) {
+            $blocksCss .= <<<'CSS'
+            .gallery-grid > .gallery-card:has(> .gallery-caption) {
+                display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0;
+            }
+            .gallery-grid .gallery-card > .gallery-caption {
+                margin:.55em 0 .2em; text-align:start; font-size:.9em; line-height:1.45; overflow-wrap:anywhere;
+            }
+            CSS;
+        }
 
         $footerHtml = '';
         if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
@@ -2100,12 +2166,15 @@ HTML;
         // These markers exist only inside the isolated editor. Use source
         // positions, since a hidden form or draft-only block has no output.
         $canvasHead = '';
-        if ($canvas) {
+        if ($canvas || $canvasPage) {
             $canvasHead = <<<'HTML'
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
 HTML;
-            $previewBanner = $footerHtml = '';
+            $previewBanner = '';
+        }
+        if ($canvas) {
+            $footerHtml = '';
             $blocksCss .= 'body > header {display:none} [data-canvas-block] {animation:none!important;cursor:pointer}';
         }
 
@@ -2235,7 +2304,7 @@ HTML;
         $subheadingHtml = $subheading !== '' ? '<p class="lead"' . BuilderTextTypography::attribute($section, 'subheading', $blockHeading !== null) . '>' . $subheading . '</p>' : '';
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
-        $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
+        $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null, $section['image_focus'] ?? null);
         $button = $this->publicHeroButton($section['button'] ?? null);
         $buttonLabel = htmlspecialchars($button['label'], ENT_QUOTES, 'UTF-8');
         $buttonUrl = htmlspecialchars($button['url'], ENT_QUOTES, 'UTF-8');
@@ -2277,7 +2346,7 @@ HTML;
     {
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
-        $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null);
+        $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null, $section['image_focus'] ?? null);
         if ($heading === '' && $body === '' && $image === '') {
             return '';
         }
@@ -2343,14 +2412,23 @@ HTML;
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
-        foreach ((array) ($section['items'] ?? []) as $image) {
+        foreach ((array) ($section['items'] ?? []) as $index => $image) {
             if (!is_string($image) || trim($image) === '') {
                 continue;
             }
             $src = $this->assetUrl($image);
-            $demoAlt = $demo ? ($section['image_alts'][$image] ?? null) : null;
-            $alt = is_string($demoAlt) ? $demoAlt : $this->imageAlternative($image, $website);
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"></div>';
+            $photo = self::galleryPhotoEntry($section['photo_settings'] ?? null, $index);
+            $alt = self::photoText($photo['alt'] ?? null)
+                ?? ($demo ? self::photoText($section['image_alts'][$image] ?? null) : null)
+                ?? $this->imageAlternative($image, $website);
+            $focus = BuilderImageSettings::attribute($photo['focus'] ?? null);
+            $caption = trim(self::photoText($photo['caption'] ?? null) ?? '');
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8')
+                . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"' . $focus . '>';
+            if ($caption !== '') {
+                $items .= '<p class="gallery-caption">' . HtmlText::escape($caption) . '</p>';
+            }
+            $items .= '</div>';
         }
         if ($heading === '' && $items === '') {
             return '';
@@ -2458,14 +2536,29 @@ HTML;
 HTML;
     }
 
+    /** @return array<array-key, mixed> */
+    private static function galleryPhotoEntry(mixed $settings, int|string $index): array
+    {
+        if (is_array($settings) && is_array($settings[$index] ?? null)) {
+            return $settings[$index];
+        }
+        return [];
+    }
+
+    private static function photoText(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
     /** @param array<mixed> $website */
-    private function blockImageHtml(string $imageUrl, array $website, mixed $alt): string
+    private function blockImageHtml(string $imageUrl, array $website, mixed $alt, mixed $focus): string
     {
         if ($imageUrl === '') {
             return '';
         }
         $description = is_string($alt) ? $alt : $this->imageAlternative($imageUrl, $website);
-        return '<div class="hero-image"><img src="' . e($this->assetUrl($imageUrl)) . '" alt="' . e($description) . '"></div>';
+        return '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8')
+            . '" alt="' . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '"' . BuilderImageSettings::attribute($focus) . '></div>';
     }
 
     /** @param array<mixed> $section */
@@ -2576,7 +2669,8 @@ HTML;
                 $description = $entry['image_alt'] ?? null;
                 $alt = is_string($description) ? $description : $this->imageAlternative($source, $website);
                 $image = '<img class="builder-entry-image" src="' . e($this->assetUrl($source)) . '" alt="' . e($alt)
-                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async">';
+                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async"'
+                    . BuilderImageSettings::attribute($entry['image_focus'] ?? null) . '>';
             }
             if ($type === 'testimonials') {
                 $role = trim((string) ($entry['role'] ?? ''));
@@ -2609,8 +2703,9 @@ HTML;
         return BuilderCatalogLayouts::css() . <<<'CSS'
         .builder-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
-        [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
-        [data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
+        /* A layout supplies Standard. Explicit presets override its outer padding. */
+        section[data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
+        section[data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
         [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
         [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
         [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --builder-ink: #f1f7fb; --muted: #d4e2eb; }

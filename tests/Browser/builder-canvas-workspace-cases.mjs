@@ -143,7 +143,18 @@ export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base
         assert.equal(writes().length, 1);
         assert.equal((await stack())[2].heading, withheld);
         assert.equal((await stack())[2].draft_only, true);
-        await page.goto(origin + base + '/releases');
+        await command('publish');
+        const panel = page.locator('[data-release-panel]');
+        await panel.locator('[data-release-omitted] summary').press('Enter');
+        await panel.getByRole('button', {name: /Unreleased collection.*Draft only/}).press('Enter');
+        assert.equal(await selector.inputValue(), '2');
+        assert.equal(await field.inputValue(), withheld);
+        await dialog.locator('[data-canvas-review]:visible').press('Enter');
+        await page.locator('[data-page-review] iframe:visible').waitFor();
+        await page.locator('[data-review-next]').press('Enter');
+        await panel.getByRole('link', {name: 'Review website'}).press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        assert.equal(writes().length, 1, 'preview and publish review must be read-only');
         await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
         await page.getByRole('button', {name: 'Publish checked release'}).click();
         await page.getByRole('status').waitFor();
@@ -195,6 +206,7 @@ export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base
             assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
         }
         await command('setup');
+        await dialog.locator('[data-page-advanced]').press('Enter');
         assert.ok(await page.locator('input[name=title]').evaluate(el => el === document.activeElement));
         assert.equal(new URL(page.url()).hash, '');
         assert.equal(await page.locator('.studio-card .studio-heading-field input').first().inputValue(), newTitle);
@@ -230,6 +242,83 @@ export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base
         assert.ok(preview.body.includes(alt));
         assert.ok(!preview.body.includes('Private library metadata'));
         assert.equal(writes().length, 1);
+    });
+
+    test('Workspace picks a thumbnail by keyboard and keeps a gallery free of duplicates across undo and redo', async t => {
+        const {page, dialog, ready, stack, frame, command, search, writes} = await setup(t, 390);
+        await page.goto(origin + base + '/pages/create?design=studio#design');
+        await ready();
+        const path = '/uploads/service-10/sample.png';
+        const before = (await stack())[0];
+        await frame.locator('[data-selected] img').first().click();
+        const tile = dialog.getByRole('button', {name: 'Use Synthetic sample.png'});
+        await tile.scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => document.querySelector('[data-site-image] img')?.naturalWidth === 160);
+        assert.equal(await tile.getAttribute('aria-pressed'), 'false');
+        await tile.press('Enter');
+        await ready();
+        assert.equal((await stack())[0].image_url, path);
+        assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+        assert.equal(await dialog.getByLabel('Image URL', {exact: true}).inputValue(), path);
+        await command('undo');
+        await ready();
+        assert.deepEqual((await stack())[0], before);
+        await command('add');
+        await search.fill('Gallery');
+        await dialog.locator('[data-insert=gallery]').first().press('Enter');
+        await ready();
+        await dialog.locator('.studio-media-controls summary').press('Enter');
+        const add = dialog.getByRole('button', {name: 'Add Synthetic sample.png'});
+        await add.press('Enter');
+        await ready();
+        assert.equal(await add.getAttribute('aria-disabled'), 'true');
+        await add.press('Enter');
+        assert.deepEqual((await stack())[1].items, [path]);
+        await command('undo');
+        await ready();
+        assert.deepEqual((await stack())[1].items, []);
+        await command('redo');
+        await ready();
+        assert.deepEqual((await stack())[1].items, [path]);
+        await command('done');
+        assert.equal(await page.locator('.visual-site-images').count(), 0);
+        assert.equal(await page.locator('#block-studio .studio-gallery .studio-images img').count(), 1);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Workspace pages through uploaded images without loading untrusted paths or changing a field', async t => {
+        const {page, dialog, ready, command, stack, writes} = await setup(t);
+        const loaded = [];
+        const uploads = '/uploads/service-10/';
+        await page.route('**/uploads/service-10/fixture-*.png', route => {
+            loaded.push(new URL(route.request().url()).pathname);
+            return route.fulfill({status: 404, body: ''});
+        });
+        await page.goto(origin + base + '/pages/create?design=studio#design');
+        await ready();
+        const original = await stack();
+        const media = dialog.locator('.studio-media-controls');
+        await media.locator('select').evaluate((select, prefix) => {
+            for (let i = 1; i <= 7; i++) select.add(new Option('Photo ' + i, prefix + 'fixture-' + i + '.png'));
+            for (const bad of ['https://outside.invalid/t.png', '/uploads/service-55/private.png', prefix + '../t.png']) {
+                select.add(new Option('Unavailable', bad));
+            }
+        }, uploads);
+        assert.equal(loaded.length, 0);
+        await media.locator('summary').press('Enter');
+        const grid = media.locator('[data-image-grid]');
+        await grid.scrollIntoViewIfNeeded();
+        assert.equal(await grid.locator('button').count(), 6);
+        await media.getByRole('button', {name: 'Next images'}).press('Enter');
+        assert.equal(await grid.locator('button').count(), 2);
+        assert.equal(await grid.locator('button:focus').getAttribute('aria-label'), 'Use Photo 6');
+        assert.equal(await grid.getByText('Unavailable').count(), 0);
+        await grid.getByText('Photo 6').waitFor();
+        await media.getByRole('button', {name: 'Previous images'}).press('Enter');
+        assert.equal(await grid.locator('button:focus').getAttribute('aria-label'), 'Use Synthetic sample.png');
+        await command('done');
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
     });
 
     test('Workspace layers reorder by key and drag, follow selection and use one shared undo history', async t => {

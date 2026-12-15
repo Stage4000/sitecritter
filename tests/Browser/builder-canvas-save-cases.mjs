@@ -4,21 +4,13 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
     const path = base + '/pages/1';
 
     async function session(t, {width = 1200, reply, native = false} = {}) {
-        // Successful saves can refresh a lazy preview after the status changes.
-        // Drain those requests before the fixture's teardown closes PHP stdin.
-        let page;
-        t.after(async () => {
-            if (!page) return;
-            await page.close();
-            await page.context().unrouteAll({behavior: 'wait'});
-        });
         const call = fixture(t);
         const serve = async input => {
             const result = await call(input);
             return reply && input.path === path && input.method === 'POST' ? reply(result) : result;
         };
         const {context, requests, unexpected} = await mount(t, serve, {width, js: true, dark: width < 400});
-        page = await context.newPage();
+        const page = await context.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         t.after(() => {
@@ -189,6 +181,9 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
         await page.locator('#builder-page-title').fill('');
         await open();
         await save.press('Enter');
+        await dialog.locator('[data-page-field=title]:focus:invalid').waitFor();
+        assert.ok(await dialog.isVisible());
+        await dialog.locator('[data-page-advanced]').press('Enter');
         await page.locator('#builder-page-title:focus:invalid').waitFor();
         assert.equal(saves().length, 0);
         await page.locator('#builder-page-title').fill('   ');

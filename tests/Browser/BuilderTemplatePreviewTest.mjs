@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {starterJourney} from './builder-starter-journey.mjs';
+import {guesthouseJourney, starterJourney} from './builder-starter-journey.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -59,6 +59,9 @@ async function mount(t, fixture, width, scheme) {
         }
         if (/^\/assets\/builder-demos\/(?:auto|stay|advisory|table|studio)-(?:hero|detail)\.webp$/.test(url.pathname) && !url.search) {
             return route.fulfill({contentType: 'image/webp', body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+        }
+        if (fixture.media?.has(url.pathname) && !url.search) {
+            return route.fulfill({contentType: 'image/webp', body: fixture.media.get(url.pathname)});
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
         unexpected.push({url: url.href, method: request.method()});
@@ -214,19 +217,41 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
         encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
     });
     assert.equal(run.status, 0, run.stderr);
-    const sites = JSON.parse(run.stdout);
-    assert.equal(sites.length, 18);
-    assert.equal(new Set(sites.map(site => site.name)).size, 6);
-    const {page} = await mount(t, {pages: {}}, 320, 'light');
+    const {sites, media: attachments} = JSON.parse(run.stdout);
+    assert.equal(sites.length, 27);
+    assert.equal(new Set(sites.map(site => site.name)).size, 9);
+    const media = new Map();
+    for (const [path, encoded] of Object.entries(attachments)) {
+        const bytes = Buffer.from(encoded, 'base64');
+        assert.equal(path, '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
+        media.set(path, bytes);
+    }
+    assert.equal(media.size, 6);
+    const {page} = await mount(t, {pages: {}, media}, 320, 'light');
     for (const site of sites) {
         for (const mode of ['demo', 'release']) {
             await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
+            const illustratedSite = ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
+            if (mode === 'release') {
+                const images = page.locator('img');
+                const hasImage = illustratedSite && ['', 'services', 'stay'].includes(site.path);
+                assert.equal(await images.count(), hasImage ? 1 : 0, site.name + ' /' + site.path);
+                if (illustratedSite && !hasImage) {
+                    assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1);
+                    assert.equal(await page.locator('#contact form[method="post"]').count(), 1);
+                }
+                if (hasImage) {
+                    const image = images.first();
+                    assert.ok(media.has(await image.getAttribute('src')));
+                    assert.ok(await image.evaluate(el => el.naturalWidth > 0 && el.alt.trim() !== ''));
+                }
+            }
             if (!site.path) {
                 const hero = page.locator('.hero');
                 const art = await hero.locator(':scope > .shell').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
                 const illustrated = ['Listening Room', 'Pottery Workshop', 'Seasonal Florist'].includes(site.name);
                 assert.equal(await hero.evaluate(el => el.hasAttribute('data-illustrated')), illustrated);
-                if (mode === 'demo' && !illustrated) {
+                if ((mode === 'demo' && !illustrated) || illustratedSite) {
                     assert.equal(art, 'none');
                     assert.equal(await hero.locator('img').evaluate(img => img.naturalWidth > 0), true);
                 } else {
@@ -248,7 +273,7 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                     });
                     assert.ok(markerBox.gap > 0 && markerBox.left >= 0 && markerBox.singleLine, 'Step number fits beside the timeline');
                 }
-                if (output && !site.path && width !== 768) {
+                if (output && width !== 768 && (!site.path || (mode === 'release' && illustratedSite))) {
                     await page.screenshot({path: resolve(output, label + '.png')});
                 }
             }
@@ -297,4 +322,8 @@ for (const [width, scale, tone, accent] of [[1440, 200, 'dark', '#ffff00'], [320
     for (const selector of ['.builder-entry-action', '.hero .button', '.builder-cta-button']) focus.push(await keyboardFocus(page, page.locator(selector).first()));
     if (output) await page.screenshot({path: resolve(output, `normal-${tone}-${width}-${scale}.png`), fullPage: true});
     reports.push({mode: 'normal', width, scale, tone, accent, ratios, focus, fixtureHashes: Object.fromEntries(Object.entries(fixture.pages).map(([id, value]) => [id, value.sha256])), requests: requests.length});
+});
+
+test('a new owner publishes a guesthouse with the edited headline and both packaged images', async t => {
+    await guesthouseJourney(t, browser, root, origin, output);
 });
