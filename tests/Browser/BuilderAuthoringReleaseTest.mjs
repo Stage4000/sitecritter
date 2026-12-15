@@ -18,6 +18,7 @@ import {registerCanvasContactCases} from './builder-canvas-contact-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
 import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
 import {registerCanvasLibraryCases} from './builder-canvas-library-cases.mjs';
+import {registerBlockSelectionCases} from './builder-canvas-selection-list-cases.mjs';
 import {registerCanvasLayoutCases} from './builder-canvas-layout-cases.mjs';
 import {registerCanvasPhotoCases} from './builder-canvas-photo-cases.mjs';
 import {registerCanvasGalleryCases} from './builder-canvas-gallery-cases.mjs';
@@ -189,6 +190,7 @@ registerCanvasActionCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasGeometryCases({test, fixture, mount, origin, base});
 registerCanvasLibraryCases({test, fixture, mount, origin, publicOrigin, base});
+registerBlockSelectionCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasLayoutCases({test, fixture, mount, origin, publicOrigin, base});
 
 for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:true}])test(`saved structured content through preview review exact delivery and rollback ${options.width} ${options.js?'JS dark':'native noJS'}`,async t=>{
