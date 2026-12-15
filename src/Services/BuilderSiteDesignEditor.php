@@ -59,7 +59,8 @@ final class BuilderSiteDesignEditor
             }
             $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $after = $this->snapshot($site, $identity, $part, $lock);
-            if (!hash_equals($before['version'], $version) && $before['version'] !== $after['version']) {
+            $unchanged = hash_equals($before['version'], $after['version']);
+            if (!hash_equals($before['version'], $version) && !$unchanged) {
                 return ['conflict' => true, 'snapshot' => $before];
             }
             if ($edit instanceof BuilderFooterEdit) {
@@ -80,7 +81,7 @@ final class BuilderSiteDesignEditor
                     throw new InvalidArgumentException('Choose an available logo from this website.');
                 }
             }
-            if ($before['version'] === $after['version']) {
+            if ($unchanged) {
                 return ['conflict' => false, 'snapshot' => $before];
             }
             $db->prepare('UPDATE websites SET theme_json=?, updated_at=NOW() WHERE id=? AND service_id=?')
@@ -108,7 +109,12 @@ final class BuilderSiteDesignEditor
             SQL . $lock);
         $query->execute([$service, $customer]);
         $site = $query->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($site) || $identity !== $actor . ':' . $customer . ':' . $service . ':' . $site['id']) {
+        if (!is_array($site)) {
+            throw new BuilderSettingsAccessChanged('Reopen the website to edit the design.');
+        }
+        $siteId = $site['id'] ?? null;
+        if ((!is_int($siteId) && !is_string($siteId))
+            || $identity !== $actor . ':' . $customer . ':' . $service . ':' . $siteId) {
             throw new BuilderSettingsAccessChanged('Reopen the website to edit the design.');
         }
         if (!$withMenu) {
@@ -119,7 +125,7 @@ final class BuilderSiteDesignEditor
             FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
             WHERE p.website_id=? ORDER BY p.is_homepage DESC,p.id ASC
             SQL . $lock);
-        $pages->execute([$site['id']]);
+        $pages->execute([$siteId]);
         $site['pages'] = BuilderSiteHeader::links($pages->fetchAll(PDO::FETCH_ASSOC));
         return $site;
     }
@@ -127,11 +133,15 @@ final class BuilderSiteDesignEditor
     /** @param array<mixed> $site */
     private function theme(array $site): \stdClass
     {
+        /** @var mixed $json */
         $json = $site['theme_json'] ?? null;
         if ($json === null || $json === '') {
             return new \stdClass();
         }
-        $theme = json_decode((string) $json, false, 512, JSON_THROW_ON_ERROR);
+        if (!is_string($json)) {
+            throw new RuntimeException('The saved theme could not be read.');
+        }
+        $theme = json_decode($json, false, 512, JSON_THROW_ON_ERROR);
         if ($theme === []) {
             return new \stdClass();
         }
@@ -147,13 +157,18 @@ final class BuilderSiteDesignEditor
     private function snapshot(array $site, string $identity, string $part, string $lock): array
     {
         $theme = $this->theme($site);
+        /** @var mixed $values */
         $values = json_decode(json_encode($theme, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($values)) {
+            throw new RuntimeException('The saved design could not be read.');
+        }
         $name = (string) $site['name'];
         if ($part === 'styles') {
             $design = BuilderSiteStyles::forEditor($values);
             $version = hash('sha256', json_encode(['styles', $identity, $design], JSON_THROW_ON_ERROR));
             return compact('identity', 'version', 'name', 'design') + ['pages' => []];
         }
+        /** @var mixed $raw */
         $raw = $values['site_header'] ?? null;
         $header = BuilderSiteHeader::stored($raw) ?? BuilderSiteHeader::original();
         /** @var list<MenuLink> $pages */

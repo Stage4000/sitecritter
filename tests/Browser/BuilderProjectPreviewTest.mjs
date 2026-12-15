@@ -106,3 +106,115 @@ test('page-less sites with saved business records are not fresh project targets'
     assert.equal(saved.pages,0);
     assert.equal(saved.releases,0);
 });
+
+test('Owners can compare a package locally and correct the file without replacing the receipt', {timeout: 45000}, async t => {
+    const {page, control, origin} = await environment(t, {viewport: {width: 390, height: 940}, colorScheme: 'dark'});
+    const bytes = Buffer.from(await control({op: 'project-setup'}), 'base64');
+    await control({op: 'project-checked'});
+    const root = origin + '/services/13/builder';
+    const file = {name: 'customer-file.sitecritter', mimeType: 'application/zip', buffer: bytes};
+    const before = await control({op: 'project-target-state'});
+    const posts = [];
+    page.on('request', request => {
+        if (request.method() === 'POST') posts.push(request.url());
+    });
+    await page.goto(root + '/project-preview');
+    const choose = page.getByLabel('SiteCritter project file', {exact: true});
+    const check = page.getByRole('button', {name: 'Check project', exact: true});
+    await choose.setInputFiles({...file, buffer: Buffer.alloc(0)});
+    await check.press('Enter');
+    await page.getByText(/This file is empty/).waitFor();
+    await choose.evaluate(input => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(16777216 + 65537)], 'large.sitecritter'));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change'));
+    });
+    await check.press('Enter');
+    await page.getByText(/This file is too large/).waitFor();
+    assert.deepEqual(posts, []);
+    await choose.setInputFiles(file);
+    await page.getByText(/Ready to check/).waitFor();
+    await check.press('Enter');
+    const confirm = page.getByLabel('Confirm the same project file', {exact: true});
+    await confirm.waitFor();
+    const save = page.getByRole('button', {name: 'Save project draft', exact: true});
+    const wrong = {...file, buffer: Buffer.from(bytes)};
+    wrong.buffer[12] ^= 1;
+    await confirm.setInputFiles(wrong);
+    await page.getByText(/Different file/).waitFor();
+    await save.press('Enter');
+    assert.equal(await confirm.getAttribute('aria-invalid'), 'true');
+    assert.deepEqual(posts, [root + '/project-preview']);
+    assert.deepEqual(await control({op: 'project-target-state'}), before);
+
+    // A stale digest completion cannot approve a subsequent file selection.
+    await page.evaluate(() => {
+        const read = File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer = function () {
+            File.prototype.arrayBuffer = read;
+            return new Promise(resolve => { window.finishRead = () => resolve(read.call(this)); });
+        };
+    });
+    await confirm.setInputFiles(file);
+    await page.getByText(/Comparing the selected file/).waitFor();
+    await confirm.setInputFiles(wrong);
+    await page.getByText(/Different file/).waitFor();
+    await page.evaluate(() => window.finishRead());
+    for (const width of [320, 390, 768, 1200, 1440]) {
+        await page.setViewportSize({width, height: 900});
+        for (const scale of [100, 200]) {
+            await page.evaluate(scale => { document.documentElement.style.fontSize = scale + '%'; }, scale);
+            await fits(page);
+            assert.ok(await confirm.evaluate(input => !input.validity.valid));
+        }
+    }
+    await confirm.setInputFiles([]);
+    assert.equal(await page.locator('#project-save-feedback').textContent(), '');
+    await confirm.setInputFiles({...file, name: 'renamed.sitecritter'});
+    await page.getByText('File matches the checked project.').waitFor();
+    assert.ok(await confirm.evaluate(input => input.validity.valid));
+    assert.doesNotMatch(await page.content(), /Private incoming|customer-file|renamed\.sitecritter/);
+    await save.press('Enter');
+    await page.waitForURL(/\/services\/13\/builder\/pages\/\d+$/);
+    assert.deepEqual(posts, [root + '/project-preview', root + '/project-draft']);
+    const saved = await control({op: 'project-target-state'});
+    assert.equal(saved.pages, 1);
+    assert.equal(saved.releases, 0);
+});
+
+test('An unavailable browser comparison keeps server validation and a path back after a superseded receipt', async t => {
+    const {page, context, control, origin} = await environment(t);
+    const bytes = Buffer.from(await control({op: 'project-setup'}), 'base64');
+    await control({op: 'project-checked'});
+    const root = origin + '/services/13/builder';
+    const file = {name: 'never-echo.sitecritter', mimeType: 'application/zip', buffer: bytes};
+    const before = await control({op: 'project-target-state'});
+    await page.addInitScript(() => { Object.defineProperty(crypto, 'subtle', {value: undefined}); });
+    await page.goto(root + '/project-preview');
+    await page.getByLabel('SiteCritter project file', {exact: true}).setInputFiles(file);
+    await page.getByRole('button', {name: 'Check project', exact: true}).press('Enter');
+    const confirm = page.getByLabel('Confirm the same project file', {exact: true});
+    await confirm.setInputFiles(file);
+    await page.getByText('SiteCritter will compare the file when you save.').waitFor();
+    const receipt = await page.locator('[name=receipt]').inputValue();
+    const fields = await page.locator('form[action$="/project-preview"]').evaluate(form => ({
+        _csrf: form.elements._csrf.value, target: form.elements.target.value,
+    }));
+    const replacement = await context.request.post(root + '/project-preview', {multipart: {...fields, project: file}});
+    assert.equal(replacement.status(), 200);
+    const [blocked] = await Promise.all([
+        page.waitForResponse(response => response.url() === root + '/project-draft'),
+        page.getByRole('button', {name: 'Save project draft', exact: true}).press('Enter'),
+    ]);
+    assert.equal(blocked.status(), 409);
+    assert.equal(blocked.headers()['cache-control'], 'private, no-store');
+    await page.getByRole('alert').filter({hasText: 'preview expired or changed'}).waitFor();
+    assert.ok(!(await page.content()).includes(receipt));
+    assert.doesNotMatch(await page.content(), /never-echo|Private incoming/);
+    assert.equal(await page.locator('input[type=file]').count(), 0);
+    await page.getByRole('link', {name: 'Return to project check'}).press('Enter');
+    await page.waitForURL(root + '/project-preview');
+    assert.equal(await page.locator('[name=receipt]').count(), 0);
+    assert.deepEqual(await control({op: 'project-target-state'}), before);
+});

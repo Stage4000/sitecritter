@@ -51,6 +51,17 @@ async function environment(t, width, javaScriptEnabled = true) {
             return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-recent-pages.css', import.meta.url))});
         }
         if (url.pathname === '/assets/dashboard-billing.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url))});
+        // Serve the local thumbnails used by both the original and current dashboard starters.
+        if ([
+            '/assets/builder-demos/start-supper.webp',
+            '/assets/builder-demos/start-stay.webp',
+            '/assets/builder-demos/start-studio.webp',
+            '/assets/builder-demos/start-flowers.webp',
+            '/assets/builder-demos/start-surf.webp',
+            '/assets/builder-demos/start-vinyl.webp',
+        ].includes(url.pathname)) {
+            return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
+        }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();

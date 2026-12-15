@@ -2,8 +2,25 @@
 
 declare(strict_types=1);
 
+$renderPlanCatalog = static function (
+    array $plans,
+    ?string $signup_plan_id = null,
+    array $free_website_enrollments = [],
+    array $signup_trial_links = [],
+): DOMXPath {
+    ob_start();
+    try {
+        require dirname(__DIR__, 2) . '/views/customer/catalog.php';
+        $document = new DOMDocument();
+        $document->loadHTML((string) ob_get_contents(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        return new DOMXPath($document);
+    } finally {
+        ob_end_clean();
+    }
+};
+
 return [
-    'catalog puts an available hosting choice first and keeps one order bound to each plan' => static function (): void {
+    'catalog puts an available hosting choice first and keeps one order bound to each plan' => static function () use ($renderPlanCatalog): void {
         $base = ['product_name' => 'Hosting', 'service_type' => 'website_hosting', 'price_monthly' => '12.00',
             'storage_gb' => 10, 'builder_enabled' => 1];
         $plans = [
@@ -12,22 +29,17 @@ return [
             ['id' => 12, 'name' => 'Team'] + $base,
             ['id' => 13, 'name' => 'Studio <Plan>', 'price_monthly' => '21.37'] + $base,
         ];
-        $render = static function (string $signup_plan_id) use ($plans): DOMXPath {
-            ob_start();
-            try {
-                require dirname(__DIR__, 2) . '/views/customer/catalog.php';
-                $document = new DOMDocument();
-                $document->loadHTML((string) ob_get_contents(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-                return new DOMXPath($document);
-            } finally {
-                ob_end_clean();
-            }
-        };
-        $chosen = $render('13');
+        $chosen = $renderPlanCatalog($plans, '13');
         test_assert_same('#plan-13', $chosen->evaluate('string((//nav/a)[1]/@href)'));
         test_assert_same('plan-13', $chosen->evaluate('string(//article[@data-signup-choice]/@id)'));
         test_assert_same('Studio <Plan>', $chosen->evaluate('string((//article)[1]//h3)'));
-        test_assert_true(str_contains($chosen->evaluate('string((//article)[1])'), '$21.37'));
+        test_assert_same(3, $chosen->query('//article//details/summary')->length);
+        test_assert_same(1, $chosen->query('//article//details[@open]')->length);
+        $summary = $chosen->query('//article[@data-signup-choice]//details[@open]/summary')->item(0);
+        test_assert_same('plan-13-review plan-13-name', $summary->getAttribute('aria-labelledby'));
+        test_assert_same('plan-13-facts', $summary->getAttribute('aria-describedby'));
+        test_assert_true(str_contains($chosen->evaluate('normalize-space(.//*[@id="plan-13-facts"])', $summary), '$21.37 / month'));
+        test_assert_same(0, $chosen->query('//summary//form | //summary//button')->length);
         $keys = [];
         foreach ($chosen->query('//form[@action="/orders"]') as $form) {
             $id = $chosen->evaluate('string(.//input[@name="plan_id"]/@value)', $form);
@@ -39,10 +51,39 @@ return [
         test_assert_same([13, 11, 12], array_keys($keys));
         test_assert_same(3, count(array_unique($keys)));
         foreach (['14', '99'] as $id) {
-            $other = $render($id);
+            $other = $renderPlanCatalog($plans, $id);
             test_assert_same('plan-11', $other->evaluate('string((//article)[1]/@id)'));
             test_assert_same(0, $other->query('//article[@data-signup-choice]')->length);
+            test_assert_same(0, $other->query('//article//details[@open]')->length);
         }
+    },
+    'comparing free, trial and pilot plans keeps approval and ordering separate' => static function () use ($renderPlanCatalog): void {
+        $base = ['service_type' => 'website_hosting', 'product_name' => 'Hosting', 'currency' => 'USD',
+            'storage_gb' => 5, 'builder_enabled' => 1];
+        $free = ['price_monthly' => '0.00', 'free_website_signup' => 1] + $base;
+        $catalog = $renderPlanCatalog([
+            ['id' => 1, 'name' => 'Pending'] + $free,
+            ['id' => 2, 'name' => 'Available'] + $free,
+            ['id' => 3, 'name' => 'Started'] + $free,
+            ['id' => 4, 'name' => 'Studio', 'price_monthly' => '15.05'] + $base,
+            ['id' => 5, 'name' => 'Pilot', 'price_monthly' => '12.50', 'builder_enabled' => 0, 'raw_hosting_pilot' => 1] + $base,
+        ], null, [
+            2 => ['started' => false, 'service_id' => null],
+            3 => ['started' => true, 'service_id' => 91],
+        ], ['plans' => [4, 5]]);
+        foreach ([1 => 'Approval required', 2 => 'Approved for your account', 3 => 'Approval used'] as $id => $status) {
+            $facts = $catalog->evaluate('normalize-space(//*[@id="plan-' . $id . '-facts"])');
+            test_assert_true(str_contains($facts, 'Free ' . $status));
+            test_assert_true(!str_contains($facts, '/ month'));
+        }
+        test_assert_same(0, $catalog->query('//article[@id="plan-1" or @id="plan-3"]//form')->length);
+        test_assert_same(1, $catalog->query('//article[@id="plan-3"]//a[@href="/services/91#website"]')->length);
+        test_assert_same(1, $catalog->query('//form[@action="/orders/free-website"]')->length);
+        test_assert_same('2', $catalog->evaluate('string(//form[@action="/orders/free-website"]//input[@name="plan_id"]/@value)'));
+        test_assert_same(2, $catalog->query('//form[@action="/orders"]')->length);
+        test_assert_same(1, $catalog->query('//a[starts-with(@href, "/trials/")]')->length);
+        test_assert_same(1, $catalog->query('//article[@id="plan-4"]//a[@href="/trials/4" and not(ancestor::details)]')->length);
+        test_assert_true(str_contains($catalog->evaluate('normalize-space(//*[@id="plan-5-facts"])'), '$12.50 / month Storage 5 GB Visual Builder Not included'));
     },
     'flat email billing and unavailable inbox rates have distinct setup guidance' => static function (): void {
         $email_parent_services = [['id' => 18, 'name' => 'Live website', 'plan_name' => 'Starter']];

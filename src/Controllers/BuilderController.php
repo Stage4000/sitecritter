@@ -182,9 +182,13 @@ class BuilderController
             if ($preview === '1') {
                 try {
                     $customer = (int) $user['customer_id'];
-                    $html = $templatePageId !== null
-                        ? $this->app->builder()->previewTemplatePage($customer, $service, $templatePageId)
-                        : $this->app->builder()->previewPageDesign($customer, $service, $design);
+                    if ($templatePageId !== null) {
+                        $html = $this->app->builder()->previewTemplatePage($customer, $service, $templatePageId);
+                    } elseif (is_string($design)) {
+                        $html = $this->app->builder()->previewPageDesign($customer, $service, $design);
+                    } else {
+                        return new Response('Page design unavailable.', 404, $headers);
+                    }
                     return new Response($html, 200, $headers);
                 } catch (RuntimeException | \DomainException | \JsonException) {
                     return new Response('Page design unavailable.', 404, $headers);

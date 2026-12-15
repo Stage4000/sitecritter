@@ -110,7 +110,7 @@ final class MarinaVisitorServices
 [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-reading-before{grid-area:2/1/3/-1}
 [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.58rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.58rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-marina-visitor-request-date-panel"]>.shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-cta-marina-visitor-request-date-panel"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-marina-visitor-request-date-panel"]>.shell .content-copy{grid-area:2/1}
@@ -156,6 +156,7 @@ final class MarinaVisitorServices
 [data-builder-block][data-layout="section-facts-waterfront-handoff-readback-tickets"] .builder-fact-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-facts-waterfront-handoff-readback-tickets"] .builder-fact-list>li:is(:first-child,:nth-child(4)){grid-column:span 7}
 [data-builder-block][data-layout="section-facts-waterfront-handoff-readback-tickets"] .builder-fact-list>li:is(:nth-child(2),:nth-child(3)){grid-column:span 5}
+[data-builder-block][data-layout="section-facts-waterfront-handoff-readback-tickets"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-waterfront-visitor-follow-up-checks"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-waterfront-visitor-follow-up-checks"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-marina-access-and-shared-areas-questions"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.84rem}
