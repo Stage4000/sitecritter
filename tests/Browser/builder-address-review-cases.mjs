@@ -27,13 +27,35 @@ export function registerAddressReviewCases({ environment, origin, base }) {
             await page.goto(origin + base + '/pages/2');
             await page.locator('[name="slug"]').fill('/visit');
             const previousRevision = await page.locator('[name=access_revision]').inputValue();
-            const saved = page.waitForResponse(r => r.request().method() === 'POST' && r.url() === origin + base + '/pages/2');
-            await page.locator('#builder-save-button').press('Enter');
-            assert.ok([200, 302, 303].includes((await saved).status()));
-            await page.waitForFunction(previous => {
-                const input = document.querySelector('[name=access_revision]');
-                return input && input.value !== previous;
-            }, previousRevision);
+            const pageUrl = origin + base + '/pages/2';
+            const changesSaved = page.waitForResponse(response =>
+                response.request().method() === 'POST' && response.url() === pageUrl);
+            const save = () => page.locator('#builder-save-button').press('Enter');
+            if (scripts) {
+                const [response] = await Promise.all([changesSaved, save()]);
+                assert.ok([200, 302, 303].includes(response.status()));
+                await page.waitForFunction(previous => {
+                    const input = document.querySelector('[name=access_revision]');
+                    return input && input.value !== previous;
+                }, previousRevision);
+            } else {
+                // The fixture exposes the PHP redirect as an empty POST page with a Refresh header.
+                // Wait for the resulting GET and the revision in its rendered form, not the POST page.
+                const [transport, editor] = await Promise.all([
+                    changesSaved, page.waitForResponse(response =>
+                        response.request().isNavigationRequest() && response.request().method() === 'GET'
+                        && response.url() === pageUrl), save(),
+                ]);
+                assert.equal(transport.status(), 200);
+                const write = posts.at(-1);
+                assert.ok([302, 303].includes(write.status), 'native save returns a PHP redirect');
+                assert.equal(new URL(write.headers.Location, pageUrl).href, pageUrl);
+                assert.equal(editor.status(), 200);
+                assert.match(previousRevision, /^\d+$/);
+                const revision = page.locator('input[name="access_revision"]:not([value="' + previousRevision + '"])');
+                await revision.waitFor({state: 'attached'});
+                assert.notEqual(await revision.inputValue(), previousRevision);
+            }
             assert.equal(await page.locator('[name="slug"]').inputValue(), '/visit');
             await page.goto(origin + path);
             await page.getByText('1 previous address has no destination').waitFor();

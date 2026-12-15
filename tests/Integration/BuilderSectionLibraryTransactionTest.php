@@ -125,6 +125,25 @@ try {
     $after=$state();$library->workspace(1,10,1);$library->load(1,10,1,$section);test_assert_same($after,$state());
     $pass('capture and private canonical reads preserve saved pages releases assets files and jobs');
 
+    foreach (['Synthetic SAVED section', 'Owned source', 'CONTENT'] as $label) {
+        test_assert_same([$section], array_column($library->workspace(1, 10, 1, $label)['sections'], 'id'));
+        test_assert_same([], $library->workspace(1, 11, 1, $label)['sections']);
+        test_assert_same([], $library->workspace(2, 12, 2, $label)['sections']);
+    }
+    foreach (['Private authored sample text.', '%', '_', '!'] as $hidden) {
+        test_assert_same([], $library->workspace(1, 10, 1, $hidden)['sections']);
+    }
+    $replace = $db->prepare('UPDATE website_builder_sections SET block_json=? WHERE id=?');
+    $replace->execute(['{', $section]);
+    try {
+        test_assert_same([], $library->workspace(1, 10, 1, 'unrelated')['sections']);
+        test_assert_throws(fn() => $library->workspace(1, 10, 1, 'Owned source'), RuntimeException::class);
+    } finally {
+        $replace->execute([$row['block_json'], $section]);
+    }
+    test_assert_same($after, $state());
+    $pass('literal section labels stay site-scoped and malformed data never becomes a search result');
+
     $before=$state();$again=$capture('Saved authored content',$key('first'));test_assert_same(true,$again['replayed']);test_assert_same($first['receipt'],$again['receipt']);
     test_assert_same($before,$state());test_assert_same($first['receipt'],$library->operation(1,10,1,$key('first')));
     test_assert_throws(fn()=>$capture('Changed payload',$key('first')),BuilderSectionConflict::class);

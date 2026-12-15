@@ -132,6 +132,8 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-price-card:nth-child(3)>.builder-price-action{grid-area:4/2}
 [data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr)}
 [data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1fr)}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry:last-child:nth-child(3n+1){grid-column:1/-1;grid-template-columns:auto minmax(0,1fr)}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry:last-child:nth-child(3n+2){grid-column:span 2}
 [data-builder-block][data-layout="section-features-florist-shared-vision-list"] .feature-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-features-florist-shared-vision-list"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-form-floral-event-date-enquiry-slip"]>.shell>.contact-shell>div{max-width:none}
