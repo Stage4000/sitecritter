@@ -65,11 +65,15 @@ class BuilderSettingsSubmission
         }
         if (isset($values['social_links'])) {
             $retained = [];
-            foreach (preg_split('/\r\n|\r|\n/', $values['social_links']) ?: [] as $line) {
+            $settings = new BuilderSiteSettings();
+            foreach (preg_split('/\r\n|\r|\n/', $values['social_links']) ?: [] as $index => $line) {
                 if ($this->hasCredentials($line)) {
                     $errors['social_links'] = 'Links containing credentials were not retained. Re-enter a public profile URL without credentials.';
-                } else {
-                    $retained[] = $line;
+                    continue;
+                }
+                $retained[] = $line;
+                if (trim($line) !== '' && $settings->socialLinkFromLine($line) === null) {
+                    $errors['social_links'] ??= 'Enter a valid public profile URL on line ' . ($index + 1) . '.';
                 }
             }
             $values['social_links'] = implode(PHP_EOL, $retained);
