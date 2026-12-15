@@ -118,7 +118,7 @@ final class MovementStudioClasses
 [data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-reading-before{grid-area:2/1/3/8}
 [data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-reading-after{grid-area:2/8/3/-1}
 [data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
-[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"] h2{grid-area:1/1}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell .content-copy{grid-area:2/1}
@@ -155,6 +155,7 @@ final class MovementStudioClasses
 [data-builder-block][data-layout="section-facts-movement-class-booking-readback-items"] .builder-fact-list>li:nth-child(2){grid-column:span 5}
 [data-builder-block][data-layout="section-facts-movement-class-booking-readback-items"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-movement-class-booking-readback-items"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-movement-class-booking-readback-items"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-movement-studio-class-transition-notes"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-movement-studio-class-transition-notes"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-movement-studio-class-change-questions"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.86rem}

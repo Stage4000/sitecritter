@@ -98,6 +98,17 @@ return [
             test_assert_true(!str_contains($html, '<a class="button"'), 'Unsafe hero URL accepted: ' . $url);
         }
     },
+    'malformed saved hero button fields omit the link and keep the surrounding content' => static function (): void {
+        $builder = new BuilderService(new Application(['url' => 'https://platform.example.test']));
+        $hero = new ReflectionMethod(BuilderService::class, 'renderHeroSectionHtml');
+        foreach ([true, ['label' => ['Contact'], 'url' => '/contact'],
+            ['label' => 'Contact', 'url' => ['/contact']], ['label' => 'Contact', 'url' => 100]] as $button) {
+            $section = ['heading' => 'Keep the heading', 'button' => $button];
+            $html = $hero->invoke($builder, $section, ['title' => 'Home']);
+            test_assert_true(str_contains($html, 'Keep the heading'));
+            test_assert_true(!str_contains($html, 'href='));
+        }
+    },
     'builder pages omit blank optional sections and retain authored text and older valid links' => static function (): void {
         $builder = new BuilderService(new Application(['url' => 'https://platform.example.test']));
         $render = new ReflectionMethod(BuilderService::class, 'renderPageHtml');

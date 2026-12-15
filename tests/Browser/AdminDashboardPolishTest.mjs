@@ -1,3 +1,4 @@
+import { registerAuditHistoryCases } from './admin-audit-history-cases.mjs';
 import {test, before, after} from 'node:test';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -30,6 +31,9 @@ function overviewRoute(route, origin, path) {
 let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'}); });
 after(async () => { await browser?.close(); });
+
+registerAuditHistoryCases(() => browser);
+
 
 test('staff can page retained registrar holds with a keyboard at 320px',{timeout:20000},async t=>{
     const origin='https://registrar-hold-list.example.test';

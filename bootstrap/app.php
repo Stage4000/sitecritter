@@ -40,6 +40,8 @@ $app->router()->get('/reset-password', [App\Controllers\PasswordRecoveryControll
 $app->router()->post('/reset-password', [App\Controllers\PasswordRecoveryController::class, 'reset']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
+$app->router()->get('/services/{id}/switch-website', [App\Controllers\CustomerController::class, 'websites']);
 $app->router()->get('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
 $app->router()->post('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
 $app->router()->post('/services/{id}/media/descriptions/review', [App\Controllers\MediaDescriptionsController::class, 'review']);
@@ -47,6 +49,8 @@ $app->router()->post('/services/{id}/media/descriptions/apply', [App\Controllers
 $app->router()->get('/services/{id}/media/descriptions/receipts/{operationKey}', [App\Controllers\MediaDescriptionsController::class, 'receipt']);
 $app->router()->get('/services/{id}/media', [App\Controllers\MediaController::class, 'index']);
 $app->router()->post('/services/{id}/media', [App\Controllers\MediaController::class, 'upload']);
+$app->router()->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
+$app->router()->post('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
@@ -104,6 +108,7 @@ $app->router()->get('/services/{id}/builder/sections/receipts/{operationKey}', [
 $app->router()->get('/services/{id}/builder/sections/{sectionId}/preview', [App\Controllers\BuilderSectionsController::class, 'preview']);
 $app->router()->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
 $app->router()->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
+$app->router()->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
 $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);

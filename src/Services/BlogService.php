@@ -16,13 +16,15 @@ final class BlogService
 {
     public function __construct(private readonly Application $app) {}
     /** @return array<mixed> */
-    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false,bool $includePlan=false,string $titleSearch=''):array
+    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false,bool $includePlan=false,string $titleSearch='',?BlogDraftFilter $releaseFilter=null):array
     {
         $site=$this->owned($customerId,$serviceId);
         $titleSearch=self::titleSearch($titleSearch);
         if($titleSearch===null){throw new DomainException('Invalid article search.');}
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
-        $params=['website'=>(int)$site['id']];$where='';if($before!==null){$where=' AND a.id<:before';$params['before']=$before;}
+        $params = ['website' => (int) $site['id']];
+        $where = ' FROM website_articles a INNER JOIN website_article_revisions r
+            ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website';
         if ($topic !== null) {
             if ($topic === '' || $topic !== trim($topic) || strlen($topic) > 80 || preg_match('//u', $topic) !== 1
                 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $topic)
@@ -58,18 +60,28 @@ final class BlogService
             $params['title_search'] = $pattern;
             $params['summary_search'] = $pattern;
         }
-        $rows=$this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website'.$where.' ORDER BY a.id DESC LIMIT 26',$params);
+        $comparison = [];
+        if ($releaseFilter !== null) {
+            [$comparison, $where, $params] = $this->compareDrafts($customerId, $serviceId, $releaseFilter, $where, $params);
+        }
+        if ($before !== null) {
+            $where .= ' AND a.id < :before';
+            $params['before'] = $before;
+        }
+        $rows = $this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json' . $where . ' ORDER BY a.id DESC LIMIT 26', $params);
         $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];$articlePhotos=[];
         foreach ($rows as $row) {
             $content = $this->decode((string) $row['content_json']);
             $articleSummary = ['id' => (int) $row['id'], 'title' => $content['title'], 'updated_at' => $row['updated_at']];
             if ($includeLayout) {
                 $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
-                $articlePhotos[(int)$row['id']] = ['asset' => $content['asset_id'], 'alt' => $content['alt_text']];
             } elseif ($includeTopics) {
                 $articleSummary['revision'] = (int) $row['revision'];
                 $articleSummary['category'] = $content['category'];
                 $articleSummary['summary'] = $content['summary'];
+            }
+            if ($includeLayout || $includeTopics) {
+                $articlePhotos[(int)$row['id']] = ['asset' => $content['asset_id'], 'alt' => $content['alt_text']];
             }
             $articles[] = $articleSummary;
         }
@@ -82,7 +94,7 @@ final class BlogService
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
         $inlinePhotos=[];foreach($assets as $asset)$inlinePhotos[$asset['id']]=$asset['public_path'];
-        if ($includeLayout) {
+        if ($articlePhotos !== []) {
             foreach ($articles as &$entry) {
                 $photo = $articlePhotos[$entry['id']];
                 $entry['photo'] = is_int($photo['asset']) && isset($inlinePhotos[$photo['asset']])
@@ -92,6 +104,7 @@ final class BlogService
         }
         if($includeLayout && $article!==null)$inlinePhotos=$this->availableInlinePhotos($article['content']['body'],(int)$site['id'],$serviceId,$inlinePhotos);
         $workspace = ['inlinePhotos'=>$inlinePhotos,'service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$history['revisions'],'nextVersionBefore'=>$history['nextVersionBefore'],'versionsBefore'=>null,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        $workspace += $comparison;
         if ($includeTopics) {
             $categoryJson = "JSON_EXTRACT(r.content_json, '$.category')";
             $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -136,6 +149,43 @@ final class BlogService
             }
         }
         return $workspace;
+    }
+
+    /**
+     * Use the same verified release for the counts, filtered page and labels.
+     * The title and topic scope the counts, the paging cursor never does.
+     * @param array<string,int|string> $params
+     * @return array{array<string,mixed>,string,array<string,int|string>}
+     */
+    private function compareDrafts(int $customer, int $service, BlogDraftFilter $filter, string $where, array $params): array
+    {
+        try {
+            $versions = (new BlogCheckedPublication($this->app))->selectedArticleVersions($customer, $service);
+            if ($versions === null) {
+                return [['selectedBlogState' => 'none', 'requestedReleaseFilter' => $filter], $where, $params];
+            }
+            [$expression, $bindings] = BlogDraftFilter::classification($versions);
+        } catch (\Throwable) {
+            // A held or unverifiable release must never turn into "not included".
+            return [['selectedBlogState' => 'unavailable', 'requestedReleaseFilter' => $filter], $where, $params];
+        }
+        $counts = array_fill_keys(array_column(BlogDraftFilter::cases(), 'value'), 0);
+        $totals = $this->rows("SELECT $expression AS draft_state, COUNT(*) AS total" . $where . ' GROUP BY draft_state',
+            $params + $bindings);
+        foreach ($totals as $row) {
+            $counts[(string) $row['draft_state']] = (int) $row['total'];
+            $counts['all'] += (int) $row['total'];
+        }
+        if ($filter !== BlogDraftFilter::All) {
+            $where .= " AND ($expression) = :release_filter";
+            $params += $bindings + ['release_filter' => $filter->value];
+        }
+        return [[
+            'selectedBlogState' => 'verified',
+            'selectedBlogVersions' => $versions,
+            'releaseCounts' => $counts,
+            'releaseFilter' => $filter,
+        ], $where, $params];
     }
 
     /** @param array{localTime: string, timezone: string, checkedUtc: string} $time */

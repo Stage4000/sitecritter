@@ -17,7 +17,8 @@ after(async () => { await browser?.close(); });
 
 for (const width of [390, 1280]) {
     test(`older saved versions remain reachable without losing editor text at ${width}px`, { timeout: 20000 }, async t => {
-        const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled: false });
+        // Disable Bootstrap's smooth scroll while focus moves from the title to version history.
+        const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled: false, reducedMotion: 'reduce' });
         t.after(() => context.close());
         await context.route('**/*', async route => {
             const url = new URL(route.request().url());

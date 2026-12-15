@@ -109,7 +109,7 @@ final class CommercialCleaningBriefs
 [data-builder-block][data-layout="section-content-commercial-cleaning-space-scope-lead"] .builder-reading-before{grid-area:2/1}
 [data-builder-block][data-layout="section-content-commercial-cleaning-space-scope-lead"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-commercial-cleaning-site-walkthrough-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
-[data-builder-block][data-layout="section-facts-commercial-cleaning-site-walkthrough-keys"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.59rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-commercial-cleaning-site-walkthrough-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.59rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-commercial-cleaning-walkthrough-request"]>.shell{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
 [data-builder-block][data-layout="section-cta-commercial-cleaning-walkthrough-request"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-commercial-cleaning-walkthrough-request"]>.shell .content-copy{grid-area:2/1}
@@ -156,6 +156,7 @@ final class CommercialCleaningBriefs
 [data-builder-block][data-layout="section-facts-commercial-cleaning-scope-readback-facts"] .builder-fact-list>li:nth-child(2){grid-column:span 5}
 [data-builder-block][data-layout="section-facts-commercial-cleaning-scope-readback-facts"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-commercial-cleaning-scope-readback-facts"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-commercial-cleaning-scope-readback-facts"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-cleaning-office-finish-check-notes"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-cleaning-office-finish-check-notes"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-commercial-cleaning-day-of-service-questions"]>.shell{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start;gap:.84rem}

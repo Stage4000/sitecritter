@@ -580,7 +580,7 @@ for (const width of [320, 1280]) {
         await Promise.all([page.waitForURL('https://health.example.test/services/10/builder#builder-pages'), reviewPages.press('Enter')]);
         const pages = page.getByRole('region', { name: 'Pages', exact: true });
         assert.equal(await pages.evaluate(el => el === document.activeElement), true);
-        assert.equal(await pages.getByRole('link', { name: 'Create your first page', exact: true }).getAttribute('href'), '/services/10/builder/pages/create');
+        assert.equal(await pages.getByRole('link', { name: 'Create your first page', exact: true }).getAttribute('href'), '/services/10/builder/pages/create#design');
         assert.deepEqual(documents, ['/services/10', '/services/10/builder']);
     });
 }

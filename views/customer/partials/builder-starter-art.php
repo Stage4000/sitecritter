@@ -87,49 +87,107 @@ $starterIllustration = match ($starterCategory) {
             <path stroke="#f4c779" stroke-width="5" d="M70 45h24m-24 8h24m18 65h24m20-55h21m18 41h14"/>
             <path fill="#713928" d="M0 133h360v11H0z"/>
         <?php break; case 'arts and education': ?>
-            <path fill="#f9d6a4" d="M0 0h360v144H0z"/>
-            <circle fill="#f2a14f" cx="225" cy="74" r="60"/>
-            <path fill="#5a2e35" d="M0 111h360v33H0z"/>
-            <path fill="#b74423" d="M73 119Q43 83 81 52L99 37V15h49v22l18 15q38 31 8 67z"/>
-            <path stroke="#f9d6a4" fill="none" stroke-width="5" d="M69 66q54 20 109 0M65 79q58 19 117 0"/>
-            <path fill="#175854" d="M178 79h112q0 50-56 50t-56-50"/>
-            <path stroke="#175854" stroke-width="12" fill="none" d="M282 87q42 0 15 20h-21"/>
-            <path stroke="#fff3d9" stroke-width="3" fill="none" d="M223 65q12-10 0-20t0-20m20 40q12-10 0-20t0-20"/>
-        <?php break; case 'flowers and events': ?>
-            <path fill="#ffe0d7" d="M0 0h360v144H0z"/>
-            <path fill="#195949" d="M134 144q-69-6-89-78 80-1 89 78m62 0q42-85 111-78-19 77-111 78"/>
-            <path stroke="#195949" stroke-width="6" fill="none" d="m148 144 23-73m8 73 55-93"/>
-            <g transform="translate(154 60) rotate(25)" fill="#c42c4d">
-                <ellipse rx="22" ry="54"/><ellipse rx="54" ry="22"/>
-                <circle fill="#fbbf40" r="16"/>
+            <path fill="#f7ddb0" d="M0 0h360v144H0z"/>
+            <circle fill="#f9ae57" cx="122" cy="68" r="57"/>
+            <path fill="#73313a" d="M0 119h360v25H0z"/>
+            <path fill="#ba4732" d="M43 47h60v10c-1 15 28 16 27 39-1 11-8 19-19 23H36c-10-9-14-19-12-28C28 73 43 72 43 57z"/>
+            <path fill="none" stroke="#ffb57c" stroke-width="5" d="M27 86q46 13 100 0M27 101q46 13 99 0"/>
+            <path fill="#255952" d="M195 20h48v9c-15 12-10 21 4 31 20 15 23 40 6 59h-68c-17-19-14-44 6-59 14-10 19-19 4-31z"/>
+            <path fill="none" stroke="#ffedc9" stroke-width="4" d="M193 111q-14-25 7-42m11-6q-16 16-5 48m16 0V60m13 3q16 16 5 48"/>
+            <path fill="#f17a53" d="M265 76h76a38 43 0 0 1-76 0"/>
+            <path fill="#fff7d3" d="m155 47 5 16 16 5-16 5-5 16-5-16-16-5 16-5z"/>
+        <?php break; case 'automotive repair': ?>
+            <path fill="#192e43" d="M0 0h360v144H0z"/>
+            <path fill="#e6542f" d="M0 0h132L79 144H0zm154 0h13l-53 144h-13z"/>
+            <g transform="rotate(-18 228 72)">
+                <circle cx="228" cy="72" r="82" fill="#0c1929"/>
+                <circle cx="228" cy="72" r="64" fill="#ffe5c3"/>
+                <circle cx="228" cy="72" r="49" fill="#40536d"/>
+                <path stroke="#ffe5c3" stroke-width="13" d="M228 17v110m-55-55h110m-94-39 78 78m0-78-78 78"/>
+                <circle cx="228" cy="72" r="20" fill="#182e43"/>
+                <circle cx="228" cy="72" r="9" fill="#ffa139"/>
             </g>
-            <path fill="#ff925c" d="M202 16l26 12 11-22 13 22 25-12q0 55-37 55t-38-55"/>
-            <circle cx="69" cy="33" r="13" fill="#f8b436"/>
-        <?php break; case 'live music': ?>
-            <path fill="#232034" d="M0 0h360v144H0z"/>
-            <path stroke="#ffab88" stroke-width="6" d="M18 53v38m16-54v70m16-88v106m16-72v38m16-25v12m16-39v66m16-50v34"/>
-            <circle fill="#da6645" cx="225" cy="72" r="94"/>
-            <circle fill="#231c36" cx="225" cy="72" r="67"/>
-            <g fill="none" stroke="#696186" stroke-width="2">
-                <circle cx="225" cy="72" r="56"/><circle cx="225" cy="72" r="49"/><circle cx="225" cy="72" r="42"/>
-            </g>
-            <circle fill="#ffd576" cx="225" cy="72" r="26"/>
-            <circle fill="#231c36" cx="225" cy="72" r="5"/>
-            <path fill="none" stroke="#ffe8cd" stroke-width="7" stroke-linejoin="round" d="M330 0v63l-35 36"/>
+            <path stroke="#ffedcd" stroke-width="5" d="M15 50h112M57 69h53m-81 19h58"/>
+            <path fill="#ffa139" d="M316 15h16v16h-16zm16 16h16v16h-16zm-16 16h16v16h-16z"/>
+        <?php break; case 'consulting': ?>
+            <path fill="#184845" d="M0 0h360v144H0z"/>
+            <path fill="#32847a" d="M0 110h82V80h80V47h80V16h78v128H0z"/>
+            <path stroke="#8ad8a7" stroke-width="2" d="M40 0v144M120 0v144M200 0v144M280 0v144" stroke-dasharray="2 5"/>
+            <path fill="none" stroke="#fff1d3" stroke-width="7" stroke-linejoin="round" d="m21 116 99-63 80 38 84-67m-34 1 34-1-6 34"/>
+            <circle fill="#ffb057" cx="120" cy="53" r="15"/>
+            <circle fill="#ffb057" cx="200" cy="91" r="15"/>
+            <circle fill="#ffe3a0" cx="321" cy="138" r="48"/>
         <?php break; case 'creative studios': ?>
-            <path fill="#215050" d="M0 0h360v144H0z"/>
-            <path stroke="#559c8a" stroke-width="24" d="M18 0v144M66 0v144M114 0v144M162 0v144M210 0v144M258 0v144M306 0v144M354 0v144"/>
-            <path stroke="#f5cc84" stroke-width="24" d="M0 24h360M0 72h360M0 120h360"/>
-            <path stroke="#215050" stroke-width="24" stroke-dasharray="24 72" stroke-dashoffset="-6" d="M0 24h360M0 120h360M48 72h312"/>
-            <path fill="#d95135" d="M130 72q50-77 100 0-50 77-100 0"/>
-            <circle cx="180" cy="72" r="15" fill="#fff4d0"/>
+            <path fill="#153d42" d="M0 0h360v144H0z"/>
+            <g transform="rotate(-17 165 74)">
+                <path fill="#e27964" d="M57-50h77v251H57z"/>
+                <path fill="#f6c759" d="M148-50h76v251h-76z"/>
+                <path fill="#67948c" d="M238-50h77v251h-77z"/>
+                <path stroke="#ffeed7" stroke-width="33" d="M-35 24h406M-35 91h406M-35 158h406"/>
+                <path stroke="#e27964" stroke-width="77" d="M96 5v38m0 96v38"/>
+                <path stroke="#67948c" stroke-width="77" d="M276 5v38m0 96v38"/>
+                <path stroke="#f6c759" stroke-width="76" d="M186 72v38"/>
+                <path stroke="#163d42" stroke-width="2" stroke-dasharray="4 4" d="M63-30v220m91-220v220m91-220v220"/>
+            </g>
+        <?php break; case 'flowers and events': ?>
+            <path fill="#542b54" d="M0 0h360v144H0z"/>
+            <path fill="none" stroke="#86bd8f" stroke-width="6" d="M172 159 78 47m94 112L294 51M175 155l8-88"/>
+            <path fill="#add7af" d="M162 143Q57 151 34 103q85-15 128 40m30-4q75-49 146-20-39 37-146 20"/>
+            <g fill="#fb9287">
+                <ellipse cx="177" cy="54" rx="23" ry="60"/>
+                <ellipse cx="177" cy="54" rx="23" ry="60" transform="rotate(60 177 54)"/>
+                <ellipse cx="177" cy="54" rx="23" ry="60" transform="rotate(120 177 54)"/>
+            </g>
+            <circle cx="177" cy="54" r="18" fill="#ffd574"/>
+            <path fill="#ffe1bd" d="M42 30q27 10 27 25 0-24 17-40 10 26 3 41 18-20 26-17-2 44-36 44T42 30"/>
+            <path fill="#f8b645" d="m283 9 9 22 21-10-10 22 22 9-23 8 9 22-22-11-9 23-8-23-23 10 11-22-21-9 22-8-9-23 22 12z"/>
+            <circle cx="282" cy="51" r="12" fill="#a43750"/>
+        <?php break; case 'food and catering': ?>
+            <path fill="#833049" d="M0 0h360v144H0z"/>
+            <path fill="#a74555" d="M20 0h126l-28 144H0zm215 0h125v144H207z"/>
+            <circle cx="178" cy="72" r="84" fill="#ffebc4"/>
+            <circle cx="178" cy="72" r="65" fill="#e68e48"/>
+            <circle cx="178" cy="72" r="59" fill="#fff2d9"/>
+            <path fill="#367264" d="M165 73q-42 0-38-36 36-2 38 36m2 11q-19 34-34 11-12-20 34-11m16-24q8-44 36-25-2 26-36 25"/>
+            <circle cx="175" cy="68" r="17" fill="#e75635"/>
+            <circle cx="205" cy="89" r="20" fill="#ffb04a"/>
+            <circle cx="164" cy="109" r="11" fill="#d55539"/>
+            <path stroke="#ffcf85" stroke-width="5" stroke-linecap="round" d="M54 29v27q10 12 20 0V29M64 30v86m226-87v86" fill="none"/>
+            <ellipse fill="#ffcf85" cx="290" cy="45" rx="13" ry="21"/>
+        <?php break; case 'live music': ?>
+            <path fill="#3a205e" d="M0 0h360v144H0z"/>
+            <g stroke="#b796f2" stroke-width="7" stroke-linecap="round">
+                <path d="M12 65v14m14-37v60m14-72v84m14-64v44m14-28v12m14-42v72m14-53v34m171-35v36m14-20v4m14-49v94m14-73v52m14-61v70m14-46v22m14-14v10"/>
+            </g>
+            <circle cx="180" cy="72" r="85" fill="#161534"/>
+            <g stroke="#614894" stroke-width="2" fill="none">
+                <circle cx="180" cy="72" r="74"/><circle cx="180" cy="72" r="65"/><circle cx="180" cy="72" r="56"/><circle cx="180" cy="72" r="47"/>
+            </g>
+            <circle cx="180" cy="72" r="33" fill="#fa876d"/>
+            <circle cx="180" cy="72" r="8" fill="#24182e"/>
+            <path d="M246 0v52l-36 54" fill="none" stroke="#f7d776" stroke-width="6"/>
+            <path stroke="#ffe8b0" stroke-width="13" d="m218 93-14 21"/>
+        <?php break; case 'lodging and tourism': ?>
+            <path fill="#f9ce8f" d="M0 0h360v144H0z"/>
+            <circle fill="#ef8050" cx="234" cy="49" r="40"/>
+            <path fill="#528174" d="m0 26 122 61 92 8 146-67v116H0z"/>
+            <path fill="#163f42" d="M0 120q106-24 196 0t164-24v48H0z"/>
+            <path fill="#a54532" d="M116 83h117v40H116z"/>
+            <path fill="#fff2d6" d="M98 90 175 22l76 68z"/>
+            <path fill="#772c2a" d="m128 90 47-44 47 44z"/>
+            <path fill="#ffc66f" d="M131 96h19v18h-19zm69 0h19v18h-19z"/>
+            <path fill="#173f42" d="M164 93h23v30h-23zM51 20 22 84h13l-20 36h70L65 84h14zm244 18-26 54h12l-16 26h59l-14-26h12z"/>
+            <path fill="#ffdfa5" d="M164 123h23l19 21h-62z"/>
         <?php break; case 'travel and lodging': ?>
-            <path fill="#ffe8c2" d="M0 0h360v144H0z"/>
-            <circle fill="#ed7951" cx="211" cy="49" r="34"/>
-            <path fill="#669989" d="M0 91 79 29l62 57 37-34 68 48 53-68 61 51v61H0z"/>
-            <path fill="#123f41" d="M0 54q101 76 209 39 113-40 151 9v42H0z"/>
-            <path fill="#ffd280" d="M123 144q-4-24 68-31 35-4 8-17 82 11 9 27-35 8-25 21z"/>
-            <path fill="#123f41" d="m15 84 16-67 16 67zm28 4 14-39 14 39zm258-8 13-58 13 58zm25 5 14-73 14 73z"/>
+            <path fill="#bbdcca" d="M0 0h360v144H0z"/>
+            <circle fill="#f98a5c" cx="258" cy="45" r="35"/>
+            <path fill="#457f81" d="M-15 113 103 11l60 62 41-35 91 77z"/>
+            <path fill="#faf1ce" d="m58 50 45-39 34 36-30-8-13 16-6-12z"/>
+            <path fill="#245147" d="M0 84q141 82 360-35v95H0z"/>
+            <path fill="#ebae60" d="M0 124q88-66 202-13t158 10v23H0z"/>
+            <path stroke="#fff0c8" fill="none" stroke-dasharray="7 6" stroke-width="4" d="M32 151q72-58 137-28t155-27"/>
+            <path fill="#a5402c" d="M318 99q-20-27-20-37a20 20 0 0 1 40 0q0 10-20 37"/>
+            <circle fill="#ffedbd" cx="318" cy="62" r="8"/>
         <?php break; default: ?>
             <path fill="#342b49" d="M0 0h360v144H0z"/>
             <circle cx="121" cy="72" r="57" fill="#f3ab96"/>
