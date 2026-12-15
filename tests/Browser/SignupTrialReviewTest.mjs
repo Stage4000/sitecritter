@@ -39,6 +39,8 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         });
         const page=await context.newPage();page.setDefaultTimeout(5000);
         await page.goto('https://trial.example.test/trials/1');
+        const summary = await page.locator('main .site-trial-heading').innerText();
+        assert.match(summary, /14-day trial[\s\S]*invoice is created for \$12\.70 USD per month\. No automatic charge\./);
         const stages = page.getByRole('region', { name: 'What happens at trial end' }).getByRole('listitem');
         assert.equal(await stages.count(), 3);
         assert.equal(await stages.nth(1).getByText('$12.70 USD per month.').isVisible(), true);
@@ -61,7 +63,15 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         assert.equal(await page.locator('dl time[datetime$="Z"]').count(),2);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
         assert.equal(posts,1);
+        const sections = page.getByRole('navigation', { name: 'Trial sections' });
+        await sections.getByRole('link', { name: 'Cancellation' }).press('Enter');
+        await page.locator('#trial-cancel-heading:focus').waitFor();
+        await page.keyboard.press('Tab');
         const cancelForm=page.locator('form[action="/trials/1/cancel"]');
+        assert.equal(await cancelForm.getByRole('checkbox').evaluate(el => el === document.activeElement), true);
+        await cancelForm.getByRole('link', { name: 'Back to overview' }).press('Enter');
+        await page.locator('#trial-overview:focus').waitFor();
+        assert.equal(posts, 1);
         assert.equal(await cancelForm.getByRole('checkbox').isChecked(),false);
         assert.equal(await cancelForm.evaluate(f=>f.checkValidity()),false);
         await cancelForm.getByRole('button').click();assert.equal(posts,1);

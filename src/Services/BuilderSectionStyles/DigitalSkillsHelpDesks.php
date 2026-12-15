@@ -109,7 +109,7 @@ final class DigitalSkillsHelpDesks
 [data-builder-block][data-layout="section-content-digital-help-desk-first-visit-note"] .builder-reading-before{grid-area:2/2}
 [data-builder-block][data-layout="section-content-digital-help-desk-first-visit-note"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-digital-help-clinic-visit-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
-[data-builder-block][data-layout="section-facts-digital-help-clinic-visit-keys"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.58rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-digital-help-clinic-visit-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.58rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-digital-skills-help-ask-what-to-bring"]>.shell{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
 [data-builder-block][data-layout="section-cta-digital-skills-help-ask-what-to-bring"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-digital-skills-help-ask-what-to-bring"]>.shell .content-copy{grid-area:2/1}
@@ -153,6 +153,7 @@ final class DigitalSkillsHelpDesks
 [data-builder-block][data-layout="section-facts-community-computer-class-next-visit-keys"] .builder-fact-list>li:nth-child(2){grid-column:span 5}
 [data-builder-block][data-layout="section-facts-community-computer-class-next-visit-keys"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-community-computer-class-next-visit-keys"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-community-computer-class-next-visit-keys"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-public-computer-help-class-reminders"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-public-computer-help-class-reminders"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-digital-help-session-device-options"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.84rem}

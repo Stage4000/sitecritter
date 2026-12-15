@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
@@ -12,7 +13,7 @@ async function reveal(locator) {
     }
 }
 
-export async function starterJourney(t, browser, root, origin, output) {
+async function openStarter(t, browser, root, origin, business, starter) {
     const child = spawn(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/builder-starter-journey.php')]);
     const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
     const completion = once(child, 'close');
@@ -61,7 +62,7 @@ export async function starterJourney(t, browser, root, origin, output) {
     });
 
     await page.goto(origin + '/register?plan=1');
-    await page.getByLabel('Business name').fill('Clay Studio');
+    await page.getByLabel('Business name').fill(business);
     await page.getByLabel('Full name').fill('Synthetic Owner');
     await page.getByLabel('Email', {exact: true}).fill('owner@example.invalid');
     await page.getByLabel('Password', {exact: true}).fill('only-a-fixture-password');
@@ -70,7 +71,7 @@ export async function starterJourney(t, browser, root, origin, output) {
     await page.getByText('Synthetic Builder Plan', {exact: false}).first().waitFor();
     assert.equal((await call({activate: true})).status, 204);
     await page.goto(origin + base);
-    const design = page.locator('.site-builder-inset, .starter-design').filter({has: page.getByText('Pottery Workshop', {exact: true})}).last();
+    const design = page.locator('.site-builder-inset, .starter-design').filter({has: page.getByText(starter, {exact: true})}).last();
     await reveal(design);
     const confirm = design.locator('[name=confirm_replace]');
     await reveal(confirm);
@@ -80,20 +81,39 @@ export async function starterJourney(t, browser, root, origin, output) {
     const edit = page.locator('a[href^="' + base + '/pages/"]').filter({hasText: /Edit/}).first();
     await reveal(edit);
     await edit.click();
+    await page.waitForURL(/\/builder\/pages\/\d+#design$/);
+    const workspace = page.getByRole('dialog', {name: 'Visual editor'});
+    await workspace.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible').locator('.hero').waitFor();
+    // Page setup still offers the original form after entering through the visual editor.
+    await workspace.getByRole('button', {name: 'Page setup'}).press('Enter');
+    await workspace.locator('[data-page-advanced]').press('Enter');
     await page.waitForURL(/\/builder\/pages\/\d+$/);
     const editor = page.url();
     const heading = page.locator('.studio-heading-field input').first();
     await reveal(heading);
+    const save = async () => {
+        await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === editor),
+            page.locator('#builder-save-button').click()]);
+    };
+    return {page, editor, heading, save, call};
+}
+
+async function publish(page, call, origin) {
+    assert.notEqual((await call({public: true, path: '/'})).status, 200);
+    await page.goto(origin + '/services/10/builder/releases');
+    await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'),
+        page.getByRole('button', {name: 'Publish checked release', exact: true}).click()]);
+}
+
+export async function starterJourney(t, browser, root, origin, output) {
+    const {page, editor, heading, save, call} = await openStarter(t, browser, root, origin, 'Clay Studio', 'Pottery Workshop');
     assert.equal(await heading.inputValue(), 'Make a cup by hand');
     const title = 'Make your first porcelain cup';
     await heading.fill(title);
     const artwork = page.getByLabel('Show illustration when there is no photo');
     await reveal(artwork);
     assert.equal(await artwork.isChecked(), true);
-    const save = async () => {
-        await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === editor),
-            page.locator('#builder-save-button').click()]);
-    };
     await artwork.press('Space');
     await save();
     await page.goto(editor + '/preview');
@@ -107,11 +127,7 @@ export async function starterJourney(t, browser, root, origin, output) {
     await page.goto(editor + '/preview');
     await page.locator('.hero[data-illustrated]').waitFor();
     if (output) await page.screenshot({path: resolve(output, 'edited-pottery-preview.png'), fullPage: true});
-    assert.notEqual((await call({public: true, path: '/'})).status, 200);
-    await page.goto(origin + base + '/releases');
-    await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
-    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'),
-        page.getByRole('button', {name: 'Publish checked release', exact: true}).click()]);
+    await publish(page, call, origin);
     for (const [path, text] of [['/', title], ['/workshops/', 'Two ways into clay'], ['/visit/', 'First visit']]) {
         const response = await call({public: true, path});
         assert.equal(response.status, 200, path);
@@ -120,4 +136,38 @@ export async function starterJourney(t, browser, root, origin, output) {
         if (path === '/') assert.ok(html.includes('data-illustrated'));
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+}
+
+export async function guesthouseJourney(t, browser, root, origin, output) {
+    const {page, editor, heading, save, call} = await openStarter(t, browser, root, origin, 'Brook House', 'Guesthouse and Local Stay');
+    assert.equal(await heading.inputValue(), 'A woodland stay');
+    const title = 'Three nights in the woods';
+    await heading.fill(title);
+    await save();
+    await page.goto(editor + '/preview');
+    assert.equal(await page.locator('h1').textContent(), title);
+    const image = page.locator('.hero img');
+    assert.ok(await image.evaluate(el => el.naturalWidth > 0 && el.alt.includes('timber cabin')));
+    if (output) await page.screenshot({path: resolve(output, 'edited-guesthouse-preview.png')});
+    await publish(page, call, origin);
+
+    for (const [path, headingText, illustration] of [['/', title, 'hero'], ['/stay/', 'Garden or treetops?', 'detail'], ['/visit/', 'The last mile', null]]) {
+        const response = await call({public: true, path});
+        assert.equal(response.status, 200, path);
+        const html = Buffer.from(response.body, 'base64').toString();
+        assert.ok(html.includes(headingText), path);
+        assert.ok(!html.includes('/assets/builder-demos/'));
+        if (illustration) {
+            const bytes = readFileSync(resolve(root, 'public/assets/builder-demos/stay-' + illustration + '.webp'));
+            const asset = '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp';
+            assert.ok(html.includes('src="' + asset + '"'));
+            const download = await call({public: true, path: asset});
+            assert.equal(download.status, 200);
+            assert.ok(Buffer.from(download.body, 'base64').equals(bytes));
+        } else {
+            assert.match(html, /href="#contact"/);
+            assert.match(html, /id="contact"/);
+            assert.match(html, /Ask about a stay/);
+        }
+    }
 }

@@ -103,7 +103,7 @@ final class StoreEstimatesController
             return array_replace($context, $catalog, $links, ['pickerMode' => 'products', 'pickerSearch' => $search, 'selectedProduct' => null]);
         }
         $current = $this->app->storeCheckoutDrafts()->estimate($customer, $service, $product, $variant);
-        if ($variant === null && self::hasVariantChoices($current['source'] ?? null)) {
+        if ($variant === null && self::hasVariantChoices($current['source'])) {
             $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true, search: $search);
             return array_replace($context, $choices, $links, ['pickerMode' => 'variants', 'pickerSearch' => $search, 'selectedProduct' => $product]);
         }

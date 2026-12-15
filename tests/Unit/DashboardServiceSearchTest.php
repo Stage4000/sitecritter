@@ -21,4 +21,16 @@ return [
             test_assert_true(!DashboardServiceSearch::matches($site, $query));
         }
     },
+    'dashboard domain shortcuts use the matching saved alias without guessing a primary address' => static function (): void {
+        $service = [
+            'name' => 'Studio',
+            'dashboard_domains' => [null, '', '  ', ['private'], 'main.example.test', 'École.example.test'],
+        ];
+        test_assert_same('main.example.test', DashboardServiceSearch::matchingDomain($service, ''));
+        test_assert_same('École.example.test', DashboardServiceSearch::matchingDomain($service, 'éCOLE.'));
+        test_assert_same(null, DashboardServiceSearch::matchingDomain($service, 'écoleX'));
+        test_assert_same(null, DashboardServiceSearch::matchingDomain($service, 'Studio'));
+        test_assert_same(null, DashboardServiceSearch::matchingDomain(['dashboard_domains' => 'not-a-list'], ''));
+        test_assert_true(!DashboardServiceSearch::matches($service, 'private'));
+    },
 ];

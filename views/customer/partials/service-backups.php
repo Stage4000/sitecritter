@@ -9,12 +9,30 @@
             $latestCompletedEntry = null;
             $backupReference = static fn (mixed $id): int|false => is_int($id) || is_string($id)
                 ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+            $latestRecordedCompletion = null;
+            $newestCompletedWithoutTime = null;
+            $clock = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
             foreach ($service['backups'] as $entry) {
-                if ($entry['status'] === 'completed') {
+                if (($entry['status'] ?? null) !== 'completed') {
+                    continue;
+                }
+                $newestCompletedWithoutTime ??= $entry;
+                $value = $entry['completed_at'] ?? null;
+                if (!is_string($value) || preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value) !== 1) {
+                    continue;
+                }
+                $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new \DateTimeZone('UTC'));
+                $requestedAt = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+                if ($date === false || $date->format('Y-m-d H:i:s') !== $value || substr($value, 0, 4) === '0000'
+                    || $requestedAt === null || $date < $requestedAt || $date > $clock) {
+                    continue;
+                }
+                if ($latestRecordedCompletion === null || strcmp($value, $latestRecordedCompletion) > 0) {
+                    $latestRecordedCompletion = $value;
                     $latestCompletedEntry = $entry;
-                    break;
                 }
             }
+            $latestCompletedEntry ??= $newestCompletedWithoutTime;
             $recordedPageCounts = [];
             $newestCountByKind = [];
             foreach ($service['backups'] as $entry) {
@@ -147,12 +165,12 @@
                                     </dd>
                                 </div>
                                 <div class="col-12 col-sm-6">
-                                    <dt>Latest entry marked completed</dt>
+                                    <dt>Last recorded backup completion</dt>
                                     <dd class="small site-backup-muted text-break mb-0">
                                         <?php if ($latestCompletedEntry === null): ?>
                                             No completed backup is recorded.
-                                        <?php elseif (!empty($latestCompletedEntry['completed_at'])): ?>
-                                            Completed <?= e((string) $latestCompletedEntry['completed_at']) ?>
+                                        <?php elseif ($latestRecordedCompletion !== null): ?>
+                                            Completed <?= e($latestRecordedCompletion) ?>
                                         <?php else: ?>
                                             Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
                                         <?php endif; ?>

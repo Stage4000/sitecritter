@@ -159,6 +159,7 @@ final class CustomSignDisplayOrders
 [data-builder-block][data-layout="section-facts-sign-quote-approval-file-labels"] .builder-fact-list>li:nth-child(2){grid-column:span 5}
 [data-builder-block][data-layout="section-facts-sign-quote-approval-file-labels"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-sign-quote-approval-file-labels"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-sign-quote-approval-file-labels"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-portable-display-take-down-notes"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-portable-display-take-down-notes"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-sign-shop-pickup-or-delivery-choices"] .builder-faq-entries.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
