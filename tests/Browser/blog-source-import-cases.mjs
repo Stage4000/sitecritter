@@ -44,8 +44,9 @@ test('portable Blog source opens unsaved in the native editor and makes a separa
     assert.equal(countLinks(await listBefore.text()),1);
 
     await page.goto(origin+path);
-    const opener=page.getByText('Open a saved article source as a new draft',{exact:true});
+    const opener=page.getByText('Import draft',{exact:true});
     await opener.focus(); await opener.press('Enter');
+    await page.getByText('Open a saved article source as a new draft.',{exact:true}).waitFor();
     await page.getByLabel('SiteCritter article source file').setInputFiles(jsonFile(source));
     await page.getByLabel('Destination article web address ending').fill('private-reviewed-copy');
     const submit=page.getByRole('button',{name:'Open in new draft editor',exact:true});

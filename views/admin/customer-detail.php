@@ -23,9 +23,10 @@ foreach ($customer['invoices'] as $invoice) {
     }
 }
 ?>
-<div class="container py-4 site-admin account-record">
+<div class="container py-4 site-admin account-record" data-account-id="<?= $accountId ?>">
     <?php require __DIR__ . '/partials/customer-record-style.php'; ?>
-    <header class="record-header">
+    <script src="/assets/account-review.js" defer></script>
+    <header class="record-header" id="customer-account" tabindex="-1">
         <div class="record-identity">
             <svg width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true" focusable="false">
                 <rect width="52" height="52" rx="15" fill="var(--dash-next)"/>
@@ -58,7 +59,7 @@ foreach ($customer['invoices'] as $invoice) {
                     <button type="submit" class="btn btn-outline-primary">Preview dashboard (read-only)</button>
                 </form>
             <?php endif; ?>
-            <a class="btn btn-outline-secondary" href="/admin/customers">Back to customers</a>
+            <a class="btn btn-outline-secondary" data-directory-back href="/admin/customers">Back to customers</a>
         </div>
         <?php if (!empty($supportEnabled)): ?>
             <p class="text-muted small mb-0">Signing in opens this workspace for up to 10 minutes. You can edit supported drafts, order services and view invoices without a customer login.</p>
@@ -73,10 +74,24 @@ foreach ($customer['invoices'] as $invoice) {
         <?php endif; ?>
     </nav>
     <?php if ($reviewIds): ?>
-        <aside class="record-reviews" aria-label="Checkouts needing review">
+        <aside class="record-reviews" id="checkout-reviews" tabindex="-1" aria-label="Checkouts needing review">
             <strong><?= count($reviewIds) ?> <?= count($reviewIds) === 1 ? 'checkout needs' : 'checkouts need' ?> review</strong>
             <a href="#invoice-<?= $reviewIds[0] ?>">Review invoice #<?= $reviewIds[0] ?></a>
         </aside>
+    <?php endif; ?>
+
+    <?php if ($customer['services'] || $customer['invoices']): ?>
+        <div class="record-finder" role="search" aria-label="Find a service or invoice" hidden>
+            <label for="account-lookup">Find a service or invoice</label>
+            <div class="record-finder-controls">
+                <input class="form-control" id="account-lookup" type="search" maxlength="120" autocomplete="off"
+                       spellcheck="false" aria-describedby="account-lookup-help" aria-controls="account-matches">
+                <button type="button" class="btn btn-outline-primary" data-find>Find</button>
+            </div>
+            <p id="account-lookup-help">Use a service name or an exact number such as #123.<?= $filteredInvoices ? ' Only invoices for the selected service are included.' : '' ?></p>
+            <p role="status" aria-atomic="true"></p>
+            <ul class="list-unstyled mb-0" id="account-matches" aria-label="Matching records"></ul>
+        </div>
     <?php endif; ?>
 
     <section id="customer-services" tabindex="-1" aria-labelledby="customer-services-heading" class="record-panel">
@@ -91,7 +106,7 @@ foreach ($customer['invoices'] as $invoice) {
                     $serviceName = trim((string) ($service['name'] ?? ''));
                     $isSelected = $filteredInvoices && $serviceId === (int) $invoiceServiceRecord['id'];
                     ?>
-                    <li>
+                    <li id="account-service-<?= $serviceId ?>" tabindex="-1">
                         <div>
                             <span class="record-label">Service #<?= $serviceId ?></span>
                             <h3 class="h6 fw-bold mb-1"><bdi><?= e($serviceName !== '' ? $serviceName : $service['product_name']) ?></bdi></h3>
@@ -112,7 +127,7 @@ foreach ($customer['invoices'] as $invoice) {
                         </dl>
                         <div class="record-actions">
                             <a class="btn btn-outline-primary" href="/admin/services/<?= $serviceId ?>">Open service<span class="visually-hidden"> #<?= $serviceId ?></span></a>
-                            <a href="<?= $isSelected ? '' : '/admin/customers/' . $accountId . '?invoice_service=' . $serviceId ?>#customer-invoices"<?= $isSelected ? ' aria-current="true"' : '' ?>>
+                            <a data-account-scope href="<?= $isSelected ? '' : '/admin/customers/' . $accountId . '?invoice_service=' . $serviceId ?>#customer-invoices"<?= $isSelected ? ' aria-current="true"' : '' ?>>
                                 View invoices<span class="visually-hidden"> for service #<?= $serviceId ?></span>
                             </a>
                         </div>
@@ -123,14 +138,19 @@ foreach ($customer['invoices'] as $invoice) {
     </section>
 
     <section id="customer-invoices" tabindex="-1" aria-labelledby="customer-invoices-heading" class="record-panel">
-        <h2 id="customer-invoices-heading">Invoices</h2>
+        <div class="record-invoice-heading">
+            <h2 id="customer-invoices-heading">Invoices</h2>
+            <a href="#customer-account">Customer #<?= $accountId ?> · <bdi><?= e($customer['name']) ?></bdi></a>
+            <button class="btn btn-outline-secondary" type="button" data-invoice-back hidden>Back to results</button>
+        </div>
         <?php if ($filteredInvoices): ?>
             <div class="record-filter">
                 <div>
                     <strong>Showing invoices for <?= e($invoiceServiceRecord['name']) ?> (service #<?= (int) $invoiceServiceRecord['id'] ?>)</strong>
                     <p class="small text-muted mb-0">Only invoices linked to this service alone are shown.</p>
                 </div>
-                <a href="/admin/customers/<?= $accountId ?>#customer-invoices">Show all customer invoices</a>
+                <a href="#account-service-<?= (int) $invoiceServiceRecord['id'] ?>">Find service #<?= (int) $invoiceServiceRecord['id'] ?></a>
+                <a data-account-scope href="/admin/customers/<?= $accountId ?>#customer-invoices">Show all customer invoices</a>
             </div>
         <?php endif; ?>
         <?php if (!$customer['invoices']): ?>
@@ -140,6 +160,7 @@ foreach ($customer['invoices'] as $invoice) {
                 Open the billed service to investigate a charge. This view does not take payments.
                 <?php if ($reviewIds): ?>
                     For flagged invoices, check the earlier provider attempt before offering another payment link.
+                    <a href="#checkout-reviews">Review flagged checkouts</a>
                 <?php endif; ?>
             </p>
             <table class="record-invoices" aria-labelledby="customer-invoices-heading" role="table">
@@ -161,7 +182,7 @@ foreach ($customer['invoices'] as $invoice) {
                         $billedServiceName = $invoice['billed_service_name'] ?? '';
                         $invoiceId = (int) $invoice['id'];
                         ?>
-                        <tr role="row" id="invoice-<?= $invoiceId ?>"<?= !empty($checkoutReview[$invoiceId]) ? ' tabindex="-1"' : '' ?>>
+                        <tr role="row" id="invoice-<?= $invoiceId ?>" tabindex="-1">
                             <td>#<?= $invoiceId ?></td>
                             <td><?= e(str_replace('_', ' ', $invoice['order_type'])) ?></td>
                             <td>
