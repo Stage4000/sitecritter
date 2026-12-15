@@ -19,15 +19,28 @@ class CatalogService
         return is_string($value) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $value) === 1 ? $value : null;
     }
 
-    /** @return array<mixed>|null */
+    /**
+     * Use the same public rates as the homepage for both the current hint and its alternatives.
+     * Approval-only offers contribute generic guidance even when their ID was requested directly.
+     *
+     * @return array{selected:array<mixed>|null,alternatives:list<array<mixed>>,approval:bool}|null
+     */
     public function signupWebsitePlan(mixed $value): ?array
     {
         $id = self::signupPlanId($value);
         if ($id === null) return null;
-        foreach ($this->listPlans() as $plan) {
-            if ((string) $plan['id'] === $id && $plan['service_type'] === 'website_hosting') return $plan;
+
+        $comparison = PublicPlanComparison::fromPlans($this->listPlans());
+        $selected = null;
+        $alternatives = [];
+        foreach ($comparison['websites'] as $offer) {
+            if ((string) $offer['id'] === $id) {
+                $selected = $offer;
+            } else {
+                $alternatives[] = $offer;
+            }
         }
-        return null;
+        return ['selected' => $selected, 'alternatives' => $alternatives, 'approval' => $comparison['approval']];
     }
 
     /**

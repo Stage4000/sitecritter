@@ -3,6 +3,11 @@
     const studio = document.getElementById('block-studio');
     const form = document.getElementById('builder-editor-form');
     if (!studio || !form) return;
+    const canvasButton = studio.querySelector('[data-canvas-open]');
+    const canvasTemplate = studio.querySelector('[data-canvas-dialog]');
+    const canPreview = canvasButton && canvasTemplate && typeof HTMLDialogElement !== 'undefined'
+        && HTMLDialogElement.prototype.showModal && typeof ResizeObserver !== 'undefined'
+        && window.CSS?.supports?.('container-type: size');
     const mode = studio.querySelector('[data-stack-mode]');
     const payload = studio.querySelector('[data-stack-input]');
     const list = studio.querySelector('[data-stack-list]');
@@ -77,6 +82,7 @@
     let historyBytes = 0;
     let typingGroup = null;
     let currentState = null;
+    let renderedOrder = [];
 
     function blockState() { return JSON.stringify({stack, removedBlocks}); }
     function updateHistoryButtons() {
@@ -99,6 +105,11 @@
             && historyIndex > 0 && (composing.has(typing) || now - typingGroup.time < 750);
         for (const entry of history.splice(historyIndex + 1)) historyBytes -= entry.bytes;
         const entry = {value, bytes, focus: Math.max(0, stack.indexOf(activeBlock))};
+        // A field or layout edit belongs to the same block in both snapshots.
+        // After a stack operation the same index could refer to a different block.
+        if (renderedOrder.length === stack.length && stack.every((block, i) => block === renderedOrder[i])) {
+            entry.undoFocus = entry.focus;
+        }
         if (join) {
             historyBytes -= history[historyIndex].bytes;
             history[historyIndex] = entry;
@@ -122,7 +133,8 @@
         sectionGeneration++;
         stack = state.stack;
         removedBlocks.splice(0, removedBlocks.length, ...state.removedBlocks);
-        activeBlock = stack[Math.min(entry.focus, stack.length - 1)] || null;
+        const focus = Math.min(direction < 0 ? history[historyIndex].undoFocus ?? entry.focus : entry.focus, stack.length - 1);
+        activeBlock = stack[focus] || null;
         typingGroup = null; dragFrom = null;
         reorderTarget?.classList.remove('studio-drop'); reorderTarget = null;
         historyIndex = target;
@@ -132,7 +144,7 @@
         currentState = blockState();
         updateHistoryButtons();
         form.dispatchEvent(new Event('builder:block-change'));
-        if (stack.length) focusCard(Math.min(entry.focus, stack.length - 1));
+        if (stack.length) focusCard(focus);
         else paletteTriggers[0].focus();
         setStatus((direction < 0 ? 'Block change undone.' : 'Block change redone.') + ' Review the draft, then save when ready.');
         return true;
@@ -151,12 +163,13 @@
         return el;
     }
     function setStatus(message) { status.textContent = message; }
-    function sync(changed = true, typing = null) {
+    function sync(changed = true, typing = null, entriesChanged = false) {
         payload.value = JSON.stringify(stack);
+        if (canPreview) canvasButton.hidden = false;
         if (changed) {
             mode.value = 'blocks';
             remember(typing);
-            form.dispatchEvent(new Event('builder:block-change'));
+            form.dispatchEvent(new CustomEvent('builder:block-change', {detail: {entriesChanged}}));
         }
         undoButton.hidden = removedBlocks.length === 0;
         undoButton.disabled = stack.length >= 30;
@@ -305,6 +318,14 @@
         const anchor = stack.indexOf(palettePlacement.block);
         return anchor < 0 ? null : anchor + (palettePlacement.side === 'after' ? 1 : 0);
     }
+    function focusInsertedBlock(index) {
+        activeBlock = stack[index];
+        setPalette(false);
+        sync();
+        draw();
+        focusCard(index);
+        if (!document.querySelector('.visual-editor[open]')) list.children[index]?.scrollIntoView({block: 'start'});
+    }
     function setPalette(open, initiator = null, placement = null) {
         palette.hidden = !open;
         if (!open) sectionGeneration++;
@@ -334,14 +355,16 @@
             pendingTiles.clear();
             (initiator || paletteButton)?.focus();
             paletteButton = null;
+            palette.dispatchEvent(new Event('builder:palette-closed'));
         }
     }
-    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0 } = {}) {
+    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0, property = '' } = {}) {
         const label = node('label', 'studio-field ' + className);
         label.append(node('span', 'studio-label', title));
         const input = node(area ? 'textarea' : 'input');
         if (area) input.rows = lines || 3;
         else input.type = 'text';
+        if (property) input.dataset.entryProperty = property;
         input.maxLength = max;
         input.value = value || '';
         if (placeholder) input.placeholder = placeholder;
@@ -357,6 +380,43 @@
         input.addEventListener('blur', () => { typingGroup = null; });
         label.append(input);
         return label;
+    }
+    function linkField(title, value, change) {
+        const label = field(title, value, change, {max: 1000, placeholder: '/contact or https://…'});
+        if (!canPreview) return label;
+        const group = node('div', 'studio-destination');
+        const picker = node('select', 'studio-choose-link');
+        picker.setAttribute('aria-label', 'Choose a destination for ' + title.toLowerCase());
+        picker.add(new Option('Choose a destination…', ''));
+        const input = label.querySelector('input');
+        // Only materialize the saved site list for a link the author is using.
+        function populate() {
+            const contact = stack.some(block => block.type === 'form' && block.enabled);
+            if (picker.dataset.contact === String(contact)) return;
+            picker.dataset.contact = String(contact);
+            picker.options.length = 1;
+            if (contact) {
+                picker.add(new Option('Contact form on this page', '#contact'));
+            }
+            const pages = canvasTemplate.content.querySelector('[data-page-destinations]');
+            picker.append(pages.content.cloneNode(true));
+            if (picker.options.length === 1) {
+                const empty = new Option('No other saved pages yet', '');
+                empty.disabled = true;
+                picker.add(empty);
+            }
+        }
+        picker.addEventListener('focus', populate);
+        picker.addEventListener('pointerdown', populate);
+        picker.addEventListener('change', () => {
+            if (!picker.value) return;
+            input.value = picker.value;
+            picker.value = '';
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+            input.focus();
+        });
+        group.append(label, picker);
+        return group;
     }
     function select(title, value, options, change) {
         const label = node('label', 'studio-field');
@@ -445,7 +505,7 @@
         let descriptionInput = null;
         const updateGallery = (position, message) => {
             input.value = block.items.join('\n');
-            sync(); render();
+            sync(true, null, true); render();
             const label = thumbnails.querySelectorAll('[data-photo-focus]')[position];
             if (label) label.focus();
             else controls.querySelector('summary').focus();
@@ -510,112 +570,156 @@
         target.append(thumbnails, controls);
         return target;
     }
-    function faqEditor(block) {
-        const entries = node('div', 'studio-faq');
-        if (!Array.isArray(block.entries)) block.entries = [];
-        const render = (focus = null) => {
-            entries.replaceChildren();
-            block.entries.forEach((entry, index) => {
-                const group = node('fieldset', 'studio-faq-row');
-                group.append(node('legend', '', 'Question ' + (index + 1)));
-                group.append(
-                    field('Question ' + (index + 1), entry.question, value => { entry.question = value; }, {max:160, placeholder:'What would someone ask?'}),
-                    field('Answer ' + (index + 1), entry.answer, value => { entry.answer = value; }, {area:true,max:1800,placeholder:'Answer in plain language.'}),
-                    button('Remove question ' + (index + 1), () => {
-                        block.entries.splice(index, 1); sync(); render(Math.min(index, block.entries.length - 1));
-                        setStatus('FAQ question removed.');
-                    })
-                );
-                entries.append(group);
-            });
-            const add = button('Add question', () => {
-                if (block.entries.length >= 8) return;
-                block.entries.push({question:'',answer:''});
-                sync(); render(block.entries.length - 1); setStatus('FAQ question added.');
-            });
-            add.disabled = block.entries.length >= 8;
-            entries.append(add);
-            if (focus !== null) (entries.querySelectorAll('fieldset input')[focus] || add).focus();
-        };
-        render();
-        return entries;
+    function itemCommand(label, path, action, disabled = false) {
+        const control = button('', action);
+        control.title = label;
+        control.setAttribute('aria-label', label);
+        control.disabled = disabled;
+        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        icon.setAttribute('viewBox', '0 0 24 24');
+        icon.setAttribute('aria-hidden', 'true');
+        const shape = document.createElementNS(icon.namespaceURI, 'path');
+        shape.setAttribute('d', path);
+        icon.append(shape);
+        control.append(icon);
+        return control;
     }
-    function factsEditor(block) {
-        const editor = node('div', 'studio-facts');
-        if (!Array.isArray(block.facts)) block.facts = [];
-        const render = (focus = null) => {
-            editor.replaceChildren(node('p', 'studio-facts-note', 'Enter facts you can verify. A fact appears on the page only when both fields are filled in.'));
-            block.facts.forEach((fact, index) => {
-                const n = index + 1;
-                const group = node('fieldset', 'studio-fact-row');
-                group.append(node('legend', '', 'Fact ' + n),
-                    field('Value ' + n, fact.value, value => { fact.value = value; }, {max:30, placeholder:'e.g. 24 hours'}),
-                    field('Label ' + n, fact.label, value => { fact.label = value; }, {max:60, placeholder:'e.g. Typical turnaround'}),
-                    button('Remove fact ' + n, () => {
-                        block.facts.splice(index, 1); sync(); render(Math.min(index, block.facts.length - 1));
-                        setStatus('Quick fact removed.');
-                    })
-                );
-                editor.append(group);
+
+    // All repeated sections share one mutation path. Rebuild the affected rows
+    // before notifying the canvas so its field and image references are current.
+    function itemEditor(block, key, {singular, blank, limit = 6, className = 'studio-structured', guidance}, row) {
+        if (!Array.isArray(block[key])) block[key] = [];
+        const items = block[key];
+        const noun = singular.toLowerCase();
+        const editor = node('div', className);
+        const rows = node('div', 'studio-item-list');
+        const footer = node('div', 'studio-item-footer');
+        const count = node('span');
+        const feedback = node('span', 'visually-hidden');
+        feedback.setAttribute('role', 'status');
+        const add = button('Add ' + noun, () => {
+            if (items.length >= limit) return;
+            items.push(blank());
+            changed(items.length - 1, singular + ' ' + items.length + ' added.');
+        });
+        footer.append(add, count, feedback);
+        if (guidance) editor.append(node('p', 'studio-item-guidance', guidance));
+        editor.append(rows, footer);
+
+        function changed(index, message) {
+            render(index);
+            sync(true, null, true);
+            const next = rows.children[index]?.querySelector('[data-entry-property]') || add;
+            next.focus();
+            (next.closest('label') || next).scrollIntoView({block: 'nearest'});
+            feedback.textContent = message;
+        }
+
+        function actions(index) {
+            const group = node('div', 'studio-item-actions');
+            const name = noun + ' ' + (index + 1);
+            const move = target => {
+                const [item] = items.splice(index, 1);
+                items.splice(target, 0, item);
+                changed(target, singular + ' moved to position ' + (target + 1) + '.');
+            };
+            const duplicate = itemCommand('Duplicate ' + name, 'M9 9h12v12H9zM15 6V3H3v12h3', () => {
+                if (items.length >= limit) return;
+                // Copy nested buttons, typography and feature lists with the item.
+                const copy = JSON.parse(JSON.stringify(items[index]));
+                items.splice(index + 1, 0, copy);
+                changed(index + 1, singular + ' copied to position ' + (index + 2) + '.');
+            }, items.length >= limit);
+            duplicate.append(node('span', '', 'Duplicate'));
+            const remove = itemCommand('Remove ' + name, 'M3 6h18M6 6l1 15h10l1-15M10 10v7m4-7v7M9 6V3h6v3', () => {
+                items.splice(index, 1);
+                changed(Math.min(index, items.length - 1), singular + ' ' + (index + 1) + ' removed.');
             });
-            const add = button('Add fact', () => {
-                if (block.facts.length >= 6) return;
-                block.facts.push({value:'',label:''});
-                sync(); render(block.facts.length - 1); setStatus('Quick fact added.');
+            group.append(
+                itemCommand('Move ' + name + ' up', 'M12 20V4m-7 7 7-7 7 7', () => move(index - 1), index === 0),
+                itemCommand('Move ' + name + ' down', 'M12 4v16m-7-7 7 7 7-7', () => move(index + 1), index === items.length - 1),
+                duplicate, remove
+            );
+            return group;
+        }
+
+        function render(focus) {
+            rows.replaceChildren();
+            items.forEach((item, index) => {
+                const group = row(item, index + 1, actions(index));
+                group.dataset.editorEntry = String(index);
+                if (group.tagName === 'DETAILS') group.open = focus === index;
+                rows.append(group);
             });
-            add.disabled = block.facts.length >= 6;
-            editor.append(add);
-            if (focus !== null) (editor.querySelectorAll('fieldset input')[focus * 2] || add).focus();
-        };
-        render();
+            add.disabled = items.length >= limit;
+            count.textContent = items.length + ' of ' + limit + ' ' + noun + 's';
+        }
+
+        render(0);
         return editor;
     }
+
+    function faqEditor(block) {
+        return itemEditor(block, 'entries', {
+            singular: 'Question', blank: () => ({question: '', answer: ''}), limit: 8, className: 'studio-faq',
+        }, (entry, n, actions) => {
+            const group = node('fieldset', 'studio-faq-row');
+            group.append(node('legend', 'visually-hidden', 'Question ' + n),
+                field('Question ' + n, entry.question, value => { entry.question = value; }, {property:'question',max:160, placeholder:'What would someone ask?'}),
+                field('Answer ' + n, entry.answer, value => { entry.answer = value; }, {property:'answer',area:true,max:1800,placeholder:'Answer in plain language.'}),
+                actions
+            );
+            return group;
+        });
+    }
+
+    function factsEditor(block) {
+        return itemEditor(block, 'facts', {
+            singular: 'Fact', blank: () => ({value: '', label: ''}), className: 'studio-facts',
+            guidance: 'Enter facts you can verify. A fact appears on the page only when both fields are filled in.',
+        }, (fact, n, actions) => {
+            const group = node('fieldset', 'studio-fact-row');
+            group.append(node('legend', '', 'Fact ' + n),
+                field('Value ' + n, fact.value, value => { fact.value = value; }, {property:'value',max:30, placeholder:'e.g. 24 hours'}),
+                field('Label ' + n, fact.label, value => { fact.label = value; }, {property:'label',max:60, placeholder:'e.g. Typical turnaround'}),
+                actions
+            );
+            return group;
+        });
+    }
+
     function structuredEditor(block) {
         const type = block.type;
         const key = type === 'cards' ? 'items' : type === 'process' ? 'steps' : 'quotes';
         const singular = type === 'cards' ? 'Card' : type === 'process' ? 'Step' : 'Quote';
         const blank = () => type === 'cards' ? {heading:'',body:'',image_url:'',image_alt:'',button:{label:'',url:''}}
             : type === 'process' ? {heading:'',body:''} : {quote:'',name:'',role:'',image_url:'',image_alt:''};
-        if (!Array.isArray(block[key])) block[key] = [];
-        const editor = node('div', 'studio-structured');
-        const render = (focus = null) => {
-            const guidance = type === 'testimonials' ? 'Use real quotations you have permission to publish. A quote needs its text and attribution.'
-                : 'Complete each heading and description. Incomplete entries stay in your draft and do not appear publicly.';
-            editor.replaceChildren(node('p', 'studio-item-guidance', guidance));
-            block[key].forEach((item, index) => {
-                const n = index + 1;
-                const group = node('details', 'studio-entry');
-                group.open = focus === index || (focus === null && index === 0);
-                const summary = node('summary', '', singular + ' ' + n + (item.heading || item.name ? ': ' + (item.heading || item.name) : ' · Add details'));
-                group.append(summary);
-                const fields = node('div', 'studio-entry-fields');
-                if (type === 'testimonials') {
-                    fields.append(field('Quote ' + n + ' text', item.quote, value => { item.quote = value; }, {area:true,max:1000}),
-                        field('Quote ' + n + ' attribution', item.name, value => { item.name = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {max:80}),
-                        field('Quote ' + n + ' role or organization (optional)', item.role, value => { item.role = value; }, {max:120}));
-                } else {
-                    fields.append(field(singular + ' ' + n + ' heading', item.heading, value => { item.heading = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {max:120}),
-                        field(singular + ' ' + n + ' description', item.body, value => { item.body = value; }, {area:true,max:1000}));
-                }
-                if (type === 'cards') {
-                    const action = node('details', 'studio-entry-action'); action.append(node('summary', '', 'Optional card link'));
-                    action.append(field('Card ' + n + ' button text', item.button?.label, value => { item.button = {...item.button,label:value}; }, {max:60}),
-                        field('Card ' + n + ' button link', item.button?.url, value => { item.button = {...item.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
-                    fields.append(action);
-                }
-                if (type !== 'process') fields.append(mediaEditor(item, block));
-                const actions = node('div', 'studio-item-actions');
-                const moveItem = target => { const [moved] = block[key].splice(index,1); block[key].splice(target,0,moved); sync(); render(target); setStatus(singular + ' moved.'); };
-                const up = button('Move ' + singular.toLowerCase() + ' ' + n + ' up', () => moveItem(index-1)); up.disabled = index === 0;
-                const down = button('Move ' + singular.toLowerCase() + ' ' + n + ' down', () => moveItem(index+1)); down.disabled = index === block[key].length-1;
-                actions.append(up, down, button('Remove ' + singular.toLowerCase() + ' ' + n, () => { block[key].splice(index,1); sync(); render(Math.min(index,block[key].length-1)); setStatus(singular + ' removed.'); }));
-                fields.append(actions); group.append(fields); editor.append(group);
-            });
-            const add = button('Add ' + singular.toLowerCase(), () => { if (block[key].length >= 6) return; block[key].push(blank()); sync(); render(block[key].length-1); setStatus(singular + ' added.'); });
-            add.disabled = block[key].length >= 6; editor.append(add);
-            if (focus !== null) (editor.children[focus+1]?.querySelector('input,textarea') || add).focus();
-        };
-        render(); return editor;
+        const guidance = type === 'testimonials' ? 'Use real quotations you have permission to publish. A quote needs its text and attribution.'
+            : 'Complete each heading and description. Incomplete entries stay in your draft and do not appear publicly.';
+        return itemEditor(block, key, {singular, blank, guidance}, (item, n, actions) => {
+            const group = node('details', 'studio-entry');
+            const summary = node('summary', '', singular + ' ' + n + (item.heading || item.name ? ': ' + (item.heading || item.name) : ' · Add details'));
+            group.append(summary);
+            const fields = node('div', 'studio-entry-fields');
+            if (type === 'testimonials') {
+                fields.append(field('Quote ' + n + ' text', item.quote, value => { item.quote = value; }, {property:'quote',area:true,max:1000}),
+                    field('Quote ' + n + ' attribution', item.name, value => { item.name = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {property:'name',max:80}),
+                    field('Quote ' + n + ' role or organization (optional)', item.role, value => { item.role = value; }, {property:'role',max:120}));
+            } else {
+                fields.append(field(singular + ' ' + n + ' heading', item.heading, value => { item.heading = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {property:'heading',max:120}),
+                    field(singular + ' ' + n + ' description', item.body, value => { item.body = value; }, {property:'body',area:true,max:1000}));
+            }
+            if (type === 'cards') {
+                const action = node('details', 'studio-entry-action'); action.append(node('summary', '', 'Optional card link'));
+                action.append(field('Card ' + n + ' button text', item.button?.label, value => { item.button = {...item.button,label:value}; }, {property:'button',max:60}),
+                    linkField('Card ' + n + ' button link', item.button?.url, value => { item.button = {...item.button,url:value}; }));
+                fields.append(action);
+            }
+            if (type !== 'process') fields.append(mediaEditor(item, block));
+            fields.append(actions);
+            group.append(fields);
+            return group;
+        });
     }
     const fontChoices = [['','Inherit page typography'], ['display','Display'], ['heading','Heading'], ['subheading','Subheading'], ['body','Body'], ['small','Small']];
     function fontStyle(owner, label, key) {
@@ -630,44 +734,35 @@
         return field;
     }
     function pricingEditor(block) {
-        if (!Array.isArray(block.plans)) block.plans = [];
-        const editor = node('div', 'studio-structured studio-pricing');
-        const render = (focus = null) => {
-            editor.replaceChildren(node('p', 'studio-item-guidance', 'Describe your own packages and prices. A package appears publicly after its name and price are filled in. Buttons link to an existing page or contact form.'));
-            block.plans.forEach((plan, index) => {
-                const n = index + 1, group = node('details', 'studio-entry');
-                group.open = focus === index || (focus === null && index === 0);
-                const summary = node('summary', '', 'Package ' + n + (plan.heading ? ': ' + plan.heading : ' · Add details'));
-                const fields = node('div', 'studio-entry-fields');
-                fields.append(field('Package ' + n + ' name', plan.heading, value => { plan.heading = value; summary.textContent = 'Package ' + n + (value ? ': ' + value : ' · Add details'); }, {max:120}),
-                    field('Package ' + n + ' price', plan.price, value => { plan.price = value; }, {max:60,placeholder:'e.g. $99 or Contact for a quote'}),
-                    field('Package ' + n + ' price note (optional)', plan.unit, value => { plan.unit = value; }, {max:60,placeholder:'e.g. per session or one-time'}),
-                    field('Package ' + n + ' description (optional)', plan.body, value => { plan.body = value; }, {area:true,max:1000}),
-                    field('Package ' + n + ' features (one per line, up to 12)', Array.isArray(plan.features) ? plan.features.join('\n') : '', value => { plan.features = value.split('\n').filter(line => line.trim() !== ''); }, {area:true,max:4000}),
-                    check('Highlight package ' + n, plan.featured === true, value => { plan.featured = value; }),
-                    field('Package ' + n + ' badge (optional)', plan.badge, value => { plan.badge = value; }, {max:60,placeholder:'e.g. For growing teams'}));
-                const action = node('details', 'studio-entry-action');action.append(node('summary', '', 'Optional package link'));
-                action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {max:60}),
-                    field('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
-                fields.append(action);
-                const typography = node('details', 'studio-plan-typography');
-                typography.append(node('summary', '', 'Package ' + n + ' text styles'));
-                for (const [label, key] of [['Name','heading'],['Price','price'],['Price note','unit'],['Description','body'],['Features','features'],['Badge','badge'],['Button text','button']]) {
-                    typography.append(fontStyle(plan, 'Package ' + n + ' ' + label.toLowerCase() + ' style', key));
-                }
-                fields.append(typography);
-                const actions = node('div', 'studio-item-actions');
-                const move = target => { const [moved] = block.plans.splice(index,1);block.plans.splice(target,0,moved);sync();render(target);setStatus('Package moved.'); };
-                const up = button('Move package ' + n + ' up', () => move(index-1));up.disabled = index === 0;
-                const down = button('Move package ' + n + ' down', () => move(index+1));down.disabled = index === block.plans.length-1;
-                actions.append(up,down,button('Remove package ' + n, () => { block.plans.splice(index,1);sync();render(Math.min(index,block.plans.length-1));setStatus('Package removed.'); }));
-                fields.append(actions);group.append(summary,fields);editor.append(group);
-            });
-            const add = button('Add package', () => { if(block.plans.length>=6)return;block.plans.push({heading:'',price:'',unit:'',body:'',features:[],featured:false,badge:'',button:{label:'',url:''}});sync();render(block.plans.length-1);setStatus('Package added.'); });
-            add.disabled = block.plans.length >= 6;editor.append(add);
-            if(focus!==null)(editor.children[focus+1]?.querySelector('input')||add).focus();
-        };
-        render();return editor;
+        return itemEditor(block, 'plans', {
+            singular: 'Package', className: 'studio-structured studio-pricing',
+            blank: () => ({heading:'',price:'',unit:'',body:'',features:[],featured:false,badge:'',button:{label:'',url:''}}),
+            guidance: 'Describe your own packages and prices. A package appears publicly after its name and price are filled in. Buttons link to an existing page or contact form.',
+        }, (plan, n, actions) => {
+            const group = node('details', 'studio-entry');
+            const summary = node('summary', '', 'Package ' + n + (plan.heading ? ': ' + plan.heading : ' · Add details'));
+            const fields = node('div', 'studio-entry-fields');
+            fields.append(field('Package ' + n + ' name', plan.heading, value => { plan.heading = value; summary.textContent = 'Package ' + n + (value ? ': ' + value : ' · Add details'); }, {property:'heading',max:120}),
+                field('Package ' + n + ' price', plan.price, value => { plan.price = value; }, {property:'price',max:60,placeholder:'e.g. $99 or Contact for a quote'}),
+                field('Package ' + n + ' price note (optional)', plan.unit, value => { plan.unit = value; }, {property:'unit',max:60,placeholder:'e.g. per session or one-time'}),
+                field('Package ' + n + ' description (optional)', plan.body, value => { plan.body = value; }, {property:'body',area:true,max:1000}),
+                field('Package ' + n + ' features (one per line, up to 12)', Array.isArray(plan.features) ? plan.features.join('\n') : '', value => { plan.features = value.split('\n').filter(line => line.trim() !== ''); }, {property:'features',area:true,max:4000}),
+                check('Highlight package ' + n, plan.featured === true, value => { plan.featured = value; }),
+                field('Package ' + n + ' badge (optional)', plan.badge, value => { plan.badge = value; }, {property:'badge',max:60,placeholder:'e.g. For growing teams'}));
+            const action = node('details', 'studio-entry-action');action.append(node('summary', '', 'Optional package link'));
+            action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {property:'button',max:60}),
+                linkField('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }));
+            fields.append(action);
+            const typography = node('details', 'studio-plan-typography');
+            typography.append(node('summary', '', 'Package ' + n + ' text styles'));
+            for (const [label, key] of [['Name','heading'],['Price','price'],['Price note','unit'],['Description','body'],['Features','features'],['Badge','badge'],['Button text','button']]) {
+                typography.append(fontStyle(plan, 'Package ' + n + ' ' + label.toLowerCase() + ' style', key));
+            }
+            fields.append(typography);
+            fields.append(actions);
+            group.append(summary, fields);
+            return group;
+        });
     }
     function settings(block, canvas) {
         const panel = node('details', 'studio-settings');
@@ -685,19 +780,26 @@
         };
         const composition = compositionOptions.get(block.style?.layout);
         const currentComposition = composition?.type === block.type ? [[block.style.layout, composition.title]] : [];
-        grid.append(
-            select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value)),
-            select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value)),
-            select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet']]}[block.type] || [])]), ...currentComposition], value => update('layout', value))
-        );
+        const tone = select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value));
+        const spacing = select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value));
+        tone.dataset.designChoices = 'tone';
+        spacing.dataset.designChoices = 'spacing';
+        const layout = select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet']]}[block.type] || [])]), ...currentComposition], value => update('layout', value));
+        layout.dataset.layoutOptions = '';
+        if (layout.querySelector('select').options.length <= 3) layout.dataset.designChoices = 'layout';
+        grid.append(tone, spacing, layout);
         grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
         if (illustration) grid.append(illustration);
+        const addContent = (...controls) => {
+            for (const control of controls) control.dataset.contentSetting = '';
+            grid.append(...controls);
+        };
         if (block.type === 'hero') {
-            grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
-                field('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }, {max: 1000}));
+            addContent(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {className:'studio-link-field', max: 26}),
+                linkField('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }));
         }
         if (block.type === 'form') {
-            grid.append(check('Show this contact form', block.enabled !== false, value => { block.enabled = value; }),
+            addContent(check('Show this contact form', block.enabled !== false, value => { block.enabled = value; }),
                 check('Include an optional phone field', block.collect_phone !== false, value => { block.collect_phone = value; }),
                 field('Submit button text', block.submit_label, value => { block.submit_label = value; }, {max: 60}),
                 field('After-submit message', block.success_message, value => { block.success_message = value; }, {area: true, max: 500}));
@@ -746,12 +848,15 @@
         const copy = button('Duplicate', () => {
             const cloned = JSON.parse(JSON.stringify(block));
             stack.splice(index + 1, 0, cloned);
+            activeBlock = cloned;
             sync(); draw(); focusCard(index + 1); setStatus('Block duplicated.');
         });
+        copy.dataset.blockAction = 'duplicate';
         copy.disabled = block.type === 'form' || stack.length >= 30;
         const remove = button('Remove', () => {
             removedBlocks.push({block: stack.splice(index, 1)[0], index});
             if (removedBlocks.length > 30) removedBlocks.shift();
+            activeBlock = stack[Math.min(index, stack.length - 1)] || null;
             sync(); draw();
             if (stack.length) focusCard(Math.min(index, stack.length - 1));
             else studio.querySelector('[data-open-palette]').focus();
@@ -804,8 +909,10 @@
                     'Block kept in the draft only. Your current published site is unchanged until you save and publish.');
             });
             visibility.setAttribute('aria-label', (hidden ? 'Include in next publish: block ' : 'Keep in draft only: block ') + (index + 1));
+            visibility.dataset.blockAction = 'visibility';
             controls.append(visibility);
         }
+        remove.dataset.blockAction = 'remove';
         controls.append(remove);
         bar.append(drag, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
@@ -817,9 +924,10 @@
             const jump = outlineList.children[index]?.querySelector('button');
             if (jump) jump.textContent = outlineText(block, index);
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
-        if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
-        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {className:'studio-subheading-field', max:220, placeholder:'A short introduction'}));
+        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {className:'studio-body-field',area:true,max:5000,placeholder:'Add your own text'}));
         const typography = node('details', 'studio-entry');
+        typography.dataset.designType = '';
         typography.append(node('summary', '', 'Text styles'));
         typography.append(fontStyle(block, 'Heading style', 'heading'));
         if (block.type === 'hero') typography.append(fontStyle(block, 'Subheading style', 'subheading'));
@@ -828,8 +936,8 @@
         if (block.type === 'form') typography.append(fontStyle(block, 'Introduction style', 'intro'));
         copyFields.append(typography);
         if (block.type === 'cta') copyFields.append(
-            field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {max:26,placeholder:'Tell visitors what to do next'}),
-            field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})
+            field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {className:'studio-link-field',max:26,placeholder:'Tell visitors what to do next'}),
+            linkField('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; })
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
         if (block.type === 'facts') copyFields.append(factsEditor(block));
@@ -867,6 +975,7 @@
         });
     }
     function draw() {
+        renderedOrder = stack.slice();
         if (!palette.hidden) setPalette(false);
         drawOutline();
         list.replaceChildren();
@@ -890,8 +999,8 @@
     function setSectionSource(library) {
         if (!sectionPanel) return;
         sectionPanel.hidden = !library;
-        studio.querySelector('[data-section-library-open]').setAttribute('aria-pressed', String(library));
-        studio.querySelector('[data-section-builtins]').setAttribute('aria-pressed', String(!library));
+        palette.querySelector('[data-section-library-open]').setAttribute('aria-pressed', String(library));
+        palette.querySelector('[data-section-builtins]').setAttribute('aria-pressed', String(!library));
         palette.querySelectorAll('[data-starter-control]').forEach(control => { control.hidden = library; });
         paletteOptions.hidden = library;
         if (library) { paletteEmpty.hidden = true; if (paletteResultStatus) paletteResultStatus.hidden = true; }
@@ -933,7 +1042,7 @@
                 const index = paletteInsertionIndex();
                 if (index === null) { sectionMessage.textContent = stalePlacement; return; }
                 stack.splice(index, 0, JSON.parse(JSON.stringify(block)));
-                setPalette(false); sync(); draw(); focusCard(index);
+                focusInsertedBlock(index);
                 setStatus(summary.name + ' inserted as an independent unsaved copy. Save the page when ready.');
             }, 'studio-button studio-primary'));
             sectionResults.replaceChildren(panel);
@@ -1141,7 +1250,7 @@
         }
     }
 
-    function displayTile(graphic, tile) {
+    function displayTile(graphic, tile, lazy) {
         if (!tile) return;
         const [sheet, slot, version] = tile;
         if (!Number.isSafeInteger(sheet) || sheet < 1 || !Number.isInteger(slot) || slot < 0 || slot >= 48
@@ -1159,7 +1268,7 @@
             };
             image.src = '/assets/builder-demos/block-layouts-' + sheet + '.webp?v=' + version;
         };
-        if (!tileObserver) return load();
+        if (!lazy || !tileObserver) return load();
         pendingTiles.set(graphic, load);
         tileObserver.observe(graphic);
     }
@@ -1220,6 +1329,38 @@
         studio.append(dialog);
         dialog.showModal();
     }
+    function presetGraphic(layout, rows, preview, lazy) {
+        const graphic = node('span', rows ? 'studio-composition-graphic' : 'studio-preset-graphic studio-tile-' + preview);
+        graphic.setAttribute('aria-hidden', 'true');
+        if (rows) {
+            for (const row of rows) {
+                const diagram = node('span', 'studio-composition-row');
+                diagram.style.gridTemplateColumns = row.map(width=>width + 'fr').join(' ');
+                for (const _width of row) diagram.append(node('i'));
+                graphic.append(diagram);
+            }
+        } else {
+            for (let i = 0; i < 3; i++) graphic.append(node('i'));
+        }
+        displayTile(graphic, authoredTiles.get(layout), lazy);
+        return graphic;
+    }
+
+    // Layout browsing can reuse the picker's artwork and labels, never its sample copy.
+    // Materialize the list for the selected type only when the author asks for it.
+    function layoutChoices(type) {
+        const choices = new Map();
+        for (const entry of browseCatalog) {
+            const id = entry.content.style?.layout;
+            if (entry.type !== type || choices.has(id) || !authoredLayouts.has(id) && compositionOptions.get(id)?.type !== type) continue;
+            choices.set(id, {
+                id, title: entry.title, search: entry.search, favorite: favorites.has(entry.favoriteKey),
+                graphic: () => presetGraphic(id, entry.rows, entry.preview, false),
+            });
+        }
+        return [...choices.values()].sort((a, b) => Number(b.favorite) - Number(a.favorite));
+    }
+
     function makePreset({type, title, description, preview, content, rows, favoriteKey, index: catalogIndex}) {
         const restriction = () => {
             if (stack.length >= 30) return 'This page has 30 blocks. Remove one before adding another.';
@@ -1240,26 +1381,13 @@
             if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
             rememberBlock(favoriteKey);
-            setPalette(false); sync(); draw(); focusCard(index);
-            list.children[index]?.scrollIntoView({block: 'start'});
+            focusInsertedBlock(index);
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
         item.disabled = stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'));
-        const graphic = node('span', rows ? 'studio-composition-graphic' : 'studio-preset-graphic studio-tile-' + preview);
-        graphic.setAttribute('aria-hidden', 'true');
-        if (rows) {
-            for (const row of rows) {
-                const diagram = node('span', 'studio-composition-row');
-                diagram.style.gridTemplateColumns = row.map(width=>width + 'fr').join(' ');
-                for (const _width of row) diagram.append(node('i'));
-                graphic.append(diagram);
-            }
-        } else {
-            for (let i = 0; i < 3; i++) graphic.append(node('i'));
-        }
         const layout = content.style?.layout;
-        displayTile(graphic, authoredTiles.get(layout));
+        const graphic = presetGraphic(layout, rows, preview, true);
         const task = authoredTasks.get(layout);
         const caption = description.includes(' · ') ? names[type] + ' · ' + description.split(' · ')[0] : description;
         if (task) item.setAttribute('aria-description', task);
@@ -1358,6 +1486,104 @@
         setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
+    const contentLink = document.querySelector('[data-builder-content-link]');
+    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30))?$/;
+    if (canPreview) {
+        // Inert template links keep the classic and no-JS forms independent of
+        // the editor bundle. Wait for the whole workspace before moving fields.
+        const styles = Array.from(canvasTemplate.content.querySelectorAll('link[rel="stylesheet"]'),
+            source => source.cloneNode());
+        const loadStyle = link => new Promise((resolve, reject) => {
+            if (link.sheet) { resolve(); return; }
+            link.onload = resolve;
+            link.onerror = () => {
+                link.remove();
+                reject(new Error('Visual editor stylesheet unavailable'));
+            };
+            // Place overrides after the shared block-studio.css on this form.
+            if (!link.isConnected) studio.before(link);
+        });
+        const openDesign = async () => {
+            if (canvasButton.disabled) return;
+            canvasButton.disabled = true;
+            const unavailable = studio.querySelector('[data-canvas-error]');
+            unavailable.hidden = true;
+            try {
+                const [{openCanvas}] = await Promise.all([
+                    import('/assets/builder-canvas.js?v=4'), ...styles.map(loadStyle),
+                ]);
+                if (!studio.isConnected) return;
+                if (!palette.hidden) setPalette(false);
+                openCanvas({
+                    form, list, payload, template: canvasTemplate,
+                    read: () => ({
+                        index: Math.max(0, stack.indexOf(activeBlock)),
+                        labels: stack.map(outlineText),
+                        blocks: stack.map(block => ({
+                            kind: block.type,
+                            type: names[block.type],
+                            title: blockHeading(block),
+                            draft: block.draft_only === true,
+                        })),
+                        undo: !historyUndo.disabled, redo: !historyRedo.disabled,
+                    }),
+                    select(index) { activeBlock = stack[index] || null; },
+                    move, restoreHistory,
+                    layouts: {
+                        choices: layoutChoices,
+                        replace(block) {
+                            const index = stack.indexOf(activeBlock);
+                            if (index < 0 || activeBlock.type !== block.type) return;
+                            activeBlock.style = block.style;
+                            if (activeBlock.type === 'form') activeBlock.layout = block.layout;
+                            sync();
+                            draw();
+                        },
+                    },
+                    library: {
+                        palette,
+                        open(index, trigger) {
+                            const block = stack[index];
+                            setPalette(true, trigger, block ? {block, side: 'after'} : null);
+                        },
+                        place(side) {
+                            if (!palettePlacement) return;
+                            palettePlacement.side = side;
+                            paletteHeading.textContent = 'Choose a block to add ' + side
+                                + ' block ' + (stack.indexOf(palettePlacement.block) + 1);
+                        },
+                        close() { setPalette(false); },
+                    },
+                    finish(index) {
+                        if (designTarget.test(location.hash)) window.history.replaceState(window.history.state, '', location.pathname + location.search);
+                        if (stack.length) focusCard(index);
+                        else paletteTriggers[0].focus();
+                        setStatus('Back in the page editor. Save your draft to keep any changes.');
+                    }
+                });
+            } catch {
+                unavailable.textContent = 'Visual editor unavailable. Continue editing the blocks below.';
+                unavailable.hidden = false;
+                studio.scrollIntoView({block: 'start'});
+            } finally {
+                canvasButton.disabled = false;
+            }
+        };
+        canvasButton.addEventListener('click', openDesign);
+        contentLink?.setAttribute('aria-haspopup', 'dialog');
+        contentLink?.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            openDesign();
+        });
+    }
+
+    const requested = designTarget.exec(location.hash);
+    const launch = canPreview && requested && !form.querySelector('[aria-invalid="true"]')
+        && form.dataset.draftPaused !== 'true' && form.dataset.unsaved !== 'true';
+    // The first native details toggle also sets the active block. Draw the
+    // requested one open so it cannot race the lazy visual editor import.
+    if (launch && requested[1]) activeBlock = stack[Number(requested[1]) - 1] || activeBlock;
     sync(false);
     remember();
     draw();
@@ -1365,6 +1591,7 @@
     if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
     form.classList.add('is-using-stack');
     studio.hidden = false;
-    document.querySelector('[data-builder-content-link]')?.setAttribute('href','#block-studio');
+    contentLink?.setAttribute('href', canPreview ? '#design' : '#block-studio');
+    if (launch) canvasButton.click();
     document.querySelector('[data-builder-stack-fallback]')?.setAttribute('hidden', '');
 })();

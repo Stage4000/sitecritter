@@ -163,6 +163,10 @@ PHP;
     $db->prepare("UPDATE support_conversations SET assigned_user_id=4,version=version+1 WHERE subject=?")->execute([$subject]);
 } elseif ($command === 'page-reply') {
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-002','public','New message on the older page',2)");
+} elseif ($command === 'invalid-widget-origin') {
+    // Ordinary malformed configuration in the isolated fixture database only.
+    $db->prepare('UPDATE support_sites SET origin=? WHERE public_key=?')
+        ->execute(['https://client.example.test:65536','browser-site-000001']);
 } elseif ($command === 'counts') {
     echo json_encode(['messages' => (int) $db->query('SELECT COUNT(*) FROM support_messages')->fetchColumn(),
         'events' => (int) $db->query('SELECT COUNT(*) FROM support_events')->fetchColumn()], JSON_THROW_ON_ERROR);

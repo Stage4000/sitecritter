@@ -1,8 +1,8 @@
 # Builder authoring, blocks and imagery
 
-The editor now starts with page identity and address, followed by content, saved preview and release review. A blank page has no checked-quality score. Existing-page checks describe the revision loaded into the editor, and a refresh link opens the latest saved copy. Save remains deliberate; saving a draft never selects a release.
+For existing pages, Edit opens the [visual editor](builder-visual-editor.md) when available. The full page form keeps page identity and address, content, saved preview and release review in order. A blank page has no checked-quality score. Existing-page checks describe the revision loaded into the editor, and a refresh link opens the latest saved copy. Saving a draft never selects a release.
 
-The enhanced editor keeps one block open at a time. Native summaries make the stack easier to scan; the outline, duplicate, reorder, undo, image chooser and keyboard controls remain available. The server-rendered editor continues to work without JavaScript. The Builder overview separates the primary Create page action from review tools, and release review leads with the destination, selection and included saved revisions. Redirect editing and previous releases are secondary native disclosures. Warnings, errors and deliberate confirmation remain visible.
+The full form’s block list keeps one block open at a time. Native summaries make the stack easier to scan. The outline, duplicate, reorder, undo, image chooser and keyboard controls remain available. The server-rendered editor continues to work without JavaScript. The Builder overview separates the primary Create page action from review tools, and release review leads with the destination, selection and included saved revisions. Redirect editing and previous releases are secondary native disclosures. Warnings, errors and deliberate confirmation remain visible.
 
 ## Three new structured blocks
 
