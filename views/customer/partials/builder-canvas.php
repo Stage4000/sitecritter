@@ -13,7 +13,8 @@
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
     <template data-page-destinations>
         <?php foreach (($website['pages'] ?? []) as $destination): ?>
             <?php

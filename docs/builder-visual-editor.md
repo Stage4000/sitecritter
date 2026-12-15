@@ -194,15 +194,19 @@ style lasts until the visual editor closes.
 3. Choose **Create page** for a new draft, or **Save draft** to keep your
    changes. After creating a page, open **Publish** again. If a save fails,
    correct the field or compare with the saved copy before continuing.
-4. Choose **Review website** to check all saved pages and links. Approval
-   and **Publish checked release** are separate actions on that screen.
-   Members-only pages are available for owner preview only.
+4. Choose **Preview website** to try the saved site from this page. Use
+   **Continue review** when you're ready to check it. You can also go
+   straight to **Review website** if you need to fix a link or page choice.
+5. Check the saved pages and link report. Approval and **Publish checked
+   release** are separate actions on that screen. Members-only pages are
+   available for owner preview only.
 
 | Action | What you see | What changes |
 | --- | --- | --- |
 | Preview page | Current edits in the saved site theme with the page header and available navigation | No save. Forms and links are inactive. |
 | Create page or Save draft | The draft returned by the server | Creates a page or saves a revision. Check the save status before leaving. |
 | Saved preview | The saved revision | No save. Newer local edits stay in the editor. |
+| Preview website | Included public pages, internal links, redirects and local assets from the checked version | Page visits stay in the open preview. Nothing is selected or published. |
 | Publish checked release | The reviewed selection of saved pages and assets | Changes the visitor site only after approval. |
 
 The whole-page preview is an author view. It skips draft-only blocks and
@@ -212,7 +216,37 @@ The saved preview embedded in the editor also keeps linked external images
 from loading automatically. Open the standalone saved preview to check those
 images. Previewing never submits an inquiry.
 
+## Walk through the saved website
+
+Open **Preview website** after saving a public page or from the saved pages
+in the release review. The review starts at the homepage. Follow a menu item
+or button, use **Previous view** or **Forward**, and switch between Fit,
+Desktop, Tablet and Phone. Open **Pages** on small screens. With more than
+five pages, search by title or address. Use the arrow keys to browse results
+and Enter to open a page. Escape clears the search. **Next unviewed page** helps you
+reach a page even if it isn't in the menu.
+
+The preview loads the checked images and fonts from the saved version.
+External images, external links, forms and support widgets stay inactive.
+Press Escape to close the page list or return to the screen that opened
+the preview. You can continue the review at any time. Viewing every page
+is optional and never marks the approval box.
+
+If the site can't be previewed, open **Review website** and check **Saved
+link checks**. For an issue in a structured block, choose **Edit block**
+and use **Edit link** to pick a destination. A block with several actions
+may need you to select the named card or plan first. Save the draft and
+review the website again. If another editor has changed the page, reopen
+the review to get the current block position.
+
 ## Local regression checks
+
+Run the saved-site walkthrough and repair cases with the same local browser
+setup as the editor suite.
+
+```sh
+node --test --test-name-pattern='Website preview' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
 
 Use the repository’s PHP test environment, a local Chromium executable,
 Playwright Core and a local Bootstrap stylesheet. Set `CHROMIUM_BIN`,

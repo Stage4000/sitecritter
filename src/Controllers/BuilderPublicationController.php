@@ -84,6 +84,17 @@ final class BuilderPublicationController
             $context['candidate'] = null;
             $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
         }
+        if (!$write && $request->input('from_preview') !== null) {
+            // This hint can only warn. Approval still requires the current
+            // server-generated candidate and the existing confirmed POST.
+            /** @var mixed $previous */
+            $previous = $request->input('from_preview');
+            if (!is_string($previous) || ($context['candidate']['id'] ?? null) !== $previous) {
+                $error = 'The saved website changed after your preview. Check the current pages and links again before approving.';
+            } else {
+                $context['preview_matches'] = true;
+            }
+        }
         $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store'];
         try {
             $body = BuilderPublicationView::body($context, $user, $error, $notice, $submitted);

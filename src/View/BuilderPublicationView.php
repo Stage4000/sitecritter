@@ -54,8 +54,15 @@ final class BuilderPublicationView
         $releases = self::releases($context['releases'] ?? null);
         $report = self::report($context['report'] ?? null);
         $releaseIssues = $report['issues'] ?? [];
+        $linkRevisions = array_column($savedPages, 'current_revision_id', 'id');
         $checked = $candidateId !== null && $reviewManifest !== null && $release_error === null;
         $canSelect = $checked && $submitted === null;
+        $roles = (array) ($actor['roles'] ?? []);
+        $canPreviewWebsite = $canSelect && ($service['status'] ?? null) === 'active'
+            && !isset($service['parent_hold_service_id']) && in_array('customer', $roles, true)
+            && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
+            && ($actor['support_mode'] ?? null) !== 'admin_switch'
+            && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
         $alreadySelected = $checked && $selected_error === null && $candidateId === $selectedId;
         $pageCount = count($reviewPageBindings);
         $redirectCount = count($nextRedirects);
@@ -140,6 +147,9 @@ final class BuilderPublicationView
             <?php elseif ($alreadySelected): ?>
                 <h2 id="builder-release-state">This version is already selected</h2>
                 <a href="/services/<?= $serviceId ?>#site-health">View launch checklist</a>
+            <?php elseif (($context['preview_matches'] ?? false) === true): ?>
+                <h2 id="builder-release-state">This version matches your preview</h2>
+                <a href="#saved-link-checks">Continue to link checks</a>
             <?php else: ?>
                 <h2 id="builder-release-state">Ready for your review</h2>
                 <a href="#release-saved-pages">Preview pages first</a>
@@ -189,8 +199,24 @@ final class BuilderPublicationView
         </nav>
     </section>
     <section class="release-pages" aria-labelledby="release-saved-pages">
-        <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
-        <p>Preview each saved version. If you edit a page, reopen this review.</p>
+        <div class="release-pages-heading">
+            <div>
+                <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
+                <p>Preview each saved version. If you edit a page, reopen this review.</p>
+            </div>
+            <?php if ($canPreviewWebsite): ?>
+                <button type="button" data-preview-candidate="<?= self::escape($candidateId) ?>"
+                        data-service="<?= $serviceId ?>" aria-haspopup="dialog" hidden>
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                        <path d="M21 12V4H3v16h9M3 9h18M13 13l8 3-3 1.5L16.5 21z"/><circle cx="6.5" cy="6.5" r=".5"/>
+                    </svg>
+                    Preview website
+                </button>
+                <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
+                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
+                <script type="module" src="/assets/builder-website-preview.js?v=1"></script>
+            <?php endif; ?>
+        </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
         <?php if ($comparePages && $changedRows > 0 && count($savedPages) > $changedRows): ?>
             <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only</label>
@@ -315,13 +341,27 @@ final class BuilderPublicationView
             <?php endif; ?>
         <?php endif; ?>
         <?php if ($releaseIssues !== []): ?>
-            <ul class="list-unstyled" role="list">
-                <?php foreach ($releaseIssues as $issue): ?>
-                    <li class="alert alert-warning">
-                        <p class="mb-1"><strong><?= self::escape($issue['page_title']) ?></strong> (<code><?= self::escape($issue['path']) ?></code>)</p>
-                        <p class="mb-1">Link: <code><?= self::escape($issue['destination']) ?></code></p>
-                        <p class="mb-1"><?= self::escape($issue['reason']) ?> <?= self::escape($issue['repair']) ?></p>
-                        <a class="d-inline-flex align-items-center" href="/services/<?= self::escape((string) $serviceId) ?>/builder/pages/<?= self::escape((string) $issue['page_id']) ?>">Edit <?= self::escape($issue['page_title']) ?> (<?= self::escape($issue['path']) ?>)</a>
+            <ul class="release-link-issues" role="list">
+                <?php foreach ($releaseIssues as $issue):
+                    $revision = $linkRevisions[$issue['page_id']] ?? 0;
+                    $block = $revision > 0 ? $issue['block'] : null;
+                    $fragment = $block === null ? '' : '#design-' . $block . '-link-' . $revision;
+                ?>
+                    <li>
+                        <div>
+                            <p class="release-link-source"><?= self::escape($issue['page_title']) ?> <bdi><?= self::escape($issue['path']) ?></bdi></p>
+                            <p class="release-link-target">
+                                <strong><?= self::escape($issue['label']) ?></strong>
+                                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                                <code><?= self::escape($issue['destination']) ?></code>
+                            </p>
+                            <p><?= self::escape($issue['reason']) ?> <?= self::escape($issue['repair']) ?></p>
+                        </div>
+                        <a href="/services/<?= $serviceId ?>/builder/pages/<?= self::escape((string) $issue['page_id'] . $fragment) ?>">
+                            <?= $block === null ? 'Edit page' : 'Edit block ' . $block ?>
+                            <span class="visually-hidden">on <?= self::escape($issue['page_title']) ?> (<?= self::escape($issue['path']) ?>) for <?= self::escape($issue['label']) ?></span>
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 16 12-12 4 4-12 12H4zM14 6l4 4"/></svg>
+                        </a>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -556,7 +596,7 @@ final class BuilderPublicationView
         return $releases;
     }
 
-    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,destination:string,reason:string,repair:string}>,scanned_pages:?int}|null */
+    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,block:?int}>,scanned_pages:?int}|null */
     private static function report(mixed $value): ?array
     {
         if (!is_array($value)) {
@@ -571,7 +611,10 @@ final class BuilderPublicationView
                 || !is_string($row['destination'] ?? null) || !is_string($row['reason'] ?? null) || !is_string($row['repair'] ?? null)) {
                 return ['complete' => false, 'hasErrors' => true, 'issues' => $issues, 'scanned_pages' => null];
             }
+            $position = self::integer($row['block'] ?? null);
             $issues[] = ['page_id' => $id, 'page_title' => $row['page_title'], 'path' => $row['path'],
+                'label' => self::text($row['label'] ?? null) ?? 'Link',
+                'block' => $position >= 1 && $position <= 30 ? $position : null,
                 'destination' => $row['destination'], 'reason' => $row['reason'], 'repair' => $row['repair']];
         }
         return ['complete' => ($value['complete'] ?? false) === true,

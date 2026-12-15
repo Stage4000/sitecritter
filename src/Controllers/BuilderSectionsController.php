@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderAuthoredCatalog;
 use App\Services\BuilderFooterEdit;
+use App\Services\BuilderReleasePreview;
 use App\Services\BuilderSiteDesignEditor;
 use App\Services\BuilderSettingsAccessChanged;
 use App\Services\BuilderSiteHeader;
@@ -32,6 +33,48 @@ final class BuilderSectionsController
     public function detail(Request $request):Response { return $this->respond($request,'detail'); }
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
+
+    /** @psalm-api */
+    public function releasePreview(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+            'X-Robots-Tag' => 'noindex',
+        ];
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null || !$this->direct($user)) {
+            return new Response('{}', 403, $headers);
+        }
+        /** @var mixed $candidate */
+        $candidate = $request->input('candidate');
+        try {
+            $customer = $this->id($user['customer_id'] ?? null);
+            $service = $this->id($request->route('id'));
+            $page = $this->optionalId($request->input('page_id'));
+            $revision = $this->optionalId($request->input('revision'));
+        } catch (BuilderSectionValidationException) {
+            return new Response('{}', 400, $headers);
+        }
+        // Review pins the entire release. The editor knows only its last
+        // confirmed page revision. Never fall back to an unpinned preview.
+        if ($candidate === null) {
+            if ($page === null || $revision === null) return new Response('{}', 400, $headers);
+        } elseif (!is_string($candidate) || preg_match('/\A[a-f0-9]{64}\z/D', $candidate) !== 1
+            || $page !== null || $revision !== null) {
+            return new Response('{}', 400, $headers);
+        }
+        try {
+            $preview = (new BuilderReleasePreview($this->app))->read($customer, $service, $candidate, $page, $revision);
+            if ($preview === null) return new Response('{}', 409, $headers);
+            return new Response(json_encode($preview, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+        } catch (\PDOException | \JsonException) {
+            return new Response('{}', 503, $headers);
+        } catch (\RuntimeException | DomainException) {
+            return new Response('{}', 404, $headers);
+        }
+    }
 
     /** @psalm-api */
     public function header(Request $request): Response

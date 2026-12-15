@@ -40,6 +40,7 @@ export function registerCanvasReleaseCases({test, fixture, mount, origin, base, 
         await publish.click();
         assert.equal(await action.textContent(), 'Save draft');
         assert.equal(await review.getAttribute('href'), null);
+        assert.ok(await panel.locator('[data-release-website]').isHidden());
         assert.deepEqual(writes(), []);
         await action.press('Enter');
         await review.waitFor();
@@ -165,6 +166,7 @@ export function registerCanvasReleaseCases({test, fixture, mount, origin, base, 
         await ready();
         await publish.click();
         assert.match(await panel.locator('[data-release-note]').textContent(), /Members-only/);
+        assert.ok(await panel.locator('[data-release-website]').isHidden());
         assert.equal(await review.getAttribute('href'), null);
         await panel.locator('[data-release-preview]').click();
         await dialog.locator('[data-review-next]').click();

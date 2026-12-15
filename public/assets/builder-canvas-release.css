@@ -150,6 +150,23 @@
 [data-release-omitted] div { display: grid; }
 [data-release-omitted] div button:not(.studio-button) { justify-content: flex-start; text-align: start; }
 [data-release-note] { color: var(--studio-muted); font-size: .9rem; margin: .9rem 0 1.2rem; }
+.visual-editor [data-release-panel] .visual-site-tour:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    align-items: center;
+    gap: .8rem;
+    width: 100%;
+    padding: .8rem;
+    text-align: start;
+    border: var(--canvas-rule);
+    background: var(--studio-wash);
+    color: var(--studio-accent);
+    margin-bottom: 1rem;
+    border-radius: .85rem;
+    line-height: 1.35;
+}
+.visual-editor [data-release-panel] .visual-site-tour:hover { border-color: var(--studio-accent); }
+.visual-site-tour small { display: block; color: var(--studio-muted); font-size: .82rem; font-weight: 450; }
 [data-release-panel] footer { flex-wrap: wrap; }
 [data-release-panel] footer .studio-button {
     display: flex;
