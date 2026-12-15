@@ -28,10 +28,13 @@ final class MediaController
             $search = $request->input('q', '');
             $invalidSearch = !is_string($search) || strlen($search) > 120 || preg_match('//u', $search) !== 1
                 || preg_match('/[\x00-\x1F\x7F]/', $search);
-            $before = $request->input('before');
+            $before = $this->optionalNumber($request->input('before'));
+            $after = $this->optionalNumber($request->input('after'));
+            $image = $this->optionalNumber($request->input('image'));
+            $filter = $this->descriptionFilter($request->input('default_description', ''));
             /** @var array<string,mixed> $context The Media workspace returns a named view model. */
             $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id'],
-                $invalidSearch ? '' : $search, $before === null ? null : $this->number($before));
+                $invalidSearch ? '' : $search, $before, $filter, $after, $image);
             $nativeProduct = $this->nativeProduct($request, $actor, $service);
             $picker = $request->input('pick') === '1';
             $usage = null;
@@ -41,9 +44,10 @@ final class MediaController
                     $this->number($actor['id'] ?? null),$this->number($request->input('used_in_builder')));
             }
             return $this->app->render('customer/media-index', $context + [
-                'notice' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
+                'notice' => '', 'searchError' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
                 'description' => '', 'picker' => $picker,
-                'nativeProduct' => $nativeProduct, 'builderImageUsage' => $usage, 'beforeImages' => $before === null ? null : $this->number($before),
+                'nativeProduct' => $nativeProduct, 'builderImageUsage' => $usage,
+                'beforeImages' => $before, 'afterImages' => $after,
             ], $invalidSearch ? 422 : 200)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
@@ -67,7 +71,7 @@ final class MediaController
             if (!is_string($token) || !verify_csrf($token)) {
                 throw new DomainException('Your session needs refreshing. Open Media in a new tab before trying the upload again.');
             }
-            $description = $request->bodyInput('alt_text');
+            $description = $request->bodyInput('alt_text') ?? '';
             $file = $request->file('asset');
             if (!is_string($description) || $file === null) {
                 throw new DomainException('Choose an image and enter a short description, or leave the description blank.');
@@ -78,8 +82,16 @@ final class MediaController
                 : 'Image added to this website’s media library. Your pages, articles and product drafts have not changed.');
             $picker = $this->pickerToken($request);
             $path = $legacy ? '/services/' . $service . '/builder#builder-media' : '/services/' . $service . '/media';
-            if (!$legacy && $picker !== null) { $path .= '?pick=1#request=' . $picker; }
-            elseif (!$legacy && $nativeProduct !== null) { $path .= '?native_product=' . $nativeProduct['id']; }
+            if (!$legacy) {
+                $query = [];
+                if ($picker !== null) { $query['pick'] = '1'; }
+                elseif ($nativeProduct !== null) { $query['native_product'] = $nativeProduct['id']; }
+                // An exact duplicate can predate the first 24 results. Point to that
+                // record, never a name search that could return a different image.
+                if ($asset['reused']) { $query['image'] = $asset['id']; }
+                if ($query !== []) { $path .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986); }
+                if ($picker !== null) { $path .= '#request=' . $picker; }
+            }
             return $this->app->redirect($path, 303)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException $error) {
             $notice = $error->getMessage() . ' Your image was not added; choose the file again.';
@@ -115,7 +127,8 @@ final class MediaController
                 'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin',
                 'Content-Security-Policy' => "default-src 'none'; sandbox"];
             if ($request->input('download') === '1') {
-                $extension = pathinfo($image['downloadName'], PATHINFO_EXTENSION);
+                // The ASCII fallback takes its extension from the decoded bytes, not the display name.
+                $extension = $image['extension'];
                 $headers['Content-Disposition'] = "attachment; filename=\"site-image.$extension\"; filename*=UTF-8''"
                     . rawurlencode($image['downloadName']);
             }
@@ -139,6 +152,17 @@ final class MediaController
         return $user;
     }
 
+    private function descriptionFilter(mixed $value): string
+    {
+        if (!is_string($value)) { throw new DomainException('Choose a valid description filter.'); }
+        return $value;
+    }
+
+    private function optionalNumber(mixed $value): ?int
+    {
+        return $value === null ? null : $this->number($value);
+    }
+
     private function number(mixed $value): int
     {
         if ((!is_int($value) && !is_string($value))
@@ -158,6 +182,9 @@ final class MediaController
     {
         $value = $body ? $request->bodyInput('native_product') : $request->input('native_product');
         if ($value === null) { return null; }
+        if ($body ? $this->pickerToken($request) !== null : $request->input('pick') === '1') {
+            throw new DomainException('Choose one destination for this image.');
+        }
         $id = $this->number($value);
         $context = $this->app->storeProducts()->workspace((int) $actor['customer_id'], $service, $id);
         return ['id' => $id, 'name' => (string) $context['product']['name'],

@@ -1,4 +1,16 @@
-<?php use App\Services\PaidAccessOffers; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-access-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canAcceptPayments, $canEdit, $description] = $scope('authUser', 'before', 'canAcceptPayments', 'canEdit', 'description');
+    [$message, $nextBefore, $number, $offers, $offersPath] = $scope('message', 'nextBefore', 'number', 'offers', 'offersPath');
+    [$path, $row, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('path', 'row', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$title, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('title', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php use App\Services\PaidAccessOffers; ?>
 <link rel="stylesheet" href="/assets/paid-access-workspace.css">
 <div class="site-workspace paid-access-home">
     <header class="paid-access-heading">

@@ -136,12 +136,12 @@ final class Settings
             $w=$this->managed($workspace,$u);
             $s=$this->db->prepare('SELECT s.id,s.name,s.origin,s.enabled,s.public_key,COALESCE(b.color,\'#17654b\') AS color
                 FROM support_sites s LEFT JOIN support_site_settings b ON b.site_id=s.id WHERE s.workspace_id=? ORDER BY s.id LIMIT 101');
-            $s->execute([$workspace]);$sites=array_values($s->fetchAll(PDO::FETCH_ASSOC));
+            $s->execute([$workspace]);$sites=$s->fetchAll(PDO::FETCH_ASSOC);
             $s=$this->db->prepare('SELECT u.id,u.name,u.email,m.role,m.active FROM support_members m JOIN users u ON u.id=m.user_id
                 WHERE m.workspace_id=? AND (u.customer_id=? OR (u.customer_id IS NULL AND ? IS NULL)) ORDER BY u.id LIMIT 101');
-            $s->execute([$workspace,$u['customer_id'],$u['customer_id']]);$members=array_values($s->fetchAll(PDO::FETCH_ASSOC));
+            $s->execute([$workspace,$u['customer_id'],$u['customer_id']]);$members=$s->fetchAll(PDO::FETCH_ASSOC);
             $s=$this->db->prepare('SELECT u.id,u.name,u.email FROM users u WHERE u.is_active=1 AND (u.customer_id=? OR (u.customer_id IS NULL AND ? IS NULL)) AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND (r.name=\'admin\' OR (u.customer_id IS NOT NULL AND r.name=\'customer\'))) ORDER BY u.id LIMIT 101');
-            $s->execute([$u['customer_id'],$u['customer_id']]);$candidates=array_values($s->fetchAll(PDO::FETCH_ASSOC));
+            $s->execute([$u['customer_id'],$u['customer_id']]);$candidates=$s->fetchAll(PDO::FETCH_ASSOC);
             if(count($sites)>100||count($members)>100||count($candidates)>100) {throw new SupportError('This workspace needs operator-assisted setup because it exceeds the supported setup size.',409);}
             return ['workspace'=>['id'=>(int)$w['id'],'name'=>$w['name'],'enabled'=>(bool)$w['enabled'],
                 'version'=>(int)$w['config_version'],'recovery_days'=>(int)$w['recovery_days']],
@@ -161,8 +161,38 @@ final class Settings
             if($password===''||strlen($password)>1024||!password_verify($password,(string)$u['password_hash'])){throw new SupportError('Current password was not accepted.',422);}
             $w=$action==='create-workspace'?null:$this->managed($workspace,$u);
             $prior=$this->one('SELECT request_hash,result_json,workspace_id FROM support_admin_operations WHERE user_id=? AND operation_id=?'.$this->lock(),[$user,$operation]);
-            if($prior){$this->managed((int)$prior['workspace_id'],$u);if(!hash_equals((string)$prior['request_hash'],$digest)){throw new SupportError('Operation ID conflict.',409);}return json_decode((string)$prior['result_json'],true,16,JSON_THROW_ON_ERROR);}
-            if($w!==null&&(int)$w['config_version']!==$version){throw new SupportError('Settings changed. Reload settings before trying again. Your inputs are kept.',409);}
+            if($prior!==null){
+                $savedWorkspace=(int)$prior['workspace_id'];
+                $this->managed($savedWorkspace,$u);
+                if(!hash_equals((string)$prior['request_hash'],$digest)){throw new SupportError('Operation ID conflict.',409);}
+                $stored=$prior['result_json']??null;
+                if(!is_string($stored)||strlen($stored)>4096){throw new SupportError('The saved setup receipt is unavailable.',409);}
+                try{$receipt=json_decode($stored,true,16,JSON_THROW_ON_ERROR);}
+                catch(\JsonException){throw new SupportError('The saved setup receipt is unavailable.',409);}
+                if(!is_array($receipt)||($receipt['workspace_id']??null)!==$savedWorkspace
+                    ||!is_int($receipt['version']??null)||$receipt['version']<1
+                    ||array_diff(array_keys($receipt),['workspace_id','version','site_id'])!==[]){
+                    throw new SupportError('The saved setup receipt is unavailable.',409);
+                }
+                $verified=['workspace_id'=>$savedWorkspace,'version'=>$receipt['version']];
+                if(array_key_exists('site_id',$receipt)){
+                    if(!is_int($receipt['site_id'])||$receipt['site_id']<1){throw new SupportError('The saved setup receipt is unavailable.',409);}
+                    $verified['site_id']=$receipt['site_id'];
+                }
+                return $verified;
+            }
+            $recoveryDays = 0;
+            if ($w !== null) {
+                $savedVersion = filter_var($w['config_version'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+                $savedDays = filter_var($w['recovery_days'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>30]]);
+                if ($savedVersion === false || $savedDays === false) {
+                    throw new SupportError('The saved workspace settings could not be verified.',409);
+                }
+                if ($savedVersion !== $version) {
+                    throw new SupportError('Settings changed. Reload settings before trying again. Your inputs are kept.',409);
+                }
+                $recoveryDays = $savedDays;
+            }
             if($action==='create-workspace'){
                 $s=$this->db->prepare('SELECT COUNT(*) FROM support_workspaces WHERE customer_id=? OR (customer_id IS NULL AND ? IS NULL)');$s->execute([$u['customer_id'],$u['customer_id']]);
                 if((int)$s->fetchColumn()>=100){throw new SupportError('Workspace setup limit reached.',409);}
@@ -170,34 +200,48 @@ final class Settings
                 $workspace=(int)$this->db->lastInsertId();$version=0;
                 $this->execute("INSERT INTO support_members(workspace_id,user_id,role,active) VALUES(?,?,'manager',1)",[$workspace,$user]);
             }elseif($action==='workspace'){
+                $newDays = $this->days($data['recovery_days'] ?? null);
                 $this->execute('UPDATE support_workspaces SET name=?,enabled=? WHERE id=?',[$data['name'],(int)$data['enabled'],$workspace]);
-                if($data['recovery_days']===0&&(int)$w['recovery_days']>0){$this->execute('UPDATE support_requester_keys SET revoked=1 WHERE conversation_id IN(SELECT id FROM support_conversations WHERE workspace_id=?)',[$workspace]);}
+                if ($newDays === 0 && $recoveryDays > 0) {
+                    $this->execute('UPDATE support_requester_keys SET revoked=1 WHERE conversation_id IN(SELECT id FROM support_conversations WHERE workspace_id=?)',[$workspace]);
+                }
+                $recoveryDays = $newDays;
             }elseif($action==='member'){
-                if($data['active']){try{$target=$this->user($data['user']);}catch(SupportError){throw new SupportError('Member unavailable for this workspace.',403);}}
-                else{$target=$this->one('SELECT id,customer_id,is_active FROM users WHERE id=?'.$this->lock(),[$data['user']]);}
-                if(!$target||$target['customer_id']!==$u['customer_id']){throw new SupportError('Member unavailable for this workspace.',403);}
-                $priorMember=$this->one('SELECT role FROM support_members WHERE workspace_id=? AND user_id=?'.$this->lock(),[$workspace,$target['id']]);
-                if($priorMember){$this->execute('UPDATE support_members SET role=?,active=? WHERE workspace_id=? AND user_id=?',[$data['role'],(int)$data['active'],$workspace,$target['id']]);}
-                else{$this->execute('INSERT INTO support_members(workspace_id,user_id,role,active) VALUES(?,?,?,?)',[$workspace,$target['id'],$data['role'],(int)$data['active']]);}
-                $this->execute('UPDATE support_devices SET revoked=1 WHERE user_id=? AND workspace_id=?',[$target['id'],$workspace]);
+                $targetId = $data['user'] ?? null;
+                if (!is_int($targetId) || $targetId < 1) { throw new SupportError('Member unavailable for this workspace.',403); }
+                if($data['active']){try{$target=$this->user($targetId);}catch(SupportError){throw new SupportError('Member unavailable for this workspace.',403);}}
+                else{$target=$this->one('SELECT id,customer_id,is_active FROM users WHERE id=?'.$this->lock(),[$targetId]);}
+                if($target===null || $target['customer_id']!==$u['customer_id']
+                    || filter_var($target['id'] ?? null,FILTER_VALIDATE_INT)!==$targetId){throw new SupportError('Member unavailable for this workspace.',403);}
+                $priorMember=$this->one('SELECT role FROM support_members WHERE workspace_id=? AND user_id=?'.$this->lock(),[$workspace,$targetId]);
+                if($priorMember!==null){$this->execute('UPDATE support_members SET role=?,active=? WHERE workspace_id=? AND user_id=?',[$data['role'],(int)$data['active'],$workspace,$targetId]);}
+                else{$this->execute('INSERT INTO support_members(workspace_id,user_id,role,active) VALUES(?,?,?,?)',[$workspace,$targetId,$data['role'],(int)$data['active']]);}
+                $this->execute('UPDATE support_devices SET revoked=1 WHERE user_id=? AND workspace_id=?',[$targetId,$workspace]);
                 $s=$this->db->prepare("SELECT COUNT(*) FROM support_members m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND m.role='manager' AND m.active=1 AND u.is_active=1 AND (u.customer_id=? OR(u.customer_id IS NULL AND ? IS NULL)) AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND (r.name='admin' OR (u.customer_id IS NOT NULL AND r.name='customer')))");
                 $s->execute([$workspace,$u['customer_id'],$u['customer_id']]);if((int)$s->fetchColumn()===0){throw new SupportError('Keep at least one active manager.',409);}
             }elseif($action==='site'){
-                if($data['site']===0){
+                $siteChoice = $data['site'] ?? null;
+                if (!is_int($siteChoice) || $siteChoice < 0) { throw new SupportError('Invalid setup selection.'); }
+                if($siteChoice===0){
                     $s=$this->db->prepare('SELECT COUNT(*) FROM support_sites WHERE workspace_id=?');$s->execute([$workspace]);
                     if((int)$s->fetchColumn()>=100){throw new SupportError('Site setup limit reached.',409);}
                     $this->execute('INSERT INTO support_sites(workspace_id,public_key,name,origin,enabled) VALUES(?,?,?,?,?)',[$workspace,bin2hex(random_bytes(24)),$data['name'],$data['origin'],(int)$data['enabled']]);$site=(int)$this->db->lastInsertId();
                     $this->execute('INSERT INTO support_site_settings(site_id,color) VALUES(?,?)',[$site,$data['color']]);
                 }else{
-                    $old=$this->site($workspace,$data['site']);$site=$data['site'];
+                    $old=$this->site($workspace,$siteChoice);$site=$siteChoice;
                     if($old['origin']!==$data['origin']){$this->revokeVisitors($site);}
                     $this->execute('UPDATE support_sites SET name=?,origin=?,enabled=? WHERE id=? AND workspace_id=?',[$data['name'],$data['origin'],(int)$data['enabled'],$site,$workspace]);
                     $this->execute('DELETE FROM support_site_settings WHERE site_id=?',[$site]);$this->execute('INSERT INTO support_site_settings(site_id,color) VALUES(?,?)',[$site,$data['color']]);
                 }
-            }elseif($action==='revoke-visitors'){$this->site($workspace,$data['site']);$this->revokeVisitors($data['site']);}
-            $next=$version+1;$days=$action==='workspace'?$data['recovery_days']:(int)($w['recovery_days']??0);
+            }elseif($action==='revoke-visitors'){
+                $siteChoice = $data['site'] ?? null;
+                if (!is_int($siteChoice) || $siteChoice < 1) { throw new SupportError('Site unavailable.',404); }
+                $this->site($workspace,$siteChoice);
+                $this->revokeVisitors($siteChoice);
+            }
+            $next=$version+1;
             $this->execute('DELETE FROM support_workspace_settings WHERE workspace_id=?',[$workspace]);
-            $this->execute('INSERT INTO support_workspace_settings(workspace_id,version,recovery_days) VALUES(?,?,?)',[$workspace,$next,$days]);
+            $this->execute('INSERT INTO support_workspace_settings(workspace_id,version,recovery_days) VALUES(?,?,?)',[$workspace,$next,$recoveryDays]);
             $result=['workspace_id'=>$workspace,'version'=>$next];if(isset($site)){$result['site_id']=$site;}
             $this->execute('INSERT INTO support_admin_events(workspace_id,user_id,kind,version,details_json,created_at) VALUES(?,?,?,?,?,?)',[$workspace,$user,$action,$next,json_encode(['target_id'=>$site??($data['user']??$workspace)]+$data,JSON_THROW_ON_ERROR),time()]);
             $this->execute('INSERT INTO support_admin_operations(user_id,operation_id,request_hash,workspace_id,result_json,created_at) VALUES(?,?,?,?,?,?)',[$user,$operation,$digest,$workspace,json_encode($result,JSON_THROW_ON_ERROR),time()]);

@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\FlashMessages;
 use App\Services\ForumThreadChangeNotice;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumThreadConflictReason;
@@ -193,7 +194,7 @@ final class ForumThreadController
         if ($screen === 'new' && $action === 'save') {
             $created = $threads->create($customerId, $serviceId, $actorId, $categoryId, $categoryRevision,
                 $request->input('title'), $request->input('body'), $request->input('create_key'));
-            flash('success', 'Thread saved.');
+            FlashMessages::add('success', 'Thread saved.');
             return $created;
         }
         if ($threadId === null) {
@@ -204,15 +205,15 @@ final class ForumThreadController
         if ($screen === 'move' && $action === 'move') {
             $threads->move($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision,
                 $this->version($request->input('target_category')), $this->version($request->input('target_revision')));
-            flash('success', 'Thread moved.');
+            FlashMessages::add('success', 'Thread moved.');
         } elseif ($screen === 'edit' && $action === 'save') {
             $threads->save($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision,
                 $request->input('title'), $request->input('body'));
-            flash('success', 'Thread saved.');
+            FlashMessages::add('success', 'Thread saved.');
         } elseif ($screen === 'edit' && in_array($action, ['lock', 'unlock'], true)) {
             $locked = $action === 'lock';
             $threads->setLocked($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, $locked);
-            flash('success', $locked ? 'Thread locked.' : 'Thread unlocked.');
+            FlashMessages::add('success', $locked ? 'Thread locked.' : 'Thread unlocked.');
         } elseif ($screen === 'edit' && in_array($action, ['finish-followup','reopen-followup'], true)) {
             $version = self::followupVersion($request->bodyInput('followup_revision'));
             if ($version === false) { throw new ForumThreadConflict(ForumThreadConflictReason::FollowupFormStale); }

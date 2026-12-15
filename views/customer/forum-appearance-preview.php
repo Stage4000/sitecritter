@@ -1,4 +1,21 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-appearance-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $forumAccent, $forumBackToWebsiteTools, $forumCategoriesUrl] = $scope('authUser', 'canEdit', 'forumAccent', 'forumBackToWebsiteTools', 'forumCategoriesUrl');
+    [$forumFontPair, $forumPath, $forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction] = $scope('forumFontPair', 'forumPath', 'forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction');
+    [$forumWorkspaceBack, $forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection] = $scope('forumWorkspaceBack', 'forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection');
+    [$forumWorkspaceSelected, $forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs] = $scope('forumWorkspaceSelected', 'forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs');
+    [$forumWorkspaceTitle, $forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $id] = $scope('forumWorkspaceTitle', 'forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'id');
+    [$isolatedSiteNavigationSection, $kind, $message, $sample, $sampleCopy] = $scope('isolatedSiteNavigationSection', 'kind', 'message', 'sample', 'sampleCopy');
+    [$sampleHtml, $sampleLink, $sampleRenderer, $sampleScreens, $sampleSite] = $scope('sampleHtml', 'sampleLink', 'sampleRenderer', 'sampleScreens', 'sampleSite');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 /** Private synthetic samples rendered by the same class as a checked public Forum copy. */
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $sampleSite = ['name' => (string) $website['name'], 'accent' => (string) $forumAccent];

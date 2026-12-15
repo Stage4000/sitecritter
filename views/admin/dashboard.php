@@ -1,4 +1,12 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/dashboard' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$action, $alert, $alerts, $amount, $destination] = $scope('action', 'alert', 'alerts', 'amount', 'destination');
+    [$group, $groupMetrics, $job, $jobs, $key] = $scope('group', 'groupMetrics', 'job', 'jobs', 'key');
+    [$label, $largestMonth, $metrics, $month, $paymentHistory] = $scope('label', 'largestMonth', 'metrics', 'month', 'paymentHistory');
+    [$primaryMetrics, $secondaryMetrics, $websiteLaunchCounts] = $scope('primaryMetrics', 'secondaryMetrics', 'websiteLaunchCounts');
+}
+?><?php
 $primaryMetrics = [
     ['customers', 'Customers', '/admin/customers', 'View customers'],
     ['services', 'Services', '/admin/services', 'Manage services'],
@@ -26,18 +34,67 @@ $secondaryMetrics = [
     ],
 ];
 ?>
+<link rel="stylesheet" href="/assets/admin-overview.css">
 <div class="container py-4 site-admin site-admin-overview">
     <header class="site-module-header site-admin-overview-header">
         <div>
             <p class="site-module-eyebrow">Administration</p>
             <h1>Admin dashboard</h1>
-            <p class="site-module-description">Manage customer services and review the work that needs your attention.</p>
+            <nav class="admin-overview-jumps" aria-label="Jump to dashboard section">
+                <a href="#admin-operator-alerts">Alerts</a>
+                <a href="#admin-recent-jobs">Jobs</a>
+                <a href="#admin-platform-details">Platform details</a>
+                <?php if (($paymentHistory ?? null) !== null): ?>
+                    <a href="#admin-payment-history">Payments</a>
+                <?php endif; ?>
+            </nav>
         </div>
         <nav class="site-module-actions" aria-label="Admin quick actions">
             <a class="btn btn-outline-primary" href="/admin/support">Support inbox</a>
             <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
         </nav>
     </header>
+
+    <?php
+    $launchCounts = $websiteLaunchCounts ?? null;
+    $launchRows = [
+        'failed' => 'Setup needs attention',
+        'verification' => 'Awaiting verification',
+        'preparing' => 'Preparing hosting',
+        'payment' => 'Awaiting payment',
+    ];
+    $launchMessage = match (true) {
+        $launchCounts === null => 'Launch counts are unavailable. Open a queue to review its records.',
+        $launchCounts['failed'] > 0 => 'Start with setup failures. Open a website to inspect its last recorded step.',
+        $launchCounts['verification'] > 0 => 'Hosting is prepared for sites awaiting verification. Check public access before sharing an address.',
+        $launchCounts['preparing'] > 0 => 'Hosting work is in progress. Follow the setup steps on each website.',
+        $launchCounts['payment'] > 0 => 'Check the invoice on each website waiting for payment.',
+        default => 'No websites are waiting in these launch queues.',
+    };
+    ?>
+    <section class="admin-launch" aria-labelledby="admin-launch-title">
+        <div class="admin-launch-intro">
+            <div>
+                <h2 id="admin-launch-title">Website launches</h2>
+                <p><?= e($launchMessage) ?></p>
+            </div>
+            <img src="/assets/scenes/sitecritter-statistics-guide-v1-512.webp" alt="" width="144" height="96">
+        </div>
+        <ul class="admin-launch-queues" role="list">
+            <?php foreach ($launchRows as $stage => $stageLabel): ?>
+                <li>
+                    <a href="/admin/services?launch_stage=<?= e($stage) ?>"<?= $stage === 'failed' && !empty($launchCounts[$stage]) ? ' class="admin-launch-failed"' : '' ?>>
+                        <span><?= e($stageLabel) ?></span>
+                        <?php if ($launchCounts !== null): ?>
+                            <strong><?= e((string) $launchCounts[$stage]) ?></strong>
+                        <?php endif; ?>
+                        <span aria-hidden="true">→</span>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+        <p class="admin-launch-note">Counts use saved service records. They don’t check whether a website is live.</p>
+    </section>
 
     <section class="site-admin-metrics mb-4" aria-label="Platform summary">
         <?php foreach ($primaryMetrics as [$key, $label, $destination, $action]): ?>
@@ -52,80 +109,95 @@ $secondaryMetrics = [
     </section>
 
     <div class="site-admin-attention mb-4">
-        <section class="card table-card" id="admin-operator-alerts" aria-labelledby="admin-alerts-title" tabindex="-1">
+        <section class="card" id="admin-operator-alerts" aria-labelledby="admin-alerts-title" tabindex="-1">
             <div class="card-body">
-                <h2 class="h5 mb-2" id="admin-alerts-title">Recent operator alerts</h2>
-                <p class="small text-muted mb-3">Review recorded incidents, open the related job, and acknowledge an alert after checking it.</p>
-                <a class="btn btn-outline-secondary mb-3" href="/admin/alerts">Open the alert queue</a>
-                <div class="vstack gap-3">
-                    <?php if (empty($alerts)): ?>
-                        <div class="border rounded p-3">
-                            <h3 class="h6 mb-1">No operator alerts are currently recorded.</h3>
-                            <p class="small text-muted mb-0">New operational alerts appear here for review.</p>
+                <header class="admin-activity-head">
+                    <h2 id="admin-alerts-title">Recent operator alerts</h2>
+                    <a href="/admin/alerts">Open the alert queue</a>
+                </header>
+                <?php if (empty($alerts)): ?>
+                    <div class="admin-activity-empty">
+                        <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 16h18l-2-3V9a7 7 0 0 0-14 0v4zM9 20a4 4 0 0 0 6 0"/>
+                        </svg>
+                        <div>
+                            <h3>No operator alerts are currently recorded.</h3>
+                            <p>New incidents will appear here for review.</p>
                         </div>
-                    <?php endif; ?>
-                    <?php foreach (($alerts ?? []) as $alert): ?>
-                        <article class="border rounded p-3 bg-white">
-                            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
-                                <div>
-                                    <h3 class="h6 mb-1"><?= e((string) $alert['title']) ?></h3>
-                                    <p class="small text-muted mb-0">Source <?= e((string) $alert['source']) ?> / severity <?= e((string) $alert['severity']) ?></p>
+                    </div>
+                <?php else: ?>
+                    <p class="admin-activity-caption">Open an alert to check its current triage status.</p>
+                    <ul class="admin-activity-list" role="list">
+                        <?php foreach ($alerts as $alert): ?>
+                            <li>
+                                <div class="admin-activity-record">
+                                    <span class="admin-activity-severity"><?= e(ucfirst((string) $alert['severity'])) ?></span>
+                                    <a href="/admin/alerts/<?= (int) $alert['id'] ?>">Review alert #<?= (int) $alert['id'] ?></a>
                                 </div>
-                                <span class="<?= e(status_class((string) $alert['status'])) ?>"><?= e((string) $alert['status']) ?></span>
-                            </div>
-                            <p class="small mb-2"><?= e((string) $alert['message']) ?></p>
-                            <p class="small text-muted mb-2">
-                                Created <?= e((string) $alert['created_at']) ?>
-                                <?php if (!empty($alert['job_id'])): ?>
-                                    / <a href="/admin/jobs/<?= e((string) $alert['job_id']) ?>">Job #<?= e((string) $alert['job_id']) ?></a>
-                                <?php endif; ?>
-                            </p>
-                            <?php if ((string) $alert['status'] === 'open'): ?>
-                                <a class="btn btn-outline-secondary btn-sm" href="/admin/alerts/<?= e((string) $alert['id']) ?>">Review alert #<?= e((string) $alert['id']) ?></a>
-                            <?php else: ?>
-                                <p class="small text-muted mb-0">Acknowledged <?= e((string) ($alert['acknowledged_at'] ?? '')) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'unknown')) ?></p>
-                                <a class="btn btn-outline-secondary btn-sm mt-2" href="/admin/alerts/<?= e((string) $alert['id']) ?>">View current triage</a>
-                            <?php endif; ?>
-                        </article>
-                    <?php endforeach; ?>
-                </div>
+                                <h3><?= e((string) $alert['title']) ?></h3>
+                                <p><?= e((string) $alert['source']) ?> · <?= e((string) $alert['created_at']) ?></p>
+                                <div class="admin-alert-context">
+                                    <?php if (!empty($alert['job_id'])): ?>
+                                        <a href="/admin/jobs/<?= (int) $alert['job_id'] ?>">Job #<?= (int) $alert['job_id'] ?></a>
+                                    <?php endif; ?>
+                                    <details>
+                                        <summary>Recorded details<span class="visually-hidden"> for alert #<?= (int) $alert['id'] ?></span></summary>
+                                        <p><?= e((string) $alert['message']) ?></p>
+                                        <p>Recorded status · <?= e((string) $alert['status']) ?></p>
+                                        <?php if (!empty($alert['acknowledged_at'])): ?>
+                                            <p>Acknowledged <?= e((string) $alert['acknowledged_at']) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'Operator')) ?></p>
+                                        <?php endif; ?>
+                                    </details>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
             </div>
         </section>
 
-        <section class="card table-card" aria-labelledby="admin-jobs-title">
+        <section class="card" id="admin-recent-jobs" aria-labelledby="admin-jobs-title" tabindex="-1">
             <div class="card-body">
-                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
-                    <h2 class="h5 mb-0" id="admin-jobs-title">Recent jobs</h2>
+                <header class="admin-activity-head">
+                    <h2 id="admin-jobs-title">Recent jobs</h2>
                     <a href="/admin/jobs">View all jobs</a>
-                </div>
+                </header>
                 <?php if (empty($jobs)): ?>
-                    <div class="border rounded p-3">
-                        <h3 class="h6 mb-1">No recent jobs to show</h3>
-                        <p class="small text-muted mb-0">Queued setup and maintenance work will appear here. Open Jobs to review the full record.</p>
+                    <div class="admin-activity-empty">
+                        <div>
+                            <h3>No recent jobs to show</h3>
+                            <p>Queued setup and maintenance work will appear here.</p>
+                        </div>
                     </div>
                 <?php else: ?>
-                    <div class="table-responsive" tabindex="0" role="region" aria-label="Recent jobs table">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th scope="col">Job</th><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Updated</th></tr></thead>
-                            <tbody>
-                                <?php foreach ($jobs as $job): ?>
-                                    <tr>
-                                        <th scope="row"><a href="/admin/jobs/<?= e((string) $job['id']) ?>">Job #<?= e((string) $job['id']) ?></a></th>
-                                        <td><?= e(ucfirst(str_replace(['.', '_'], ' ', (string) $job['type']))) ?></td>
-                                        <td><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
-                                        <td><?= e((string) $job['attempts']) ?></td>
-                                        <td><?= e((string) $job['updated_at']) ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                    <?php $failedInList = count(array_filter($jobs, static fn (array $item): bool => $item['status'] === 'failed')); ?>
+                    <?php if ($failedInList > 0): ?>
+                        <div class="admin-job-notice">
+                            <span><?= $failedInList ?> failed <?= $failedInList === 1 ? 'job' : 'jobs' ?> in this list</span>
+                            <a href="/admin/jobs?job_status=failed">View failed jobs <span aria-hidden="true">→</span></a>
+                        </div>
+                    <?php endif; ?>
+                    <ol class="admin-activity-list" role="list">
+                        <?php foreach ($jobs as $job): ?>
+                            <li>
+                                <div class="admin-activity-record">
+                                    <a href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a>
+                                    <span class="<?= e(status_class((string) $job['status'])) ?>"><?= e((string) $job['status']) ?></span>
+                                </div>
+                                <h3><?= e(ucfirst(str_replace(['.', '_'], ' ', (string) $job['type']))) ?></h3>
+                                <div class="admin-job-meta">
+                                    <span>Updated <?= e((string) $job['updated_at']) ?></span>
+                                    <span><?= (int) $job['attempts'] ?> <?= (int) $job['attempts'] === 1 ? 'attempt' : 'attempts' ?></span>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
                 <?php endif; ?>
             </div>
         </section>
     </div>
 
-    <section class="site-admin-secondary-metrics mb-4" aria-labelledby="admin-platform-details-title">
+    <section class="site-admin-secondary-metrics mb-4" id="admin-platform-details" aria-labelledby="admin-platform-details-title" tabindex="-1">
         <h2 class="h5 mb-3" id="admin-platform-details-title">Platform details</h2>
         <div class="row g-3">
             <?php foreach ($secondaryMetrics as $group => $groupMetrics): ?>
@@ -160,7 +232,7 @@ $secondaryMetrics = [
     </section>
 
     <?php if (($paymentHistory ?? null) !== null): ?>
-        <section class="card table-card mb-4" aria-labelledby="admin-payment-history-title">
+        <section class="card table-card mb-4" id="admin-payment-history" aria-labelledby="admin-payment-history-title" tabindex="-1">
             <div class="card-body">
                 <h2 id="admin-payment-history-title" class="h5 mb-2">Recorded Stripe payments (USD)</h2>
                 <p class="text-muted small">Gross USD invoice payments recorded by SiteCritter in the last six billing-calendar months. The current month is partial. Excludes test, unclassified, and inconsistent payment records; does not account for refunds, disputes, fees, or payouts.</p>

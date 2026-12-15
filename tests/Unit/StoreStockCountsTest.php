@@ -43,6 +43,7 @@ return [
             stock_count_seed($db);$model=new StoreStockCounts($app);$products=$db->query('SELECT * FROM website_store_products')->fetchAll();
             $ready=count_test_ready($model,stock_count_input());$result=$model->apply(1,10,1,1,$ready);
             test_assert_same(false,$result['replayed']);test_assert_same(['0','5'],array_column($result['receipt']['rows'],'count'));
+            test_assert_same($ready['operation_key'],$result['operationKey']);
             test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM website_store_stock_count_operations')->fetchColumn());
             test_assert_same(2,(int)$db->query('SELECT COUNT(*) FROM audit_logs WHERE action="store.variant_draft_saved"')->fetchColumn());
             test_assert_same($products,$db->query('SELECT * FROM website_store_products')->fetchAll());

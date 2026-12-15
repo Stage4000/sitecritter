@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-stock-history' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $cursor, $entry, $estimatesPath] = $scope('authUser', 'canEdit', 'cursor', 'entry', 'estimatesPath');
+    [$hasMessage, $history, $historyBefore, $historyNextBefore, $historyPath] = $scope('hasMessage', 'history', 'historyBefore', 'historyNextBefore', 'historyPath');
+    [$historyQuery, $historyUrl, $isolatedSiteNavigationSection, $message, $product] = $scope('historyQuery', 'historyUrl', 'isolatedSiteNavigationSection', 'message', 'product');
+    [$productsPath, $query, $quotesPath, $service, $settingsPath] = $scope('productsPath', 'query', 'quotesPath', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $stockHistoryDownload, $storeBackToWebsiteTools, $storeHideTabsForPrint] = $scope('siteNavigationLinks', 'siteNavigationSection', 'stockHistoryDownload', 'storeBackToWebsiteTools', 'storeHideTabsForPrint');
+    [$storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction] = $scope('storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction');
+    [$storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel] = $scope('storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel');
+    [$storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles] = $scope('storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles');
+    [$storeWorkspaceTabs, $variant, $variantListSuffix, $variantPath, $variantsPath] = $scope('storeWorkspaceTabs', 'variant', 'variantListSuffix', 'variantPath', 'variantsPath');
+    [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
+    [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $historyUrl = static function (?int $cursor = null) use ($historyPath, $historyQuery): string {
     $query = $historyQuery;
     if ($cursor !== null) $query['before'] = $cursor;

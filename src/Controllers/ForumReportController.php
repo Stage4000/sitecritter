@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\ForumReportConflict;
 use App\Services\ForumReportConflictReason;
 use App\Services\ForumReportSearch;
@@ -116,8 +118,7 @@ final class ForumReportController
         $notice = '';
         $currentStatus = true;
         if ($post) {
-            $token = $request->input('_csrf');
-            if (!is_string($token) || !verify_csrf($token)) {
+            if (!CsrfToken::verifyInput($request->input('_csrf'))) {
                 $status = 403;
                 $notice = 'Your session could not be verified. Open a fresh copy to review your note before trying again.';
             } else {
@@ -169,7 +170,7 @@ final class ForumReportController
         if ($new) {
             $reportId = $reports->flag($customerId, $serviceId, $operator, $id, $threadRevision, $categoryRevision,
                 $request->input('reason'), $request->input('create_key'));
-            flash('success', 'Report saved.');
+            FlashMessages::add('success', 'Report saved.');
             return $reportId;
         }
 
@@ -184,7 +185,7 @@ final class ForumReportController
         }
         $reports->decide($customerId, $serviceId, $operator, $id, $revision,
             $threadRevision, $categoryRevision, $resolved, $request->input('reason'));
-        flash('success', $resolved ? 'Report resolved.' : 'Report reopened.');
+        FlashMessages::add('success', $resolved ? 'Report resolved.' : 'Report reopened.');
 
         return $id;
     }

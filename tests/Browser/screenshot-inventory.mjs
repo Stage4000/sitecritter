@@ -34,7 +34,12 @@ export function isHtmlRoute({ method, route }) {
     return method === 'GET' && !binaryDownloadHandlers.has(route) && !textDownloadHandlers.has(route) && !jsonHandlers.has(route) && !jsonDownloadHandlers.has(route) && !imageHandlers.has(route);
 }
 
-export function sourceInventory(root) {
+const memberInlineViews = Object.freeze({
+    'member/downloads': 'src/View/MemberScreenView.php',
+    'member/private-page': 'src/View/MemberScreenView.php',
+});
+
+export function sourceInventory(root, { inlineViews = memberInlineViews } = {}) {
     const source = readFileSync(resolve(root, 'bootstrap/app.php'), 'utf8');
     const routes = routeInventory(source);
     const views = [], partials = [];
@@ -46,10 +51,20 @@ export function sourceInventory(root) {
         }
     }
     walk('');
+    for (const [view, path] of Object.entries(inlineViews)) {
+        assert.ok(!views.includes(view), 'Duplicate screenshot view source: ' + view);
+        assert.ok(readFileSync(resolve(root, path), 'utf8').length > 0, 'Missing screenshot view source: ' + view);
+        views.push(view);
+    }
     const templateNames = [...readFileSync(resolve(root, 'src/Services/TemplateService.php'), 'utf8')
         .matchAll(/\$this->createTemplate\(\[\s*'name' => '([^']+)'/g)].map(([, name]) => name);
     assert.ok(templateNames.length > 0, 'Seeded template registry not recognized');
-    return { routes, views: views.sort(), partials: partials.sort(), templateNames: templateNames.sort() };
+    return { routes, views: views.sort(), inlineViews, partials: partials.sort(), templateNames: templateNames.sort() };
+}
+
+export function viewSourcePaths(inventory) {
+    return [...new Set([...inventory.views, ...(inventory.partials || [])]
+        .map(view => inventory.inlineViews?.[view] ?? `views/${view}.php`))];
 }
 
 export function routeInventory(source) {

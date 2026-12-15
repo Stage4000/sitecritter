@@ -19,6 +19,14 @@ test('Media description routes and views stay explicitly registered', () => {
     for (const view of ['customer/media-descriptions', 'customer/media-description-review', 'customer/media-description-receipt', 'customer/media-descriptions-unavailable']) assert.ok(actual.views.includes(view));
 });
 
+test('Both named member screens stay in the screenshot inventory', () => {
+    const actual = sourceInventory(root);
+    for (const view of ['member/downloads', 'member/private-page']) {
+        assert.ok(actual.views.includes(view));
+        assert.equal(actual.inlineViews[view], 'src/View/MemberScreenView.php');
+    }
+});
+
 const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', route: '/orders' }], views: ['home'], templateNames: ['Seed'] };
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
@@ -32,10 +40,18 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderProjectPreviewController.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'src/View/BuilderBlockPreviews.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/builder-project-source-review.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
-        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0);
+        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/customer/websites.php')) ? 2 : 0);
+    if (existsSync(resolve(root, 'views/customer/websites.php'))) {
+        for (const route of ['/websites', '/services/{id}/switch-website']) {
+            assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+        }
+        assert.ok(actual.views.includes('customer/websites'));
+    }
     const recoveryGets = existsSync(resolve(root, 'src/Controllers/PasswordRecoveryController.php')) ? 2 : 0;
     const projectImage = actual.routes.find(r => r.method === 'GET' && r.route === '/services/{id}/builder/project-media/{assetId}');
     assert.ok(projectImage && !isHtmlRoute(projectImage), 'Private project media is binary, never a screenshot route.');
@@ -142,7 +158,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
-    for (const suffix of ['', '/capture', '/receipts/{operationKey}', '/{sectionId}', '/{sectionId}/preview']) {
+    for (const suffix of ['', '/capture', '/receipts/{operationKey}', '/examples/{layout}', '/{sectionId}', '/{sectionId}/preview']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/sections' + suffix && isHtmlRoute(r)));
     }
     for (const view of ['builder-sections', 'builder-section-capture', 'builder-section-detail', 'builder-section-receipt', 'builder-sections-unavailable']) {
@@ -192,7 +208,7 @@ function withRouteSource(source, check) {
         writeFileSync(join(directory, 'bootstrap/app.php'), source);
         writeFileSync(join(directory, 'views/home.php'), '<?php // synthetic view');
         writeFileSync(join(directory, 'src/Services/TemplateService.php'), "$this->createTemplate(['name' => 'Seed']);");
-        check(sourceInventory(directory));
+        check(sourceInventory(directory, { inlineViews: {} }));
     } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 

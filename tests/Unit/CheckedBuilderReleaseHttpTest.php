@@ -43,6 +43,9 @@ return [
             test_assert_same([200, $headers, ''], $request('/contact/', 'HEAD'));
             test_assert_same($artifact['files']['sitemap.xml'], $request('/sitemap.xml')[2]);
             test_assert_same('https://' . $host . '/contact/?r=1', $request('/contact?r=1')[1]['Location']);
+            $expected = 'https://' . $host . '/contact/?ref=summer%20guide&view=compact';
+            test_assert_same($expected, $request('/contact?ref=summer%20guide&view=compact')[1]['Location']);
+            test_assert_same($expected, $request('/contact?ref=summer%20guide&view=compact', 'HEAD')[1]['Location']);
 
             foreach (['/old', '/old/?r=1'] as $source) {
                 [$status, $headers, $body] = $request($source);

@@ -5,6 +5,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\PlatformSuperAdmin;
 use App\Services\SignupTrialOffers;
 use RuntimeException;
@@ -31,7 +33,7 @@ final class AdminSignupTrialOffersController
     {
         if ((new PlatformSuperAdmin($this->app))->currentAccess() === null) return $this->denied();
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) return new Response('Invalid session token.', 403, ['Cache-Control'=>'private, no-store']);
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) return new Response('Invalid session token.', 403, ['Cache-Control'=>'private, no-store']);
         $id = PlatformSuperAdmin::id($request->route('id'));
         $revision = $request->bodyInput('revision');
         $enabled = $request->bodyInput('enabled');
@@ -41,11 +43,11 @@ final class AdminSignupTrialOffersController
         }
         try {
             (new SignupTrialOffers($this->app))->save($id, $request->bodyInput('trial_days'), $enabled === '1', (int) $revision);
-            flash('success', 'Trial offer configuration saved. Customer trial enrollment is not activated by this change.');
+            FlashMessages::add('success', 'Trial offer configuration saved. Customer trial enrollment is not activated by this change.');
         } catch (\PDOException) {
-            flash('danger', 'The trial offer could not be confirmed. Reload configuration before trying again.');
+            FlashMessages::add('danger', 'The trial offer could not be confirmed. Reload configuration before trying again.');
         } catch (RuntimeException $error) {
-            flash('danger', $error->getMessage());
+            FlashMessages::add('danger', $error->getMessage());
         }
         return new Response('', 303, ['Location'=>'/admin/trial-offers', 'Cache-Control'=>'private, no-store']);
     }

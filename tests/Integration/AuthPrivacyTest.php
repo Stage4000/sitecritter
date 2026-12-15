@@ -154,12 +154,13 @@ try {
 
     $pdo->exec("UPDATE plans SET price_monthly='17.75' WHERE id=501");
     $view = real_auth_request($app, '/catalog?plan=501', [], 'GET')['body'];
-    test_assert_true(str_contains($view, 'data-signup-choice')); test_assert_true(str_contains($view, '$17.75'));
+    test_assert_same(1, preg_match('~<article\b[^>]*\bid="plan-501"[^>]*\sdata-signup-choice(?=\s|>)~', $view));
+    test_assert_true(str_contains($view, '$17.75'));
     test_assert_same(false, str_contains($view, '$12.00'));
     $pdo->exec('UPDATE plans SET is_active=0 WHERE id=501');
     $view = real_auth_request($app, '/catalog?plan=501', [], 'GET')['body'];
     test_assert_true(str_contains($view, 'Your earlier plan choice is no longer available.'));
-    test_assert_same(false, str_contains($view, 'data-signup-choice'));
+    test_assert_same(0, preg_match('~<article\b[^>]*\sdata-signup-choice(?=\s|>)~', $view));
     $count = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
     test_assert_same('/catalog?plan=501#plan-501', real_auth_request($app, '/register?plan=501', [], 'GET')['headers']['Location']);
     test_assert_same('/catalog?plan=501#plan-501', real_auth_request($app, '/register', array_replace($selected, ['email'=>'stale-tab@example.invalid']))['headers']['Location']);

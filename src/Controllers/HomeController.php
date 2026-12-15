@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\PublicPlanComparison;
 
 class HomeController
 {
@@ -25,7 +26,7 @@ class HomeController
         }
 
         return $this->app->render('home', [
-            'plans' => $this->app->catalog()->listPlans(),
+            'comparison' => PublicPlanComparison::fromPlans($this->app->catalog()->listPlans()),
         ]);
     }
 }

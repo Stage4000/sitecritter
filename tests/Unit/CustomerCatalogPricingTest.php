@@ -3,6 +3,69 @@
 declare(strict_types=1);
 
 return [
+    'catalog puts an available hosting choice first and keeps one order bound to each plan' => static function (): void {
+        $base = ['product_name' => 'Hosting', 'service_type' => 'website_hosting', 'price_monthly' => '12.00',
+            'storage_gb' => 10, 'builder_enabled' => 1];
+        $plans = [
+            ['id' => 11, 'name' => 'Starter'] + $base,
+            ['id' => 14, 'name' => 'Domain', 'product_name' => 'Domain', 'service_type' => 'domain_service'],
+            ['id' => 12, 'name' => 'Team'] + $base,
+            ['id' => 13, 'name' => 'Studio <Plan>', 'price_monthly' => '21.37'] + $base,
+        ];
+        $render = static function (string $signup_plan_id) use ($plans): DOMXPath {
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/catalog.php';
+                $document = new DOMDocument();
+                $document->loadHTML((string) ob_get_contents(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+                return new DOMXPath($document);
+            } finally {
+                ob_end_clean();
+            }
+        };
+        $chosen = $render('13');
+        test_assert_same('#plan-13', $chosen->evaluate('string((//nav/a)[1]/@href)'));
+        test_assert_same('plan-13', $chosen->evaluate('string(//article[@data-signup-choice]/@id)'));
+        test_assert_same('Studio <Plan>', $chosen->evaluate('string((//article)[1]//h3)'));
+        test_assert_true(str_contains($chosen->evaluate('string((//article)[1])'), '$21.37'));
+        $keys = [];
+        foreach ($chosen->query('//form[@action="/orders"]') as $form) {
+            $id = $chosen->evaluate('string(.//input[@name="plan_id"]/@value)', $form);
+            test_assert_same('plan-' . $id, $chosen->evaluate('string(ancestor::article/@id)', $form));
+            test_assert_same('plan-' . $id . '-name', $form->getAttribute('aria-labelledby'));
+            test_assert_same(1, $chosen->query('.//input[@name="_csrf"]', $form)->length);
+            $keys[$id] = $chosen->evaluate('string(.//input[@name="purchase_request_key"]/@value)', $form);
+        }
+        test_assert_same([13, 11, 12], array_keys($keys));
+        test_assert_same(3, count(array_unique($keys)));
+        foreach (['14', '99'] as $id) {
+            $other = $render($id);
+            test_assert_same('plan-11', $other->evaluate('string((//article)[1]/@id)'));
+            test_assert_same(0, $other->query('//article[@data-signup-choice]')->length);
+        }
+    },
+    'flat email billing and unavailable inbox rates have distinct setup guidance' => static function (): void {
+        $email_parent_services = [['id' => 18, 'name' => 'Live website', 'plan_name' => 'Starter']];
+        $base = ['product_name' => 'Mail', 'service_type' => 'email_service', 'currency' => 'USD',
+            'price_monthly' => '12.00', 'storage_gb' => 10, 'email_accounts' => 6];
+        $plans = [
+            ['id' => 7, 'name' => 'Fixed'] + $base,
+            ['id' => 8, 'name' => 'Team', 'billing_model' => 'email_per_inbox_month', 'billing_unit_amount' => null] + $base,
+        ];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/catalog.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(str_contains($html, 'invoice for the flat monthly rate'));
+        test_assert_true(!str_contains($html, 'Up to 0 inboxes'));
+        test_assert_true(!str_contains($html, 'name="inbox_quantity"'));
+        test_assert_true(str_contains($html, 'aria-describedby="plan-7-help" required'));
+        test_assert_true(str_contains($html, 'aria-describedby="plan-8-help" disabled'));
+        test_assert_true(str_contains($html, 'aria-describedby="plan-8-order-help" disabled'));
+    },
     'catalog shows per-inbox pricing and explicit seat quantity, and avoids generic domain checkout' => static function (): void {
         $email_parent_services = [['id' => 12, 'name' => 'Fixture hosting', 'plan_name' => 'Eligible plan']];
         $plans = [

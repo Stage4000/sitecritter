@@ -1,4 +1,23 @@
-<div class="site-workspace store-catalog-workspace store-catalog-publication">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-catalog-publication-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $canPublish, $change] = $scope('authUser', 'before', 'canEdit', 'canPublish', 'change');
+    [$entry, $estimatesPath, $expectedRevision, $fingerprint, $firstWithoutPhoto] = $scope('entry', 'estimatesPath', 'expectedRevision', 'fingerprint', 'firstWithoutPhoto');
+    [$hasMessage, $ids, $isolatedSiteNavigationSection, $message, $option] = $scope('hasMessage', 'ids', 'isolatedSiteNavigationSection', 'message', 'option');
+    [$previewUrl, $productsPath, $publicUrl, $publication, $publicationPath] = $scope('previewUrl', 'productsPath', 'publicUrl', 'publication', 'publicationPath');
+    [$publicationPausedReason, $publishedPriceChanges, $quotesPath, $reviewPhotoUrl, $search] = $scope('publicationPausedReason', 'publishedPriceChanges', 'quotesPath', 'reviewPhotoUrl', 'search');
+    [$selectedId, $selectionUrl, $service, $settingsPath, $siteNavCurrentAttribute] = $scope('selectedId', 'selectionUrl', 'service', 'settingsPath', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $snapshot, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl] = $scope('siteNavigationSection', 'snapshot', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl');
+    [$storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription] = $scope('storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription');
+    [$storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection] = $scope('storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection');
+    [$storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs] = $scope('storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs');
+    [$website, $withoutPhoto, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('website', 'withoutPhoto', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><div class="site-workspace store-catalog-workspace store-catalog-publication">
     <link rel="stylesheet" href="/assets/store-catalog-publication.css">
     <?php
     $storePageTitle='Review public catalog';

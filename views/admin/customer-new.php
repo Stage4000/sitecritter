@@ -1,5 +1,10 @@
-<div class="container py-4 site-admin site-customer-directory site-customer-create">
-    <link rel="stylesheet" href="/assets/customer-directory.css?v=create-flow-1">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/customer-new' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$billingEmail, $customerFormNonce, $errors, $name] = $scope('billingEmail', 'customerFormNonce', 'errors', 'name');
+}
+?><div class="container py-4 site-admin site-customer-directory site-customer-create">
+    <link rel="stylesheet" href="/assets/customer-directory.css?v=create-flow-2">
     <header class="site-customer-hero">
         <div class="site-customer-hero-copy">
             <p class="site-module-eyebrow">Administration · Customer accounts</p>

@@ -320,7 +320,13 @@ test('Find private working estimates by name or exact reference and return witho
     await page.getByRole('searchbox').fill('#1');
     await keyboard(page,page.getByRole('button',{name:'Search estimates'}));
     await page.waitForURL('**/estimates?q=%231');
-    assert.equal(await page.getByText('Estimate #1 · Working version 1',{exact:true}).count(),1);
+    const exactEstimate = page.getByRole('listitem').filter({
+        has: page.getByRole('link',{name:'On-site estimate',exact:true}),
+    });
+    assert.equal(await exactEstimate.count(),1);
+    assert.equal(await exactEstimate.getByText('Estimate #1',{exact:true}).count(),1);
+    assert.equal(await exactEstimate.getByText('Working version 1',{exact:true}).count(),1);
+    assert.equal(await exactEstimate.getByText('0 items',{exact:true}).count(),1);
     assert.equal(await page.getByRole('link',{name:'Office plan 1',exact:true}).count(),0);
     await keyboard(page,page.getByRole('link',{name:'On-site estimate',exact:true}));
     await keyboard(page,page.getByRole('link',{name:'Back to estimate results'}));

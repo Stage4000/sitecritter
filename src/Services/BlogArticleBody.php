@@ -7,7 +7,14 @@ namespace App\Services;
 use DomainException;
 use JsonException;
 
-/** Versioned authored article content. Never accepts HTML or resolves remote media. */
+/**
+ * Versioned authored article content. Never accepts HTML or resolves remote media.
+ *
+ * @phpstan-type ArticleBlock array{type:'paragraph',text:string}|array{type:'heading',level:2|3,text:string}|array{type:'list',ordered:bool,items:list<string>}|array{type:'image',asset_id:positive-int,alt_text:string,caption:string}
+ * @psalm-type ArticleBlock = array{type:'paragraph',text:string}|array{type:'heading',level:2|3,text:string}|array{type:'list',ordered:bool,items:list<string>}|array{type:'image',asset_id:positive-int,alt_text:string,caption:string}
+ * @phpstan-type ArticleDocument array{format:1,blocks:list<ArticleBlock>}
+ * @psalm-type ArticleDocument = array{format:1,blocks:list<ArticleBlock>}
+ */
 final class BlogArticleBody
 {
     public const MAX_BYTES = 50000;
@@ -16,7 +23,7 @@ final class BlogArticleBody
     public const MAX_ITEMS = 100;
     public const MAX_TRANSPORT = 131072;
 
-    /** @return string|array{format:int,blocks:list<array<string,mixed>>} */
+    /** @return string|ArticleDocument */
     public static function normalize(mixed $body): string|array
     {
         if (is_string($body)) {
@@ -67,7 +74,7 @@ final class BlogArticleBody
 
     /** Decode native fields without treating a plain-text JSON example as a document.
      * @param array<mixed> $input
-     * @return string|array{format:int,blocks:list<array<string,mixed>>}
+     * @return string|ArticleDocument
      */
     public static function fromInput(array $input): string|array
     {
@@ -128,7 +135,7 @@ final class BlogArticleBody
         return self::plainTextUnchecked(self::normalize($body));
     }
 
-    /** @param string|array{format:int,blocks:list<array<string,mixed>>} $body */
+    /** @param string|ArticleDocument $body */
     private static function plainTextUnchecked(string|array $body): string
     {
         if (is_string($body)) return $body;

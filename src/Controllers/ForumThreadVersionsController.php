@@ -5,6 +5,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumThreadConflictReason;
 use App\Services\ForumThreadHistory;
@@ -43,8 +45,7 @@ final class ForumThreadVersionsController
         $notice='';$status=200;$paused=false;$mode='saved';
         if($post) {
             try {
-                $csrf=$request->bodyInput('_csrf');
-                if(!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
                     $status=403;$paused=true;$notice='Your session changed. Open a fresh review before restoring an opening message.';
                 } else {
                     $expected=$this->number($request->bodyInput('thread_revision'),ForumThreadHistory::MAX_REVISION);
@@ -61,7 +62,7 @@ final class ForumThreadVersionsController
                                 || !in_array('customer',$roles,true) || in_array('admin',$roles,true)) {throw new ForumWritePermissionChanged('Thread access changed.');}
                         };
                         $receipt=$model->restore($customer,$service,$actor,$thread,$version,$expected,$category,$fingerprint,$request->bodyInput('confirm_restore')==='1',$authorize);
-                        flash('success','Earlier title and message restored as version '.$receipt['revision'].'. The category, lock, replies, reports and public copy were kept.');
+                        FlashMessages::add('success','Earlier title and message restored as version '.$receipt['revision'].'. The category, lock, replies, reports and public copy were kept.');
                         return $this->app->redirect('/services/'.$service.'/forum/threads/'.$thread.'?view=versions&version='.$receipt['revision'],303)->withHeaders(self::HEADERS);
                     } else {throw new InvalidArgumentException('Choose a version action.');}
                 }

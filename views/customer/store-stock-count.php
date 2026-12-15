@@ -1,4 +1,26 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-stock-count' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $capturedRowsUnavailable, $countBase, $countMode] = $scope('authUser', 'canEdit', 'capturedRowsUnavailable', 'countBase', 'countMode');
+    [$countRows, $countSearch, $countStock, $entry, $estimatesPath] = $scope('countRows', 'countSearch', 'countStock', 'entry', 'estimatesPath');
+    [$field, $fingerprint, $hasMessage, $hiddenIntent, $id] = $scope('field', 'fingerprint', 'hasMessage', 'hiddenIntent', 'id');
+    [$intent, $isolatedSiteNavigationSection, $key, $label, $labels] = $scope('intent', 'isolatedSiteNavigationSection', 'key', 'label', 'labels');
+    [$message, $note, $notice, $options, $product] = $scope('message', 'note', 'notice', 'options', 'product');
+    [$productsPath, $quotesPath, $r, $receipt, $receiptId] = $scope('productsPath', 'quotesPath', 'r', 'receipt', 'receiptId');
+    [$renderRetained, $rowId, $savedCount, $savedCounts, $savedCountsBefore] = $scope('renderRetained', 'rowId', 'savedCount', 'savedCounts', 'savedCountsBefore');
+    [$savedCountsNextBefore, $service, $settingsPath, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('savedCountsNextBefore', 'service', 'settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl] = $scope('storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl');
+    [$storeNavigationSection, $storePageAction, $storePageDescription, $storePageHeadingId, $storePageTitle] = $scope('storeNavigationSection', 'storePageAction', 'storePageDescription', 'storePageHeadingId', 'storePageTitle');
+    [$storeSettingsPath, $storeTabLabel, $storeTabSection, $storeTabUrl, $storeWorkspaceBase] = $scope('storeSettingsPath', 'storeTabLabel', 'storeTabSection', 'storeTabUrl', 'storeWorkspaceBase');
+    [$storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs, $typed, $v] = $scope('storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs', 'typed', 'v');
+    [$value, $variants, $variantsPath, $website, $workspaceArticleIndex] = $scope('value', 'variants', 'variantsPath', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $entry=$entry??[];$variants=$variants??[];
 $capturedRowsUnavailable=$capturedRowsUnavailable??false;
 $storePageTitle=match($countMode){'review'=>'Review stock counts','receipt'=>'Recorded stock count','paused'=>'Check your stock count',default=>'Enter stock counts'};

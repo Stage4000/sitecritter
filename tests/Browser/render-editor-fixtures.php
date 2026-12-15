@@ -51,10 +51,11 @@ try {
     $pageFilterContext['website']['pages'] = array_map(static fn (array $page): array => $page + [
         'is_homepage' => 0, 'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03',
     ], [
-        ['id' => 21, 'title' => 'Home gallery', 'slug' => 'home', 'quality_report' => ['errors' => ['Missing heading'], 'warnings' => []]],
+        ['id' => 21, 'title' => 'Home gallery', 'slug' => 'home', 'quality_report' => ['errors' => ['Missing heading'], 'warnings' => ['Shorten <strong>title</strong>']]],
         ['id' => 22, 'title' => 'Photo gallery', 'slug' => 'photos', 'quality_report' => ['errors' => [], 'warnings' => ['Image crop']]],
         ['id' => 23, 'title' => 'Contact', 'slug' => 'contact', 'quality_report' => ['errors' => [], 'warnings' => []]],
     ]);
+    $pageFilterContext['website']['quality_summary'] = ['blocking_pages' => 1, 'errors' => 1, 'warnings' => 2];
     file_put_contents($directory . '/builder-page-filters.html', '<!doctype html><meta charset="utf-8">' . $fixture->settingsHtml($pageFilterContext));
     foreach (['settings-failed', 'settings-storage-failed'] as $failure) {
         if ($failure === 'settings-storage-failed') {

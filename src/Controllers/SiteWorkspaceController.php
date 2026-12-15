@@ -222,7 +222,7 @@ final class SiteWorkspaceController
             $raw = $request->bodyInput('recipient');
             $values = ['recipient'=>is_string($raw) ? $raw : '', 'enabled'=>$request->bodyInput('enabled') === '1'];
             $unsaved = true; $csrf = $request->bodyInput('_csrf');
-            if (!is_string($csrf) || !verify_csrf($csrf)) {
+            if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
                 if ($json) return $this->settingsJson(['ok'=>false,'message'=>'Your session needs refreshing. Keep your edits and review a fresh copy.'],419);
                 $notice = 'Your session needs refreshing. Keep this page open and compare your edits with a fresh copy.'; $status = 422; $savePaused = true;
             } else {
@@ -238,7 +238,7 @@ final class SiteWorkspaceController
                     };
                     $receipt = $this->app->formDelivery()->saveSettings($customerId, $serviceId, $raw, $values['enabled'], $revision, $actor, (int)$saved['website_id'], $authorize);
                     if ($json) return $this->settingsJson(['ok'=>true,'snapshot'=>FormsSettingsSnapshot::forReceipt($receipt,$identity)]);
-                    flash('success', 'Email alert settings saved.');
+                    \App\Support\FlashMessages::add('success', 'Email alert settings saved.');
                     return $this->app->redirect('/services/' . $serviceId . '/forms/email-settings');
                 } catch (FormsSettingsAccessDenied) {
                     return $json ? $this->settingsJson(['ok'=>false,'message'=>'Email settings access changed. Keep your edits and reopen this website.'],403)
@@ -250,9 +250,9 @@ final class SiteWorkspaceController
                     $saved['revision'] = (int)$current['revision']; $snapshot = $current;
                     $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409; $savePaused = true;
                 } catch (InvalidFormAlertRecipient $exception) {
-                    if ($json) return $this->settingsJson(['ok'=>false,'errors'=>['recipient'=>$exception->getMessage()]],422);
+                    $notice = $exception->customerMessage();
+                    if ($json) return $this->settingsJson(['ok'=>false,'errors'=>['recipient'=>$notice]],422);
                     $recipientInvalid = true;
-                    $notice = $exception->getMessage();
                     $status = 422;
                 } catch (\DomainException) {
                     if ($json) return $this->settingsJson(['ok'=>false,'message'=>'This form could not be verified. Keep your edits and review a fresh copy.'],422);
@@ -287,16 +287,16 @@ final class SiteWorkspaceController
             $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId);
         } catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 404); }
         $csrf = $request->input('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
-            flash('warning', 'Your session expired. Reopen this message before trying again.');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('warning', 'Your session expired. Reopen this message before trying again.');
         } else {
             try {
                 $this->app->formDelivery()->retryForCustomer($customerId, $serviceId, $submissionId, $this->revision($request->input('revision')), (int)$user['id']);
-                flash('success', 'The email alert is queued. This does not confirm delivery.');
+                \App\Support\FlashMessages::add('success', 'The email alert is queued. This does not confirm delivery.');
             } catch (\App\Services\FormDeliveryConflict|\DomainException) {
-                flash('warning', 'This email alert cannot be retried safely with the current settings. Review its status and email settings.');
+                \App\Support\FlashMessages::add('warning', 'This email alert cannot be retried safely with the current settings. Review its status and email settings.');
             } catch (\Throwable) {
-                flash('warning', 'The retry could not be confirmed. Check the status before trying again.');
+                \App\Support\FlashMessages::add('warning', 'The retry could not be confirmed. Check the status before trying again.');
             }
         }
         return $this->app->redirect($path);
@@ -321,8 +321,8 @@ final class SiteWorkspaceController
         }
 
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
-            flash('warning', 'Your session needs refreshing. Reopen this message and try again.');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('warning', 'Your session needs refreshing. Reopen this message and try again.');
             return $this->app->redirect($path);
         }
         try {
@@ -336,14 +336,14 @@ final class SiteWorkspaceController
                 return $this->app->render('customer/messages-unavailable', [], 404);
             }
             if ($result === 'saved') {
-                flash('success', $action === 'archive' ? 'Message moved to the archive.' : 'Message restored to your inbox.');
+                \App\Support\FlashMessages::add('success', $action === 'archive' ? 'Message moved to the archive.' : 'Message restored to your inbox.');
             } else {
-                flash('warning', 'This message changed in another tab. Check its current status below.');
+                \App\Support\FlashMessages::add('warning', 'This message changed in another tab. Check its current status below.');
             }
         } catch (\DomainException) {
-            flash('warning', 'Open the current message before changing its inbox status.');
+            \App\Support\FlashMessages::add('warning', 'Open the current message before changing its inbox status.');
         } catch (\Throwable) {
-            flash('warning', 'The change could not be confirmed. Check the saved message before trying again.');
+            \App\Support\FlashMessages::add('warning', 'The change could not be confirmed. Check the saved message before trying again.');
         }
         return $this->app->redirect($path);
     }
@@ -449,7 +449,7 @@ final class SiteWorkspaceController
                 includeSavedAlertRecipient: $detail && $directOwner);
             $context['canChangeInbox'] = $canChangeInbox;
             $context['canExportMessages'] = $directOwner;
-            $context['batchInbox'] = !$detail && $request->input('organize') === '1';
+            $context['batchInbox'] = $canChangeInbox && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
@@ -473,7 +473,7 @@ final class SiteWorkspaceController
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
             'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request),
             'received_from'=>$dates?->from, 'received_through'=>$dates?->through,
-            'organize'=>$submission === null && $request->input('organize') === '1' ? '1' : null]);
+            'organize'=>$request->input('organize') === '1' ? '1' : null]);
         return '/services/' . $service . '/forms' . ($submission !== null ? '/' . $submission : '') . ($query !== '' ? '?' . $query : '');
     }
 

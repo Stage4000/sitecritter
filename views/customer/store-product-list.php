@@ -1,4 +1,23 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-product-list' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $cursor, $draft] = $scope('authUser', 'before', 'canEdit', 'cursor', 'draft');
+    [$estimatesPath, $hasMessage, $hasProductFilters, $isolatedSiteNavigationSection, $keepAvailability] = $scope('estimatesPath', 'hasMessage', 'hasProductFilters', 'isolatedSiteNavigationSection', 'keepAvailability');
+    [$keepSearch, $keepStock, $message, $nextBefore, $productAvailability] = $scope('keepSearch', 'keepStock', 'message', 'nextBefore', 'productAvailability');
+    [$productAvailabilityInvalid, $productId, $productListUrl, $productOptionStock, $productOptionStockInvalid] = $scope('productAvailabilityInvalid', 'productId', 'productListUrl', 'productOptionStock', 'productOptionStockInvalid');
+    [$productSearch, $productSearchInvalid, $products, $productsPath, $query] = $scope('productSearch', 'productSearchInvalid', 'products', 'productsPath', 'query');
+    [$quoteProductListQuery, $quoteProductListSuffix, $quotesPath, $service, $settingsPath] = $scope('quoteProductListQuery', 'quoteProductListSuffix', 'quotesPath', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint, $storeNavEstimatesUrl] = $scope('siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint', 'storeNavEstimatesUrl');
+    [$storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction, $storePageDescription] = $scope('storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction', 'storePageDescription');
+    [$storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel, $storeTabSection] = $scope('storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel', 'storeTabSection');
+    [$storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles, $storeWorkspaceTabs] = $scope('storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles', 'storeWorkspaceTabs');
+    [$value, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('value', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $productSearch = $productSearch ?? '';
 $productAvailability = $productAvailability ?? '';
 $productOptionStock = $productOptionStock ?? '';
@@ -11,6 +30,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
     return $productsPath . ($productId === null ? '' : '/' . $productId) . ($query === [] ? '' : '?' . http_build_query($query));
 };
 ?>
+<link rel="stylesheet" href="/assets/store-draft-list.css?v=1">
 <div class="site-workspace">
     <?php
     $storePageTitle = 'Products';
@@ -94,7 +114,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
             </div>
         </div>
     <?php else: ?>
-        <ul class="list-unstyled vstack gap-3">
+        <ul class="store-draft-list list-unstyled vstack gap-3">
             <?php
             $quoteProductListQuery = array_filter(['product_q'=>$productSearch, 'product_availability'=>$productAvailability,
                 'product_option_stock'=>$productOptionStock ?? '', 'product_before'=>$before], static fn ($value): bool => $value !== null && $value !== '');
@@ -102,13 +122,18 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
             ?>
             <?php foreach ($products as $draft): ?>
                 <li class="card">
-                    <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <div>
+                    <div class="card-body store-draft-row">
+                        <div class="store-draft-row__photo" aria-hidden="true">
+                            <?php if ((int) ($draft['image_asset_id'] ?? 0) > 0): ?>
+                                <img src="<?= e('/services/' . (int) $service['id'] . '/media/' . (int) $draft['image_asset_id'] . '/image') ?>" alt="" width="88" height="88" loading="lazy" decoding="async">
+                            <?php endif; ?>
+                        </div>
+                        <div class="store-draft-row__details">
                             <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productListUrl($before, productId: (int) $draft['id'])) ?>"><?= e($draft['name']) ?></a>
                             <div class="small text-muted">SKU <?= e($draft['sku']) ?></div>
                             <div class="small">Availability setting: <?= (int) $draft['available'] === 1 ? 'Available' : 'Unavailable' ?></div>
                         </div>
-                        <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div class="store-draft-row__actions d-flex flex-wrap align-items-center gap-3">
                             <span class="fw-semibold"><?= e($draft['price_usd']) ?> USD</span>
                             <?php if ($productOptionStock !== ''): ?>
                                 <a class="site-link" href="<?= e($productsPath . '/' . (int) $draft['id'] . '/variants?stock=' . $productOptionStock) ?>" aria-label="<?= e('Review matching options for ' . $draft['name']) ?>">Review matching options</a>

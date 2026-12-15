@@ -1,5 +1,29 @@
-<div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$access_editor, $access_offers, $access_policy, $asset, $authUser] = $scope('access_editor', 'access_offers', 'access_policy', 'asset', 'authUser');
+    [$block_stack, $canEdit, $category, $copied_page_id, $copied_page_title] = $scope('block_stack', 'canEdit', 'category', 'copied_page_id', 'copied_page_title');
+    [$defaultOrder, $defaultPreviewViewport, $default_preview_viewport, $definition, $displayStack] = $scope('defaultOrder', 'defaultPreviewViewport', 'default_preview_viewport', 'definition', 'displayStack');
+    [$draftErrors, $draft_errors, $draft_inline_paused, $draft_unsaved, $editor] = $scope('draftErrors', 'draft_errors', 'draft_inline_paused', 'draft_unsaved', 'editor');
+    [$fromLegacyFields, $hasStack, $initialPreviewPreset, $isActivePreset, $label] = $scope('fromLegacyFields', 'hasStack', 'initialPreviewPreset', 'isActivePreset', 'label');
+    [$mediaChoices, $message, $mode, $offer, $option] = $scope('mediaChoices', 'message', 'mode', 'offer', 'option');
+    [$orderTokens, $orderedTypes, $page, $pixabay, $pixabayAction] = $scope('orderTokens', 'orderedTypes', 'page', 'pixabay', 'pixabayAction');
+    [$pixabayContext, $pixabayEnabled, $pixabayError, $pixabayQuery, $pixabayResults] = $scope('pixabayContext', 'pixabayEnabled', 'pixabayError', 'pixabayQuery', 'pixabayResults');
+    [$preset, $previewUrl, $previewViewports, $preview_viewports, $qualityErrorCount] = $scope('preset', 'previewUrl', 'previewViewports', 'preview_viewports', 'qualityErrorCount');
+    [$qualityErrors, $qualityReport, $qualityWarningCount, $qualityWarnings, $quality_report] = $scope('qualityErrors', 'qualityReport', 'qualityWarningCount', 'qualityWarnings', 'quality_report');
+    [$restoreEnabled, $result, $resultUrl, $revision, $savedRevision] = $scope('restoreEnabled', 'result', 'resultUrl', 'revision', 'savedRevision');
+    [$savedRevisionNumber, $searchExcluded, $sectionLabels, $sectionLibraryAllowed, $sectionLibraryPath] = $scope('savedRevisionNumber', 'searchExcluded', 'sectionLabels', 'sectionLibraryAllowed', 'sectionLibraryPath');
+    [$selectedTemplatePage, $selectedTemplatePageId, $selected_template_page, $selected_template_page_id, $service] = $scope('selectedTemplatePage', 'selectedTemplatePageId', 'selected_template_page', 'selected_template_page_id', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $startBlank, $state, $studioJson] = $scope('siteNavigationLinks', 'siteNavigationSection', 'startBlank', 'state', 'studioJson');
+    [$templatePageOptions, $token, $type, $website, $workspaceArticleIndex] = $scope('templatePageOptions', 'token', 'type', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-3">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
@@ -54,7 +78,18 @@
         </div>
     <?php endif; ?>
 
-    <?php if ($mode === 'create'): ?>
+    <?php if ($mode === 'create' && !empty($website['available_templates'])): ?>
+        <?php require __DIR__ . '/partials/builder-starters.php'; ?>
+        <?php if ($selectedTemplatePage !== null): ?>
+            <div class="starter-loaded" role="status">
+                <div>
+                    <strong><?= e((string) ($selectedTemplatePage['template_name'] ?? 'Template')) ?> · <?= e((string) ($selectedTemplatePage['page_title'] ?? 'Page')) ?></strong>
+                    <p>Review the page address and homepage setting before saving this draft.</p>
+                </div>
+                <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Start blank</a>
+            </div>
+        <?php endif; ?>
+    <?php elseif ($mode === 'create' && $templatePageOptions !== []): ?>
         <details class="card table-card mb-4"<?= $selectedTemplatePage !== null ? ' open' : '' ?>>
             <summary class="card-body fw-semibold">Optional: start from a sample page</summary>
             <div class="card-body pt-0">
@@ -188,17 +223,8 @@
         ?>
         <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
 
-<?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
-<div class="mb-3">
-    <a class="btn btn-outline-secondary d-inline-flex align-items-center"
-       href="/services/<?= e((string) $service['id']) ?>/store/publication?for=builder-link"
-       target="_blank" rel="noopener noreferrer">Get published Store link (new tab)</a>
-    <p class="small text-muted mb-0 mt-1">Use the address in a button or text link. Your open draft stays here.</p>
-</div>
-<?php endif; ?>
 <section class="card card-body builder-identity mb-3" id="builder-page-identity" aria-labelledby="builder-page-identity-heading">
 <h2 class="h5" id="builder-page-identity-heading">Page setup</h2>
-<p class="small text-body-secondary">Give the page a name and address before adding content. Saving creates a draft; publishing is a separate step.</p>
 <div class="builder-identity-fields">                        <div class="mb-3">
                             <label class="form-label" for="builder-page-title">Title</label>
                             <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
@@ -212,7 +238,7 @@
                             <?php if (isset($draftErrors['slug'])): ?>
                                 <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
                             <?php endif; ?>
-                            <div class="form-text" id="builder-page-slug-help">Use `/` for the homepage or `/about` for internal pages.</div>
+                            <div class="form-text" id="builder-page-slug-help">Use <code>/</code> for the homepage or <code>/about</code> for another page.</div>
                         </div>
 </div>                        <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
@@ -254,8 +280,15 @@
                             <?php endif; ?>
                         </div>
                         <div class="mb-3">
+                            <?php
+                            // Older drafts accept #rgb. A native color input needs #rrggbb or it silently submits black.
+                            $pageAccent = \App\Services\BuilderSiteSettings::accentColor($editor['accent_color'] ?? null) ?? '#0d6efd';
+                            if (strlen($pageAccent) === 4) {
+                                $pageAccent = '#' . $pageAccent[1] . $pageAccent[1] . $pageAccent[2] . $pageAccent[2] . $pageAccent[3] . $pageAccent[3];
+                            }
+                            ?>
                             <label class="form-label" for="page-accent">Accent color</label>
-                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e($pageAccent) ?>">
                         </div>
 </details></section>
         <div class="card table-card mb-4 builder-action-bar">
@@ -280,13 +313,24 @@
         <?php if ($mode === 'edit'): ?>
             <div id="builder-draft-feedback" class="alert site-notice" role="alert" tabindex="-1" hidden>
                 <p data-draft-message class="mb-2"></p>
+                <?php if ($initialPreviewPreset !== null): ?>
+                    <a class="btn btn-outline-primary" href="#section-preview" data-saved-preview-link hidden>Check saved preview</a>
+                <?php endif; ?>
                 <ul data-draft-errors class="mb-2" hidden></ul>
                 <a data-draft-recovery class="btn btn-outline-secondary" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved page in a new tab to compare</a>
             </div>
-            <p data-draft-loaded-guidance class="small text-muted" hidden>The preview, quality checks and revision list were loaded when this editor opened. Refresh preview to see the latest saved content, or <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">open a fresh saved copy</a> to refresh all three. Saving a draft does not publish it.</p>
+            <p data-draft-loaded-guidance class="small text-muted" hidden>Quality checks and revision history reflect when you opened this editor. <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved copy</a> to check them again.</p>
         <?php endif; ?>
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
+
+        <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+            <div class="builder-store-link">
+                <a href="/services/<?= (int) $service['id'] ?>/store/publication?for=builder-link"
+                   target="_blank" rel="noopener noreferrer">Get published Store link (new tab)</a>
+                <span>Use the address in a button or text link. Your draft stays open.</span>
+            </div>
+        <?php endif; ?>
 
         <details class="border rounded bg-body text-body px-3 mb-4" data-contact-preview-guide>
             <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: preview a contact form</summary>
@@ -472,13 +516,17 @@
                                 </div>
                                 </div>
                             </div>
-                            <p class="text-muted small mb-2">This preview shows your last saved draft. Save again to include any edits.<span id="builder-preview-device-guidance" hidden> Switch device sizes to check spacing, text wrapping, and image crops before publishing.</span></p>
-                            <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer">Open saved draft preview (new tab)</a>
+                            <p class="text-muted small mb-2">This preview shows your last saved draft.<span id="builder-preview-device-guidance" hidden> Switch device sizes to check text and images.</span></p>
+                            <p class="small mb-2" data-preview-warning<?= empty($draft_unsaved) ? ' hidden' : '' ?>>Unsaved edits are not included. Save your draft before reviewing it for publication.</p>
+                            <div class="builder-preview-options">
+                                <a href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer">Open saved draft preview (new tab)</a>
+                                <button class="btn btn-outline-secondary btn-sm" type="button" id="builder-preview-zoom" hidden>Actual size</button>
+                            </div>
                             <div class="builder-preview-shell">
                                 <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
                                     <iframe
                                         class="builder-preview-frame"
-                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview"
+                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview?embedded=1"
                                         loading="lazy"
                                         title="Page preview"
                                         style="height: <?= e((string) $initialPreviewPreset['height']) ?>px;"
@@ -488,13 +536,19 @@
                             <div class="small text-muted mt-2 mb-0" id="builder-preview-meta" role="status">
                                 Viewport: <?= e((string) $initialPreviewPreset['width']) ?>px x <?= e((string) $initialPreviewPreset['height']) ?>px
                             </div>
+                            <div class="builder-preview-next">
+                                <p class="small mb-0">Check the whole website next. Opening review doesn’t publish anything.</p>
+                                <a class="btn btn-primary" data-preview-review<?= !empty($draft_unsaved) ? ' hidden' : '' ?> href="/services/<?= (int) $service['id'] ?>/builder/releases">Review saved website</a>
+                                <a class="btn btn-outline-secondary" href="#builder-page-identity">Back to editing</a>
+                            </div>
                         </div>
                     </section>
                 <?php elseif ($mode === 'create'): ?>
                     <div class="card table-card mb-4" id="section-preview">
                         <div class="card-body">
                             <h2 class="h5 mb-2">Responsive preview</h2>
-                            <p class="text-muted small mb-0">Save this page first, then use device-mode preview to validate mobile, tablet, and desktop rendering.</p>
+                            <p class="text-muted small">Create your draft to see it on mobile, tablet and desktop. You can keep editing before publishing.</p>
+                            <a class="btn btn-outline-primary" href="#builder-save-button">Go to Create page</a>
                         </div>
                     </div>
                 <?php endif; ?>
@@ -779,16 +833,44 @@
     .section-layout-item.dragging {
         opacity: 0.55;
     }
+    .builder-authoring #section-preview { scroll-margin-top: 7rem; }
+    .builder-preview-options, .builder-preview-next {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem .85rem;
+    }
+    .builder-preview-options { justify-content: space-between; margin-bottom: .8rem; font-size: .9rem; }
+    .builder-preview-next { margin-top: 1rem; border-top: 1px solid var(--dash-edge); padding-top: 1rem; }
+    .builder-preview-next p { flex: 1 0 100%; color: var(--dash-muted); }
+    .builder-authoring :is(#section-preview, #builder-draft-feedback) :is(a,button):not([hidden]) {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .builder-authoring [data-preview-warning] {
+        color: var(--dash-warning-ink);
+        background: var(--dash-warning-paper);
+        padding: .75rem;
+        border-radius: .5rem;
+    }
     .builder-preview-shell {
         overflow-x: auto;
-        padding-bottom: 0.35rem;
+        background-color: var(--dash-subtle);
+        background-image: radial-gradient(var(--dash-edge) 1px, transparent 1px);
+        background-size: 14px 14px;
+        border-radius: .85rem;
+        padding-block: .85rem;
     }
     .builder-preview-stage {
         box-sizing: content-box;
-        min-width: 280px;
         margin: 0 auto;
-        border: 1px solid #dbe4f0;
-        border-radius: 0.9rem;
+        border: 1px solid var(--dash-edge);
+        border-radius: .55rem;
         overflow: hidden;
         background: #ffffff;
         box-shadow: 0 20px 40px rgba(15, 23, 42, 0.08);
@@ -797,13 +879,15 @@
         display: block;
         width: 100%;
         height: min(72vh, 820px);
+        transform-origin: top left;
+        max-width: none;
         border: 0;
         background: #ffffff;
     }
-    .preview-viewport-btn.active {
-        color: #ffffff;
-        background-color: #0d6efd;
-        border-color: #0d6efd;
+    .builder-authoring #section-preview .preview-viewport-btn.active {
+        color: var(--dash-on-action);
+        background-color: var(--dash-action);
+        border-color: var(--dash-action);
     }
     .field-counter {
         font-variant-numeric: tabular-nums;
@@ -958,6 +1042,10 @@
             return;
         }
 
+        const shell = stage.parentElement;
+        const zoom = document.getElementById('builder-preview-zoom');
+        let actualSize = false;
+        let selected = buttons.find(button => button.classList.contains('active')) || buttons[0];
         const applyPreset = (button) => {
             const currentFrame = stage.querySelector('iframe');
             const width = Number.parseInt(button.getAttribute('data-preview-width') || '0', 10);
@@ -967,9 +1055,21 @@
                 return;
             }
 
-            stage.style.width = width + 'px';
+            selected = button;
+            const available = Math.max(1, shell.clientWidth - 2);
+            if (available >= width) actualSize = false;
+            const scale = actualSize || !zoom ? 1 : Math.min(1, available / width);
+            stage.style.width = Math.floor(width * scale) + 'px';
+            stage.style.height = Math.ceil(height * scale) + 'px';
+            currentFrame.style.width = width + 'px';
             currentFrame.style.height = height + 'px';
-            meta.textContent = 'Viewport: ' + width + 'px x ' + height + 'px';
+            currentFrame.style.transform = 'scale(' + scale + ')';
+            if (zoom) {
+                zoom.hidden = available >= width;
+                zoom.textContent = actualSize ? 'Fit to panel' : 'Actual size';
+            }
+            const dimensions = 'Viewport: ' + width + 'px x ' + height + 'px';
+            if (meta.textContent !== dimensions) meta.textContent = dimensions;
 
             buttons.forEach((item) => {
                 item.classList.toggle('active', item === button);
@@ -979,12 +1079,20 @@
 
         buttons.forEach((button) => {
             button.addEventListener('click', () => {
+                actualSize = false;
+                shell.scrollLeft = 0;
                 applyPreset(button);
             });
         });
 
-        const initial = buttons.find((button) => button.classList.contains('active')) || buttons[0];
-        applyPreset(initial);
+        zoom?.addEventListener('click', () => {
+            actualSize = !actualSize;
+            shell.scrollLeft = 0;
+            applyPreset(selected);
+        });
+        applyPreset(selected);
+        if (window.ResizeObserver) new ResizeObserver(() => applyPreset(selected)).observe(shell);
+        else window.addEventListener('resize', () => applyPreset(selected));
         controls.hidden = false;
         if (guidance) guidance.hidden = false;
     })();
@@ -1016,6 +1124,10 @@
             if (state === 'dirty') {
                 saveStatus.className = 'badge text-bg-warning';
                 saveStatus.textContent = 'Unsaved changes';
+                const warning = form.querySelector('[data-preview-warning]');
+                const review = form.querySelector('[data-preview-review]');
+                if (warning) warning.hidden = false;
+                if (review) review.hidden = true;
                 return;
             }
 
@@ -1055,7 +1167,8 @@
                 return;
             }
 
-            if (control.type === 'hidden' || control.form !== form || control.matches('[data-palette-search]')) {
+            // Discovery fields never change a page. Insertion dispatches builder:block-change.
+            if (control.type === 'hidden' || control.form !== form || control.closest('[data-palette], [data-outline-search]')) {
                 return;
             }
 
@@ -1100,15 +1213,18 @@
         });
 
         if (refreshControls && refreshButton && previewFrame instanceof HTMLIFrameElement) {
-            refreshButton.addEventListener('click', () => {
+            const refreshPreview = (revision) => {
                 const current = document.querySelector('.builder-preview-frame');
                 if (!(current instanceof HTMLIFrameElement)) return;
                 const next = current.cloneNode(false);
                 if (!(next instanceof HTMLIFrameElement)) return;
-                // A fresh eager frame requests the same saved draft even while offscreen.
-                next.loading = 'eager';
+                const source = previewFrame.getAttribute('src');
+                next.src = revision ? source + '&reviewed_revision=' + encodeURIComponent(revision) : source;
+                next.loading = revision ? 'lazy' : 'eager';
                 current.replaceWith(next);
-            });
+            };
+            refreshButton.addEventListener('click', () => refreshPreview());
+            form.addEventListener('builder:draft-saved', event => refreshPreview(event.detail.revision));
             refreshControls.hidden = false;
         }
 
@@ -1232,4 +1348,4 @@
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-2" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-3" defer></script><?php endif; ?>

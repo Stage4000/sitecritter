@@ -106,6 +106,37 @@ return [
             test_assert_true(!str_contains($body, 'Invalid UTF-8') && !str_contains($body, '=1+2'));
         });
     },
+    'saved DNS JSON refusals retain the known message and never attach a partial file' => static function (): void {
+        saved_dns_export_fixture(static function ($f, $send): void {
+            $expected = static function (array $response, string $message): void {
+                [$status, $headers, $body] = $response;
+                test_assert_same(422, $status);
+                test_assert_same('text/plain; charset=utf-8', $headers['Content-Type']);
+                test_assert_same('nosniff', $headers['X-Content-Type-Options']);
+                test_assert_true(!isset($headers['Content-Disposition']));
+                test_assert_same($message, $body);
+            };
+            [$status, $headers, $body] = $send(['dns_format'=>'json','dns_type'=>'A']);
+            test_assert_same(200, $status);
+            test_assert_same('application/json; charset=utf-8', $headers['Content-Type']);
+            test_assert_same('192.0.2.20', json_decode($body, true, 512, JSON_THROW_ON_ERROR)['records'][0]['value']);
+
+            $expected($send(['dns_format'=>'json','dns_host'=>'unlisted']), 'Choose valid filters with at least one saved DNS record.');
+            $f->pdo->exec('UPDATE dns_records SET ttl=-1 WHERE id=1');
+            $expected($send(['dns_format'=>'json','dns_type'=>'A']), 'A saved record is not available for download.');
+            $f->pdo->exec('UPDATE dns_records SET ttl=3600 WHERE id=1');
+
+            $insert = $f->pdo->prepare("INSERT INTO dns_records VALUES(?,30,'TXT','large',?,3600,NULL)");
+            for ($id=100; $id<140; ++$id) { $insert->execute([$id, str_repeat('x', 8192)]); }
+            $expected($send(['dns_format'=>'json','dns_host'=>'large']), 'The download is too large. Narrow the type or host filter, then try again.');
+            $f->pdo->exec('DELETE FROM dns_records WHERE id>=100');
+            $insert = $f->pdo->prepare("INSERT INTO dns_records VALUES(?,30,'A','additional','192.0.2.60',600,NULL)");
+            for ($id=100; $id<350; ++$id) { $insert->execute([$id]); }
+            $expected($send(['dns_format'=>'json','dns_type'=>'A']),
+                'Too many saved records for one download. Narrow the type or host filter, then try again.');
+            test_assert_same(0, $f->observer->calls);
+        });
+    },
     'Saved DNS download requires current direct customer authority and refuses a partial large export' => static function (): void {
         saved_dns_export_fixture(static function ($f,$send):void {
             $f->actor=null;

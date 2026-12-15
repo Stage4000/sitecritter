@@ -1,4 +1,20 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/blog-release-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$approval, $article, $authUser, $canEdit, $candidate] = $scope('approval', 'article', 'authUser', 'canEdit', 'candidate');
+    [$count, $describeLayout, $details, $entry, $freshReviewPath] = $scope('count', 'describeLayout', 'details', 'entry', 'freshReviewPath');
+    [$item, $layout, $message, $name, $notice] = $scope('item', 'layout', 'message', 'name', 'notice');
+    [$path, $photoId, $photoPath, $plan, $planPath] = $scope('path', 'photoId', 'photoPath', 'plan', 'planPath');
+    [$previewPath, $review, $reviewPath, $reviewPhotos, $rollback] = $scope('previewPath', 'review', 'reviewPath', 'reviewPhotos', 'rollback');
+    [$schedule, $scheduleApproval, $service, $servicePath, $siteNavCurrentAttribute] = $scope('schedule', 'scheduleApproval', 'service', 'servicePath', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $topic, $version, $website, $websiteAppearance] = $scope('siteNavigationSection', 'topic', 'version', 'website', 'websiteAppearance');
+    [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
+    [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $servicePath = '/services/' . (int) $service['id'];
 $previewPath = $servicePath . '/articles/' . (int) $article['id'] . '/preview';
 $planPath = $servicePath . '/articles/time-preview?article=' . (int) $article['id'];

@@ -1,4 +1,21 @@
-<?php $estimateHeading = 'Review current item terms'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $current, $entry, $estimate] = $scope('authUser', 'canEdit', 'current', 'entry', 'estimate');
+    [$estimateCopyView, $estimateHeading, $estimatePath, $estimatesPath, $formKey] = $scope('estimateCopyView', 'estimateHeading', 'estimatePath', 'estimatesPath', 'formKey');
+    [$hasMessage, $isolatedSiteNavigationSection, $line, $message, $notice] = $scope('hasMessage', 'isolatedSiteNavigationSection', 'line', 'message', 'notice');
+    [$paused, $productsPath, $quotesPath, $service, $settingsPath] = $scope('paused', 'productsPath', 'quotesPath', 'service', 'settingsPath');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $source, $storeBackToWebsiteTools, $storeHideTabsForPrint] = $scope('siteNavigationLinks', 'siteNavigationSection', 'source', 'storeBackToWebsiteTools', 'storeHideTabsForPrint');
+    [$storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction] = $scope('storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction');
+    [$storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel] = $scope('storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel');
+    [$storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles] = $scope('storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles');
+    [$storeWorkspaceTabs, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('storeWorkspaceTabs', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $estimateHeading = 'Review current item terms'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
     <a class="site-link mb-3" href="<?= e($estimatePath) ?>">Back to working estimate</a>
     <p>Accepting current terms updates this working line only. Previous fixed copies keep their original item details and amounts.</p>
     <div class="estimate-comparison">

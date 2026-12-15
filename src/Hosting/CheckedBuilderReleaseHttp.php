@@ -40,14 +40,21 @@ final class CheckedBuilderReleaseHttp
         }
 
         try {
+            $host = (new ApacheSiteConfig())->hostname($admittedHost);
+            if ($host !== $admittedHost) {
+                return $this->unavailable();
+            }
+            $admittedOrigin = 'https://' . $host;
             $delivery = $this->publication->selectedHttpDelivery($customer, $service);
             if ($delivery === null) {
                 return $this->unavailable();
             }
             $artifact = $delivery['artifact'];
+            /** @var mixed $manifest */
             $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
-            $origin = $manifest['site']['origin'];
-            if ($origin !== 'https://' . $admittedHost) {
+            if (!is_array($manifest) || !is_array($manifest['site'] ?? null)
+                || ($manifest['site']['origin'] ?? null) !== $admittedOrigin
+                || !is_array($manifest['pages'] ?? null)) {
                 return $this->unavailable();
             }
             if (isset($delivery['redirects'][$path])) {
@@ -64,14 +71,20 @@ final class CheckedBuilderReleaseHttp
             if ($fontType !== null) {
                 return $this->document($artifact['files'][$fontPath] ?? null, $fontType, $method);
             }
+            /** @var mixed $page */
             foreach ($manifest['pages'] as $page) {
+                if (!is_array($page) || !is_string($page['path'] ?? null)) {
+                    return $this->unavailable();
+                }
                 $bare = $page['path'];
                 $canonical = $bare === '/' ? '/' : $bare . '/';
                 if ($path === $canonical) {
                     return $this->document($artifact['files'][ltrim($canonical, '/') . 'index.html'] ?? null, 'text/html; charset=UTF-8', $method);
                 }
                 if ($path === $bare) {
-                    return $this->redirect($origin . $canonical . ($query === null ? '' : '?' . $query));
+                    // The persisted path only confirms the match. Construct the
+                    // redirect from the separately validated request path.
+                    return $this->redirect($admittedOrigin . $path . '/' . ($query === null ? '' : '?' . $query));
                 }
             }
         } catch (RuntimeException | JsonException) {

@@ -1,4 +1,20 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/forum-thread-versions' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $category, $currentVersion, $forumBackToWebsiteTools] = $scope('authUser', 'canEdit', 'category', 'currentVersion', 'forumBackToWebsiteTools');
+    [$forumCategoriesUrl, $forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack] = $scope('forumCategoriesUrl', 'forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack');
+    [$forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected] = $scope('forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected');
+    [$forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs, $forumWorkspaceTitle] = $scope('forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs', 'forumWorkspaceTitle');
+    [$forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection, $message] = $scope('forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection', 'message');
+    [$nextBefore, $saved, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('nextBefore', 'saved', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$thread, $versionHistoryPath, $versionKinds, $versionThreadPath, $versions] = $scope('thread', 'versionHistoryPath', 'versionKinds', 'versionThreadPath', 'versions');
+    [$versionsBefore, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('versionsBefore', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $versionKinds=['created'=>'Thread started','edited'=>'Opening edited','locked'=>'Thread locked','unlocked'=>'Thread unlocked',
     'moved'=>'Thread moved','restored'=>'Earlier opening restored','baseline'=>'Current opening first recorded'];
 ?>

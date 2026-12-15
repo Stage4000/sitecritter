@@ -42,9 +42,26 @@ async function environment(t, width, javaScriptEnabled = true) {
         const req = route.request(); const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
+        if (url.pathname === '/assets/first-homepage.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/first-homepage.css', import.meta.url)) });
+        if (/^\/assets\/scenes\/sitecritter-builder-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
+        if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url))});
+        if (url.pathname === '/assets/dashboard-recent-pages.css') {
+            return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-recent-pages.css', import.meta.url))});
+        }
         if (url.pathname === '/assets/dashboard-billing.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url))});
+        // Serve the local thumbnails used by both the original and current dashboard starters.
+        if ([
+            '/assets/builder-demos/start-supper.webp',
+            '/assets/builder-demos/start-stay.webp',
+            '/assets/builder-demos/start-studio.webp',
+            '/assets/builder-demos/start-flowers.webp',
+            '/assets/builder-demos/start-surf.webp',
+            '/assets/builder-demos/start-vinyl.webp',
+        ].includes(url.pathname)) {
+            return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
+        }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();

@@ -1,0 +1,82 @@
+[
+  {
+    "title": "Home",
+    "slug": "/",
+    "is_homepage": true,
+    "seo_title": "The Saturday bake",
+    "seo_description": "Meet this week’s breads, see how collection works and ask about a loaf.",
+    "content": {
+      "version": 2,
+      "theme": {
+        "accent": "#84421e"
+      },
+      "sections": [
+        {
+          "type": "hero",
+          "style": {
+            "layout": "hero-cover-note",
+            "spacing": "roomy"
+          },
+          "heading": "The Saturday bake",
+          "subheading": "A short menu from a small oven",
+          "body": "Our table changes with the grain delivery. This week there’s a dark rye for thin slices, a crisp country loaf and something sweet to take on the walk home."
+        },
+        {
+          "type": "features",
+          "style": {
+            "layout": "menu-index",
+            "tone": "dark"
+          },
+          "heading": "From the oven",
+          "items": [
+            "Field loaf · Stoneground wheat, a blistered crust and a soft middle.",
+            "Seeded rye · Toasted pumpkin and sunflower seeds in a close, malty crumb.",
+            "Pear morning bun · Caramelised pear, cardamom and lemon sugar."
+          ]
+        },
+        {
+          "type": "content",
+          "style": {
+            "layout": "margin-notes",
+            "tone": "tint"
+          },
+          "heading": "Why the rye waits overnight",
+          "body": "We bake the rye on Friday afternoon. A night on the rack gives the crumb time to settle, so the first slice cuts cleanly on Saturday morning."
+        },
+        {
+          "type": "facts",
+          "style": {
+            "layout": "outcome-ledger"
+          },
+          "heading": "The weekly rhythm",
+          "facts": [
+            {
+              "value": "Wednesday",
+              "label": "The menu goes up"
+            },
+            {
+              "value": "Thursday",
+              "label": "Send your loaf request"
+            },
+            {
+              "value": "Saturday",
+              "label": "Collect confirmed orders at the bakery"
+            }
+          ]
+        },
+        {
+          "type": "form",
+          "style": {
+            "layout": "inquiry-sheet",
+            "tone": "tint"
+          },
+          "enabled": true,
+          "heading": "Write to the bakery",
+          "intro": "Tell us which loaves you’d like and how many. We’ll reply with availability, price and pickup details before you commit.",
+          "submit_label": "Ask about this bake",
+          "success_message": "Your note is with the bakery. Please wait for confirmation before visiting."
+        }
+      ]
+    }
+  }
+]

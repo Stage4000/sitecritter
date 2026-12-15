@@ -78,6 +78,8 @@ export async function environment(t, options = {}) {
 }
 
 export async function fits(page) {
+    // The next document is observable before its render-blocking styles finish loading.
+    await page.waitForLoadState('load');
     const width = await page.evaluate(() => {
         const documentWidth = document.documentElement.scrollWidth;
         const viewport = innerWidth;

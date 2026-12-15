@@ -1,4 +1,9 @@
-<section class="panel-page" aria-labelledby="builder-store-link-heading">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-public-store-link' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$approvedStoreUrl, $storePublicationPath] = $scope('approvedStoreUrl', 'storePublicationPath');
+}
+?><section class="panel-page" aria-labelledby="builder-store-link-heading">
     <div class="card table-card">
         <div class="card-body p-4">
             <h1 class="h3 mb-3" id="builder-store-link-heading">Link to your published Store catalog</h1>

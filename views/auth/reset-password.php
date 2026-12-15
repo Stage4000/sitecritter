@@ -1,28 +1,50 @@
-<div class="site-auth">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'auth/reset-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$reset_error, $reset_token, $reset_valid] = $scope('reset_error', 'reset_token', 'reset_valid');
+}
+require __DIR__ . '/partials/entry-style.php';
+?>
+<div class="site-auth site-auth-entry">
     <section class="site-auth-card" aria-labelledby="reset-heading">
-        <p class="site-auth-eyebrow">SiteCritter account</p>
-        <h1 id="reset-heading">Choose a new password</h1>
-        <?php if (!empty($reset_error)): ?><p class="alert alert-danger" role="alert"><?= e($reset_error) ?></p><?php endif; ?>
+        <h1 id="reset-heading"><?= $reset_valid ? 'Choose a new password' : 'Try a new reset link' ?></h1>
+        <div class="entry-notices" data-entry-notices><?php if (!empty($reset_error)): ?>
+            <p class="alert site-notice site-notice--danger" role="alert"><?= e($reset_error) ?></p>
+        <?php endif; ?></div>
         <?php if ($reset_valid): ?>
-            <p class="site-auth-intro">Use at least 12 characters. After saving, sign in again on each device.</p>
+            <p class="site-auth-intro">After saving, sign in again on each device.</p>
             <form class="site-auth-form" method="post" action="/reset-password">
                 <?= csrf_input() ?>
                 <input type="hidden" name="token" value="<?= e($reset_token) ?>">
-                <div class="mb-3">
-                    <label class="form-label" for="reset-new-password">New password</label>
-                    <input class="form-control" type="password" id="reset-new-password" name="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+                <div class="entry-field">
+                    <label class="form-label" id="reset-new-label" for="reset-new-password">New password</label>
+                    <div class="site-auth-password-field">
+                        <input class="form-control" type="password" id="reset-new-password" name="password" autocomplete="new-password" minlength="12" maxlength="1024" aria-describedby="reset-length" required>
+                        <button class="btn btn-outline-secondary site-auth-password-toggle" type="button" data-auth-password-toggle
+                                aria-controls="reset-new-password" aria-describedby="reset-new-label" hidden>Show password</button>
+                    </div>
+                    <div id="reset-length" class="form-text">Use at least 12 characters.</div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label" for="reset-confirm-password">Confirm new password</label>
-                    <input class="form-control" type="password" id="reset-confirm-password" name="password_confirmation" autocomplete="new-password" minlength="12" maxlength="1024" required>
+                <div class="entry-field">
+                    <label class="form-label" id="reset-confirm-label" for="reset-confirm-password">Confirm new password</label>
+                    <div class="site-auth-password-field">
+                        <input class="form-control" type="password" id="reset-confirm-password" name="password_confirmation" autocomplete="new-password" minlength="12" maxlength="1024" aria-describedby="reset-match" required>
+                        <button class="btn btn-outline-secondary site-auth-password-toggle" type="button" data-auth-password-toggle
+                                aria-controls="reset-confirm-password" aria-describedby="reset-confirm-label" hidden>Show password</button>
+                    </div>
+                    <div id="reset-match" class="form-text" role="status"></div>
                 </div>
                 <button class="btn site-auth-submit w-100" type="submit">Save new password</button>
             </form>
+            <script src="/assets/auth-password-visibility.js?v=entry-20261214" defer></script>
         <?php else: ?>
-            <p class="site-auth-intro">This link has expired or was already used. Request a new reset link to continue.</p>
-            <p><a class="btn site-auth-submit" href="/forgot-password">Request another link</a></p>
+            <?php if (empty($reset_error)): ?>
+                <p class="site-auth-intro">This link has expired or was already used. Request a new reset link to continue.</p>
+            <?php endif; ?>
+            <a class="btn site-auth-submit w-100" href="/forgot-password">Request another link</a>
         <?php endif; ?>
         <p class="site-auth-alternate"><a href="/login">Back to sign in</a></p>
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
+<script src="/assets/registration.js?v=entry-20261214" defer></script>

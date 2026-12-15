@@ -1,4 +1,16 @@
-<?php $pmTitle = isset($codeResult) ? 'Sign-in code result' : 'Review sign-in code'; $pmDescription = 'For ' . (string) $pm['member']['name'] . ' · Member #' . (int) $pm['member']['id']; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-member-code' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $codeResult, $hasMessage, $isolatedSiteNavigationSection] = $scope('authUser', 'canEdit', 'codeResult', 'hasMessage', 'isolatedSiteNavigationSection');
+    [$message, $notice, $pm, $pmBackToMember, $pmBase] = $scope('message', 'notice', 'pm', 'pmBackToMember', 'pmBase');
+    [$pmDescription, $pmOperation, $pmPath, $pmPortalUrl, $pmTitle] = $scope('pmDescription', 'pmOperation', 'pmPath', 'pmPortalUrl', 'pmTitle');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php $pmTitle = isset($codeResult) ? 'Sign-in code result' : 'Review sign-in code'; $pmDescription = 'For ' . (string) $pm['member']['name'] . ' · Member #' . (int) $pm['member']['id']; ?>
 <div class="site-workspace paid-member-workspace">
 <?php require __DIR__ . '/partials/paid-member-workspace.php'; ?>
 <section class="pm-panel">

@@ -131,7 +131,15 @@ class AuthController
             return $this->app->redirect($this->signupPath('/register', $request));
         }
 
-        if ($companyName === '' || $fullName === '' || $email === '' || strlen($password) < 10) {
+        $issue = match (true) {
+            $companyName === '', $fullName === '' => 'Enter your business name and full name.',
+            mb_strlen($companyName, 'UTF-8') > 255, mb_strlen($fullName, 'UTF-8') > 255
+                => 'Use up to 255 characters for each name.',
+            filter_var($email, FILTER_VALIDATE_EMAIL) === false => 'Enter a complete email address like name@example.com.',
+            strlen($password) < 10 => 'Use at least 10 characters for your password.',
+            default => null,
+        };
+        if ($issue !== null) {
             $this->app->rateLimiter()->recordFailure(
                 'auth.register',
                 $scope,
@@ -139,7 +147,7 @@ class AuthController
                 $rateLimit['window_seconds'],
                 $rateLimit['lockout_seconds']
             );
-            FlashMessages::add('danger', 'Provide company name, full name, email, and a password of at least 10 characters.');
+            FlashMessages::add('danger', $issue);
 
             return $this->app->redirect($this->signupPath('/register', $request));
         }

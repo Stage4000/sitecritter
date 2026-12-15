@@ -526,6 +526,7 @@ test('find private thread titles by category using only the keyboard on a phone'
     await page.waitForURL(origin + root + '/threads?category=1&lock=&q=SEARCHABLE');
     await page.getByRole('link', { name: 'Searchable title', exact: false }).waitFor();
     await fits(page);
+    await keyboard(page, page.locator('.forum-filter-panel > summary'));
     await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
     await page.waitForURL(origin + root + '/threads?category=1');
 });
@@ -565,6 +566,7 @@ test('a private thread returns to its previous results while category links rese
     assert.ok(await category.evaluate(el => el === document.activeElement && el.matches(':focus-visible')));
     await page.keyboard.press('Enter');
     await page.waitForURL(origin + root + '/threads?category=1&q=50%25%20%26');
+    await keyboard(page, page.locator('.forum-filter-panel > summary'));
     assert.equal(await page.getByRole('searchbox', { name: 'Search thread titles' }).inputValue(), '50% &');
     assert.equal(await page.getByRole('link', { name: 'Offer 50% & more', exact: true }).count(), 1);
     assert.equal(await page.getByRole('link', { name: 'Another 50% & discussion', exact: true }).count(), 0);
@@ -621,7 +623,7 @@ test('invalid Forum search explains recovery without showing unfiltered private 
     await fits(page);
 });
 
-for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
+for(const [width,javaScriptEnabled] of [[320,false],[390,false],[1280,true]]) {
     test(`triage private Forum lock states across search category paging and return at ${width}px, JS ${javaScriptEnabled}`,{timeout:45000},async t=>{
         const {page,fixture,responses}=await environment(t,width,javaScriptEnabled);
         const csrf={_csrf:'forum-browser-token'};
@@ -637,6 +639,10 @@ for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
         await page.getByRole('searchbox',{name:'Search thread titles',exact:true}).fill('Triage topic');
         await Promise.all([page.waitForURL(url=>url.searchParams.get('lock')==='locked'&&url.searchParams.get('q')==='Triage topic'),keyboard(page,page.getByRole('button',{name:'Search',exact:true}))]);
         assert.equal(await page.locator('[data-forum-component="thread-v1"]').count(),25);
+        assert.match(await page.getByRole('group',{name:'Applied thread filters'}).innerText(),/Title contains “Triage topic”.*Locked threads/s);
+        assert.equal(await page.getByRole('link',{name:'Clear thread filters'}).getAttribute('href'),root+'/threads');
+        assert.equal(await page.locator('.forum-filter-count').innerText(),'25 threads on this page');
+        if(process.env.FORUM_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.FORUM_SCREENSHOT_DIR,`thread-filters-${width}.png`)});
         assert.equal(await page.getByRole('link',{name:'Triage topic 56',exact:true}).count(),0);await fits(page);
         await page.keyboard.press('Shift+Tab');
         await Promise.all([page.waitForURL(url=>url.searchParams.has('before')),keyboard(page,page.getByRole('link',{name:'Older threads',exact:true}))]);
@@ -654,12 +660,16 @@ for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
         await Promise.all([page.waitForURL(url=>url.searchParams.get('category')==='1'&&!url.searchParams.has('before')),keyboard(page,directory.getByRole('link',{name:'Questions <guide>',exact:true}))]);
         assert.equal(new URL(page.url()).searchParams.get('lock'),'locked');
         assert.equal(new URL(page.url()).searchParams.get('q'),'Triage topic');
+        await keyboard(page,page.locator('.forum-filter-panel > summary'));
         await Promise.all([page.waitForURL(url=>!url.searchParams.has('lock')),keyboard(page,page.getByRole('link',{name:'Clear lock filter',exact:true}))]);
         assert.equal(new URL(page.url()).searchParams.get('category'),'1');
+        await keyboard(page,page.locator('.forum-filter-panel > summary'));
         assert.equal(await page.getByRole('searchbox',{name:'Search thread titles',exact:true}).inputValue(),'Triage topic');
         await page.goto(origin+root+'/threads?category=1&q=Triage%20topic&lock%5B%5D=locked&before=bad');
         assert.equal(responses.at(-1).status,422);assert.equal(await page.locator('[data-forum-component="thread-v1"]').count(),0);
         await page.getByText('No thread results are shown until the filter is corrected.',{exact:false}).waitFor();await fits(page);
+        assert.match(await page.getByRole('group',{name:'Applied thread filters'}).innerText(),/Correct a filter to see results/);
+        assert.equal(await page.getByRole('link',{name:'Clear thread filters'}).getAttribute('href'),root+'/threads?category=1');
         await Promise.all([page.waitForURL(url=>!url.searchParams.has('lock[]')),keyboard(page,page.getByRole('link',{name:'Clear lock filter',exact:true}))]);
         for(const field of ['threads','categories','replies','reports','decisions','reportDecisions'])assert.deepEqual(responses.at(-1)[field],before[field]);
         await fits(page);
@@ -689,7 +699,8 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         await page.getByRole('searchbox', { name: 'Search thread titles', exact: true }).fill('workspace');
         await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
         await page.waitForURL(url => url.searchParams.get('q') === 'workspace');
-        assert.equal(await page.locator('.forum-filter-panel').getAttribute('open'), '');
+        assert.equal(await page.locator('.forum-filter-panel').getAttribute('open'), null);
+        assert.match(await page.getByRole('group', { name: 'Applied thread filters' }).innerText(), /Title contains “workspace”/);
         await keyboard(page, page.getByRole('link', { name: 'A private workspace discussion', exact: true }));
         await page.getByRole('heading', { name: 'Saved message', exact: true }).waitFor();
         assert.equal(await page.locator('.forum-edit-panel').getAttribute('open'), null);
@@ -830,6 +841,10 @@ test('private Forum follow-up works by keyboard without changing locks or losing
         _csrf:'forum-browser-token',action:'save',category_revision:'1',create_key:'e'.repeat(32),title:'Check this customer question',body:'Still private.'
     }});
     await page.goto(origin+root+'/threads?category=1&lock=unlocked&follow_up=needs&q=Check');
+    const applied=page.getByRole('group',{name:'Applied thread filters'});
+    assert.match(await applied.innerText(),/Title contains “Check”.*Unlocked threads.*Needs follow-up/s);
+    assert.equal(await applied.getByRole('link',{name:'Clear thread filters'}).getAttribute('href'),root+'/threads?category=1');
+    assert.equal(await page.locator('.forum-filter-count').innerText(),'1 thread on this page');
     await page.getByRole('link',{name:'Check this customer question',exact:true}).press('Enter');
     await page.getByRole('heading',{name:'Thread follow-up',exact:true}).waitFor();
     const stale=await context.newPage();await stale.goto(page.url());
@@ -851,6 +866,12 @@ test('private Forum follow-up works by keyboard without changing locks or losing
     await page.getByRole('button',{name:'Mark as needing follow-up',exact:true}).press('Enter');
     await page.getByRole('button',{name:'Mark follow-up done',exact:true}).waitFor();
     assert.ok(responses.some(r=>r.status===409));
+    await page.getByRole('link',{name:'Back to thread results',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'No matching threads',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Clear thread filters',exact:true}));
+    await page.waitForURL(origin+root+'/threads?category=1');
+    assert.equal(await page.getByRole('group',{name:'Applied thread filters'}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Check this customer question',exact:true}).count(),1);
     await fits(page);
 });
 

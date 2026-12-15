@@ -6,6 +6,7 @@ use App\Application;
 use App\Controllers\AdminController;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\AdminWebsiteLaunch;
 use App\Services\AuthService;
 
 /** @return array{Application, AuthService} */
@@ -79,6 +80,26 @@ function admin_services_search_ids(string $html): array
 }
 
 return [
+    'launch summary counts match the website queues including failures outside recent work' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $pdo = $app->db()->pdo();
+        test_assert_same(['payment'=>0, 'preparing'=>0, 'verification'=>0, 'failed'=>0], AdminWebsiteLaunch::counts($pdo));
+        admin_services_launch_seed($app);
+        $pdo->exec("INSERT INTO services(id,customer_id,plan_id,name,status,billing_status,updated_at) VALUES
+            (46, 1, 1, 'Older failure', 'failed', 'paid', '2025-10-01'),
+            (47, 1, 1, 'Older setup failure', 'provisioning_failed', 'paid', '2025-10-02'),
+            (48, 1, 1, 'Setting up', 'provisioning', 'paid', '2026-01-01'),
+            (49, 1, 1, 'Restoring service', 'reactivating', 'paid', '2026-01-01');
+            PRAGMA query_only=ON");
+        $counts = AdminWebsiteLaunch::counts($pdo);
+        test_assert_same(['payment'=>1, 'preparing'=>3, 'verification'=>2, 'failed'=>3], $counts);
+        foreach ($counts as $stage => $total) {
+            $response = admin_services_search_request($app, ['launch_stage' => $stage]);
+            $ids = admin_services_search_ids(admin_services_search_result($response, 'body'));
+            test_assert_same($total, count($ids));
+        }
+        test_assert_same(null, AdminWebsiteLaunch::counts(new PDO('sqlite::memory:')));
+    },
     'staff service lookup preserves the directory and finds exact service IDs and literal names' => static function (): void {
         [$app] = admin_services_search_fixture();
         $_SESSION = [];
@@ -171,6 +192,52 @@ return [
         test_assert_true(str_contains($empty, 'Newest results'));
         $exact = admin_services_search_result(admin_services_search_request($app, ['q'=>'1003']), 'body');
         test_assert_same(['1003'], admin_services_search_ids($exact));
+    },
+    'staff billing filters combine with the exact launch stage, search and cursor' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $_SESSION = [];
+        admin_services_launch_seed($app);
+        $pdo = $app->db()->pdo();
+        $pdo->exec("UPDATE services SET billing_status='trialing' WHERE id IN (40,41)");
+        $pdo->exec("UPDATE services SET billing_status='trial_canceled' WHERE id=45");
+        $pdo->exec("UPDATE services SET billing_status='not_required' WHERE id=44");
+        foreach ([
+            ['current', ['12', '2']], ['overdue', ['112']], ['due', ['43']], ['paid', ['42']],
+            ['trialing', ['41', '40']], ['trial_canceled', ['45']], ['unpaid', []], ['not_required', ['44']],
+        ] as [$billing, $ids]) {
+            $response = admin_services_search_request($app, ['billing_status' => $billing]);
+            $html = admin_services_search_result($response, 'body');
+            test_assert_same(200, admin_services_search_result($response, 'status'));
+            test_assert_same($ids, admin_services_search_ids($html));
+            test_assert_true(str_contains($html, 'value="' . $billing . '" selected'));
+        }
+        $insert = $pdo->prepare("INSERT INTO services(id,customer_id,plan_id,name,status,billing_status,updated_at,service_type)
+            VALUES (?,1,1,'Studio site','runtime_ready','trialing','2026-01-01','website_hosting')");
+        for ($id = 200; $id < 251; ++$id) {
+            $insert->execute([$id]);
+        }
+        $query = ['q' => 'Alpha Group', 'launch_stage' => 'verification', 'billing_status' => 'trialing'];
+        $first = admin_services_search_result(admin_services_search_request($app, $query), 'body');
+        test_assert_same(array_map('strval', range(250, 201)), admin_services_search_ids($first));
+        $link = '/admin/services?q=Alpha%20Group&amp;launch_stage=verification&amp;billing_status=trialing';
+        test_assert_true(str_contains($first, $link . '&amp;before=201'));
+        $last = admin_services_search_result(admin_services_search_request($app, $query + ['before' => '201']), 'body');
+        test_assert_same(['200', '40'], admin_services_search_ids($last));
+        test_assert_true(str_contains($last, $link . '">Newest results'));
+        test_assert_true(str_contains($last, 'href="/admin/customers/1"'));
+    },
+    'invalid billing filters keep valid criteria without revealing a wider result set' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $_SESSION = [];
+        foreach (['unknown', ['current'], ' overdue', 'TRIALING', "due\n", '<b>paid</b>'] as $invalid) {
+            $response = admin_services_search_request($app, ['q' => 'Alpha', 'billing_status' => $invalid]);
+            $html = admin_services_search_result($response, 'body');
+            test_assert_same(422, admin_services_search_result($response, 'status'));
+            test_assert_same([], admin_services_search_ids($html));
+            test_assert_true(str_contains($html, 'value="Alpha"'));
+            test_assert_true(str_contains($html, 'aria-describedby="service-billing-error"'));
+            test_assert_true(!str_contains($html, '<b>paid</b>'));
+        }
     },
     'invalid staff pagination does not show any services' => static function (): void {
         [$app] = admin_services_search_fixture();

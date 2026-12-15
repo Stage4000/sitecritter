@@ -198,8 +198,12 @@ $tests = [
             test_assert_same('failed',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='active'")->fetchColumn());
             test_assert_same('failed',$pdo->query("SELECT status FROM provisioning_steps WHERE step_key='runtime.ensure_active'")->fetchColumn());
+            test_assert_same('The provisioning step could not be confirmed. Review the job before retrying.', $pdo->query("SELECT message FROM provisioning_steps WHERE step_key='runtime.ensure_active'")->fetchColumn());
             test_assert_true(in_array('hosting.runtime_failed',array_column($app->auditLog->logs,'action'),true));
-            $reported=json_encode([$app->messages->notifications,$app->auditLog->logs,$pdo->query('SELECT * FROM service_events')->fetchAll()],JSON_THROW_ON_ERROR);
+            test_assert_same('Website setup could not be completed.', $pdo->query("SELECT message FROM service_events WHERE event_type='failed'")->fetchColumn());
+            $siteFailures = array_values(array_filter($app->auditLog->logs, static fn (array $entry): bool => $entry['action'] === 'provisioning.failed'));
+            test_assert_same(['reason'=>'website_setup_unconfirmed','job_id'=>10], $siteFailures[0]['context'] ?? null);
+            $reported=json_encode([$app->messages->notifications,$app->auditLog->logs,$pdo->query('SELECT * FROM service_events')->fetchAll(),$pdo->query('SELECT * FROM provisioning_steps')->fetchAll()],JSON_THROW_ON_ERROR);
             test_assert_true(!str_contains($reported,'do-not-log-fixture-value'));
             $app->backend->fail=false;
             $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1]));
@@ -219,6 +223,27 @@ $tests = [
             test_assert_same('failed',$app->db()->pdo()->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same($before,hosting_runtime_files($root));
         });
+    },
+    'Unconfirmed hosting suspension and reactivation report fixed service notices' => static function (): void {
+        foreach (['suspend' => 'Service suspension could not be confirmed.',
+            'reactivate' => 'Service reactivation could not be confirmed.'] as $operation => $notice) {
+            hosting_runtime_fixture(static function ($app) use ($operation, $notice): void {
+                $app->provisioning()->handle($app->claimedJob(10));
+                $jobId = $app->operations()->queueSuspend(1, 'Routine fixture hold', null);
+                if ($operation === 'reactivate') {
+                    $app->operations()->handleSuspend($app->claimedJob($jobId));
+                    $jobId = $app->operations()->queueReactivate(1, null);
+                }
+                $app->backend->fail = true;
+                $job = $app->claimedJob($jobId);
+                $worker = $operation === 'suspend' ? 'handleSuspend' : 'handleReactivate';
+                test_assert_throws(static fn () => $app->operations()->{$worker}($job), RuntimeException::class, 'not confirmed');
+                $pdo = $app->db()->pdo();
+                test_assert_same('failed', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
+                test_assert_same([$notice], $pdo->query("SELECT message FROM service_events WHERE service_id=1 AND event_type='failed'")->fetchAll(PDO::FETCH_COLUMN));
+                test_assert_true(in_array($notice, array_column($app->messages->notifications, 'message'), true));
+            });
+        }
     },
     'Foreign website path fails preflight without altering service or invoking runtime' => static function(): void {
         hosting_runtime_fixture(static function($app,$root): void {

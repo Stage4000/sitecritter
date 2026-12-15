@@ -17,7 +17,7 @@ if (PHP_SAPI === 'cli-server') {
     $app = WebsiteMediaFixture::open($root, $origin);
     $request = App\Http\Request::capture();
     $path = $request->path();
-    $assets = ['app.css', 'panel-product.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
+    $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
@@ -200,6 +200,11 @@ try {
                     'block_stack_json'=>json_encode([[
                         'type'=>'gallery','heading'=>'From the trail','style'=>['tone'=>'light','spacing'=>'normal'],
                         'items'=>[$assets[0],$assets[1],$assets[0]],
+                        'photo_settings'=>[
+                            ['alt'=>'A view across the hills','caption'=>'From the first overlook','focus'=>[15,75]],
+                            null,
+                            ['alt'=>'','caption'=>'The same view at sunset','focus'=>[80,10]],
+                        ],
                     ]],JSON_THROW_ON_ERROR),
                 ],7);
                 $builder->saveDraft(1,10,$fixture->builder->contactPageId,[

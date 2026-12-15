@@ -36,23 +36,20 @@ final class BuilderPublicationController
                 if (!is_string($csrf) || !CsrfToken::verify($csrf)) { throw new RuntimeException('Your session changed. Refresh this page before saving.'); }
                 $revision = filter_var($request->bodyInput('revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
-                $action = $request->bodyInput('action');
+                // The moved-page submitter carries the owner's current unsaved text and page choices.
+                $action = self::releaseAction($request->bodyInput('action'), $request->bodyInput('stage_move') !== null);
                 if ($action === 'save' || $action === 'stage_suggestion') {
                     $rules = $request->bodyInput('redirects');
                     $omitted = $request->bodyInput('omitted') ?? [];
                     if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
-                    $ids = [];
-                    foreach ($omitted as $id) {
-                        $value = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-                        if ($value === false) { throw new RuntimeException('Choose pages from this website.'); } $ids[] = $value;
+                    $ids = array_values(array_map(self::omittedPage(...), $omitted));
+                    if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) {
+                        // A failed save must not rebase the owner's older text onto another tab's revision.
+                        $submitted = ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
                     }
-                    if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) { $submitted = ['rules' => $rules, 'omitted' => $ids]; }
                     if ($action === 'stage_suggestion') {
-                        $choice = $request->bodyInput('suggestion');
+                        $choice = $request->bodyInput('stage_move') ?? $request->bodyInput('suggestion');
                         if ($submitted === null) { throw new RuntimeException('Keep the redirect text within 8 KiB before adding a suggestion.'); }
-                        $submitted['stage']=true;
-                        // A stale staged response must not silently upgrade the owner's expected revision.
-                        $submitted['revision']=$revision;
                         if (!is_string($choice)) { throw new RuntimeException('Choose a listed address change to add to the unsaved text.'); }
                         $staged=$publication->stageSuggestion($customer,$service,$revision,$choice,$rules,$ids);
                         $submitted['rules']=$staged['rules'];
@@ -65,11 +62,11 @@ final class BuilderPublicationController
                 } elseif ($action === 'revert') {
                     $publication->revert($customer, $service, (int) $user['id'], $revision);
                     $notice = 'Redirect draft restored from the selected release. Published routes have not changed.';
-                } elseif ($action === 'publish' && $request->bodyInput('confirm') === '1' && is_string($request->bodyInput('candidate'))) {
-                    $publication->publish($customer, $service, (int) $user['id'], $revision, $request->bodyInput('candidate'));
+                } elseif ($action === 'publish' && ($candidate = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('candidate'))) !== null) {
+                    $publication->publish($customer, $service, (int) $user['id'], $revision, $candidate);
                     $notice = 'Checked release selected. Host activation and production deployment remain held.';
-                } elseif ($action === 'rollback' && $request->bodyInput('confirm') === '1' && is_string($request->bodyInput('release'))) {
-                    $publication->rollback($customer, $service, (int) $user['id'], $revision, $request->bodyInput('release'));
+                } elseif ($action === 'rollback' && ($release = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('release'))) !== null) {
+                    $publication->rollback($customer, $service, (int) $user['id'], $revision, $release);
                     $notice = 'Previous verified release selected. Current editor drafts have not changed.';
                 } elseif ($action === 'withdraw' && $request->bodyInput('confirm') === '1') {
                     $publication->withdraw($customer, $service, (int) $user['id'], $revision);
@@ -94,5 +91,30 @@ final class BuilderPublicationController
             return new Response('The saved release workspace could not be displayed. Reopen it to check the saved state.', 503, $headers);
         }
         return new Response(DefaultLayout::renderContent($this->app, $body), $status, $headers);
+    }
+
+    private static function releaseAction(mixed $action, bool $movedPage): string
+    {
+        if ($movedPage) {
+            if ($action !== null) {
+                throw new RuntimeException('Choose one release action at a time.');
+            }
+            return 'stage_suggestion';
+        }
+        return is_string($action) ? $action : '';
+    }
+
+    private static function omittedPage(mixed $id): int
+    {
+        $value = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($value === false) {
+            throw new RuntimeException('Choose pages from this website.');
+        }
+        return $value;
+    }
+
+    private static function confirmedSelection(mixed $confirmation, mixed $value): ?string
+    {
+        return $confirmation === '1' && is_string($value) ? $value : null;
     }
 }

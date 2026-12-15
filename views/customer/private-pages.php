@@ -1,4 +1,20 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/private-pages' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$action, $active, $attachment, $attachments, $authUser] = $scope('action', 'active', 'attachment', 'attachments', 'authUser');
+    [$available, $canEdit, $createKey, $draft, $existing] = $scope('available', 'canEdit', 'createKey', 'draft', 'existing');
+    [$generation, $grant, $grants, $hasNewDraft, $indexPath] = $scope('generation', 'grant', 'grants', 'hasNewDraft', 'indexPath');
+    [$label, $member, $members, $message, $notice] = $scope('label', 'member', 'members', 'message', 'notice');
+    [$page, $pageBody, $pagePath, $pages, $published] = $scope('page', 'pageBody', 'pagePath', 'pages', 'published');
+    [$publishedAttachment, $reloadRequired, $row, $selectedAttachment, $service] = $scope('publishedAttachment', 'reloadRequired', 'row', 'selectedAttachment', 'service');
+    [$siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup] = $scope('siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup');
+    [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
+    [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
+    [$siteNavigationLinks, $siteNavigationSection, $title, $website, $workspaceArticleIndex] = $scope('siteNavigationLinks', 'siteNavigationSection', 'title', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $existing = $page !== null;
 $draft = (int) ($page['draft_revision'] ?? 0);
 $generation = (int) ($page['generation'] ?? 0);

@@ -21,7 +21,7 @@ final class RegistrarOperationLedger
     public function summaryForJob(int $jobId): ?array
     {
         $job = $this->readSummaryRow('SELECT id,type,payload_json FROM jobs WHERE id=:id', ['id' => $jobId]);
-        if (!$job || !in_array($job['type'], ['domain.register', 'domain.renew'], true)) { return null; }
+        if ($job === false || !in_array($job['type'], ['domain.register', 'domain.renew'], true)) { return null; }
         $jobPayload = json_decode((string) $job['payload_json'], true);
         $expectsNameSilo = is_array($jobPayload) && ($jobPayload['expected_provider'] ?? null) === 'namesilo';
         try {
@@ -35,13 +35,13 @@ final class RegistrarOperationLedger
             }
             throw $error;
         }
-        if (!$row) { return $expectsNameSilo ? ['availability' => 'absent'] : null; }
+        if ($row === false) { return $expectsNameSilo ? ['availability' => 'absent'] : null; }
         $service = $this->readSummaryRow('SELECT id,customer_id FROM services WHERE id=:id', ['id' => $row['service_id']]);
         $customer = $this->readSummaryRow('SELECT id FROM customers WHERE id=:id', ['id' => $row['customer_id']]);
         try {
             $this->assertRecord($row);
             $this->assertOperationJobBinding($row, $job, $jobId);
-            if (!$service || !$customer || (int) $row['id'] < 1
+            if ($service === false || $customer === false || (int) $row['id'] < 1
                 || (int) $service['customer_id'] !== (int) $row['customer_id']
                 || !in_array($row['state'], ['held', 'uncertain', 'cancelled'], true)
                 || ($row['state'] === 'cancelled'
@@ -119,7 +119,7 @@ final class RegistrarOperationLedger
                 $this->assertTransactional();
                 $current = $this->row('SELECT * FROM jobs WHERE id=:id', ['id' => $claim->jobId]);
                 $attempt = $this->row('SELECT * FROM job_attempts WHERE job_id=:id ORDER BY id DESC LIMIT 1', ['id' => $claim->jobId]);
-                if (!$current || !$attempt || $current['status'] !== 'running' || $attempt['status'] !== 'running'
+                if ($current === false || $attempt === false || $current['status'] !== 'running' || $attempt['status'] !== 'running'
                     || (int) $attempt['id'] !== $claim->attemptId || (int) $attempt['attempt_number'] !== (int) $current['attempts']
                     || $attempt['payload_json'] !== $current['payload_json'] || $attempt['worker_name'] !== $current['reserved_by']
                     || !is_string($current['reserved_by']) || $current['reserved_by'] === '' || ($job['reserved_by'] ?? null) !== $current['reserved_by']
@@ -132,7 +132,7 @@ final class RegistrarOperationLedger
                 $context = $this->context($service, (string) $current['type'], $payload, (string) $current['payload_json'], $claim->jobId);
                 $json = json_encode($context, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);$digest = hash('sha256', $json);
                 $existing = $this->row('SELECT * FROM domain_registrar_operations WHERE job_id=:id', ['id' => $claim->jobId]);
-                if ($existing) {
+                if ($existing !== false) {
                     $this->assertRecord($existing);
                     if (!is_string($existing['context_json']) || !hash_equals($existing['context_json'], $json)
                         || !is_string($existing['context_sha256']) || !hash_equals($existing['context_sha256'], $digest)
@@ -150,7 +150,7 @@ final class RegistrarOperationLedger
                     $operationId = (int) $this->pdo->lastInsertId();
                 }
                 $recorded = $this->row('SELECT * FROM domain_registrar_operation_attempts WHERE attempt_id=:id', ['id' => $claim->attemptId]);
-                if (!$recorded) {
+                if ($recorded === false) {
                     $q = $this->pdo->prepare('INSERT INTO domain_registrar_operation_attempts(attempt_id,operation_id,attempt_number,worker_name,payload_sha256,created_at) VALUES(:attempt,:operation,:number,:worker,:payload,NOW())');
                     $q->execute(['attempt' => $claim->attemptId, 'operation' => $operationId, 'number' => (int) $current['attempts'], 'worker' => $current['reserved_by'], 'payload' => hash('sha256', (string) $current['payload_json'])]);
                 } elseif ((int) $recorded['operation_id'] !== $operationId || (int) $recorded['attempt_number'] !== (int) $current['attempts'] || $recorded['worker_name'] !== $current['reserved_by']
@@ -160,7 +160,7 @@ final class RegistrarOperationLedger
                 }
                 $q = $this->pdo->prepare('UPDATE domain_registrar_operations SET latest_attempt_id=:attempt,updated_at=NOW() WHERE id=:id');
                 $q->execute(['attempt' => $claim->attemptId, 'id' => $operationId]);
-                return ['operation_id' => $operationId, 'revision' => $existing ? (int) $existing['revision'] : 1, 'state' => 'held'];
+                return ['operation_id' => $operationId, 'revision' => $existing !== false ? (int) $existing['revision'] : 1, 'state' => 'held'];
             });
         } catch (PDOException) {
             throw new RuntimeException('Registrar operation ledger unavailable or domain already held.');
@@ -185,7 +185,7 @@ final class RegistrarOperationLedger
             // Match the hold path's service -> job -> operation lock order.
             $job = $expectedJobId === null ? false : $this->row('SELECT id,type,payload_json FROM jobs WHERE id=:id', ['id' => $expectedJobId]);
             $operation = $this->row('SELECT * FROM domain_registrar_operations WHERE id=:id', ['id' => $operationId]);
-            if (!$operation || (int) $operation['revision'] !== $expectedRevision || (int) $operation['service_id'] !== (int) $service['id']
+            if ($operation === false || (int) $operation['revision'] !== $expectedRevision || (int) $operation['service_id'] !== (int) $service['id']
                 || (int) $operation['customer_id'] !== (int) $service['customer_id']
                 || !in_array($operation['state'], ['held', 'uncertain'], true) || $operation['active_domain'] !== $operation['domain_name']) {
                 throw new RuntimeException('Registrar operation review changed.');
@@ -195,7 +195,7 @@ final class RegistrarOperationLedger
                 $this->assertOperationJobBinding($operation, $job, $expectedJobId);
             }
             $admin = $this->row("SELECT u.id FROM users u INNER JOIN user_roles ur ON ur.user_id=u.id INNER JOIN roles r ON r.id=ur.role_id WHERE u.id=:id AND u.is_active=1 AND r.name='admin'", ['id' => $actorUserId]);
-            if (!$admin) { throw new RuntimeException('Registrar operation review requires an active administrator.'); }
+            if ($admin === false) { throw new RuntimeException('Registrar operation review requires an active administrator.'); }
             if ($action === 'cancel-unexecuted' && ($operation['state'] !== 'held' || $operation['dispatch_fenced_at'] !== null)) {
                 throw new RuntimeException('Registrar uncertainty cannot be cleared by an assertion; reconciliation is required.');
             }
@@ -248,7 +248,7 @@ final class RegistrarOperationLedger
             throw new RuntimeException('Registrar operation binding is invalid or revoked.');
         }
         $customer = $this->row('SELECT status FROM customers WHERE id=:id', ['id' => (int) $service['customer_id']]);
-        if (!$customer || $customer['status'] !== 'active') { throw new RuntimeException('Registrar operation customer is revoked.'); }
+        if ($customer === false || $customer['status'] !== 'active') { throw new RuntimeException('Registrar operation customer is revoked.'); }
         $name = $register ? $payload['domain_name'] : $payload['expected_domain_name'];
         if (!is_string($name) || preg_match('/\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/D', $name) !== 1) {
             throw new RuntimeException('Registrar operation domain is invalid.');
@@ -256,13 +256,13 @@ final class RegistrarOperationLedger
         $domainId = 0;$expectedExpiry = null;
         if (!$register) {
             $domainId = $this->id($payload['domain_id']);$domain = $this->row('SELECT * FROM domains WHERE id=:id', ['id' => $domainId]);
-            if (!$domain || (int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id']
+            if ($domain === false || (int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id']
                 || $domain['domain_name'] !== $name || $domain['registrar_provider'] !== 'namesilo' || !is_string($payload['expected_expires_at'])
                 || $domain['expires_at'] !== $payload['expected_expires_at'] || !$this->validExpiry($payload['expected_expires_at'])) { throw new RuntimeException('Registrar renewal domain changed.'); }
             $expectedExpiry = $payload['expected_expires_at'];
         } else {
             $domain = $this->row('SELECT * FROM domains WHERE domain_name=:name', ['name' => $name]);
-            if ($domain && ((int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id'] || trim((string) ($domain['registrar_provider'] ?? '')) !== '')) {
+            if ($domain !== false && ((int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id'] || trim((string) ($domain['registrar_provider'] ?? '')) !== '')) {
                 throw new RuntimeException('Registrar registration domain is already managed or foreign.');
             }
         }

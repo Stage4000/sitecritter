@@ -64,7 +64,14 @@ return [
             foreach ([['_csrf'=>'wrong'],['settings_identity'=>'2:2:10:20'],['revision'=>'01'],['revision'=>'9223372036854775808'],['revision'=>[]],['recipient'=>[]],['enabled'=>'yes']] as $case) {
                 test_assert_true($post($case)['status']>=400);
             }
-            $invalid=$post(['recipient'=>'','enabled'=>'1']);test_assert_same(422,$invalid['status']);test_assert_true(isset($invalid['json']['errors']['recipient']));
+            foreach ([
+                '' => 'Enter an email address to receive alerts, or turn email alerts off.',
+                'not an email address' => 'Enter one valid email address, such as name@example.com.',
+            ] as $recipient => $message) {
+                $invalid = $post(['recipient'=>$recipient,'enabled'=>'1']);
+                test_assert_same(422,$invalid['status']);
+                test_assert_same(['ok'=>false,'errors'=>['recipient'=>$message]],$invalid['json']);
+            }
             test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_settings')->fetchColumn());
             test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='form.email_settings_saved'")->fetchColumn());
         });

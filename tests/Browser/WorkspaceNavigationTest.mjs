@@ -55,15 +55,19 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (['/assets/builder-font-catalog.js', '/assets/settings-save.js', '/assets/email-alert-save.js', '/assets/blog-layout-save.js', '/assets/builder-draft-save.js', '/assets/store-quote-estimate.js', '/assets/store-quote-reference.js'].includes(url.pathname)) return route.abort();
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
-        if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|forms-inbox-tools|media-picker|builder-starter-reset)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|forms-inbox-tools|media-picker|builder-starter-reset|statistics-filters)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
         if (url.pathname === '/assets/forum-home.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-home.css',import.meta.url),'utf8')});
         if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname,import.meta.url))});
         if (/^\/assets\/scenes\/sitecritter-statistics-guide-v1-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname,import.meta.url))});
         if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        if (url.pathname === '/assets/first-homepage.css') {
+            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/first-homepage.css', import.meta.url)) });
+        }
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
+        if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
             // Native forms keep the product's real layout CSS while the optional
             // editor enhancement stays unavailable outside its dedicated cases.
@@ -74,7 +78,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (['/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) {
             return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
-        if (url.pathname === '/assets/sitecritter-guide-mascot.webp' || /^\/assets\/builder-demos\/[a-z-]+\.webp$/.test(url.pathname)) {
+        if (url.pathname === '/assets/sitecritter-guide-mascot.webp' || /^\/assets\/builder-demos\/(?:[a-z-]+|block-layouts-[1-9]\d*)\.webp$/.test(url.pathname)) {
             return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
@@ -101,7 +105,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
     return { page, context, fixture, responses, lifecycle, editor: root + "/builder/pages/" + meta.page };
 }
 
-async function keyboard(page, target) {
+async function focusByKeyboard(page, target) {
     // Traverse at most one current tab cycle; long editors and grouped menus
     // must not fail solely because their real focus order exceeds a fixed 65 steps.
     const steps = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').evaluateAll(nodes =>
@@ -115,6 +119,9 @@ async function keyboard(page, target) {
         const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
             && ((css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) || css.boxShadow !== 'none');
     }), 'Large visible keyboard focus target');
+}
+async function keyboard(page, target) {
+    await focusByKeyboard(page, target);
     await page.keyboard.press('Enter');
 }
 async function openRedirectDraft(page) {
@@ -139,6 +146,30 @@ async function menu(page) {
     }
     return page.getByRole('navigation', { name: 'Website navigation', exact: true });
 }
+for (const [width, javaScriptEnabled] of [[768, false], [1200, true], [1280, false]]) {
+    test(`Message and release tools keep the website switcher within reach at ${width}px`, async t => {
+        const { page } = await environment(t, width, { javaScriptEnabled });
+        for (const [path, tool] of [['/forms', 'messages'], ['/builder/releases', 'redirects']]) {
+            assert.equal((await page.goto(origin + root + path)).status(), 200);
+            const menu = page.getByRole('navigation', { name: 'Website navigation' });
+            const toggle = menu.locator('summary');
+            const link = menu.getByRole('link', { name: 'Switch website', exact: true });
+            assert.equal(await toggle.isVisible(), width < 1280);
+            if (width < 1280) {
+                assert.ok((await menu.boundingBox()).height <= 80, 'a closed menu leaves the main action in view');
+                await toggle.press('Enter');
+            }
+            assert.equal(await link.isVisible(), true);
+            assert.equal(await link.getAttribute('href'), root + '/switch-website?tool=' + tool);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            if (width < 1280) {
+                await toggle.press('Space');
+                assert.equal(await link.isVisible(), false);
+            }
+        }
+    });
+}
+
 for (const width of [390, 1440]) {
     test(`design editor to content and Back preserves site and interrupted edits at ${width}px`, { timeout: 60000 }, async t => {
         const { page, fixture, editor, responses } = await environment(t, width);
@@ -151,17 +182,18 @@ for (const width of [390, 1440]) {
         assert.equal(await nav.locator('a[aria-current="location"]').filter({ visible: true }).innerText(), 'Edit website');
         await page.locator('[name="form_heading"]').fill('Keep my design edit');
         await page.locator('[name="form_heading"]').focus();
+        // Arm the dialog timeout only after traversing the editor's tab order.
+        await focusByKeyboard(page, links);
         const warning = page.waitForEvent('dialog').then(async dialog => {
             assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss();
         });
-        // Keep a pending dialog's teardown rejection from masking a keyboard assertion.
-        warning.catch(() => {});
-        await keyboard(page, links); await warning;
+        await Promise.all([page.keyboard.press('Enter'), warning]);
         assert.equal(new URL(page.url()).pathname, editor);
         assert.equal(await page.locator('[name="form_heading"]').inputValue(), 'Keep my design edit');
         // Accept leaving deliberately; Back restores the original tab's draft in Chromium.
+        await focusByKeyboard(page, links);
         const leave = page.waitForEvent('dialog').then(dialog => dialog.accept());
-        await Promise.all([page.waitForURL(origin + root + '/forms'), keyboard(page, links), leave]);
+        await Promise.all([page.waitForURL(origin + root + '/forms'), page.keyboard.press('Enter'), leave]);
         await page.getByRole('heading', { name: 'Website messages', exact: true }).waitFor();
         const state = responses.at(-1).state;
         assert.deepEqual(state, savedState);
@@ -570,3 +602,47 @@ test('explicit appearance overrides the device across the site panels and articl
         await fits(page);
     }
 });
+
+for (const width of [390, 1024, 1440]) {
+    test(`tool finder preserves the website and unsaved editor changes at ${width}px`, {timeout:45000}, async t => {
+        const {page, editor, responses} = await environment(t,width);
+        await page.goto(origin + editor);
+        const state = responses[0].state;
+        const nav = page.getByRole('navigation',{name:'Website navigation'});
+        const toggle = nav.locator('summary');
+        assert.equal(await toggle.isVisible(),width < 1280);
+        if (width < 1280) {
+            assert.ok((await nav.boundingBox()).height <= 80,'closed website menu leaves space for the editor');
+            await toggle.press('Enter');
+            assert.equal(await nav.getByRole('link',{name:'Edit website'}).isVisible(),true);
+            await toggle.press('Space');
+        }
+        const edit = page.locator('[name="form_heading"]');
+        await edit.fill('Draft note');
+        await edit.press('Control+k');
+        assert.equal(await page.getByRole('dialog').count(),0,'text editing shortcut stays in the field');
+        const trigger=page.getByRole('button',{name:'Find a tool',exact:true});
+        await trigger.press('Control+k');
+        const dialog=page.getByRole('dialog',{name:'Find a tool'});
+        const input=dialog.getByRole('searchbox');
+        await input.fill('builder');
+        assert.equal(await dialog.getByRole('link',{name:'Edit website'}).getAttribute('href'),root+'/builder');
+        await input.fill('messages');
+        assert.equal(await dialog.getByRole('link').getAttribute('href'),root+'/forms');
+        const leave=page.waitForEvent('dialog').then(async warning=>{
+            assert.equal(warning.type(),'beforeunload');
+            await warning.dismiss();
+        });
+        await Promise.all([leave,input.press('Enter')]);
+        assert.equal(page.url(),origin+editor);
+        assert.equal(await edit.inputValue(),'Draft note');
+        const confirm=page.waitForEvent('dialog').then(warning=>warning.accept());
+        await trigger.click();
+        await input.fill('messages');
+        await input.press('ArrowDown');
+        await Promise.all([confirm,page.waitForURL(origin+root+'/forms'),page.keyboard.press('Enter')]);
+        await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+        for(const response of responses) assert.deepEqual(response.state,state);
+        await fits(page);
+    });
+}

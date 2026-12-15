@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $before, $canEdit, $currentCopyId, $draft] = $scope('authUser', 'before', 'canEdit', 'currentCopyId', 'draft');
+    [$draftStatus, $draftUrl, $estimateCopyView, $estimateHeading, $estimates] = $scope('draftStatus', 'draftUrl', 'estimateCopyView', 'estimateHeading', 'estimates');
+    [$estimatesPath, $hasMessage, $isolatedSiteNavigationSection, $itemCount, $listSearch] = $scope('estimatesPath', 'hasMessage', 'isolatedSiteNavigationSection', 'itemCount', 'listSearch');
+    [$listSuffix, $message, $newestPath, $nextBefore, $notice] = $scope('listSuffix', 'message', 'newestPath', 'nextBefore', 'notice');
+    [$olderPath, $paused, $productsPath, $quotesPath, $service] = $scope('olderPath', 'paused', 'productsPath', 'quotesPath', 'service');
+    [$settingsPath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $storeBackToWebsiteTools, $storeHideTabsForPrint] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'storeBackToWebsiteTools', 'storeHideTabsForPrint');
+    [$storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection, $storePageAction] = $scope('storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection', 'storePageAction');
+    [$storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath, $storeTabLabel] = $scope('storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath', 'storeTabLabel');
+    [$storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner, $storeWorkspaceRoles] = $scope('storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner', 'storeWorkspaceRoles');
+    [$storeWorkspaceTabs, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('storeWorkspaceTabs', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $estimateHeading = 'Multi-item estimates';
 $storePageDescription = 'Collect more than one product or option, then keep a fixed copy of the agreed item terms.';
 $storePageAction = ['href' => $estimatesPath . '/new', 'label' => 'Start an estimate'];
@@ -32,11 +50,34 @@ require __DIR__ . '/partials/store-estimate-start.php';
     <?php else: ?>
         <h2 class="h4">Saved working estimates</h2>
         <ul class="list-unstyled estimate-list">
-            <?php foreach ($estimates as $draft): ?><li class="card card-body">
-                <a class="estimate-title" href="<?= e($estimatesPath . '/' . (int) $draft['id'] . $listSuffix) ?>"><?= e($draft['title']) ?></a>
-                <p class="mb-0">Estimate #<?= e((string) $draft['id']) ?> · Working version <?= e((string) $draft['revision']) ?></p>
-                <p class="small mb-0">Updated <?= e($draft['updated_at']) ?> (recorded time)</p>
-            </li><?php endforeach; ?>
+            <?php foreach ($estimates as $draft): ?>
+                <?php
+                $draftUrl = $estimatesPath . '/' . (int) $draft['id'] . $listSuffix;
+                $itemCount = (int) $draft['item_count'];
+                $currentCopyId = (int) ($draft['current_copy_id'] ?? 0);
+                $draftStatus = $itemCount === 0 ? 'Add items'
+                    : ($currentCopyId > 0 ? 'Fixed copy saved for this version'
+                        : ((int) $draft['has_copy'] === 1 ? 'Changes since the last fixed copy' : 'Working estimate'));
+                ?>
+                <li class="card card-body estimate-list-card">
+                    <div class="estimate-list-card__heading">
+                        <a class="estimate-title" href="<?= e($draftUrl) ?>"><?= e($draft['title']) ?></a>
+                        <span class="estimate-list-card__status"><?= e($draftStatus) ?></span>
+                    </div>
+                    <p class="estimate-list-card__meta mb-2">
+                        <span>Estimate #<?= e((string) $draft['id']) ?></span>
+                        <span><?= $itemCount ?> <?= $itemCount === 1 ? 'item' : 'items' ?></span>
+                        <span>Working version <?= e((string) $draft['revision']) ?></span>
+                        <span>Updated <?= e($draft['updated_at']) ?> (recorded time)</span>
+                    </p>
+                    <div class="estimate-list-card__actions">
+                        <a class="site-link" href="<?= e($draftUrl) ?>"><?= $itemCount === 0 ? 'Add items to estimate' : 'Open working estimate' ?></a>
+                        <?php if ($currentCopyId > 0): ?>
+                            <a class="site-link" href="<?= e($estimatesPath . '/' . (int) $draft['id'] . '/copies/' . $currentCopyId) ?>">View fixed copy</a>
+                        <?php endif; ?>
+                    </div>
+                </li>
+            <?php endforeach; ?>
         </ul>
     <?php endif; ?>
     <?php if ($before !== null || $nextBefore !== null): ?><nav aria-label="Working estimate pages">

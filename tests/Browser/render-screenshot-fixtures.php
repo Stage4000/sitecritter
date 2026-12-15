@@ -58,7 +58,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach (['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','domains','events','mail_forwarders','mailboxes','provisioning_steps'] as $key) { $service[$key] = []; }
     $job = ['id' => 100, 'type' => 'domain_registrar_sync', 'status' => 'queued', 'attempts' => 0, 'max_attempts' => 3,
         'reserved_by' => '', 'last_error' => '', 'updated_at' => '2026-10-27 00:00:00', 'payload' => ['fixture' => true], 'attempts_log' => [], 'provisioning_steps' => []];
-    $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting',
+    $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting', 'currency' => 'USD',
         'price_monthly' => '12.00', 'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 1];
     $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','incomplete_certificate_dates','open_operator_alerts'], 0);
     $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
@@ -77,8 +77,17 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $authUser = $role === 'public' ? null : ['name' => 'Synthetic ' . $role, 'roles' => [$role]];
         if ($role === 'admin') { $authUser['id'] = 999; }
         $flashes = [];
-        ob_start();
-        try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        if ($view === 'member/private-page') {
+            $content = \App\View\MemberScreenView::memberPage($data['page'], $data['path']);
+        } elseif ($view === 'member/downloads') {
+            $content = \App\View\MemberScreenView::memberDownloads(
+                $data['website'], $data['path'], $data['csrf'], $data['admitted'],
+                $data['files'] ?? [], $data['pages'] ?? [], $data['notice'],
+            );
+        } else {
+            ob_start();
+            try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        }
         if ($view === 'admin/customer-preview') { return str_replace('<main>', '<main><p>Synthetic preview fixture. No customer access was used.</p>', $content); }
         if (str_starts_with($view, 'member/')) { return str_replace('<main ', '<aside class="container alert alert-warning mt-3">Synthetic member view. No live login or access-grant acceptance.</aside><main ', $content); }
         $content = '<div class="container"><p class="alert alert-warning">Synthetic ' . e($role) . ' view fixture. No live accounts, registrar, billing, mail or hosting acceptance.</p></div>' . $content;
@@ -96,6 +105,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/forgot-password', 'auth/forgot-password', 'public'], ['/reset-password', 'auth/reset-password', 'public'],
+        ['/websites', 'customer/websites', 'customer'], ['/services/{id}/switch-website', 'customer/websites', 'customer'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
         ['/billing/invoices/{id}', 'customer/invoice-details', 'customer'],
         ['/trials/{id}', 'customer/signup-trial', 'customer'],
@@ -246,6 +256,22 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if (in_array($view, ['auth/register', 'auth/login'], true)) {
+            // Exercise the plan picker through the actual public auth views.
+            $data['signup_plan_id'] = '22';
+            $data['signup_plan'] = [
+                'selected' => ['id'=>22, 'name'=>'Starter', 'product'=>'Synthetic Website Hosting',
+                    'storage'=>10, 'builder'=>true, 'price'=>'12.00'],
+                'alternatives' => [['id'=>23, 'name'=>'Plus', 'product'=>'Synthetic Website Hosting',
+                    'storage'=>25, 'builder'=>true, 'price'=>'22.00']],
+                'approval' => false,
+            ];
+        }
+        if ($view === 'admin/dashboard') {
+            $data['metrics']['services'] = 9;
+            $data['metrics']['customers'] = 2;
+            $data['websiteLaunchCounts'] = ['failed'=>1, 'verification'=>2, 'preparing'=>1, 'payment'=>1];
+        }
         if ($view === 'customer/forms-retention-preview') {
             $data += ['serviceId'=>10, 'cutoff'=>'2026-12-05',
                 'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3,'inbox'=>7,'archive'=>5],
@@ -388,6 +414,22 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
         }
+        if ($view === 'customer/websites') {
+            // Render both route shapes with the real directory view and synthetic service data.
+            $switching = $route !== '/websites';
+            $data['directory'] = [
+                'source' => $switching ? 10 : null, 'query' => '', 'tool' => $switching ? 'builder' : 'overview',
+                'label' => $switching ? 'Edit website' : 'Overview',
+                'choices' => ['overview' => 'Overview', 'builder' => 'Edit website'],
+                'newer' => null, 'older' => null, 'notice' => '',
+                'sites' => [
+                    ['id'=>10, 'name'=>'Synthetic Garden', 'domain'=>'garden.example.test',
+                        'service'=>'Synthetic Garden', 'status'=>'Active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
+                    ['id'=>11, 'name'=>'Synthetic Studio', 'domain'=>'studio.example.test',
+                        'service'=>'Synthetic Studio', 'status'=>'Active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
+                ],
+            ];
+        }
         if ($view === 'customer/signup-trial') {
             // Display synthetic terms only; neither trial action is dispatched.
             $data = array_merge($data, ['planId'=>1, 'identity'=>'synthetic-review-only', 'terms'=>[
@@ -403,6 +445,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
             ]);
         }
+        if ($view === 'home') {
+            $data['comparison'] = \App\Services\PublicPlanComparison::fromPlans($data['plans']);
+        }
         if ($view === 'customer/invoice-details') {
             $data = array_merge($data, [
                 'invoiceNumber'=>130, 'invoiceStatus'=>'unpaid', 'invoiceTotal'=>'19.00', 'currency'=>'USD',
@@ -412,6 +457,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             ]);
         }
         if ($view === 'customer/dashboard') {
+            $data['services'] = [array_replace($service, [
+                'status' => 'active', 'builder_enabled' => 1,
+                'website' => array_replace($context['website'], [
+                    'service_id' => $service['id'], 'builder_enrolled' => 1, 'publish_status' => 'draft',
+                    'pages' => [['id' => $fixture->homePageId, 'title' => 'Studio hours',
+                        'is_homepage' => 1, 'updated_at' => '2026-10-26 09:00:00']],
+                ]),
+            ])];
             $data['subscriptions'] = [[
                 'product_name' => 'Business Email', 'plan_name' => 'Synthetic inbox plan',
                 'status' => 'active', 'service_status' => 'active',
@@ -546,6 +599,16 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $save('state-first-visit', $render('customer/dashboard', $base, 'customer'),
+        ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
+    $firstWebsite = $siteOperations['service'];
+    $guide = new App\Services\OnboardingService();
+    $firstWebsite['onboarding'] = $guide->serviceChecklist($firstWebsite);
+    $firstDashboard = array_replace($base, ['services' => [$firstWebsite],
+        'dashboard_onboarding' => $guide->dashboardSummary([$firstWebsite])]);
+    $firstDashboard['dashboard_onboarding']['homepages'] = [['id' => 75, 'name' => 'Summer studio']];
+    $save('state-first-homepage', $render('customer/dashboard', $firstDashboard, 'customer'),
+        ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
     $customOperations = $base;
     $customOperations['service'] = array_replace($service, ['status' => 'active', 'builder_enabled' => 0, 'website' => null]);
     $save('state-custom-website-operations', $render('customer/service-detail', $customOperations, 'customer'),

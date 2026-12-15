@@ -106,6 +106,21 @@ async function capture(page, name, width, theme) {
     }
 }
 
+test('payment reminder reaches the saved invoice queue at 320px without JavaScript', async t => {
+    const { page, requests } = await environment(t, { width: 320, javascript: false });
+    await page.goto(origin + '/dashboard?invoice_fixture=1');
+    const reminder = page.getByRole('region', { name: 'Payment reminder' });
+    assert.match(await reminder.innerText(), /2 invoices need payment/);
+    const link = reminder.getByRole('link', { name: 'Review invoices' });
+    assert.equal(await link.getAttribute('href'), '/dashboard#invoices-payment-heading');
+    assert.ok((await link.boundingBox()).height >= 44);
+    await fit(page);
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+    await fit(page);
+    assert.ok((await link.boundingBox()).height >= 44, 'Payment shortcut remains usable with enlarged text.');
+    assert.ok(requests.every(request => request.method === 'GET'));
+});
+
 for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
     test(`dashboard brings services into view and exposes owned website tools by keyboard at ${width}px ${theme}`, async t => {
         const { page } = await environment(t, { width, theme });
@@ -122,6 +137,10 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
         }
         const services = await page.getByRole('heading', { name: 'Your services', exact: true }).boundingBox();
         assert.ok(services.y < 950, 'Service work appears in the first screen instead of below repeated summary cards.');
+        const reminder = page.getByRole('region', { name: 'Payment reminder' });
+        assert.match(await reminder.innerText(), /2 invoices need payment.*Review the saved charges and due dates/s);
+        assert.equal(await reminder.getByRole('link', { name: 'Review invoices' }).getAttribute('href'), '/dashboard#invoices-payment-heading');
+        assert.equal(await page.locator('#invoices-payment-heading').count(), 1);
         await fit(page);
         await capture(page, 'dashboard-populated', width, theme);
         const website = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'First website', exact: true }) });
@@ -192,6 +211,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
         assert.equal(await page.getByRole('heading', { level: 1, name: 'Dashboard', exact: true }).count(), 1);
         const start = page.locator('.site-dashboard-focus').getByRole('link');
         assert.equal(await start.getAttribute('href'), '/catalog');
+        assert.equal(await page.getByRole('region', { name: 'Payment reminder' }).count(), 0);
         assert.ok((await start.boundingBox()).y < 1000, 'The first action is reachable in the first mobile screen.');
         assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Customers', exact: true }).count(), 0);
         await fit(page);

@@ -19,6 +19,32 @@ function managed_snapshot(PDO $db):array {
  $out=[];foreach(['websites','website_pages','website_page_revisions','audit_logs','service_events'] as $table){$out[$table]=$db->query('SELECT * FROM '.$table.' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);}return $out;
 }
 return [
+ 'Malformed restore page records are refused before changing files or saved pages'=>static function():void {
+  managed_fixture(static function($f,$base,$app,$db):void {
+   $base->builder()->createPage(1,10,['title'=>'Existing page','slug'=>'/existing'],null);
+   $before=managed_snapshot($db);
+   $path=$f->root.'/must-not-create';
+   $restore=new ReflectionMethod(App\Services\BackupService::class,'restoreWebsiteSnapshot');
+   foreach (['not a list', [null], [['slug'=>'/valid','current_content'=>7]], [['slug'=>'/valid','published_content'=>'old text']]] as $pages) {
+    test_assert_throws(fn()=>$restore->invoke($app->backups(),10,['site_path'=>$path,'pages'=>$pages]),RuntimeException::class,'Backup');
+    test_assert_same($before,managed_snapshot($db));
+    test_assert_true(!file_exists($path));
+    test_assert_true(!$db->inTransaction());
+   }
+  });
+ },
+ 'Malformed saved template records preserve existing pages and logs'=>static function():void {
+  managed_fixture(static function($f,$base,$app,$db):void {
+   $db->exec("ALTER TABLE template_pages ADD COLUMN content_json TEXT NOT NULL DEFAULT '{}'; INSERT INTO templates(id,name,is_active,theme_json) VALUES(7,'Draft starter',1,'{}'); INSERT INTO template_pages(id,template_id,title,slug,is_homepage,sort_order,content_json) VALUES(7,7,'Saved','/new',0,0,'42')");
+   $before=managed_snapshot($db);
+   test_assert_throws(fn()=>$app->builder()->applyTemplate(1,10,7,null),RuntimeException::class,'A saved template page cannot be used for replacement');
+   test_assert_same($before,managed_snapshot($db));
+   test_assert_true(!$db->inTransaction());
+   $db->exec("UPDATE template_pages SET content_json='{}'; UPDATE templates SET theme_json='42'");
+   test_assert_throws(fn()=>$app->builder()->applyTemplate(1,10,7,null),RuntimeException::class,'Saved template records cannot be used for replacement');
+   test_assert_same($before,managed_snapshot($db));
+  });
+ },
  'Managed replacement refuses removal and rename of existing reserved metadata before mutations'=>static function():void {
   managed_fixture(static function($f,$base,$app,$db):void {
    $id=$base->builder()->createPage(1,10,['title'=>'Existing blog','slug'=>'/blog'],null);
@@ -98,6 +124,17 @@ return [
    file_put_contents($f->root.'/published/index.html','unchanged root');mkdir($f->root.'/published/blog');file_put_contents($f->root.'/published/blog/index.html','owned generation');
    $before=managed_snapshot($db);
    foreach([fn()=>$app->builder()->publishWebsite(1,10,null),fn()=>$app->builder()->suspendPublishedSiteForService(10,'hold'),fn()=>$app->builder()->restorePublishedSiteForService(10),fn()=>$app->builder()->syncPublishedOutputForService(10)] as $call){test_assert_throws($call,RuntimeException::class,'managed content');test_assert_same($before,managed_snapshot($db));test_assert_same('unchanged root',$f->publishedHtml());test_assert_same('owned generation',$f->publishedHtml('blog/index.html'));}
+  });
+ },
+ 'Legacy publication refuses incomplete saved drafts before changing metadata or files'=>static function():void {
+  managed_fixture(static function($f,$base,$app,$db):void {
+   $db->exec("UPDATE website_pages SET current_revision_id=99999 WHERE id=".(int)$f->contactPageId);
+   file_put_contents($f->root.'/published/index.html','prior accepted fixture output');
+   $before=managed_snapshot($db);
+   test_assert_throws(fn()=>$base->builder()->publishWebsite(1,10,null),RuntimeException::class,'A saved Builder page or revision could not be verified.');
+   test_assert_same($before,managed_snapshot($db));
+   test_assert_true(!$db->inTransaction());
+   test_assert_same('prior accepted fixture output',$f->publishedHtml());
   });
  },
 ];

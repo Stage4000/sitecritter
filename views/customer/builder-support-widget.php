@@ -1,4 +1,9 @@
-<section class="card table-card mb-4" id="builder-support-widget" data-endpoint="/services/<?= (int) $service['id'] ?>/builder/support" aria-labelledby="builder-support-title">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/builder-support-widget' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$service] = $scope('service');
+}
+?><section class="card table-card mb-4" id="builder-support-widget" data-endpoint="/services/<?= (int) $service['id'] ?>/builder/support" aria-labelledby="builder-support-title">
     <div class="card-body">
         <h2 class="h5" id="builder-support-title">Support widget</h2>
         <p>Use the same support widget on your published Builder pages. Choose a site from a support workspace you manage. Publishing your website applies this setting.</p>

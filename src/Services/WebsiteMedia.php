@@ -21,16 +21,30 @@ final class WebsiteMedia
     public function __construct(private readonly Application $app) {}
 
     /** @return array<mixed> */
-    public function workspace(int $customer, int $service, int $actor, string $search = '', ?int $before = null, string $defaultDescription = ''): array
-    {
+    public function workspace(
+        int $customer,
+        int $service,
+        int $actor,
+        string $search = '',
+        ?int $before = null,
+        string $defaultDescription = '',
+        ?int $after = null,
+        ?int $imageId = null,
+    ): array {
         $pdo = $this->app->db()->pdo();
         PaidAccessActor::requireCurrent($pdo, $actor, $customer, '');
         $site = $this->owned($customer, $service);
-        if (strlen($search) > 120 || preg_match('//u', $search) !== 1 || preg_match('/[\x00-\x1F\x7F]/', $search)
-            || ($before !== null && $before < 1)) {
+        if (strlen($search) > 120 || preg_match('//u', $search) !== 1
+            || preg_match('/[\x00-\x1F\x7F]/', $search)) {
             throw new DomainException('Use a shorter image name or description to search.');
         }
         $search = trim($search);
+        if (($before !== null && $before < 1) || ($after !== null && ($after < 1 || $before !== null))) {
+            throw new DomainException('Choose one valid image page.');
+        }
+        if ($imageId !== null && ($imageId < 1 || $before !== null || $after !== null || $search !== '' || $defaultDescription !== '')) {
+            throw new DomainException('Choose an image from this website.');
+        }
         $parameters = ['website' => (int) $site['id']];
         $where = match ($defaultDescription) {
             '' => '',
@@ -43,30 +57,44 @@ final class WebsiteMedia
             $where .= " AND (original_name LIKE :name ESCAPE '!' OR alt_text LIKE :description ESCAPE '!')";
             $parameters += ['name' => $match, 'description' => $match];
         }
+        if ($imageId !== null) { $where .= ' AND id = :image'; $parameters['image'] = $imageId; }
         if ($before !== null) { $where .= ' AND id < :before'; $parameters['before'] = $before; }
+        if ($after !== null) { $where .= ' AND id > :after'; $parameters['after'] = $after; }
+        // For Newer, take the nearest matches above the page before restoring display order.
+        $order = $after === null ? 'DESC' : 'ASC';
         $query = $pdo->prepare('SELECT id, original_name, public_path, alt_text, size_bytes, created_at FROM website_assets'
-            . ' WHERE website_id = :website' . $where . ' ORDER BY id DESC LIMIT ' . (self::PAGE_SIZE + 1));
+            . ' WHERE website_id = :website' . $where . ' ORDER BY id ' . $order . ' LIMIT ' . (self::PAGE_SIZE + 1));
         $query->execute($parameters);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        if ($imageId !== null && $rows === []) {
+            throw new DomainException('Image unavailable.');
+        }
         $more = count($rows) > self::PAGE_SIZE;
         $rows = array_slice($rows, 0, self::PAGE_SIZE);
+        if ($after !== null) { $rows = array_reverse($rows); }
         $assets = [];
         foreach ($rows as $row) {
             $path = (string) $row['public_path'];
             $disk = $this->diskPath($path, $service);
             $preview = $disk === null ? false : @getimagesize($disk);
+            $available = is_array($preview) && isset(self::MIME_EXTENSIONS[$preview['mime']]) && $preview[0] > 0 && $preview[1] > 0;
             $assets[] = [
                 'id' => (int) $row['id'], 'original_name' => (string) $row['original_name'],
                 'alt_text' => (string) ($row['alt_text'] ?? ''), 'size_bytes' => (int) $row['size_bytes'],
                 'created_at' => (string) $row['created_at'],
                 'public_path' => self::validPath($path, $service) ? $path : null,
-                'available' => is_array($preview) && isset(self::MIME_EXTENSIONS[$preview['mime']]) && $preview[0] > 0 && $preview[1] > 0,
+                'available' => $available,
+                'width' => $available ? $preview[0] : null,
+                'height' => $available ? $preview[1] : null,
+                'format' => $available ? strtoupper(self::MIME_EXTENSIONS[$preview['mime']]) : null,
             ];
         }
         return ['service' => ['id' => $service, 'name' => $site['service_name'], 'service_type' => 'website_hosting'],
             'website' => ['id' => (int) $site['id'], 'name' => $site['name']], 'canEdit' => true,
             'assets' => $assets, 'search' => $search,
-            'nextBefore' => $more ? (int) $rows[count($rows) - 1]['id'] : null,
+            'defaultDescription' => $defaultDescription, 'imageId' => $imageId,
+            'nextBefore' => $rows !== [] && ($after !== null || $more) ? (int) $rows[count($rows) - 1]['id'] : null,
+            'previousAfter' => $rows !== [] && ($after !== null ? $more : $before !== null) ? (int) $rows[0]['id'] : null,
             'workspaceSection' => 'media', 'message' => null];
     }
 
@@ -154,7 +182,7 @@ final class WebsiteMedia
         return ['status'=>'available','bytes'=>$bytes,'mime'=>$mime,'alt'=>is_string($row['alt_text'] ?? null) ? $row['alt_text'] : ''];
     }
 
-    /** @return array{bytes:string,mime:string,downloadName:string} */
+    /** @return array{bytes:string,mime:string,extension:'jpg'|'png'|'gif'|'webp',downloadName:string} */
     public function image(int $customer, int $service, int $actor, int $asset): array
     {
         $pdo = $this->app->db()->pdo();
@@ -174,8 +202,9 @@ final class WebsiteMedia
         $safe = preg_replace('/[^\p{L}\p{M}\p{N} _-]+/u', '-', $stem);
         $label = is_string($safe) ? trim(mb_strcut($safe, 0, 100, 'UTF-8'), ' -_') : '';
         // Always append an extension determined by the decoded MIME, not the upload label.
-        $downloadName = ($label !== '' ? 'Site image - ' . $label : 'Site image') . '.' . self::MIME_EXTENSIONS[$mime];
-        return ['bytes' => $bytes, 'mime' => $mime, 'downloadName' => $downloadName];
+        $extension = self::MIME_EXTENSIONS[$mime];
+        $downloadName = ($label !== '' ? 'Site image - ' . $label : 'Site image') . '.' . $extension;
+        return ['bytes' => $bytes, 'mime' => $mime, 'extension' => $extension, 'downloadName' => $downloadName];
     }
 
     /** A current same-website reference, with truthful missing-file state.

@@ -1,15 +1,37 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/email-alert-settings' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$authUser, $canEdit, $enabled, $message, $notice] = $scope('authUser', 'canEdit', 'enabled', 'message', 'notice');
+    [$platform_enabled, $recipient, $recipientInvalid, $revision, $savePaused] = $scope('platform_enabled', 'recipient', 'recipientInvalid', 'revision', 'savePaused');
+    [$service, $settingsSnapshot, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('service', 'settingsSnapshot', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
+    [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
+    [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
+    [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $unsaved] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'unsaved');
+    [$values, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('values', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $savePaused = $savePaused ?? false;
 $recipientInvalid = $recipientInvalid ?? false;
 ?>
 <div class="site-workspace site-alert-settings" data-forms-settings data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-save-paused="<?= $savePaused ? 'true' : 'false' ?>">
-    <p><?= e($website['name']) ?></p>
-    <h1>Email alerts</h1>
+    <header class="site-module-header">
+        <div>
+            <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
+            <h1>Email alerts</h1>
+            <p class="site-module-description">Choose whether new website messages also request an email alert. The messages always stay in your website inbox.</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/services/<?= (int)$service['id'] ?>/forms">Back to messages</a>
+    </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Keep every contact message in your website inbox. You can also request an email alert at one address.</p>
-    <p>Last confirmed on this page: <strong data-confirmed-alert-preference><?= $enabled ? 'Email alerts requested' : 'Email alerts off' ?></strong>.
-        Changes below do not take effect until saved.</p>
-    <p class="settings-notice" data-sending-inactive<?= $platform_enabled ? ' hidden' : '' ?>><strong>Email sending is not active on this platform.</strong> You can save your preferences now. Messages stay in your inbox; no email is sent while sending is off.</p>
+    <section class="email-alert-summary" aria-label="Saved alert state">
+        <div>
+            <span class="email-alert-summary__label">Saved preference</span>
+            <strong data-confirmed-alert-preference><?= $enabled ? 'Email alerts requested' : 'Email alerts off' ?></strong>
+            <span>Changes below take effect after you save.</span>
+        </div>
+    </section>
+    <p class="settings-notice" data-sending-inactive<?= $platform_enabled ? ' hidden' : '' ?>><strong>Email sending is not active on this platform.</strong> You can save your preferences now; no alert emails are sent while sending is off.</p>
     <div class="settings-notice" data-settings-feedback role="alert"<?= $notice === '' ? ' hidden' : '' ?>>
         <strong>Your edits are not confirmed saved.</strong>
         <p id="recipient-error"><?= e($notice) ?></p>
@@ -24,7 +46,13 @@ $recipientInvalid = $recipientInvalid ?? false;
             <li>If you still want to make a change, enter only that change in the new tab and choose Save email settings there. Keep this tab open until the new tab confirms the save.</li>
         </ol>
     </section>
-    <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/email-settings" class="email-settings-form">
+    <div class="email-alert-layout">
+    <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/email-settings" class="email-settings-form" aria-labelledby="email-alert-form-heading">
+        <div>
+            <p class="site-module-eyebrow">Delivery preference</p>
+            <h2 id="email-alert-form-heading">Set up email alerts</h2>
+            <p class="email-alert-form-intro">Send new-message alerts to one address when sending is available.</p>
+        </div>
         <?= csrf_input() ?>
         <input type="hidden" name="settings_identity" value="<?= e($settingsSnapshot['identity']) ?>">
         <input type="hidden" name="revision" value="<?= e((string)$revision) ?>">
@@ -38,45 +66,71 @@ $recipientInvalid = $recipientInvalid ?? false;
         <button type="submit"<?= $savePaused ? ' disabled' : '' ?>>Save email settings</button>
         <button type="button" class="email-settings-discard" data-discard-alert-edits hidden>Discard unsaved edits</button>
         <p id="forms-settings-status" role="status" aria-live="polite"><?= $unsaved ? 'Your changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save email settings to keep changes.' ?></p>
-        <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms">Back to messages</a>
     </form>
+    <aside class="email-alert-help" aria-label="About email alerts">
+        <details class="email-alert-preview">
+            <summary>Preview a sample email alert</summary>
+            <p id="email-alert-preview-note">This is a sample, not a test email. Opening it does not send mail or save settings.</p>
+            <p>Real alerts include the visitor’s message and any contact details they provided. Choose a mailbox you control and only share alerts with people who should see them.</p>
+            <div class="email-alert-preview-message" role="group" aria-label="Sample email message" aria-describedby="email-alert-preview-note">
+                <p><strong>Subject:</strong> <?= e(\App\Services\FormsAlertMessage::SUBJECT) ?></p>
+                <pre><?= e(\App\Services\FormsAlertMessage::sampleBody()) ?></pre>
+            </div>
+        </details>
+        <section aria-labelledby="email-alert-check-heading">
+            <h2 id="email-alert-check-heading">How to check an alert</h2>
+            <p>Open a message to see its email status. “Accepted by the mail system” does not guarantee it reached the inbox. If the outcome is unknown, check the receiving inbox before considering another email.</p>
+        </section>
+    </aside>
+    </div>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
     <script src="/assets/email-alert-save.js?v=5" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
-    <details class="email-alert-preview">
-        <summary>Preview a sample email alert</summary>
-        <p id="email-alert-preview-note">This is a sample, not a test email. Opening it does not send mail or save settings.</p>
-        <p>Real alerts include the visitor’s message and any contact details they provided. Choose a mailbox you control and only share alerts with people who should see them.</p>
-        <div class="email-alert-preview-message" role="group" aria-label="Sample email message" aria-describedby="email-alert-preview-note">
-            <p><strong>Subject:</strong> <?= e(\App\Services\FormsAlertMessage::SUBJECT) ?></p>
-            <pre><?= e(\App\Services\FormsAlertMessage::sampleBody()) ?></pre>
-        </div>
-    </details>
-    <h2>How to check an alert</h2>
-    <p>Open a message to see its email status. “Accepted by the mail system” does not guarantee it reached the inbox. If the outcome is unknown, check the receiving inbox before considering another email.</p>
 </div>
 <style>
-.email-settings-form { display: grid; gap: 16px; max-width: 44rem; }
-.email-settings-form input[type=email] { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px; font: inherit; border: 1px solid #63758a; border-radius: 6px; }
-.email-settings-form button,.site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid #124a83; border-radius: 6px; cursor: pointer; }
-.email-settings-form button:disabled { opacity: .65; cursor: default; }
-.email-settings-form :focus-visible,.site-workspace .email-retry-button:focus-visible { outline: 3px solid #182230; outline-offset: 4px; }
-.email-checkbox { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }.email-checkbox input { width: 24px; height: 24px; flex-shrink: 0; }
-.settings-notice { border-left: 5px solid #856000; background: #fff7d6; color: #352900; padding: 16px; margin: 16px 0; }
-.site-alert-settings { overflow-wrap: anywhere; }
-.site-alert-settings .email-settings-form input[type=email] { color: var(--dash-ink); background: var(--dash-surface); border-color: var(--dash-muted); }
-.site-alert-settings .email-settings-form button { color: var(--dash-on-action); background: var(--dash-action); border-color: var(--dash-action); }
-.site-alert-settings .email-settings-form .email-settings-discard { color: var(--dash-ink); background: var(--dash-surface); border-color: var(--dash-muted); }
-.site-alert-settings .settings-notice { color: var(--dash-ink); background: var(--dash-next); border-color: var(--dash-action); }
-.site-alert-settings .settings-notice a { color: inherit; }
-.site-alert-settings :is(a, button, input):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 4px; }
-.site-alert-settings .email-settings-form input[aria-invalid=true] { border: 2px solid var(--dash-danger); }
-.site-alert-settings .site-link { display: inline-flex; align-items: center; min-height: 44px; }
-.site-alert-settings [hidden] { display: none !important; }
-.site-alert-settings .email-alert-preview { margin-block: 1.5rem; max-width: 44rem; }
-.site-alert-settings .email-alert-preview summary { min-height: 44px; padding-block: .55rem; cursor: pointer; }
-.site-alert-settings .email-alert-preview summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 4px; }
-.site-alert-settings .email-alert-preview-message { padding: .85rem; border: 1px solid var(--dash-muted); border-radius: .5rem; }
-.site-alert-settings .email-alert-preview-message pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-@media (forced-colors: active) { .site-alert-settings :is(a, button, input, summary):focus-visible { outline-color: Highlight; } }
+.site-alert-settings { overflow-wrap:anywhere; }
+.site-alert-settings [hidden] { display:none !important; }
+.site-alert-settings .site-module-header { margin-block-end:1rem; }
+.site-alert-settings .site-module-header .btn { align-self:flex-start; min-height:44px; }
+.site-alert-settings .email-alert-summary { display:grid; grid-template-columns:minmax(0,30rem); gap:.75rem; margin-block:1rem 1.25rem; }
+.site-alert-settings .email-alert-summary > div { display:grid; align-content:start; gap:.25rem; min-width:0; padding:1rem 1.2rem; border:1px solid var(--dash-edge); border-radius:.8rem; background:var(--dash-surface); }
+.site-alert-settings .email-alert-summary > div:first-child { border-inline-start:4px solid var(--dash-action); }
+.site-alert-settings .email-alert-summary__label { color:var(--dash-muted); font-size:.78rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
+.site-alert-settings .email-alert-summary strong { color:var(--dash-ink); font-size:1.08rem; line-height:1.35; }
+.site-alert-settings .email-alert-summary > div > span:last-child { color:var(--dash-muted); font-size:.9rem; }
+.site-alert-settings .settings-notice { margin:1rem 0; padding:1rem 1.15rem; border:1px solid var(--dash-edge); border-inline-start:4px solid var(--dash-action); border-radius:.75rem; background:var(--dash-next); color:var(--dash-ink); }
+.site-alert-settings .settings-notice p:last-child { margin-block-end:0; }
+.site-alert-settings .settings-notice a { color:inherit; }
+.site-alert-settings [data-settings-comparison] { padding:.8rem 1rem; border:1px solid var(--dash-edge); border-radius:.65rem; background:var(--dash-surface); }
+.site-alert-settings [data-settings-recovery] { max-width:65rem; padding:1rem 1.25rem; border:1px solid var(--dash-edge); border-radius:.75rem; background:var(--dash-surface); }
+.site-alert-settings [data-settings-recovery] h2 { font-size:1.15rem; }
+.site-alert-settings .email-alert-layout { display:flex; flex-wrap:wrap; align-items:start; gap:1rem; }
+.site-alert-settings .email-settings-form,
+.site-alert-settings .email-alert-help { min-width:0; padding:clamp(1.1rem,2.5vw,1.75rem); border:1px solid var(--dash-edge); border-radius:.9rem; background:var(--dash-surface); }
+.site-alert-settings .email-settings-form { flex:2 1 24rem; display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.site-alert-settings .email-settings-form h2 { margin:.1rem 0 .45rem; font-size:clamp(1.3rem,2vw,1.65rem); }
+.site-alert-settings .email-alert-form-intro { margin:0; color:var(--dash-muted); }
+.site-alert-settings .email-settings-form label:not(.email-checkbox) { font-weight:650; }
+.site-alert-settings .email-settings-form #recipient-help { margin:-.6rem 0 0; color:var(--dash-muted); font-size:.9rem; }
+.site-alert-settings .email-settings-form input[type=email] { box-sizing:border-box; width:100%; min-width:0; min-height:48px; padding:.65rem .8rem; border:1px solid var(--dash-muted); border-radius:.55rem; background:var(--dash-surface); color:var(--dash-ink); font:inherit; }
+.site-alert-settings .email-settings-form input[aria-invalid=true] { border:2px solid var(--dash-danger); }
+.site-alert-settings .email-checkbox { display:flex; align-items:center; gap:.75rem; min-height:48px; padding:.7rem .8rem; border:1px solid var(--dash-edge); border-radius:.65rem; cursor:pointer; }
+.site-alert-settings .email-checkbox input { width:24px; height:24px; flex-shrink:0; accent-color:var(--dash-action); }
+.site-alert-settings .email-settings-form button { justify-self:start; min-height: 48px; padding:.6rem 1rem; border:2px solid var(--dash-action); border-radius:.55rem; background:var(--dash-action); color:var(--dash-on-action); font:inherit; font-weight:650; cursor:pointer; }
+.site-alert-settings .email-settings-form button:disabled { opacity:.65; cursor:default; }
+.site-alert-settings .email-settings-form .email-settings-discard { border-color:var(--dash-muted); background:var(--dash-surface); color:var(--dash-ink); }
+.site-alert-settings #forms-settings-status { margin:0; padding:.65rem .8rem; border-radius:.55rem; background:var(--dash-next); color:var(--dash-ink); }
+.site-alert-settings .email-alert-help { flex:1 1 18rem; display:grid; gap:1.25rem; }
+.site-alert-settings .email-alert-help h2 { font-size:1.12rem; }
+.site-alert-settings .email-alert-help p:last-child { margin-block-end:0; }
+.site-alert-settings .email-alert-preview { min-width:0; }
+.site-alert-settings .email-alert-preview summary { min-height:44px; padding:.6rem 0; color:var(--dash-action); font-weight:650; cursor:pointer; }
+.site-alert-settings .email-alert-preview-message { min-width:0; padding:.85rem; border:1px solid var(--dash-edge); border-radius:.5rem; }
+.site-alert-settings .email-alert-preview-message pre { margin:0; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+.site-alert-settings :is(a,button,input,summary):focus-visible { outline:3px solid var(--dash-action); outline-offset:4px; }
+@media (max-width:38rem) {
+    .site-alert-settings .email-alert-summary { grid-template-columns:minmax(0,1fr); }
+    .site-alert-settings .email-settings-form button { width:100%; }
+}
+@media (forced-colors:active) { .site-alert-settings :is(a,button,input,summary):focus-visible { outline-color:Highlight; } }
 </style>

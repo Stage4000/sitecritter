@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\PaidAccessOffers;
 use DomainException;
 use Throwable;
@@ -94,12 +96,12 @@ final class PaidAccessController
             $key = is_string($raw['create_key']) ? $raw['create_key'] : '';
             try {
                 $token = $request->input('_csrf');
-                if (!is_string($token) || !verify_csrf($token)) {
+                if (!is_string($token) || !CsrfToken::verify($token)) {
                     throw new DomainException('Your session needs refreshing. Review your edits and save again.');
                 }
                 $revision = $this->number($request->input('revision'), 0);
                 $saved = $offers->save($customerId, $serviceId, $offerId, $revision, $raw, $actorId);
-                flash('success', 'Offer draft saved.');
+                FlashMessages::add('success', 'Offer draft saved.');
                 return $this->app->redirect($path . '/' . $saved . '/review');
             } catch (DomainException $error) {
                 $notice = $error->getMessage();

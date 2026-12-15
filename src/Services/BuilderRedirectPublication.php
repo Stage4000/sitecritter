@@ -30,7 +30,8 @@ final class BuilderRedirectPublication
      *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
      *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
      *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
-     *     selected_only_page_paths:list<string>
+     *     selected_only_page_paths:list<string>,
+     *     selected_routing:array{origin:string,redirects:list<array{from:non-empty-string,to:string}>}|null
      * }
      */
     public function context(int $customer, int $service): array
@@ -44,7 +45,7 @@ final class BuilderRedirectPublication
             'service' => $websiteContext['service'],
             'support_widget_enabled' => ($websiteContext['support_widget_enabled'] ?? false) === true,
         ];
-        $site = (int) $context['website']['id'];
+        $site = self::verifiedSiteId($context['website']['id'] ?? null);
         $q = $this->app->db()->prepare('SELECT revision, rules_text, omitted_json, selected_release_id FROM website_redirect_drafts WHERE website_id = :site');
         $q->execute(['site' => $site]);
         $state = self::redirectState($q->fetch(PDO::FETCH_ASSOC));
@@ -57,16 +58,17 @@ final class BuilderRedirectPublication
         $context['selected_error'] = null;
         $context['selected_page_bindings'] = null;
         $context['selected_only_page_paths'] = [];
+        $context['selected_routing'] = null;
         if ($state['selected_release_id'] !== null) {
             try {
                 $selected = $this->release($site, $state['selected_release_id']);
-                /** @var array{pages:list<array{page_id:int,revision_id:int,path:string}>} $manifest */
-                $manifest = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+                $manifest = self::selectedPages($selected['manifestJson']);
+                $routing = self::routingFields($selected['manifestJson']);
                 /** @var array{pages:list<array{id:int|string,slug:string,current_revision_id?:int|string|null}>} $website */
                 $website = $context['website'];
                 /** @var array<int,array{path:string,revision:int}> $selectedPages */
                 $selectedPages = [];
-                foreach ($manifest['pages'] as $published) {
+                foreach ($manifest as $published) {
                     $selectedPages[$published['page_id']] = [
                         'path' => $published['path'], 'revision' => $published['revision_id'],
                     ];
@@ -88,6 +90,7 @@ final class BuilderRedirectPublication
                     }
                 }
                 $context['selected_page_bindings'] = $selectedPages;
+                $context['selected_routing'] = ['origin' => $routing['site']['origin'], 'redirects' => $routing['redirects']];
                 $context['selected_only_page_paths'] = array_column(array_diff_key($selectedPages, $currentIds), 'path');
             } catch (RuntimeException | \JsonException) {
                 // Keep recovery reachable without exposing backend exception details.
@@ -160,22 +163,23 @@ final class BuilderRedirectPublication
     /** @param list<int> $omitted */
     public function save(int $customer, int $service, int $actor, int $revision, string $rules, array $omitted): void
     {
-        $this->write($customer, $service, $actor, $revision, 'save', function (array $context) use ($rules, $omitted): void {
+        $this->write($customer, $service, $actor, $revision, 'save', function (int $site, array $context) use ($rules, $omitted): void {
             $this->validateDraft($context, $rules, $omitted);
-            $this->updateDraft((int) $context['website']['id'], $rules, $omitted);
+            $this->updateDraft($site, $rules, $omitted);
         });
     }
 
     public function revert(int $customer, int $service, int $actor, int $revision): void
     {
-        $this->write($customer, $service, $actor, $revision, 'revert', function (array $context): void {
-            $id = $context['redirect_state']['selected_release_id'];
+        $this->write($customer, $service, $actor, $revision, 'revert', function (int $site, array $context): void {
+            $state = self::redirectState($context['redirect_state'] ?? null);
+            $id = $state['selected_release_id'];
             if ($id === null) {
                 throw new RuntimeException('There is no selected release to restore from. Your saved redirect draft was not changed.');
             }
-            $draft = $this->releaseDraft((int) $context['website']['id'], (string) $id);
+            $draft = $this->releaseDraft($site, $id);
             $this->validateDraft($context, $draft['rules'], $draft['omitted']);
-            $this->updateDraft((int) $context['website']['id'], $draft['rules'], $draft['omitted']);
+            $this->updateDraft($site, $draft['rules'], $draft['omitted']);
         });
     }
 
@@ -184,7 +188,7 @@ final class BuilderRedirectPublication
     {
         $context = $this->context($customer, $service);
         $state = $context['redirect_state'];
-        $omitted = json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR);
+        $omitted = self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
         $report = $this->validateDraft($context, $state['rules_text'], $omitted);
         $context['report'] = $report;
         $context['candidate'] = null;
@@ -202,9 +206,9 @@ final class BuilderRedirectPublication
 
     public function publish(int $customer, int $service, int $actor, int $revision, string $expected): string
     {
-        return $this->write($customer, $service, $actor, $revision, 'publish', function (array $context) use ($expected, $actor): string {
-            $state = $context['redirect_state'];
-            $report = $this->validateDraft($context, $state['rules_text'], json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
+        return $this->write($customer, $service, $actor, $revision, 'publish', function (int $site, array $context) use ($expected, $actor): string {
+            $state = self::redirectState($context['redirect_state'] ?? null);
+            $report = $this->validateDraft($context, $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
             if (!$report['complete'] || $report['errors'] !== [] || $this->broken($report)) {
                 throw new RuntimeException('Repair the listed internal links before publishing.');
             }
@@ -212,7 +216,6 @@ final class BuilderRedirectPublication
             if (!hash_equals($artifact['id'], $expected)) {
                 throw new RuntimeException('The saved pages, assets or website binding changed. Review this release again.');
             }
-            $site = (int) $context['website']['id'];
             $q = $this->app->db()->prepare('SELECT id FROM website_builder_releases WHERE website_id = :site AND id = :id');
             $q->execute(['site' => $site, 'id' => $artifact['id']]);
             if ($q->fetchColumn() === false) {
@@ -220,7 +223,7 @@ final class BuilderRedirectPublication
                 $encoded['files'] = array_map('base64_encode', $artifact['files']);
                 $q = $this->app->db()->prepare('INSERT INTO website_builder_releases (id, website_id, payload_json, draft_json, actor_user_id, created_at) VALUES (:id, :site, :payload, :draft, :actor, NOW())');
                 $q->execute(['id' => $artifact['id'], 'site' => $site, 'payload' => json_encode($encoded, JSON_THROW_ON_ERROR),
-                    'draft' => json_encode(['rules' => $state['rules_text'], 'omitted' => json_decode($state['omitted_json'], true)], JSON_THROW_ON_ERROR), 'actor' => $actor]);
+                    'draft' => json_encode(['rules' => $state['rules_text'], 'omitted' => self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR))], JSON_THROW_ON_ERROR), 'actor' => $actor]);
             }
             // Read back and verify immutable bytes before selecting. Selection and audit commit together.
             $this->release($site, $artifact['id']);
@@ -231,17 +234,17 @@ final class BuilderRedirectPublication
 
     public function rollback(int $customer, int $service, int $actor, int $revision, string $id): void
     {
-        $this->write($customer, $service, $actor, $revision, 'rollback', function (array $context) use ($id): void {
-            $artifact = $this->release((int) $context['website']['id'], $id);
+        $this->write($customer, $service, $actor, $revision, 'rollback', function (int $site, array $context) use ($id): void {
+            $artifact = $this->release($site, $id);
             $this->assertBinding($artifact, $context);
-            $this->select((int) $context['website']['id'], $id);
+            $this->select($site, $id);
         });
     }
 
     public function withdraw(int $customer, int $service, int $actor, int $revision): void
     {
-        $this->write($customer, $service, $actor, $revision, 'withdraw', function (array $context): void {
-            $this->select((int) $context['website']['id'], null);
+        $this->write($customer, $service, $actor, $revision, 'withdraw', function (int $site): void {
+            $this->select($site, null);
         });
     }
 
@@ -373,11 +376,28 @@ final class BuilderRedirectPublication
         if (strlen($rules) > 8192 || !mb_check_encoding($rules, 'UTF-8') || count($omitted) > 100 || count(array_unique($omitted)) !== count($omitted)) {
             throw new RuntimeException('Use up to 20 plain-text redirect rules and the listed page choices.');
         }
-        $known = array_column($context['website']['pages'], 'id');
-        foreach ($omitted as $id) {
-            if (!in_array($id, array_map('intval', $known), true)) { throw new RuntimeException('Choose pages belonging to this website.'); }
+        /** @var mixed $website */
+        $website = $context['website'] ?? null;
+        if (!is_array($website) || !is_array($website['pages'] ?? null) || !array_is_list($website['pages'])) {
+            throw new RuntimeException('The saved website pages could not be verified.');
         }
-        $context['website']['pages'] = array_values(array_filter($context['website']['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
+        $excluded = array_fill_keys($omitted, true);
+        $known = [];
+        $included = [];
+        foreach ($website['pages'] as $page) {
+            if (!is_array($page) || (!is_string($page['id'] ?? null) && !is_int($page['id'] ?? null))) {
+                throw new RuntimeException('The saved website pages could not be verified.');
+            }
+            $id = filter_var($page['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false || isset($known[$id])) {
+                throw new RuntimeException('The saved website pages could not be verified.');
+            }
+            $known[$id] = true;
+            if (!isset($excluded[$id])) { $included[] = $page; }
+        }
+        if (array_diff_key($excluded, $known) !== []) { throw new RuntimeException('Choose pages belonging to this website.'); }
+        $website['pages'] = $included;
+        $context['website'] = $website;
         $report = $this->app->builder()->reviewSavedLinks($context, $rules);
         if ($report['errors'] !== []) { throw new RuntimeException(implode(' ', $report['errors'])); }
         return $report;
@@ -386,8 +406,11 @@ final class BuilderRedirectPublication
     /** @param array<mixed> $report */
     private function broken(array $report): bool
     {
-        foreach ($report['issues'] as $issue) {
-            if ($issue['reason'] !== 'This address uses a proposed redirect.') { return true; }
+        /** @var mixed $issues */
+        $issues = $report['issues'] ?? null;
+        if (!is_array($issues) || !array_is_list($issues)) { return true; }
+        foreach ($issues as $issue) {
+            if (!is_array($issue) || ($issue['reason'] ?? null) !== 'This address uses a proposed redirect.') { return true; }
         }
         return false;
     }
@@ -398,9 +421,9 @@ final class BuilderRedirectPublication
      */
     private function candidate(array $context): array
     {
-        $state = $context['redirect_state'];
+        $state = self::redirectState($context['redirect_state'] ?? null);
         $artifact = $this->app->builder()->buildWebsiteRelease((int) $context['service']['customer_id'], (int) $context['service']['id'],
-            $this->origin($context), $state['rules_text'], json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
+            $this->origin($context), $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
         return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context);
     }
 
@@ -442,7 +465,7 @@ final class BuilderRedirectPublication
 
     /**
      * @template T
-     * @param callable(array<mixed>):T $operation
+     * @param callable(int,array<mixed>):T $operation
      * @return T
      */
     private function write(int $customer, int $service, int $actor, int $revision, string $operationName, callable $operation): mixed
@@ -454,32 +477,48 @@ final class BuilderRedirectPublication
                 $engineQuery = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('website_redirect_drafts', 'website_builder_releases', 'website_pages', 'website_page_revisions')");
                 if ($engineQuery === false) { throw new RuntimeException('Cannot verify release table engines.'); }
                 $tables = $engineQuery->fetchAll(PDO::FETCH_COLUMN);
-                if (count($tables) !== 4 || array_filter($tables, static fn (string $engine): bool => strtolower($engine) !== 'innodb') !== []) {
+                if (count($tables) !== 4 || array_filter($tables, static fn (mixed $engine): bool => !is_string($engine) || strtolower($engine) !== 'innodb') !== []) {
                     throw new RuntimeException('Release tables must use InnoDB before publishing.');
                 }
             }
             PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
             $q = $pdo->prepare('SELECT w.id FROM websites w JOIN services s ON s.id = w.service_id WHERE s.id = :service AND s.customer_id = :customer' . $lock);
             $q->execute(['service' => $service, 'customer' => $customer]);
-            $site = $q->fetchColumn();
-            if ($site === false) { throw new RuntimeException('Website unavailable.'); }
+            $site = self::verifiedSiteId($q->fetchColumn());
             $q = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = :site ORDER BY id' . $lock);
             $q->execute(['site' => $site]); $q->fetchAll();
             $context = $this->context($customer, $service);
+            if (self::verifiedSiteId($context['website']['id'] ?? null) !== $site) {
+                throw new RuntimeException('The website binding changed. Your saved changes were not applied.');
+            }
             if ($context['redirect_state']['revision'] !== $revision) { throw new RuntimeException('These redirect settings changed. Reopen and compare your edits.'); }
             $q = $pdo->prepare('SELECT website_id FROM website_redirect_drafts WHERE website_id = :site');
             $q->execute(['site' => $site]);
             if ($q->fetchColumn() === false) {
                 $q = $pdo->prepare("INSERT INTO website_redirect_drafts (website_id, revision, rules_text, omitted_json) VALUES (:site, 0, '', '[]')"); $q->execute(['site' => $site]);
             }
-            $result = $operation($context);
+            $result = $operation($site, $context);
             $q = $pdo->prepare('SELECT revision, selected_release_id FROM website_redirect_drafts WHERE website_id = :site');$q->execute(['site' => $site]);$after = $q->fetch(PDO::FETCH_ASSOC);
             if ($after === false) { throw new RuntimeException('Redirect settings are unavailable. Reopen and try again.'); }
-            $this->app->audit()->log($actor, 'builder.release_' . $operationName, 'website', (int) $site, ['service_id' => $service,
+            $afterRevision = filter_var($after['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($afterRevision === false || !array_key_exists('selected_release_id', $after)
+                || ($after['selected_release_id'] !== null && !is_string($after['selected_release_id']))) {
+                throw new RuntimeException('Redirect settings are unavailable. Reopen and try again.');
+            }
+            $this->app->audit()->log($actor, 'builder.release_' . $operationName, 'website', $site, ['service_id' => $service,
                 'previous_release' => $context['redirect_state']['selected_release_id'], 'selected_release' => $after['selected_release_id'],
-                'previous_revision' => $revision, 'revision' => (int) $after['revision']]);
+                'previous_revision' => $revision, 'revision' => $afterRevision]);
             return $result;
         });
+    }
+
+    private static function verifiedSiteId(mixed $raw): int
+    {
+        if ((!is_int($raw) && !is_string($raw))
+            || ($site = filter_var($raw, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]])) === false) {
+            throw new RuntimeException('Website unavailable.');
+        }
+        return $site;
     }
 
     /** @param list<int> $omitted */
@@ -492,7 +531,7 @@ final class BuilderRedirectPublication
     private function select(int $site, ?string $id): void
     {
         $pdo = $this->app->db()->pdo();
-        $pages = $id === null ? [] : json_decode($this->release($site, $id)['manifestJson'], true, 512, JSON_THROW_ON_ERROR)['pages'];
+        $pages = $id === null ? [] : self::selectedPages($this->release($site, $id)['manifestJson']);
         $q = $pdo->prepare('UPDATE website_pages SET is_published = 0 WHERE website_id = :site');$q->execute(['site' => $site]);
         foreach ($pages as $page) {
             $q = $pdo->prepare('SELECT id FROM website_page_revisions WHERE id = :revision AND page_id = :page');$q->execute(['revision' => $page['revision_id'], 'page' => $page['page_id']]);
@@ -512,7 +551,47 @@ final class BuilderRedirectPublication
         $q = $this->app->db()->prepare('SELECT draft_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
         $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
         if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
-        return json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        /** @var mixed $draft */
+        $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($draft) || !is_string($draft['rules'] ?? null)) {
+            throw new RuntimeException('The saved release redirect draft is invalid.');
+        }
+        return ['rules' => $draft['rules'], 'omitted' => self::omittedPageIds($draft['omitted'] ?? null)];
+    }
+
+    /** @return list<int> */
+    private static function omittedPageIds(mixed $decoded): array
+    {
+        if (!is_array($decoded) || !array_is_list($decoded)) {
+            throw new RuntimeException('The saved release page choices are invalid.');
+        }
+        $ids = [];
+        foreach ($decoded as $id) {
+            if (!is_int($id) || $id < 1) {
+                throw new RuntimeException('The saved release page choices are invalid.');
+            }
+            $ids[] = $id;
+        }
+        return $ids;
+    }
+
+    /** @return list<array{page_id:int,revision_id:int,path:string}> */
+    private static function selectedPages(string $encoded): array
+    {
+        /** @var mixed $manifest */
+        $manifest = json_decode($encoded, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest) || !is_array($manifest['pages'] ?? null) || !array_is_list($manifest['pages'])) {
+            throw new RuntimeException('Checked release page metadata is invalid.');
+        }
+        $pages = [];
+        foreach ($manifest['pages'] as $page) {
+            if (!is_array($page) || !is_int($page['page_id'] ?? null) || $page['page_id'] < 1
+                || !is_int($page['revision_id'] ?? null) || $page['revision_id'] < 1 || !is_string($page['path'] ?? null)) {
+                throw new RuntimeException('Checked release page metadata is invalid.');
+            }
+            $pages[] = ['page_id' => $page['page_id'], 'revision_id' => $page['revision_id'], 'path' => $page['path']];
+        }
+        return $pages;
     }
 
     /** @return array{id:string,manifestJson:string,files:array<string,string>} */

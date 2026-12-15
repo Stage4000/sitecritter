@@ -32,6 +32,20 @@ return [
             test_assert_same(['.','..'],scandir($fixture->root.'/published'));test_assert_true(is_file($asset['disk']));
         });
     },
+    'Inline Store gives exact guidance for ordinary invalid prices without returning internal notices'=>static function():void {
+        $diagnostic = new App\Services\StoreProductValidation('Internal diagnostic reference 42');
+        test_assert_same('Check the product details and try again. Your edits have not been saved.', $diagnostic->draftNotice());
+        test_assert_same('Internal diagnostic reference 42', $diagnostic->getMessage());
+        with_store_products_fixture(static function($send, PDO $pdo):void {
+            test_assert_same(302, $send('POST', '/services/10/store/products/new', store_product_draft())['status']);
+            $before = $pdo->query('SELECT * FROM website_store_products')->fetchAll();
+            $response = store_product_inline_post($send, store_product_inline_fields(['price'=>'1.001']));
+            test_assert_same(422, $response['status']);
+            $body = json_decode($response['body'], true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same('Enter a valid USD price with up to two decimal places, such as 19.99.', $body['errors']['draft']);
+            test_assert_same($before, $pdo->query('SELECT * FROM website_store_products')->fetchAll());
+        });
+    },
     'Inline Store validation malformed bindings and query CSRF never alter the saved product'=>static function():void {
         with_store_products_fixture(static function($send,PDO $pdo):void {
             $send('POST','/services/10/store/products/new',store_product_draft());

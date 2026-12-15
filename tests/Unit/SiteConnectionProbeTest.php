@@ -108,4 +108,11 @@ return [
         }
         test_assert_same('https_unavailable',(new SiteConnectionHttps())->request('site.example.invalid','127.0.0.1',str_repeat('a',32),'proof')['tls']['reason']);
     },
+    'HTTPS peer comparison uses the verified canonical address and HTTPS port' => static function (): void {
+        $check = new ReflectionMethod(SiteConnectionHttps::class, 'matchesPeer');
+        test_assert_same(true, $check->invoke(null, '2606:4700:4700:0:0:0:0:1111', 443, '2606:4700:4700::1111'));
+        test_assert_same(true, $check->invoke(null, '93.184.216.34', 443, '93.184.216.34'));
+        test_assert_same(false, $check->invoke(null, '93.184.216.34', 80, '93.184.216.34'));
+        test_assert_same(false, $check->invoke(null, '93.184.216.35', 443, '93.184.216.34'));
+    },
 ];

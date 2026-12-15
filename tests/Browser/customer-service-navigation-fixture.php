@@ -60,6 +60,26 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
 $app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
     ALTER TABLE services ADD COLUMN suspension_reason TEXT;");
 
+$app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN name TEXT;
+    ALTER TABLE services ADD COLUMN plan_id INTEGER DEFAULT 1;
+    UPDATE services SET name = 'First website' WHERE id = 10;
+    CREATE TABLE plans(id INTEGER PRIMARY KEY, builder_enabled INTEGER);
+    CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT,builder_enrolled INTEGER);
+    CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,is_primary INTEGER);
+    INSERT INTO plans VALUES(1,1),(2,0);
+    INSERT INTO services(id,customer_id,name,status,service_type,parent_hold_service_id,plan_id) VALUES
+        (13,1,'Harbor Studio','active','website_hosting',NULL,1),
+        (14,1,'Coffee & Co.','active','website_hosting',99,1),
+        (22,1,'Fieldwork','active','website_hosting',NULL,1),
+        (23,1,'The Coast House','active','website_hosting',NULL,2),
+        (24,1,'Spring Workshop','awaiting_payment','website_hosting',NULL,1),
+        (25,2,'Private neighboring site','active','website_hosting',NULL,1);
+    INSERT INTO websites VALUES(1,13,'Harbor Studio',1),(2,14,'Coffee & Co.',1),(3,22,'Fieldwork',1),
+        (4,23,'The Coast House',0),(5,25,'Private neighboring site',1);
+    INSERT INTO domains VALUES(1,1,10,'first.example.invalid',1),(2,1,13,'harbor.example.invalid',1),
+        (3,1,22,'fieldwork.example.invalid',1),(4,1,23,'coast.example.invalid',1),
+        (5,2,22,'other-owner.example.invalid',1);");
+
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
@@ -100,6 +120,15 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
+    if ($path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
+        $_SERVER['REQUEST_URI'] = $uri;
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $directoryQuery);
+        $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, $directoryQuery, [], '', []), $app);
+        $html = (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response);
+        echo json_encode(['html' => $html], JSON_THROW_ON_ERROR) . "\n";
+        fflush(STDOUT);
+        continue;
+    }
     if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
         parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
@@ -135,6 +164,30 @@ while (($line = fgets(STDIN)) !== false) {
         ]];
     }
     if ($path === '/dashboard') {
+        if (isset($query['recent_pages'])) {
+            $data['services'] = [];
+            foreach ([22=>'North Studio', 23=>'South Studio'] as $id=>$name) {
+                $data['services'][] = array_replace($website, [
+                    'id'=>$id, 'name'=>$name, 'status'=>'active', 'billing_status'=>'not_required',
+                    'builder_enabled'=>1, 'onboarding'=>[], 'dashboard_domains'=>[], 'domains'=>[],
+                    'website'=>['id'=>$id+30, 'service_id'=>$id, 'builder_enrolled'=>1, 'publish_status'=>'draft',
+                        'pages'=>$id === 22
+                            ? [['id'=>701, 'title'=>'Summer menu', 'updated_at'=>'2026-12-10 12:40:00']]
+                            : [['id'=>714, 'title'=>'Open studios', 'is_homepage'=>1, 'updated_at'=>'2026-12-10 12:39:00'],
+                               ['id'=>709, 'title'=>str_repeat('longword', 12), 'updated_at'=>'2026-12-10 12:35:00']]],
+                ]);
+            }
+        }
+        if (isset($query['first_homepage'])) {
+            $first = array_replace($website, ['id'=>22, 'status'=>'active', 'domains'=>[], 'dashboard_domains'=>[],
+                'builder_enabled'=>1, 'website'=>['id'=>52,'builder_enrolled'=>1,'publish_status'=>'draft','pages'=>[],'import_jobs'=>[]]]);
+            $guide = new App\Services\OnboardingService();
+            $first['onboarding'] = $guide->serviceChecklist($first);
+            $data['services'] = [$first];
+            $data['dashboard_onboarding'] = $guide->dashboardSummary([$first]);
+            $data['dashboard_onboarding']['homepages'] = $query['first_homepage'] === 'blank'
+                ? [] : [['id'=>75, 'name'=>'Summer studio & workshop'], ['id'=>88, 'name'=>str_repeat('Long design name ', 12)]];
+        }
         if (($query['builder_fixture'] ?? null) === '1') {
             $builderWebsite = array_replace($website, ['id' => 22, 'name' => 'Builder website', 'status' => 'active',
                 'builder_enabled' => 1, 'child_services' => [], 'website' => ['id' => 52, 'builder_enrolled' => 1,
@@ -436,6 +489,12 @@ while (($line = fgets(STDIN)) !== false) {
         if (isset($query['mailbox_reference'])) {
             $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
                 mailboxReference: $query['mailbox_reference']);
+        }
+        if ($path === '/services/22' && isset($query['first_homepage'])) {
+            $service['domains'] = [];
+            $service['website']['import_jobs'] = [];
+            $data['onboarding'] = (new App\Services\OnboardingService())->serviceChecklist($service);
+            $data['onboarding']['next_step']['homepages'] = [['id'=>75, 'name'=>'Summer studio & workshop']];
         }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,

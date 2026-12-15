@@ -14,7 +14,8 @@ class BuilderTemplateDraftPolicy
     public function draftPageMetadata(array $templatePage, array $existingSlugs, bool $websiteHasPages): array
     {
         $title = trim((string) ($templatePage['title'] ?? '')) ?: 'Untitled page';
-        $preferredSlug = $this->normalizeSlug((string) ($templatePage['slug'] ?? '/'));
+        // The first draft becomes the homepage even if it started from a secondary page.
+        $preferredSlug = $websiteHasPages ? $this->normalizeSlug((string) ($templatePage['slug'] ?? '/')) : '/';
         $slug = $this->availableSlug($preferredSlug, $existingSlugs);
 
         $seoTitle = trim((string) ($templatePage['seo_title'] ?? '')) ?: $title;

@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {registerDraftComparison} from './blog-draft-comparison-cases.mjs';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -15,6 +16,7 @@ const fixture=fileURLToPath(new URL('./article-list-return-fixture.php', import.
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
+registerDraftComparison(() => browser, bootstrap);
 
 async function open(t,width,theme){
     const context=await browser.newContext({viewport:{width,height:1000},javaScriptEnabled:false,colorScheme:theme});
@@ -28,7 +30,7 @@ async function open(t,width,theme){
         if(['/assets/app.css','/assets/panel-product.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,url.pathname+url.search],{encoding:'utf8'}));
         const head='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css">';
-        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><main id="sitecritter-app-main">'+result.html+'</main></body></html>'});
+        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><div class="site-panel-shell"><aside aria-hidden="true"></aside><main id="sitecritter-app-main">'+result.html+'</main></div></body></html>'});
     });
     const page=await context.newPage();page.setDefaultTimeout(5000);return page;
 }
@@ -152,7 +154,7 @@ for(const width of [390,768,1024,1440])test(`unfiltered Blog prioritizes article
     }
     await filterSummary.press('Enter');
     assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).isVisible(),true);
-    const sourceSummary=page.locator('summary').getByText('Open a saved article source as a new draft',{exact:true});
+    const sourceSummary=page.locator('summary').getByText('Import draft',{exact:true});
     assert.equal(await sourceSummary.locator('..').evaluate(el=>el.open),false,'Opening the filter does not open the separate article recovery tool.');
     await fits(page);
 });

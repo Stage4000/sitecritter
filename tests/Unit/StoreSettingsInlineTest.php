@@ -52,7 +52,8 @@ return [
         with_store_settings_inline(static function ($post, $db): void {
             foreach (['','-1','0.5','2147483648',true,[],null] as $bad) {
                 $result = $post(['low_stock_threshold'=>$bad]);
-                test_assert_same(422, $result['status']); test_assert_true(isset($result['json']['errors']['threshold']));
+                test_assert_same(422, $result['status']);
+                test_assert_same(['threshold'=>'Enter a whole number of units from 0 to 2,147,483,647.'], $result['json']['errors']);
             }
             foreach (['01','+1','1.0',[],null,'9223372036854775808'] as $bad) {
                 $result = $post(['revision'=>$bad], '?revision=0');
@@ -62,6 +63,20 @@ return [
             test_assert_same(403, $post(['settings_identity'=>null], '?settings_identity=1:1:10:20')['status']);
             test_assert_same(422, $post(['low_stock_threshold'=>null], '?low_stock_threshold=5')['status']);
             test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_store_settings')->fetchColumn());
+        });
+    },
+    'An invalid saved stock threshold cannot produce a settings receipt or a follow-up write' => static function (): void {
+        with_store_settings_inline(static function ($post, $db, $app, $auth, $send): void {
+            test_assert_same(200, $post()['status']);
+            $db->exec('UPDATE website_store_settings SET low_stock_threshold = -1 WHERE website_id = 20');
+            $before = $db->query('SELECT * FROM website_store_settings')->fetchAll();
+            $get = $send('GET', '/services/10/store/settings', [], 1, ['customer']);
+            test_assert_same(503, $get['status']);
+            test_assert_true(!str_contains($get['body'], 'data-store-settings-snapshot'));
+            $result = $post(['revision'=>'1','low_stock_threshold'=>'9']);
+            test_assert_same(503, $result['status']);
+            test_assert_same(['ok'=>false], $result['json']);
+            test_assert_same($before, $db->query('SELECT * FROM website_store_settings')->fetchAll());
         });
     },
     'Store threshold writes recheck active customer and roles under their transaction locks' => static function (): void {

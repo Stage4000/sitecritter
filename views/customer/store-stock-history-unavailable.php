@@ -1,4 +1,9 @@
-<div class="site-workspace" style="max-width:68rem;margin:0 auto;padding:1rem">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-stock-history-unavailable' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$stockHistoryRefresh, $variantPath] = $scope('stockHistoryRefresh', 'variantPath');
+}
+?><div class="site-workspace" style="max-width:68rem;margin:0 auto;padding:1rem">
     <h1>Stock history unavailable</h1>
     <?php if (isset($stockHistoryRefresh)): ?>
         <p role="alert">The saved records no longer match the page you opened. No file was downloaded.</p>

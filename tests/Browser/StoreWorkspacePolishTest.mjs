@@ -307,3 +307,46 @@ test('Store product search keeps availability, draft context and the website ret
     assert.deepEqual(posts,[]);
     unchangedCommerce(responses.at(-1).state);
 });
+
+for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'dark']]) {
+    test(`working estimate cards show item and fixed-copy progress at ${width}px`, {timeout:45000}, async t => {
+        const {page, fixture, posts} = await environment(t, {width, javascript, theme});
+        const estimates = base + '/estimates';
+        assert.equal((await fixture({method:'POST', path:base+'/products/new', form:product})).status, 302);
+        assert.equal((await fixture({method:'POST', path:estimates+'/new', form:{...csrf, operation_key:'a'.repeat(64), title:'Office kit', notes:''}})).status, 302);
+
+        await page.goto(origin + estimates);
+        let card = page.locator('.estimate-list-card').filter({has:page.getByRole('link',{name:'Office kit',exact:true})});
+        assert.match(await card.innerText(), /0 items/);
+        assert.match(await card.innerText(), /Add items/);
+        await keyboard(page, card.getByRole('link',{name:'Add items to estimate',exact:true}));
+        await page.getByRole('heading',{name:'Working estimate 1',exact:true}).waitFor();
+
+        assert.equal((await fixture({method:'POST', path:estimates+'/1/items/new', form:{...csrf, operation_key:'b'.repeat(64),
+            revision:'1', product_id:'1', product_revision:'1', variant_id:'', variant_revision:'', quantity:'2'}})).status, 302);
+        await page.goto(origin + estimates);
+        card = page.locator('.estimate-list-card').filter({has:page.getByRole('link',{name:'Office kit',exact:true})});
+        assert.match(await card.innerText(), /1 item/);
+        assert.match(await card.innerText(), /Working estimate/);
+        assert.equal(await card.getByRole('link',{name:'View fixed copy',exact:true}).count(), 0);
+
+        assert.equal((await fixture({method:'POST', path:estimates+'/1', form:{...csrf, operation_key:'c'.repeat(64),
+            revision:'2', title:'Office kit', notes:'', quantities:{1:'2'}, intent:'copy'}})).status, 302);
+        await page.reload();
+        card = page.locator('.estimate-list-card').filter({has:page.getByRole('link',{name:'Office kit',exact:true})});
+        assert.match(await card.innerText(), /Fixed copy saved for this version/);
+        await capture(page, 'estimate-progress', width, theme); await fits(page);
+        await keyboard(page, card.getByRole('link',{name:'View fixed copy',exact:true}));
+        await page.getByRole('heading',{name:'Fixed estimate copy 1',exact:true}).waitFor();
+        await fits(page);
+
+        assert.equal((await fixture({method:'POST', path:estimates+'/1', form:{...csrf, operation_key:'d'.repeat(64),
+            revision:'2', title:'Office kit', notes:'', quantities:{1:'3'}, intent:'draft'}})).status, 302);
+        await page.goto(origin + estimates);
+        card = page.locator('.estimate-list-card').filter({has:page.getByRole('link',{name:'Office kit',exact:true})});
+        assert.match(await card.innerText(), /Changes since the last fixed copy/);
+        assert.equal(await card.getByRole('link',{name:'View fixed copy',exact:true}).count(), 0);
+        assert.deepEqual(posts, [], 'List browsing and fixed-copy navigation perform no write.');
+        await fits(page);
+    });
+}

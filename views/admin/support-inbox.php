@@ -1,4 +1,9 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/support-inbox' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$preferencesEnd, $preferencesStart, $staffInboxGuidance, $staffInboxMarkup, $supportInboxMarkup] = $scope('preferencesEnd', 'preferencesStart', 'staffInboxGuidance', 'staffInboxMarkup', 'supportInboxMarkup');
+}
+?><?php
 // Only the shipped local shell is adapted here. Visitor and standalone markup stay separate.
 $staffInboxMarkup = $supportInboxMarkup;
 $preferencesStart = '<div class="support-preferences" role="group" aria-label="Inbox preferences">';
@@ -42,7 +47,7 @@ ob_start();
 $staffInboxGuidance = (string) ob_get_clean();
 $staffInboxMarkup = str_replace('<div class="support-toolbar support-panel">', $staffInboxGuidance . '<div class="support-toolbar support-panel">', $staffInboxMarkup);
 ?>
-<link rel="stylesheet" href="/assets/staff-support-inbox.css?v=assignment-activity-1">
+<link rel="stylesheet" href="/assets/staff-support-inbox.css?v=assignment-activity-2">
 <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 <div class="container support-inbox support-inbox-panel staff-support-workspace" data-support-surface="admin-panel">
     <a id="support-signin" class="support-button support-primary" href="/login?support_return=admin" hidden>Sign in to SiteCritter</a>

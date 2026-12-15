@@ -1,4 +1,9 @@
-<link rel="stylesheet" href="/assets/paid-member-workspace.css?v=1">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/paid-members-unavailable' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$notice] = $scope('notice');
+}
+?><link rel="stylesheet" href="/assets/paid-member-workspace.css?v=1">
 <div class="site-workspace paid-member-workspace">
     <h1>Members unavailable</h1>
     <div class="alert alert-warning" role="alert"><?= e($notice) ?></div>

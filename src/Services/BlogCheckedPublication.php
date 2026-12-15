@@ -488,9 +488,11 @@ final class BlogCheckedPublication
             throw new \DomainException('This Blog requires a verified selected Builder release.');
         }
         $builder = $delivery['artifact'];
+        /** @var mixed $manifest */
         $manifest = json_decode($builder['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
-        if (!is_string($manifest['site']['origin'] ?? null) || !isset($builder['files']['index.html'])
-            || !in_array('/', array_column($manifest['pages'], 'path'), true)) {
+        if (!is_array($manifest) || !is_array($manifest['site'] ?? null)
+            || !is_string($manifest['site']['origin'] ?? null) || !isset($builder['files']['index.html'])
+            || !is_array($manifest['pages'] ?? null) || !in_array('/', array_column($manifest['pages'], 'path'), true)) {
             throw new RuntimeException('The checked Builder home and origin could not be verified.');
         }
         foreach (array_keys($builder['files']) as $file) {
@@ -546,11 +548,15 @@ final class BlogCheckedPublication
         $published = [];
         if ($previous !== null) {
             $old = $this->load($binding, $previous);
-            foreach ([$old['snapshot']['selected'], ...$old['snapshot']['published']] as $record) {
+            foreach (self::snapshotArticles($old['snapshot']) as $record) {
                 if ($record['id'] !== $article) {
                     $published[$record['id']] = $record;
-                    foreach([$record['media'],...($record['inline_media']??[])] as $image)if($image!==null) {
-                        $file=ltrim($image['path'],'/');$media[$file]=$old['files'][$file];
+                    foreach (self::articleImageReferences($record) as $image) {
+                        $file = ltrim($image['path'], '/');
+                        if (!isset($old['files'][$file])) {
+                            throw new RuntimeException('A previously verified Blog image is missing.');
+                        }
+                        $media[$file] = $old['files'][$file];
                     }
                 }
             }
@@ -570,6 +576,49 @@ final class BlogCheckedPublication
     }
 
     /**
+     * Return the original immutable article rows, without re-encoding or normalizing them.
+     * @param array<mixed> $snapshot
+     * @return list<array{id:int,media:mixed,inline_media?:mixed,...}>
+     */
+    private static function snapshotArticles(array $snapshot): array
+    {
+        $selected = $snapshot['selected'] ?? null;
+        $published = $snapshot['published'] ?? null;
+        if (!is_array($selected) || !is_array($published) || !array_is_list($published)) {
+            throw new RuntimeException('The Blog article snapshot could not be read.');
+        }
+        $rows = [];
+        foreach ([$selected, ...$published] as $row) {
+            if (!is_array($row) || !is_int($row['id'] ?? null) || $row['id'] < 1 || !array_key_exists('media', $row)) {
+                throw new RuntimeException('A Blog article snapshot has invalid metadata.');
+            }
+            $rows[] = $row;
+        }
+        return $rows;
+    }
+
+    /**
+     * @param array{media:mixed,inline_media?:mixed,...} $article
+     * @return list<array{path:string,sha256:string}>
+     */
+    private static function articleImageReferences(array $article): array
+    {
+        $inline = $article['inline_media'] ?? [];
+        if (!is_array($inline) || !array_is_list($inline)) {
+            throw new RuntimeException('The Blog inline image inventory could not be read.');
+        }
+        $images = $article['media'] === null ? $inline : [$article['media'], ...$inline];
+        $references = [];
+        foreach ($images as $image) {
+            if (!is_array($image) || !is_string($image['path'] ?? null) || !is_string($image['sha256'] ?? null)) {
+                throw new RuntimeException('A Blog image reference could not be read.');
+            }
+            $references[] = ['path' => $image['path'], 'sha256' => $image['sha256']];
+        }
+        return $references;
+    }
+
+    /**
      * @param array{customerId:int,origin:string,builderReleaseId:string,...} $binding
      * @param array<mixed> $snapshot
      * @param array<string,string> $media
@@ -581,14 +630,15 @@ final class BlogCheckedPublication
             'customerId' => $binding['customerId'], 'origin' => $binding['origin'], 'builderReleaseId' => $binding['builderReleaseId'],
         ]);
         $requiredMedia = [];
-        foreach ([$snapshot['selected'], ...$snapshot['published']] as $article) {
-            foreach([$article['media'],...($article['inline_media']??[])] as $image) {
-                if($image===null)continue;
-                $path=ltrim($image['path'],'/');$bytes=$media[$path]??null;
-                if($bytes===null||!hash_equals($image['sha256'],hash('sha256',$bytes))||!BlogReleaseMedia::validImage($bytes,pathinfo($path,PATHINFO_EXTENSION))) {
+        foreach (self::snapshotArticles($snapshot) as $article) {
+            foreach (self::articleImageReferences($article) as $image) {
+                $path = ltrim($image['path'], '/');
+                $bytes = $media[$path] ?? null;
+                if ($bytes === null || !hash_equals($image['sha256'], hash('sha256', $bytes))
+                    || !BlogReleaseMedia::validImage($bytes, pathinfo($path, PATHINFO_EXTENSION))) {
                     throw new RuntimeException('The immutable Blog image bytes could not be verified.');
                 }
-                $requiredMedia[$path]=$bytes;
+                $requiredMedia[$path] = $bytes;
             }
         }
         $files = $artifact['files'] + $requiredMedia;
@@ -688,10 +738,10 @@ final class BlogCheckedPublication
                 if (!is_int($asset) || $asset < 1 || !is_array($media) || ($media['asset_id'] ?? null) !== $asset
                     || ($media['website_id'] ?? null) !== $manifest['website_id'] || ($media['service_id'] ?? null) !== $manifest['service_id']
                     || !is_string($media['path'] ?? null) || !preg_match('~^/blog/media/([a-f0-9]{64})\.(?:png|jpg|gif|webp)$~D', $media['path'], $match)
-                    || ($media['sha256'] ?? null) !== $match[1]) {
+                    || !is_string($media['sha256'] ?? null) || $media['sha256'] !== $match[1]) {
                     throw new RuntimeException('An approved Blog media binding is invalid.');
                 }
-                $digest = $match[1];
+                $digest = $media['sha256'];
                 $paths[substr($media['path'], 1)] = $digest;
             }
             $body=BlogArticleBody::normalize($article['content']['body']??'');
@@ -702,7 +752,7 @@ final class BlogCheckedPublication
             foreach($inline as $index=>$image) {
                 if(!is_array($image)||($image['asset_id']??null)!==$ids[$index]||($image['website_id']??null)!==$manifest['website_id']
                     ||($image['service_id']??null)!==$manifest['service_id']||!is_string($image['path']??null)
-                    ||!preg_match('~^/blog/media/([a-f0-9]{64})\.(?:png|jpg|gif|webp)$~D',$image['path'],$inlineMatch)||($image['sha256']??null)!==$inlineMatch[1]) {
+                    ||!preg_match('~^/blog/media/([a-f0-9]{64})\.(?:png|jpg|gif|webp)$~D',$image['path'],$inlineMatch)||!is_string($image['sha256']??null)||$image['sha256']!==$inlineMatch[1]) {
                     throw new RuntimeException('The approved inline photo binding is invalid.');
                 }
                 $paths[substr($image['path'],1)]=$image['sha256'];$inlineDigests[]=['asset_id'=>$image['asset_id'],'sha256'=>$image['sha256']];

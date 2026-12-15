@@ -8,17 +8,23 @@ use DomainException;
 use PDO;
 use RuntimeException;
 
+/**
+ * @phpstan-type TopicChange array{id:int,revision:int,title:string,oldTopic:string,sourceJson:string,activePlan:bool,planVersion:?int,plannedArticleRevision:?int,localTime:?string,timezone:?string,plannedUtc:?string,pendingApproval:bool,approvalId:?string}
+ * @psalm-type TopicChange = array{id:int,revision:int,title:string,oldTopic:string,sourceJson:string,activePlan:bool,planVersion:?int,plannedArticleRevision:?int,localTime:?string,timezone:?string,plannedUtc:?string,pendingApproval:bool,approvalId:?string}
+ */
 final class BlogService
 {
     public function __construct(private readonly Application $app) {}
     /** @return array<mixed> */
-    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false,bool $includePlan=false,string $titleSearch=''):array
+    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false,bool $includePlan=false,string $titleSearch='',?BlogDraftFilter $releaseFilter=null):array
     {
         $site=$this->owned($customerId,$serviceId);
         $titleSearch=self::titleSearch($titleSearch);
         if($titleSearch===null){throw new DomainException('Invalid article search.');}
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
-        $params=['website'=>(int)$site['id']];$where='';if($before!==null){$where=' AND a.id<:before';$params['before']=$before;}
+        $params = ['website' => (int) $site['id']];
+        $where = ' FROM website_articles a INNER JOIN website_article_revisions r
+            ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website';
         if ($topic !== null) {
             if ($topic === '' || $topic !== trim($topic) || strlen($topic) > 80 || preg_match('//u', $topic) !== 1
                 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $topic)
@@ -54,31 +60,41 @@ final class BlogService
             $params['title_search'] = $pattern;
             $params['summary_search'] = $pattern;
         }
-        $rows=$this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website'.$where.' ORDER BY a.id DESC LIMIT 26',$params);
+        $comparison = [];
+        if ($releaseFilter !== null) {
+            [$comparison, $where, $params] = $this->compareDrafts($customerId, $serviceId, $releaseFilter, $where, $params);
+        }
+        if ($before !== null) {
+            $where .= ' AND a.id < :before';
+            $params['before'] = $before;
+        }
+        $rows = $this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json' . $where . ' ORDER BY a.id DESC LIMIT 26', $params);
         $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];$articlePhotos=[];
         foreach ($rows as $row) {
             $content = $this->decode((string) $row['content_json']);
             $articleSummary = ['id' => (int) $row['id'], 'title' => $content['title'], 'updated_at' => $row['updated_at']];
             if ($includeLayout) {
                 $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
-                $articlePhotos[(int)$row['id']] = ['asset' => $content['asset_id'], 'alt' => $content['alt_text']];
             } elseif ($includeTopics) {
                 $articleSummary['revision'] = (int) $row['revision'];
                 $articleSummary['category'] = $content['category'];
                 $articleSummary['summary'] = $content['summary'];
+            }
+            if ($includeLayout || $includeTopics) {
+                $articlePhotos[(int)$row['id']] = ['asset' => $content['asset_id'], 'alt' => $content['alt_text']];
             }
             $articles[] = $articleSummary;
         }
         $article=null;$history=['revisions'=>[],'nextVersionBefore'=>null,'versionsBefore'=>null];$selected=null;$assets=$this->assets((int)$site['id'],$serviceId);
         if($articleId!==null){
             $row=$this->rows('SELECT a.id,a.revision,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website AND a.id=:article',['website'=>(int)$site['id'],'article'=>$articleId])[0]??null;
-            if(!$row){throw new DomainException('Article unavailable.');}
+            if($row===null){throw new DomainException('Article unavailable.');}
             $content=$this->decode((string)$row['content_json']);$article=['id'=>$articleId,'revision'=>(int)$row['revision'],'content'=>$content];
             $history=$this->revisionPage((int)$site['id'], $articleId, null);
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
         $inlinePhotos=[];foreach($assets as $asset)$inlinePhotos[$asset['id']]=$asset['public_path'];
-        if ($includeLayout) {
+        if ($articlePhotos !== []) {
             foreach ($articles as &$entry) {
                 $photo = $articlePhotos[$entry['id']];
                 $entry['photo'] = is_int($photo['asset']) && isset($inlinePhotos[$photo['asset']])
@@ -88,6 +104,7 @@ final class BlogService
         }
         if($includeLayout && $article!==null)$inlinePhotos=$this->availableInlinePhotos($article['content']['body'],(int)$site['id'],$serviceId,$inlinePhotos);
         $workspace = ['inlinePhotos'=>$inlinePhotos,'service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$history['revisions'],'nextVersionBefore'=>$history['nextVersionBefore'],'versionsBefore'=>null,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        $workspace += $comparison;
         if ($includeTopics) {
             $categoryJson = "JSON_EXTRACT(r.content_json, '$.category')";
             $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -114,7 +131,7 @@ final class BlogService
         }
         if ($includeLayout) {
             $workspace['blogLayout'] = $this->currentLayout((int) $site['id']);
-            $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
+            $theme = (new BuilderSiteSettings())->hydrateStored($site['theme_json']);
             $accent = (string) $theme['accent'];
             $workspace['blogAccent'] = preg_match('/^#[0-9a-fA-F]{6}$/D', $accent) ? $accent : '#124a83';
             if ($article !== null) {
@@ -132,6 +149,43 @@ final class BlogService
             }
         }
         return $workspace;
+    }
+
+    /**
+     * Use the same verified release for the counts, filtered page and labels.
+     * The title and topic scope the counts, the paging cursor never does.
+     * @param array<string,int|string> $params
+     * @return array{array<string,mixed>,string,array<string,int|string>}
+     */
+    private function compareDrafts(int $customer, int $service, BlogDraftFilter $filter, string $where, array $params): array
+    {
+        try {
+            $versions = (new BlogCheckedPublication($this->app))->selectedArticleVersions($customer, $service);
+            if ($versions === null) {
+                return [['selectedBlogState' => 'none', 'requestedReleaseFilter' => $filter], $where, $params];
+            }
+            [$expression, $bindings] = BlogDraftFilter::classification($versions);
+        } catch (\Throwable) {
+            // A held or unverifiable release must never turn into "not included".
+            return [['selectedBlogState' => 'unavailable', 'requestedReleaseFilter' => $filter], $where, $params];
+        }
+        $counts = array_fill_keys(array_column(BlogDraftFilter::cases(), 'value'), 0);
+        $totals = $this->rows("SELECT $expression AS draft_state, COUNT(*) AS total" . $where . ' GROUP BY draft_state',
+            $params + $bindings);
+        foreach ($totals as $row) {
+            $counts[(string) $row['draft_state']] = (int) $row['total'];
+            $counts['all'] += (int) $row['total'];
+        }
+        if ($filter !== BlogDraftFilter::All) {
+            $where .= " AND ($expression) = :release_filter";
+            $params += $bindings + ['release_filter' => $filter->value];
+        }
+        return [[
+            'selectedBlogState' => 'verified',
+            'selectedBlogVersions' => $versions,
+            'releaseCounts' => $counts,
+            'releaseFilter' => $filter,
+        ], $where, $params];
     }
 
     /** @param array{localTime: string, timezone: string, checkedUtc: string} $time */
@@ -325,16 +379,30 @@ final class BlogService
     {
         if($sourceRevision<1){throw new DomainException('Saved version unavailable.');}
         $context=$this->workspace($customerId,$serviceId,$articleId);
+        if(!is_array($context['website']??null) || !is_int($context['website']['id']??null) || $context['website']['id']<1
+            || !is_array($context['article']??null) || ($context['article']['id']??null)!==$articleId
+            || !is_int($context['article']['revision']??null) || $context['article']['revision']<1
+            || !is_array($context['article']['content']??null) || !array_key_exists('body',$context['article']['content'])
+            || !is_array($context['inlinePhotos']??null)) {
+            throw new DomainException('Saved version unavailable.');
+        }
+        $websiteId=$context['website']['id'];
+        $currentContent=$context['article']['content'];
+        $inlinePhotos=[];
+        foreach(array_keys($context['inlinePhotos']) as $photoId){
+            if(!is_int($photoId) || $photoId<1 || !is_string($context['inlinePhotos'][$photoId]))throw new DomainException('Saved version unavailable.');
+            $inlinePhotos[$photoId]=$context['inlinePhotos'][$photoId];
+        }
         $row=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision',['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
-        if(!$row){throw new DomainException('Saved version unavailable.');}
+        if($row===null){throw new DomainException('Saved version unavailable.');}
         $content=$this->decode((string)$row['content_json']);$selected=null;
-        foreach($this->assets((int)$context['website']['id'],$serviceId) as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
-        $context['currentArticleContent']=$context['article']['content'];
+        foreach($this->assets($websiteId,$serviceId) as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
+        $context['currentArticleContent']=$currentContent;
         $context['currentRevision']=$context['article']['revision'];$context['sourceRevision']=$sourceRevision;
         $context['article']=['id'=>$articleId,'revision'=>$sourceRevision,'content'=>$content];
         $context['selectedAsset']=$selected;$context['sourcePhotoUnavailable']=$content['asset_id']!==null && $selected===null;
-        $context['inlinePhotos']=$this->availableInlinePhotos($content['body'],(int)$context['website']['id'],$serviceId,$context['inlinePhotos']);
-        $context['inlinePhotos']=$this->availableInlinePhotos($context['currentArticleContent']['body'],(int)$context['website']['id'],$serviceId,$context['inlinePhotos']);
+        $context['inlinePhotos']=$this->availableInlinePhotos($content['body'],$websiteId,$serviceId,$inlinePhotos);
+        $context['inlinePhotos']=$this->availableInlinePhotos($currentContent['body'],$websiteId,$serviceId,$context['inlinePhotos']);
         $context['sourceCoverUnavailable']=$context['sourcePhotoUnavailable'];$context['sourceInlinePhotosUnavailable']=false;
         foreach(BlogArticleBody::imageIds($content['body']) as $id)if(!isset($context['inlinePhotos'][$id]))$context['sourceInlinePhotosUnavailable']=true;
         $context['sourcePhotoUnavailable']=$context['sourceCoverUnavailable']||$context['sourceInlinePhotosUnavailable'];
@@ -347,10 +415,10 @@ final class BlogService
         return BlogTransaction::run($this->app->db()->pdo(),$actor,$customerId,function()use($customerId,$serviceId,$articleId,$sourceRevision,$expectedCurrentRevision,$actor):int {
             $site=$this->owned($customerId,$serviceId,true);
             $article=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$articleId,'website'=>(int)$site['id']])[0]??null;
-            if(!$article){throw new DomainException('Article unavailable.');}
+            if($article===null){throw new DomainException('Article unavailable.');}
             if((int)$article['revision']!==$expectedCurrentRevision){throw new BlogConflict('The current draft changed.');}
             $source=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision'.$this->lock(),['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
-            if(!$source){throw new DomainException('Saved version unavailable.');}
+            if($source===null){throw new DomainException('Saved version unavailable.');}
             $content=$this->decode((string)$source['content_json']);
             $this->requireArticlePhotos($content,(int)$site['id'],$serviceId);
             $revision=$expectedCurrentRevision+1;
@@ -384,7 +452,7 @@ final class BlogService
             $this->requireArticlePhotos($content,(int)$site['id'],$serviceId);
             $id=$articleId;
             if($id===null){if($expectedRevision!==0){throw new BlogConflict('Draft changed.');}$this->execute('INSERT INTO website_articles(website_id,revision,created_at,updated_at) VALUES(:website,0,NOW(),NOW())',['website'=>(int)$site['id']]);$id=(int)$this->app->db()->pdo()->lastInsertId();}
-            else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if(!$row){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
+            else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if($row===null){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
             if($articleId!==null && is_string($content['body'])) {
                 $previous=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:id AND revision=:revision'.$this->lock(),['id'=>$id,'revision'=>$expectedRevision])[0]??null;
                 if($previous!==null && is_array($this->decode((string)$previous['content_json'])['body']))throw new BlogDraftValidation('Keep every section by reopening this article in its structured editor. An older plain-text form cannot replace it.');
@@ -443,6 +511,7 @@ final class BlogService
             foreach ($proposal['changes'] as $change) {
                 // Copy the stored object and change only category, retaining all other saved fields.
                 $content = json_decode($change['sourceJson'], true, 512, JSON_THROW_ON_ERROR);
+                if (!is_array($content)) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftChanged);
                 $content['category'] = $topic;
                 $revision = $change['revision'] + 1;
                 $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at)
@@ -453,13 +522,14 @@ final class BlogService
                 $updated->execute(['new'=>$revision, 'article'=>$change['id'], 'site'=>$website, 'old'=>$change['revision']]);
                 if ($updated->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::DraftChanged);
                 if ($change['activePlan']) {
+                    $planVersion = $change['planVersion'] ?? throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::PlanChanged);
                     $plan = $this->app->db()->pdo()->prepare('UPDATE website_blog_publication_plans SET cancelled=1,
                         plan_version=:new WHERE article_id=:article AND plan_version=:old AND cancelled=0');
-                    $plan->execute(['new'=>$change['planVersion']+1, 'article'=>$change['id'], 'old'=>$change['planVersion']]);
+                    $plan->execute(['new'=>$planVersion+1, 'article'=>$change['id'], 'old'=>$planVersion]);
                     if ($plan->rowCount() !== 1) throw BlogConflict::forTopicOrganization(BlogTopicsConflictReason::PlanChanged);
                     $cancelled++;
                     $this->app->audit()->log($actor, 'blog.publication_plan_cancelled', 'website_article', $change['id'],
-                        ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$change['planVersion']+1,
+                        ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$planVersion+1,
                             'reason'=>'topic_change', 'review'=>$reviewHash]);
                 }
                 if ($change['pendingApproval']) {
@@ -507,7 +577,7 @@ final class BlogService
 
     /** @param array<mixed> $site
      * @param list<array<mixed>> $rows
-     * @return array<mixed> */
+     * @return array{website:int,topic:string,changes:list<TopicChange>,hash:string} */
     private function topicChangeProposal(array $site, int $service, array $rows, string $topic, bool $lock): array
     {
         $assets = $this->assets((int)$site['id'], $service, $lock);
@@ -516,9 +586,14 @@ final class BlogService
         $fingerprints = [];
         foreach ($rows as $row) {
             $revision = (int)$row['revision'];
-            $content = $this->decode((string)$row['content_json']);
+            $sourceJson = $row['content_json'] ?? null;
+            if (!is_string($sourceJson)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
+            $content = $this->decode($sourceJson);
+            $title = $content['title'] ?? null;
+            $oldTopic = $content['category'] ?? null;
+            if (!is_string($title) || !is_string($oldTopic)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
             if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new BlogTopicRejected(BlogTopicRejection::DraftVersion);
-            if ($content['category'] === $topic) {
+            if ($oldTopic === $topic) {
                 throw new BlogTopicRejected(BlogTopicRejection::AlreadyAssigned);
             }
             if ($content['asset_id'] !== null && !in_array($content['asset_id'], $available, true)) {
@@ -528,19 +603,26 @@ final class BlogService
             if ($active && ((int)$row['plan_version'] < 1 || (int)$row['plan_version'] >= PHP_INT_MAX - 1)) {
                 throw new BlogTopicRejected(BlogTopicRejection::PlanVersion);
             }
-            $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$content['title'],
-                'oldTopic'=>$content['category'], 'sourceJson'=>(string)$row['content_json'], 'activePlan'=>$active,
+            $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$title,
+                'oldTopic'=>$oldTopic, 'sourceJson'=>$sourceJson, 'activePlan'=>$active,
                 'planVersion'=>$row['plan_version'] === null ? null : (int)$row['plan_version'],
                 'plannedArticleRevision'=>$row['planned_article_revision'] === null ? null : (int)$row['planned_article_revision'],
-                'localTime'=>$row['local_time'], 'timezone'=>$row['timezone'], 'plannedUtc'=>$row['planned_at_utc'],
-                'pendingApproval'=>$row['approval_status'] === 'scheduled', 'approvalId'=>$row['approval_id']];
+                'localTime'=>self::topicStoredText($row['local_time']), 'timezone'=>self::topicStoredText($row['timezone']),
+                'plannedUtc'=>self::topicStoredText($row['planned_at_utc']),
+                'pendingApproval'=>$row['approval_status'] === 'scheduled', 'approvalId'=>self::topicStoredText($row['approval_id'])];
             // Bind every source byte plus current plan/approval state, not only labels visible in the review.
             $fingerprint = $row;
-            $fingerprint['content_json'] = hash('sha256', (string)$row['content_json']);
+            $fingerprint['content_json'] = hash('sha256', $sourceJson);
             $fingerprints[] = $fingerprint;
         }
         $hash = hash('sha256', json_encode(['website'=>(int)$site['id'], 'topic'=>$topic, 'sources'=>$fingerprints], JSON_THROW_ON_ERROR));
         return ['website'=>(int)$site['id'], 'topic'=>$topic, 'changes'=>$changes, 'hash'=>$hash];
+    }
+
+    private static function topicStoredText(mixed $value): ?string
+    {
+        if ($value !== null && !is_string($value)) throw new BlogTopicRejected(BlogTopicRejection::UnavailableDraft);
+        return $value;
     }
 
     /** @return array{revisions:list<array<mixed>>,nextVersionBefore:?int,versionsBefore:?int} */
@@ -575,7 +657,7 @@ final class BlogService
     private function owned(int $customer,int $service,bool $lock=false):array
     {
         $row=$this->rows('SELECT w.id,w.name,w.theme_json,w.builder_enrolled,s.service_type,s.name AS service_name,p.builder_enabled FROM services s INNER JOIN websites w ON w.service_id=s.id INNER JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer'.($lock?$this->lock():''),['service'=>$service,'customer'=>$customer])[0]??null;
-        if(!$row || !BuilderEnrollmentPolicy::allows(['service_type'=>$row['service_type'],'builder_enabled'=>$row['builder_enabled'],'website'=>['builder_enrolled'=>$row['builder_enrolled']]])){throw new DomainException('Website articles unavailable.');}return $row;
+        if($row===null || !BuilderEnrollmentPolicy::allows(['service_type'=>$row['service_type'],'builder_enabled'=>$row['builder_enabled'],'website'=>['builder_enrolled'=>$row['builder_enrolled']]])){throw new DomainException('Website articles unavailable.');}return $row;
     }
     /** @return list<array<mixed>> */
     private function assets(int $website,int $service,bool $lock=false):array

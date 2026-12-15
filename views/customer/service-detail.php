@@ -1,34 +1,74 @@
-<div class="container site-service-overview py-4">
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$activeCertificateIssuers, $activity, $activityBase, $activityCategoryInput, $activityLink] = $scope('activeCertificateIssuers', 'activity', 'activityBase', 'activityCategoryInput', 'activityLink');
+    [$activityPageInput, $amount, $authUser, $backLabel, $backPath] = $scope('activityPageInput', 'amount', 'authUser', 'backLabel', 'backPath');
+    [$backup, $backupByRestore, $backupCount, $backupHistory, $backupHistoryPath] = $scope('backup', 'backupByRestore', 'backupCount', 'backupHistory', 'backupHistoryPath');
+    [$backupId, $backupLink, $backupLookup, $backupPageInput, $backupReference] = $scope('backupId', 'backupLink', 'backupLookup', 'backupPageInput', 'backupReference');
+    [$backupReferenceInput, $backupSearchActive, $backupStatusInput, $backupsWithRestoreRequests, $badgeClass] = $scope('backupReferenceInput', 'backupSearchActive', 'backupStatusInput', 'backupsWithRestoreRequests', 'badgeClass');
+    [$canCheckConnection, $canEdit, $canManageForwarders, $canOpenConnection, $canOpenConnectionCheck] = $scope('canCheckConnection', 'canEdit', 'canManageForwarders', 'canOpenConnection', 'canOpenConnectionCheck');
+    [$certificate, $certificateDomain, $certificateDomainId, $certificateDomains, $certificateId] = $scope('certificate', 'certificateDomain', 'certificateDomainId', 'certificateDomains', 'certificateId');
+    [$certificateNow, $certificateRequests, $certificateStatus, $check, $checkEligible] = $scope('certificateNow', 'certificateRequests', 'certificateStatus', 'check', 'checkEligible');
+    [$child, $childService, $completedReference, $connectedDomains, $connection] = $scope('child', 'childService', 'completedReference', 'connectedDomains', 'connection');
+    [$connectionChecks, $connectionHeld, $connectionRecordId, $connectionRecordUrl, $connectionUrl] = $scope('connectionChecks', 'connectionHeld', 'connectionRecordId', 'connectionRecordUrl', 'connectionUrl');
+    [$copySettings, $datesNeedReview, $description, $destinationLink, $destinationQuery] = $scope('copySettings', 'datesNeedReview', 'description', 'destinationLink', 'destinationQuery');
+    [$destinationReview, $directoryAnchor, $directoryFiltered, $directoryForwarder, $directoryKey] = $scope('destinationReview', 'directoryAnchor', 'directoryFiltered', 'directoryForwarder', 'directoryKey');
+    [$directoryLabel, $directoryMailbox, $directoryParam, $directoryPath, $directoryQuery] = $scope('directoryLabel', 'directoryMailbox', 'directoryParam', 'directoryPath', 'directoryQuery');
+    [$directoryTotal, $dnsExportQuery, $dnsRecordFilter, $dnsSummary, $domain] = $scope('directoryTotal', 'dnsExportQuery', 'dnsRecordFilter', 'dnsSummary', 'domain');
+    [$domainSearch, $domain_check_feedback, $duration, $emailActive, $emailDirectory] = $scope('domainSearch', 'domain_check_feedback', 'duration', 'emailActive', 'emailDirectory');
+    [$emailDirectoryFilters, $emailDirectoryKind, $emailDomain, $emailDomainField, $emailHeld] = $scope('emailDirectoryFilters', 'emailDirectoryKind', 'emailDomain', 'emailDomainField', 'emailHeld');
+    [$entry, $event, $expired, $expiry, $expiryUnknown] = $scope('entry', 'event', 'expired', 'expiry', 'expiryUnknown');
+    [$failedConnectionChecks, $failure, $forwarder, $forwarderAction, $forwarderChangesBlocked] = $scope('failedConnectionChecks', 'failure', 'forwarder', 'forwarderAction', 'forwarderChangesBlocked');
+    [$forwarderServiceId, $forwarderState, $hasLookup, $hasSavedWebsiteDomains, $healthCheckIndex] = $scope('forwarderServiceId', 'forwarderState', 'hasLookup', 'hasSavedWebsiteDomains', 'healthCheckIndex');
+    [$healthChecks, $healthPolicy, $healthSetup, $highest, $historyFiltered] = $scope('healthChecks', 'healthPolicy', 'healthSetup', 'highest', 'historyFiltered');
+    [$hostname, $httpsSummary, $id, $inboxAddress, $isEmailService] = $scope('hostname', 'httpsSummary', 'id', 'inboxAddress', 'isEmailService');
+    [$isMailboxDirectory, $isSavedPrimary, $isWebsiteService, $issued, $issuer] = $scope('isMailboxDirectory', 'isSavedPrimary', 'isWebsiteService', 'issued', 'issuer');
+    [$kind, $label, $latestBackupEntry, $latestCompletedEntry, $latestRestore] = $scope('kind', 'label', 'latestBackupEntry', 'latestCompletedEntry', 'latestRestore');
+    [$latestRestoreBackup, $latestRestoreReference, $linkedEmailServices, $linkedForwarding, $localForwarderOptions] = $scope('latestRestoreBackup', 'latestRestoreReference', 'linkedEmailServices', 'linkedForwarding', 'localForwarderOptions');
+    [$lookupReference, $mailNotice, $mailNoticeTarget, $mailSetupMailbox, $mailZone] = $scope('lookupReference', 'mailNotice', 'mailNoticeTarget', 'mailSetupMailbox', 'mailZone');
+    [$mail_action_feedback, $mailbox, $mailboxBlockReason, $mailboxDomain, $mailboxDomains] = $scope('mail_action_feedback', 'mailbox', 'mailboxBlockReason', 'mailboxDomain', 'mailboxDomains');
+    [$mailboxFilters, $mailboxId, $mailboxPageLink, $mailboxState, $mailboxStatusPolicy] = $scope('mailboxFilters', 'mailboxId', 'mailboxPageLink', 'mailboxState', 'mailboxStatusPolicy');
+    [$mailboxTarget, $managedRenewalWindow, $manualBackupPending, $manualCoverage, $manualIncludesBuilder] = $scope('mailboxTarget', 'managedRenewalWindow', 'manualBackupPending', 'manualCoverage', 'manualIncludesBuilder');
+    [$manual_backup_pending, $match, $message, $nameserver, $newest] = $scope('manual_backup_pending', 'match', 'message', 'nameserver', 'newest');
+    [$newestCountByKind, $note, $notice, $number, $observedCertificateExpired] = $scope('newestCountByKind', 'note', 'notice', 'number', 'observedCertificateExpired');
+    [$offset, $onboarding, $otherDirectoryFilter, $otherDirectoryParam, $otherDirectoryQuery] = $scope('offset', 'onboarding', 'otherDirectoryFilter', 'otherDirectoryParam', 'otherDirectoryQuery');
+    [$page, $pageCount, $pageInput, $pageUrl, $pages] = $scope('page', 'pageCount', 'pageInput', 'pageUrl', 'pages');
+    [$params, $parent, $parentId, $parseReference, $pendingRawInvoice] = $scope('params', 'parent', 'parentId', 'parseReference', 'pendingRawInvoice');
+    [$perPage, $periodNote, $position, $primaryCertificateIssuer, $primaryCertificateState] = $scope('perPage', 'periodNote', 'position', 'primaryCertificateIssuer', 'primaryCertificateState');
+    [$primaryDelegationFailed, $primaryEmailDomainId, $primaryEmailDomains, $primaryTlsDomain, $provider] = $scope('primaryDelegationFailed', 'primaryEmailDomainId', 'primaryEmailDomains', 'primaryTlsDomain', 'provider');
+    [$query, $rank, $rawCurrentCoverage, $rawExpiry, $rawPaidCoverage] = $scope('query', 'rank', 'rawCurrentCoverage', 'rawExpiry', 'rawPaidCoverage');
+    [$rawPaidPosition, $readinessDetail, $readinessTitle, $recentReference, $record] = $scope('rawPaidPosition', 'readinessDetail', 'readinessTitle', 'recentReference', 'record');
+    [$recordId, $recordedFailure, $recordedPageCounts, $reference, $registrarRecordReview] = $scope('recordId', 'recordedFailure', 'recordedPageCounts', 'reference', 'registrarRecordReview');
+    [$renewalNotices, $requestedPage, $resolvedRegistrarStatus, $restore, $restoreId] = $scope('renewalNotices', 'requestedPage', 'resolvedRegistrarStatus', 'restore', 'restoreId');
+    [$restoreLookup, $restoreOutsideHistory, $restoreReference, $restoreReferenceInput, $restoreSearchActive] = $scope('restoreLookup', 'restoreOutsideHistory', 'restoreReference', 'restoreReferenceInput', 'restoreSearchActive');
+    [$restoreStatusLabel, $restoreTarget, $restoresByBackup, $retained, $returnKey] = $scope('restoreStatusLabel', 'restoreTarget', 'restoresByBackup', 'retained', 'returnKey');
+    [$returnValue, $reviewFirst, $reviewPriority, $savedAddressBlocked, $savedConnectionObservation] = $scope('returnValue', 'reviewFirst', 'reviewPriority', 'savedAddressBlocked', 'savedConnectionObservation');
+    [$savedDnsCount, $savedDnsFilter, $savedForwarderDestinations, $savedMailDnsGuide, $savedMailboxStorage] = $scope('savedDnsCount', 'savedDnsFilter', 'savedForwarderDestinations', 'savedMailDnsGuide', 'savedMailboxStorage');
+    [$savedPublicAddress, $savedRegistrarExpiry, $savedStatusFilter, $savedWebsiteDomains, $section] = $scope('savedPublicAddress', 'savedRegistrarExpiry', 'savedStatusFilter', 'savedWebsiteDomains', 'section');
+    [$sectionLinks, $selectedBackup, $service, $serviceActivity, $serviceNextStep] = $scope('sectionLinks', 'selectedBackup', 'service', 'serviceActivity', 'serviceNextStep');
+    [$settingName, $settingValue, $setupAction, $setupCopy, $setupInvoiceUrl] = $scope('settingName', 'settingValue', 'setupAction', 'setupCopy', 'setupInvoiceUrl');
+    [$setupMailbox, $setupMailboxId, $setupStage, $setupStatus, $setupSteps] = $scope('setupMailbox', 'setupMailboxId', 'setupStage', 'setupStatus', 'setupSteps');
+    [$setupTitle, $setupUrl, $showSavedBackupDownloads, $showSavedEmailInventory, $showServiceInvoices] = $scope('setupTitle', 'setupUrl', 'showSavedBackupDownloads', 'showSavedEmailInventory', 'showServiceInvoices');
+    [$siteContentTools, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('siteContentTools', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $state, $status] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'state', 'status');
+    [$statusInput, $statusLabel, $statusOptions, $statusRows, $statusStyle] = $scope('statusInput', 'statusLabel', 'statusOptions', 'statusRows', 'statusStyle');
+    [$step, $storageClear, $storageOpen, $storagePath, $storageReview] = $scope('step', 'storageClear', 'storageOpen', 'storagePath', 'storageReview');
+    [$storageSample, $storageUrl, $storageWarning, $submission, $success] = $scope('storageSample', 'storageUrl', 'storageWarning', 'submission', 'success');
+    [$tlsTarget, $tool, $type, $uncoveredBackup, $unverifiedActive] = $scope('tlsTarget', 'tool', 'type', 'uncoveredBackup', 'unverifiedActive');
+    [$usableDates, $usedMiB, $validBackupStatus, $value, $verificationExpired] = $scope('usableDates', 'usedMiB', 'validBackupStatus', 'value', 'verificationExpired');
+    [$visibleBackupReferences, $visibleForwarders, $visibleHistoryIds, $visibleMailboxIds, $visibleMailboxes] = $scope('visibleBackupReferences', 'visibleForwarders', 'visibleHistoryIds', 'visibleMailboxIds', 'visibleMailboxes');
+    [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
+    [$workspaceProductsIndex, $workspaceSection, $year, $zone] = $scope('workspaceProductsIndex', 'workspaceSection', 'year', 'zone');
+}
+?><div class="container site-service-overview py-4">
     <?php
-    [$backPath, $backLabel] = match ($service['service_type']) {
-        'website_hosting' => ['/dashboard#websites', 'Back to websites'],
-        'email_service' => ['/dashboard#email', 'Back to email services'],
-        default => ['/dashboard', 'Back to dashboard'],
-    };
-    ?>
-    <header class="site-service-header d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
-        <div>
-            <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
-            <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
-            <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage your website, domains, backups and connected email.' ?></p>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <?php if (!empty($showServiceInvoices)): ?>
-                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
-                   href="/dashboard?invoice_service=<?= (int) $service['id'] ?>#invoices">View service invoices</a>
-            <?php endif; ?>
-            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
-        </div>
-    </header>
-    <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
-        <?php [$readinessTitle, $readinessDetail] = match ($service['service_type'] ?? null) {
-            'website_hosting' => ['Your website is not public yet.', 'Hosting is prepared; public access still needs to be verified.'],
-            'email_service' => ['Your email service is not active yet.', 'This service has a prepared status, but mail delivery has not been confirmed. Review email setup below.'],
-            default => ['This service is not active yet.', 'Review its saved setup status before relying on it.'],
-        }; ?>
-        <div class="alert alert-warning" role="status"><strong><?= e($readinessTitle) ?></strong> <?= e($readinessDetail) ?></div>
-    <?php endif; ?>
-    <?php
+        [$backPath, $backLabel] = match ($service['service_type']) {
+            'website_hosting' => ['/dashboard#websites', 'Back to websites'],
+            'email_service' => ['/dashboard#email', 'Back to email services'],
+            default => ['/dashboard', 'Back to dashboard'],
+        };
         $isEmailService = $service['service_type'] === 'email_service';
         $emailDirectory = $emailDirectoryFilters ?? \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
@@ -90,6 +130,54 @@
             <?php
         };
     ?>
+    <?php if ($isWebsiteService): ?>
+        <?php
+            $websiteHeld = (new \App\Services\SiteHealthChecklist())->deliveryHeld($service);
+            $primaryId = \App\Services\CustomerSupportGrants::id($primaryTlsDomain['id'] ?? null);
+            $primaryDomainPath = '/services/' . (int) $service['id'] . ($primaryId !== null ? '#connected-domain-' . $primaryId : '#domains');
+            require __DIR__ . '/partials/website-overview-style.php';
+        ?>
+        <header class="site-launch-header">
+            <div>
+                <p class="site-dashboard-kicker"><?= e($service['product_name']) ?></p>
+                <h1><?= e($service['name']) ?></h1>
+                <?php if ($primaryId !== null && !empty($primaryTlsDomain['domain_name'])): ?>
+                    <a class="site-launch-domain" href="<?= e($primaryDomainPath) ?>">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+                        <span><span class="visually-hidden">Primary domain details for </span><?= e($primaryTlsDomain['domain_name']) ?></span>
+                    </a>
+                <?php endif; ?>
+            </div>
+            <div class="site-launch-links">
+                <a href="<?= e($backPath) ?>"><span aria-hidden="true">←</span> <?= e($backLabel) ?></a>
+                <?php if (!empty($showServiceInvoices) && ($websiteHeld || $service['status'] !== 'awaiting_payment')): ?>
+                    <a href="/dashboard?invoice_service=<?= (int) $service['id'] ?>#invoices">View service invoices</a>
+                <?php endif; ?>
+            </div>
+        </header>
+    <?php else: ?>
+        <header class="site-service-header d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+            <div>
+                <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
+                <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
+                <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage your website, domains, backups and connected email.' ?></p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <?php if (!empty($showServiceInvoices)): ?>
+                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                       href="/dashboard?invoice_service=<?= (int) $service['id'] ?>#invoices">View service invoices</a>
+                <?php endif; ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
+            </div>
+        </header>
+        <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
+            <?php [$readinessTitle, $readinessDetail] = match ($service['service_type'] ?? null) {
+                'email_service' => ['Your email service is not active yet.', 'This service has a prepared status, but mail delivery has not been confirmed. Review email setup below.'],
+                default => ['This service is not active yet.', 'Review its saved setup status before relying on it.'],
+            }; ?>
+            <div class="alert alert-warning" role="status"><strong><?= e($readinessTitle) ?></strong> <?= e($readinessDetail) ?></div>
+        <?php endif; ?>
+    <?php endif; ?>
     <?php if ($isEmailService && (int) $service['email_accounts'] > 0): ?>
         <?php $sectionLinks['mail-connection'] = 'Connect a mail app'; ?>
     <?php endif; ?>
@@ -106,11 +194,23 @@
             $workspaceSection = 'overview';
             $workspaceHasSiteRecord = is_array($service['website'] ?? null);
             require __DIR__ . '/partials/site-navigation.php';
+            require __DIR__ . '/partials/website-overview.php';
         ?>
     <?php endif; ?>
 
+    <?php
+        $status = $service['status'];
+        if ($isWebsiteService && $websiteHeld && in_array($status, ['active', 'runtime_ready'], true)) {
+            $status = 'on_hold';
+        }
+        $statusLabel = match (true) {
+            $isWebsiteService && $status === 'runtime_ready' => 'Hosting prepared',
+            $isWebsiteService && $status === 'active' => 'Hosting active',
+            default => ucfirst(str_replace('_', ' ', (string) $status)),
+        };
+    ?>
     <dl class="site-service-summary mb-4" aria-label="Service summary">
-        <div><dt>Status</dt><dd><span class="<?= e(status_class($service['status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['status']))) ?></span></dd></div>
+        <div><dt>Status</dt><dd><span class="<?= e(status_class($status)) ?>"><?= e($statusLabel) ?></span></dd></div>
         <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></span></dd></div>
         <div><dt>Storage allowance</dt><dd><?= e((string) $service['storage_gb']) ?> GB</dd></div>
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
@@ -155,12 +255,20 @@
         </section>
     <?php endif; ?>
 
-    <?php if (!empty($service['suspension_reason']) || in_array($service['status'] ?? null, ['suspended', 'suspending'], true)): ?>
+    <?php if ($isWebsiteService && $websiteHeld): ?>
+        <div class="site-launch-hold mb-4" id="service-hold" tabindex="-1">
+            <strong>This service has a hold on record.</strong>
+            <?php if (!empty($service['suspended_at'])): ?>
+                <span>Started <?= e((string) $service['suspended_at']) ?>.</span>
+            <?php endif; ?>
+            Contact SiteCritter support with service #<?= (int) $service['id'] ?> for help.
+        </div>
+    <?php elseif (!$isWebsiteService && (!empty($service['suspension_reason']) || in_array($service['status'] ?? null, ['suspended', 'suspending'], true))): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
                 <div class="fw-semibold">Service hold</div>
                 <div>This service has a hold on record. Contact SiteCritter support if you need help with next steps.</div>
-                <?php if ($service['suspended_at']): ?>
+                <?php if (!empty($service['suspended_at'])): ?>
                     <div class="small mt-1">Started <?= e((string) $service['suspended_at']) ?></div>
                 <?php endif; ?>
             </div>
@@ -176,7 +284,7 @@
         </div>
     <?php endif; ?>
 
-    <?php if (is_array($onboarding['next_step'] ?? null)): ?>
+    <?php if (!$isWebsiteService && is_array($onboarding['next_step'] ?? null)): ?>
         <?php $serviceNextStep = $onboarding['next_step']; ?>
         <aside class="site-service-next mb-4" aria-labelledby="service-next-step-heading">
             <div class="site-service-next-copy">
@@ -191,8 +299,8 @@
     <?php endif; ?>
 
     <?php if ($service['service_type'] === 'website_hosting'): ?>
-        <details class="site-service-guidance mb-4">
-            <summary>Review the launch checklist <span class="d-block small text-muted fw-normal">Saved checks and guidance</span></summary>
+        <details class="site-service-guidance site-launch-checklist mb-4">
+            <summary>Review the launch checklist <span class="small text-muted fw-normal">Saved records for DNS, HTTPS, delivery and backups</span></summary>
             <?php require __DIR__ . '/partials/site-health.php'; ?>
         </details>
     <?php else: ?>
@@ -243,56 +351,12 @@
     <?php endif; ?>
 
     <div class="site-service-tasks">
-            <?php if (!$isEmailService): ?>
+            <?php if (!$isWebsiteService && !$isEmailService): ?>
             <div class="card table-card mb-4" id="website" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
-                    <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
-                        <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
-                        <p class="mb-3"><a href="/services/<?= e((string) $service['id']) ?>/builder">Manage pages and publish settings</a></p>
-                        <div class="table-responsive">
-                            <table class="table align-middle mb-0">
-                                <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Updated</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($service['website']['pages'] as $page): ?>
-                                        <tr>
-                                            <td><?= e($page['title']) ?></td>
-                                            <td><code><?= e($page['slug']) ?></code></td>
-                                            <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
-                                            <td><?= e((string) $page['updated_at']) ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                        <details class="site-service-advanced mt-3">
-                            <summary>Advanced website details</summary>
-                            <p class="mt-2 mb-0"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
-                        </details>
-                    <?php elseif ($isWebsiteService && in_array($service['website']['builder_enrolled'] ?? null, [1, '1', true], true)): ?>
-                        <p>This website is enrolled in Builder, but Builder editing isn’t available on this plan.</p>
-                        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#site-health">Review the saved publication status</a>
-                    <?php elseif ($isWebsiteService && $service['status'] === 'active'): ?>
-                        <?php require __DIR__ . '/partials/custom-website-operations.php'; ?>
-                        <?php if (!empty($service['builder_enabled']) && is_array($service['website'] ?? null)
-                            && empty($service['parent_hold_service_id'])): ?>
-                            <details class="site-service-advanced mt-3">
-                                <summary>Optional: use Builder for an empty website</summary>
-                                <p class="small text-muted mt-2">Only an empty website directory can be enrolled here. Existing website files are not converted automatically. If you already have files or old Builder content, contact support to plan a backed-up migration instead. Enrollment lets Builder manage future published output.</p>
-                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/enroll-builder">
-                                    <?= csrf_input() ?>
-                                    <div class="form-check mb-3">
-                                        <input class="form-check-input" type="checkbox" name="confirm_builder_enrollment" value="1" id="confirm-builder-enrollment" required>
-                                        <label class="form-check-label" for="confirm-builder-enrollment">I want to enroll this empty website and let the builder manage its published output.</label>
-                                    </div>
-                                    <button class="btn btn-outline-primary" type="submit">Enable website builder</button>
-                                </form>
-                            </details>
-                        <?php endif; ?>
-                    <?php elseif (!$isWebsiteService && $service['website']): ?>
+                    <?php if ($service['website']): ?>
                         <p class="mb-0">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
-                    <?php elseif ($isWebsiteService): ?>
-                        <?php require __DIR__ . '/partials/website-setup-pending.php'; ?>
                     <?php else: ?>
                         <p class="text-muted mb-0">This service does not have a website to manage.</p>
                     <?php endif; ?>
@@ -304,20 +368,30 @@
                 <div class="card-body">
                     <h2 class="h5 mb-3">Primary domain</h2>
                     <?php if ($service['service_type'] === 'website_hosting'): ?>
-                        <div class="border rounded p-3 bg-white mb-3">
-                            <div class="fw-semibold mb-2">Attach an existing domain</div>
-                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
-                                <?= csrf_input() ?>
-                                <div class="mb-3">
-                                    <label class="form-label" for="attach-domain-name">Domain name</label>
-                                    <input class="form-control" id="attach-domain-name" type="text" name="domain_name" placeholder="example.com" required>
-                                    <div class="form-text">Use this when you already own the domain with an external registrar.</div>
-                                </div>
-                                <button class="btn btn-outline-primary w-100" type="submit">Attach existing domain</button>
-                            </form>
-                        </div>
+                        <?php if ($hasSavedWebsiteDomains): ?>
+                            <div class="site-launch-links mb-2">
+                                <?php if ($primaryId !== null && !empty($primaryTlsDomain['domain_name'])): ?>
+                                    <strong><?= e($primaryTlsDomain['domain_name']) ?></strong>
+                                    <a href="<?= e($primaryDomainPath) ?>">Review domain settings</a>
+                                <?php else: ?>
+                                    <span><?= $tlsTarget['ambiguous'] ? 'More than one primary domain is saved.' : 'No single primary domain is confirmed.' ?></span>
+                                    <a href="<?= e($primaryDomainPath) ?>">Review connected domains</a>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                        <form class="site-launch-domain-form" method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
+                            <?= csrf_input() ?>
+                            <label class="form-label" for="attach-domain-name">Domain name</label>
+                            <div class="site-launch-domain-entry">
+                                <input class="form-control" id="attach-domain-name" type="text" name="domain_name" placeholder="example.com" aria-describedby="attach-domain-help" required>
+                                <button class="btn btn-outline-primary" type="submit">Attach existing domain</button>
+                            </div>
+                            <p class="form-text" id="attach-domain-help"><?= $hasSavedWebsiteDomains
+                                ? 'Attaching a different domain you own makes it primary. Your existing domains stay listed on this service.'
+                                : 'Use a domain you already own at another registrar.' ?></p>
+                        </form>
                         <details class="site-service-registration border rounded p-3 bg-white" id="domain-registration">
-                            <summary class="fw-semibold">Register through platform registrar<span class="d-block small text-muted fw-normal">Choose this only when you want to register a new domain for this website.</span></summary>
+                            <summary class="fw-semibold">Register through platform registrar<span class="d-block small text-muted fw-normal">Register a new domain to use as the primary address for this website.</span></summary>
                             <div class="mt-3">
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/search" class="mb-3">
                                 <?= csrf_input() ?>
@@ -420,7 +494,7 @@
                         <form method="get" action="/services/<?= (int) $service['id'] ?>#domains" role="search" aria-label="Find connected domain" class="mb-3">
                             <label class="form-label" for="connected-domain-search">Find connected domain</label>
                             <div class="d-flex flex-wrap gap-2">
-                                <input class="form-control flex-grow-1" style="min-width: 12rem; width: auto" id="connected-domain-search" type="search" name="domain_search" value="<?= e($domainSearch) ?>" maxlength="120" placeholder="Search by domain name">
+                                <input class="form-control flex-grow-1" style="min-width: min(12rem, 100%); max-width: 100%; width: auto" id="connected-domain-search" type="search" name="domain_search" value="<?= e($domainSearch) ?>" maxlength="120" placeholder="Search by domain name">
                                 <button class="btn btn-outline-primary" type="submit">Find</button>
                                 <?php if ($domainSearch !== ''): ?>
                                     <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>#domains">Show all</a>

@@ -7,6 +7,31 @@ use Tests\Support\BlogReleaseMediaFixture;
 require_once dirname(__DIR__) . '/Support/BuilderReleaseAssetsFixture.php';
 
 return [
+    'Builder release inventory requires the recorded byte length and exact digest' => static function (): void {
+        $fixture = new BlogReleaseMediaFixture(true);
+        try {
+            $artifact = builder_release_asset_snapshot($fixture);
+            BuilderReleaseAssets::verify($artifact);
+            $manifest = json_decode($artifact['manifestJson'], true, 32, JSON_THROW_ON_ERROR);
+            $entry = $manifest['files']['index.html'];
+            foreach ([
+                ['size' => (string) $entry['size'], 'sha256' => $entry['sha256']],
+                ['size' => $entry['size'], 'sha256' => str_repeat('0', 64)],
+                ['sha256' => $entry['sha256'], 'size' => $entry['size']],
+            ] as $invalid) {
+                $changed = $manifest;
+                $changed['files']['index.html'] = $invalid;
+                $json = json_encode($changed, JSON_THROW_ON_ERROR);
+                test_assert_throws(
+                    static fn () => BuilderReleaseAssets::verify(['manifestJson' => $json, 'id' => hash('sha256', $json)] + $artifact),
+                    RuntimeException::class,
+                    'Release file checksum or path mismatch.',
+                );
+            }
+        } finally {
+            $fixture->close();
+        }
+    },
     'Builder immutable photos preserve structured copy quotations alternative text and nonimage references byte for byte' => static function (): void {
         foreach ([false, true] as $managed) {
             $f = new BlogReleaseMediaFixture($managed);

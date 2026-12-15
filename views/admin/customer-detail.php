@@ -1,8 +1,50 @@
-<div class="container py-4 site-admin">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <div>
-            <h1 class="h3 mb-1"><?= e($customer['name']) ?></h1>
-            <p class="text-muted mb-0"><?= e($customer['billing_email']) ?></p>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/customer-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$billedServiceId, $billedServiceName, $checkoutReview, $customer, $domain] = $scope('billedServiceId', 'billedServiceName', 'checkoutReview', 'customer', 'domain');
+    [$freePlan, $freePlans, $invoice, $invoiceServiceRecord, $rawHostingAccess] = $scope('freePlan', 'freePlans', 'invoice', 'invoiceServiceRecord', 'rawHostingAccess');
+    [$rawHostingApprovalReceipt, $rawHostingOfferState, $service, $subscription, $supportEnabled] = $scope('rawHostingApprovalReceipt', 'rawHostingOfferState', 'service', 'subscription', 'supportEnabled');
+}
+$rawAccessVisible = isset($rawHostingAccess, $rawHostingApprovalReceipt)
+    && ($rawHostingAccess || ($customer['status'] ?? null) === 'active');
+$accountId = (int) $customer['id'];
+$filteredInvoices = !empty($invoiceServiceRecord);
+$sections = [
+    'services' => 'Services',
+    'invoices' => $filteredInvoices ? 'Filtered invoices' : 'Invoices',
+    'subscriptions' => 'Subscriptions',
+    'domains' => 'Domains',
+];
+$reviewIds = [];
+// Preserve the order and scope of the visible invoices. A review flag grants no additional access.
+foreach ($customer['invoices'] as $invoice) {
+    if (!empty($checkoutReview[(int) $invoice['id']])) {
+        $reviewIds[] = (int) $invoice['id'];
+    }
+}
+?>
+<div class="container py-4 site-admin account-record" data-account-id="<?= $accountId ?>">
+    <?php require __DIR__ . '/partials/customer-record-style.php'; ?>
+    <script src="/assets/account-review.js" defer></script>
+    <header class="record-header" id="customer-account" tabindex="-1">
+        <div class="record-identity">
+            <svg width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true" focusable="false">
+                <rect width="52" height="52" rx="15" fill="var(--dash-next)"/>
+                <path d="M10 16h29v22H10z" fill="var(--dash-surface)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="20" cy="24" r="3" fill="currentColor"/>
+                <path d="M15 32c1-5 9-5 10 0m4-8h5m-5 5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M39 6l2.7 6.3L48 15l-6.3 2.7L39 24l-2.7-6.3L30 15l6.3-2.7z" fill="currentColor"/>
+            </svg>
+            <div>
+                <div class="record-label">
+                    Customer #<?= $accountId ?>
+                    <?php if (!empty($customer['status'])): ?>
+                        <span class="<?= e(status_class($customer['status'])) ?>"><?= e($customer['status']) ?></span>
+                    <?php endif; ?>
+                </div>
+                <h1 class="h3 mb-1"><bdi><?= e($customer['name']) ?></bdi></h1>
+                <p class="text-muted mb-0"><bdi><?= e($customer['billing_email']) ?></bdi></p>
+            </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <?php if (!empty($supportEnabled)): ?>
@@ -17,10 +59,203 @@
                     <button type="submit" class="btn btn-outline-primary">Preview dashboard (read-only)</button>
                 </form>
             <?php endif; ?>
-            <a class="btn btn-outline-secondary" href="/admin/customers">Back to customers</a>
+            <a class="btn btn-outline-secondary" data-directory-back href="/admin/customers">Back to customers</a>
         </div>
+        <?php if (!empty($supportEnabled)): ?>
+            <p class="text-muted small mb-0">Signing in opens this workspace for up to 10 minutes. You can edit supported drafts, order services and view invoices without a customer login.</p>
+        <?php endif; ?>
+    </header>
+    <nav class="record-jumps" aria-label="Customer account sections">
+        <?php foreach ($sections as $key => $section): ?>
+            <a href="#customer-<?= e($key) ?>"><?= e($section) ?> <span><?= count($customer[$key] ?? []) ?></span></a>
+        <?php endforeach; ?>
+        <?php if (!empty($freePlans) || $rawAccessVisible): ?>
+            <a href="#customer-approvals">Hosting approvals</a>
+        <?php endif; ?>
+    </nav>
+    <?php if ($reviewIds): ?>
+        <aside class="record-reviews" id="checkout-reviews" tabindex="-1" aria-label="Checkouts needing review">
+            <strong><?= count($reviewIds) ?> <?= count($reviewIds) === 1 ? 'checkout needs' : 'checkouts need' ?> review</strong>
+            <a href="#invoice-<?= $reviewIds[0] ?>">Review invoice #<?= $reviewIds[0] ?></a>
+        </aside>
+    <?php endif; ?>
+
+    <?php if ($customer['services'] || $customer['invoices']): ?>
+        <div class="record-finder" role="search" aria-label="Find a service or invoice" hidden>
+            <label for="account-lookup">Find a service or invoice</label>
+            <div class="record-finder-controls">
+                <input class="form-control" id="account-lookup" type="search" maxlength="120" autocomplete="off"
+                       spellcheck="false" aria-describedby="account-lookup-help" aria-controls="account-matches">
+                <button type="button" class="btn btn-outline-primary" data-find>Find</button>
+            </div>
+            <p id="account-lookup-help">Use a service name or an exact number such as #123.<?= $filteredInvoices ? ' Only invoices for the selected service are included.' : '' ?></p>
+            <p role="status" aria-atomic="true"></p>
+            <ul class="list-unstyled mb-0" id="account-matches" aria-label="Matching records"></ul>
+        </div>
+    <?php endif; ?>
+
+    <section id="customer-services" tabindex="-1" aria-labelledby="customer-services-heading" class="record-panel">
+        <h2 id="customer-services-heading">Services</h2>
+        <?php if (!$customer['services']): ?>
+            <p class="text-muted mb-0">No services are attached to this customer.</p>
+        <?php else: ?>
+            <ul class="record-services list-unstyled mb-0" role="list">
+                <?php foreach ($customer['services'] as $service): ?>
+                    <?php
+                    $serviceId = (int) $service['id'];
+                    $serviceName = trim((string) ($service['name'] ?? ''));
+                    $isSelected = $filteredInvoices && $serviceId === (int) $invoiceServiceRecord['id'];
+                    ?>
+                    <li id="account-service-<?= $serviceId ?>" tabindex="-1">
+                        <div>
+                            <span class="record-label">Service #<?= $serviceId ?></span>
+                            <h3 class="h6 fw-bold mb-1"><bdi><?= e($serviceName !== '' ? $serviceName : $service['product_name']) ?></bdi></h3>
+                            <div class="small text-muted">
+                                <?php if ($serviceName !== ''): ?><bdi><?= e($service['product_name']) ?></bdi> · <?php endif; ?>
+                                <bdi><?= e($service['plan_name']) ?></bdi>
+                            </div>
+                        </div>
+                        <dl class="record-status">
+                            <div>
+                                <dt>Status</dt>
+                                <dd><span class="<?= e(status_class($service['status'])) ?>"><?= e(str_replace('_', ' ', $service['status'])) ?></span></dd>
+                            </div>
+                            <div>
+                                <dt>Billing</dt>
+                                <dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(str_replace('_', ' ', $service['billing_status'])) ?></span></dd>
+                            </div>
+                        </dl>
+                        <div class="record-actions">
+                            <a class="btn btn-outline-primary" href="/admin/services/<?= $serviceId ?>">Open service<span class="visually-hidden"> #<?= $serviceId ?></span></a>
+                            <a data-account-scope href="<?= $isSelected ? '' : '/admin/customers/' . $accountId . '?invoice_service=' . $serviceId ?>#customer-invoices"<?= $isSelected ? ' aria-current="true"' : '' ?>>
+                                View invoices<span class="visually-hidden"> for service #<?= $serviceId ?></span>
+                            </a>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
+
+    <section id="customer-invoices" tabindex="-1" aria-labelledby="customer-invoices-heading" class="record-panel">
+        <div class="record-invoice-heading">
+            <h2 id="customer-invoices-heading">Invoices</h2>
+            <a href="#customer-account">Customer #<?= $accountId ?> · <bdi><?= e($customer['name']) ?></bdi></a>
+            <button class="btn btn-outline-secondary" type="button" data-invoice-back hidden>Back to results</button>
+        </div>
+        <?php if ($filteredInvoices): ?>
+            <div class="record-filter">
+                <div>
+                    <strong>Showing invoices for <?= e($invoiceServiceRecord['name']) ?> (service #<?= (int) $invoiceServiceRecord['id'] ?>)</strong>
+                    <p class="small text-muted mb-0">Only invoices linked to this service alone are shown.</p>
+                </div>
+                <a href="#account-service-<?= (int) $invoiceServiceRecord['id'] ?>">Find service #<?= (int) $invoiceServiceRecord['id'] ?></a>
+                <a data-account-scope href="/admin/customers/<?= $accountId ?>#customer-invoices">Show all customer invoices</a>
+            </div>
+        <?php endif; ?>
+        <?php if (!$customer['invoices']): ?>
+            <p class="text-muted mb-0"><?= $filteredInvoices ? 'No invoices identify this one saved service.' : 'No invoice records for this customer.' ?></p>
+        <?php else: ?>
+            <p class="small text-muted">
+                Open the billed service to investigate a charge. This view does not take payments.
+                <?php if ($reviewIds): ?>
+                    For flagged invoices, check the earlier provider attempt before offering another payment link.
+                    <a href="#checkout-reviews">Review flagged checkouts</a>
+                <?php endif; ?>
+            </p>
+            <table class="record-invoices" aria-labelledby="customer-invoices-heading" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader">Invoice</th>
+                        <th scope="col" role="columnheader">Type</th>
+                        <th scope="col" role="columnheader">Billed service</th>
+                        <th scope="col" role="columnheader">Status</th>
+                        <th scope="col" role="columnheader">Total</th>
+                        <th scope="col" role="columnheader">Due</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                    <?php $reviewIndex = 0; ?>
+                    <?php foreach ($customer['invoices'] as $invoice): ?>
+                        <?php
+                        $billedServiceId = \App\Services\CustomerSupportGrants::id($invoice['billed_service_id'] ?? null);
+                        $billedServiceName = $invoice['billed_service_name'] ?? '';
+                        $invoiceId = (int) $invoice['id'];
+                        ?>
+                        <tr role="row" id="invoice-<?= $invoiceId ?>" tabindex="-1">
+                            <td>#<?= $invoiceId ?></td>
+                            <td><?= e(str_replace('_', ' ', $invoice['order_type'])) ?></td>
+                            <td>
+                                <?php if ($billedServiceId !== null && is_string($billedServiceName) && trim($billedServiceName) !== ''): ?>
+                                    <a href="/admin/services/<?= $billedServiceId ?>"><?= e($billedServiceName) ?></a>
+                                    <div class="small text-muted">Service #<?= $billedServiceId ?></div>
+                                <?php else: ?>
+                                    <span class="text-muted">No single service on record</span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <span class="<?= e(status_class($invoice['status'])) ?>"><?= e(str_replace('_', ' ', $invoice['status'])) ?></span>
+                                <?php if (!empty($checkoutReview[$invoiceId])): ?>
+                                    <p class="record-review-note"><strong>Checkout needs review.</strong></p>
+                                    <?php $reviewIndex++; ?>
+                                    <?php if (isset($reviewIds[$reviewIndex])): ?>
+                                        <a href="#invoice-<?= $reviewIds[$reviewIndex] ?>">Next review #<?= $reviewIds[$reviewIndex] ?></a>
+                                    <?php endif; ?>
+                                <?php endif; ?>
+                            </td>
+                            <td><?= e(\App\Services\DashboardInvoiceFilter::invoiceAmount($invoice['total_amount'] ?? null, $invoice['currency'] ?? null) ?? 'Saved amount unavailable') ?></td>
+                            <td><?= e((string) ($invoice['due_at'] ?? 'No due date')) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </section>
+
+    <div class="record-related">
+        <section id="customer-subscriptions" tabindex="-1" aria-labelledby="customer-subscriptions-heading" class="record-panel">
+            <h2 id="customer-subscriptions-heading">Subscriptions</h2>
+            <?php if (empty($customer['subscriptions'])): ?>
+                <p class="text-muted mb-0">No subscriptions recorded.</p>
+            <?php endif; ?>
+            <?php foreach (($customer['subscriptions'] ?? []) as $subscription): ?>
+                <div class="record-item">
+                    <div class="record-label">
+                        <?= e($subscription['product_name']) ?>
+                        <span class="<?= e(status_class($subscription['status'])) ?>"><?= e(str_replace('_', ' ', $subscription['status'])) ?></span>
+                    </div>
+                    <strong><?= e($subscription['service_name']) ?></strong> · <?= e($subscription['plan_name']) ?>
+                    <div class="small text-muted">Current period ends <?= e((string) ($subscription['current_period_ends_at'] ?: 'not active yet')) ?></div>
+                    <div class="small text-muted">Next renewal <?= e((string) ($subscription['next_invoice_at'] ?: 'not scheduled yet')) ?></div>
+                </div>
+            <?php endforeach; ?>
+        </section>
+        <section id="customer-domains" tabindex="-1" aria-labelledby="customer-domains-heading" class="record-panel">
+            <h2 id="customer-domains-heading">Domains</h2>
+            <?php if (!$customer['domains']): ?>
+                <p class="text-muted mb-0">No domains attached.</p>
+            <?php endif; ?>
+            <?php foreach ($customer['domains'] as $domain): ?>
+                <div class="record-item">
+                    <div class="record-label">
+                        Service #<?= (int) $domain['service_id'] ?>
+                        <span class="<?= e(status_class($domain['status'])) ?>"><?= e(str_replace('_', ' ', $domain['status'])) ?></span>
+                    </div>
+                    <strong><bdi><?= e($domain['domain_name']) ?></bdi></strong>
+                    <?php if (!empty($domain['registrar_provider'])): ?>
+                        <div class="small text-muted">Registrar <?= e((string) $domain['registrar_provider']) ?> · <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
+                    <?php endif; ?>
+                    <?php if (!empty($domain['expires_at'])): ?>
+                        <div class="small text-muted">Expires <?= e((string) $domain['expires_at']) ?></div>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        </section>
     </div>
 
+    <?php if (!empty($freePlans) || $rawAccessVisible): ?>
+        <h2 id="customer-approvals" tabindex="-1" class="h5 fw-bold mt-4">Hosting approvals</h2>
+    <?php endif; ?>
     <?php if (!empty($freePlans)): ?>
         <details class="mb-4">
             <summary>Approve one free website for this customer</summary>
@@ -37,12 +272,7 @@
             </form>
         </details>
     <?php endif; ?>
-
-    <?php if (!empty($supportEnabled)): ?>
-        <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. Open sites, edit supported drafts, order services, and view invoices from the customer’s workspace.</p>
-    <?php endif; ?>
-
-    <?php if (isset($rawHostingAccess, $rawHostingApprovalReceipt) && ($rawHostingAccess || ($customer['status'] ?? null) === 'active')): ?>
+    <?php if ($rawAccessVisible): ?>
         <section class="card table-card mb-4" aria-labelledby="raw-hosting-access-heading">
             <div class="card-body">
                 <h2 class="h5" id="raw-hosting-access-heading">Raw hosting eligibility</h2>
@@ -71,128 +301,4 @@
             </div>
         </section>
     <?php endif; ?>
-
-    <div class="row g-4">
-        <div class="col-lg-6">
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Services</h2>
-                    <div class="table-responsive" tabindex="0" role="region" aria-label="Customer services table">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th>Service</th><th>Status</th><th>Billing</th></tr></thead>
-                            <tbody>
-                                <?php if ($customer['services'] === []): ?><tr><td colspan="3" class="text-muted">No services are attached to this customer.</td></tr><?php endif; ?>
-                                <?php foreach ($customer['services'] as $service): ?>
-                                    <tr>
-                                        <td>
-                                            <div class="fw-semibold"><?= e($service['product_name']) ?></div>
-                                            <div class="small text-muted"><?= e($service['plan_name']) ?></div>
-                                            <div class="small"><a href="/admin/services/<?= e((string) $service['id']) ?>">Open</a></div>
-                                        </td>
-                                        <td><span class="<?= e(status_class($service['status'])) ?>"><?= e($service['status']) ?></span></td>
-                                        <td><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e($service['billing_status']) ?></span></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-6">
-            <div class="card table-card mb-4" id="customer-invoices" tabindex="-1">
-                <div class="card-body">
-                    <h2 class="h5 mb-2">Invoices</h2>
-                    <?php if (!empty($invoiceServiceRecord)): ?>
-                        <p class="text-break"><strong>Filtered to:</strong> <?= e($invoiceServiceRecord['name']) ?> (service #<?= (int) $invoiceServiceRecord['id'] ?>).</p>
-                        <p class="small text-muted">This view includes only invoices that identify this one saved service.</p>
-                        <a class="site-link d-inline-flex align-items-center mb-2" style="min-height:44px" href="/admin/customers/<?= (int) $customer['id'] ?>#customer-invoices">Show all customer invoices</a>
-                    <?php endif; ?>
-                    <p class="small text-muted">Open the linked service to investigate an invoice. A link is shown only when the saved invoice identifies one service for this customer. No payment is taken from this view.</p>
-                    <div class="table-responsive" tabindex="0" role="region" aria-label="Customer invoices table">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th scope="col">ID</th><th scope="col">Type</th><th scope="col">Billed service</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Due</th></tr></thead>
-                            <tbody>
-                                <?php if ($customer['invoices'] === []): ?><tr><td colspan="6" class="text-muted"><?= !empty($invoiceServiceRecord) ? 'No invoices identify this one saved service.' : 'No invoice records for this customer.' ?></td></tr><?php endif; ?>
-                                <?php foreach ($customer['invoices'] as $invoice): ?>
-                                    <tr>
-                                        <td>#<?= e((string) $invoice['id']) ?></td>
-                                        <td><?= e($invoice['order_type']) ?></td>
-                                        <td>
-                                            <?php
-                                            $billedServiceId = \App\Services\CustomerSupportGrants::id($invoice['billed_service_id'] ?? null);
-                                            $billedServiceName = $invoice['billed_service_name'] ?? '';
-                                            ?>
-                                            <?php if ($billedServiceId !== null && is_string($billedServiceName) && trim($billedServiceName) !== ''): ?>
-                                                <a class="d-inline-flex align-items-center text-break" style="min-height:44px" href="/admin/services/<?= $billedServiceId ?>"><?= e($billedServiceName) ?></a>
-                                            <?php else: ?>
-                                                <span class="text-muted">No single service on record</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td>
-                                            <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span>
-                                            <?php if (!empty($checkoutReview[(int)$invoice['id']])): ?>
-                                                <p class="small mb-0"><strong>Checkout needs review.</strong> Check the earlier provider attempt before offering another payment link.</p>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td><?= e(\App\Services\DashboardInvoiceFilter::invoiceAmount($invoice['total_amount'] ?? null, $invoice['currency'] ?? null) ?? 'Saved amount unavailable') ?></td>
-                                        <td><?= e((string) $invoice['due_at']) ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card table-card mb-4">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Subscriptions</h2>
-                    <div class="vstack gap-3">
-                        <?php if (empty($customer['subscriptions'])): ?>
-                            <p class="text-muted mb-0">No subscriptions recorded.</p>
-                        <?php endif; ?>
-                        <?php foreach (($customer['subscriptions'] ?? []) as $subscription): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($subscription['product_name']) ?></div>
-                                        <div class="small text-muted"><?= e($subscription['plan_name']) ?> / <?= e($subscription['service_name']) ?></div>
-                                    </div>
-                                    <span class="<?= e(status_class($subscription['status'])) ?>"><?= e($subscription['status']) ?></span>
-                                </div>
-                                <div class="small text-muted">Current period ends <?= e((string) ($subscription['current_period_ends_at'] ?: 'not active yet')) ?></div>
-                                <div class="small text-muted">Next renewal <?= e((string) ($subscription['next_invoice_at'] ?: 'not scheduled yet')) ?></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Domains</h2>
-                    <div class="vstack gap-3">
-                        <?php if (!$customer['domains']): ?>
-                            <p class="text-muted mb-0">No domains attached.</p>
-                        <?php endif; ?>
-                        <?php foreach ($customer['domains'] as $domain): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
-                                <div class="small text-muted">Service #<?= e((string) $domain['service_id']) ?></div>
-                                <?php if (!empty($domain['registrar_provider'])): ?>
-                                    <div class="small text-muted">Registrar: <?= e((string) $domain['registrar_provider']) ?> / <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
-                                <?php endif; ?>
-                                <?php if (!empty($domain['expires_at'])): ?>
-                                    <div class="small text-muted">Expires: <?= e((string) $domain['expires_at']) ?></div>
-                                <?php endif; ?>
-                                <div class="mt-2"><span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>

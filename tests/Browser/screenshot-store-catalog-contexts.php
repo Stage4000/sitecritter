@@ -62,7 +62,7 @@ function screenshot_store_catalog_screens(): array
             'published' => ['html' => $publishedChooser, 'view' => 'customer/store-catalog-publication', 'role' => 'customer'],
             'private-product' => ['html' => $previewProduct, 'role' => 'customer'],
         ], 'images' => [
-            ['path' => $privatePath, 'bytes' => $bytes, 'mime' => $mime, 'sha256' => $photo['sha256'], 'extension' => $photo['extension']],
+            ['path' => $privatePath . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986), 'bytes' => $bytes, 'mime' => $mime, 'sha256' => $photo['sha256'], 'extension' => $photo['extension']],
             ['path' => $publicImagePath, 'bytes' => $bytes, 'mime' => $mime, 'sha256' => $photo['sha256'], 'extension' => $photo['extension']],
         ]];
     } finally {

@@ -6,6 +6,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\BlogConflict;
 use App\Services\BlogTopicDirectory;
 use App\Services\BlogTopicQuery;
@@ -59,7 +61,7 @@ final class BlogTopicsController
             $topicAction = $request->bodyInput('topic_action') === 'clear' ? 'clear' : 'assign';
             try {
                 $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
                     $status = 419;
                     throw new BlogTopicRejected(BlogTopicRejection::SessionExpired);
                 }
@@ -81,7 +83,7 @@ final class BlogTopicsController
                     };
                     $result = $this->app->blog()->confirmTopicChanges($identity['customer'], $identity['service'], $identity['actor'],
                         $site, $selection, $target, $hash, $authorize);
-                    flash('success', $result['changed'] . ' saved drafts organized. ' . $result['plansCancelled']
+                    FlashMessages::add('success', $result['changed'] . ' saved drafts organized. ' . $result['plansCancelled']
                         . ' private time plans cancelled. ' . $result['approvalsHeld'] . ' pending release approvals need review.');
                     return new Response('', 303, ['Location'=>$query->url($identity['service'],
                         ['topic'=>$target === '' ? null : $target, 'unclassified'=>$target === '' ? '1' : null,

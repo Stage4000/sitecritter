@@ -11,6 +11,8 @@ use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\AdminPaymentHistory;
 use App\Services\AdminCatalogDraft;
+use App\Services\AdminServiceBilling;
+use App\Services\AdminWebsiteLaunch;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
@@ -68,6 +70,7 @@ class AdminController
 
         $data = [
             'paymentHistory' => $paymentHistory,
+            'websiteLaunchCounts' => AdminWebsiteLaunch::counts($this->app->db()->pdo()),
             'metrics' => [
                 'customers' => $this->countQuery('SELECT COUNT(*) FROM customers'),
                 'services' => $this->countQuery('SELECT COUNT(*) FROM services'),
@@ -440,30 +443,24 @@ class AdminController
             : '';
         $invalidSearch = !is_string($rawSearch) || strlen($rawSearch) > 480 || !mb_check_encoding($rawSearch, 'UTF-8')
             || mb_strlen($search, 'UTF-8') > 120 || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
-        $launchLabels = [
-            'payment' => 'Waiting for payment',
-            'preparing' => 'Preparing hosting',
-            'verification' => 'Waiting for public-access verification',
-            'failed' => 'Setup needs attention',
-        ];
+        $launchLabels = AdminWebsiteLaunch::LABELS;
         /** @var mixed $rawLaunch */
         $rawLaunch = $request->input('launch_stage', '');
         $launch = is_string($rawLaunch) && isset($launchLabels[$rawLaunch]) ? $rawLaunch : '';
         $invalidLaunch = $rawLaunch !== '' && $launch === '';
-        $launchPredicate = match ($launch) {
-            'payment' => "s.status = 'awaiting_payment'",
-            'preparing' => "s.status IN ('queued', 'provisioning', 'reactivating')",
-            'verification' => "s.status = 'runtime_ready'",
-            'failed' => "s.status IN ('failed', 'provisioning_failed', 'activation_failed')",
-            default => '',
-        };
+        $launchPredicate = AdminWebsiteLaunch::predicate($launch);
+        /** @var mixed $rawBilling */
+        $rawBilling = $request->input('billing_status', '');
+        $billing = is_string($rawBilling) && isset(AdminServiceBilling::LABELS[$rawBilling]) ? $rawBilling : '';
+        $invalidBilling = $rawBilling !== '' && $billing === '';
         /** @var mixed $rawBefore */
         $rawBefore = $request->input('before', '');
         $before = \App\Services\CustomerSupportGrants::id($rawBefore);
         $invalidCursor = $rawBefore !== '' && $before === null;
         $services = [];
         $nextBefore = null;
-        if (!$invalidSearch && !$invalidLaunch && !$invalidCursor) {
+        $invalid = $invalidSearch || $invalidLaunch || $invalidBilling || $invalidCursor;
+        if (!$invalid) {
             $conditions = [];
             $params = [];
             if ($search !== '') {
@@ -482,13 +479,17 @@ class AdminController
                 $conditions[] = "s.service_type = 'website_hosting'";
                 $conditions[] = $launchPredicate;
             }
+            if ($billing !== '') {
+                $conditions[] = 's.billing_status = :billing_status';
+                $params['billing_status'] = $billing;
+            }
             if ($before !== null) {
                 $conditions[] = 's.id < :service_before';
                 $params['service_before'] = $before;
             }
             $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
             $statement = $this->app->db()->pdo()->prepare(
-                "SELECT s.id, s.name, s.status, s.suspension_reason, s.billing_status, s.updated_at,
+                "SELECT s.id, s.name, s.status, s.suspension_reason, s.billing_status, s.updated_at, s.customer_id,
                         c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                  FROM services s
                  INNER JOIN customers c ON c.id = s.customer_id
@@ -512,10 +513,12 @@ class AdminController
             'websiteLaunchStage' => $launch,
             'websiteLaunchStageInvalid' => $invalidLaunch,
             'websiteLaunchStages' => $launchLabels,
+            'serviceBillingStatus' => $billing,
+            'serviceBillingInvalid' => $invalidBilling,
             'serviceBefore' => $before,
             'serviceNextBefore' => $nextBefore,
             'serviceCursorInvalid' => $invalidCursor,
-        ], ($invalidSearch || $invalidLaunch || $invalidCursor) ? 422 : 200)->withHeaders([
+        ], $invalid ? 422 : 200)->withHeaders([
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
         ]);
@@ -1098,17 +1101,20 @@ class AdminController
         return $id === false ? null : $id;
     }
 
+    /** @psalm-api Dispatcher entry point for GET /admin/audit. */
     public function audit(Request $request): Response
     {
+        $private = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer'];
         try {
-            $entries = $this->app->audit()->recent(50);
+            $history = $this->app->audit()->history($request->only(['q', 'entity', 'entity_id', 'actor', 'before', 'after']));
         } catch (RuntimeException) {
-            return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
+            return $this->app->render('admin/audit', ['auditUnavailable' => true, 'entries' => []], 503)->withHeaders($private);
+        }
+        if ($history === null) {
+            return new Response('Super admin access required.', 403, $private);
         }
 
-        return new Response($this->app->view()->render('admin/audit', compact('entries')), 200, [
-            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        return $this->app->render('admin/audit', $history, $history['auditErrors'] === [] ? 200 : 422)->withHeaders($private);
     }
 
     /**

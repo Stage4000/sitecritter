@@ -1,4 +1,22 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/site-connection' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$addressChange, $addressCoverage, $authUser, $canEdit, $change] = $scope('addressChange', 'addressCoverage', 'authUser', 'canEdit', 'change');
+    [$comparison, $comparisonSelected, $connectionActive, $connectionAttemptStates, $connectionBase] = $scope('comparison', 'comparisonSelected', 'connectionActive', 'connectionAttemptStates', 'connectionBase');
+    [$connectionBlocked, $connectionCanCheck, $connectionCanPrepare, $connectionChallenge, $connectionCurrentChallenge] = $scope('connectionBlocked', 'connectionCanCheck', 'connectionCanPrepare', 'connectionChallenge', 'connectionCurrentChallenge');
+    [$connectionHistoryOpen, $connectionLatest, $connectionNotice, $connectionPath, $connectionPaused] = $scope('connectionHistoryOpen', 'connectionLatest', 'connectionNotice', 'connectionPath', 'connectionPaused');
+    [$connectionReasons, $connectionReceipt, $connectionService, $connectionShowObservation, $connectionStates] = $scope('connectionReasons', 'connectionReceipt', 'connectionService', 'connectionShowObservation', 'connectionStates');
+    [$connectionTarget, $connectionTime, $connectionWorkspace, $currentHistory, $detail] = $scope('connectionTarget', 'connectionTime', 'connectionWorkspace', 'currentHistory', 'detail');
+    [$expiryChange, $historyEntry, $historyFilterSuffix, $httpStatus, $kind] = $scope('expiryChange', 'historyEntry', 'historyFilterSuffix', 'httpStatus', 'kind');
+    [$label, $message, $observation, $part, $partDescription] = $scope('label', 'message', 'observation', 'part', 'partDescription');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $step, $title] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'step', 'title');
+    [$unfinished, $value, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('unfinished', 'value', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $connectionService = $connectionWorkspace['service'];
 $connectionBase = '/services/' . (int) $connectionService['id'];
 $connectionPath = $connectionBase . '/connection';
@@ -40,18 +58,42 @@ $connectionBlocked = [
     'missing_domain' => 'Connect a primary domain before preparing a verification file.',
     'ambiguous_domain' => 'More than one primary domain is recorded. Review the domain setup before continuing.',
     'invalid_domain' => 'The saved primary domain cannot be used for this check. Review its setup.',
-    'service_inactive' => 'New checks are paused while this hosting service is inactive. Existing observations remain available below.',
-    'service_held' => 'New checks are paused while this hosting service is on hold. Existing observations remain available below.',
+    'service_inactive' => 'This hosting service is inactive. You can still read saved checks and download their summaries.',
+    'service_held' => 'This hosting service is on hold. You can still read saved checks and download their summaries.',
     'challenge_required' => 'Prepare a verification file to check the content served by this website.',
-    'challenge_expired' => 'This verification file has expired. Prepare a replacement and upload it before checking again.',
-    'target_changed' => 'The saved website target has changed. Prepare a replacement verification file for the current domain.',
+    'challenge_expired' => 'This file has expired. Create a new file, upload it, then check again.',
+    'target_changed' => 'The site address changed. Create and upload a new file for this domain.',
     'check_in_progress' => 'A check is in progress. Refresh this page to inspect its result.',
     'cooldown' => 'Please wait before running another check.',
-    'rate_limit' => 'This account has reached the hourly check limit. Wait and refresh before trying again.',
+    'rate_limit' => 'This account has reached its hourly check limit. Refresh when the waiting period ends.',
 ];
 $connectionCanPrepare = !$connectionPaused && $connectionWorkspace['canPrepare'];
 $connectionCanCheck = !$connectionPaused && $connectionWorkspace['canCheck'];
 $connectionCurrentChallenge = $connectionChallenge !== null && $connectionChallenge['state'] === 'active';
+// All actions are limited to the current workspace. An older result never
+// supersedes a changed domain, expired file, or check still in progress.
+$connectionReason = $connectionWorkspace['blockedReason'];
+$connectionWaiting = in_array($connectionReason, ['cooldown', 'rate_limit'], true);
+$connectionNeedsReplacement = $connectionCanPrepare && $connectionChallenge !== null
+    && in_array($connectionReason, ['challenge_expired', 'target_changed'], true);
+$connectionReady = $connectionTarget !== null && $connectionCanPrepare && $connectionCurrentChallenge && $connectionActive === null;
+$connectionGuide = $connectionReady && $connectionLatest !== null
+    ? \App\View\SiteConnectionGuidance::forObservation($connectionLatest, ($connectionWorkspace['openAddress'] ?? null) !== null)
+    : null;
+$connectionDownloadFirst = $connectionReady && $connectionLatest === null;
+$connectionDownloadInHeader = $connectionDownloadFirst || ($connectionGuide['action'] ?? null) === 'file';
+$connectionDownload = static function (string $style) use ($connectionChallenge, $connectionPath): void { ?>
+    <a class="btn <?= e($style) ?>" href="<?= e($connectionPath . '/challenge/' . $connectionChallenge['id']) ?>" download>Download verification file</a>
+<?php };
+$connectionRun = static function () use ($connectionChallenge, $connectionPath, $connectionCanCheck, $connectionReceipt): void { ?>
+    <form method="post" action="<?= e($connectionPath) ?>">
+        <?php $connectionReceipt(); ?>
+        <input type="hidden" name="action" value="check">
+        <input type="hidden" name="challenge_id" value="<?= e($connectionChallenge['id']) ?>">
+        <button class="btn btn-primary" type="submit"<?= $connectionCanCheck ? '' : ' disabled' ?>>Run check</button>
+    </form>
+<?php };
+
 $connectionAttemptStates = ['passed' => 'Observation recorded', 'failed' => 'Observation needs attention', 'unavailable' => 'Observation unavailable', 'checking' => 'Checking', 'uncertain' => 'Outcome not confirmed', 'superseded' => 'Superseded'];
 $connectionShowObservation = static function (array $observation, bool $detail = true) use ($connectionReasons, $connectionStates, $connectionBase, $connectionTime, $connectionTarget): void { ?>
     <?php $unfinished = in_array($observation['state'], ['checking', 'uncertain', 'superseded'], true); ?>
@@ -59,7 +101,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
     <p class="connection-observation-context">For <strong><?= e($observation['hostname']) ?></strong> · Requested <?= e($connectionTime($observation['requestedAt'])) ?><?php if ($observation['completedAt'] !== null): ?> · Finished <?= e($connectionTime($observation['completedAt'])) ?><?php endif; ?></p>
     <?php if (!$observation['matchesCurrentTarget']): ?><p class="connection-notice">This check belongs to an earlier target or verification file. It is not a current result.</p><?php endif; ?>
     <?php if ($observation['isStale']): ?><p class="connection-notice">This observation is over 15 minutes old. Its original result is retained; run a fresh check when available.</p><?php endif; ?>
-    <div class="connection-results">
+    <div class="connection-results"<?= $observation['isStale'] || !$observation['matchesCurrentTarget'] ? ' data-historical' : '' ?>>
         <?php foreach (['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'] as $kind => $title):
             $part = $observation[$kind];
             $partDescription = $unfinished ? 'No confirmed observation is recorded for this step.' : ($connectionReasons[$part['reason']] ?? 'No usable observation is available for this step.');
@@ -79,7 +121,11 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <p class="connection-state connection-state-<?= e($part['state']) ?>"><?= e($unfinished ? 'No confirmed result' : ($connectionStates[$part['state']] ?? 'Unavailable')) ?></p>
                 <p><?= e($partDescription) ?></p>
                 <?php if ($kind === 'tls' && !$unfinished && $part['state'] === 'passed' && is_string($observation['tlsExpiresAt'] ?? null)): ?>
-                    <p>Certificate presented at this check expires <time datetime="<?= e($observation['tlsExpiresAt']) ?>"><?= e($connectionTime($observation['tlsExpiresAt'])) ?></time>. This is a saved observation, not the certificate currently served.</p>
+                    <?php if (!empty($observation['observedCertificateExpired'])): ?>
+                        <p class="connection-notice">The certificate seen at this check expired on <time datetime="<?= e($observation['tlsExpiresAt']) ?>"><?= e($connectionTime($observation['tlsExpiresAt'])) ?></time>. A new check can show which certificate the site serves now.</p>
+                    <?php else: ?>
+                        <p>Certificate presented at this check expires <time datetime="<?= e($observation['tlsExpiresAt']) ?>"><?= e($connectionTime($observation['tlsExpiresAt'])) ?></time>. This is a saved observation, not the certificate currently served.</p>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <p class="connection-time"><?= $part['observedAt'] !== null ? 'Observed ' . e($connectionTime($part['observedAt'])) : 'No observation time recorded' ?></p>
                 <?php if ($detail): ?><a href="<?= e($kind === 'dns' ? $connectionBase . '#domains' : ($kind === 'tls' ? $connectionBase . '#ssl' : ($connectionTarget !== null ? '#connection-file-instructions' : $connectionBase . '#primary-domain'))) ?>"><?= e($kind === 'dns' ? 'Review this domain’s setup' : ($kind === 'tls' ? 'Review this website’s HTTPS details' : 'Review verification file instructions')) ?></a><?php endif; ?>
@@ -92,7 +138,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
 <link rel="stylesheet" href="/assets/site-connection.css">
 <div class="site-workspace site-connection">
     <header class="site-module-header">
-        <div><p class="site-module-eyebrow"><?= e($connectionWorkspace['website']['name'] ?? $connectionService['name']) ?></p><h1>Website connection</h1><p class="site-module-description">Check public DNS, HTTPS and a verification file for this website. Each result describes one observation, not overall launch readiness.</p></div>
+        <div><p class="site-module-eyebrow"><?= e($connectionWorkspace['website']['name'] ?? $connectionService['name']) ?></p><h1>Website connection</h1></div>
     </header>
     <?php (static function (array $connectionWorkspace): void {
         $service = $connectionWorkspace['service'] + ['service_type' => 'website_hosting'];
@@ -100,28 +146,17 @@ $connectionShowObservation = static function (array $observation, bool $detail =
         require __DIR__ . '/partials/site-navigation.php';
     })($connectionWorkspace); ?>
     <?php if ($connectionNotice !== null): ?><div class="connection-notice" role="alert"><p><?= e($connectionNotice) ?></p><a href="<?= e($connectionPath) ?>">Refresh current connection state</a></div><?php endif; ?>
-    <section class="connection-panel connection-target" aria-labelledby="connection-target-heading">
-        <h2 id="connection-target-heading">Saved primary domain</h2>
-        <?php if ($connectionTarget === null): ?><p>No single usable primary domain is available.</p><a href="<?= e($connectionBase . '#primary-domain') ?>">Review this website’s domain setup</a>
-        <?php else: ?><p class="connection-host"><?= e($connectionTarget['hostname']) ?></p><p class="connection-address"><span>Exact HTTPS address</span> <code><?= e($connectionTarget['httpsUrl']) ?></code></p><p class="connection-muted">This saved address is the target. Opening this page does not contact it.</p><?php endif; ?>
-        <?php if ($connectionWorkspace['blockedReason'] !== null && !($connectionChallenge === null && $connectionCanPrepare && $connectionWorkspace['blockedReason'] === 'challenge_required')): ?><p class="connection-notice" role="status"><?= e($connectionBlocked[$connectionWorkspace['blockedReason']] ?? 'A fresh connection state is needed before continuing.') ?></p><?php endif; ?>
-        <?php if ($connectionTarget !== null && $connectionChallenge === null): ?>
-            <p>Prepare a short-lived verification file to place on this website.</p>
-            <form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="prepare"><button class="btn btn-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Prepare verification file</button></form>
-        <?php endif; ?>
-        <?php if ($connectionWorkspace['nextCheckAt'] !== null): ?><p class="connection-time">Next check available no earlier than <?= e($connectionTime($connectionWorkspace['nextCheckAt'])) ?>.</p><?php endif; ?>
-    </section>
-    <?php if ($connectionActive !== null): ?>
-        <section class="connection-panel" aria-labelledby="connection-active-heading"><h2 id="connection-active-heading"><?= $connectionActive['state'] === 'uncertain' ? 'Check outcome not confirmed' : 'Checking this connection' ?></h2><p>Check #<?= (int) $connectionActive['id'] ?> · Started <?= e($connectionTime($connectionActive['requestedAt'])) ?>.</p><p><?= $connectionActive['state'] === 'uncertain' ? 'This attempt has no confirmed outcome. It is not automatically retried. Refresh to review the current state before starting a new explicit check when allowed.' : 'The check has started, but no completed result is available. Refresh to inspect its saved outcome.' ?></p><a class="btn btn-outline-primary" href="<?= e($connectionPath) ?>">Refresh results</a></section>
-    <?php endif; ?>
+    <?php require __DIR__ . '/partials/site-connection-target.php'; ?>
     <?php if ($connectionLatest !== null): ?>
-        <section class="connection-panel" aria-labelledby="connection-latest-heading">
+        <section class="connection-panel" id="connection-latest" tabindex="-1" aria-labelledby="connection-latest-heading">
             <h2 id="connection-latest-heading">Latest recorded check</h2>
-            <?php $connectionShowObservation($connectionLatest); ?>
             <?php if (($connectionWorkspace['openAddress'] ?? null) !== null): ?>
-                <p class="connection-muted">The saved check passed for this address. Opening the website visits it in your browser; it does not run another check or prove overall launch readiness.</p>
-                <p><a class="btn btn-outline-primary" href="<?= e($connectionWorkspace['openAddress']) ?>" target="_blank" rel="noopener noreferrer">Open checked website (new tab)</a></p>
+                <div class="connection-visit">
+                    <a class="btn btn-outline-primary" href="<?= e($connectionWorkspace['openAddress']) ?>" target="_blank" rel="noopener noreferrer">Open checked website (new tab)</a>
+                    <p class="connection-muted">This visits the site in your browser. It does not run another check or prove overall launch readiness.</p>
+                </div>
             <?php endif; ?>
+            <?php $connectionShowObservation($connectionLatest); ?>
             <?php if (($addressCoverage = \App\Services\SiteConnectionSummary::addressCoverage($connectionLatest)) !== null): ?>
                 <p><?= e($addressCoverage) ?></p>
             <?php endif; ?>
@@ -157,27 +192,75 @@ $connectionShowObservation = static function (array $observation, bool $detail =
             <?php endif; ?>
             <?php if ($connectionLatest['completedAt'] !== null): ?>
                 <p class="connection-muted">Need help? Share a summary of the saved results with someone you trust. It does not include your verification file.</p>
-                <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $connectionLatest['id']) ?>">Download connection summary</a>
+                <div class="connection-actions">
+                    <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $connectionLatest['id']) ?>">Download connection summary</a>
+                    <a href="<?= e($connectionPath . '?review_check=' . (int) $connectionLatest['id']) ?>">Read saved report</a>
+                </div>
             <?php endif; ?>
         </section>
-    <?php else: ?><p class="connection-muted">No completed observation is recorded for the current target and verification file.</p><?php endif; ?>
+    <?php endif; ?>
     <?php if ($connectionTarget !== null): ?>
     <section class="connection-panel" id="connection-file-instructions" tabindex="-1" aria-labelledby="connection-file-heading">
-        <h2 id="connection-file-heading"><?= $connectionCurrentChallenge ? 'Check this website' : 'Verification file instructions' ?></h2>
-        <p>The file lets this check recognize the website content you intended to verify. SiteCritter does not upload or change files on your website.</p>
+        <div class="connection-file-header">
+            <h2 id="connection-file-heading"><?= $connectionCurrentChallenge ? 'Check this website' : 'Verification file instructions' ?></h2>
+            <?php if ($connectionCurrentChallenge && $connectionCanPrepare && !$connectionDownloadInHeader) { $connectionDownload('btn-outline-primary'); } ?>
+        </div>
         <?php if ($connectionChallenge === null): ?>
-            <p>After preparing the file, download it here and upload it beside your website’s home page using your current deployment method. Keep its exact filename and contents. Builder is not required.</p>
+            <ol class="connection-overview" role="list">
+                <li><h3>Prepare the file</h3><p>Download the unique text file that identifies your site for this check.</p></li>
+                <li><h3>Upload to your site</h3><p>Use your hosting tools to put the file beside your home page. Builder is not required.</p></li>
+                <li><h3>Run a check</h3><p>Return here to see whether the file is publicly reachable over HTTPS at the time of the check.</p></li>
+            </ol>
         <?php else: ?>
             <p class="connection-time">Prepared <?= e($connectionTime($connectionChallenge['createdAt'])) ?> · Expires <?= e($connectionTime($connectionChallenge['expiresAt'])) ?>.</p>
             <?php if ($connectionCurrentChallenge): ?>
-                <ol class="connection-steps">
-                    <li><h3>Download this file</h3><p>Keep its exact name and contents. This download expires with the verification file.</p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '/challenge/' . $connectionChallenge['id']) ?>" download>Download verification file</a></li>
-                    <li><h3>Place it at the website’s top level</h3><p>Use your current website upload or deployment method. Put it beside your home page, not inside an extra folder. Builder is not required.</p><p>Filename: <code><?= e($connectionChallenge['filename']) ?></code></p><p>Expected address: <code><?= e($connectionChallenge['expectedUrl']) ?></code></p></li>
-                    <li><h3>Run a connection check</h3><p>The check can take about 10 seconds. It makes a bounded read-only request; it does not change DNS, certificates, mail, publication or backups.</p><form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="check"><input type="hidden" name="challenge_id" value="<?= e($connectionChallenge['id']) ?>"><button class="btn btn-primary" type="submit"<?= $connectionCanCheck ? '' : ' disabled' ?>>Run check</button></form></li>
-                </ol>
+                <?php if ($connectionCanPrepare): ?>
+                    <p>Use your hosting tools to upload the downloaded file beside your home page. Keep its exact name and contents. Builder is not required.</p>
+                <?php else: ?>
+                    <p>Refresh this workspace when checks resume to see whether the file is still available to download.</p>
+                <?php endif; ?>
+                <dl class="connection-file-values">
+                    <div>
+                        <dt>Filename</dt>
+                        <dd>
+                            <code id="connection-file-name" tabindex="0"><?= e($connectionChallenge['filename']) ?></code>
+                            <button type="button" class="btn btn-outline-primary" data-connection-copy="connection-file-name" hidden>Copy filename</button>
+                            <span class="connection-copy-feedback" role="status"></span>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Expected address</dt>
+                        <dd>
+                            <code id="connection-file-address" tabindex="0"><?= e($connectionChallenge['expectedUrl']) ?></code>
+                            <button type="button" class="btn btn-outline-primary" data-connection-copy="connection-file-address" hidden>Copy address</button>
+                            <span class="connection-copy-feedback" role="status"></span>
+                        </dd>
+                    </div>
+                </dl>
+                <div class="connection-run">
+                    <div>
+                        <h3>After uploading</h3>
+                        <p>Run a read-only check. It can take about 10 seconds. It does not change DNS, certificates, mail, publication or backups.</p>
+                    </div>
+                    <?php if ($connectionGuide === null): ?>
+                        <?php $connectionRun(); ?>
+                    <?php else: ?>
+                        <a href="#connection-target" class="btn btn-outline-primary">Back to check controls</a>
+                    <?php endif; ?>
+                </div>
             <?php endif; ?>
-            <details class="connection-disclosure"<?= $connectionCurrentChallenge ? '' : ' open' ?>><summary>Replace verification file</summary><p>This prepares a new file. The previous file will no longer be accepted by new checks. It does not remove the old file from your website.</p><form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="reset"><label class="connection-confirm"><input type="checkbox" name="confirm_reset" value="1" required><span>I will upload the replacement file before checking again.</span></label><button class="btn btn-outline-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Prepare replacement file</button></form></details>
+            <details class="connection-disclosure" id="connection-replace"<?= $connectionCurrentChallenge ? '' : ' open' ?>>
+                <summary>Replace file</summary>
+                <p>A new file replaces the old one for future checks. It does not remove the old file from your site.</p>
+                <form method="post" action="<?= e($connectionPath) ?>">
+                    <?php $connectionReceipt(); ?><input type="hidden" name="action" value="reset">
+                    <label class="connection-confirm"><input type="checkbox" name="confirm_reset" value="1" required><span>I will upload the new file before checking again.</span></label>
+                    <button class="btn btn-outline-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Create new file</button>
+                </form>
+            </details>
         <?php endif; ?>
+        <p class="connection-address connection-muted"><strong>Exact HTTPS address</strong> <code><?= e($connectionTarget['httpsUrl']) ?></code></p>
+        <p class="connection-muted">Opening this page does not contact the site. SiteCritter does not upload or change files on your website.</p>
     </section>
     <?php endif; ?>
     <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
@@ -199,13 +282,60 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                         aria-label="Compare saved check #<?= (int) $historyEntry['id'] ?> with the latest result">Compare with latest result</a></p>
                 <?php endif; ?>
                 <?php if ($historyEntry['completedAt'] !== null && in_array($historyEntry['state'], ['passed', 'failed', 'unavailable'], true)): ?>
-                    <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $historyEntry['id']) ?>">Download summary for check #<?= (int) $historyEntry['id'] ?></a></p>
+                    <div class="connection-actions">
+                        <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $historyEntry['id']) ?>">Download summary for check #<?= (int) $historyEntry['id'] ?></a>
+                        <a href="<?= e($connectionPath . '?review_check=' . (int) $historyEntry['id']) ?>">Read saved check #<?= (int) $historyEntry['id'] ?></a>
+                    </div>
                 <?php endif; ?>
             </details>
         <?php endforeach; ?>
         <?php $historyFilterSuffix = $currentHistory ? '&history_scope=current' : ''; ?>
         <nav aria-label="Connection check history pages"><a href="<?= e($connectionPath . '?history=1' . $historyFilterSuffix . '#connection-history') ?>">Newest checks</a><?php if ($connectionWorkspace['nextBefore'] !== null): ?><a href="<?= e($connectionPath . '?before=' . (int) $connectionWorkspace['nextBefore'] . '&history=1' . $historyFilterSuffix . '#connection-history') ?>">Older checks</a><?php endif; ?></nav>
     </details>
-    <details class="connection-panel connection-disclosure"><summary>What this check can tell you</summary><p>A successful check observed this hostname on one public address at that time. It does not verify every address, page, application feature, native hosting isolation or recovery.</p><p>Saved DNS and certificate records are separate information. This page does not update them.</p><div class="connection-secondary-links"><a href="<?= e($connectionBase . '#domains') ?>">Saved domain and DNS information</a><a href="<?= e($connectionBase . '#ssl') ?>">Saved HTTPS information</a><a href="<?= e($connectionBase . '#backups') ?>">Backup coverage and recovery activity</a></div></details>
+    <details class="connection-panel connection-disclosure">
+        <summary>What this check can tell you</summary>
+        <p>SiteCritter looks up the domain in public DNS, checks its HTTPS certificate and compares the uploaded file with the original. A match confirms one public address at the time of the check.</p>
+        <p>This check cannot confirm that every address, page or feature works, that hosted sites are isolated from one another, or that backups can be restored. It leaves your saved DNS and certificate records unchanged.</p>
+        <div class="connection-secondary-links">
+            <a href="<?= e($connectionBase . '#domains') ?>">Saved domain and DNS information</a>
+            <a href="<?= e($connectionBase . '#ssl') ?>">Saved HTTPS information</a>
+            <a href="<?= e($connectionBase . '#backups') ?>">Backup coverage and recovery activity</a>
+        </div>
+    </details>
     <p><a href="<?= e($connectionBase) ?>">Back to website overview</a></p>
 </div>
+<?php if ($connectionCurrentChallenge && $connectionCanPrepare): ?>
+<script>
+(() => {
+    const panel = document.getElementById('connection-file-instructions');
+    if (!panel) return;
+
+    panel.querySelectorAll('[data-connection-copy]').forEach(button => {
+        const code = document.getElementById(button.dataset.connectionCopy);
+        const status = button.parentElement.querySelector('.connection-copy-feedback');
+        if (!status || !code || !panel.contains(code)) return;
+
+        button.hidden = false;
+        button.addEventListener('click', async () => {
+            panel.querySelectorAll('.connection-copy-feedback').forEach(feedback => { feedback.textContent = ''; });
+            const label = code.id === 'connection-file-name' ? 'Filename' : 'Address';
+            try {
+                await navigator.clipboard.writeText(code.textContent);
+                status.textContent = label + ' copied.';
+            } catch {
+                // A denied clipboard still leaves the exact public text available.
+                const selection = window.getSelection();
+                if (selection) {
+                    code.focus();
+                    const range = document.createRange();
+                    range.selectNodeContents(code);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+                status.textContent = 'Copy was unavailable. Use your device’s Copy command on the ' + label.toLowerCase() + '.';
+            }
+        });
+    });
+})();
+</script>
+<?php endif; ?>

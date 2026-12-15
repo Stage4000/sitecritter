@@ -1,4 +1,9 @@
-<?php $recordBase = '/services/' . (int) $recordServiceId; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/site-connection-record' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$recordBase, $recordCheckId, $recordServiceId, $recordStep, $recordSummary] = $scope('recordBase', 'recordCheckId', 'recordServiceId', 'recordStep', 'recordSummary');
+}
+?><?php $recordBase = '/services/' . (int) $recordServiceId; ?>
 <article class="container py-4" style="max-width:50rem" aria-labelledby="saved-connection-record-title">
     <a class="btn btn-outline-primary mb-3" style="min-height:44px" href="<?= e($recordBase) ?>#site-health">Back to launch checklist</a>
     <h1 id="saved-connection-record-title">Saved connection check #<?= (int) $recordCheckId ?></h1>

@@ -45,7 +45,14 @@ while (($line = fgets(STDIN)) !== false) {
     ];
     $_SERVER['REQUEST_URI'] = $input['path'] ?? '/dashboard';
     $content = '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>';
-    if (($input['surface'] ?? '') === 'dashboard') {
+    if (($input['surface'] ?? '') === 'website') {
+        $content = \App\View\SiteNavigationView::render(
+            serviceId: 10, serviceType: 'website_hosting', authUser: $app->sidebarUser,
+            workspaceSection: 'overview', canEdit: !empty($input['builder']),
+            workspaceBuilderEditor: false, workspaceArticleIndex: false, workspaceForumEditor: false,
+            workspaceProductsIndex: false, workspaceOfferIndex: false, workspaceHasSiteRecord: true, hasMessage: false
+        ) . $content;
+    } elseif (($input['surface'] ?? '') === 'dashboard') {
         parse_str((string) parse_url($input['path'] ?? '/dashboard', PHP_URL_QUERY), $invoiceQuery);
         $invoices = [];
         $showInvoiceFixture = !empty($input['invoiceFixture']);
@@ -58,6 +65,17 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 3, 'status' => 'unpaid', 'due_at' => '2026-04-26 00:00:00'] + $detail,
             ];
         }
+        $services = [];
+        if (!empty($input['websiteFixture'])) {
+            $site = [
+                'name' => 'Workshop', 'product_name' => 'Hosting', 'plan_name' => 'Website',
+                'service_type' => 'website_hosting', 'billing_status' => 'paid', 'builder_enabled' => 0,
+            ];
+            $services = [
+                ['id' => 10, 'status' => 'active', 'dashboard_domains' => ['workshop.example.test', 'studio.example.test']] + $site,
+                ['id' => 13, 'status' => 'suspended', 'dashboard_domains' => ['archive.example.test']] + $site,
+            ];
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', [
             'invoiceFilterInput' => $invoiceQuery['invoice_status'] ?? null,
             'invoiceSearchInput' => $invoiceQuery['invoice_search'] ?? null,
@@ -65,7 +83,8 @@ while (($line = fgets(STDIN)) !== false) {
             'invoiceServiceInput' => $invoiceQuery['invoice_service'] ?? null,
             'invoiceDueThroughInput' => $invoiceQuery['invoice_due_through'] ?? null,
             'serviceSearch' => \App\Services\DashboardServiceSearch::query($invoiceQuery['service_search'] ?? null),
-            'services' => [], 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],
+            'websiteStatus' => $invoiceQuery['website_status'] ?? null,
+            'services' => $services, 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],
             'stripe_checkout_enabled' => $showInvoiceFixture,
         ]);
     } elseif (($input['surface'] ?? '') === 'catalog') {

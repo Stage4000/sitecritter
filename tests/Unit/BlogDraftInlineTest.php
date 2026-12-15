@@ -35,6 +35,25 @@ return [
             }
         } finally {$fixture->cleanup();}
     },
+    'Article inline validation returns fixed field guidance without a saved revision' => static function():void {
+        [$fixture,$app,$pdo] = blog_inline_fixture();
+        try {
+            foreach ([
+                [['title'=>''],'Enter an article title.'],
+                [['slug'=>'two words'],'Enter a short web address using letters and numbers.'],
+                [['asset_id'=>'2'],'Choose a photo from this website. A saved article photo may no longer be available.'],
+            ] as [$change,$notice]) {
+                $response = blog_inline_request($app,array_replace(blog_inline_values(),$change));
+                test_assert_same(422,$response['status']);
+                $body = json_decode($response['body'],true,32,JSON_THROW_ON_ERROR);
+                test_assert_same(['draft'=>$notice],$body['errors']);
+                test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
+            }
+            $unexpected = new App\Services\BlogDraftValidation('Synthetic internal storage diagnostic.');
+            test_assert_same('The draft was not saved. Check the title, web address, body and photo. Your edits are still available.',
+                App\Services\BlogDraftSaveNotice::forValidation($unexpected));
+        } finally { $fixture->cleanup(); }
+    },
     'Article inline transaction failures never acknowledge partial or uncommitted drafts' => static function():void {
         foreach(['revision','pointer','audit','commit'] as $failure) {
             [$fixture,$app,$pdo]=blog_inline_fixture();

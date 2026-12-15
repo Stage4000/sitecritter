@@ -1,4 +1,16 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/blog-layout' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$articles, $authUser, $blogLayout, $canEdit, $currentLayoutSnapshot] = $scope('articles', 'authUser', 'blogLayout', 'canEdit', 'currentLayoutSnapshot');
+    [$layoutPath, $layoutRevision, $layoutSnapshot, $message, $notice] = $scope('layoutPath', 'layoutRevision', 'layoutSnapshot', 'message', 'notice');
+    [$previewArticle, $savePaused, $service, $servicePath, $siteNavCurrentAttribute] = $scope('previewArticle', 'savePaused', 'service', 'servicePath', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor] = $scope('siteNavigationSection', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor');
+    [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $servicePath = '/services/' . (int) $service['id'];
 $layoutPath = $servicePath . '/builder/blog-layout';
 $previewArticle = $articles[0] ?? null;

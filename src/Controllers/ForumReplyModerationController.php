@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
+use App\Support\FlashMessages;
 use App\Services\ForumReplyModeration;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumThreadConflictReason;
@@ -65,8 +67,7 @@ final class ForumReplyModerationController
         $replyOutsideFilter=$available && $visibility!==null && (!empty($context['reply']['is_hidden'])!==($visibility==='hidden'));
         if ($posted && $available) {
             try {
-                $csrf=$request->bodyInput('_csrf');
-                if (!is_string($csrf)||!verify_csrf($csrf)) {
+                if (!CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
                     $notice='Your session changed. Open a fresh copy and compare your reason before confirming.';$status=403;$paused=true;
                 } elseif (!in_array($action,['hide','restore'],true)) {
                     throw new ForumThreadConflict(ForumThreadConflictReason::ModerationActionStale);
@@ -74,7 +75,7 @@ final class ForumReplyModerationController
                     $moderation->decide($customer,$service,$this->number($user['id']??null),$thread,$reply,
                         $this->number($request->bodyInput('revision'),0),$this->number($request->bodyInput('thread_revision')),
                         $this->number($request->bodyInput('category_revision')),$action==='hide',$request->bodyInput('reason'));
-                    flash('success',$action==='hide'?'Reply hidden. Its saved text and history were kept.':'Reply restored to the private list.');
+                    FlashMessages::add('success',$action==='hide'?'Reply hidden. Its saved text and history were kept.':'Reply restored to the private list.');
                     return new Response('',303,['Location'=>$path,'Cache-Control'=>'private, no-store']);
                 }
             } catch (ForumWritePermissionChanged) { return $this->app->render('customer/forum-unavailable',[],403); }

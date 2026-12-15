@@ -136,7 +136,8 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       $copy=['id'=>1,'draft_revision'=>2,'title'=>$estimate['title'],'notes'=>$estimate['notes'],'currency'=>'USD',
         'total_minor'=>2500,'created_at'=>'2026-11-14 12:30:00'];
       $data=array_replace($data,['workspaceSection'=>'products','estimatesPath'=>$prefix.'/store/estimates',
-        'estimatePath'=>$prefix.'/store/estimates/1','estimate'=>$estimate,'estimates'=>[$estimate],
+        'estimatePath'=>$prefix.'/store/estimates/1','estimate'=>$estimate,
+        'estimates'=>[$estimate+['item_count'=>1,'has_copy'=>1,'current_copy_id'=>$copy['id']]],
         'line'=>$line,'lines'=>[$line],'totalMinor'=>2500,'copies'=>[$copy],'savedEstimate'=>$copy,
         'copyBefore'=>null,'nextCopyBefore'=>null,'currentCopyId'=>1,'entry'=>[],'paused'=>false,
         'listSearch'=>'','listSuffix'=>'',

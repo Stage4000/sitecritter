@@ -232,7 +232,7 @@ class RegistrarService
         return [
             'provider' => 'namesilo',
             // Local stable reference, explicitly not a registrar transaction/order ID.
-            'provider_reference' => 'namesilo-sync-' . substr(sha1($domainName), 0, 18),
+            'provider_reference' => 'namesilo-sync-v2-' . hash('sha256', $domainName),
             'status' => $expiresAt < date('Y-m-d H:i:s') ? 'expired' : ($status === 'ok' ? 'active' : $status),
             'registered_at' => isset($creationDates[0]) ? $this->namesiloDate((string) $creationDates[0]) : null,
             'expires_at' => $expiresAt, 'auto_renew' => in_array($renew, ['yes', '1'], true),
@@ -318,7 +318,7 @@ class RegistrarService
 
         return [
             'provider' => 'simulated',
-            'provider_reference' => 'sim-reg-' . substr(sha1($domainName), 0, 18),
+            'provider_reference' => 'sim-reg-v2-' . hash('sha256', $domainName),
             'status' => 'active',
             'registered_at' => $now->format('Y-m-d H:i:s'),
             'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
@@ -343,7 +343,7 @@ class RegistrarService
 
         return [
             'provider' => 'simulated',
-            'provider_reference' => 'sim-rnw-' . substr(sha1('renew|' . $domainName . '|' . $years), 0, 18),
+            'provider_reference' => 'sim-rnw-v2-' . hash('sha256', 'renew|' . $domainName . '|' . $years),
             'status' => 'active',
             'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
             'auto_renew' => true,
@@ -360,7 +360,7 @@ class RegistrarService
 
         return [
             'provider' => 'simulated',
-            'provider_reference' => 'sim-sync-' . substr(sha1('sync|' . $domainName), 0, 18),
+            'provider_reference' => 'sim-sync-v2-' . hash('sha256', 'sync|' . $domainName),
             'status' => $status,
             'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
             'auto_renew' => true,

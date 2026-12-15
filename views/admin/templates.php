@@ -1,4 +1,10 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/templates' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$accentValue, $catalogDraft, $catalogUnavailable, $defaultTemplatePages, $error] = $scope('accentValue', 'catalogDraft', 'catalogUnavailable', 'defaultTemplatePages', 'error');
+    [$jsonValue, $paused, $recovering, $templates, $validAccent] = $scope('jsonValue', 'paused', 'recovering', 'templates', 'validAccent');
+}
+?><?php
 $catalogDraft ??= [];
 $catalogUnavailable ??= false;
 $recovering = ($catalogDraft['kind'] ?? '') === 'create_template';
@@ -39,45 +45,90 @@ $jsonValue = \App\Services\AdminCatalogDraft::value($catalogDraft, 'template_pag
 $accentValue = \App\Services\AdminCatalogDraft::value($catalogDraft, 'accent_color', $recovering && in_array('accent_color', $catalogDraft['omitted'] ?? [], true) ? '' : '#0d6efd');
 $validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
 ?>
+<link rel="stylesheet" href="/assets/staff-template-library.css">
 <div class="container py-4 site-admin" data-admin-catalog>
-    <header class="site-module-header mb-4">
-        <div><h1 class="h3 mb-2">Starter templates</h1><p class="text-muted mb-0">Review the designs available when customers start a Builder website.</p></div>
+    <header class="site-module-header mb-2 mb-md-4">
+        <div>
+            <h1 class="h3 mb-2">Starter templates</h1>
+            <p class="text-muted mb-0">Customers can choose active designs in Builder.</p>
+        </div>
         <a class="btn btn-primary" href="#add-template">Add template</a>
     </header>
-    <nav class="site-module-tabs mb-4" aria-label="Catalog sections"><a href="/admin/products">Products and plans</a><a href="/admin/templates" aria-current="page">Starter templates</a></nav>
-    <section class="card table-card mb-4" aria-labelledby="template-library-title">
-        <div class="card-body">
-            <h2 class="h5 mb-2" id="template-library-title">Existing templates</h2>
-            <?php if ($catalogUnavailable): ?><div class="site-empty-state" role="status"><h3 class="h6">Templates temporarily unavailable</h3><p class="mb-0">We could not load the saved templates. Open a fresh copy before creating another template.</p></div>
-            <?php elseif ($templates === []): ?><div class="site-empty-state"><h3 class="h6">No starter templates yet</h3><p>Add a template and its page definitions so customers can preview a starting point.</p><a href="#add-template">Add your first template</a></div>
-            <?php else: ?><p class="small text-muted mb-3"><?= count($templates) ?> <?= count($templates) === 1 ? 'template' : 'templates' ?> in your library. Preview a saved design before making it available to customers.</p>
-                    <div class="table-responsive" tabindex="0" role="region" aria-label="Starter templates table">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Pages</th><th scope="col">Status</th><th scope="col">Preview</th></tr></thead>
-                            <tbody>
-                                <?php foreach ($templates as $template): ?>
-                                    <tr>
-                                        <td>
-                                            <div class="fw-semibold"><?= e($template['name']) ?></div>
-                                            <div class="small text-muted"><?= e((string) $template['description']) ?></div>
-                                        </td>
-                                        <td><?= e($template['category']) ?></td>
-                                        <td><?= e((string) $template['page_count']) ?></td>
-                                        <td><?= (int) $template['is_active'] === 1 ? 'Active' : 'Inactive' ?></td>
-                                        <td>
-                                            <?php if ((int) $template['page_count'] > 0): ?>
-                                                <a class="btn btn-sm btn-outline-secondary" href="/templates/<?= (int) $template['id'] ?>/preview" target="_blank" rel="noopener" aria-label="Preview <?= e($template['name']) ?> (opens in a new tab)">Preview</a>
-                                            <?php else: ?>
-                                                <span class="text-muted small">No pages</span>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-            <?php endif; ?>
-        </div>
+    <nav class="site-module-tabs mb-2 mb-md-4" aria-label="Catalog sections"><a href="/admin/products">Products and plans</a><a href="/admin/templates" aria-current="page">Starter templates</a></nav>
+    <section class="staff-templates mb-4" aria-labelledby="template-library-title">
+        <h2 class="visually-hidden" id="template-library-title">Template library</h2>
+        <?php if ($catalogUnavailable): ?>
+            <div class="site-empty-state" role="status"><h3 class="h6">Templates temporarily unavailable</h3><p class="mb-0">We could not load the saved templates. Open a fresh copy before creating another template.</p></div>
+        <?php elseif ($templates === []): ?>
+            <div class="site-empty-state"><h3 class="h6">No starter templates yet</h3><p>Add a template and its page definitions so customers can preview a starting point.</p><a href="#add-template">Add your first template</a></div>
+        <?php else: ?>
+            <div class="staff-template-tools" hidden>
+                <div class="staff-template-search">
+                    <label for="staff-template-query">Find a template</label>
+                    <input class="form-control" type="search" id="staff-template-query" maxlength="150" autocomplete="off"
+                           placeholder="Name, category or description" aria-controls="staff-template-results">
+                </div>
+                <div class="staff-template-filter">
+                    <label for="staff-template-status">Availability</label>
+                    <select class="form-select" id="staff-template-status" aria-controls="staff-template-results">
+                        <option value="">All</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="empty">No pages</option>
+                    </select>
+                </div>
+                <div class="staff-template-layout" role="group" aria-label="Template layout">
+                    <button type="button" data-layout="grid" aria-pressed="true" aria-controls="staff-template-results">
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg>
+                        <span>Grid</span>
+                    </button>
+                    <button type="button" data-layout="list" aria-pressed="false" aria-controls="staff-template-results">
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>
+                        <span>List</span>
+                    </button>
+                </div>
+            </div>
+            <div class="staff-template-summary">
+                <p role="status" aria-atomic="true"><?= count($templates) ?> <?= count($templates) === 1 ? 'template' : 'templates' ?></p>
+                <button type="button" class="btn btn-outline-secondary" data-template-clear hidden>Clear filters</button>
+            </div>
+            <div class="staff-template-results" id="staff-template-results">
+                <?php foreach ($templates as $starter):
+                    $starterId = (int) $starter['id'];
+                    $starterPages = (int) $starter['page_count'];
+                    $starterActive = (int) $starter['is_active'] === 1;
+                ?>
+                    <article class="staff-template" aria-labelledby="staff-template-<?= $starterId ?>"
+                             data-availability="<?= $starterActive ? 'active' : 'inactive' ?>" data-pages="<?= $starterPages ?>">
+                        <?php require __DIR__ . '/../customer/partials/builder-starter-art.php'; ?>
+                        <div class="staff-template-copy">
+                            <p class="staff-template-category"><?= e($starter['category']) ?></p>
+                            <h3 id="staff-template-<?= $starterId ?>"><?= e($starter['name']) ?></h3>
+                            <?php if ($starter['description'] !== null && $starter['description'] !== ''): ?>
+                                <p><?= e((string) $starter['description']) ?></p>
+                            <?php endif; ?>
+                        </div>
+                        <div class="staff-template-actions">
+                            <div class="staff-template-facts">
+                                <span><?= $starterActive ? 'Active' : 'Inactive' ?></span>
+                                <span><?= $starterPages ?> <?= $starterPages === 1 ? 'page' : 'pages' ?></span>
+                            </div>
+                            <?php if ($starterPages > 0): ?>
+                                <a class="btn btn-outline-secondary" href="/templates/<?= $starterId ?>/preview" target="_blank" rel="noopener noreferrer"
+                                   aria-label="Preview <?= e($starter['name']) ?> (opens in a new tab)">Preview <span aria-hidden="true">↗</span></a>
+                            <?php else: ?>
+                                <span class="staff-template-empty">No pages to preview</span>
+                            <?php endif; ?>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+            <div class="site-empty-state" data-template-no-results hidden>
+                <h3 class="h6">No matching templates</h3>
+                <p class="mb-0">Try a different keyword or clear the filters to see every design.</p>
+            </div>
+            <script src="/assets/staff-template-library.js" defer></script>
+        <?php endif; ?>
     </section>
     <details class="card table-card"<?= $recovering ? ' open' : '' ?>>
         <summary class="p-4 fw-semibold">Add template</summary>

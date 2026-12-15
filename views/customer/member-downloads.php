@@ -1,4 +1,18 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/member-downloads' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$active, $activeMembers, $app, $asset, $assets] = $scope('active', 'activeMembers', 'app', 'asset', 'assets');
+    [$authUser, $canEdit, $downloadsPath, $grant, $grants] = $scope('authUser', 'canEdit', 'downloadsPath', 'grant', 'grants');
+    [$issuedCode, $member, $memberWorkspace, $members, $message] = $scope('issuedCode', 'member', 'memberWorkspace', 'members', 'message');
+    [$notice, $portalKey, $portalPath, $portalUrl, $post] = $scope('notice', 'portalKey', 'portalPath', 'portalUrl', 'post');
+    [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $post = e($downloadsPath);
 $memberWorkspace = '/services/' . (int) $service['id'] . '/paid-access/members';
 $activeMembers = array_filter($members, static fn (array $member): bool => $member['revoked_at'] === null);

@@ -29,9 +29,7 @@ class TemplateService
         $templates = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($templates as &$template) {
-            $template['theme'] = $template['theme_json']
-                ? json_decode((string) $template['theme_json'], true) ?: []
-                : [];
+            $template['theme'] = self::savedJsonArray($template['theme_json'] ?? null);
         }
         unset($template);
 
@@ -64,10 +62,8 @@ class TemplateService
         $options = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($options as &$option) {
-            $theme = $option['template_theme_json']
-                ? json_decode((string) $option['template_theme_json'], true) ?: []
-                : [];
-            $option['template_accent'] = (string) ($theme['accent'] ?? '#0d6efd');
+            $theme = self::savedJsonArray($option['template_theme_json'] ?? null);
+            $option['template_accent'] = is_string($theme['accent'] ?? null) ? $theme['accent'] : '#0d6efd';
         }
         unset($option);
 
@@ -95,16 +91,12 @@ class TemplateService
         $statement->execute(['id' => $templatePageId]);
         $page = $statement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$page) {
+        if ($page === false) {
             return null;
         }
 
-        $page['content'] = $page['content_json']
-            ? json_decode((string) $page['content_json'], true) ?: []
-            : [];
-        $page['template_theme'] = $page['template_theme_json']
-            ? json_decode((string) $page['template_theme_json'], true) ?: []
-            : [];
+        $page['content'] = self::savedJsonArray($page['content_json'] ?? null);
+        $page['template_theme'] = self::savedJsonArray($page['template_theme_json'] ?? null);
 
         return $page;
     }
@@ -125,9 +117,7 @@ class TemplateService
         $templates = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($templates as &$template) {
-            $template['theme'] = $template['theme_json']
-                ? json_decode((string) $template['theme_json'], true) ?: []
-                : [];
+            $template['theme'] = self::savedJsonArray($template['theme_json'] ?? null);
         }
         unset($template);
 
@@ -209,7 +199,7 @@ class TemplateService
     /**
      * @return array<mixed>
      */
-    public function templateWithPages(int $templateId): ?array
+    public function templateWithPages(int $templateId, bool $forReplacement = false): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM templates WHERE id = :id LIMIT 1'
@@ -217,7 +207,7 @@ class TemplateService
         $statement->execute(['id' => $templateId]);
         $template = $statement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$template) {
+        if ($template === false) {
             return null;
         }
 
@@ -229,16 +219,35 @@ class TemplateService
         );
         $pages->execute(['template_id' => $templateId]);
         $template['pages'] = $pages->fetchAll(PDO::FETCH_ASSOC);
-        $template['theme'] = $template['theme_json']
-            ? json_decode((string) $template['theme_json'], true) ?: []
-            : [];
+        $theme = self::decodeSavedJsonArray($template['theme_json'] ?? null);
+        $template['theme'] = $forReplacement ? $theme : ($theme ?? []);
 
         foreach ($template['pages'] as &$page) {
-            $page['content'] = json_decode((string) $page['content_json'], true) ?: [];
+            $content = self::decodeSavedJsonArray($page['content_json'] ?? null);
+            $page['content'] = $forReplacement ? $content : ($content ?? []);
         }
         unset($page);
 
         return $template;
+    }
+
+    /** @return array<mixed> */
+    private static function savedJsonArray(mixed $raw): array
+    {
+        return self::decodeSavedJsonArray($raw) ?? [];
+    }
+
+    /** @return array<mixed>|null */
+    private static function decodeSavedJsonArray(mixed $raw): ?array
+    {
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        /** @var mixed $decoded */
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     public function seedDefaults(): void

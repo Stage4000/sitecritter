@@ -482,8 +482,11 @@ body {
     }
 }
 #sitecritter-app-main:has(> .site-home) { padding-block: 0 !important; }
-body:has(> #sitecritter-app-main > :is(.site-home, .site-auth)) .site-brand { min-inline-size: 0; max-inline-size: 100%; white-space: normal; margin-inline-end: 0; }
-body:has(> #sitecritter-app-main > :is(.site-home, .site-auth)) .site-brand > span:last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.site-public-panel .site-header .site-brand { min-inline-size: 0; max-inline-size: 100%; white-space: normal; margin-inline-end: 0; }
+.site-public-panel .site-header .site-brand > span:last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+/* Recovery screens also appear outside the signed-in panel. A long word
+   must wrap inside its column when the visitor increases the text size. */
+#sitecritter-app-main > :is(.container, .site-workspace) > h1 { overflow-wrap: anywhere; }
 .site-home h1, .site-home h2, .site-home h3 { color: var(--home-ink); font-weight: 750; letter-spacing: -.045em; }
 .site-home-hero { display: grid; gap: 2rem; align-items: center; padding-block: 1rem 3.5rem; }
 .site-home-intro { max-inline-size: 43rem; }
@@ -785,6 +788,18 @@ body:has(> #sitecritter-app-main > .site-auth) {
     text-underline-offset: .2em;
 }
 
+.site-auth-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 .75rem;
+    font-size: .875rem;
+}
+.site-auth #reset-match:empty { margin: 0; }
+.site-auth #reset-confirm-password[aria-invalid] { border-color: var(--auth-accent); }
+.site-auth .site-auth-password-field:has([aria-invalid]) + #reset-match { color: var(--auth-accent); }
+
 /* Public account entry: explain the next step without introducing an extra form or route. */
 .site-auth .site-auth-card { min-inline-size: 0; overflow-wrap: anywhere; }
 .site-auth h1 { font-size: clamp(1.5rem, 4vw, 2.375rem); line-height: 1.18; }
@@ -810,6 +825,94 @@ body:has(> #sitecritter-app-main > .site-auth) {
 .site-auth-steps span { margin-block-start: .15rem; color: var(--auth-muted); font-size: .82rem; }
 .site-auth-fields { min-inline-size: 0; margin-block: 0 .65rem; }
 .site-auth-fields legend { float: none; margin-block: 0 .55rem; color: var(--auth-ink); font-size: 1rem; font-weight: 700; }
+
+/* Registration keeps the plan and the first fields together, even on phones. */
+body:has(#register-heading, #recovery-heading, #reset-heading) .site-header-actions a[href^="/register"],
+body:has(#login-heading) .site-header-actions a[href^="/login"] { display: none; }
+.site-auth-register .site-auth-card { padding: clamp(1rem, 3vw, 2rem); }
+.site-auth-register h1 { text-wrap: balance; font-size: clamp(1.5rem, 4vw, 2.1rem); }
+.site-auth-register .site-auth-steps {
+    counter-reset: step;
+    margin: 1.25rem 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.site-auth-register .site-auth-steps li {
+    counter-increment: step;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    padding: 0 0 .65rem;
+    border: 0;
+    border-block-end: 3px solid var(--auth-edge);
+    border-radius: 0;
+    background: transparent;
+    font-size: .875rem;
+    color: var(--auth-muted);
+}
+.site-auth-register .site-auth-steps li::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: 50%;
+    background: var(--auth-page);
+    font-weight: 700;
+}
+.site-auth-register .site-auth-steps [aria-current="step"] {
+    border-color: var(--auth-accent);
+    color: var(--auth-accent);
+}
+.site-auth-register .site-auth-steps [aria-current="step"]::before {
+    color: var(--auth-on-accent);
+    background: var(--auth-accent);
+}
+.site-auth-register .site-auth-plan {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .75rem;
+    padding: .875rem 1rem;
+    margin-block-end: 1.25rem;
+}
+.site-auth-register .site-auth-plan :is(h2,p) { margin: 0; }
+.site-auth-register .site-auth-plan :is(h2,p:last-child) { flex-basis: 100%; color: var(--auth-muted); font-size: .825rem; }
+.site-auth-register .site-auth-plan .site-auth-plan-name { margin-inline-end: auto; }
+.site-auth-register .site-auth-fields { margin: 0; }
+.site-auth-register .site-auth-owner {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    column-gap: 1rem;
+}
+.site-auth-register .site-auth-owner > div { min-inline-size: 0; }
+.site-auth-register .form-label { margin-bottom: .35rem; }
+.site-auth-register .form-control[aria-invalid="true"] { border-color: var(--auth-accent); }
+.site-auth-register .form-text[data-error] { color: var(--auth-accent); }
+.site-auth-register .form-text[data-error]:empty { margin: 0; }
+.site-auth-register #register-password-hint[data-met] { color: var(--auth-ink); font-weight: 650; }
+.site-auth-register .site-auth-reassurance { margin-bottom: .75rem; }
+@media (max-width: 32rem) {
+    body:has(.site-auth) .site-header > .container { gap: .5rem; }
+    body.site-public-panel:not(:has(.site-home)) .site-header .site-brand { font-size: 1rem; gap: .375rem; }
+    body.site-public-panel:not(:has(.site-home)) .site-header .site-brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
+    body:has(.site-auth) .site-header .site-appearance label {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    body.site-public-panel:not(:has(.site-home)) .site-header .site-appearance select {
+        max-inline-size: min(100%, 9rem);
+        padding-inline-end: 1.75rem;
+        background-position: right .5rem center;
+    }
+    body:has(#login-heading) .site-header-actions a[href^="/register"] { display: none; }
+    .site-auth { padding: .875rem .75rem; }
+    .site-auth-register .site-auth-steps { margin-block: 1rem; }
+    .site-auth .site-auth-password-field .form-control { flex-basis: 8rem; }
+    .site-auth .site-auth-password-toggle { font-size: .875rem; }
+}
 .site-home-note a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--home-accent); text-underline-offset: .18em; }
 #home-start-heading:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 3px; }
 

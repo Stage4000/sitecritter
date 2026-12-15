@@ -175,7 +175,20 @@ test('an owner previews older inbox and archived message counts without any acti
     await page.locator('summary[aria-label="Message tools"]').press('Enter');
     await page.getByRole('link',{name:'Preview older messages',exact:true}).press('Enter');
     await page.waitForURL(inbox+'/retention-preview');
+    const shortcuts=page.getByRole('navigation',{name:'Quick cutoff dates'});
+    assert.deepEqual(await shortcuts.getByRole('link').allTextContents().then(values=>values.map(value=>value.trim())),
+        ['30 days ago','90 days ago','365 days ago']);
+    const quick=shortcuts.getByRole('link',{name:'30 days ago',exact:true});
+    const quickHref=await quick.getAttribute('href');
+    const quickUrl=new URL(quickHref,inbox);
+    const quickDate=quickUrl.searchParams.get('before');
+    assert.match(quickDate,/^\d{4}-\d{2}-\d{2}$/);
+    await Promise.all([page.waitForURL(quickUrl.href),quick.press('Enter')]);
+    await page.getByRole('region',{name:'Saved messages before '+quickDate}).waitFor();
+    assert.equal(await quick.getAttribute('aria-current'),'true');
     const date=page.getByLabel('Count messages received before',{exact:true});
+    assert.equal(await date.inputValue(),quickDate);
+    await checkWidth(page);
     await date.fill('2026-12-06');
     const next=page.waitForResponse(r=>r.url()===inbox+'/retention-preview?before=2026-12-06');
     await page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter');
@@ -229,6 +242,123 @@ async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
 
+async function checkMessageReturn(page, id) {
+    const anchor = '#website-message-' + id;
+    await page.waitForURL(url => url.pathname === '/services/10/forms' && url.hash === anchor);
+    const row = page.locator(anchor);
+    await row.waitFor();
+    assert.ok(await row.evaluate(link => {
+        const rect = link.getBoundingClientRect();
+        const style = getComputedStyle(link);
+        return link === document.activeElement && link.matches(':target') && rect.top >= 0 && rect.top < innerHeight
+            && style.outlineStyle === 'solid' && parseFloat(style.outlineOffset) < 0;
+    }), 'The returned row is on screen with keyboard focus visible inside the clipped list.');
+}
+
+for (const [width, javascript, colorScheme] of [[320, false, 'dark'], [1440, true, 'light']]) {
+    test(`reading across filtered inbox pages keeps the matching row and organize mode at ${width}px`, {timeout:30000}, async t => {
+        const { page, fixture, unexpected, controls } = await environment(t, { width, javascript });
+        await page.emulateMedia({ colorScheme });
+        const initial = await fixture({ method:'GET', path:'/services/10/forms', customer:1, seedInbox:true,
+            seedExportRows:60, seedInboxDates:true, seedOneReviewed:true, seedAlertAttention:true,
+            seedInboxNames:Object.fromEntries(Array.from({length:30}, (_, i) => [2*i+1, 'Matched visitor ' + (2*i+1)])) });
+        await page.goto(inbox + '/57');
+        const pageLink = page.getByRole('link', { name:'Messages from this page in this folder', exact:true });
+        const source = new URL(await pageLink.getAttribute('href'), platformOrigin).searchParams.get('source_page');
+        const filter = { q:'Matched', source_page:source, received_from:'2026-12-04', received_through:'2026-12-06',
+            review:'needs', organize:'1' };
+        await page.goto(inbox + '?' + new URLSearchParams({ before:'58', ...filter }));
+        assert.equal(await page.locator('.message-card').count(), 25);
+        const jump = page.getByRole('link', {name:'Jump to results', exact:true});
+        assert.ok((await jump.boundingBox()).height >= 44);
+        await jump.press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'messages-list-heading');
+        const edge = page.locator('#website-message-7');
+        await edge.press('Enter');
+        const status = page.locator('#message-results-context');
+        assert.match(await status.innerText(), /Message 25 on this page/);
+        assert.match(await status.innerText(), /Inbox · Needs review · Search results · One website page · From 2026-12-04 · Through 2026-12-06/);
+        const next = page.getByRole('link', { name:'Next older matching message', exact:true });
+        const previous = page.getByRole('link', { name:'Previous newer matching message', exact:true });
+        const readNext = page.getByRole('link', { name:'Read next message', exact:true });
+        const back = page.getByRole('link', { name:'Back to messages', exact:true });
+        assert.equal(await next.getAttribute('href'), await readNext.getAttribute('href'));
+        assert.ok((await next.boundingBox()).y < (await page.locator('.message-body').boundingBox()).y);
+        for (const link of [previous, next, readNext]) assert.ok((await link.boundingBox()).height >= 44);
+        await readNext.press('Enter');
+        await page.getByRole('heading', { name:'Message from Matched visitor 5', exact:true }).waitFor();
+        assert.equal(new URL(page.url()).searchParams.get('before'), '58', 'Keep the original upper bound for reading.');
+        assert.doesNotMatch(await status.innerText(), /on this page|Matched visitor|555-0100|example\.test/);
+        await previous.press('Enter');
+        await page.getByRole('heading', { name:'Message from Matched visitor 7', exact:true }).waitFor();
+        await back.press('Enter');
+        await checkMessageReturn(page, 7);
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), { before:'58', ...filter });
+        await edge.press('Enter');
+        await next.press('Enter');
+        await page.getByRole('heading', { name:'Message from Matched visitor 5', exact:true }).waitFor();
+        await back.press('Enter');
+        await checkMessageReturn(page, 5);
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), { before:'7', ...filter });
+        assert.deepEqual(await page.locator('.message-card').evaluateAll(rows => rows.map(row => row.id)),
+            ['website-message-5', 'website-message-3', 'website-message-1']);
+        assert.equal(await page.locator('input[name="selection[]"]:checked').count(), 0);
+        assert.equal(await page.locator('input[name="selection[]"]').count(), 3);
+        await page.locator('#website-message-1').press('Enter');
+        await page.getByText('Last message in these results', {exact:true}).waitFor();
+        assert.equal(await next.count(), 0);
+        await page.getByRole('link', { name:'Return to results', exact:true }).press('Enter');
+        await checkMessageReturn(page, 1);
+        await page.getByRole('link', {name:'Back to filters', exact:true}).press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'message-folders');
+        await checkWidth(page);
+        if (width === 320) {
+            controls.enlargeText = true;
+            await page.locator('#website-message-3').press('Enter');
+            await page.getByRole('heading', {name:'Message from Matched visitor 3'}).waitFor();
+            await checkWidth(page);
+            await back.press('Enter');
+            await checkMessageReturn(page, 3);
+            await checkWidth(page);
+        }
+        const final = await fixture({ method:'GET', path:'/services/10/forms', customer:1 });
+        assert.deepEqual(final.state, initial.state);
+        assert.deepEqual(unexpected, []);
+    });
+}
+
+test('a phone owner resumes an unfiltered page and recovers an empty older search after archiving', {timeout:30000}, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width:390, javascript:false });
+    const seeded = await fixture({method:'GET', path:'/services/10/forms', customer:1, seedInbox:true, seedAlertAttention:true});
+    await page.goto(inbox);
+    await page.locator('#website-message-3').press('Enter');
+    await page.getByRole('link', {name:'Next older matching message', exact:true}).press('Enter');
+    const back = page.getByRole('link', {name:'Back to messages', exact:true});
+    await back.press('Enter');
+    await checkMessageReturn(page, 2);
+    assert.equal(new URL(page.url()).search, '?before=3');
+
+    await page.goto(inbox + '?before=2&q=visitor&review=needs&organize=1');
+    await page.locator('#website-message-1').press('Enter');
+    await page.getByText('Only message on this page', {exact:true}).waitFor();
+    await page.getByRole('button', {name:'Archive message', exact:true}).press('Enter');
+    await page.getByText('This message is outside these results', {exact:true}).waitFor();
+    assert.equal(new URL(await back.getAttribute('href'), platformOrigin).hash, '');
+    await back.press('Enter');
+    const empty = page.getByRole('region', {name:'No older matching messages', exact:true});
+    await page.getByRole('link', {name:'Jump to results', exact:true}).press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'messages-empty-heading');
+    await empty.getByRole('link', {name:'Newest matching messages', exact:true}).press('Enter');
+    await page.locator('#website-message-27').waitFor();
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {q:'visitor', review:'needs', organize:'1'});
+    assert.equal(await page.getByRole('form',{name:'Organize selected messages'}).count(), 1);
+    assert.equal(await page.getByRole('link', {name:'Archive (2)', exact:true}).count(), 1);
+    await checkWidth(page);
+    const final = await fixture({method:'GET', path:'/services/10/forms', customer:1});
+    assert.deepEqual(final.state, seeded.state, 'Archiving keeps all receipts and leaves alert delivery alone.');
+    assert.deepEqual(unexpected, []);
+});
+
 test('a phone owner reads the next matching website message without losing the filtered queue',{timeout:30000},async t=>{
     const {page,fixture,controls,unexpected}=await environment(t,{width:320,javascript:false});
     const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,
@@ -269,6 +399,8 @@ test('a phone owner reads the next matching website message without losing the f
         const response=await page.goto(inbox+'/26'+suffix);
         assert.equal(response.status(),suffix.includes('q[]')?422:200);
         assert.equal(await next.count(),0,'No older message matches '+suffix);
+        const returnLink=page.getByRole('link',{name:/^Back to (messages|archive)$/});
+        assert.equal(new URL(await returnLink.getAttribute('href'),platformOrigin).hash,'','No stale row target for '+suffix);
     }
     controls.customer=2;
     assert.equal((await page.goto(target.href)).status(),404);
@@ -556,9 +688,12 @@ test('chosen inbox rows archive and restore together by keyboard with no JavaScr
     await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true, seedAlertAttention: true });
     await page.goto(inbox + '?q=Sample+visitor');
     assert.equal(await page.getByRole('checkbox').count(), 0);
-    await page.locator('.site-module-tools > summary').press('Enter');
+    const searchShare = await page.locator('#message-search').evaluate(input => input.getBoundingClientRect().width / input.parentElement.getBoundingClientRect().width);
+    assert.ok(searchShare > .9, 'the phone search field has a full row for a useful query');
     await page.getByRole('link', { name: 'Organize messages', exact: true }).press('Enter');
     await page.getByRole('link', { name: 'Done organizing', exact: true }).waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: /Select all .* on this page/ }).count(), 0,
+        'The optional page-selection control stays hidden without JavaScript.');
     const ids = [
         'Select message 27 from Sample visitor 27',
         'Select message 26 from Sample visitor 26',
@@ -598,11 +733,64 @@ test('chosen inbox rows archive and restore together by keyboard with no JavaScr
     assert.deepEqual(unexpected, []);
 });
 
+for (const [width, appearance] of [[320, 'dark'], [1200, 'light']]) {
+    test(`organize mode selects only the visible message page at ${width}px ${appearance}`, { timeout: 30000 }, async t => {
+        const { page, fixture, controls, unexpected } = await environment(t, { width, javascript: true });
+        await page.emulateMedia({ colorScheme: appearance });
+        if (width === 320) controls.enlargeText = true;
+        const seeded = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
+        await page.goto(inbox + '?q=Sample+visitor&organize=1');
+        const rows = page.locator('input[name="selection[]"]');
+        assert.equal(await rows.count(), 25);
+        const selectPage = page.getByRole('checkbox', { name: 'Select all 25 on this page', exact: true });
+        await selectPage.waitFor();
+        const count = page.locator('#message-selection-count');
+        const archive = page.getByRole('button', { name: 'Archive selected messages', exact: true });
+        assert.equal(await count.innerText(), '0 of 25 selected on this page.');
+        assert.equal(await archive.isDisabled(), true);
+        await selectPage.press('Space');
+        assert.equal(await rows.evaluateAll(items => items.filter(item => item.checked).length), 25);
+        assert.equal(await count.innerText(), '25 of 25 selected on this page.');
+        assert.equal(await archive.isDisabled(), false);
+        await rows.first().press('Space');
+        assert.equal(await selectPage.evaluate(input => input.indeterminate), true);
+        assert.equal(await count.innerText(), '24 of 25 selected on this page.');
+        await selectPage.press('Space');
+        assert.equal(await rows.evaluateAll(items => items.filter(item => item.checked).length), 25);
+        await selectPage.press('Space');
+        assert.equal(await rows.evaluateAll(items => items.filter(item => item.checked).length), 0);
+        assert.equal(await archive.isDisabled(), true);
+        await rows.nth(0).press('Space');
+        await rows.nth(1).press('Space');
+        assert.equal(await count.innerText(), '2 of 25 selected on this page.');
+        assert.deepEqual((await fixture({ method: 'GET', path: '/services/10/forms', customer: 1 })).state, seeded.state,
+            'Selecting rows never changes saved messages.');
+        const applying = width === 1200 ? 25 : 2;
+        if (applying === 25) await selectPage.press('Space');
+        assert.equal(await count.innerText(), `${applying} of 25 selected on this page.`);
+        await checkWidth(page);
+        if (process.env.FORMS_POLISH_SCREENSHOTS) {
+            mkdirSync(process.env.FORMS_POLISH_SCREENSHOTS, { recursive: true });
+            await selectPage.scrollIntoViewIfNeeded();
+            await page.screenshot({ path: resolve(process.env.FORMS_POLISH_SCREENSHOTS, `batch-selection-${width}-${appearance}.png`) });
+        }
+        await page.getByRole('link', { name: 'Go to actions', exact: true }).press('Enter');
+        assert.equal(new URL(page.url()).hash, '#message-batch-actions');
+        assert.equal(await page.locator('#message-batch-actions').evaluate(element => element === document.activeElement), true);
+        await archive.press('Enter');
+        await page.getByText(`Success: Moved ${applying} to the archive.`, { exact: true }).waitFor();
+        assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
+        if (applying === 2) await page.locator('#website-message-25').waitFor();
+        else assert.equal(await page.locator('.site-inbox-list .message-card').count(), 2);
+        assert.equal(await page.getByRole('button', { name: 'Archive selected messages', exact: true }).isDisabled(), true);
+        assert.deepEqual(unexpected, []);
+    });
+}
+
 test('organize mode marks several saved messages reviewed without moving them or needing JavaScript', { timeout: 30000 }, async t => {
     const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
     await fixture({ method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true });
     await page.goto(inbox+'?q=Sample+visitor');
-    await page.locator('.site-module-tools > summary').press('Enter');
     await page.getByRole('link',{name:'Organize messages',exact:true}).press('Enter');
     const names=['Select message 27 from Sample visitor 27','Select message 26 from Sample visitor 26'];
     for (const name of names) await page.getByRole('checkbox',{name,exact:true}).press('Space');
@@ -994,6 +1182,7 @@ test('complete phone search ignores punctuation and keeps archive and ownership 
     const back=page.getByRole('link',{name:'Back to messages',exact:true});
     assert.equal(new URL(await back.getAttribute('href'),platformOrigin).searchParams.get('q'),'503 555 0183');
     await back.press('Enter');
+    await checkMessageReturn(page, 27);
     await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:/^Archive \(\d+\)$/}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('view')==='archived');
     assert.equal(await search.inputValue(),'503 555 0183');
@@ -1415,7 +1604,7 @@ test('one keyboard action clears all inbox filters and the page cursor without l
     const seeded = await fixture({ method:'GET', path:'/services/10/forms', customer:1,
         seedInbox:true, seedInboxDates:true, seedAlertAttention:true });
     await page.goto(inbox + '?view=archived&alerts=attention&review=reviewed&q=NoMatch&source_page=999&received_from=2026-12-05&received_through=2026-12-05&before=27&organize=1');
-    const empty = page.getByRole('region', {name:'No matching messages', exact:true});
+    const empty = page.getByRole('region', {name:'No older matching messages', exact:true});
     const reset = empty.getByRole('link', {name:'Clear all filters', exact:true});
     assert.ok((await reset.boundingBox()).height >= 44);
     await reset.press('Enter');

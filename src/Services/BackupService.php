@@ -64,7 +64,7 @@ class BackupService
                 $query = $pdo->prepare('SELECT customer_id, is_active FROM users WHERE id = :id' . $lock);
                 $query->execute(['id' => $actorUserId]);
                 $actor = $query->fetch(PDO::FETCH_ASSOC);
-                if (!$actor || (int) $actor['customer_id'] !== $customerId || (int) $actor['is_active'] !== 1) {
+                if ($actor === false || (int) $actor['customer_id'] !== $customerId || (int) $actor['is_active'] !== 1) {
                     throw new \DomainException('Service not found.');
                 }
             }
@@ -286,7 +286,7 @@ class BackupService
         $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
         $backupId = (int) ($payload['backup_id'] ?? 0);
         $restore = $this->findRestore($restoreId);
-        if ($serviceId < 1 || $restoreId < 1 || $backupId < 1 || !$restore
+        if ($serviceId < 1 || $restoreId < 1 || $backupId < 1 || $restore === null
             || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
             throw new RuntimeException('Checked release repair request does not match its service and backup.');
         }
@@ -337,7 +337,25 @@ class BackupService
                 return false;
             }, self::CHECKED_RESTORE_TABLES);
         } catch (\Throwable $error) {
-            $message = $error instanceof \DomainException ? $error->getMessage() : 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
+            // This notice goes to a saved status record and the service owner.
+            $message = 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
+            if ($error instanceof \DomainException) {
+                foreach ([
+                    'The administrator linked to this repair request changed.',
+                    'The checked release backup file is unavailable.',
+                    'The checked release backup does not match its saved record.',
+                    'An active administrator must request checked release repair.',
+                    'Checked release repair requires this website’s original configured release binding.',
+                    'Backup not found for this service.',
+                    'A completed checked release backup with verification details is required.',
+                    'Checked release repair request no longer matches its service and backup.',
+                ] as $notice) {
+                    if ($error->getMessage() === $notice) {
+                        $message = $notice;
+                        break;
+                    }
+                }
+            }
             ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $message): void {
                 $this->lockRestoreService($pdo, $lock, $serviceId);
                 if ($this->hasOtherRunningRestore($pdo, $lock, $serviceId, $restoreId)) {
@@ -399,7 +417,7 @@ class BackupService
             throw new \DomainException('Checked release repair requires this website’s original configured release binding.');
         }
         $backup = $this->findBackup($backupId, $lock);
-        if (!$backup || (int) $backup['service_id'] !== $serviceId) {
+        if ($backup === null || (int) $backup['service_id'] !== $serviceId) {
             throw new \DomainException('Backup not found for this service.');
         }
         $summary = json_decode((string) $backup['content_summary_json'], true);
@@ -415,7 +433,7 @@ class BackupService
     private function pendingCheckedRestore(PDO $pdo, string $lock, int $serviceId, int $restoreId, int $backupId): ?array
     {
         $restore = $this->findRestore($restoreId, $lock);
-        if (!$restore || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
+        if ($restore === null || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
             throw new \DomainException('Checked release repair request no longer matches its service and backup.');
         }
         if (isset($restore['execution_claim']) || !in_array($restore['status'], ['queued', 'running', 'failed'], true)) {
@@ -492,7 +510,7 @@ class BackupService
 
         $backup = $this->findBackup($backupId);
 
-        if (!$backup) {
+        if ($backup === null) {
             throw new RuntimeException('Backup record not found.');
         }
         if (isset($payload['service_id']) && (int) $payload['service_id'] !== (int) $backup['service_id']) {
@@ -952,7 +970,7 @@ class BackupService
         }
         $service = $this->app->services()->forAdmin($serviceId);
 
-        if (!$service) {
+        if ($service === null) {
             throw new RuntimeException('Service not found for backup snapshot.');
         }
 
@@ -961,9 +979,9 @@ class BackupService
             'created_at' => date('c'),
             'service' => [
                 'id' => $serviceId,
-                'name' => $service['name'],
-                'service_type' => $service['service_type'],
-                'customer_name' => $service['customer_name'],
+                'name' => self::snapshotRequiredText($service['name'] ?? null),
+                'service_type' => self::snapshotRequiredText($service['service_type'] ?? null),
+                'customer_name' => self::snapshotRequiredText($service['customer_name'] ?? null),
             ],
             'website' => $this->snapshotWebsite($service),
         ];
@@ -975,21 +993,22 @@ class BackupService
      */
     private function snapshotWebsite(array $service): ?array
     {
-        if (empty($service['website'])) {
+        $website = $service['website'] ?? null;
+        if ($website === null || $website === []) {
             return null;
         }
+        if (!is_array($website) || ($id = CustomerSupportGrants::id($website['id'] ?? null)) === null) {
+            throw new RuntimeException('Website identity could not be verified for backup snapshot.');
+        }
 
-        $website = $service['website'];
-        $pages = $this->fetchWebsitePages((int) $website['id']);
+        $pages = $this->fetchWebsitePages($id);
 
         return [
-            'name' => $website['name'],
-            'site_path' => $website['site_path'],
-            'publish_status' => $website['publish_status'],
-            'published_at' => $website['published_at'] ?? null,
-            'theme' => $website['theme_json']
-                ? json_decode((string) $website['theme_json'], true) ?: []
-                : [],
+            'name' => self::snapshotRequiredText($website['name'] ?? null),
+            'site_path' => self::snapshotRequiredText($website['site_path'] ?? null),
+            'publish_status' => self::snapshotRequiredText($website['publish_status'] ?? null),
+            'published_at' => self::snapshotOptionalText($website['published_at'] ?? null),
+            'theme' => self::snapshotDecoded($website['theme_json'] ?? null) ?: [],
             'pages' => $pages,
         ];
     }
@@ -1012,25 +1031,41 @@ class BackupService
         $statement->execute(['website_id' => $websiteId]);
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
-        foreach ($rows as &$row) {
-            $row = [
-                'title' => $row['title'],
-                'slug' => $row['slug'],
-                'seo_title' => $row['seo_title'],
-                'seo_description' => $row['seo_description'],
+        $pages = [];
+        foreach ($rows as $row) {
+            $pages[] = [
+                'title' => self::snapshotRequiredText($row['title'] ?? null),
+                'slug' => self::snapshotRequiredText($row['slug'] ?? null),
+                'seo_title' => self::snapshotOptionalText($row['seo_title'] ?? null),
+                'seo_description' => self::snapshotOptionalText($row['seo_description'] ?? null),
                 'is_homepage' => (int) $row['is_homepage'],
                 'is_published' => (int) $row['is_published'],
-                'current_content' => $row['current_content_json']
-                    ? json_decode((string) $row['current_content_json'], true) ?: null
-                    : null,
-                'published_content' => $row['published_content_json']
-                    ? json_decode((string) $row['published_content_json'], true) ?: null
-                    : null,
+                'current_content' => self::snapshotDecoded($row['current_content_json'] ?? null),
+                'published_content' => self::snapshotDecoded($row['published_content_json'] ?? null),
             ];
         }
-        unset($row);
 
-        return $rows;
+        return $pages;
+    }
+
+    private static function snapshotRequiredText(mixed $value): string
+    {
+        if (!is_string($value)) {
+            throw new RuntimeException('Required backup snapshot text could not be verified.');
+        }
+
+        return $value;
+    }
+
+    private static function snapshotOptionalText(mixed $value): ?string
+    {
+        return $value === null ? null : self::snapshotRequiredText($value);
+    }
+
+    private static function snapshotDecoded(mixed $value): mixed
+    {
+        $json = self::snapshotOptionalText($value);
+        return $json !== null && $json !== '' ? json_decode($json, true) ?: null : null;
     }
 
     /**
@@ -1079,9 +1114,9 @@ class BackupService
             throw new RuntimeException('This backup does not include website data.');
         }
 
-        foreach ((array) ($website['pages'] ?? []) as $page) {
-            BuilderPageAccess::assertPublic($page['current_content'] ?? null);
-            BuilderPageAccess::assertPublic($page['published_content'] ?? null);
+        foreach (self::restorePageRows($website['pages'] ?? []) as $page) {
+            BuilderPageAccess::assertPublic($page['current_content']);
+            BuilderPageAccess::assertPublic($page['published_content']);
         }
 
         if ($this->hasCheckedReleaseHistory($serviceId)) {
@@ -1091,12 +1126,33 @@ class BackupService
         return $website;
     }
 
+    /** @return list<array{current_content:array<mixed>|null,published_content:array<mixed>|null,title?:mixed,slug?:mixed,seo_title?:mixed,seo_description?:mixed,is_homepage?:mixed,is_published?:mixed,...}> */
+    private static function restorePageRows(mixed $pages): array
+    {
+        if (!is_array($pages)) {
+            throw new RuntimeException('Backup website pages are invalid.');
+        }
+
+        return array_map(static function (mixed $page): array {
+            if (!is_array($page)) {
+                throw new RuntimeException('Backup page record is invalid.');
+            }
+            $current = $page['current_content'] ?? null;
+            $published = $page['published_content'] ?? null;
+            if (($current !== null && !is_array($current)) || ($published !== null && !is_array($published))) {
+                throw new RuntimeException('Backup page content is invalid.');
+            }
+            return ['current_content' => $current, 'published_content' => $published] + $page;
+        }, array_values($pages));
+    }
+
     /**
      * @param array<mixed> $website
      */
     private function restoreWebsiteSnapshot(int $serviceId, array $website): void
     {
-        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, (array) ($website['pages'] ?? []));
+        $pages = self::restorePageRows($website['pages'] ?? []);
+        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $pages);
         $serviceStatement = $this->app->db()->pdo()->prepare(
             'SELECT s.id, c.name AS customer_name
              FROM services s
@@ -1107,7 +1163,7 @@ class BackupService
         $serviceStatement->execute(['id' => $serviceId]);
         $service = $serviceStatement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$service) {
+        if ($service === false) {
             throw new RuntimeException('Service not found for backup restore.');
         }
 
@@ -1132,9 +1188,9 @@ class BackupService
                 'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1' . $lock
             );
             $currentWebsite->execute(['service_id' => $serviceId]);
-            $existingWebsite = $currentWebsite->fetch(PDO::FETCH_ASSOC) ?: null;
+            $existingWebsite = $currentWebsite->fetch(PDO::FETCH_ASSOC);
 
-            if ($existingWebsite) {
+            if ($existingWebsite !== false) {
                 $websiteId = (int) $existingWebsite['id'];
                 if ($this->hasCheckedReleaseHistory($serviceId)) {
                     throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
@@ -1210,7 +1266,7 @@ class BackupService
                  WHERE id = :id'
             );
 
-            foreach (($website['pages'] ?? []) as $page) {
+            foreach ($pages as $page) {
                 $insertPage->execute([
                     'website_id' => $websiteId,
                     'title' => (string) ($page['title'] ?? 'Untitled Page'),
@@ -1223,26 +1279,22 @@ class BackupService
 
                 $pageId = (int) $pdo->lastInsertId();
                 $currentContent = $page['current_content'] ?? $page['published_content'] ?? $this->fallbackPageSchema((string) ($page['title'] ?? 'Untitled Page'));
-                $publishedContent = $page['published_content'] ?? null;
-                $currentRevisionId = null;
+                $publishedContent = $page['published_content'];
                 $publishedRevisionId = null;
+                $insertRevision->execute([
+                    'page_id' => $pageId,
+                    'revision_number' => 1,
+                    'content_json' => json_encode($currentContent, JSON_THROW_ON_ERROR),
+                ]);
+                $currentRevisionId = (int) $pdo->lastInsertId();
 
-                if (is_array($currentContent)) {
-                    $insertRevision->execute([
-                        'page_id' => $pageId,
-                        'revision_number' => 1,
-                        'content_json' => json_encode($currentContent, JSON_THROW_ON_ERROR),
-                    ]);
-                    $currentRevisionId = (int) $pdo->lastInsertId();
-                }
-
-                if (is_array($publishedContent)) {
-                    if ($currentRevisionId !== null && $publishedContent === $currentContent) {
+                if ($publishedContent !== null) {
+                    if ($publishedContent === $currentContent) {
                         $publishedRevisionId = $currentRevisionId;
                     } else {
                         $insertRevision->execute([
                             'page_id' => $pageId,
-                            'revision_number' => $currentRevisionId === null ? 1 : 2,
+                            'revision_number' => 2,
                             'content_json' => json_encode($publishedContent, JSON_THROW_ON_ERROR),
                         ]);
                         $publishedRevisionId = (int) $pdo->lastInsertId();
@@ -1313,7 +1365,7 @@ class BackupService
         $statement->execute(['id' => $backupId]);
         $backup = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $backup ?: null;
+        return $backup !== false ? $backup : null;
     }
 
     /**
@@ -1367,7 +1419,7 @@ class BackupService
         $statement->execute(['id' => $replicationId]);
         $replication = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $replication ?: null;
+        return $replication !== false ? $replication : null;
     }
 
     private function markOffsiteReplicationRunning(int $replicationId, int $backupId, int $serviceId): void

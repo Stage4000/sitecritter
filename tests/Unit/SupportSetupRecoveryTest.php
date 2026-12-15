@@ -34,6 +34,22 @@ return [
         support_setup_denied(fn()=>$s->change(6,'synthetic-setup-password','create-workspace-003','create-workspace',0,0,['name'=>'No implicit inhouse']),403);
         $db->exec('UPDATE users SET customer_id=2 WHERE id=1');support_setup_denied($f,403);
     },
+    'A malformed saved setup receipt fails without replaying configuration effects' => static function():void{
+        $db=support_setup_db();$s=new Settings($db);
+        $replay=fn()=>$s->change(1,'synthetic-setup-password','config-replay-000001','workspace',1,1,
+            ['name'=>'Saved fixture name','enabled'=>true,'recovery_days'=>0]);
+        $first=$replay();
+        test_assert_same($first,$replay());
+        $write=$db->prepare('UPDATE support_admin_operations SET result_json=?');
+        foreach(['{}','{"workspace_id":1,"version":"2"}','{"workspace_id":1,"version":2,"unexpected":true}'] as $incomplete){
+            $write->execute([$incomplete]);
+            support_setup_denied($replay,409);
+            test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM support_admin_events')->fetchColumn());
+            test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM support_admin_operations')->fetchColumn());
+            test_assert_same('Saved fixture name',$s->detail(1,1)['workspace']['name']);
+            test_assert_true(!$db->inTransaction());
+        }
+    },
     'Managers see only their current organization and explicit workspaces including disabled setup' => static function():void{
         $db=support_setup_db();$s=new Settings($db);
         test_assert_same([1],array_column($s->workspaces(1),'id'));test_assert_same([3],array_column($s->workspaces(3),'id'));

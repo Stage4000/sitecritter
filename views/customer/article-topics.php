@@ -1,4 +1,20 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/article-topics' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$actionsAllowed, $article, $articleBase, $articleCount, $articles] = $scope('actionsAllowed', 'article', 'articleBase', 'articleCount', 'articles');
+    [$authUser, $canEdit, $change, $destination, $entry] = $scope('authUser', 'canEdit', 'change', 'destination', 'entry');
+    [$fields, $key, $label, $matchingCount, $message] = $scope('fields', 'key', 'label', 'matchingCount', 'message');
+    [$nextBefore, $nextTopicAfter, $notice, $query, $review] = $scope('nextBefore', 'nextTopicAfter', 'notice', 'query', 'review');
+    [$selectedId, $selection, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selectedId', 'selection', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
+    [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
+    [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$topicAction, $topicCount, $topicHidden, $topicName, $topics] = $scope('topicAction', 'topicCount', 'topicHidden', 'topicName', 'topics');
+    [$topicsBase, $unclassifiedCount, $value, $website, $workspaceArticleIndex] = $scope('topicsBase', 'unclassifiedCount', 'value', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php
 $articleBase = '/services/' . (int)$service['id'] . '/articles';
 $topicsBase = $articleBase . '/topics';
 $topicHidden = static function(array $fields): void {

@@ -1,4 +1,23 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/messages-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$alertAttention, $alertAttentionCounts, $archiveView, $attention, $attentionCount] = $scope('alertAttention', 'alertAttentionCounts', 'archiveView', 'attention', 'attentionCount');
+    [$authUser, $batchInbox, $before, $canBatch, $canChangeInbox] = $scope('authUser', 'batchInbox', 'before', 'canBatch', 'canChangeInbox');
+    [$canEdit, $canExportMessages, $clearDates, $clearPage, $clearSearch] = $scope('canEdit', 'canExportMessages', 'clearDates', 'clearPage', 'clearSearch');
+    [$cursor, $filterDatesActive, $folder, $folderCounts, $inboxFilterCount] = $scope('cursor', 'filterDatesActive', 'folder', 'folderCounts', 'inboxFilterCount');
+    [$item, $message, $messageArchiveView, $messageAttention, $messageDates] = $scope('item', 'message', 'messageArchiveView', 'messageAttention', 'messageDates');
+    [$messageFolder, $messageFolderStart, $messageListQuery, $messageListUrl, $messageNotice] = $scope('messageFolder', 'messageFolderStart', 'messageListQuery', 'messageListUrl', 'messageNotice');
+    [$messageOrganize, $messageResetUrl, $messageReview, $messageSearch, $messageSourcePage] = $scope('messageOrganize', 'messageResetUrl', 'messageReview', 'messageSearch', 'messageSourcePage');
+    [$messageWorkspacePath, $messages, $nextBefore, $options, $organize] = $scope('messageWorkspacePath', 'messages', 'nextBefore', 'options', 'organize');
+    [$query, $review, $reviewCount, $reviewCounts, $reviewLabel] = $scope('query', 'review', 'reviewCount', 'reviewCounts', 'reviewLabel');
+    [$reviewValue, $selectableMessages, $service, $siteNavCurrentAttribute] = $scope('reviewValue', 'selectableMessages', 'service', 'siteNavCurrentAttribute');
+    [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
+    [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
+    [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
+    [$siteNavigationSection, $url, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('siteNavigationSection', 'url', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
+    [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
+}
+?><?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageArchiveView = !empty($archiveView);
 $messageAttention = !empty($alertAttention);
@@ -10,23 +29,27 @@ $messageReview = $messageReview ?? '';
 $filterDatesActive = $messageDates?->active() ?? false;
 $messageFolder = $messageArchiveView ? 'archived' : null;
 $messageOrganize = !empty($canChangeInbox) && !empty($batchInbox);
-$messageListUrl = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false, bool $clearPage = false, bool $clearDates = false, ?bool $organize = null) use ($messageOrganize, $messageWorkspacePath, $messageSearch, $messageSourcePage, $messageDates): string {
-    $query = http_build_query(['view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null, 'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch, 'source_page'=>$clearPage ? null : $messageSourcePage, 'received_from'=>$clearDates ? null : $messageDates?->from, 'received_through'=>$clearDates ? null : $messageDates?->through,
-        'organize'=>($organize ?? $messageOrganize) ? '1' : null]);
-    return $messageWorkspacePath . ($query !== '' ? '?' . $query : '');
+$messageQuery = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false,
+    bool $clearPage = false, bool $clearDates = false, ?bool $organize = null, ?string $review = null
+) use ($messageOrganize, $messageSearch, $messageSourcePage, $messageDates, $messageReview): string {
+    return http_build_query([
+        'view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null,
+        'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch,
+        'source_page'=>$clearPage ? null : $messageSourcePage,
+        'received_from'=>$clearDates ? null : $messageDates?->from,
+        'received_through'=>$clearDates ? null : $messageDates?->through,
+        'review'=>($review ?? $messageReview) ?: null, 'organize'=>($organize ?? $messageOrganize) ? '1' : null,
+    ]);
 };
-$reviewListUrl = $messageListUrl;
-$messageListUrl = static function (...$options) use ($reviewListUrl, $messageReview): string {
-    $review = $options['review'] ?? $messageReview;
-    unset($options['review']);
-    $url = $reviewListUrl(...$options);
-    return $review === '' ? $url : $url . (str_contains($url, '?') ? '&' : '?') . 'review=' . rawurlencode($review);
+$messageListUrl = static function (...$options) use ($messageQuery, $messageWorkspacePath): string {
+    $query = $messageQuery(...$options);
+    return $messageWorkspacePath . ($query !== '' ? '?' . $query : '');
 };
 $messageFolderStart = $messageListUrl($messageFolder, $messageAttention);
 $inboxFilterCount = (int) $messageAttention + (int) ($messageReview !== '') + (int) ($messageSearch !== '')
     + (int) ($messageSourcePage !== null) + (int) $filterDatesActive;
 $messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, clearPage: true, clearDates: true, review: '');
-$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]);
+$messageListQuery = $messageQuery($messageFolder, $messageAttention, $before);
 ?>
 <div class="site-workspace site-messages">
     <style>
@@ -48,6 +71,25 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         .site-messages .site-message-tools-dialog-content { display: grid; gap: .75rem; }
         .site-messages .site-message-tools-dialog-content > a { display: flex; align-items: center; min-block-size: 44px; }
         .site-messages .site-message-tools-dialog-content form { margin: 0 !important; }
+        .site-messages [data-message-page-selection] { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+        .site-messages [data-message-page-selection][hidden] { display: none; }
+        .site-messages #message-batch-actions { scroll-margin-block-start: 1rem; }
+        .site-messages #message-batch-actions:target { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+        .site-messages .site-inbox-links { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; }
+        .site-messages .site-inbox-links a { display: inline-flex; align-items: center; min-block-size: 44px; font-size: .875rem; text-underline-offset: .2em; }
+        .site-messages .site-module-tabs .site-inbox-jump, .site-messages .site-inbox-links .site-inbox-jump { margin-inline-start: auto; gap: .35rem; }
+        .site-messages .site-module-tabs a.site-inbox-jump:not(.btn) { text-decoration: underline; text-underline-offset: .2em; }
+        .site-messages :is(#message-folders, #messages-list-heading, #messages-empty-heading) { scroll-margin-block-start: 6rem; }
+        .site-messages :is(#message-folders, #messages-list-heading, #messages-empty-heading):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+        .site-messages .site-inbox-date-filter > summary { min-block-size: 44px; padding-block: .65rem; font-size: .875rem; }
+        .site-messages .site-inbox-list .message-card { scroll-margin-block-start: min(10rem, 25vh); }
+        .site-messages .site-inbox-list .message-card:target {
+            background: var(--dash-next);
+            box-shadow: inset 4px 0 var(--dash-action);
+        }
+        .site-messages .site-inbox-list .message-card:focus-visible { outline-offset: -4px; }
+        .site-messages .site-inbox-list .site-inbox-needs-review { font-weight: 700; color: var(--dash-ink); }
+        .site-messages .site-inbox-list-heading small { color: var(--dash-muted); font-size: .825rem; }
     </style>
     <header class="site-module-header">
         <div>
@@ -61,7 +103,6 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <summary class="btn btn-outline-secondary" aria-label="Message tools">Tools <span aria-hidden="true">⌄</span></summary>
             <div>
                 <?php if (!empty($canChangeInbox)): ?>
-                    <?php if ($messages !== [] && !$messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a><?php endif; ?>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview') ?>">Preview older messages</a>
                 <?php endif; ?>
@@ -86,9 +127,10 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <div class="site-inbox-toolbar">
-    <nav class="site-module-tabs" aria-label="Message folders">
+    <nav class="site-module-tabs" aria-label="Message folders" id="message-folders" tabindex="-1">
         <a class="site-link" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox (<?= (int)($folderCounts['inbox'] ?? 0) ?>)</a>
         <a class="site-link" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive (<?= (int)($folderCounts['archive'] ?? 0) ?>)</a>
+        <a class="site-inbox-jump" aria-label="Jump to results" href="<?= $messages === [] ? '#messages-empty-heading' : '#messages-list-heading' ?>">Results <span aria-hidden="true">↓</span></a>
     </nav>
     <nav class="site-inbox-alert-filter" aria-label="Email alert filter">
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>
@@ -122,7 +164,12 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <button class="btn btn-outline-primary" type="submit">Search messages</button>
         </div>
         <span class="visually-hidden" id="message-search-help">Search names, email addresses, complete phone numbers, or message text.</span>
-        <?php if ($messageSearch !== ''): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true)) ?>">Clear search</a><?php endif; ?>
+        <?php if ($messageSearch !== '' || ($inboxFilterCount > 1 && $messages !== [])): ?>
+            <div class="site-inbox-links">
+                <?php if ($messageSearch !== ''): ?><a href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true)) ?>">Clear search</a><?php endif; ?>
+                <?php if ($inboxFilterCount > 1 && $messages !== []): ?><a href="<?= e($messageResetUrl) ?>">Clear all filters</a><?php endif; ?>
+            </div>
+        <?php endif; ?>
         <details class="site-inbox-date-filter"<?= $filterDatesActive ? ' open' : '' ?>>
             <summary>Filter by received date</summary>
             <p class="small mb-1" id="message-date-help">Dates match the saved message times shown here. Leave either date blank for an open-ended range.</p>
@@ -140,24 +187,21 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php if ($filterDatesActive): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Clear date filter</a><?php endif; ?>
         </details>
     </form>
-    <?php if ($inboxFilterCount > 1 && $messages !== []): ?>
-        <p class="mb-0"><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a></p>
-    <?php endif; ?>
     </div>
-    <details class="site-module-help">
-        <summary>About this inbox</summary>
-        <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
-        <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
-        <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
-        <p>The attention filter includes alerts that started at least 15 minutes ago and still have no recorded result.</p>
-        <p>Times are shown as recorded. This screen does not show a timezone.</p>
-        <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
-    </details>
-    <?php if ($messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a><?php endif; ?>
     <?php if ($messages === []): ?>
+        <?php if ($messageOrganize): ?><p><a class="btn btn-outline-secondary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a></p><?php endif; ?>
         <section class="site-empty-state" aria-labelledby="messages-empty-heading">
-            <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null || $filterDatesActive || $messageReview !== '') ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
-            <?php if ($messageReview !== ''): ?>
+            <h2 id="messages-empty-heading" tabindex="-1"><?= match (true) {
+                $before !== null => $inboxFilterCount > 0 ? 'No older matching messages' : 'No older messages',
+                $inboxFilterCount > (int)$messageAttention => 'No matching messages',
+                $messageAttention => 'No failed or unconfirmed alerts in this folder',
+                $messageArchiveView => 'No archived messages',
+                default => 'No messages yet',
+            } ?></h2>
+            <?php if ($before !== null && $inboxFilterCount > 0): ?>
+                <p>Check the newest messages in this folder with the same filters.</p>
+                <a class="btn btn-outline-primary" href="<?= e($messageFolderStart) ?>">Newest matching messages</a>
+            <?php elseif ($messageReview !== ''): ?>
                 <p>No saved messages match this review status and the other active filters.</p>
                 <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:'')) ?>">Clear review filter</a>
             <?php elseif ($filterDatesActive): ?>
@@ -184,22 +228,43 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php endif; ?>
         </section>
     <?php else: ?>
-        <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+        <div class="site-inbox-list-heading">
+            <div>
+                <h2 id="messages-list-heading" tabindex="-1"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+                <small><?= count($messages) ?> on this page</small>
+            </div>
+            <?php if ($messageOrganize): ?>
+                <a class="btn btn-outline-secondary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a>
+            <?php elseif (!empty($canChangeInbox)): ?>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a>
+            <?php endif; ?>
+        </div>
         <?php if ($before !== null || $nextBefore !== null): ?>
-            <nav aria-label="Message page shortcuts">
-                <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Back to newest messages</a><?php endif; ?>
-                <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Browse older messages</a><?php endif; ?>
+            <nav aria-label="Message page shortcuts" class="site-inbox-links">
+                <?php if ($before !== null): ?><a href="<?= e($messageFolderStart) ?>">Back to newest messages</a><?php endif; ?>
+                <?php if ($nextBefore !== null): ?><a href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Browse older messages</a><?php endif; ?>
             </nav>
         <?php endif; ?>
         <?php $canBatch = $messageOrganize; ?>
+        <?php $selectableMessages = $canBatch ? count(array_filter($messages, static fn (array $item): bool => isset($item['inbox_revision']))) : 0; ?>
         <?php if ($canBatch): ?>
-        <form method="post" action="<?= e($messageWorkspacePath . '/inbox-status?' . ($messageListQuery !== '' ? $messageListQuery . '&' : '') . 'organize=1') ?>"
-            aria-label="Organize selected messages" aria-describedby="message-batch-help">
+        <form method="post" action="<?= e($messageWorkspacePath . '/inbox-status?' . $messageListQuery) ?>"
+            aria-label="Organize selected messages" aria-describedby="message-batch-help" data-message-batch>
             <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
             <p id="message-batch-help" class="small mb-2">
                 Select messages on this page to update their review status or <?= $messageArchiveView ? 'restore them to the inbox' : 'move them to the archive' ?>.
                 Review status does not move messages. None of these actions deletes messages or resends email alerts.
             </p>
+            <?php if ($selectableMessages > 0): ?>
+                <div class="mb-2" data-message-page-selection hidden>
+                    <label class="d-inline-flex align-items-center gap-2 py-2" style="min-height:44px">
+                        <input class="form-check-input m-0" type="checkbox" data-select-page>
+                        <span>Select all <?= $selectableMessages ?> on this page</span>
+                    </label>
+                    <span id="message-selection-count" role="status" aria-live="polite" data-message-selection-count>0 selected on this page.</span>
+                    <a class="site-link" href="#message-batch-actions">Go to actions</a>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
         <ul class="list-unstyled site-inbox-list" role="list" aria-labelledby="messages-list-heading">
         <?php foreach ($messages as $item): ?>
@@ -217,27 +282,37 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
                     <span class="text-break site-inbox-preview"><?= e($item['message_preview']) ?></span>
                 <?php endif; ?>
                 <span class="site-inbox-row-foot"><span class="site-inbox-delivery">Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
-                <span class="site-inbox-delivery">Review: <?= empty($item['inbox_reviewed_at']) ? 'Needs review' : 'Reviewed' ?></span>
+                <span class="site-inbox-delivery<?= empty($item['inbox_reviewed_at']) ? ' site-inbox-needs-review' : '' ?>">Review: <?= empty($item['inbox_reviewed_at']) ? 'Needs review' : 'Reviewed' ?></span>
                 <span class="site-inbox-open">Read message <span aria-hidden="true">→</span></span></span>
             </a></li>
         <?php endforeach; ?>
         </ul>
         <?php if ($canBatch): ?>
-            <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-outline-primary" type="submit" name="action" value="review">Mark selected as reviewed</button>
-                <button class="btn btn-outline-secondary" type="submit" name="action" value="reopen">Mark selected as needing review</button>
-                <button class="btn btn-outline-secondary" type="submit" name="action" value="<?= $messageArchiveView ? 'restore' : 'archive' ?>">
+            <div class="d-flex flex-wrap gap-2" id="message-batch-actions" tabindex="-1">
+                <button class="btn btn-outline-primary" type="submit" name="action" value="review" data-message-batch-action>Mark selected as reviewed</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="reopen" data-message-batch-action>Mark selected as needing review</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="<?= $messageArchiveView ? 'restore' : 'archive' ?>" data-message-batch-action>
                     <?= $messageArchiveView ? 'Restore selected to inbox' : 'Archive selected messages' ?>
                 </button>
             </div>
         </form>
         <?php endif; ?>
     <?php endif; ?>
-    <?php if ($messages !== [] && ($before !== null || $nextBefore !== null)): ?>
-        <nav aria-label="Message pages">
-            <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Older messages</a><?php endif; ?>
+    <?php if ($messages !== []): ?>
+        <nav aria-label="Message pages" class="site-inbox-links">
+            <?php if ($before !== null): ?><a href="<?= e($messageFolderStart) ?>">Newest messages</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Older messages</a><?php endif; ?>
+            <a class="site-inbox-jump" href="#message-folders">Back to filters <span aria-hidden="true">↑</span></a>
         </nav>
     <?php endif; ?>
+    <details class="site-module-help">
+        <summary>About this inbox</summary>
+        <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
+        <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
+        <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
+        <p>The attention filter includes alerts that started at least 15 minutes ago and still have no recorded result.</p>
+        <p>Times are shown as recorded. This screen does not show a timezone.</p>
+        <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
+    </details>
 </div>
-<script src="/assets/forms-inbox-tools.js?v=1" defer></script>
+<script src="/assets/forms-inbox-tools.js?v=2" defer></script>

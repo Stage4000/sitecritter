@@ -10,7 +10,11 @@ use RuntimeException;
 
 /**
      * A manual member workflow; the existing owner and protected-delivery policies remain authoritative.
-     */
+ * @phpstan-import-type MemberReceipt from PaidAccessMemberReceipt
+ * @phpstan-import-type MemberReceiptRow from PaidAccessMemberReceipt
+ * @psalm-import-type MemberReceipt from PaidAccessMemberReceipt
+ * @psalm-import-type MemberReceiptRow from PaidAccessMemberReceipt
+ */
 final class PaidAccessMemberWorkspace
 {
     private const TABLES=['paid_access_private_assets','paid_access_asset_grants','paid_access_private_pages',
@@ -37,10 +41,7 @@ final class PaidAccessMemberWorkspace
         }
         $where=match($state){'active','no-access'=>' AND m.revoked_at IS NULL','removed'=>' AND m.revoked_at IS NOT NULL',default=>''};
         $now=$this->now();
-        /** @var mixed $website */
-        $website=$ctx['website']??null;
-        $websiteId=is_array($website)?($website['id']??null):null;
-        if(!is_int($websiteId)||$websiteId<1){throw new DomainException('Member website unavailable.',404);}
+        $websiteId=$ctx['website']['id'];
         $params=['website'=>$websiteId,'asset_now'=>$now,'page_now'=>$now];
         $reference=trim($search, ' ');
         if (preg_match('/\A#[0-9]+\z/D',$reference)===1) {
@@ -83,10 +84,7 @@ final class PaidAccessMemberWorkspace
     public function detail(int$c,int$s,int$a,int$member,?string$before=null,string$search=''):array
     {
         $ctx=$this->memberContext($c,$s,$a,$member);$search=PaidAccessMemberSelection::search(trim($search, ' '));
-        /** @var mixed $website */
-        $website=$ctx['website']??null;
-        $websiteId=is_array($website)?CustomerSupportGrants::id($website['id']??null):null;
-        if($websiteId===null){throw new PaidAccessMemberConflict();}
+        $websiteId=$ctx['website']['id'];
         $ids=$this->query->candidateIds($websiteId,$search,$before,true,$member);
         $next=count($ids)>20?$this->key($ids[19]):null;$pages=[];$pdfs=[];$history=[];
         foreach(array_slice($ids,0,20)as$id){$row=PaidAccessMemberQuery::publicResource($this->query->resource($websiteId,$member,$id['kind'],$id['id'],$id['generation'],$this->now(),digest:false));
@@ -96,7 +94,7 @@ final class PaidAccessMemberWorkspace
             'canChange'=>$ctx['member']['removedAt']===null,'canIssueCode'=>$ctx['member']['removedAt']===null,'code'=>['state'=>$codeState,'expiresAt'=>$code['expires']]];
     }
     /**
-     * @return array<string,mixed>
+     * @return array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string}
      */
     private function memberContext(int$c,int$s,int$a,int$member,string$lock=''):array
     {
@@ -105,7 +103,7 @@ final class PaidAccessMemberWorkspace
         return$ctx+['member'=>$m,'memberToken'=>PaidAccessMemberSnapshot::hash([$ctx['siteToken'],$m])];
     }
     /**
-     * @param array<string,mixed> $ctx
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
      */
     private function active(array$ctx):void{if($ctx['member']['removedAt']!==null){throw new PaidAccessMemberConflict();}}
     /**
@@ -151,8 +149,8 @@ final class PaidAccessMemberWorkspace
         return$ctx+['reviewKind'=>'access','changes'=>$changes,'rows'=>$plan['rows'],'fingerprint'=>$plan['fingerprint']];
     }
     /**
-     * @param array<string,mixed> $ctx
-     * @param list<array<string,mixed>> $changes
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
+     * @param list<array{kind:string,id:int,generation:int,action:string,days:int,revision:?int}> $changes
      * @return array{rows:list<array<string,mixed>>,fingerprint:string}
      */
     private function plan(array$ctx,array$changes,string$lock):array
@@ -195,7 +193,11 @@ final class PaidAccessMemberWorkspace
                     else{$write->grantPdf($website,$a,$member,$change['id'],$change['days'],$change['revision'],$now);}
                 }
                 $result=$this->query->resource($website,$member,$change['kind'],$change['id'],$change['generation'],$now,$this->query->lock());
-                $rows[]=['kind'=>$change['kind'],'id'=>$change['id'],'generation'=>$change['generation'],'revision'=>$result['grant']['revision'],'expiresAt'=>$result['grant']['expiresAt'],'revokedAt'=>$result['grant']['revokedAt']];
+                $revision=$result['grant']['revision']??null;$expires=$result['grant']['expiresAt']??null;$revoked=$result['grant']['revokedAt']??null;
+                if(!is_int($revision)||$revision<1||($expires!==null&&!is_int($expires))||($revoked!==null&&!is_int($revoked))){
+                    throw new RuntimeException('Member receipt could not be verified.');
+                }
+                $rows[]=['kind'=>$change['kind'],'id'=>$change['id'],'generation'=>$change['generation'],'revision'=>$revision,'expiresAt'=>$expires,'revokedAt'=>$revoked];
             }
             return$this->record($ctx,$c,$s,$a,$operation,'access',$request,$rows,$now);
         });
@@ -252,27 +254,44 @@ final class PaidAccessMemberWorkspace
     public function receipt(int$c,int$s,int$a,int$member,string$operation):array
     {
         PaidAccessMemberSnapshot::operation($operation);$ctx=$this->memberContext($c,$s,$a,$member);$row=$this->operation($ctx['website']['id'],$operation);
-        if($row===null||(int)$row['member_id']!==$member||(int)$row['actor_user_id']!==$a||(int)$row['customer_id']!==$c||(int)$row['service_id']!==$s){throw new DomainException('Member operation unavailable.',404);}
+        if($row===null||$row['member_id']!==$member||$row['actor_user_id']!==$a||$row['customer_id']!==$c||$row['service_id']!==$s){throw new DomainException('Member operation unavailable.',404);}
         return$this->envelope($ctx,$row,true);
     }
     /**
-     * @return array<string,mixed>|null
+     * @return array{member_id:int,actor_user_id:int,customer_id:int,service_id:int,request_hash:string,result_hash:string,result_json:string,action:string,operation_id:string,code_hash:?string}|null
      */
-    private function operation(int$website,string$operation):?array{return$this->query->rows('SELECT * FROM paid_access_member_operations WHERE website_id=:website AND operation_id=:operation'.$this->query->lockIfActive(),['website'=>$website,'operation'=>$operation])[0]??null;}
+    private function operation(int$website,string$operation):?array
+    {
+        $row=$this->query->rows('SELECT * FROM paid_access_member_operations WHERE website_id=:website AND operation_id=:operation'.$this->query->lockIfActive(),['website'=>$website,'operation'=>$operation])[0]??null;
+        if($row===null){return null;}
+        $member=CustomerSupportGrants::id($row['member_id']??null);
+        $actor=CustomerSupportGrants::id($row['actor_user_id']??null);
+        $customer=CustomerSupportGrants::id($row['customer_id']??null);
+        $service=CustomerSupportGrants::id($row['service_id']??null);
+        $requestHash=$row['request_hash']??null;$resultHash=$row['result_hash']??null;
+        $json=$row['result_json']??null;$action=$row['action']??null;$operationId=$row['operation_id']??null;
+        $codeHash=$row['code_hash']??null;
+        if($member===null||$actor===null||$customer===null||$service===null||!is_string($requestHash)||!is_string($resultHash)
+            ||!is_string($json)||!is_string($action)||!is_string($operationId)||($codeHash!==null&&!is_string($codeHash))){
+            throw new RuntimeException('Member receipt could not be verified.');
+        }
+        return ['member_id'=>$member,'actor_user_id'=>$actor,'customer_id'=>$customer,'service_id'=>$service,'request_hash'=>$requestHash,
+            'result_hash'=>$resultHash,'result_json'=>$json,'action'=>$action,'operation_id'=>$operationId,'code_hash'=>$codeHash];
+    }
     /**
-     * @param array<string,mixed> $ctx
-     * @param array<string,mixed> $row
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string}|array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
+     * @param array{member_id:int,actor_user_id:int,customer_id:int,service_id:int,request_hash:string,result_hash:string,result_json:string,action:string,operation_id:string,code_hash:?string} $row
      * @return array<string,mixed>
      */
     private function replay(array$ctx,array$row,string$request):array
     {
         if(!hash_equals($row['request_hash'],$request)){throw new PaidAccessMemberConflict();}
-        if(!isset($ctx['member'])){$ctx['member']=$this->query->member($ctx['website']['id'],(int)$row['member_id'],$this->query->lock());$ctx['memberToken']=PaidAccessMemberSnapshot::hash([$ctx['siteToken'],$ctx['member']]);}
+        if(!isset($ctx['member'])){$ctx['member']=$this->query->member($ctx['website']['id'],$row['member_id'],$this->query->lock());$ctx['memberToken']=PaidAccessMemberSnapshot::hash([$ctx['siteToken'],$ctx['member']]);}
         return$this->envelope($ctx,$row,true);
     }
     /**
-     * @param array<string,mixed> $ctx
-     * @param list<array<string,mixed>> $rows
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
+     * @param list<MemberReceiptRow> $rows
      * @return array<string,mixed>
      */
     private function record(array$ctx,int$c,int$s,int$a,string$operation,string$action,string$request,array$rows,?int$now=null,?string$codeHash=null):array
@@ -285,8 +304,8 @@ final class PaidAccessMemberWorkspace
         return['receipt'=>$receipt,'replayed'=>false,'current'=>true,'code'=>null,'codeState'=>$action==='issue_code'?'current':null];
     }
     /**
-     * @param array<string,mixed> $ctx
-     * @param array<string,mixed> $receipt
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
+     * @param MemberReceipt $receipt
      */
     private function stateHash(array$ctx,array$receipt):string
     {
@@ -296,8 +315,8 @@ final class PaidAccessMemberWorkspace
         return PaidAccessMemberSnapshot::hash($binding);
     }
     /**
-     * @param array<string,mixed> $ctx
-     * @param array<string,mixed> $row
+     * @param array{service:array{id:int},website:array{id:int,name:string},siteToken:string,portalKey:?string,member:array{id:int,name:string,removedAt:?int},memberToken:string} $ctx
+     * @param array{member_id:int,actor_user_id:int,customer_id:int,service_id:int,request_hash:string,result_hash:string,result_json:string,action:string,operation_id:string,code_hash:?string} $row
      * @return array<string,mixed>
      */
     private function envelope(array$ctx,array$row,bool$replayed):array
@@ -306,7 +325,7 @@ final class PaidAccessMemberWorkspace
         if($receipt['memberId']!==$ctx['member']['id']||$receipt['action']!==$row['action']||$receipt['operation']!==$row['operation_id']){throw new RuntimeException('Member receipt could not be verified.');}
         try{$current=hash_equals($row['result_hash'],$this->stateHash($ctx,$receipt));}catch(DomainException){$current=false;}
         $codeState=null;
-        if($receipt['action']==='issue_code'){$code=$this->query->code($ctx['website']['id'],$ctx['member']['id']);$same=$ctx['member']['removedAt']===null&&is_string($row['code_hash'])&&is_string($code['hash'])&&hash_equals($row['code_hash'],$code['hash'])&&$code['expires']===$receipt['codeExpiresAt'];$codeState=$same?($code['expires']>$this->now()?'current':'expired'):'not_current';$current=$current&&$codeState==='current';}
+        if($receipt['action']==='issue_code'){$code=$this->query->code($ctx['website']['id'],$ctx['member']['id']);$same=$ctx['member']['removedAt']===null&&$row['code_hash']!==null&&is_string($code['hash'])&&hash_equals($row['code_hash'],$code['hash'])&&$code['expires']===$receipt['codeExpiresAt'];$codeState=$same?($code['expires']>$this->now()?'current':'expired'):'not_current';$current=$current&&$codeState==='current';}
         return['receipt'=>$receipt,'replayed'=>$replayed,'current'=>$current,'code'=>null,'codeState'=>$codeState];
     }
     /**

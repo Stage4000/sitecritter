@@ -41,7 +41,7 @@ class BuilderService
             throw new RuntimeException('This service does not have a website yet.');
         }
 
-        $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $website['theme'] = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
         $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']), $serviceId);
@@ -121,9 +121,16 @@ class BuilderService
     /**
      * @return array<mixed>
      */
-    public function createPageDraftForCustomerService(int $customerId, int $serviceId, ?int $templatePageId = null): array
-    {
+    public function createPageDraftForCustomerService(
+        int $customerId,
+        int $serviceId,
+        ?int $templatePageId = null,
+        ?string $designKey = null
+    ): array {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if ($templatePageId !== null && $designKey !== null) {
+            throw new RuntimeException('Choose one starting point for this page.');
+        }
         $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
         $page = $this->blankPageDraft($isFirstPage);
         if (!$isFirstPage) {
@@ -141,8 +148,10 @@ class BuilderService
         $selectedTemplatePage = null;
         $selectedTemplatePageId = 0;
 
-        if ($templatePageId !== null && $templatePageId > 0) {
-            $templatePage = $this->app->templates()->activeTemplatePage($templatePageId);
+        if ($designKey !== null || ($templatePageId !== null && $templatePageId > 0)) {
+            $templatePage = $designKey !== null
+                ? BuilderPageDesigns::page($designKey)
+                : $this->app->templates()->activeTemplatePage($templatePageId);
 
             if ($templatePage === null) {
                 throw new RuntimeException('Template page not found.');
@@ -170,7 +179,8 @@ class BuilderService
 
             $editor = $this->schemaToEditorFields($content);
             $selectedTemplatePageId = (int) $templatePage['id'];
-            $selectedTemplatePage = [
+            // Standalone designs have no entry in the database template selector.
+            $selectedTemplatePage = $designKey !== null ? null : [
                 'template_name' => (string) ($templatePage['template_name'] ?? 'Template'),
                 'page_title' => (string) ($templatePage['title'] ?? 'Page'),
                 'page_slug' => (string) ($templatePage['slug'] ?? '/'),
@@ -195,6 +205,17 @@ class BuilderService
         ];
     }
 
+    public function previewPageDesign(int $customerId, int $serviceId, string $key): string
+    {
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
+        $page = BuilderPageDesigns::page($key);
+        $website = $context['website'];
+
+        return $this->renderPageHtml(
+            $this->renderSiteName($website, $context['service']), $website, $page, $page['content'], [], true
+        );
+    }
+
     /**
      * Prepare an unsaved copy of a draft on this same website. Publishing and access
      * policy never carry over; the editor must explicitly save the new page.
@@ -204,27 +225,50 @@ class BuilderService
     public function copyPageDraftForCustomerService(int $customerId, int $serviceId, int $sourcePageId): array
     {
         $source = $this->pageForCustomerService($customerId, $serviceId, $sourcePageId);
-        if ($source['access_policy'] !== null) {
+        if (!array_key_exists('access_policy', $source) || $source['access_policy'] !== null) {
             throw new RuntimeException('Members-only pages cannot be copied into a new public draft.');
+        }
+        /** @var mixed $sourcePage */
+        $sourcePage = $source['page'] ?? null;
+        /** @var mixed $editor */
+        $editor = $source['editor'] ?? null;
+        /** @var mixed $blockStack */
+        $blockStack = $source['block_stack'] ?? null;
+        if (!is_array($sourcePage) || self::previewReferenceId($sourcePage['id'] ?? null) !== $sourcePageId
+            || !is_string($sourcePage['title'] ?? null) || !is_string($sourcePage['slug'] ?? null)
+            || !is_string($sourcePage['seo_title'] ?? '') || !is_string($sourcePage['seo_description'] ?? '')
+            || !is_array($editor) || !array_key_exists('block_stack', $source)
+            || ($blockStack !== null && (!is_array($blockStack) || !array_is_list($blockStack)))) {
+            throw new RuntimeException('The saved Builder page could not be verified for copying.');
         }
 
         $context = $this->createPageDraftForCustomerService($customerId, $serviceId);
-        $existingSlugs = array_values(array_map(
-            static fn (array $page): string => (string) ($page['slug'] ?? '/'),
-            (array) $context['website']['pages']
-        ));
+        /** @var mixed $website */
+        $website = $context['website'] ?? null;
+        /** @var mixed $draft */
+        $draft = $context['page'] ?? null;
+        if (!is_array($website) || !is_array($website['pages'] ?? null) || !is_array($draft)) {
+            throw new RuntimeException('The new Builder page draft could not be prepared.');
+        }
+        $existingSlugs = [];
+        foreach ($website['pages'] as $page) {
+            if (!is_array($page) || !is_string($page['slug'] ?? null)) {
+                throw new RuntimeException('The saved Builder page addresses could not be verified.');
+            }
+            $existingSlugs[] = $page['slug'];
+        }
         $metadata = $this->templateDraft()->draftPageMetadata(
-            ['title' => 'Copy of ' . (string) $source['page']['title'],
-                'slug' => (string) $source['page']['slug'],
-                'seo_title' => (string) $source['page']['seo_title'],
-                'seo_description' => (string) ($source['page']['seo_description'] ?? '')],
+            ['title' => 'Copy of ' . $sourcePage['title'],
+                'slug' => $sourcePage['slug'],
+                'seo_title' => $sourcePage['seo_title'] ?? '',
+                'seo_description' => $sourcePage['seo_description'] ?? ''],
             $existingSlugs,
             true
         );
-        $context['page'] = array_merge($context['page'], $metadata, ['is_homepage' => 0]);
-        $context['editor'] = $source['editor'];
-        $context['block_stack'] = $source['block_stack'];
-        $context['copied_page_title'] = (string) $source['page']['title'];
+        $context['page'] = array_merge($draft, $metadata, ['is_homepage' => 0]);
+        $context['editor'] = $editor;
+        $context['block_stack'] = $blockStack;
+        $context['copied_page_title'] = $sourcePage['title'];
         $context['copied_page_id'] = $sourcePageId;
 
         return $context;
@@ -539,7 +583,15 @@ class BuilderService
         if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
             throw new RuntimeException('This website uses checked releases. Open Redirects and publish review; legacy publication cannot bypass its checks.');
         }
+        if (!is_array($context['website'] ?? null) || !is_array($context['service'] ?? null)) {
+            throw new RuntimeException('The website editor is unavailable.');
+        }
         $website = $context['website'];
+        $service = $context['service'];
+        $websiteId = PlatformSuperAdmin::id($website['id'] ?? null);
+        if ($websiteId === null) {
+            throw new RuntimeException('The saved website output is unavailable.');
+        }
         if ($this->selectedGoogleFonts($website) !== null) {
             throw new RuntimeException('Google Fonts require checked publication. Restore the checked release binding or choose device fonts.');
         }
@@ -547,17 +599,16 @@ class BuilderService
         $pdo->beginTransaction();
 
         try {
-            $websiteId = (int) $website['id'];
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
             $pages = $this->listPages($websiteId);
             $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
-            if (!$pages) {
+            if ($pages === []) {
                 throw new RuntimeException('Create at least one page before publishing.');
             }
             $export = [];
-            foreach ($pages as $page) {
-                if (!$page['current_revision_id']) {
+            foreach (array_map(self::legacyPublicationPage(...), $pages) as $page) {
+                if ($page === null) {
                     continue;
                 }
                 $page['published_content'] = BuilderPageAccess::publicSchema($page['current_content_json']) ?: $this->blankSchema($page['title']);
@@ -573,6 +624,11 @@ class BuilderService
             $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
             if ($publishBlockingIssues !== []) {
                 throw new RuntimeException('Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues));
+            }
+
+            // Preserve private-media and quality refusals before requiring a legacy output path.
+            if ($export !== [] && (!is_string($website['site_path'] ?? null) || trim($website['site_path']) === '')) {
+                throw new RuntimeException('The saved website output is unavailable.');
             }
 
             foreach ($export as $page) {
@@ -593,7 +649,7 @@ class BuilderService
             );
             $websiteUpdate->execute([
                 'publish_status' => 'published',
-                'id' => $website['id'],
+                'id' => $websiteId,
             ]);
 
             $event = $pdo->prepare(
@@ -606,7 +662,7 @@ class BuilderService
                 'message' => 'Website content published.',
             ]);
 
-            $this->app->audit()->log($actorUserId, 'builder.website_published', 'website', (int) $website['id'], [
+            $this->app->audit()->log($actorUserId, 'builder.website_published', 'website', $websiteId, [
                 'service_id' => $serviceId,
             ]);
 
@@ -616,7 +672,29 @@ class BuilderService
             throw $throwable;
         }
 
-        $this->renderPublishedSite($context['service'], $website, $export);
+        $this->renderPublishedSite($service, $website, $export);
+    }
+
+    /**
+     * @return array{id:int, current_revision_id:int, title:string, slug:string, current_content_json:string, ...}|null
+     */
+    private static function legacyPublicationPage(mixed $row): ?array
+    {
+        if (!is_array($row)) {
+            throw new RuntimeException('A saved Builder page could not be verified.');
+        }
+        if (in_array($row['current_revision_id'] ?? null, [null, 0, '0'], true)) {
+            return null;
+        }
+        $page = PlatformSuperAdmin::id($row['id'] ?? null);
+        $revision = PlatformSuperAdmin::id($row['current_revision_id']);
+        if ($page === null || $revision === null || !is_string($row['title'] ?? null)
+            || !is_string($row['slug'] ?? null) || BuilderLinkReview::pagePath($row['slug']) === null
+            || !is_string($row['current_content_json'] ?? null)) {
+            throw new RuntimeException('A saved Builder page or revision could not be verified.');
+        }
+        return ['id' => $page, 'current_revision_id' => $revision, 'title' => $row['title'],
+            'slug' => $row['slug'], 'current_content_json' => $row['current_content_json']] + $row;
     }
 
     private function lockBuilderPages(int $website, int $customer, int $service, string $lock, ?int $page = null): void
@@ -677,7 +755,7 @@ class BuilderService
             if (!is_array($current)) throw new BuilderSettingsAccessChanged('Website settings access changed. Reopen this website.');
             if ($authorize !== null) $authorize();
             $before = BuilderSettingsSnapshot::forWebsite($current, $serviceId);
-            $beforeTheme = $this->siteSettings()->hydrate($current['theme_json']);
+            $beforeTheme = $this->siteSettings()->hydrateStored($current['theme_json']);
             $theme = $this->siteSettings()->fromInput($input, $beforeTheme, $this->installedGoogleChoices(array_replace($website, ['theme' => $beforeTheme]), $input));
             $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
             $after = BuilderSettingsSnapshot::forWebsite(['id'=>$current['id'], 'name'=>$name, 'theme_json'=>$themeJson], $serviceId);
@@ -727,25 +805,42 @@ class BuilderService
         return (new WebsiteMedia($this->app))->upload($customerId, $serviceId, $actorUserId, $file, $altText)['id'];
     }
 
-    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId): void
+    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId, ?string $reviewedVersion = null): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
-        $website = $context['website'];
-        $template = $this->app->templates()->templateWithPages($templateId);
-
-        if (!$template || !(int) $template['is_active']) {
-            throw new RuntimeException('Template not found.');
+        if (!is_array($context['website'] ?? null)) {
+            throw new RuntimeException('Saved website is not available for template replacement.');
         }
+        $siteId = PlatformSuperAdmin::id($context['website']['id'] ?? null);
+        if ($siteId === null) {
+            throw new RuntimeException('Saved website is not available for template replacement.');
+        }
+        $template = self::templateReplacementRecords($this->app->templates()->templateWithPages($templateId, forReplacement: true));
         $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
+        $reviewedVersion ??= BuilderReplacementReview::version($context['website']);
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $siteId, $customerId, $serviceId, $reviewedVersion, $template, $templateId, $actorUserId): void {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($siteId, $customerId, $serviceId, $lock);
+            $site = $pdo->prepare('SELECT id, service_id, name, theme_json FROM websites WHERE id = ?' . $lock);
+            $site->execute([$siteId]);
+            $website = $site->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($website)) {
+                throw new RuntimeException('The website editor is unavailable.');
+            }
+            $pages = $pdo->prepare('SELECT id, title, slug, is_homepage, current_revision_id, published_revision_id, is_published, updated_at
+                FROM website_pages WHERE website_id = ? ORDER BY id' . $lock);
+            $pages->execute([$siteId]);
+            $website['pages'] = $pages->fetchAll(PDO::FETCH_ASSOC);
+            if (!hash_equals(BuilderReplacementReview::version($website), $reviewedVersion)) {
+                throw new RuntimeException('Your pages or site settings changed. Review the latest version before replacing them. Nothing was replaced.');
+            }
 
-        try {
             $deletePages = $pdo->prepare(
                 'DELETE FROM website_pages WHERE website_id = :website_id'
             );
-            $deletePages->execute(['website_id' => $website['id']]);
+            $deletePages->execute(['website_id' => $siteId]);
 
             $updateWebsite = $pdo->prepare(
                 'UPDATE websites
@@ -754,7 +849,7 @@ class BuilderService
             );
             $updateWebsite->execute([
                 'theme_json' => json_encode(array_merge($this->defaultTheme(), $template['theme']), JSON_THROW_ON_ERROR),
-                'id' => $website['id'],
+                'id' => $siteId,
             ]);
 
             $insertPage = $pdo->prepare(
@@ -771,12 +866,12 @@ class BuilderService
 
             foreach ($template['pages'] as $page) {
                 $insertPage->execute([
-                    'website_id' => $website['id'],
+                    'website_id' => $siteId,
                     'title' => $page['title'],
                     'slug' => $page['slug'],
-                    'seo_title' => $page['seo_title'] ?? $page['title'],
-                    'seo_description' => $page['seo_description'] ?? null,
-                    'is_homepage' => (int) $page['is_homepage'],
+                    'seo_title' => $page['seo_title'],
+                    'seo_description' => $page['seo_description'],
+                    'is_homepage' => $page['is_homepage'],
                 ]);
 
                 $pageId = (int) $pdo->lastInsertId();
@@ -799,14 +894,37 @@ class BuilderService
 
             $this->app->audit()->log($actorUserId, 'builder.template_applied', 'template', $templateId, [
                 'service_id' => $serviceId,
-                'website_id' => $website['id'],
+                'website_id' => $siteId,
             ]);
+        });
+    }
 
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
+    /**
+     * @param array<mixed>|null $template
+     * @return array{name:string,theme:array<mixed>,pages:list<array{title:string,slug:string,seo_title:string,seo_description:?string,is_homepage:int,content:array<mixed>}>}
+     */
+    private static function templateReplacementRecords(?array $template): array
+    {
+        if ($template === null || !(int) ($template['is_active'] ?? 0)) {
+            throw new RuntimeException('Template not found.');
         }
+        if (!is_string($template['name'] ?? null) || !is_array($template['theme'] ?? null) || !is_array($template['pages'] ?? null)) {
+            throw new RuntimeException('Saved template records cannot be used for replacement.');
+        }
+        $pages = [];
+        foreach ($template['pages'] as $page) {
+            if (!is_array($page) || !is_string($page['title'] ?? null) || !is_string($page['slug'] ?? null)
+                || !is_array($page['content'] ?? null) || !in_array($page['is_homepage'] ?? null, [0, 1, '0', '1'], true)) {
+                throw new RuntimeException('A saved template page cannot be used for replacement.');
+            }
+            $pages[] = [
+                'title' => $page['title'], 'slug' => $page['slug'],
+                'seo_title' => is_string($page['seo_title'] ?? null) ? $page['seo_title'] : $page['title'],
+                'seo_description' => is_string($page['seo_description'] ?? null) ? $page['seo_description'] : null,
+                'is_homepage' => (int) $page['is_homepage'], 'content' => $page['content'],
+            ];
+        }
+        return ['name' => $template['name'], 'theme' => $template['theme'], 'pages' => $pages];
     }
 
     public function unpublishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
@@ -882,19 +1000,37 @@ class BuilderService
     public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation, ?int $reviewedRevision = null): array
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
-        if ($reviewedRevision !== null && (!is_array($context['page'] ?? null)
-            || $reviewedRevision !== (int) ($context['page']['current_revision_id'] ?? 0))) {
+        /** @var mixed $page */
+        $page = $context['page'] ?? null;
+        /** @var mixed $website */
+        $website = $context['website'] ?? null;
+        /** @var mixed $service */
+        $service = $context['service'] ?? null;
+        if ($reviewedRevision !== null
+            && (!is_array($page) || $reviewedRevision !== self::previewReferenceId($page['current_revision_id'] ?? null))) {
             return [];
         }
-        $context['website']['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $context['website']['id']);
-        $page = $context['page'];
+        if (!is_array($page) || !is_array($website) || !is_array($service) || !is_array($page['current_content'] ?? null)
+            || ($websiteId = self::previewReferenceId($website['id'] ?? null)) === null) {
+            throw new RuntimeException('The Builder preview context could not be verified.');
+        }
+        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, $websiteId);
         $schema = $page['current_content'];
-        $gate = $context['access_policy'];
+        $gate = BuilderPageAccess::policy($schema);
         $state = '';
         $navPages = [];
         if ($gate === null) {
-            foreach ($this->listPages((int) $context['website']['id']) as $navPage) {
-                if (BuilderPageAccess::policy(json_decode((string) $navPage['current_content_json'], true)) === null) {
+            /** @var mixed $navPage */
+            foreach ($this->listPages($websiteId) as $navPage) {
+                if (!is_array($navPage)) {
+                    throw new RuntimeException('Builder preview navigation could not be verified.');
+                }
+                /** @var mixed $navContent */
+                $navContent = $navPage['current_content_json'] ?? null;
+                if ($navContent !== null && !is_string($navContent)) {
+                    throw new RuntimeException('A Builder preview navigation revision could not be verified.');
+                }
+                if (BuilderPageAccess::policy($navContent === null ? null : json_decode($navContent, true)) === null) {
                     $navPages[] = $navPage;
                 }
             }
@@ -915,8 +1051,8 @@ class BuilderService
         }
 
         $html = $this->renderPageHtml(
-            $this->renderSiteName($context['website'], $context['service']),
-            $context['website'],
+            $this->renderSiteName($website, $service),
+            $website,
             $page,
             $schema,
             $navPages,
@@ -924,7 +1060,7 @@ class BuilderService
             $state
         );
         $files = ['index.html' => $html];
-        $selected = $this->selectedGoogleFonts($context['website']);
+        $selected = $this->selectedGoogleFonts($website);
         if ($selected === null) return $files;
         try {
             // A relative query keeps the same authenticated page URL and access state.
@@ -941,6 +1077,19 @@ class BuilderService
             return ['index.html' => str_replace('</body>', $notice . '</body>', $html)];
         }
     }
+
+    private static function previewReferenceId(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+        if (!is_string($value) || preg_match('/\A[1-9][0-9]*\z/D', $value) !== 1) {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $id === false ? null : $id;
+    }
+
 
     /**
      * Read an immutable design, without selecting it as the draft or release.
@@ -994,16 +1143,106 @@ class BuilderService
         return ['number' => $number, 'schema' => self::restorableDraftSchema($row['content_json'] ?? null)];
     }
 
+    /**
+     * Preview a single tab's typed blocks without creating a page or revision.
+     * Keep frequent refreshes independent of the dashboard, templates and inbox.
+     * A new page (0) cannot inherit private pictures from an existing draft.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu Only requested for whole-page previews.
+     */
+    public function canvasPreview(
+        int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null
+    ): string {
+        $pdo = $this->app->db()->pdo();
+        $find = $pdo->prepare(<<<'SQL'
+            SELECT w.id, w.service_id, w.name, w.theme_json, wp.id AS page_id, r.content_json
+              FROM services s
+              JOIN plans p ON p.id = s.plan_id
+              JOIN websites w ON w.service_id = s.id
+              LEFT JOIN website_pages wp ON wp.website_id = w.id AND wp.id = ?
+              LEFT JOIN website_page_revisions r ON r.page_id = wp.id AND r.id = wp.current_revision_id
+             WHERE s.id = ? AND s.customer_id = ? AND s.service_type = 'website_hosting'
+               AND s.status = 'active' AND s.parent_hold_service_id IS NULL
+               AND p.builder_enabled = 1 AND w.builder_enrolled = 1
+            SQL);
+        $find->execute([$pageId, $service, $customer]);
+        $site = $find->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($site) || ($pageId !== 0 && (int) $site['page_id'] !== $pageId)) {
+            throw new DomainException('Website unavailable.');
+        }
+
+        /** @var mixed $current */
+        $current = is_string($site['content_json']) ? json_decode($site['content_json'], true) : [];
+        unset($site['content_json'], $site['page_id']);
+        $assets = $pdo->prepare('SELECT website_id, public_path, alt_text FROM website_assets WHERE website_id = ?');
+        $assets->execute([$site['id']]);
+        $site['assets'] = $assets->fetchAll(PDO::FETCH_ASSOC);
+        $schema = $this->submittedDraftSchema([
+            'content_mode' => 'blocks', 'block_stack_json' => $stack, 'accent_color' => $accent,
+        ], $site, is_array($current) ? $current : []);
+
+        $path = trim($menu['path'] ?? '/');
+        $page = [
+            'id' => $pageId, 'title' => trim($title), 'seo_title' => '', 'seo_description' => '',
+            'slug' => $path === '' ? '' : $this->normalizeSlug($path),
+        ];
+        $links = [];
+        if ($menu !== null && $menu['visibility'] !== 'members'
+            && is_array($current) && !array_key_exists('page_access', $current)) {
+            $links = $this->canvasMenu((int) $site['id'], $page, $menu['visibility'] === 'visible');
+        }
+
+        return $this->renderPageHtml(
+            $this->renderSiteName($site, []), $site, $page, $schema, $links, true,
+            canvas: $menu === null, canvasPage: $menu !== null
+        );
+    }
+
+    /**
+     * Only the open page is unsaved. Use its existing menu position, and keep
+     * private or unreadable revisions out of the surrounding navigation.
+     * @param array{id:int,title:string,seo_title:string,seo_description:string,slug:string} $page
+     * @return list<array<mixed>>
+     */
+    private function canvasMenu(int $websiteId, array $page, bool $listed): array
+    {
+        $home = $page['slug'] === '/';
+        $links = $home ? [$page] : [];
+        /** @var mixed $saved */
+        foreach ($this->listPages($websiteId) as $saved) {
+            if (!is_array($saved) || !isset($saved['id'])) {
+                continue;
+            }
+            if ((int) $saved['id'] === $page['id']) {
+                if (!$home && $listed) {
+                    $links[] = $page;
+                }
+                continue;
+            }
+            /** @var mixed $content */
+            $content = is_string($saved['current_content_json'] ?? null)
+                ? json_decode($saved['current_content_json'], true)
+                : null;
+            if (is_array($content) && !array_key_exists('page_access', $content)) {
+                $links[] = $saved;
+            }
+        }
+        if (!$home && $listed && $page['id'] === 0) {
+            $links[] = $page;
+        }
+        return $links;
+    }
+
     /** The library uses the real block renderer, with the current same-site theme.
      * @param array<string,mixed> $section
      */
     public function sectionPreviewHtml(int $customerId,int $serviceId,array $section):string
     {
-        $context=$this->websiteForCustomerService($customerId,$serviceId);$website=$context['website'];
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
+        $website = $context['website'];
         $blocks=BuilderBlockStack::parse(json_encode([$section],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),
             (array)($website['assets']??[]),(string)$this->app->config('url',''));
         $website['support_component']=null;
-        return $this->renderPageHtml((string)$website['name'],$website,
+        return $this->renderPageHtml((string) ($website['name'] ?? ''), $website,
             ['id'=>0,'title'=>'Saved section preview','seo_title'=>'Saved section preview','seo_description'=>'','slug'=>'/'],
             ['version'=>2,'sections'=>$blocks],[],true);
     }
@@ -1014,18 +1253,23 @@ class BuilderService
      */
     public function reviewSavedLinks(array $context, mixed $redirects): array
     {
-        $website = $context['website'];
-        $service = $context['service'];
+        ['website' => $website, 'service' => $service] = self::checkedRenderingContext($context);
         $pages = $website['pages'];
+        $serviceId = PlatformSuperAdmin::id($service['id'] ?? null);
+        if ($serviceId === null) {
+            throw new RuntimeException('A saved service is required to review links.');
+        }
         $hosts = [];
-        foreach ($service['domains'] ?? [] as $domain) {
-            if (is_string($domain['domain_name'] ?? null)) {
-                $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
+        if (is_array($service['domains'] ?? null)) {
+            foreach (array_filter($service['domains'], is_array(...)) as $domain) {
+                if (is_string($domain['domain_name'] ?? null)) {
+                    $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
+                }
             }
         }
         $name = $this->renderSiteName($website, $service);
         return (new BuilderLinkReview($this->app->managedContentPaths()))->review(
-            (int) $service['id'], $pages, $hosts, $redirects,
+            $serviceId, $pages, $hosts, $redirects,
             function (array $page, array $schema, array $navigation) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true);
             }
@@ -1039,9 +1283,13 @@ class BuilderService
      */
     public function buildWebsiteRelease(int $customerId, int $serviceId, string $canonicalOrigin, mixed $redirects, array $omitted = []): array
     {
-        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
         $website = $context['website'];
-        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $website['id'], $canonicalOrigin);
+        $websiteId = PlatformSuperAdmin::id($website['id'] ?? null);
+        if ($websiteId === null) {
+            throw new RuntimeException('A saved website is required to build a release.');
+        }
+        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, $websiteId, $canonicalOrigin);
         $name = $this->renderSiteName($website, $context['service']);
         $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
         $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
@@ -1050,7 +1298,7 @@ class BuilderService
         }
 
         return (new BuilderReleaseCandidate($this->app->managedContentPaths()))->build(
-            (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
+            $websiteId, $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
             function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
             },
@@ -1058,6 +1306,19 @@ class BuilderService
             appearance: ['name' => $name, 'accent' => BuilderSiteSettings::accentColor($website['theme']['accent']) ?? '#0d6efd',
                 'footer_text' => (string) $website['theme']['footer_text']]
         );
+    }
+
+    /**
+     * @param array<mixed> $context
+     * @return array{service:array<mixed>, website:array{pages:array<mixed>, theme:array<mixed>, id?:mixed, name?:mixed, assets?:mixed, ...}}
+     */
+    private static function checkedRenderingContext(array $context): array
+    {
+        if (!is_array($context['service'] ?? null) || !is_array($context['website'] ?? null)
+            || !is_array($context['website']['pages'] ?? null) || !is_array($context['website']['theme'] ?? null)) {
+            throw new RuntimeException('Saved website rendering context is not available.');
+        }
+        return ['service' => $context['service'], 'website' => $context['website']];
     }
 
     public function suspendPublishedSiteForService(int $serviceId, string $reason): void
@@ -1694,11 +1955,13 @@ class BuilderService
         bool $preview,
         string $accessPreview = '',
         string $canonical = '',
-        string $sampleHome = ''
+        string $sampleHome = '',
+        bool $canvas = false,
+        bool $canvasPage = false
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
-        $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $websiteTheme = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
@@ -1819,7 +2082,7 @@ HTML;
 CSS;
         }
 
-        foreach ($orderedSections as $section) {
+        foreach ($orderedSections as $index => $section) {
             if (!is_array($section) || ($v2 && ($section['draft_only'] ?? null) === true)) {
                 continue;
             }
@@ -1835,13 +2098,25 @@ CSS;
                 $heading = 'h1';
                 $primaryHeading = true;
             }
-            $html = $this->renderContentSectionHtml($section, $page, $website, $preview, $v2 ? $heading : null, $demo);
+            $html = $this->renderContentSectionHtml($section, $page, $website, $preview, $v2 ? $heading : null, $demo, $canvas);
             if ($v2 && $html !== '' && ($at = strpos($html, '<section')) !== false) {
                 $style = BuilderBlockStack::options((array) ($section['style'] ?? []));
                 $attrs = ' data-builder-block data-layout="' . $style['layout']
                     . '" data-tone="' . $style['tone'] . '" data-spacing="' . $style['spacing'] . '"';
+                if ($canvas) {
+                    $attrs .= ' data-canvas-block="' . (int) $index . '"';
+                }
                 if (isset($style['animation'])) {
                     $attrs .= ' data-animation="' . $style['animation'] . '"';
+                }
+                if (isset($style['space_top'])) {
+                    $attrs .= ' data-space-top="' . $style['space_top'] . '"';
+                }
+                if (isset($style['space_bottom'])) {
+                    $attrs .= ' data-space-bottom="' . $style['space_bottom'] . '"';
+                }
+                if (isset($style['illustrated']) && ($section['type'] ?? '') === 'hero') {
+                    $attrs .= ' data-illustrated=""';
                 }
                 $html = substr_replace($html, $attrs, $at + strlen('<section'), 0);
             }
@@ -1860,6 +2135,19 @@ CSS;
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
         }
+        if ($canvas || ($v2 && str_contains($sectionsHtml, 'data-space-'))) {
+            $blocksCss .= BuilderBlockSpacing::css($sectionsHtml, $canvas);
+        }
+        if (str_contains($sectionsHtml, 'class="gallery-caption"')) {
+            $blocksCss .= <<<'CSS'
+            .gallery-grid > .gallery-card:has(> .gallery-caption) {
+                display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0;
+            }
+            .gallery-grid .gallery-card > .gallery-caption {
+                margin:.55em 0 .2em; text-align:start; font-size:.9em; line-height:1.45; overflow-wrap:anywhere;
+            }
+            CSS;
+        }
 
         $footerHtml = '';
         if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
@@ -1875,11 +2163,26 @@ CSS;
 HTML;
         }
 
+        // These markers exist only inside the isolated editor. Use source
+        // positions, since a hidden form or draft-only block has no output.
+        $canvasHead = '';
+        if ($canvas || $canvasPage) {
+            $canvasHead = <<<'HTML'
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'">
+    <meta name="referrer" content="no-referrer">
+HTML;
+            $previewBanner = '';
+        }
+        if ($canvas) {
+            $footerHtml = '';
+            $blocksCss .= 'body > header {display:none} [data-canvas-block] {animation:none!important;cursor:pointer}';
+        }
+
         return <<<HTML
 <!DOCTYPE html>
 <html lang="{$contentLanguage}">
 <head>
-    <meta charset="utf-8">
+    <meta charset="utf-8">{$canvasHead}
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
     <meta name="description" content="{$description}">{$canonicalTag}{$searchVisibilityTag}
@@ -1889,7 +2192,7 @@ HTML;
         body { margin: 0; font-family: Arial, sans-serif; background: var(--bg); color: var(--ink); }
         .preview-banner { background: #111827; color: #fff; text-align: center; padding: 0.5rem 1rem; font-size: 0.9rem; }
         header { background: #fff; border-bottom: 1px solid #e2e8f0; }
-        .shell { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; }
+        .shell { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; overflow-wrap: anywhere; }
         nav { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; gap: 1rem; flex-wrap: wrap; }
         nav .brand { font-weight: 700; text-decoration: none; color: var(--ink); }
         nav .links { display: flex; gap: 1rem; flex-wrap: wrap; }
@@ -1963,7 +2266,10 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderContentSectionHtml(array $section, array $page, array $website, bool $preview, ?string $blockHeading = null, bool $demo = false): string
+    private function renderContentSectionHtml(
+        array $section, array $page, array $website, bool $preview, ?string $blockHeading = null,
+        bool $demo = false, bool $canvas = false
+    ): string
     {
         $type = strtolower(trim((string) ($section['type'] ?? '')));
 
@@ -1974,10 +2280,10 @@ HTML;
             'gallery' => $this->renderGallerySectionHtml($section, $website, $demo, $blockHeading !== null),
             'form' => $this->renderFormSectionHtml($section, $page, $website, $preview, $blockHeading !== null),
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
-            'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
-            'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
-            'pricing' => $blockHeading === null ? '' : BuilderPricingBlock::render($section, $this->safePublicUrl(...)),
-            'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
+            'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section, $canvas),
+            'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section, $canvas),
+            'pricing' => $blockHeading === null ? '' : BuilderPricingBlock::render($section, $this->safePublicUrl(...), $canvas),
+            'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website, $canvas),
             default => '',
         };
         if ($blockHeading === null) return $html;
@@ -1998,9 +2304,10 @@ HTML;
         $subheadingHtml = $subheading !== '' ? '<p class="lead"' . BuilderTextTypography::attribute($section, 'subheading', $blockHeading !== null) . '>' . $subheading . '</p>' : '';
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
-        $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
-        $buttonLabel = htmlspecialchars(trim((string) ($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null, $section['image_focus'] ?? null);
+        $button = $this->publicHeroButton($section['button'] ?? null);
+        $buttonLabel = htmlspecialchars($button['label'], ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars($button['url'], ENT_QUOTES, 'UTF-8');
         $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
 
         if ($blockHeading !== null) {
@@ -2039,7 +2346,7 @@ HTML;
     {
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
-        $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null);
+        $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null, $section['image_focus'] ?? null);
         if ($heading === '' && $body === '' && $image === '') {
             return '';
         }
@@ -2105,14 +2412,23 @@ HTML;
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
-        foreach ((array) ($section['items'] ?? []) as $image) {
+        foreach ((array) ($section['items'] ?? []) as $index => $image) {
             if (!is_string($image) || trim($image) === '') {
                 continue;
             }
             $src = $this->assetUrl($image);
-            $demoAlt = $demo ? ($section['image_alts'][$image] ?? null) : null;
-            $alt = is_string($demoAlt) ? $demoAlt : $this->imageAlternative($image, $website);
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"></div>';
+            $photo = self::galleryPhotoEntry($section['photo_settings'] ?? null, $index);
+            $alt = self::photoText($photo['alt'] ?? null)
+                ?? ($demo ? self::photoText($section['image_alts'][$image] ?? null) : null)
+                ?? $this->imageAlternative($image, $website);
+            $focus = BuilderImageSettings::attribute($photo['focus'] ?? null);
+            $caption = trim(self::photoText($photo['caption'] ?? null) ?? '');
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8')
+                . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"' . $focus . '>';
+            if ($caption !== '') {
+                $items .= '<p class="gallery-caption">' . HtmlText::escape($caption) . '</p>';
+            }
+            $items .= '</div>';
         }
         if ($heading === '' && $items === '') {
             return '';
@@ -2220,14 +2536,29 @@ HTML;
 HTML;
     }
 
+    /** @return array<array-key, mixed> */
+    private static function galleryPhotoEntry(mixed $settings, int|string $index): array
+    {
+        if (is_array($settings) && is_array($settings[$index] ?? null)) {
+            return $settings[$index];
+        }
+        return [];
+    }
+
+    private static function photoText(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
     /** @param array<mixed> $website */
-    private function blockImageHtml(string $imageUrl, array $website, mixed $alt): string
+    private function blockImageHtml(string $imageUrl, array $website, mixed $alt, mixed $focus): string
     {
         if ($imageUrl === '') {
             return '';
         }
         $description = is_string($alt) ? $alt : $this->imageAlternative($imageUrl, $website);
-        return '<div class="hero-image"><img src="' . e($this->assetUrl($imageUrl)) . '" alt="' . e($description) . '"></div>';
+        return '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8')
+            . '" alt="' . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '"' . BuilderImageSettings::attribute($focus) . '></div>';
     }
 
     /** @param array<mixed> $section */
@@ -2254,18 +2585,19 @@ HTML;
     }
 
     /** @param array<mixed> $section */
-    private function renderFaqBlock(array $section): string
+    private function renderFaqBlock(array $section, bool $canvas): string
     {
         $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
         $entries = '';
-        foreach ((array) ($section['entries'] ?? []) as $entry) {
+        foreach ((array) ($section['entries'] ?? []) as $position => $entry) {
             if (!is_array($entry)) {
                 continue;
             }
             $question = HtmlText::escape(trim((string) ($entry['question'] ?? '')));
             $answer = nl2br(HtmlText::escape(trim((string) ($entry['answer'] ?? ''))));
             if ($question !== '' && $answer !== '') {
-                $entries .= '<details><summary>' . $question . '</summary><div class="content-copy">'
+                $marker = $canvas ? ' data-canvas-entry="' . (int) $position . '"' : '';
+                $entries .= '<details><summary' . $marker . '>' . $question . '</summary><div class="content-copy">'
                     . $answer . '</div></details>';
             }
         }
@@ -2284,18 +2616,19 @@ HTML;
     }
 
     /** @param array<mixed> $section */
-    private function renderFactsBlock(array $section): string
+    private function renderFactsBlock(array $section, bool $canvas): string
     {
         $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
         $items = '';
-        foreach ((array) ($section['facts'] ?? []) as $fact) {
+        foreach ((array) ($section['facts'] ?? []) as $position => $fact) {
             if (!is_array($fact)) {
                 continue;
             }
             $value = HtmlText::escape(trim((string) ($fact['value'] ?? '')));
             $label = HtmlText::escape(trim((string) ($fact['label'] ?? '')));
             if ($value !== '' && $label !== '') {
-                $items .= '<li><strong>' . $value . '</strong><span>' . $label . '</span></li>';
+                $marker = $canvas ? ' data-canvas-entry="' . (int) $position . '"' : '';
+                $items .= '<li><strong' . $marker . '>' . $value . '</strong><span>' . $label . '</span></li>';
             }
         }
         if ($items === '') {
@@ -2317,16 +2650,18 @@ HTML;
      * @param array<mixed> $section
      * @param array<mixed> $website
      */
-    private function renderStructuredBlock(array $section, array $website): string
+    private function renderStructuredBlock(array $section, array $website, bool $canvas = false): string
     {
         $type = $section['type'];
         $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
         $entries = '';
-        foreach (array_slice((array) ($section[$field] ?? []), 0, 6) as $entry) {
+        foreach (array_slice((array) ($section[$field] ?? []), 0, 6) as $position => $entry) {
             if (!is_array($entry)) { continue; }
             $first = trim((string) ($entry[$type === 'testimonials' ? 'quote' : 'heading'] ?? ''));
             $second = trim((string) ($entry[$type === 'testimonials' ? 'name' : 'body'] ?? ''));
             if ($first === '' || $second === '') { continue; }
+            // Keep the outer tag intact for the Bootstrap layout decorators.
+            $marker = $canvas ? ' data-canvas-entry="' . (int) $position . '"' : '';
             $image = '';
             $source = (string) ($entry['image_url'] ?? '');
             if ($source !== '' && $type !== 'process') {
@@ -2334,12 +2669,13 @@ HTML;
                 $description = $entry['image_alt'] ?? null;
                 $alt = is_string($description) ? $description : $this->imageAlternative($source, $website);
                 $image = '<img class="builder-entry-image" src="' . e($this->assetUrl($source)) . '" alt="' . e($alt)
-                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async">';
+                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async"'
+                    . BuilderImageSettings::attribute($entry['image_focus'] ?? null) . '>';
             }
             if ($type === 'testimonials') {
                 $role = trim((string) ($entry['role'] ?? ''));
                 $caption = '<strong>' . HtmlText::escape($second) . '</strong>' . ($role === '' ? '' : '<span>' . HtmlText::escape($role) . '</span>');
-                $entries .= '<figure class="builder-entry">' . $image . '<blockquote><p>' . nl2br(HtmlText::escape($first))
+                $entries .= '<figure class="builder-entry">' . $image . '<blockquote' . $marker . '><p>' . nl2br(HtmlText::escape($first))
                     . '</p></blockquote><figcaption>' . $caption . '</figcaption></figure>';
             } else {
                 $action = '';
@@ -2351,7 +2687,7 @@ HTML;
                     }
                 }
                 $tag = $type === 'process' ? 'li' : 'article';
-                $entries .= '<' . $tag . ' class="builder-entry">' . $image . '<div class="builder-entry-copy"><h3>' . HtmlText::escape($first)
+                $entries .= '<' . $tag . ' class="builder-entry">' . $image . '<div class="builder-entry-copy"' . $marker . '><h3>' . HtmlText::escape($first)
                     . '</h3><div class="content-copy">' . nl2br(HtmlText::escape($second)) . '</div>' . $action . '</div></' . $tag . '>';
             }
         }
@@ -2367,8 +2703,9 @@ HTML;
         return BuilderCatalogLayouts::css() . <<<'CSS'
         .builder-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
-        [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
-        [data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
+        /* A layout supplies Standard. Explicit presets override its outer padding. */
+        section[data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
+        section[data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
         [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
         [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
         [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --builder-ink: #f1f7fb; --muted: #d4e2eb; }
@@ -2681,6 +3018,24 @@ CSS;
         }
 
         return $messages;
+    }
+
+    /** @return array{label:string,url:string} */
+    private function publicHeroButton(mixed $button): array
+    {
+        if (!is_array($button)) {
+            return ['label' => '', 'url' => ''];
+        }
+
+        /** @var mixed $url */
+        $url = $button['url'] ?? null;
+        /** @var mixed $label */
+        $label = $button['label'] ?? 'Learn more';
+        if (!is_string($url) || !is_string($label)) {
+            return ['label' => '', 'url' => ''];
+        }
+
+        return ['label' => trim($label), 'url' => $this->safePublicUrl($url)];
     }
 
     private function safePublicUrl(string $url, string $fallback = ''): string

@@ -40,13 +40,16 @@ final class BlogReleaseRenderer
             return null;
         }
         $layout = $publication['layout'];
-        if (!is_array($layout) || count($layout) !== 3
-            || !BlogLayoutSnapshot::supported($layout['layout'] ?? null)
+        if (!is_array($layout) || count($layout) !== 3) {
+            throw new DomainException('Invalid Blog layout snapshot.');
+        }
+        $variant = $layout['layout'] ?? null;
+        if (!is_string($variant) || !BlogLayoutSnapshot::supported($variant)
             || !is_bool($layout['showDetails'] ?? null)
             || !is_int($layout['revision'] ?? null) || $layout['revision'] < 0) {
             throw new DomainException('Invalid Blog layout snapshot.');
         }
-        return ['layout' => $layout['layout'], 'showDetails' => $layout['showDetails'], 'revision' => $layout['revision']];
+        return ['layout' => $variant, 'showDetails' => $layout['showDetails'], 'revision' => $layout['revision']];
     }
 
     /** @param array<mixed> $snapshot
@@ -238,8 +241,10 @@ final class BlogReleaseRenderer
     public function topicInventory(array $articles): array
     {
         $topics = [];
-        foreach ($articles as $article) {
-            $label = $this->text($article['content']['category'] ?? '', 80);
+        foreach (array_keys($articles) as $index) {
+            $article = $this->map($articles[$index]);
+            $content = $this->map($article['content'] ?? null);
+            $label = $this->text($content['category'] ?? '', 80);
             if ($label === '') {
                 continue;
             }

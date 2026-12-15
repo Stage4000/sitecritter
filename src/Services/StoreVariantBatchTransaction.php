@@ -8,14 +8,17 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-/** The existing Store actor/site policy, with all batch participants pinned. */
+/** The existing Store actor/site policy, with all batch participants pinned.
+ * @phpstan-type StoreBatchScope array{website:array{id:positive-int,name:string},service:array{id:int,service_type:string},canEdit:true,product:array{id:int,revision:string,name:string,sku:string,price_usd:string,available:int}}
+ * @psalm-type StoreBatchScope = array{website:array{id:positive-int,name:string},service:array{id:int,service_type:string},canEdit:true,product:array{id:int,revision:string,name:string,sku:string,price_usd:string,available:int}}
+ */
 final class StoreVariantBatchTransaction
 {
     private const TABLES=['users','user_roles','roles','services','plans','websites','website_store_products',
         'website_store_variants','audit_logs','website_store_variant_batch_operations'];
     public function __construct(private readonly Application $app){}
     /** @template T
-     * @param callable(PDO,array<mixed>):T $work
+     * @param callable(PDO,StoreBatchScope):T $work
      * @return T */
     public function run(int $customer,int $service,int $product,int $actor,?callable $authorize,callable $work):mixed
     {
@@ -34,10 +37,12 @@ final class StoreVariantBatchTransaction
             $q=$pdo->prepare('SELECT w.id,w.name,w.builder_enrolled,s.service_type,p.builder_enabled FROM websites w INNER JOIN services s ON s.id=w.service_id INNER JOIN plans p ON p.id=s.plan_id WHERE s.id=? AND s.customer_id=?'.$lock);
             $q->execute([$service,$customer]);$site=$q->fetch(PDO::FETCH_ASSOC);
             if(!is_array($site) || !BuilderEnrollmentPolicy::allows($site+['website'=>$site]))throw new DomainException('This website’s products are unavailable.');
+            $websiteId=(int)($site['id']??0);
+            if($websiteId<1)throw new DomainException('This website’s products are unavailable.');
             $q=$pdo->prepare('SELECT id,revision,name,sku,price_usd,available FROM website_store_products WHERE website_id=? AND id=?'.$lock);
-            $q->execute([$site['id'],$product]);$item=$q->fetch(PDO::FETCH_ASSOC);if(!is_array($item))throw new DomainException('Product draft unavailable.');
+            $q->execute([$websiteId,$product]);$item=$q->fetch(PDO::FETCH_ASSOC);if(!is_array($item))throw new DomainException('Product draft unavailable.');
             if($authorize!==null)$authorize();
-            $context=['website'=>['id'=>(int)$site['id'],'name'=>(string)$site['name']],'service'=>['id'=>$service,'service_type'=>(string)$site['service_type']],'canEdit'=>true,
+            $context=['website'=>['id'=>$websiteId,'name'=>(string)$site['name']],'service'=>['id'=>$service,'service_type'=>(string)$site['service_type']],'canEdit'=>true,
                 'product'=>['id'=>(int)$item['id'],'revision'=>(string)$item['revision'],'name'=>(string)$item['name'],'sku'=>(string)$item['sku'],'price_usd'=>(string)$item['price_usd'],'available'=>(int)$item['available']]];
             $value=$work($pdo,$context);if(!$pdo->commit())throw new RuntimeException('The batch outcome could not be confirmed.');return $value;
         }catch(Throwable $error){if($pdo->inTransaction() && !$pdo->rollBack())throw new RuntimeException('The batch rollback could not be confirmed.',0,$error);throw $error;}

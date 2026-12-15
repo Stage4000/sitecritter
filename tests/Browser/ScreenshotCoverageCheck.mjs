@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sourceInventory, validateCoverage, sha256 } from './screenshot-inventory.mjs';
+import { sourceInventory, validateCoverage, sha256, viewSourcePaths } from './screenshot-inventory.mjs';
 import { loadFixtureImages } from './screenshot-owned-images.mjs';
 
 // Deliberately runs without a browser, socket, network, CSS download or login.
@@ -30,7 +30,7 @@ try {
     const ownedSources = manifest.owned_fixture_sources ?? [];
     assert.ok(Array.isArray(ownedSources) && ownedSources.length <= 16 && ownedSources.every(path => typeof path === 'string' && /^(?:tests\/Browser\/screenshot-[a-z0-9-]+\.(php|mjs)|public\/assets\/[a-z0-9-]+\.css)$/.test(path)), 'Require bounded repository fixture sources');
     report.source_inputs = [...ownedSources, 'bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'src/View/StoreSavedQuoteView.php', 'src/View/SiteNavigationView.php',
-        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-site-connection-contexts.php', 'tests/Browser/screenshot-store-stock-count-contexts.php', 'tests/Browser/screenshot-forum-thread-version-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-site-connection-contexts.php', 'tests/Browser/screenshot-store-stock-count-contexts.php', 'tests/Browser/screenshot-forum-thread-version-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', ...viewSourcePaths(inventory)]
         .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
     const sectionSource = 'tests/Browser/screenshot-builder-section-contexts.php';
     report.source_inputs.push({ path: sectionSource, sha256: sha256(readFileSync(resolve(root, sectionSource))) });

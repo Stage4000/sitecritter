@@ -32,6 +32,51 @@ async function environment(t,{width=390,theme='light',javascript=true,websiteSta
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1440, 'dark', true]]) {
+    test(`Website switcher keeps the tool and changes only the website ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        await page.goto(origin + '/services/13');
+        const menu = page.locator('.site-navigation-compact');
+        if (await menu.isVisible()) await menu.locator('summary').press('Enter');
+        const switcher = page.getByRole('link', {name:'Switch website', exact:true});
+        assert.ok((await switcher.boundingBox()).height >= 44);
+        await follow(page, switcher, origin + '/services/13/switch-website');
+        await fits(page);
+        const rows = page.locator('.directory-list article');
+        assert.equal(await rows.count(), 6);
+        assert.equal(await rows.filter({hasText:'Current website'}).locator('h3').innerText(), 'Harbor Studio');
+        assert.doesNotMatch(await page.locator('main').innerText(), /other-owner|Private neighboring site/);
+        await page.goto(origin + '/services/13/switch-website?tool=builder');
+        assert.deepEqual(await rows.locator('a[href$="/builder"]').evaluateAll(links => links.map(link=>link.pathname)),
+            ['/services/22/builder', '/services/13/builder']);
+        const search = page.getByRole('searchbox');
+        await search.fill('fieldwork.example');
+        await search.press('Enter');
+        await page.waitForURL(url => url.searchParams.get('q') === 'fieldwork.example' && url.hash === '#website-results');
+        assert.equal(await rows.count(), 1);
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'website-results');
+        assert.equal(await page.getByRole('link', {name:'Edit website · Website #22'}).getAttribute('href'), '/services/22/builder');
+        await search.fill('outside');
+        await search.press('Enter');
+        await page.getByText('No websites match', {exact:false}).waitFor();
+        await page.getByRole('link', {name:'Clear search'}).press('Enter');
+        await page.waitForURL(url => !url.searchParams.has('q') && url.searchParams.get('tool') === 'builder');
+        assert.equal(await rows.count(), 6);
+        await page.getByLabel('Open in', {exact:true}).selectOption('messages');
+        await page.getByRole('button', {name:'Search', exact:true}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('tool') === 'messages');
+        assert.equal(await page.getByLabel('Open in', {exact:true}).inputValue(), 'messages');
+        assert.equal(new URL(page.url()).pathname, '/services/13/switch-website');
+        const target = page.getByRole('article', {name:'The Coast House'});
+        assert.equal(await target.getByRole('link', {name:'Messages · Website #23'}).getAttribute('href'), '/services/23/forms');
+        assert.equal(await page.getByRole('link', {name:'Messages · Website #14'}).count(), 0);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await fits(page);
+        await follow(page, target.getByRole('link', {name:'Overview · Website #23'}), origin + '/services/23');
+        await fits(page);
+    });
+}
+
 async function openServiceTools(article){
     const summary=article.locator('summary').filter({hasText:/^(Website|Email) tools$/});
     assert.equal(await summary.count(),1,'The service exposes its named native tools disclosure');
@@ -40,6 +85,68 @@ async function openServiceTools(article){
 async function openPanelMenu(page){
     const menu=page.locator('[data-panel-menu]');
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
+}
+
+for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1200, 'dark', true]]) {
+    test(`recent pages link to the correct website and respect filters at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        const url = origin + '/dashboard?recent_pages=1';
+        await page.goto(url);
+        const region = page.getByRole('region', {name: 'Recently updated pages'});
+        const edit = region.getByRole('link', {name: 'Edit page Summer menu North Studio'});
+        assert.equal(await region.getByRole('link').count(), 2);
+        assert.equal(await edit.getAttribute('href'), '/services/22/builder/pages/701');
+        await edit.press('Tab');
+        assert.equal(await page.locator(':focus').getAttribute('href'), '/services/22/builder/pages/701/preview');
+        await region.locator('summary').press('Enter');
+        assert.equal(await region.getByRole('link').count(), 6);
+        const preview = region.getByRole('link', {name: /Preview Open studios South Studio.*Homepage/});
+        assert.equal(await preview.getAttribute('href'), '/services/23/builder/pages/714/preview');
+        await fits(page);
+        await assertContrast(page, '.dashboard-recent h3,.dashboard-recent p,.dashboard-recent time,.dashboard-recent a', 15);
+        if (process.env.CUSTOMER_FLOW_SCREENSHOTS) {
+            mkdirSync(process.env.CUSTOMER_FLOW_SCREENSHOTS, {recursive: true});
+            await region.screenshot({path: resolve(process.env.CUSTOMER_FLOW_SCREENSHOTS, `recent-${width}.png`)});
+        }
+        await page.evaluate(() => {document.documentElement.style.fontSize = '200%'});
+        await fits(page);
+        await page.goto(url + '&service_search=north');
+        assert.equal(await region.locator('a').count(), 2);
+        assert.equal(await region.locator('summary').count(), 0);
+        await page.goto(url + '&website_status=attention');
+        assert.equal(await region.count(), 0);
+    });
+
+    test(`a new site can open a homepage before connecting a domain at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        await page.goto(origin + '/dashboard?first_homepage=designs');
+        const region = page.getByRole('region', {name: 'Design your homepage'});
+        const menu = region.getByRole('combobox', {name: 'Starting design'});
+        assert.equal(await menu.inputValue(), '');
+        await menu.press('ArrowDown');
+        assert.equal(await menu.inputValue(), '75');
+        assert.equal(await menu.locator('option:checked').innerText(), 'Summer studio & workshop');
+        const form = region.locator('form');
+        assert.equal(await form.getAttribute('action'), '/services/22/builder/pages/create');
+        assert.equal(await form.getAttribute('method'), 'get');
+        assert.equal(await form.evaluate(el => new URLSearchParams(new FormData(el)).toString()), 'template_page_id=75');
+        assert.equal(await region.getByRole('link').getAttribute('href'), '/services/22#primary-domain');
+        await fits(page);
+        if (process.env.CUSTOMER_FLOW_SCREENSHOTS) {
+            await region.screenshot({path: resolve(process.env.CUSTOMER_FLOW_SCREENSHOTS, `homepage-${width}.png`)});
+        }
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await fits(page);
+        await page.goto(origin + '/dashboard?first_homepage=blank');
+        assert.equal(await region.getByRole('combobox').count(), 0);
+        assert.ok(await region.getByRole('button',{name:'Open editor'}).isVisible());
+        await page.goto(origin + '/services/22?first_homepage=designs');
+        assert.equal(await region.locator('form').getAttribute('action'), '/services/22/builder/pages/create');
+        assert.equal(await menu.locator('option').count(), 2);
+        await fits(page);
+        await page.goto(origin + '/dashboard?builder_fixture=1');
+        assert.equal(await region.count(), 0);
+    });
 }
 
 for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1200, 'dark', true], [1440, 'light', true]]) test(`dashboard starts content and email work without Builder at ${width}px`, async t => {
@@ -620,6 +727,7 @@ test('customer dashboard searches saved names and domains and can clear the sear
 test('dashboard status takes owners straight to matching websites and keeps invoice search intact',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,websiteStates:true});
     await page.goto(origin+'/dashboard?service_search=first&invoice_search=44');
+    assert.equal(await page.getByRole('link',{name:'Switch website',exact:true}).getAttribute('href'),'/websites');
     const direct=page.getByRole('link',{name:'Show the website that needs attention',exact:true});
     await follow(page,direct,origin+'/dashboard?invoice_search=44&website_status=attention#websites');
     const status=page.getByRole('navigation',{name:'Website status',exact:true});
@@ -1137,6 +1245,8 @@ test('mailbox pages keep searches and the exact saved feedback without JavaScrip
     await pager.getByText('Page 3 of 3').waitFor();
     const target=page.getByRole('region',{name:'team128@first.example.invalid',exact:true});
     await target.getByRole('status').getByText('Mailbox password updated.').waitFor();
+    // Native fragment focus can settle after the feedback becomes visible.
+    await page.locator('#mailbox-address-128:focus').waitFor({state:'attached'});
     assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
     await page.getByRole('search',{name:'Find a mailbox'}).getByRole('searchbox').fill('team101');
     await page.getByRole('search',{name:'Find a mailbox'}).getByRole('button',{name:'Find'}).press('Enter');
@@ -1626,12 +1736,57 @@ test('review saved invoice charges and return to the exact invoice without JavaS
     assert.match(await charges.innerText(),/Website hosting <North>[\s\S]*10.00 USD/);
     assert.match(await charges.innerText(),/Business email \(2 inboxes\)[\s\S]*9.00 USD/);
     assert.equal(await page.locator('main form').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Print or save PDF'}).count(),0);
+    assert.match(await page.locator('main').innerText(),/Use your browser’s Print menu/);
     await fits(page);
     await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
     assert.equal(await page.locator('#invoice-130').count(),1);
     assert.equal(await page.locator('#invoice-129').count(),0);
 });
 
+
+for (const [width, theme, path, expected] of [
+    [320, 'dark', '130?invoice_fixture=difference', /Saved charges add up to 18\.99 USD/],
+    [768, 'light', '125', /2027-01-01 00:00:00 UTC/],
+    [1200, 'dark', '132?invoice_fixture=held', /hold is recorded/],
+]) {
+    test(`invoice print keeps the recorded amounts and context without the account menu at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, invoiceHistory: true});
+        await page.addInitScript(() => {
+            window.printCalls = 0;
+            window.print = () => { window.printCalls++; };
+        });
+        await page.goto(origin + '/billing/invoices/' + path);
+        const invoice = page.getByRole('region', {name: 'Saved invoice', exact: true});
+        const original = await invoice.innerText();
+        assert.match(original, /Invoice total\s+[0-9.]+ USD/);
+        assert.match(original, /Due date\s+2026-12-/);
+        if (path === '125') assert.match(original, /Paid\s+2026-12-01/);
+        await fits(page);
+        const print = page.getByRole('button', {name: 'Print or save PDF'});
+        assert.ok((await print.boundingBox()).height >= 44);
+        assert.equal(await page.evaluate(() => window.printCalls), 0);
+        await print.press('Enter');
+        assert.equal(await page.evaluate(() => window.printCalls), 1);
+        assert.equal(page.url(), origin + '/billing/invoices/' + path);
+        await page.emulateMedia({media: 'print'});
+        for (const selector of ['.site-sidebar', '.site-product-bar', '.site-invoice-actions', '.site-invoice-guide']) {
+            assert.equal(await page.locator(selector).isVisible(), false, selector);
+        }
+        assert.equal(await invoice.isVisible(), true);
+        const copy = await page.locator('body').innerText();
+        assert.equal(await page.locator('.site-invoice-imprint').innerText(), 'SiteCritter');
+        assert.match(copy, expected);
+        assert.match(copy, /Saved charges/);
+        assert.doesNotMatch(copy, /Sign out|Synthetic Owner|PRIVATE_INVOICE_HOLD_NOTE|What does this invoice tell me/);
+        const pdf = await page.pdf({format: 'A4'});
+        assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+        await page.emulateMedia({media: 'screen'});
+        assert.equal(await invoice.innerText(), original);
+        assert.ok(await print.isVisible());
+        await fits(page);
+    });
+}
 
 test('a saved invoice total stays unchanged when recorded charges differ by a cent',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});

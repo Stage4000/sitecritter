@@ -1,4 +1,25 @@
-<?php $estimateHeading = 'Add an estimate item'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/store-estimate-add' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$addSuffix, $authUser, $before, $canEdit, $choice] = $scope('addSuffix', 'authUser', 'before', 'canEdit', 'choice');
+    [$choices, $current, $entry, $estimate, $estimateCopyView] = $scope('choices', 'current', 'entry', 'estimate', 'estimateCopyView');
+    [$estimateHeading, $estimatePath, $estimatesPath, $extra, $formKey] = $scope('estimateHeading', 'estimatePath', 'estimatesPath', 'extra', 'formKey');
+    [$hasMessage, $isolatedSiteNavigationSection, $message, $nextBefore, $notice] = $scope('hasMessage', 'isolatedSiteNavigationSection', 'message', 'nextBefore', 'notice');
+    [$paused, $pickerBefore, $pickerMode, $pickerQuery, $pickerSearch] = $scope('paused', 'pickerBefore', 'pickerMode', 'pickerQuery', 'pickerSearch');
+    [$pickerUrl, $product, $products, $productsPath, $query] = $scope('pickerUrl', 'product', 'products', 'productsPath', 'query');
+    [$quotesPath, $returnQuery, $selectedProduct, $selectedVariant, $service] = $scope('quotesPath', 'returnQuery', 'selectedProduct', 'selectedVariant', 'service');
+    [$settingsPath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
+    [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
+    [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
+    [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $source, $storeBackToWebsiteTools] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'source', 'storeBackToWebsiteTools');
+    [$storeHideTabsForPrint, $storeNavEstimatesUrl, $storeNavProductsUrl, $storeNavQuotesUrl, $storeNavigationSection] = $scope('storeHideTabsForPrint', 'storeNavEstimatesUrl', 'storeNavProductsUrl', 'storeNavQuotesUrl', 'storeNavigationSection');
+    [$storePageAction, $storePageDescription, $storePageHeadingId, $storePageTitle, $storeSettingsPath] = $scope('storePageAction', 'storePageDescription', 'storePageHeadingId', 'storePageTitle', 'storeSettingsPath');
+    [$storeTabLabel, $storeTabSection, $storeTabUrl, $storeWorkspaceBase, $storeWorkspaceOwner] = $scope('storeTabLabel', 'storeTabSection', 'storeTabUrl', 'storeWorkspaceBase', 'storeWorkspaceOwner');
+    [$storeWorkspaceRoles, $storeWorkspaceTabs, $variants, $website, $workspaceArticleIndex] = $scope('storeWorkspaceRoles', 'storeWorkspaceTabs', 'variants', 'website', 'workspaceArticleIndex');
+    [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
+    [$workspaceSection] = $scope('workspaceSection');
+}
+?><?php $estimateHeading = 'Add an estimate item'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
     <a class="site-link mb-3" href="<?= e($estimatePath) ?>">Back to working estimate</a>
     <p>Adding an item records its current terms in this working estimate. Review changed terms before saving a fixed copy.</p>
     <?php if ($pickerMode !== 'form'): ?>

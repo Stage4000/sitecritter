@@ -9,7 +9,14 @@ use DomainException;
 use PDO;
 use RuntimeException;
 
-/** Private working estimates and immutable copies, separate from orders and payments. */
+/**
+ * Private working estimates and immutable copies, separate from orders and payments.
+ *
+ * @phpstan-import-type EstimateSource from StoreCheckoutDrafts
+ * @psalm-import-type EstimateSource from StoreCheckoutDrafts
+ * @phpstan-type RecordedLine array{product_id:int,product_revision:int,variant_id:?int,variant_revision:?int,product_name:string,variant_name:?string,sku:string,quantity:int,unit_price_minor:int,subtotal_minor:int}
+ * @psalm-type RecordedLine array{product_id:int,product_revision:int,variant_id:?int,variant_revision:?int,product_name:string,variant_name:?string,sku:string,quantity:int,unit_price_minor:int,subtotal_minor:int}
+ */
 final class StoreEstimates
 {
     public const MAX_LINES = 50;
@@ -19,11 +26,11 @@ final class StoreEstimates
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return array<mixed> */
+    /** @return array{before?:?int,lines?:list<array<mixed>>,...} */
     public function workspace(int $customer, int $service, ?int $id = null, ?int $before = null, ?int $copyBefore = null, string $search = ''): array
     {
         $catalog = $this->app->storeProducts()->workspace($customer, $service);
-        $site = (int) $catalog['website']['id'];
+        $site = self::catalogSiteId($catalog);
         if ($id === null) {
             $parameters = $this->scope($site, $customer);
             $cursor = '';
@@ -31,21 +38,29 @@ final class StoreEstimates
                 $before = null;
                 $estimateId = filter_var(ltrim($reference[1], '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                 if ($estimateId === false) {
-                    return array_replace($catalog, ['estimates' => [], 'before' => null, 'nextBefore' => null]);
+                    return ['estimates' => [], 'before' => null, 'nextBefore' => null] + $catalog;
                 }
-                $cursor = ' AND id = :reference';
+                $cursor = ' AND e.id = :reference';
                 $parameters['reference'] = $estimateId;
             } else {
-                if ($before !== null) { $cursor = ' AND id < :before'; $parameters['before'] = $before; }
+                if ($before !== null) { $cursor = ' AND e.id < :before'; $parameters['before'] = $before; }
                 if ($search !== '') {
-                    $cursor .= " AND title LIKE :title_pattern ESCAPE '!'";
+                    $cursor .= " AND e.title LIKE :title_pattern ESCAPE '!'";
                     $parameters['title_pattern'] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
                 }
             }
-            $items = $this->rows('SELECT id, revision, title, created_at, updated_at FROM website_store_estimates
-                WHERE website_id=:website AND customer_id=:customer' . $cursor . ' ORDER BY id DESC LIMIT 26', $parameters);
+            $items = $this->rows('SELECT e.id, e.revision, e.title, e.created_at, e.updated_at,
+                (SELECT COUNT(*) FROM website_store_estimate_lines line
+                    WHERE line.estimate_id=e.id AND line.website_id=e.website_id AND line.customer_id=e.customer_id) AS item_count,
+                (SELECT fixed.id FROM website_store_estimate_copies fixed
+                    WHERE fixed.estimate_id=e.id AND fixed.website_id=e.website_id AND fixed.customer_id=e.customer_id
+                    AND fixed.draft_revision=e.revision LIMIT 1) AS current_copy_id,
+                EXISTS(SELECT 1 FROM website_store_estimate_copies earlier
+                    WHERE earlier.estimate_id=e.id AND earlier.website_id=e.website_id AND earlier.customer_id=e.customer_id) AS has_copy
+                FROM website_store_estimates e
+                WHERE e.website_id=:website AND e.customer_id=:customer' . $cursor . ' ORDER BY e.id DESC LIMIT 26', $parameters);
             $next = count($items) > self::PAGE_SIZE ? (int) $items[self::PAGE_SIZE - 1]['id'] : null;
-            return array_replace($catalog, ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next]);
+            return ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next] + $catalog;
         }
         $draft = $this->draft($site, $customer, $id);
         $lines = $this->lines($site, $customer, $id);
@@ -65,16 +80,16 @@ final class StoreEstimates
         $saved = $this->rows('SELECT id FROM website_store_estimate_copies
             WHERE estimate_id=:estimate AND website_id=:website AND customer_id=:customer AND draft_revision=:revision',
             $this->scope($site, $customer) + ['estimate' => $id, 'revision' => (int) $draft['revision']])[0] ?? null;
-        return $catalog + ['estimate' => $draft, 'lines' => $lines, 'totalMinor' => $total,
+        return ['estimate' => $draft, 'lines' => $lines, 'before' => null, 'totalMinor' => $total,
             'copies' => array_slice($copies, 0, self::PAGE_SIZE), 'copyBefore' => $copyBefore, 'nextCopyBefore' => $nextCopy,
-            'currentCopyId' => $saved === null ? null : (int) $saved['id']];
+            'currentCopyId' => $saved === null ? null : (int) $saved['id']] + $catalog;
     }
 
-    /** @return array<mixed> */
+    /** @return array{lines:list<array<mixed>>,totalMinor:int,...} */
     public function copy(int $customer, int $service, int $estimate, int $copy): array
     {
         $catalog = $this->app->storeProducts()->workspace($customer, $service);
-        $scope = $this->scope((int) $catalog['website']['id'], $customer) + ['estimate' => $estimate, 'copy' => $copy];
+        $scope = $this->scope(self::catalogSiteId($catalog), $customer) + ['estimate' => $estimate, 'copy' => $copy];
         $saved = $this->rows('SELECT * FROM website_store_estimate_copies
             WHERE id=:copy AND estimate_id=:estimate AND website_id=:website AND customer_id=:customer', $scope)[0] ?? null;
         if ($saved === null) { throw new StoreEstimateNotFound('Saved estimate unavailable.'); }
@@ -90,23 +105,20 @@ final class StoreEstimates
         foreach ($lines as $index => $line) {
             if ((int) $line['line_number'] !== $index + 1) { throw new RuntimeException('Saved estimate lines could not be verified.'); }
         }
-        return $catalog + ['savedEstimate' => $saved, 'lines' => $lines, 'totalMinor' => $total];
+        return ['savedEstimate' => $saved, 'lines' => $lines, 'totalMinor' => $total] + $catalog;
     }
 
     /** Exact immutable amounts only; omit the private title, notes, and SKUs. */
     public function copyText(int $customer, int $service, int $estimate, int $copy): string
     {
         $saved = $this->copy($customer, $service, $estimate, $copy);
-        if (!is_array($saved['lines'] ?? null) || !is_int($saved['totalMinor'] ?? null)) {
-            throw new RuntimeException('Saved estimate could not be verified.');
-        }
         $text = [
             'SiteCritter fixed estimate #' . $copy,
             'Saved item estimate - not an order or payment receipt.',
             '',
         ];
         foreach ($saved['lines'] as $line) {
-            if (!is_array($line) || !is_string($line['product_name'] ?? null)) {
+            if (!is_string($line['product_name'] ?? null)) {
                 throw new RuntimeException('Saved estimate line could not be verified.');
             }
             $item = self::documentLabel($line['product_name']);
@@ -124,6 +136,16 @@ final class StoreEstimates
         return implode("\n", $text) . "\n";
     }
 
+    /** @param array<string,mixed> $catalog */
+    private static function catalogSiteId(array $catalog): int
+    {
+        $website = $catalog['website'] ?? null;
+        if (!is_array($website) || !is_int($website['id'] ?? null) || $website['id'] < 1) {
+            throw new StoreEstimateNotFound('Website estimates are unavailable.');
+        }
+        return $website['id'];
+    }
+
     private static function documentLabel(string $value): string
     {
         $label = trim(preg_replace('/[\p{Cc}\p{Zl}\p{Zp}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u', ' ', $value) ?? '');
@@ -135,7 +157,7 @@ final class StoreEstimates
     {
         $context = $this->workspace($customer, $service, $estimate);
         $selected = null;
-        foreach ($context['lines'] as $candidate) { if ((int) $candidate['id'] === $line) { $selected = $candidate; break; } }
+        foreach (($context['lines'] ?? []) as $candidate) { if ((int) $candidate['id'] === $line) { $selected = $candidate; break; } }
         if ($selected === null) { throw new StoreEstimateNotFound('Estimate item unavailable.'); }
         return $context + ['line' => $selected, 'current' => $this->current($customer, $service, $selected)];
     }
@@ -353,7 +375,7 @@ final class StoreEstimates
     }
 
     /** @param array<mixed> $line
-     * @return ?array<mixed>
+     * @return null|array{source:EstimateSource,eligibility:string,...}
      */
     private function current(int $customer, int $service, array $line): ?array
     {
@@ -364,7 +386,7 @@ final class StoreEstimates
         } catch (DomainException|RuntimeException) { return null; }
     }
 
-    /** @return array<mixed> */
+    /** @return EstimateSource */
     private function admitted(int $customer, int $service, int $product, ?int $variant, int $productRevision, ?int $variantRevision, int $quantity): array
     {
         $estimate = $this->app->storeCheckoutDrafts()->estimate($customer, $service, $product, $variant);
@@ -372,7 +394,7 @@ final class StoreEstimates
         if ($source['product_revision'] !== $productRevision || $source['variant_revision'] !== $variantRevision) {
             throw new StoreProductConflict('An item changed in the catalog. Review its current terms before saving this estimate.');
         }
-        if ($estimate['eligibility'] !== '') { throw new DomainException((string) $estimate['eligibility']); }
+        if ($estimate['eligibility'] !== '') { throw new DomainException($estimate['eligibility']); }
         if ($source['stock_quantity'] !== null && $quantity > $source['stock_quantity']) {
             throw new DomainException('Enter a quantity within this option’s recorded stock.');
         }
@@ -380,7 +402,7 @@ final class StoreEstimates
     }
 
     /** @param array<mixed> $line
-     * @param array<mixed> $source
+     * @param EstimateSource $source
      */
     private function sameSource(array $line, array $source): bool
     {
@@ -390,8 +412,8 @@ final class StoreEstimates
             && $line['sku'] === $source['sku'] && StoreEstimateMath::minor($line['unit_price_minor']) === StoreEstimateMath::unitPrice($source['price']);
     }
 
-    /** @param array<mixed> $source
-     * @return array<mixed>
+    /** @param EstimateSource $source
+     * @return RecordedLine
      */
     private function snapshot(int $product, ?int $variant, array $source, int $quantity): array
     {
@@ -402,7 +424,7 @@ final class StoreEstimates
     }
 
     /** @param array<mixed> $line
-     * @return array<mixed>
+     * @return RecordedLine
      */
     private function canonicalLine(array $line): array
     {
@@ -461,13 +483,25 @@ final class StoreEstimates
     {
         if (count($input) > self::MAX_LINES) { throw new DomainException('This estimate has too many items.'); }
         $quantities = [];
-        foreach ($input as $id => $value) {
-            $line = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($line === false || (string) $line !== (string) $id) { throw new DomainException('The estimate item list could not be verified.'); }
-            $quantities[$line] = StoreEstimateMath::quantity($value);
+        foreach (array_keys($input) as $id) {
+            $line = self::quantityLineId($id);
+            $quantities[$line] = StoreEstimateMath::quantity($input[$id]);
         }
         ksort($quantities, SORT_NUMERIC);
         return $quantities;
+    }
+
+    private static function quantityLineId(int|string $id): int
+    {
+        $text = (string) $id;
+        if (preg_match('/^[1-9][0-9]*$/D', $text) !== 1) {
+            throw new DomainException('The estimate item list could not be verified.');
+        }
+        $line = filter_var($text, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($line === false) {
+            throw new DomainException('The estimate item list could not be verified.');
+        }
+        return $line;
     }
 
     /** @param array<mixed> $replacement */

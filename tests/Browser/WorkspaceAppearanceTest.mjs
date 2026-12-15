@@ -76,7 +76,9 @@ async function audit(page,theme,{forcedColors=false}={}){
             if(!same(rgb(getComputedStyle(root).color),ink))issues.push('Workspace text differs from Dashboard palette');
             for(const el of root.querySelectorAll('.site-navigation .site-link,.site-navigation-compact summary')){
                 if(!visible(el))continue;
-                if(!same(rgb(getComputedStyle(el).color),action))issues.push('Navigation action differs: '+name(el));
+                // Keep the rail neutral and accent the current tool and its menu toggle.
+                const expected=el.matches('summary,[aria-current]')?action:ink;
+                if(!same(rgb(getComputedStyle(el).color),expected))issues.push('Navigation state differs: '+name(el));
             }
             for(const el of root.querySelectorAll('.card,.message-card,.forum-category,.forum-thread,.store-quote-preview__panel')){
                 if(!visible(el))continue;
@@ -188,3 +190,28 @@ test('Builder overview distinguishes creating a draft from reviewing publication
     assert.match(await status.innerText(),/Publish status[\s\S]*Pages[\s\S]*Last published/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const id of ['error-404', 'state-site-connection-unavailable', 'state-support-unavailable',
+    'state-store-stock-worksheet-unavailable', 'state-store-stock-history-unavailable']) {
+    test(`${id} keeps recovery actions reachable at 320px with 200% text`, async t => {
+        const entry = manifest.entries.find(item => item.id === id);
+        assert.ok(entry, 'Recovery fixture required');
+        const page = await open(t, entry, {width: 320, theme: 'dark', javascript: false, textScale: 2});
+        const main = page.locator('#sitecritter-app-main');
+        assert.equal(await main.locator('h1').count(), 1);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+        const actions = main.locator('a.btn, button[type=submit]');
+        assert.ok(await actions.count() > 0);
+        for (const action of await actions.all()) {
+            await action.focus();
+            const box = await action.boundingBox();
+            assert.ok(box && box.x >= 0 && box.x + box.width <= 321 && box.height >= 44,
+                `${id} must fit the focused action: ${await action.innerText()}`);
+        }
+        if (id === 'state-support-unavailable') {
+            const end = main.getByRole('button', {name: 'End support session'});
+            assert.equal(await end.evaluate(button => button.form.method), 'post');
+            assert.equal(await end.evaluate(button => button.form.getAttribute('action')), '/admin/customer-support/end');
+        }
+    });
+}

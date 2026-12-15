@@ -1,6 +1,27 @@
 /* The customer dashboard keeps plan and payment records in one readable place. */
+.site-dashboard .site-dashboard-payment-reminder {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    margin: -.8rem 0 1.1rem;
+    padding: .55rem .9rem;
+    border: 1px solid var(--dash-edge);
+    border-inline-start: 3px solid var(--dash-action);
+    border-radius: .7rem;
+    background: var(--dash-next);
+    color: var(--dash-ink);
+}
+.site-dashboard .site-dashboard-payment-reminder p { margin: 0; font-size: .875rem; line-height: 1.4; }
+.site-dashboard .site-dashboard-payment-reminder .site-link { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 650; }
+
 .site-dashboard-billing .card-body {
     min-inline-size: 0;
+}
+
+.site-dashboard-billing {
+    container: dashboard-billing / inline-size;
 }
 
 .site-dashboard-is-new .site-dashboard-account-records > summary {
@@ -147,7 +168,8 @@
     min-block-size: 44px;
 }
 
-@media (min-width: 64rem) {
+/* Account for the sidebar and the reader’s actual text size. */
+@container dashboard-billing (min-width: 52em) {
     .site-dashboard-billing-owner > .card > .card-body {
         grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
     }
@@ -156,18 +178,9 @@
         border-inline-end: 1px solid var(--dash-edge);
         padding-inline-end: clamp(1.5rem, 3vw, 2.5rem);
     }
-
-    .site-dashboard-is-new .site-dashboard-billing-owner > .card > .card-body {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .site-dashboard-is-new .site-dashboard-billing-owner .site-billing-subscriptions {
-        border: 0;
-        padding: 0;
-    }
 }
 
-@media (max-width: 47.999rem) {
+@container dashboard-billing (max-width: 47.999em) {
     .site-dashboard-billing .site-billing-invoice .site-invoice-heading {
         flex-direction: column;
     }

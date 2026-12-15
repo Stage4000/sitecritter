@@ -79,12 +79,22 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
   await shot(e,'authored-task-discovery');
  });
  const requested=[...new Set((process.env.BUILDER_EDITOR_DESIGN_IDS||'').split(',').filter(Boolean))];
- const entries=designs.filter(d=>d.content.type!=='hero'&&(!requested.length||requested.includes(d.id)));
- assert.ok(entries.length>0,'at least one real canonical entry is checked');
- if(requested.length)assert.deepEqual(entries.map(d=>d.id).sort(),requested.slice().sort(),'focused IDs all exist in the real catalog');
- else assert.deepEqual([...new Set(entries.map(d=>d.content.type))].sort(),['cards','content','cta','facts','faq','features','form','gallery','pricing','process','testimonials'].sort(),'all existing non-hero categories share one picker');
+ const candidates=designs.filter(d=>d.content.type!=='hero'&&(!requested.length||requested.includes(d.id)));
+ assert.ok(candidates.length>0,'at least one real canonical entry is checked');
+ const categories=['cards','content','cta','facts','faq','features','form','gallery','pricing','process','testimonials'];
+ if(requested.length)assert.deepEqual(candidates.map(d=>d.id).sort(),requested.slice().sort(),'focused IDs all exist in the real catalog');
+ else assert.deepEqual([...new Set(candidates.map(d=>d.content.type))].sort(),categories,'all existing non-hero categories share one picker');
+ const mode=process.env.BUILDER_EDITOR_INTERACTIONS||'full';
+ assert.ok(['full','representative'].includes(mode),'choose full or representative Builder editor interactions');
+ const entries=mode==='representative'&&!requested.length
+  ? categories.flatMap(type=>{
+    const rows=candidates.filter(d=>d.content.type===type);
+    return rows.length===1?rows:[rows[0],rows.at(-1)];
+   })
+  : candidates;
+ assert.equal(new Set(entries.map(d=>d.id)).size,entries.length,'no authored section is exercised twice in the same matrix');
  const batches=[];for(let offset=0;offset<entries.length;offset+=24)batches.push(entries.slice(offset,offset+24));
- assert.deepEqual(batches.flat().map(d=>d.id),entries.map(d=>d.id),'bounded batches cover every canonical entry exactly once');
+ assert.deepEqual(batches.flat().map(d=>d.id),entries.map(d=>d.id),'bounded batches cover every selected entry exactly once');
  for(const [index,batch] of batches.entries())test('authored sections across all categories keyboard insert exactly once and undo without saving (batch '+(index+1)+' of '+batches.length+')',{timeout:180000},async t=>{
   const e=await environment(t,768,'dark',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
@@ -109,7 +119,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    await e.page.getByRole('button',{name:'Undo block change',exact:true}).press('Enter');assert.deepEqual(JSON.parse(await e.page.locator('[data-stack-input]').inputValue()),initial);
   }
   assert.equal(e.posts.length,0);await shot(e,'all-category-keyboard-'+(index+1));
-  t.diagnostic('Keyboard insertion and Undo batch '+(index+1)+'/'+batches.length+': '+batch.length+' of '+entries.length+' canonical entries; no POST.');
+  t.diagnostic('Keyboard insertion and Undo batch '+(index+1)+'/'+batches.length+': '+batch.length+' of '+entries.length+' selected entries ('+mode+'; '+candidates.length+' eligible); no POST.');
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
@@ -123,7 +133,15 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
   assert.ok(categories.size>=4,'mixed page proves interoperability across categories');
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
-  const saving=e.page.waitForResponse(r=>r.url()===origin+builder+'/pages/'+e.ready.contact&&r.request().method()==='POST');await keyboard(e.page,e.page.locator('#builder-save-button'));assert.equal((await saving).status(),200);await e.page.getByText(/Draft saved/).first().waitFor();
+  // Walking the full keyboard order can take longer than the response budget.
+  // Keep the focus and target-size checks, then measure the save from Enter.
+  await tabTo(e.page,e.page.locator('#builder-save-button'));
+  const [saveResponse] = await Promise.all([
+   e.page.waitForResponse(r=>r.url()===origin+builder+'/pages/'+e.ready.contact&&r.request().method()==='POST'),
+   e.page.keyboard.press('Enter'),
+  ]);
+  assert.equal(saveResponse.status(),200);
+  await e.page.getByText(/Draft saved/).first().waitFor();
   await keyboard(e.page,e.page.getByRole('link',{name:'3. Saved preview',exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'Refresh preview',exact:true}));
   const frame=e.page.frameLocator('iframe[title="Page preview"]');for(const d of selected)await frame.locator('[data-builder-block][data-layout="'+d.id+'"]').getByRole('heading',{name:d.content.heading,exact:true}).waitFor();
   assert.equal(await frame.locator('form.contact-form').count(),0,'preview cannot submit the public form');

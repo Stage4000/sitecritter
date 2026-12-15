@@ -35,6 +35,9 @@ return [
             $f->observer->callback=static function(string $host,string $id,string $bytes) use($f,$file,$receipt):void {
                 test_assert_true(!$f->pdo->inTransaction());test_assert_same('example.com',$host);test_assert_same($receipt['challengeId'],$id);test_assert_same($file['bytes'],$bytes);
                 test_assert_same('checking',$f->rows('site_connection_operations')[1]['state']);
+                $saved=$f->rows('site_connection_heads')[0];
+                test_assert_same($saved['hostname'],$host);
+                test_assert_same($saved['challenge_id'],$id);
             };
             $checked=$f->check();test_assert_same('completed',$checked['state']);test_assert_same(1,$f->observer->calls);
             $w=$f->workspace();test_assert_same('passed',$w['latest']['state']);test_assert_same('2030-04-10T10:00:00Z',$w['latest']['dns']['observedAt']);

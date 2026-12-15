@@ -84,6 +84,12 @@ return [
                 ], JSON_THROW_ON_ERROR);
                 test_assert_throws(fn () => $backup->validate(10, $invalid), RuntimeException::class, 'members-only');
 
+                foreach (['null', 'false', '"Not a draft"'] as $plainJson) {
+                    $invalid = $snapshot;
+                    $invalid['checked_release']['draft_json'] = $plainJson;
+                    test_assert_throws(fn () => $backup->validate(10, $invalid), RuntimeException::class, 'redirect draft is invalid');
+                }
+
                 $invalid = $snapshot;
                 $invalid['checked_release']['draft_json'] = '{"rules":"/old -> /","omitted":[]}';
                 test_assert_throws(fn () => $backup->validate(10, $invalid), RuntimeException::class, 'immutable redirects');

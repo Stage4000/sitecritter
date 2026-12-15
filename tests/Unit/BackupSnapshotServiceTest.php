@@ -103,6 +103,22 @@ return [
             test_assert_same(1,json_decode($payload,true)['service']['id']);
         });
     },
+    'Backup snapshot refuses an invalid stored website identity before publishing any copy' => static function (): void {
+        backup_service_integrity_fixture(static function (BackupSnapshotApplication $app, string $root): void {
+            $services = $app->services();
+            if (!$services instanceof Tests\Support\FakeServiceQueryService) {
+                throw new RuntimeException('Backup service fixture is unavailable.');
+            }
+            $services->servicesById[1]['website']['id'] = 'invalid snapshot identity';
+            $pdo = $app->db()->pdo();
+            $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued')");
+            test_assert_throws(static fn () => (new BackupService($app))->handle(['payload'=>['backup_id'=>1]]),
+                RuntimeException::class, 'Website identity could not be verified');
+            $saved = $pdo->query('SELECT status,storage_path FROM backups WHERE id=1')->fetch();
+            test_assert_same(['status'=>'failed','storage_path'=>null],$saved);
+            test_assert_true(!is_file($root.'/backups/service-1/backup-1.json'));
+        });
+    },
     'Backup worker events and failed notices disclose no server paths or database messages' => static function (): void {
         backup_service_integrity_fixture(static function (BackupSnapshotApplication $unused, string $root): void {
             $app = new class($root) extends BackupSnapshotApplication {

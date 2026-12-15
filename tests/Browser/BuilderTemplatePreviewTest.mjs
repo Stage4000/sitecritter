@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {guesthouseJourney, starterJourney} from './builder-starter-journey.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -58,6 +59,9 @@ async function mount(t, fixture, width, scheme) {
         }
         if (/^\/assets\/builder-demos\/(?:auto|stay|advisory|table|studio)-(?:hero|detail)\.webp$/.test(url.pathname) && !url.search) {
             return route.fulfill({contentType: 'image/webp', body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+        }
+        if (fixture.media?.has(url.pathname) && !url.search) {
+            return route.fulfill({contentType: 'image/webp', body: fixture.media.get(url.pathname)});
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
         unexpected.push({url: url.href, method: request.method()});
@@ -183,6 +187,99 @@ async function inspect(page, fixture, profile, tone) {
 const variants = [
     ['automotive', 'auto'], ['lodging', 'stay'], ['consulting', 'advisory'], ['restaurant', 'table'], ['portfolio', 'studio'],
 ];
+test('a registered owner edits, previews and publishes a starter after fixture activation', async t => {
+    await starterJourney(t, browser, root, origin, output);
+});
+
+test('a customer’s long headings and links reflow at 200% text on a small phone', async t => {
+    const fixture = render('restaurant', 'light', 'normal');
+    const {page} = await mount(t, fixture, 320, 'light');
+    await page.goto(origin + '/templates/12/preview');
+    // Use an ordinary site without a demo skin. The editor permits unbroken names.
+    await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+        document.querySelector('.hero h1').textContent = 'Neighborhood dining';
+        document.querySelector('section h2').textContent = 'Highlights';
+        document.querySelector('nav .brand').textContent = 'NeighborhoodKitchen';
+    });
+    const widths = await page.evaluate(() => ({
+        viewport: innerWidth,
+        page: document.documentElement.scrollWidth,
+        clipped: [...document.querySelectorAll('.hero h1, section h2, nav .brand')]
+            .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent),
+    }));
+    assert.equal(widths.page, widths.viewport);
+    assert.deepEqual(widths.clipped, []);
+});
+
+test('editable industry starters fit phones, tablets and desktops in demo and checked output', async t => {
+    const run = spawnSync(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/industry-starter-fixture.php')], {
+        encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const {sites, media: attachments} = JSON.parse(run.stdout);
+    assert.equal(sites.length, 27);
+    assert.equal(new Set(sites.map(site => site.name)).size, 9);
+    const media = new Map();
+    for (const [path, encoded] of Object.entries(attachments)) {
+        const bytes = Buffer.from(encoded, 'base64');
+        assert.equal(path, '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
+        media.set(path, bytes);
+    }
+    assert.equal(media.size, 6);
+    const {page} = await mount(t, {pages: {}, media}, 320, 'light');
+    for (const site of sites) {
+        for (const mode of ['demo', 'release']) {
+            await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
+            const illustratedSite = ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
+            if (mode === 'release') {
+                const images = page.locator('img');
+                const hasImage = illustratedSite && ['', 'services', 'stay'].includes(site.path);
+                assert.equal(await images.count(), hasImage ? 1 : 0, site.name + ' /' + site.path);
+                if (illustratedSite && !hasImage) {
+                    assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1);
+                    assert.equal(await page.locator('#contact form[method="post"]').count(), 1);
+                }
+                if (hasImage) {
+                    const image = images.first();
+                    assert.ok(media.has(await image.getAttribute('src')));
+                    assert.ok(await image.evaluate(el => el.naturalWidth > 0 && el.alt.trim() !== ''));
+                }
+            }
+            if (!site.path) {
+                const hero = page.locator('.hero');
+                const art = await hero.locator(':scope > .shell').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
+                const illustrated = ['Listening Room', 'Pottery Workshop', 'Seasonal Florist'].includes(site.name);
+                assert.equal(await hero.evaluate(el => el.hasAttribute('data-illustrated')), illustrated);
+                if ((mode === 'demo' && !illustrated) || illustratedSite) {
+                    assert.equal(art, 'none');
+                    assert.equal(await hero.locator('img').evaluate(img => img.naturalWidth > 0), true);
+                } else {
+                    assert.match(art, /gradient/);
+                    assert.equal(await hero.locator('img').count(), 0);
+                }
+            }
+            for (const width of [320, 768, 1200]) {
+                await page.setViewportSize({width, height: 900});
+                const label = [site.name, site.path || 'home', mode, width].join('-');
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
+                assert.equal(await page.locator('h1').count(), 1, label);
+                if (site.name === 'Walking Holiday Guide' && !site.path && mode === 'release') {
+                    const markerBox = await page.locator('.builder-process .builder-entry').first().evaluate(entry => {
+                        const marker = getComputedStyle(entry, '::before');
+                        const right = entry.getBoundingClientRect().right - parseFloat(marker.right);
+                        return {gap: entry.parentElement.getBoundingClientRect().left - right,
+                            left: right - parseFloat(marker.width), singleLine: parseFloat(marker.height) <= Math.ceil(parseFloat(marker.lineHeight))};
+                    });
+                    assert.ok(markerBox.gap > 0 && markerBox.left >= 0 && markerBox.singleLine, 'Step number fits beside the timeline');
+                }
+                if (output && width !== 768 && (!site.path || (mode === 'release' && illustratedSite))) {
+                    await page.screenshot({path: resolve(output, label + '.png')});
+                }
+            }
+        }
+    }
+});
 for (const [category, profile] of variants) test(`fictional ${profile} preview keeps all eleven blocks readable in light/tint/dark tones`, async t => {
     // Each skin gets every tone; width/text-size/device-theme assignments avoid a redundant Cartesian matrix.
     for (const [tone, width, scheme, scale] of [['light', 320, 'light', 100], ['tint', 1440, 'dark', 100], ['dark', 320, 'dark', 200]]) {
@@ -225,4 +322,8 @@ for (const [width, scale, tone, accent] of [[1440, 200, 'dark', '#ffff00'], [320
     for (const selector of ['.builder-entry-action', '.hero .button', '.builder-cta-button']) focus.push(await keyboardFocus(page, page.locator(selector).first()));
     if (output) await page.screenshot({path: resolve(output, `normal-${tone}-${width}-${scale}.png`), fullPage: true});
     reports.push({mode: 'normal', width, scale, tone, accent, ratios, focus, fixtureHashes: Object.fromEntries(Object.entries(fixture.pages).map(([id, value]) => [id, value.sha256])), requests: requests.length});
+});
+
+test('a new owner publishes a guesthouse with the edited headline and both packaged images', async t => {
+    await guesthouseJourney(t, browser, root, origin, output);
 });

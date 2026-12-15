@@ -5,6 +5,7 @@ import {spawn} from 'node:child_process';import {once} from 'node:events';import
 import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
 import {registerBuilderContributionTests} from './builder-contribution-cases.mjs';
 import {registerBuilderHistoryTests} from './builder-undo-history-cases.mjs';
+import {registerSavedSectionTests} from './builder-saved-section-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const root=fileURLToPath(new URL('../..',import.meta.url)),origin='https://platform.example.test',builder='/services/10/builder',base=builder+'/sections';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});after(async()=>{await browser?.close();});
@@ -20,8 +21,8 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
   const entries=Array.from({length:1000},(_,i)=>['content','Synthetic '+String(i+1).padStart(4,'0'),'Stress example only','text',{heading:'Synthetic '+String(i+1).padStart(4,'0'),body:'Fixture only.'}]);
   return route.fulfill({contentType:'text/javascript',body:js.replace('    const catalog = presets.map','    presets.push(...'+JSON.stringify(entries)+');\n    const catalog = presets.map')});
  }
- if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.css|builder-draft-save\.js|builder-starter-reset\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
- if(url.origin===origin&&/^\/assets\/builder-demos\/(studio|advisory|table|stay|auto)-(hero|detail)\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.(?:css|js)|builder-draft-save\.js|builder-starter-reset\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ if(/^\/assets\/builder-demos\/(?:(?:studio|advisory|table|stay|auto)-(?:hero|detail)|block-layouts-[1-9]\d*)\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
  if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
  const input=url.pathname===ready.photo?{photo:true}:{method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',headers:{HTTP_ACCEPT:request.headers().accept||'',HTTP_X_REQUESTED_WITH:request.headers()['x-requested-with']||''}};
@@ -368,6 +369,7 @@ test('a block composition diagram previews the structure before it is inserted',
  assert.equal(e.posts.length,0,'Inspecting and inserting a layout does not publish or save the page.');
 });
 
+registerSavedSectionTests({environment, origin, base, builder, keyboard, capture, shot});
 registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot});
 
 registerBuilderHeroEditorTests({environment,origin,builder,keyboard,tabTo,shot});

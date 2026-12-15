@@ -19,6 +19,40 @@ function builder_starter_catalog_fixture(): array
 }
 
 return [
+    'Replacement review refuses unreadable page lists without issuing an approval' => static function (): void {
+        foreach ([[], ['pages' => [null]]] as $invalid) {
+            test_assert_throws(static fn () => App\Services\BuilderReplacementReview::version($invalid),
+                RuntimeException::class, 'unavailable for template replacement');
+        }
+    },
+    'Replacing a design protects edits even when the page count and addresses do not change' => static function (): void {
+        [$fixture, $app] = builder_starter_catalog_fixture();
+        try {
+            $builder = $app->builder();
+            $pdo = $app->db()->pdo();
+            $templateId = (int) $app->templates()->activeTemplates()[0]['id'];
+            $website = static fn (): array => $builder->websiteForCustomerService(1, 10)['website'];
+            $review = static fn (): string => App\Services\BuilderReplacementReview::version($website());
+            $assertHeld = static function (string $version) use ($builder, $website, $templateId, $pdo): void {
+                $before = $website();
+                $events = $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn();
+                test_assert_throws(static fn () => $builder->applyTemplate(1, 10, $templateId, null, $version),
+                    RuntimeException::class, 'Nothing was replaced');
+                test_assert_true(!$pdo->inTransaction());
+                test_assert_same($events, $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+                test_assert_same($before['pages'], $website()['pages']);
+                test_assert_same($before['theme_json'], $website()['theme_json']);
+            };
+            $pageId = $builder->createPage(1, 10, ['title'=>'Workshop', 'slug'=>'/workshop'], null);
+            $version = $review();
+            $builder->saveDraft(1, 10, $pageId, ['title'=>'Workshop', 'slug'=>'/workshop',
+                'content_mode'=>'blocks', 'block_stack_json'=>'[{"type":"content","heading":"Updated workshop","body":"Saved after review."}]'], null);
+            $assertHeld($version);
+            $version = $review();
+            $pdo->exec("UPDATE websites SET theme_json = '{\"accent\":\"#184e46\"}' WHERE id = 20");
+            $assertHeld($version);
+        } finally { $fixture->cleanup(); }
+    },
     'Starter catalog adds distinct event and product workflows without replacing the original six templates' => static function (): void {
         [$fixture, $app] = builder_starter_catalog_fixture();
         try {

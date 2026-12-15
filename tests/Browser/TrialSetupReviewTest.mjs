@@ -9,6 +9,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const directory = process.env.TRIAL_SETUP_HTML_DIR;
 assert.ok(directory, 'Render TrialSetupReviewTest.php with TRIAL_SETUP_HTML_DIR first.');
 const css = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const panel = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 const bootstrap = process.env.FORMS_BOOTSTRAP_CSS ? readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8') : '';
 
 for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
@@ -29,13 +30,17 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                 return route.abort('connectionreset');
             }
             if (url.pathname === '/trials/1') {
-                const html = readFileSync(resolve(directory, `${state}.html`), 'utf8');
+                const fixture = state === 'history' && url.searchParams.has('before_event') ? 'earlier' : state;
+                const html = readFileSync(resolve(directory, `${fixture}.html`), 'utf8');
                 // These scenarios exercise native navigation and forms. Keep the rendered HTML intact.
                 return route.fulfill({
                     contentType: 'text/html',
                     headers: { 'content-security-policy': "script-src 'none'" },
                     body: html,
                 });
+            }
+            if (url.pathname === '/assets/panel-product.css') {
+                return route.fulfill({ contentType: 'text/css', body: panel });
             }
             if (url.pathname.endsWith('.css')) {
                 return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });
@@ -44,7 +49,12 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         });
         const page = await context.newPage(); page.setDefaultTimeout(5000);
         await page.goto('https://trial.example.test/trials/1');
+        const sections = page.getByRole('navigation', { name: 'Trial sections' });
+        await sections.getByRole('link', { name: 'Status' }).press('Enter');
+        await page.locator('#trial-setup-heading:focus').waitFor();
+        await page.keyboard.press('Tab');
         const form = page.locator('form[action="/trials/1/setup"]');
+        assert.equal(await form.getByRole('checkbox').evaluate(el => el === document.activeElement), true);
         assert.equal(await form.getByRole('checkbox').isChecked(), false);
         assert.equal(await form.evaluate(node => node.checkValidity()), false);
         await form.getByRole('button').click(); assert.equal(posts.length, 0);
@@ -73,14 +83,34 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
             assert.equal(await page.locator('dl time[datetime$="Z"]').count(), 2);
             assert.doesNotMatch(await page.locator('main').innerText(), /hidden\.env|private-key|password/);
+            if (fixture === 'ended') {
+                assert.match(await page.getByRole('status').innerText(), /period has ended/);
+                assert.doesNotMatch(await page.locator('main').innerText(), /Your trial is active|an invoice was created/);
+                assert.equal(await page.getByRole('link', { name: 'Open dashboard', exact: true }).getAttribute('href'), '/dashboard');
+                assert.equal(await sections.getByRole('link', { name: 'Cancellation' }).count(), 1);
+            } else if (fixture === 'canceled') {
+                assert.equal(await sections.getByRole('link', { name: 'Cancellation' }).count(), 0);
+            }
             assert.equal(posts.length, 1);
         }
         state = 'history'; await page.goto('https://trial.example.test/trials/1');
         const history = page.getByRole('region', { name: 'Recorded trial activity' });
         assert.equal(await history.locator('li').count(), 25);
         const earlier = history.getByRole('link', { name: 'Earlier recorded activity' });
-        assert.match(await earlier.getAttribute('href'), /^\/trials\/1\?before_event=[1-9][0-9]*$/);
+        const href = await earlier.getAttribute('href');
+        assert.match(href, /^\/trials\/1\?before_event=[1-9][0-9]*#trial-history-heading$/);
         assert.equal(await history.locator('time[datetime$="Z"]').count(), 25);
+        await sections.getByRole('link', { name: 'Activity' }).press('Enter');
+        await page.locator('#trial-history-heading:focus').waitFor();
+        await earlier.press('Enter');
+        await page.waitForURL(new URL(href, page.url()).href);
+        await page.locator('#trial-history-heading:focus').waitFor();
+        assert.equal(await history.locator('li').count(), 7);
+        assert.equal(await earlier.count(), 0);
+        await history.getByRole('link', { name: 'Latest activity' }).press('Enter');
+        await page.waitForURL('https://trial.example.test/trials/1#trial-history-heading');
+        await page.locator('#trial-history-heading:focus').waitFor();
+        assert.equal(await history.locator('li').count(), 25);
         assert.equal(posts.length, 1);
         if (process.env.TRIAL_SETUP_SCREENSHOT_DIR) {
             await page.screenshot({ path: resolve(process.env.TRIAL_SETUP_SCREENSHOT_DIR, `trial-history-${width}.png`), fullPage: true });

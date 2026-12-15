@@ -80,11 +80,33 @@ return [
         test_assert_true(str_contains($output, 'Provisioning steps'));
         test_assert_true(!str_contains($output,'SYNTHETIC_STAFF_BACKUP_PATH'));
         test_assert_true(str_contains($output,'Backup #19 completed.'));
+        test_assert_true(str_contains($output, 'href="#service-step-1"'));
+        test_assert_true(str_contains($output, 'Failure 1 of 1'));
+        test_assert_true(!str_contains($output, 'Next failed step'));
+        $originalSteps = $service['provisioning_steps'];
+        $service['provisioning_steps'][2]['status'] = 'failed'; // Foreign service.
+        $service['provisioning_steps'][] = $service['provisioning_steps'][1];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
+            $multiple = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+            $service['provisioning_steps'] = $originalSteps;
+        }
+        test_assert_true(str_contains($multiple, 'Failure 2 of 2'));
+        test_assert_true(str_contains($multiple, '>2 failed steps</a>'));
+        test_assert_true(str_contains($multiple, 'href="#service-step-4">Next failed step'));
+        test_assert_same(1, substr_count($multiple, 'id="service-step-4"'));
+        test_assert_true(!str_contains($multiple, 'id="service-step-2"'));
+        test_assert_true(!str_contains($multiple, 'synthetic-private-'));
         $preparedService = array_replace($service, ['status'=>'runtime_ready', 'service_type'=>'website_hosting']);
         ob_start();
         try { $service = $preparedService; require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $preparedWebsite = (string) ob_get_contents(); }
         finally { ob_end_clean(); }
         test_assert_true(str_contains($preparedWebsite, 'Public delivery is held pending frontend acceptance.'));
+        test_assert_true(str_contains($preparedWebsite, '>Runtime ready</span>'));
+        test_assert_true(!str_contains($preparedWebsite, '>runtime_ready</span>'));
         $service['service_type'] = 'email_service';
         ob_start();
         try { require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $preparedEmail = (string) ob_get_contents(); }

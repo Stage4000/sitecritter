@@ -5,6 +5,7 @@ import {mkdirSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
 import './builder-import-cancel-cases.mjs';
+import './media-library-cases.mjs';
 
 test('a chooser rejects controls replaced by a Builder redraw without changing the draft', {timeout:30000},async t=>{
     const {page,context,control,origin}=await environment(t);
@@ -245,8 +246,6 @@ test('newest matching images keep the exact search and chooser context without J
         assert.equal(await field.inputValue(), '');
         assert.equal(new URL(page.url()).searchParams.get(mode), value);
         await page.getByRole('heading', {name: 'Unrelated image.png'}).waitFor();
-        // Keyboard navigation can expose the new document before its styles load.
-        await page.waitForLoadState('load');
         await fits(page);
     }
     assert.deepEqual(await control({op: 'state'}), before);

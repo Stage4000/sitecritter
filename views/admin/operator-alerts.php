@@ -1,4 +1,12 @@
-<?php if (isset($requestReferenceLookup)): ?>
+<?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$alerts, $before, $detailSuffix, $filterSuffix, $filters] = $scope('alerts', 'before', 'detailSuffix', 'filterSuffix', 'filters');
+    [$nextBefore, $patterns, $requestReferencesEnabled] = $scope('nextBefore', 'patterns', 'requestReferencesEnabled');
+    [$requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
+    [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
+}
+?><?php if (isset($requestReferenceLookup)): ?>
 <div class="container py-4 site-admin operator-alerts">
     <link rel="stylesheet" href="/assets/operator-alerts.css">
     <header class="site-module-header">
@@ -133,68 +141,160 @@
 </div>
 <?php return; endif; ?>
 <?php
-$queueStateLink = static function (string $state) use ($filters): string {
-    $query=$filters; $query['state']=$state;
-    foreach (['state'=>'unresolved','severity'=>'all','source'=>'all','number'=>'','since'=>'all'] as $key=>$default) { if($query[$key]===$default) { unset($query[$key]); } }
-    return '/admin/alerts'.($query===[]?'':'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986));
-};
+$queueLink = static fn (array $changes): string =>
+    '/admin/alerts' . \App\Services\OperatorAlertFilters::suffix(array_replace($filters, $changes));
 $recordedTime = static function (?string $value): string {
-    $time=\App\Support\SavedTimestamp::parse($value);
-    return $time===null?'Time unavailable':$time->format('M j, Y · H:i').' UTC';
+    $time = \App\Support\SavedTimestamp::parse($value);
+    return $time === null ? 'Time unavailable' : $time->format('M j, Y · H:i') . ' UTC';
 };
+$states = ['unresolved'=>'Open and acknowledged', 'open'=>'Open', 'acknowledged'=>'Acknowledged', 'resolved'=>'Resolved', 'all'=>'All states'];
+$severities = ['all'=>'All severities', 'critical'=>'Critical', 'error'=>'Error', 'warning'=>'Warning', 'info'=>'Information'];
+$sources = ['all'=>'All recorded sources', 'job_queue'=>'Job queue', 'other'=>'Other recorded sources'];
+$jobType = \App\Services\OperatorAlertPatterns::jobType($filters['source']);
+if ($jobType !== null) {
+    $sources[$filters['source']] = \App\Services\OperatorAlertPatterns::label($jobType);
+}
+$periods = ['all'=>'Any time', '7d'=>'Last 7 days', '30d'=>'Last 30 days'];
+$scopeLabels = [];
+foreach (['state'=>$states, 'severity'=>$severities, 'source'=>$sources, 'since'=>$periods] as $field => $choices) {
+    if ($filters[$field] !== \App\Services\OperatorAlertFilters::DEFAULTS[$field]) {
+        $scopeLabels[] = $choices[$filters[$field]];
+    }
+}
+if ($filters['number'] !== '') { $scopeLabels[] = '#' . $filters['number']; }
+$currentTab = in_array($filters['state'], ['open','acknowledged'], true) ? 'unresolved' : $filters['state'];
 ?>
-<div class="container py-4 site-admin operator-alerts">
+<div class="container py-4 site-admin operator-alerts operator-alert-queue">
     <link rel="stylesheet" href="/assets/operator-alerts.css">
-    <header class="site-module-header"><div><p class="site-module-eyebrow">Operations</p><h1>Operator alerts</h1><p class="site-module-description">Review recorded failures and keep a clear history of operator decisions.</p></div><a class="btn btn-outline-secondary" href="/admin">Back to overview</a></header>
-    <?php if (!empty($requestReferencesEnabled)): ?><p><a href="/admin/alerts?request_ref=">Look up an error reference</a></p><?php endif; ?>
+    <header class="operator-alert-header">
+        <div>
+            <p class="site-module-eyebrow">Operations</p>
+            <h1>Operator alerts</h1>
+        </div>
+        <div class="operator-alert-actions">
+            <?php if (!empty($requestReferencesEnabled)): ?>
+                <a class="btn btn-outline-primary" href="/admin/alerts?request_ref=">Look up an error reference</a>
+            <?php endif; ?>
+            <a class="site-link" href="/admin">Back to overview</a>
+        </div>
+    </header>
     <nav class="site-module-tabs" aria-label="Alert queue views">
-        <a href="<?= e($queueStateLink('unresolved')) ?>"<?= in_array($filters['state'],['unresolved','open','acknowledged'],true)?' aria-current="page"':'' ?>>Unresolved</a>
-        <a href="<?= e($queueStateLink('resolved')) ?>"<?= $filters['state']==='resolved'?' aria-current="page"':'' ?>>Resolved</a>
-        <a href="<?= e($queueStateLink('all')) ?>"<?= $filters['state']==='all'?' aria-current="page"':'' ?>>All alerts</a>
+        <?php foreach (['unresolved'=>'Unresolved', 'resolved'=>'Resolved', 'all'=>'All alerts'] as $state => $label): ?>
+            <a href="<?= e($queueLink(['state'=>$state])) ?>"<?= $currentTab === $state ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+        <?php endforeach; ?>
     </nav>
-    <details class="operator-alert-filters"<?= $filtersActive?' open':'' ?>>
-        <summary>Filter recorded alerts</summary>
-        <form method="get" action="/admin/alerts" class="site-filter-toolbar">
-            <div class="site-filter-field"><label for="alert-state">Review state</label><select id="alert-state" name="state" class="form-select"><?php foreach(['unresolved'=>'Open and acknowledged','open'=>'Open','acknowledged'=>'Acknowledged','resolved'=>'Resolved','all'=>'All states'] as $value=>$label): ?><option value="<?= e($value) ?>"<?= $filters['state']===$value?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
-            <div class="site-filter-field"><label for="alert-severity">Severity</label><select id="alert-severity" name="severity" class="form-select"><?php foreach(['all'=>'All severities','critical'=>'Critical','error'=>'Error','warning'=>'Warning','info'=>'Information'] as $value=>$label): ?><option value="<?= e($value) ?>"<?= $filters['severity']===$value?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
-            <div class="site-filter-field"><label for="alert-source">Recorded source</label><select id="alert-source" name="source" class="form-select"><?php foreach(['all'=>'All recorded sources','job_queue'=>'Job queue','other'=>'Other recorded sources'] as $value=>$label): ?><option value="<?= e($value) ?>"<?= $filters['source']===$value?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
-            <div class="site-filter-field"><label for="alert-number">Alert or job number</label><input id="alert-number" name="number" class="form-control" type="text" inputmode="numeric" pattern="[1-9][0-9]*" value="<?= e($filters['number']) ?>" placeholder="Any number"></div>
-            <div class="site-filter-field"><label for="alert-since">Recorded in</label><select id="alert-since" name="since" class="form-select"><?php foreach(['all'=>'Any time','7d'=>'Last 7 days','30d'=>'Last 30 days'] as $value=>$label): ?><option value="<?= e($value) ?>"<?= $filters['since']===$value?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
-            <div class="operator-alert-filter-actions"><button class="btn btn-outline-primary" type="submit">Apply filters</button><?php if($filtersActive): ?><a class="site-link" href="/admin/alerts">Clear filters</a><?php endif; ?></div>
-        </form>
-    </details>
+    <div class="operator-alert-toolbar">
+        <details class="operator-alert-filters">
+            <summary>Filter alerts</summary>
+            <form method="get" action="/admin/alerts" class="operator-alert-fields">
+                <?php foreach ([
+                    'state'=>['Review state', $states], 'severity'=>['Severity', $severities],
+                    'source'=>['Recorded source', $sources], 'since'=>['Recorded in', $periods],
+                ] as $field => [$caption, $choices]): ?>
+                    <div>
+                        <label for="alert-<?= e($field) ?>"><?= e($caption) ?></label>
+                        <select id="alert-<?= e($field) ?>" name="<?= e($field) ?>" class="form-select">
+                            <?php foreach ($choices as $value => $label): ?>
+                                <option value="<?= e($value) ?>"<?= $filters[$field] === $value ? ' selected' : '' ?>><?= e($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endforeach; ?>
+                <div>
+                    <label for="alert-number">Alert or job number</label>
+                    <input id="alert-number" name="number" class="form-control" type="text" inputmode="numeric" pattern="[1-9][0-9]*" value="<?= e($filters['number']) ?>" placeholder="Any number">
+                </div>
+                <div class="operator-alert-filter-actions">
+                    <button class="btn btn-primary" type="submit">Apply filters</button>
+                </div>
+            </form>
+        </details>
+        <a class="site-link operator-alert-skip" href="#alert-results">Jump to results</a>
+    </div>
+    <?php if ($scopeLabels !== []): ?>
+        <div class="operator-alert-scope">
+            <span>Showing <?= e(implode(' · ', $scopeLabels)) ?></span>
+            <a class="site-link" href="/admin/alerts">Clear filters</a>
+        </div>
+    <?php endif; ?>
     <?php if (($patterns ?? []) !== []): ?>
-        <section class="card card-body mb-3" aria-labelledby="operator-alert-patterns">
+        <section class="operator-alert-patterns" aria-labelledby="operator-alert-patterns">
             <h2 class="h5" id="operator-alert-patterns">Recurring job alerts on this page</h2>
-            <p class="small text-muted">Records share a job type and severity, not necessarily the same cause. Counts include only this filtered page.</p>
+            <p class="small text-muted">Same job type and severity, not necessarily the same cause. Counts cover this page only.</p>
             <ul class="list-unstyled mb-0">
-                <?php foreach ($patterns as $pattern): ?>
-                    <li class="border-top py-2">
-                        <strong><?= e($pattern['label']) ?></strong> · <?= e(ucfirst($pattern['severity'])) ?> · <?= (int)$pattern['count'] ?> alerts
-                        <p class="small mb-1">First recorded: <?= e($recordedTime($pattern['first'])) ?> · Last recorded: <?= e($recordedTime($pattern['last'])) ?></p>
-                        <a class="site-link" href="/admin/alerts/<?= (int)$pattern['highestAlertId'] ?><?= e($detailSuffix) ?>">Review alert #<?= (int)$pattern['highestAlertId'] ?></a>
+                <?php foreach ($patterns as $pattern):
+                    $first = $recordedTime($pattern['first']);
+                    $last = $recordedTime($pattern['last']);
+                ?>
+                    <li>
+                        <div>
+                            <div class="operator-alert-pattern-name">
+                                <strong><?= e($pattern['label']) ?></strong>
+                                <span><?= e(ucfirst($pattern['severity'])) ?> · <?= (int)$pattern['count'] ?> alerts</span>
+                            </div>
+                            <div class="operator-alert-times">
+                                <?php if ($first === $last): ?>
+                                    <span><?= e($first) ?></span>
+                                <?php else: ?>
+                                    <span>First recorded: <?= e($first) ?></span>
+                                    <span>Last recorded: <?= e($last) ?></span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="operator-alert-actions">
+                            <?php if (isset($severities[$pattern['severity']]) &&
+                                ($filters['source'] !== $pattern['source'] || $filters['severity'] !== $pattern['severity'])): ?>
+                                <a class="btn btn-outline-primary" href="<?= e($queueLink(['source'=>$pattern['source'], 'severity'=>$pattern['severity']])) ?>#alert-results">View matches<span class="visually-hidden"> for <?= e($pattern['label']) ?> · <?= e($pattern['severity']) ?></span></a>
+                            <?php endif; ?>
+                            <a class="site-link" href="/admin/alerts/<?= (int)$pattern['highestAlertId'] ?><?= e($detailSuffix) ?>">Review alert #<?= (int)$pattern['highestAlertId'] ?></a>
+                        </div>
                     </li>
                 <?php endforeach; ?>
             </ul>
         </section>
     <?php endif; ?>
-    <div class="operator-alert-list-heading"><h2 class="h5"><?= $filters['state']==='unresolved'?'Open and acknowledged alerts':match($filters['state']){'open'=>'Open alerts','acknowledged'=>'Acknowledged alerts','resolved'=>'Resolved alerts',default=>'Recorded alerts'} ?></h2><p class="text-muted small">Newest records first · <?= count($alerts) ?> on this page</p></div>
-    <?php if($alerts===[]): ?>
-        <section class="site-empty-state"><h3 class="h5"><?= $before!==null?'No older matching alerts':'No matching recorded alerts' ?></h3><p>This view has no matching records. It does not establish whether new errors are being captured.</p><a class="site-link" href="<?= e($before!==null?'/admin/alerts'.$filterSuffix:$queueStateLink('all')) ?>"><?= $before!==null?'Newest matching alerts':'View all recorded alerts' ?></a></section>
+    <div class="operator-alert-list-heading" id="alert-results" tabindex="-1">
+        <h2 class="h5"><?= $filters['state'] === 'all' ? 'Recorded' : e($states[$filters['state']]) ?> alerts</h2>
+        <p class="text-muted small"><?= count($alerts) ?> on this page · Newest first</p>
+    </div>
+    <?php if ($alerts === []): ?>
+        <section class="site-empty-state">
+            <h3 class="h5"><?= $before !== null ? 'No older matching alerts' : 'No matching recorded alerts' ?></h3>
+            <p>This view has no matching records. It does not establish whether new errors are being captured.</p>
+            <a class="site-link" href="<?= e($before !== null ? '/admin/alerts'.$filterSuffix : '/admin/alerts?state=all') ?>"><?= $before !== null ? 'Newest matching alerts' : 'View all recorded alerts' ?></a>
+        </section>
     <?php else: ?>
         <ol class="operator-alert-list list-unstyled" aria-label="Recorded alerts">
-            <?php foreach($alerts as $entry): ?>
-                <li class="card card-body">
-                    <div class="operator-alert-row-heading"><h3 class="h5 mb-0"><a href="/admin/alerts/<?= (int)$entry['id'] ?><?= e($detailSuffix) ?>">Alert #<?= (int)$entry['id'] ?></a></h3><div class="operator-alert-badges"><span class="operator-alert-pill operator-alert-severity-<?= e($entry['severity']) ?>"><?= e(ucfirst($entry['severity'])) ?></span><span class="operator-alert-pill"><?= e(ucfirst($entry['status'])) ?></span></div></div>
-                    <p class="mb-2"><?= e($entry['summary']) ?></p>
-                    <p class="small text-muted mb-0"><?= e($entry['sourceLabel']) ?> · <?= e($recordedTime($entry['createdAt'])) ?><?php if($entry['jobId']!==null): ?> · Job #<?= (int)$entry['jobId'] ?><?php endif; ?></p>
+            <?php foreach ($alerts as $entry):
+                $id = (int)$entry['id'];
+                $title = $entry['isStripeReconciliation'] ? 'Stripe payment reconciliation' : ($entry['jobLabel'] ?? $entry['sourceLabel']);
+            ?>
+                <li>
+                    <div class="operator-alert-title">
+                        <h3 class="mb-0"><a href="/admin/alerts/<?= $id ?><?= e($detailSuffix) ?>" id="alert-<?= $id ?>" aria-describedby="alert-kind-<?= $id ?> alert-flags-<?= $id ?>">Alert #<?= $id ?></a></h3>
+                        <span id="alert-kind-<?= $id ?>"><?= e($title) ?></span>
+                    </div>
+                    <div class="operator-alert-meta">
+                        <span><?= e($recordedTime($entry['createdAt'])) ?></span>
+                        <?php if ($entry['jobId'] !== null): ?><span>Job #<?= (int)$entry['jobId'] ?></span><?php endif; ?>
+                    </div>
+                    <div class="operator-alert-badges" id="alert-flags-<?= $id ?>">
+                        <span class="operator-alert-pill operator-alert-severity-<?= e($entry['severity']) ?>"><?= e(ucfirst($entry['severity'])) ?></span>
+                        <span class="operator-alert-pill operator-alert-state-<?= e($entry['status']) ?>"><?= e(ucfirst($entry['status'])) ?></span>
+                    </div>
                 </li>
             <?php endforeach; ?>
         </ol>
     <?php endif; ?>
-    <?php if($before!==null||$nextBefore!==null): ?><nav class="operator-alert-pages" aria-label="Alert pages">
-        <?php if($before!==null): ?><a class="site-link" href="/admin/alerts<?= e($filterSuffix) ?>">Newest matching alerts</a><?php endif; ?>
-        <?php if($nextBefore!==null): ?><a class="site-link" href="/admin/alerts<?= e($filterSuffix.($filterSuffix===''?'?':'&').'before='.(int)$nextBefore) ?>">Older alerts</a><?php endif; ?>
-    </nav><?php endif; ?>
-    <details class="operator-alert-help"><summary>About this queue</summary><p>These are saved operator alerts. Acknowledging records a review; resolving records an operator decision. Neither action repairs a service, retries a job or confirms a provider outcome.</p><p class="mb-0">Original diagnostics and arbitrary context are withheld here. The related job is a separate authorized administration record.</p></details>
+    <?php if ($before !== null || $nextBefore !== null): ?>
+        <nav class="operator-alert-pages" aria-label="Alert pages">
+            <?php if ($before !== null): ?><a class="site-link" href="/admin/alerts<?= e($filterSuffix) ?>">Newest matching alerts</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="/admin/alerts<?= e(\App\Services\OperatorAlertFilters::suffix($filters, $nextBefore)) ?>">Older alerts</a><?php endif; ?>
+        </nav>
+    <?php endif; ?>
+    <details class="operator-alert-help">
+        <summary>About this queue</summary>
+        <p>Acknowledging records a review. Resolving records an operator decision. Neither action repairs a service, retries a job or confirms a provider outcome.</p>
+        <p class="mb-0">Original diagnostics and arbitrary context are withheld. Related jobs have separate administration records.</p>
+    </details>
 </div>

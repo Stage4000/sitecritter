@@ -12,9 +12,9 @@ use RuntimeException;
 /** Read-only operational inventory; never enrollment, billing or runtime authority. */
 final class AdminTrialEnrollments
 {
-    public const STATES = ['all' => 'All trials', 'pending' => 'Pending records', 'active' => 'Active records',
-        'ended' => 'Trial period ended', 'converted' => 'Converted records', 'canceled' => 'Canceled records',
-        'attention' => 'Missing or failed setup records'];
+    public const STATES = ['all' => 'All trials', 'pending' => 'Pending', 'active' => 'Active',
+        'ended' => 'Trial period ended', 'converted' => 'Converted', 'canceled' => 'Canceled',
+        'attention' => 'Needs attention'];
 
     public function __construct(private readonly Application $app) {}
 

@@ -19,6 +19,8 @@ use App\Support\FlashMessages;
 use App\View\StoreWorksheetRecoveryView;
 use DomainException;
 use Throwable;
+use App\View\DefaultLayout;
+use App\View\StoreProductSheetView;
 
 final class StoreProductsController
 {
@@ -57,10 +59,12 @@ final class StoreProductsController
             $result = $this->app->storeProducts()->draftSheetPreview($customer, $service, $raw);
             $hasIssues = $result['notice'] !== '' || array_filter($result['rows'], static fn (array $row): bool => $row['issue'] !== null) !== [];
             $retain = is_string($raw) && strlen($raw) <= \App\Services\StoreProductDraftSheet::MAX_BYTES && mb_check_encoding($raw, 'UTF-8');
-            return $this->app->render('customer/store-product-sheet', $result + [
-                'productsPath'=>'/services/' . $service . '/store/products', 'sheetText'=>$retain ? $raw : '',
-                'previewing'=>$previewing, 'hasIssues'=>$hasIssues,
-            ], $hasIssues ? 422 : 200)->withHeaders($headers);
+            $siteName = $result['site']['name'] ?? null;
+            if (!is_string($siteName)) throw new DomainException('Product sheet preview is unavailable.');
+            $body = StoreProductSheetView::body($siteName, '/services/' . $service . '/store/products',
+                $retain ? $raw : '', $previewing, $hasIssues, $result['notice'], $result['rows']);
+            return new Response(DefaultLayout::renderContent($this->app, $body), $hasIssues ? 422 : 200,
+                ['Content-Type'=>'text/html; charset=utf-8'] + $headers);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
         } catch (Throwable) {
@@ -164,6 +168,7 @@ final class StoreProductsController
 
     private function handle(Request $request, string $action): Response
     {
+        /** @var mixed $accept */
         $accept = $request->header('Accept');
         if ($action === 'update' && is_string($accept) && str_contains(strtolower($accept), 'application/json')) {
             return $this->saveInlineProduct($request);
@@ -180,10 +185,12 @@ final class StoreProductsController
             $before = in_array($action, ['list', 'preview'], true) && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
             $productListQuery = in_array($action, ['list', 'edit', 'update'], true);
+            /** @var mixed $rawSearch */
             $rawSearch = $productListQuery ? $request->input('q') : null;
             $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
+            /** @var mixed $rawAvailability */
             $rawAvailability = $productListQuery ? $request->input('availability') : null;
             $invalidAvailability = $rawAvailability !== null && !in_array($rawAvailability, ['', 'available', 'unavailable'], true);
             $availability = !$invalidAvailability && is_string($rawAvailability) ? $rawAvailability : '';
@@ -196,13 +203,34 @@ final class StoreProductsController
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
                 : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list',
                     $action === 'list' ? $search : '', $action === 'list' ? $availability : '', $action === 'list' ? $optionStock : '');
+            /** @var mixed $website */
+            $website = $context['website'] ?? null;
+            /** @var mixed $product */
+            $product = $context['product'] ?? null;
+            if (!is_array($website) || ($product !== null && !is_array($product))) {
+                throw new DomainException('Product workspace unavailable.');
+            }
+            $websiteId = $this->number($website['id'] ?? null, 1);
+            if ($productId === null ? $product !== null : ($product === null || $this->number($product['id'] ?? null, 1) !== $productId)) {
+                throw new DomainException('Product draft unavailable.');
+            }
+            /** @var mixed $storedPhoto */
+            $storedPhoto = $product['image_asset_id'] ?? null;
+            /** @var mixed $storedAlt */
+            $storedAlt = $product['image_alt_text'] ?? '';
+            /** @var mixed $storedPrice */
+            $storedPrice = $product['price_usd'] ?? '';
+            if (($storedPhoto !== null && !is_int($storedPhoto) && !is_string($storedPhoto)) || !is_string($storedAlt)
+                || (!is_string($storedPrice) && !is_int($storedPrice) && !is_float($storedPrice))) {
+                throw new DomainException('Product draft unavailable.');
+            }
+            $savedRevision = $product === null ? 0 : $this->number($product['revision'] ?? null, 0);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
 
-        $product = $context['product'];
         $productsPath = '/services/' . $serviceId . '/store/products';
         $context['workspaceSection'] = 'products';
         $context['workspaceProductsIndex'] = $action === 'list';
@@ -210,7 +238,7 @@ final class StoreProductsController
         $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list' || $action === 'preview') {
             if ($action === 'preview') {
-                $context['productPhoto'] = $this->photo($customerId, $serviceId, $actorId, $product['image_asset_id'] ?? null);
+                $context['productPhoto'] = $this->photo($customerId, $serviceId, $actorId, $storedPhoto);
             }
             $context['productSearch'] = $search;
             $context['productSearchInvalid'] = $invalidSearch;
@@ -226,6 +254,7 @@ final class StoreProductsController
             if ($search !== '') { $listQuery['q'] = $search; }
             if ($availability !== '') { $listQuery['availability'] = $availability; }
             if ($optionStock !== '') { $listQuery['option_stock'] = $optionStock; }
+            /** @var mixed $rawListBefore */
             $rawListBefore = $request->input('before');
             if ($rawListBefore !== null) {
                 try { $listQuery['before'] = $this->number($rawListBefore, 1); }
@@ -238,10 +267,10 @@ final class StoreProductsController
             ? 'Back to filtered products' : (isset($listQuery['before']) ? 'Back to older products' : 'Back to products');
 
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];
-        $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
-        $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
-        $values['price'] = $product['price_usd'] ?? '';
-        $revision = (int) ($product['revision'] ?? 0);
+        $values['image_asset_id'] = (string) ($storedPhoto ?? '');
+        $values['image_alt_text'] = $storedAlt;
+        $values['price'] = $storedPrice;
+        $revision = $savedRevision;
         $notice = '';
         $status = 200;
         $recovery = false;
@@ -254,7 +283,7 @@ final class StoreProductsController
                 $status = 422;
             } else {
                 $values['image_asset_id'] = (string) $selected['id'];
-                $description = (string) $selected['alt_text'];
+                $description = $selected['alt_text'];
                 if (trim($values['image_alt_text']) === '' && strlen($description) <= 255
                     && !preg_match('/[\x00-\x1F\x7F]/', $description)) { $values['image_alt_text'] = $description; }
                 $photoSelectionPending = true;
@@ -265,8 +294,8 @@ final class StoreProductsController
             $raw = $request->only(self::FIELDS);
             $values = array_map(static fn (mixed $value): string => is_string($value) ? $value : '', $raw);
             if (($raw['image_asset_id'] ?? null) === null) {
-                $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
-                $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
+                $values['image_asset_id'] = (string) ($storedPhoto ?? '');
+                $values['image_alt_text'] = $storedAlt;
             }
             $expected = null;
             try {
@@ -296,7 +325,7 @@ final class StoreProductsController
         }
 
         return $this->app->render('customer/store-product-editor', $context + [
-            'productDraftIdentity' => $actorId . ':' . $customerId . ':' . $serviceId . ':' . (int) $context['website']['id'] . ':' . ($productId ?? 0),
+            'productDraftIdentity' => $actorId . ':' . $customerId . ':' . $serviceId . ':' . $websiteId . ':' . ($productId ?? 0),
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
             'productPhoto' => $this->photo($customerId, $serviceId, $actorId, $values['image_asset_id']),
             'photoSelectionPending' => $photoSelectionPending,
@@ -354,7 +383,7 @@ final class StoreProductsController
         } catch (StoreProductConflict) {
             return $reply(['ok' => false, 'message' => 'This product changed in another save. Compare a fresh saved copy before saving again.'], 409);
         } catch (\App\Services\StoreProductValidation $error) {
-            return $reply(['ok' => false, 'errors' => ['draft' => $error->getMessage()]], 422);
+            return $reply(['ok' => false, 'errors' => ['draft' => $error->draftNotice()]], 422);
         } catch (DomainException) {
             return $reply(['ok' => false, 'message' => 'This draft could not be verified. Keep your edits and compare a fresh copy.'], 403);
         } catch (Throwable) {
@@ -678,6 +707,7 @@ final class StoreProductsController
 
     private function handleSettings(Request $request, bool $saving): Response
     {
+        /** @var mixed $accept */
         $accept = $request->header('Accept');
         $json = $saving && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
@@ -695,6 +725,26 @@ final class StoreProductsController
             $serviceId = $this->number($request->route('id'), 1);
             $store = $this->app->storeProducts();
             $context = $store->settingsWorkspace($customerId, $serviceId);
+            /** @var mixed $website */
+            $website = $context['website'] ?? null;
+            /** @var mixed $service */
+            $service = $context['service'] ?? null;
+            /** @var mixed $settings */
+            $settings = $context['settings'] ?? null;
+            /** @var mixed $canEdit */
+            $canEdit = $context['canEdit'] ?? null;
+            if (!is_array($website) || !is_string($website['name'] ?? null)
+                || !is_array($service) || ($service['id'] ?? null) !== $serviceId
+                || !is_bool($canEdit) || !is_array($settings)
+                || !is_int($settings['revision'] ?? null) || $settings['revision'] < 0
+                || !is_int($settings['low_stock_threshold'] ?? null) || $settings['low_stock_threshold'] < 0
+                || $settings['low_stock_threshold'] > StoreProducts::MAX_STOCK_QUANTITY) {
+                throw new \RuntimeException('Saved Store settings could not be verified.');
+            }
+            $websiteId = $this->number($website['id'] ?? null, 1);
+            $websiteName = $website['name'];
+            $savedThreshold = $settings['low_stock_threshold'];
+            $revision = $settings['revision'];
         } catch (DomainException) {
             return $json ? $this->settingsJson(['ok'=>false], 404) : $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -702,10 +752,9 @@ final class StoreProductsController
         }
 
         $settingsPath = '/services/' . $serviceId . '/store/settings';
-        $threshold = (string) $context['settings']['low_stock_threshold'];
-        $revision = (int) $context['settings']['revision'];
-        $identity = StoreSettingsSnapshot::identity($actorId, $customerId, $serviceId, (int) $context['website']['id']);
-        $snapshot = StoreSettingsSnapshot::receipt($identity, $revision, (int) $context['settings']['low_stock_threshold']);
+        $threshold = (string) $savedThreshold;
+        $identity = StoreSettingsSnapshot::identity($actorId, $customerId, $serviceId, $websiteId);
+        $snapshot = StoreSettingsSnapshot::receipt($identity, $revision, $savedThreshold);
         $current = null;
         $notice = '';
         $recovery = false;
@@ -715,6 +764,7 @@ final class StoreProductsController
                 return $json ? $this->settingsJson(['ok'=>false], 403)
                     : new Response('This form belongs to a different account or website. Reopen its saved settings.', 403);
             }
+            /** @var mixed $raw */
             $raw = $request->bodyInput('low_stock_threshold');
             $threshold = is_string($raw) ? $raw : '';
             $expected = null;
@@ -742,7 +792,7 @@ final class StoreProductsController
                     }
                 };
                 $attempted = true;
-                $saved = $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId, (int) $context['website']['id'], $authorize);
+                $saved = $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId, $websiteId, $authorize);
                 if ($json) { return $this->settingsJson(['ok'=>true, 'snapshot'=>StoreSettingsSnapshot::receipt($identity, $saved, $value)]); }
                 FlashMessages::add('success', 'Store settings saved.');
                 return $this->app->redirect($settingsPath);
@@ -759,10 +809,10 @@ final class StoreProductsController
                 $notice = 'These store settings changed in another tab. Compare the latest setting with your entry below.';
                 $status = 409;
                 $recovery = true;
-            } catch (DomainException $error) {
+            } catch (DomainException) {
                 $recovery = $recovery || $expected === null || $attempted;
-                if ($json) { return $this->settingsJson($recovery ? ['ok'=>false] : ['ok'=>false, 'errors'=>['threshold'=>$error->getMessage()]], $attempted ? 403 : 422); }
-                $notice = $recovery ? 'The settings version could not be verified. Review your saved settings first.' : $error->getMessage();
+                if ($json) { return $this->settingsJson($recovery ? ['ok'=>false] : ['ok'=>false, 'errors'=>['threshold'=>StoreProducts::STOCK_QUANTITY_NOTICE]], $attempted ? 403 : 422); }
+                $notice = $recovery ? 'The settings version could not be verified. Review your saved settings first.' : StoreProducts::STOCK_QUANTITY_NOTICE;
                 $status = 422;
             } catch (Throwable) {
                 if ($json) { return $this->settingsJson(['ok'=>false], 503); }
@@ -771,8 +821,9 @@ final class StoreProductsController
                 $recovery = true;
             }
         }
-        return $this->app->render('customer/store-settings', $context + [
-            'workspaceSection' => 'products', 'settingsPath' => $settingsPath,
+        return $this->app->render('customer/store-settings', [
+            'website' => ['id'=>$websiteId, 'name'=>$websiteName], 'service' => ['id'=>$serviceId],
+            'canEdit' => $canEdit, 'workspaceSection' => 'products', 'settingsPath' => $settingsPath,
             'productsPath' => '/services/' . $serviceId . '/store/products', 'threshold' => $threshold,
             'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
             'settingsSnapshot' => $snapshot, 'currentSettingsSnapshot' => $current,

@@ -4,6 +4,24 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 $with = static function(callable $test): void {$f=new BuilderPublicationFixture();try {$test($f);}finally{$f->cleanup();}};
 return [
+    'invalid stored release choices preserve redirect draft and audit history' => static function () use ($with): void {
+        $with(static function ($f): void {
+            $id = $f->publish();
+            $pdo = $f->app->db()->pdo();
+            $set = $pdo->prepare('UPDATE website_builder_releases SET draft_json = :draft WHERE id = :id');
+            $set->execute(['draft' => '{"rules":"","omitted":["1"]}', 'id' => $id]);
+            $before = $pdo->query('SELECT * FROM website_redirect_drafts')->fetchAll(PDO::FETCH_ASSOC);
+            $audits = (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+            test_assert_throws(
+                fn () => $f->publication->revert(1, 10, 1, $f->revision()),
+                RuntimeException::class,
+                'saved release page choices are invalid'
+            );
+            test_assert_same($before, $pdo->query('SELECT * FROM website_redirect_drafts')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($audits, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        });
+    },
+
     'a lost redirect draft rolls back its mutation and audit instead of reporting success' => static function() use($with): void {
         $with(static function($f): void {
             $pdo=$f->app->db()->pdo();
@@ -132,6 +150,22 @@ return [
             $pdo->exec("UPDATE domains SET status = 'pending_dns' WHERE service_id = 10 AND is_primary = 1");
             test_assert_same(null, $f->publication->review(1, 10)['candidate']);
             test_assert_throws(fn () => $f->publication->selectedDelivery(1, 10), RuntimeException::class, 'origin');
+        });
+    },
+    'redirect save updates and audits only its own locked website when the customer has another site' => static function () use ($with): void {
+        $with(static function ($f): void {
+            $pdo = $f->app->db()->pdo();
+            $pdo->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
+                VALUES (11,1,1,'Second synthetic website','website_hosting','active','paid')");
+            $pdo->exec("INSERT INTO websites (id,service_id,name,theme_json,publish_status,builder_enrolled)
+                VALUES (21,11,'Second synthetic website','{}','draft',1)");
+            $pdo->exec("INSERT INTO website_redirect_drafts (website_id,revision,rules_text,omitted_json)
+                VALUES (21,3,'/neighbor -> /','[]')");
+            $neighbor = $pdo->query('SELECT * FROM website_redirect_drafts WHERE website_id = 21')->fetch(PDO::FETCH_ASSOC);
+            $f->publication->save(1,10,1,0,'/old -> /contact',[]);
+            test_assert_same(1,$f->revision());
+            test_assert_same($neighbor,$pdo->query('SELECT * FROM website_redirect_drafts WHERE website_id = 21')->fetch(PDO::FETCH_ASSOC));
+            test_assert_same(20,(int)$pdo->query("SELECT entity_id FROM audit_logs WHERE action = 'builder.release_save'")->fetchColumn());
         });
     },
     'redirect draft edit revert explicit publish and rollback keep selected files independent' => static function()use($with):void{$with(static function($f):void{

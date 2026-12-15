@@ -1,4 +1,11 @@
 <?php
+// Named inputs for this view and the fixed partials it includes.
+if (($template ?? null) === 'customer/profile' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$autocomplete, $discardSafe, $errors, $field, $form_version] = $scope('autocomplete', 'discardSafe', 'errors', 'field', 'form_version');
+    [$label, $message, $profile, $profileFormError, $profileHasNotice] = $scope('label', 'message', 'profile', 'profileFormError', 'profileHasNotice');
+    [$profileMessage, $unsaved, $values] = $scope('profileMessage', 'unsaved', 'values');
+}
+?><?php
 $profileMessage = is_string($message ?? null) ? $message : '';
 $profileFormError = is_string($errors['form'] ?? null) ? $errors['form'] : '';
 $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';

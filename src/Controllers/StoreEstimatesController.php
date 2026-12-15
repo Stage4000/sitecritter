@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Support\CsrfToken;
 use App\Services\StoreEstimateNotFound;
 use App\Services\StoreProductConflict;
 use DomainException;
@@ -57,7 +58,7 @@ final class StoreEstimatesController
                 ]);
             }
             $context = $this->context($request, $mode, $customer, $service, $id);
-            return $this->app->render('customer/store-estimate-' . $mode, $context + ['entry' => [], 'notice' => '', 'paused' => false]);
+            return $this->app->render('customer/store-estimate-' . $mode, self::namedViewData($context) + ['entry' => [], 'notice' => '', 'paused' => false]);
         } catch (DomainException) { return $this->unavailable($service, 404); }
         catch (Throwable) { return $this->unavailable($service, 503); }
     }
@@ -102,7 +103,7 @@ final class StoreEstimatesController
             return array_replace($context, $catalog, $links, ['pickerMode' => 'products', 'pickerSearch' => $search, 'selectedProduct' => null]);
         }
         $current = $this->app->storeCheckoutDrafts()->estimate($customer, $service, $product, $variant);
-        if ($variant === null && $current['source']['product_available'] && $current['source']['has_variants']) {
+        if ($variant === null && self::hasVariantChoices($current['source'])) {
             $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true, search: $search);
             return array_replace($context, $choices, $links, ['pickerMode' => 'variants', 'pickerSearch' => $search, 'selectedProduct' => $product]);
         }
@@ -119,7 +120,7 @@ final class StoreEstimatesController
             [$customer, $service, $actor] = $operator;
             $id = $action === 'create' ? null : $this->identifier($request->route('estimateId'));
             $token = $request->input('_csrf');
-            if (!is_string($token) || !verify_csrf($token)) { throw new DomainException('Your session needs refreshing. Review your entries and save again.'); }
+            if (!is_string($token) || !CsrfToken::verify($token)) { throw new DomainException('Your session needs refreshing. Review your entries and save again.'); }
             $model = $this->app->storeEstimates();
             $key = $request->input('operation_key');
             $revision = in_array($action, ['create', 'reuse'], true) ? 0 : $this->identifier($request->input('revision'));
@@ -171,19 +172,58 @@ final class StoreEstimatesController
             [$customer, $service] = $operator;
             $mode = match ($action) { 'create' => 'new', 'draft' => 'detail', default => $action };
             $context = $this->context($request, $mode, $customer, $service, $id);
-            if ($id !== null && $action !== 'reuse' && (int) $context['estimate']['revision'] !== filter_var($request->input('revision'), FILTER_VALIDATE_INT)) {
+            if ($id !== null && $action !== 'reuse'
+                && !self::sameEstimateRevision($context['estimate'] ?? null, $request->input('revision'))) {
                 return $this->recovery($service, $id, $entry, 'The estimate changed while these entries were being checked. Open its current saved copy.', 409);
             }
             if ($action === 'add' || $action === 'review') {
-                $source = $context['current']['source'] ?? null;
-                if ($source === null || $source['product_revision'] !== filter_var($request->input('product_revision'), FILTER_VALIDATE_INT)
-                    || $source['variant_revision'] !== $this->optionalId($request->input('variant_revision'))) {
+                if (!$this->sameItemRevisions($context['current'] ?? null, $request->input('product_revision'),
+                    $request->input('variant_revision'))) {
                     return $this->recovery($service, $id, $entry, 'The item terms changed while these entries were being checked. Review a fresh saved copy.', 409);
                 }
             }
-            return $this->app->render('customer/store-estimate-' . $mode, $context + ['entry' => $entry, 'notice' => $notice, 'paused' => true], 422);
+            return $this->app->render('customer/store-estimate-' . $mode, self::namedViewData($context) + ['entry' => $entry, 'notice' => $notice, 'paused' => true], 422);
         } catch (DomainException) { return $this->unavailable($service, 404); }
         catch (Throwable) { return $this->recovery($service, $id, $entry, 'We could not load a fresh saved estimate. Keep your entries and check the saved copy before trying again.', 503); }
+    }
+
+    /**
+     * @param array<mixed> $context
+     * @return array<string,mixed>
+     */
+    private static function namedViewData(array $context): array
+    {
+        $keys = array_map(static function (int|string $key): string {
+            if (!is_string($key)) { throw new \RuntimeException('The saved estimate view is unavailable.'); }
+            return $key;
+        }, array_keys($context));
+        return array_combine($keys, $context);
+    }
+
+    private static function hasVariantChoices(mixed $source): bool
+    {
+        if (!is_array($source) || !is_bool($source['product_available'] ?? null)
+            || !is_bool($source['has_variants'] ?? null)) {
+            throw new \RuntimeException('The saved estimate item is unavailable.');
+        }
+        return $source['product_available'] && $source['has_variants'];
+    }
+
+    private static function sameEstimateRevision(mixed $estimate, mixed $expected): bool
+    {
+        if (!is_array($estimate)) { return false; }
+        $saved = filter_var($estimate['revision'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        return $saved !== false && $saved === filter_var($expected, FILTER_VALIDATE_INT);
+    }
+
+    private function sameItemRevisions(mixed $current, mixed $expectedProduct, mixed $expectedVariant): bool
+    {
+        if (!is_array($current) || !is_array($current['source'] ?? null)) { return false; }
+        $source = $current['source'];
+        return is_int($source['product_revision'] ?? null)
+            && $source['product_revision'] === filter_var($expectedProduct, FILTER_VALIDATE_INT)
+            && array_key_exists('variant_revision', $source)
+            && $source['variant_revision'] === $this->optionalId($expectedVariant);
     }
 
     /** @param array<mixed> $entry */

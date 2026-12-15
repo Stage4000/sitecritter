@@ -1,3 +1,4 @@
+import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -13,6 +14,9 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
+
+registerPlanChoiceCases({ environment, origin });
+
 async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
@@ -29,11 +33,13 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   assert.equal(url.origin,origin,'No external traffic');
   if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|account-doorway-v1|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
+  if(url.pathname==='/assets/registration.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/registration.js',import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname === '/assets/dashboard-billing.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url)) });
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  if(['/assets/public-showcase.css','/assets/public-showcase.js'].includes(url.pathname) || /^\/assets\/builder-demos\/(stay|table|studio)-hero\.webp$/.test(url.pathname))return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
@@ -90,6 +96,9 @@ for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home
  if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`register-${width}-${theme}.png`),fullPage:true});
  await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');assert.equal(await page.locator('#plan-22 [name=plan_id]').inputValue(),'22');
+ const chosen=page.locator('#plan-22');
+ assert.match(await chosen.locator('.site-catalog-order-impact').innerText(),/generates an invoice for this plan.*No payment is taken now.*setup starts after payment is confirmed/s);
+ assert.equal(await chosen.getByRole('button',{name:'Create order'}).getAttribute('aria-describedby'),'plan-22-order-help');
  const catalogGuide=page.locator('.site-catalog-guide');
  await catalogGuide.evaluate(img=>img.decode());
  assert.equal(await catalogGuide.evaluate(img=>img.naturalWidth>=1024),true);
@@ -263,6 +272,9 @@ test('plan categories go to the intended plan, with order and payment explained 
   assert.equal(await page.locator('#plan-'+id).evaluate(el=>el===document.activeElement),true);
  }
  assert.match(await page.locator('#plan-25').innerText(),/\$15\.00\s*\/ year/);
+ const email=page.locator('#plan-24');
+ assert.match(await email.locator('.site-catalog-order-impact').innerText(),/invoice for the number of inboxes you choose.*No payment is taken now.*setup starts after payment is confirmed/s);
+ assert.equal(await email.getByRole('button',{name:'Create order'}).getAttribute('aria-describedby'),'plan-24-order-help');
  await page.locator('html').evaluate(el=>el.style.fontSize='200%');
  await noOverflow(page);
  assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
@@ -288,6 +300,56 @@ test('public setup guidance and account steps remain usable at phone width witho
  assert.equal(requests.filter(r=>r.method==='POST').length,0);
 });
 
+
+test('signup explains corrections in place and keeps the first step compact', async t => {
+ const {page, requests} = await environment(t);
+ await page.goto(origin + '/register?plan=22');
+ const company = page.getByLabel('Business name', {exact:true});
+ const email = page.getByLabel('Email', {exact:true});
+ const password = page.getByLabel('Password', {exact:true});
+ assert.equal(await page.locator('nav a[href^="/register"]').isVisible(), false);
+ assert.ok(await password.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+ await company.fill('   ');
+ await company.press('Tab');
+ assert.equal(await company.getAttribute('aria-invalid'), 'true');
+ await company.fill('Studio');
+ assert.equal(await company.getAttribute('aria-invalid'), null);
+ await email.fill('owner@invalid');
+ await email.press('Tab');
+ assert.equal(await email.getAttribute('aria-describedby'), 'register-email-hint');
+ await page.getByText('Enter a complete email address like name@example.com.').waitFor();
+ await email.fill('owner@example.invalid');
+ assert.equal(await email.getAttribute('aria-describedby'), null);
+ const hint = page.locator('#register-password-hint');
+ await password.fill('123456789');
+ assert.equal(await hint.innerText(), 'Use at least 10 characters.');
+ await password.press('0');
+ assert.equal(await hint.innerText(), 'Minimum length met.');
+ await password.press('Backspace');
+ assert.equal(await hint.innerText(), 'Use at least 10 characters.');
+ assert.equal(requests.filter(request => request.method === 'POST').length, 0);
+ await noOverflow(page);
+});
+
+test('invalid signup POST keeps the plan and non-secret entries without creating a customer', async t => {
+ const {page, responses} = await environment(t, {width:320, javascript:false});
+ await page.goto(origin + '/register?plan=22');
+ await page.locator('form[action="/register"]').evaluate(form => { form.noValidate = true; });
+ await register(page, 'owner@invalid');
+ await page.getByRole('alert').filter({hasText:'Enter a complete email address'}).waitFor();
+ assert.equal(await page.locator('[name=plan]').inputValue(), '22');
+ assert.equal(await page.getByLabel('Business name').inputValue(), 'Synthetic Business');
+ assert.equal(await page.getByLabel('Email', {exact:true}).inputValue(), 'owner@invalid');
+ assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), '');
+ const result = responses.at(-1);
+ assert.equal(result.state.users, 1);
+ assert.equal(result.state.customers, 1);
+ assert.equal(result.session_retains_password, false);
+ await noOverflow(page);
+ await register(page);
+ await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+ assert.equal(responses.at(-1).state.customers, 2);
+});
 
 test('signup and sign-in can reveal a typed password without submitting or retaining it',async t=>{
  const {page,requests}=await environment(t,{width:320,theme:'dark'});
@@ -325,6 +387,66 @@ test('password reveal is not shown when JavaScript is unavailable',async t=>{
  }
 });
 
+test('phone sign-in keeps a selected plan and makes the next action visible above the fold', async t => {
+ const {page}=await environment(t,{width:390,theme:'dark'});
+ await page.goto(origin+'/login?plan=23');
+ assert.equal(await page.getByRole('link',{name:'Sign in',exact:true}).count(),0);
+ assert.ok(await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().height < 100));
+ assert.ok(await page.locator('.site-appearance select').evaluate(select => {
+   const style = getComputedStyle(select);
+   const canvas = document.createElement('canvas').getContext('2d');
+   canvas.font = style.font;
+   const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+   return canvas.measureText(select.selectedOptions[0].textContent).width <= available;
+ }), 'the current appearance setting is fully legible');
+ assert.ok(await page.getByRole('button',{name:'Sign in',exact:true}).evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
+ assert.equal(await page.locator('#login-password').getAttribute('autocomplete'),'current-password');
+ assert.equal(await page.getByRole('link',{name:'Forgot your password?'}).getAttribute('href'),'/forgot-password');
+ assert.equal(await page.getByRole('link',{name:'Create an account'}).getAttribute('href'),'/register?plan=23');
+ await noOverflow(page);
+ await page.getByRole('link',{name:'Create an account'}).press('Enter');
+ await page.waitForURL(origin+'/register?plan=23');
+ assert.equal(await page.locator('form [name=plan]').inputValue(),'23');
+});
+
+test('mismatched recovery details stay local, can be corrected, and submit exactly once', async t => {
+ const {page,fixture,requests}=await environment(t,{width:320,theme:'dark'});
+ await page.goto(origin+'/forgot-password');
+ await page.getByLabel('Email address').fill('existing@example.invalid');
+ await page.getByRole('button',{name:'Send reset link'}).click();
+ await page.getByText('If an account uses that address and email delivery is available, a reset link will arrive shortly.').waitFor();
+ const {token}=await fixture({control:'last-reset-token'});
+ await page.goto(origin+'/reset-password?token='+token);
+ const first=page.getByLabel('New password',{exact:true});
+ const second=page.getByLabel('Confirm new password',{exact:true});
+ const submit=page.getByRole('button',{name:'Save new password'});
+ const posts=()=>requests.filter(r=>r.path==='/reset-password'&&r.method==='POST');
+ await first.fill('Synthetic correction 01');
+ await second.fill('Synthetic correction 02');
+ await page.locator('button[aria-controls=reset-confirm-password]').press('Enter');
+ assert.equal(await first.getAttribute('type'),'password');
+ assert.equal(await second.getAttribute('type'),'text');
+ await submit.press('Enter');
+ assert.equal(posts().length,0);
+ assert.equal(await second.getAttribute('type'),'password');
+ assert.equal(await second.getAttribute('aria-invalid'),'true');
+ assert.equal(await second.evaluate(el=>el===document.activeElement),true);
+ assert.match(await page.locator('#reset-match').innerText(),/don’t match/);
+ await noOverflow(page);
+ await second.fill('Synthetic correction 01');
+ assert.equal(await second.getAttribute('aria-invalid'),null);
+ assert.equal(await page.locator('#reset-match').innerText(),'Passwords match.');
+ await first.fill('Synthetic correction 03');
+ assert.equal(await page.locator('#reset-match').innerText(),'');
+ await second.fill('Synthetic correction 03');
+ await submit.press('Enter');
+ await page.waitForURL(origin+'/login');
+ assert.equal(posts().length,1);
+ await page.goto(origin+'/reset-password?token='+token);
+ assert.equal(await page.locator('input[type=password], [data-auth-password-toggle]').count(),0);
+ assert.equal(await page.getByRole('link',{name:'Request another link'}).getAttribute('href'),'/forgot-password');
+});
+
 for(const [width,theme,javascript] of [[320,'light',false],[768,'dark',true],[1200,'light',true]])
 test(`password recovery stays usable at ${width}px with JavaScript ${javascript}`,async t=>{
  const {page,fixture,requests}=await environment(t,{width,theme,javascript});
@@ -356,4 +478,182 @@ test(`password recovery stays usable at ${width}px with JavaScript ${javascript}
  await page.waitForURL(origin+'/dashboard');
  assert.equal(await page.getByText('Synthetic dashboard').count(),1);
  assert.equal(requests.filter(r=>r.path==='/reset-password'&&r.method==='POST').length,1);
+});
+
+for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
+ test(`test a design locally and choose a Builder plan by keyboard at ${width}px`, async t => {
+  const {page, requests} = await environment(t, {width, theme});
+  await page.goto(origin);
+  await page.getByRole('link', {name: 'Try a design'}).press('Enter');
+  await page.waitForURL(origin + '/#builder-sample');
+  const screen = page.locator('.sample-screen');
+  const heading = page.locator('[data-sample-heading]');
+  const business = page.locator('[name=example]:checked');
+  const layout = page.locator('[name=example-layout]:checked');
+  const input = page.getByLabel('Edit the headline');
+  const name = page.getByLabel('Site name', {exact:true});
+  const brand = screen.locator('[data-sample-brand]');
+  const facts = page.getByRole('checkbox', {name:'Show quick facts'});
+  const device = page.locator('[name=example-device]:checked');
+  await page.keyboard.press('Tab');
+  assert.equal(await device.isVisible(), width >= 768);
+  assert.equal(await (width >= 768 ? device : business).evaluate(el => el === document.activeElement), true);
+  await business.press('ArrowRight');
+  assert.equal(await screen.getAttribute('data-scene'), 'table');
+  assert.equal(await screen.getAttribute('data-layout'), 'split');
+  await input.fill('Dinner on the terrace.');
+  await page.locator('.sample-hero img').evaluate(img => img.decode());
+  await noOverflow(page);
+  if (process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR) {
+   mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
+   await page.locator('.home-studio').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, `showroom-${width}.png`)});
+  }
+  const photo = screen.locator('.sample-hero img');
+  const copy = screen.locator('.sample-copy');
+  if (width >= 768) {
+   const desktop = await screen.boundingBox();
+   const left = await copy.boundingBox();
+   assert.ok(left.x + left.width <= (await photo.boundingBox()).x + 1, 'Photo beside text');
+   await device.press('ArrowRight');
+   assert.equal(await device.inputValue(), 'phone');
+   assert.ok(await device.evaluate(el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el.parentElement).outlineWidth) >= 2));
+   assert.ok((await screen.boundingBox()).width < desktop.width);
+  } else {
+   await page.getByRole('link', {name:'Preview', exact:true}).press('Enter');
+   await page.waitForURL(origin + '/#sample-preview');
+   assert.ok(await screen.evaluate(el => el === document.activeElement && el.getBoundingClientRect().top >= 0));
+  }
+  const top = await photo.boundingBox();
+  assert.ok(top.y + top.height <= (await copy.boundingBox()).y + 1, 'Photo above text on phones');
+  assert.equal(await heading.textContent(), 'Dinner on the terrace.');
+  assert.match(await screen.locator('dl:visible').innerText(), /Kitchen/);
+  await facts.press('Space');
+  assert.equal(await screen.locator('dl:visible').count(), 0);
+  const typed = '<img src=x> & friends';
+  await name.fill(typed);
+  assert.equal(await brand.textContent(), typed);
+  assert.equal(await brand.locator('img').count(), 0);
+  await input.fill(typed);
+  assert.equal(await heading.textContent(), typed);
+  assert.equal(await heading.locator('img').count(), 0);
+  await layout.press('ArrowLeft');
+  assert.equal(await screen.getAttribute('data-layout'), 'cover');
+  await business.press('ArrowRight');
+  assert.equal(await screen.getAttribute('data-scene'), 'studio');
+  await page.locator('.sample-hero img').evaluate(img => img.decode());
+  assert.equal(await input.inputValue(), 'Room to think.');
+  assert.equal(await name.inputValue(), 'Form Studio');
+  assert.match(await screen.locator('dl:visible').innerText(), /Designers/);
+  await name.fill('W'.repeat(32));
+  await input.fill('X'.repeat(64));
+  await noOverflow(page);
+  const scale = await page.addStyleTag({content:'html { font-size: 200%; }'});
+  await noOverflow(page);
+  assert.deepEqual(await page.locator('.sample-workbench, .sample-screen, .sample-screen *').evaluateAll(nodes =>
+   nodes.filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.outerHTML.slice(0, 90))), []);
+  assert.ok(await screen.locator('dl:visible dt').evaluateAll(labels =>
+   labels.length === 3 && labels.every(label => label.clientHeight <= parseFloat(getComputedStyle(label).lineHeight) + 1)),
+   'Quick facts labels stay readable at 200% text');
+  await scale.evaluate(node => node.remove());
+  await business.press('ArrowLeft');
+  assert.equal(await name.inputValue(), typed);
+  assert.equal(await input.inputValue(), typed);
+  assert.equal(await facts.isChecked(), false);
+  assert.equal(await screen.getAttribute('data-layout'), 'cover');
+  await page.getByRole('button', {name:'Reset', exact:true}).press('Space');
+  assert.equal(await heading.textContent(), 'A table for friends.');
+  assert.equal(await name.inputValue(), 'Fig & Olive');
+  assert.equal(await facts.isChecked(), true);
+  assert.equal(await screen.getAttribute('data-layout'), 'split');
+  if (width >= 768) {
+   await device.press('ArrowLeft');
+   assert.equal(await device.inputValue(), 'desktop');
+   assert.ok((await photo.boundingBox()).x > (await copy.boundingBox()).x);
+  }
+  assert.equal(requests.length, 1);
+  await page.getByRole('link', {name:'See Builder plans'}).press('Enter');
+  await page.waitForURL(origin + '/#website-plans');
+  assert.equal(await page.locator('.site-home-plan:visible').count(), 1);
+  assert.equal(await page.locator('.site-home-plan:visible a').getAttribute('href'), '/register?plan=22');
+  await page.getByLabel('Only plans with Builder').press('Space');
+  assert.equal(await page.locator('.site-home-plan:visible').count(), 2);
+  await noOverflow(page);
+ });
+}
+
+test('only the chosen plan follows a Builder sample into signup', async t => {
+ const {page, requests} = await environment(t, {width:1440, theme:'dark'});
+ await page.goto(origin);
+ await page.getByRole('link', {name:'Try a design'}).click();
+ await page.getByLabel('Site name', {exact:true}).fill('Fern & Pine');
+ await page.getByLabel('Edit the headline').fill('Make room for nature.');
+ await page.getByRole('radio', {name:'Phone', exact:true}).check();
+ await page.locator('.sample-hero img').evaluate(img => img.decode());
+ if (process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR) {
+  mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
+  await page.locator('.home-studio').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, 'showroom-phone.png')});
+ }
+ await page.getByRole('link', {name:'See Builder plans'}).click();
+ await page.getByRole('link', {name:'Choose Starter'}).click();
+ await page.waitForURL(origin + '/register?plan=22');
+ assert.equal(await page.getByLabel('Business name', {exact:true}).inputValue(), '');
+ assert.doesNotMatch(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])), /Fern|nature/);
+ await register(page);
+ await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+ assert.doesNotMatch(JSON.stringify(requests), /Fern|nature/);
+ assert.equal(requests.filter(r => r.method === 'POST').length, 1);
+});
+
+test('monthly estimates respect inbox limits, exact cents and the hosting-only handoff', async t => {
+ const {page, requests} = await environment(t, {width:320, theme:'dark'});
+ await page.goto(origin);
+ const offer = page.locator('[data-mail-offer]');
+ const count = page.locator('[data-inbox-count]');
+ const totals = page.locator('.home-plan-total:visible');
+ assert.equal(await count.isVisible(), false);
+ await offer.selectOption('24');
+ await count.fill('3');
+ assert.deepEqual(await totals.allTextContents(), ['With email · $24.51 / month', 'With email · $32.51 / month']);
+ await noOverflow(page);
+ if (process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR) {
+  mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, {recursive:true});
+  await page.locator('#website-plans').screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR, 'estimate-320.png')});
+ }
+ for (const invalid of ['', '0', '-1', '1.5', '11', '1e1']) {
+  await count.fill(invalid);
+  assert.equal(await count.getAttribute('aria-invalid'), 'true');
+  assert.equal(await totals.count(), 0);
+  assert.match(await page.locator('#home-estimate-note').textContent(), /1 to 10/);
+ }
+ await count.fill('10');
+ assert.equal(await count.getAttribute('aria-invalid'), 'false');
+ assert.match(await totals.first().textContent(), /\$53\.70/);
+ assert.equal(await page.getByRole('link', {name:'Choose Starter'}).getAttribute('href'), '/register?plan=22');
+ await offer.selectOption('');
+ assert.equal(await totals.count(), 0);
+ assert.equal(await count.isEnabled(), false);
+ assert.equal(requests.length, 1);
+});
+
+test('flat monthly email, approval-only hosting and a catalog without Builder', async t => {
+ const {page, fixture} = await environment(t);
+ for (const control of ['approval-plan','flat-mail','no-builder']) await fixture({control});
+ await page.goto(origin);
+ assert.equal(await page.locator('.home-approval a').getAttribute('href'), '/login');
+ assert.doesNotMatch(await page.content(), /Private team name|plan=29|Raw web hosting|plan=28/);
+ assert.equal(await page.locator('.home-studio,[data-builder-filter]').count(), 0);
+ await page.locator('[data-mail-offer]').selectOption('24');
+ assert.equal(await page.locator('[data-inbox-count]').isVisible(), false);
+ assert.deepEqual(await page.locator('.home-plan-total').allTextContents(), ['With email · $24.00 / month', 'With email · $32.00 / month']);
+});
+
+test('without scripts the design is a static example and plan links stay usable', async t => {
+ const {page} = await environment(t, {javascript:false,width:320});
+ await page.goto(origin);
+ assert.equal(await page.locator('.sample-screen').isVisible(), true);
+ assert.equal(await page.locator('.sample-tools').isVisible(), false);
+ assert.equal(await page.locator('.sample-devices').isVisible(), false);
+ assert.equal(await page.locator('[data-price-tools]').isVisible(), false);
+ assert.equal(await page.locator('.site-home-plan:visible a').count(), 2);
+ await noOverflow(page);
 });

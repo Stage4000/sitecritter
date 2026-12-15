@@ -35,12 +35,18 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
     const html = entry.html ?? readFileSync(resolve(directory, entry.file), 'utf8');
     await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Appearance checks never submit staff actions');
+        if (url.origin === 'https://staff.example.test' && ['/assets/staff-template-library.css', '/assets/staff-plan-directory.css'].includes(url.pathname)) {
+            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
+        }
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, 'https://staff.example.test');
         if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
+        if (url.pathname === '/assets/dashboard-recent-pages.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-recent-pages.css', import.meta.url)) });
         if(url.pathname==='/assets/customer-directory.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/customer-directory.css',import.meta.url))});
+        if (url.pathname === '/assets/admin-overview.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/admin-overview.css', import.meta.url))});
+        if (url.pathname === '/assets/scenes/sitecritter-statistics-guide-v1-512.webp') return route.fulfill({contentType:'image/webp', body:readFileSync(new URL('../../public/assets/scenes/sitecritter-statistics-guide-v1-512.webp', import.meta.url))});
         if(url.pathname==='/assets/admin-audit.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/admin-audit.css',import.meta.url))});
         if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
         if (invoiceDestination && url.pathname === '/admin/customers/1' && url.searchParams.get('invoice_service') === '10')
@@ -149,6 +155,33 @@ test('Staff service setup shows a safe next check and exact job link without Jav
     assert.equal(await job.evaluate(el => el === document.activeElement), true);
     assert.deepEqual(await audit(page, 'dark'), []);
 });
+for (const [width, theme, textScale] of [[320, 'dark', 1], [320, 'light', 2], [768, 'light', 2], [1200, 'light', 1]]) {
+    test(`Staff service shortcuts reach failures and readable record tables at ${width}px and ${textScale * 100}% text without scripts`, async t => {
+        const page = await open(t, entries.find(e => e.view === 'admin/service-detail'), {
+            width, theme, textScale, javascript: false,
+        });
+        const sections = page.getByRole('navigation', { name: 'Service sections' });
+        const failures = sections.getByRole('link', { name: '1 failed step', exact: true });
+        const operations = page.locator('.card').filter({has: page.getByRole('heading', {name: 'Service operations'})});
+        assert.ok(await operations.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert.ok((await failures.boundingBox()).height >= 44);
+        await failures.press('Enter');
+        const step = page.locator('[id^="service-step-"]:focus');
+        await step.waitFor();
+        assert.match(await step.innerText(), /Prepare website storage/);
+        await step.getByRole('link', { name: 'Back to service sections' }).press('Enter');
+        assert.ok(await sections.evaluate(el => el === document.activeElement));
+        for (const [section, name] of [['Website', 'Saved website records'], ['DNS', 'DNS records']]) {
+            await sections.getByRole('link', { name: section, exact: true }).press('Enter');
+            assert.ok(await page.getByRole('heading', { name, exact: true }).evaluate(el => el === document.activeElement));
+            const table = page.getByRole('table', { name, exact: true });
+            assert.ok(await table.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth));
+            assert.ok(await table.getByRole('columnheader').count() >= 3);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    });
+}
+
 test('Phone table headings and numeric IDs remain readable on one line', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
     const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
@@ -261,13 +294,20 @@ for (const theme of ['light', 'dark']) for (const reduced of ['no-preference', '
     assert.equal(focus.background, hover.background);
 });
 
+async function chooseProductType(page, label) {
+    const add = page.locator('.staff-plan-add');
+    if (!await add.evaluate(el => el.open)) await add.locator(':scope > summary').press('Enter');
+    const choice = add.getByRole('radio', {name: label});
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), true);
+}
+
 for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
     test(`Products create buttons keep readable contrast during ${from} to ${to} theme changes`, {timeout:30000}, async t => {
         const page = await open(t, entries.find(e => e.view === 'admin/products'), {width:360, theme:from});
-        await page.locator('summary').filter({hasText:/^Add product$/}).press('Enter');
         const choices = [['Create business email plan', 'Business email'], ['Create domain service plan', 'Domain service']];
         for (const [label, section] of choices) {
-            await page.locator('summary').filter({hasText:new RegExp('^' + section + '$')}).press('Enter');
+            await chooseProductType(page, section);
             const button = page.locator('button[type=submit]').filter({hasText:label});
             await button.evaluate(async (el, from) => {
                 document.documentElement.dataset.bsTheme = from;
@@ -310,6 +350,7 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
             if (scope !== 'staff' && scopes.has(scope)) continue;
             const page = await open(t, entry, {width:360, theme:from});
             assert.ok(entry, 'Provide the real ' + scope + ' view');
+            if (scope === 'staff' && entry.view === 'admin/products') await chooseProductType(page, 'Business email');
             const selector = scope.endsWith('header') ? header : shared;
             await page.evaluate(async selector => {
                 for (const details of document.querySelectorAll('details')) details.open = true;
@@ -437,4 +478,61 @@ test('Audit log has a truthful empty state without JavaScript', async t => {
     assert.equal(await page.getByRole('heading',{name:'No events recorded yet'}).isVisible(),true);
     assert.match(await page.locator('.site-audit-empty').innerText(),/does not confirm that every operation succeeded/);
     assert.deepEqual(await audit(page,'light'),[]);
+});
+
+test('Dashboard incidents and failed jobs remain usable together without scripts', async t => {
+    const records = {
+        alerts: [
+            {id: 218, title: 'Website setup needs review', status: 'open', severity: 'error', job_id: 74,
+                source: 'Service setup', created_at: '2026-12-13 10:35:00', message: 'Check the recorded provisioning step.'},
+            {id: 217, title: 'Mail delivery paused', status: 'acknowledged', severity: 'warning',
+                source: 'Notifications', created_at: '2026-12-13 10:28:00', message: 'Notification queued again.',
+                acknowledged_at: '2026-12-13 10:31:00', acknowledged_by_name: 'Support operator'},
+        ],
+        jobs: [
+            {id: 75, type: 'domain_registrar_sync', status: 'running', attempts: 1, updated_at: '2026-12-13 10:36:00'},
+            {id: 74, type: 'service.provision', status: 'failed', attempts: 3, updated_at: '2026-12-13 10:35:00'},
+            {id: 73, type: 'mailbox.reconcile', status: 'completed', attempts: 1, updated_at: '2026-12-13 10:25:00'},
+        ],
+    };
+    const rendered = execFileSync('php', ['-r',
+        'require "tests/bootstrap.php"; require "tests/Unit/AdminDashboardPolishTest.php"; echo admin_dashboard_polish_render(json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR));'],
+        {cwd: fileURLToPath(new URL('../..', import.meta.url)), input: JSON.stringify(records), encoding: 'utf8'});
+    for (const options of [{width: 320, theme: 'dark'}, {width: 320, textScale: 2, theme: 'light'},
+        {width: 768, theme: 'light', forcedColors: true}, {width: 1200, theme: 'dark'}]) {
+        const html = `<!doctype html><html data-bs-theme="${options.theme}"><head><meta charset="utf-8">
+            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+            <link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css">
+            </head><body class="site-product-panel"><main id="sitecritter-app-main">${rendered}</main></body></html>`;
+        const page = await open(t, {file: 'dashboard-activity.html', html}, {...options, javascript: false});
+        const alerts = page.locator('#admin-operator-alerts');
+        const jobs = page.locator('#admin-recent-jobs');
+        const note = alerts.locator('details').first();
+        assert.equal(await note.evaluate(el => el.open), false);
+        await note.locator('summary').press('Enter');
+        assert.match(await note.innerText(), /Check the recorded provisioning step/);
+        assert.equal(await alerts.getByRole('link', {name:'Job #74'}).getAttribute('href'), '/admin/jobs/74');
+        assert.equal(await alerts.getByRole('link', {name:'Review alert #218'}).getAttribute('href'), '/admin/alerts/218');
+        assert.equal(await alerts.locator('form').count(), 0);
+        const failures = jobs.getByRole('link', {name: 'View failed jobs'});
+        assert.equal(await failures.getAttribute('href'), '/admin/jobs?job_status=failed');
+        assert.match(await jobs.innerText(), /1 failed job in this list/);
+        await failures.focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '/admin/jobs/75');
+        assert.equal(await jobs.getByRole('listitem').count(), 3);
+        assert.match(await jobs.getByRole('listitem').nth(1).innerText(), /Service provision[\s\S]+10:35:00[\s\S]+3 attempts/);
+        assert.ok(await page.locator('.site-admin-attention, .admin-activity-list, .admin-activity-list li')
+            .evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth + 1)));
+        if (options.width === 1200) assert.equal((await alerts.boundingBox()).y, (await jobs.boundingBox()).y);
+        if (process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR) {
+            mkdirSync(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR, {recursive: true});
+            const clip = await page.locator('.site-admin-attention').evaluate(node => {
+                const {x, y, width, height} = node.getBoundingClientRect();
+                return {x: x + scrollX, y: y + scrollY, width, height};
+            });
+            await page.screenshot({fullPage: true, clip, path: resolve(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR,
+                `dashboard-activity-${options.width}-${options.theme}.png`)});
+        }
+    }
 });
