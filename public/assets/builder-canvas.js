@@ -11,6 +11,7 @@ import {createRenderer, previewFrame, fitPreview, localImages, connectPagePrevie
 import {connectSiteDesign} from './builder-canvas-site.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
+import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=1';
 import {connectReleasePanel} from './builder-canvas-release.js?v=2';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
@@ -153,6 +154,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         tools.hide();
         mover?.cancel();
     }
+    connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
     connectPageHistory({
         dialog, form, render, read, payload, signal, saving, prepare, recovery,
         apply(next, focus) {
@@ -237,9 +239,9 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         redo.disabled = !state.redo;
         up.disabled = !index;
         down.disabled = index >= count - 1;
-        add.disabled = count >= 30;
+        add.disabled = count >= library.blockLimit;
         dialog.querySelectorAll('[data-canvas-review]').forEach(button => { button.disabled = !count; });
-        add.title = add.disabled ? 'A page can have up to 30 blocks' : 'Add a block before or after this one';
+        add.title = add.disabled ? 'A page can have up to ' + library.blockLimit + ' blocks' : 'Add a block before or after this one';
         find('[data-canvas-layers]').disabled = !count;
         copy.disabled = !card || card.querySelector('[data-block-action="duplicate"]').disabled;
         browse.hidden = !block || block.draft;

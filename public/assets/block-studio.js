@@ -10,6 +10,8 @@
         && window.CSS?.supports?.('container-type: size');
     const mode = studio.querySelector('[data-stack-mode]');
     const payload = studio.querySelector('[data-stack-input]');
+    const blockLimit = Number(payload.dataset.blockLimit) || 30;
+    const pageLimit = Number(payload.dataset.pageLimit) || 262144;
     const list = studio.querySelector('[data-stack-list]');
     const outline = studio.querySelector('[data-stack-outline]');
     const outlineLabel = studio.querySelector('[data-stack-outline-label]');
@@ -76,6 +78,8 @@
     let dragFrom = null;
     let paletteButton = null;
     let palettePlacement = null;
+    let selection = null;
+    const presetByButton = new WeakMap();
     let activeBlock = stack[0] || null;
     // This tab's block content only. Form metadata, authority and save receipts
     // deliberately remain outside the history, including after a draft save.
@@ -177,14 +181,10 @@
             form.dispatchEvent(new CustomEvent('builder:block-change', {detail: {entriesChanged}}));
         }
         undoButton.hidden = removedBlocks.length === 0;
-        undoButton.disabled = stack.length >= 30;
-        if (!palette.hidden && paletteFitOnly && !paletteFitToggle?.closest('[data-starter-control]')?.hidden) {
-            filterPalette();
-        } else {
-            paletteOptions.querySelectorAll('[data-insert]').forEach(option => {
-                option.disabled = stack.length >= 30 || (option.dataset.insert === 'form' && stack.some(block => block.type === 'form'));
-            });
-        }
+        undoButton.disabled = stack.length >= blockLimit;
+        if (palette.hidden) return;
+        if (paletteFitOnly && !paletteFitToggle?.closest('[data-starter-control]')?.hidden) filterPalette();
+        else paletteOptions.querySelectorAll('[data-insert]').forEach(updateChoice);
     }
     function move(index, target) {
         if (index === target || !stack[index] || target < 0 || target >= stack.length) return;
@@ -280,12 +280,9 @@
         const category = paletteCategory?.value || '';
         const source = recentOnly ? recentBlocks.map(key => catalogByKey.get(key)).filter(Boolean)
             : terms.length || category || favoritesOnly ? catalog : browseCatalog;
-        const hasForm = stack.some(block => block.type === 'form');
-        const membersOnly = pageVisibility?.value === 'members';
         const matches = source.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
             && (!category || entry.category === category) && terms.every(term => entry.search.includes(term))
-            && (!paletteFitOnly || (stack.length < 30 && !(hasForm && entry.type === 'form')
-                && (!membersOnly || !sectionPublicOnly({type: entry.type, ...entry.content})))));
+            && (!paletteFitOnly || !choiceProblem(entry)));
         // Arrow Down picks the first result. Prefer a complete block name
         // over descriptions or tags that happen to contain the same words.
         if (terms.length) {
@@ -307,8 +304,8 @@
                 ? (recentBlocks.length === 0 ? 'No recently used blocks yet. Insert a starter block to see it here.' : 'No recently used blocks match. Try a different search or category.')
                 : 'No blocks match. Try a different search.';
         if (paletteFitOnly && count === 0) {
-            paletteEmpty.textContent = stack.length >= 30
-                ? 'This draft already has 30 blocks. Remove a block before inserting another.'
+            paletteEmpty.textContent = stack.length >= blockLimit
+                ? 'This draft already has ' + blockLimit + ' blocks. Remove a block before inserting another.'
                 : 'No matching starter blocks fit this draft. Turn off Only blocks that fit, or try a different search or category.';
         }
         if (clearRecentButton) clearRecentButton.hidden = !recentOnly || recentBlocks.length === 0;
@@ -1048,7 +1045,7 @@
             sync(); draw(); focusCard(index + 1); setStatus('Block duplicated.');
         });
         copy.dataset.blockAction = 'duplicate';
-        copy.disabled = block.type === 'form' || stack.length >= 30;
+        copy.disabled = block.type === 'form' || stack.length >= blockLimit;
         const remove = button('Remove', () => {
             removedBlocks.push({block: stack.splice(index, 1)[0], index});
             if (removedBlocks.length > 30) removedBlocks.shift();
@@ -1060,7 +1057,7 @@
         });
         const insertionControl = side => {
             const insert = button('Add ' + side, () => setPalette(palette.hidden || paletteButton !== insert, insert, {block, side}));
-            insert.disabled = stack.length >= 30;
+            insert.disabled = stack.length >= blockLimit;
             insert.setAttribute('data-insert-' + side, '');
             insert.setAttribute('aria-label', 'Add ' + side + ' block ' + (index + 1));
             insert.setAttribute('aria-controls', palette.id);
@@ -1232,7 +1229,7 @@
             panel.append(preview);
             panel.append(button('Insert section into draft', () => {
                 if (generation !== sectionGeneration) return;
-                if (stack.length >= 30) { sectionMessage.textContent = 'This page already has 30 blocks. Remove one before inserting. Your selected section and draft are kept.'; return; }
+                if (stack.length >= blockLimit) { sectionMessage.textContent = 'This page already has ' + blockLimit + ' blocks. Remove one before inserting. Your selected section and draft are kept.'; return; }
                 if (block.type === 'form' && stack.some(current => current.type === 'form')) { sectionMessage.textContent = 'This page already has a contact form. Remove it before inserting another. Your selected section and draft are kept.'; return; }
                 if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly(block)) { sectionMessage.textContent = 'This section has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.'; return; }
                 const index = paletteInsertionIndex();
@@ -1371,7 +1368,8 @@
         .concat(compositions).map(({type,title,description,preview,content,rows}, index)=>({
         index,
         rows,
-        type, title, description, preview, content,
+        type, title, preview, content, kind: names[type],
+        caption: description.includes(' · ') ? names[type] + ' · ' + description.split(' · ')[0] : description,
         category: pickerCategory(type)?.value || '',
         favoriteKey: rows && typeof content?.style?.layout === 'string'
             ? 'layout:' + content.style.layout : 'preset:' + type + ':' + title,
@@ -1401,8 +1399,9 @@
         } catch { /* Keep recent choices in memory if this tab cannot use storage. */ }
     }
 
-    function rememberBlock(key) {
-        recentBlocks = [key, ...recentBlocks.filter(saved => saved !== key)].slice(0, recentLimit);
+    function rememberBlocks(entries) {
+        const keys = entries.map(entry => entry.favoriteKey).reverse();
+        recentBlocks = [...new Set([...keys, ...recentBlocks])].slice(0, recentLimit);
         if (!recentStorageKey) return;
         try { window.sessionStorage.setItem(recentStorageKey, JSON.stringify(recentBlocks)); }
         catch { /* The current editor still has its in-memory recent list. */ }
@@ -1480,6 +1479,7 @@
         dialog.querySelector('[data-layout-close]').addEventListener('click', () => dialog.close());
         // Keep editor shortcuts out of the modal, including undo and form submission.
         dialog.addEventListener('keydown', event => event.stopPropagation());
+        if (selection) add.textContent = insert.getAttribute('aria-pressed') === 'true' ? 'Deselect block' : 'Select block';
         add.disabled = Boolean(restriction);
         if (restriction) dialog.querySelector('footer span').textContent = restriction;
         add.addEventListener('click', () => {
@@ -1557,17 +1557,68 @@
         return [...choices.values()].sort((a, b) => Number(b.favorite) - Number(a.favorite));
     }
 
-    function makePreset({type, title, description, preview, content, rows, favoriteKey, index: catalogIndex}) {
-        const restriction = () => {
-            if (stack.length >= 30) return 'This page has 30 blocks. Remove one before adding another.';
-            if (type === 'form' && stack.some(block => block.type === 'form')) return 'This page already has a contact form.';
-            if (pageVisibility?.value === 'members' && sectionPublicOnly({type, ...content})) {
-                return 'This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.';
+    function starterProblem({type, content}, current, checkVisibility = true) {
+        if (current.length >= blockLimit) return 'This page has ' + blockLimit + ' blocks. Remove one before adding another.';
+        if (type === 'form' && current.some(block => block.type === 'form')) return 'This page already has a contact form.';
+        if (checkVisibility && pageVisibility?.value === 'members' && sectionPublicOnly({type, ...content})) {
+            return 'This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.';
+        }
+        return '';
+    }
+
+    function choiceProblem(entry) {
+        if (!selection) return starterProblem(entry, stack);
+        if (selection.entries.includes(entry)) return '';
+        if (stack.length + selection.entries.length >= blockLimit) return 'All ' + blockLimit + ' spaces are used. Deselect a block to make room.';
+        if (entry.type === 'form' && selection.entries.some(choice => choice.type === 'form')) return 'One contact form is already selected.';
+        return starterProblem(entry, stack);
+    }
+
+    function updateChoice(item) {
+        const entry = presetByButton.get(item);
+        const index = selection?.entries.indexOf(entry) ?? -1;
+        // A single insert explains member restrictions on activation. In a
+        // group, show exclusions before the author starts choosing blocks.
+        const problem = selection ? choiceProblem(entry) : starterProblem(entry, stack, false);
+        item.disabled = !!problem;
+        const caption = item.querySelector('small');
+        caption.removeAttribute('role');
+        caption.textContent = problem || entry.caption;
+        if (selection) item.setAttribute('aria-pressed', String(index >= 0));
+        else item.removeAttribute('aria-pressed');
+        const name = item.querySelector('strong');
+        if (index >= 0) name.dataset.order = index + 1;
+        else delete name.dataset.order;
+    }
+
+    function selectStarters(next) {
+        selection = next;
+        if (!paletteFitOnly) {
+            paletteOptions.querySelectorAll('[data-insert]').forEach(updateChoice);
+            return;
+        }
+        // A form or the last available space can change the filtered page.
+        // Keep keyboard focus and the scroll position in the same results.
+        const active = document.activeElement;
+        const chosen = presetByButton.get(active);
+        const results = paletteOptions.closest('.visual-library-results');
+        const offset = results?.scrollTop;
+        filterPalette();
+        queueMicrotask(() => {
+            if (!results?.isConnected || selection !== next) return;
+            results.scrollTop = offset;
+            if (chosen && !active.isConnected) {
+                const target = Array.from(paletteOptions.querySelectorAll('[data-insert]')).find(el => presetByButton.get(el) === chosen);
+                (target || paletteSearch).focus();
             }
-            return '';
-        };
+        });
+    }
+
+    function makePreset(entry) {
+        const {type, title, caption, preview, content, rows, favoriteKey, index: catalogIndex} = entry;
         const item = button('', () => {
-            const reason = restriction();
+            if (selection) return selection.toggle(entry);
+            const reason = choiceProblem(entry);
             if (reason) {
                 captionText.setAttribute('role', 'status');
                 captionText.textContent = reason;
@@ -1576,19 +1627,19 @@
             const index = paletteInsertionIndex();
             if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
-            rememberBlock(favoriteKey);
+            rememberBlocks([entry]);
             focusInsertedBlock(index);
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
-        item.disabled = stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'));
+        presetByButton.set(item, entry);
         const layout = content.style?.layout;
         const graphic = presetGraphic(layout, rows, preview, true);
         const task = authoredTasks.get(layout);
-        const caption = description.includes(' · ') ? names[type] + ' · ' + description.split(' · ')[0] : description;
         if (task) item.setAttribute('aria-description', task);
-        const captionText = node('small', '', item.disabled ? restriction() : caption);
+        const captionText = node('small');
         item.append(graphic, node('strong', '', title), captionText);
+        updateChoice(item);
         if (!favoritesToggle || !favoritesStatus) return item;
         const control = button('', () => toggleFavorite(favoriteKey, title, control), 'studio-button studio-favorite-button');
         control.setAttribute('aria-label', 'Favorite block');
@@ -1602,7 +1653,7 @@
         if (sectionBase && previewTemplate && authoredLayouts.has(layout)
             && typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal
             && typeof ResizeObserver === 'function') {
-            const preview = button('Preview', () => openLayoutPreview(layout, title, task || caption, item, restriction()), 'studio-button studio-layout-view');
+            const preview = button('Preview', () => openLayoutPreview(layout, title, task || caption, item, choiceProblem(entry)), 'studio-button studio-layout-view');
             preview.setAttribute('aria-describedby', descriptionId);
             preview.setAttribute('aria-haspopup', 'dialog');
             card.append(preview);
@@ -1660,7 +1711,7 @@
             if (first) { event.preventDefault(); first.focus(); }
         }
     });
-    palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
+    palette.addEventListener('keydown', event => { if (!selection && event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
     historyUndo?.addEventListener('click', () => restoreHistory(-1));
     historyRedo?.addEventListener('click', () => restoreHistory(1));
     studio.addEventListener('keydown', event => {
@@ -1672,7 +1723,7 @@
     });
     form.addEventListener('submit', () => { typingGroup = null; });
     undoButton.addEventListener('click', () => {
-        if (removedBlocks.length === 0 || stack.length >= 30) return;
+        if (removedBlocks.length === 0 || stack.length >= blockLimit) return;
         const {block, index} = removedBlocks[removedBlocks.length - 1];
         if (block.type === 'form' && stack.some(current => current.type === 'form')) { setStatus('Remove the current contact form before restoring the previous one.'); return; }
         removedBlocks.pop();
@@ -1708,7 +1759,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=15'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=16'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -1735,10 +1786,19 @@
                             const previous = history[historyIndex];
                             const bytes = JSON.stringify({stack: next, removedBlocks}).length * 2;
                             if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
-                                return 'This change is too large to undo safely. Save your draft before recovering blocks.';
+                                return 'This change is too large to undo safely. Try a smaller change.';
                             }
-                            if (new TextEncoder().encode(JSON.stringify(next)).length > 262144) {
-                                return 'This would make the page too large to save. Try a smaller block.';
+                            // BuilderPageSubmission counts UTF-8 values across
+                            // the page, including metadata outside the stack.
+                            const fields = Object.fromEntries(new FormData(form));
+                            fields.content_mode = 'blocks';
+                            fields.block_stack_json = JSON.stringify(next);
+                            delete fields._csrf;
+                            delete fields.draft_request_id;
+                            const encoder = new TextEncoder();
+                            const total = Object.values(fields).reduce((n, field) => n + encoder.encode(field).length, 0);
+                            if (total > pageLimit) {
+                                return 'This would make the page too large to save. Shorten the page or add fewer blocks.';
                             }
                             return '';
                         },
@@ -1775,6 +1835,31 @@
                     },
                     library: {
                         palette,
+                        selectStarters, blockLimit,
+                        insertionIndex: paletteInsertionIndex,
+                        thumbnail(entry) {
+                            return presetGraphic(entry.content.style?.layout, entry.rows, entry.preview, false);
+                        },
+                        // Recheck the original catalog objects against the live
+                        // page in order, including forms earlier in this group.
+                        plan(entries, at) {
+                            if (!entries.length || !Number.isInteger(at) || at < 0 || at > stack.length
+                                || entries.some(entry => catalog[entry.index] !== entry)) return {issue: stalePlacement};
+                            const blocks = stack.slice();
+                            let index = at;
+                            for (const entry of entries) {
+                                const issue = starterProblem(entry, blocks);
+                                if (issue) return {issue};
+                                blocks.splice(index++, 0, {type: entry.type, ...JSON.parse(JSON.stringify(entry.content))});
+                            }
+                            return {blocks};
+                        },
+                        insert(entries, blocks, index) {
+                            stack = blocks;
+                            rememberBlocks(entries);
+                            focusInsertedBlock(index);
+                            setStatus(entries.length === 1 ? 'Block added.' : entries.length + ' blocks added. Undo removes them together.');
+                        },
                         open(index, trigger) {
                             const block = stack[index];
                             setPalette(true, trigger, block ? {block, side: 'after'} : null);
