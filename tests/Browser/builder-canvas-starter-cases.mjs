@@ -45,7 +45,9 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
 
     test('Canvas page designs preview every active single page without writing or following links', {timeout: 90000}, async t => {
         const {page, chooser, use, preview, noWrites, requests} = await open(t);
-        const covers = await chooser.locator('.starter-art').evaluateAll(nodes => nodes.map(node => node.innerHTML));
+        const covers = await chooser.locator('.starter-art').evaluateAll(nodes => nodes.map(node =>
+            node instanceof HTMLImageElement ? 'image:' + node.getAttribute('src') : 'svg:' + node.innerHTML));
+        assert.equal(covers.length, 19, 'every installed page set renders its own cover');
         assert.equal(new Set(covers).size, 19, 'every installed page set has its own cover');
         const buttons = chooser.locator('[data-starter-page]');
         const paths = await buttons.evaluateAll(nodes => nodes.map(node => node.dataset.starterPage));
