@@ -7,9 +7,13 @@ use App\Support\SavedTimestamp;
 use DateTimeImmutable;
 use DateTimeZone;
 
-/** Read-only interpretation of the already tenant-scoped service detail. No probes or writes. */
+/**
+ * Read-only interpretation of the already tenant-scoped service detail. No probes or writes.
+ * @psalm-api Used by the customer launch checklist.
+ */
 final class SiteHealthChecklist
 {
+    private const CUSTOM_COVERAGE = 'SiteCritter backups do not protect this custom website’s files, uploads, or application database.';
     private const DELIVERY_HOLD_STATUSES = ['suspending', 'suspended', 'on_hold', 'reactivating'];
 
     /** @param array<mixed> $service
@@ -40,7 +44,7 @@ final class SiteHealthChecklist
         if ($domain !== null) {
             $dnsText = 'No usable delegation check time is recorded. Review the domain and run its check when ready.';
             if ($checked !== null) {
-                $hasError = !empty($domain['delegation_error']);
+                $hasError = DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null);
                 $stale = $this->stale($checked, $now, 86400);
                 $dnsState = match (true) {
                     $stale => 'stale',
@@ -60,7 +64,13 @@ final class SiteHealthChecklist
                 }
             }
         }
-        $checks = [$this->check($now, 'Domain and DNS', $dnsState, $dnsText, null,
+        $dnsSummary = match (true) {
+            $savedDomains === [] => 'No connected domain',
+            $domain === null => 'Primary domain unclear',
+            $checked === null => 'No dated DNS check',
+            default => 'Checked ' . $this->age($checked, $now),
+        };
+        $checks = [$this->check($now, 'Domain and DNS', $dnsState, $dnsText, $dnsSummary,
             $savedDomains === [] ? 'Connect a domain' : 'Review domain setup',
             $base . $domainAnchor, $checked, 'Last delegation check')];
 
@@ -106,7 +116,7 @@ final class SiteHealthChecklist
             $domainReady = in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active'], true);
             $managed = $candidate && $domainReady;
             $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
-            if ($managed && !$lastDay) {
+            if ($managedRenewalWindow !== null && $managed && !$lastDay) {
                 $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
                 $sslState = 'recorded';
                 $sslAction = 'View saved certificate';
@@ -130,7 +140,17 @@ final class SiteHealthChecklist
         }
         $certificateId = CustomerSupportGrants::id($certificate['id'] ?? null);
         $certificateAnchor = $exactWebsiteRecord && !$mismatchedHostname && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
-        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, $sslAction, $base . $certificateAnchor, $issued, 'Certificate issued');
+        $sslSummary = match (true) {
+            $domainId === null => 'Primary domain needed',
+            $certificate === [] => 'No saved certificate',
+            $mismatchedHostname => 'Different hostname',
+            $sslState === 'pending' => 'Request in progress',
+            $issuer === 'simulated' => 'Simulation only',
+            $issued !== null => 'Issued ' . $this->age($issued, $now),
+            default => 'No usable issue date',
+        };
+        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, $sslSummary,
+            $sslAction, $base . $certificateAnchor, $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
@@ -143,20 +163,20 @@ final class SiteHealthChecklist
         if ($this->deliveryHeld($service)) {
             $checks[] = $this->check($now, 'Website delivery', 'on hold',
                 'This website is on hold or still returning from a hold. Earlier publication or HTTPS records do not confirm it is available now.',
-                null, 'Review website status', $base . '#website');
+                'Delivery paused', 'Review website status', $base . '#website');
         } elseif ($preparedRawHosting) {
             $checks[] = $this->check($now, 'Website delivery', 'pending',
                 'The saved hosting setup is prepared, but the website is not public yet. SiteCritter still needs to verify public access. You do not need to publish in Builder.',
-                null, 'Review hosting setup', $base . '#website');
+                'Hosting prepared', 'Review hosting setup', $base . '#website');
         } elseif ($customHosting) {
             $deliveryText = $website === []
                 ? 'No Builder publication is on record. A custom site does not need Builder. SiteCritter has not verified public delivery here.'
                 : 'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.';
             $checks[] = $this->check($now, 'Website delivery', 'unknown', $deliveryText,
-                null, 'Review hosting setup', $base . '#website');
+                'Managed outside Builder', 'Review hosting setup', $base . '#website');
         } else {
             $published = $this->time($website['published_at'] ?? null, $now);
-            $status = $website['publish_status'] ?? '';
+            $status = is_string($website['publish_status'] ?? null) ? $website['publish_status'] : '';
             $publishState = match ($status) {
                 'draft', 'publishing', 'queued' => 'pending',
                 'failed' => 'failed',
@@ -164,7 +184,7 @@ final class SiteHealthChecklist
                 default => 'unknown',
             };
             $publishText = match ($status) {
-                'published' => 'A saved publication is recorded. Public delivery and the current live release have not been verified here.',
+                'published' => 'A publication is on record. This does not confirm whether visitors see your selected release. Check the saved website details.',
                 'draft' => 'This website is saved as a draft. Review its content before choosing whether to publish.',
                 'publishing', 'queued' => 'Publication is recorded as pending. Review website details for its outcome.',
                 'failed' => 'The saved publication reports a failure. Review website details before trying again.',
@@ -184,7 +204,16 @@ final class SiteHealthChecklist
                 }
             }
             $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
-            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, null, $action, $destination, $published, $publicationTimeLabel);
+            $publicationSummary = match ($status) {
+                'draft' => 'Draft in Builder',
+                'publishing', 'queued' => 'Waiting for a result',
+                'failed' => 'Review the last attempt',
+                'unpublished' => $published === null ? 'Withdrawn' : 'Withdrawn ' . $this->age($published, $now),
+                'published' => $published === null ? 'Saved publication' : 'Saved ' . $this->age($published, $now),
+                default => 'No publication details',
+            };
+            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, $publicationSummary,
+                $action, $destination, $published, $publicationTimeLabel);
         }
 
         $backups = (array) ($service['backups'] ?? []);
@@ -257,7 +286,9 @@ final class SiteHealthChecklist
         } elseif (($latest['status'] ?? '') !== 'completed') {
             $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
-            $backupText = 'The latest backup outcome is unavailable. Review backups and any earlier completed copy.';
+            $backupText = $backups === []
+                ? 'No backup is on record. Review backup options before changing your website.'
+                : 'The latest backup outcome is unavailable. Review backups and any earlier completed copy.';
         } elseif ($latestCompletedAt === null) {
             $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
@@ -272,8 +303,8 @@ final class SiteHealthChecklist
             default => 'Confirm the scope of the selected backup before relying on it.',
         };
         if ($customHosting) {
-            $coverage = 'SiteCritter backups do not protect this custom website’s files, uploads, or application database. '
-                . 'Before relying on a backup, confirm you have a separate copy and a way to restore it. ' . $coverage;
+            $coverage = self::CUSTOM_COVERAGE
+                . ' Before relying on a backup, confirm you have a separate copy and a way to restore it. ' . $coverage;
             if (!in_array($backupState, ['failed', 'pending'], true)) {
                 $backupState = 'not covered';
                 $backupReference = null;
@@ -285,7 +316,20 @@ final class SiteHealthChecklist
             'Review backup #' . $backupReference,
             $base . '?backup_reference=' . $backupReference . '#backup-record-' . $backupReference,
         ] : ['Review backups', $base . '#backups'];
-        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, $latestCompletedAt !== null ? 'Backup completion' : 'Latest completion');
+        $backupSummary = match (true) {
+            $customHosting => 'Separate copy needed',
+            $backups === [] => 'No backup on record',
+            $completed === null => 'No dated completion',
+            $latestCompletedAt === null => 'Earlier completion ' . $this->age($completed, $now),
+            default => 'Completed ' . $this->age($completed, $now),
+        };
+        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage,
+            $backupSummary, $backupAction[0], $backupAction[1], $completed,
+            $latestCompletedAt !== null ? 'Backup completion' : 'Latest completion');
+        // A queued or failed backup request does not extend coverage to a custom site.
+        if ($customHosting) {
+            $backupCheck['coverage_notice'] = self::CUSTOM_COVERAGE . ' Keep a separate copy and confirm you can restore it before launch.';
+        }
         if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null && $lastUsableId !== $backupReference
             && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
             $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $lastUsableId;
@@ -363,24 +407,22 @@ final class SiteHealthChecklist
                     : ($service['suspension_reason'] ?? null) !== null));
     }
 
-    /** @param array<mixed> $service */
-    public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
+    /**
+     * One unambiguous, canonical hostname is required both for the check workspace
+     * and for any shortcut or result shown here. DNS readiness is a separate step.
+     * @param array<mixed> $service
+     * @return array{domainId:int,hostname:string,dnsReady:bool}|null
+     */
+    public function connectionTarget(array $service): ?array
     {
-        $website = is_array($service['website'] ?? null) ? $service['website'] : [];
-        if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
-            || $this->deliveryHeld($service) || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
-            return null;
-        }
-
         $primary = $this->primaryDomains((array) ($service['domains'] ?? []));
         if (count($primary) !== 1) {
             return null;
         }
         $domain = $primary[0];
-        $id = (int) ($domain['id'] ?? 0);
+        $id = CustomerSupportGrants::id($domain['id'] ?? null);
         $host = $domain['domain_name'] ?? null;
-        if ($id <= 0 || !is_string($host) || !empty($domain['delegation_error'])
-            || !in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active', 'active'], true)) {
+        if ($id === null || !is_string($host)) {
             return null;
         }
         try {
@@ -392,9 +434,32 @@ final class SiteHealthChecklist
         } catch (\RuntimeException) {
             return null;
         }
+        return [
+            'domainId' => $id,
+            'hostname' => $host,
+            'dnsReady' => !DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null)
+                && in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active', 'active'], true),
+        ];
+    }
+
+    /** @param array<mixed> $service */
+    public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
+    {
+        $website = is_array($service['website'] ?? null) ? $service['website'] : [];
+        if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
+            || $this->deliveryHeld($service) || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
+            return null;
+        }
+
+        $target = $this->connectionTarget($service);
+        if ($target === null || !$target['dnsReady']) {
+            return null;
+        }
+        $id = $target['domainId'];
+        $host = $target['hostname'];
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         foreach ((array) ($service['certificates'] ?? []) as $certificate) {
-            if (!is_array($certificate) || (int) ($certificate['domain_id'] ?? 0) !== $id) {
+            if (!is_array($certificate) || CustomerSupportGrants::id($certificate['domain_id'] ?? null) !== $id) {
                 continue;
             }
             $issued = SavedTimestamp::parse($certificate['issued_at'] ?? null);
@@ -427,16 +492,113 @@ final class SiteHealthChecklist
                 && !(($observation['tls'] ?? null) === 'passed' && ($observation['observedCertificateExpired'] ?? false) === true))) {
             return false;
         }
-        $domains = $this->primaryDomains((array) ($service['domains'] ?? []));
-        if (count($domains) !== 1) {
-            return false;
-        }
-        $domainId = CustomerSupportGrants::id($domains[0]['id'] ?? null);
-        /** @var mixed $hostname */
-        $hostname = $observation['hostname'] ?? null;
+        return $this->matchesPrimaryDomain($service, $observation);
+    }
 
-        return $domainId !== null && ($observation['domainId'] ?? null) === $domainId
-            && is_string($hostname) && $hostname !== '' && $hostname === ($domains[0]['domain_name'] ?? null);
+    /**
+     * A domain can change between loading the overview and reading the saved check.
+     * Bind all check labels and actions to the same primary record as the overview.
+     * @param array<mixed> $service
+     * @param array<string,mixed> $observation
+     */
+    public function matchesPrimaryDomain(array $service, array $observation): bool
+    {
+        $target = $this->connectionTarget($service);
+
+        return $target !== null && ($observation['domainId'] ?? null) === $target['domainId']
+            && ($observation['hostname'] ?? null) === $target['hostname'];
+    }
+
+    /**
+     * Offer one path forward when no failure, hold or time-sensitive record takes
+     * priority. Missing evidence calls for guidance, never an invented failure.
+     *
+     * @param array<mixed> $service
+     * @param array<string,mixed>|null $observation
+     * @return array{title:string,description:string,action_label:string,action_url:string}|null
+     * @psalm-api Called by the launch checklist view.
+     */
+    public function suggestedStep(array $service, ?array $observation): ?array
+    {
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        if ($serviceId === null || ($service['service_type'] ?? null) !== 'website_hosting' || $this->deliveryHeld($service)) {
+            return null;
+        }
+        $base = '/services/' . $serviceId;
+        if (!in_array($service['status'] ?? null, ['runtime_ready', 'active'], true)) {
+            return [
+                'title' => 'Start with your hosting setup',
+                'description' => 'Check the service status before setting up your website address.',
+                'action_label' => 'See hosting progress', 'action_url' => $base . '#website',
+            ];
+        }
+
+        $domains = (array) ($service['domains'] ?? []);
+        if ($domains === []) {
+            return [
+                'title' => 'Start with your website address',
+                'description' => 'Connect a domain you own or look for a new one. You can review the options before making a change.',
+                'action_label' => 'Open domain setup', 'action_url' => $base . '#primary-domain',
+            ];
+        }
+        $target = $this->connectionTarget($service);
+        if ($target === null) {
+            return [
+                'title' => 'Find your primary address',
+                'description' => 'One valid domain must be marked primary to match DNS and HTTPS records to your website.',
+                'action_label' => 'See connected domains', 'action_url' => $base . '#domains',
+            ];
+        }
+
+        if (!$target['dnsReady']) {
+            return [
+                'title' => 'Check where your domain points',
+                'description' => 'Compare your domain’s nameservers with the ones listed for this website.',
+                'action_label' => 'See domain instructions', 'action_url' => $base . '#connected-domain-' . $target['domainId'],
+            ];
+        }
+        if ($service['status'] !== 'active') {
+            return [
+                'title' => 'Your hosting is prepared',
+                'description' => 'Check the saved setup details. You can check public access after hosting becomes active.',
+                'action_label' => 'View hosting progress', 'action_url' => $base . '#website',
+            ];
+        }
+
+        $canCheck = ($service['connection_workspace_available'] ?? false) === true && SiteConnectionService::mayOfferCheck($service);
+        if ($canCheck) {
+            $matched = $observation !== null && $this->matchesPrimaryDomain($service, $observation);
+            $reason = match (true) {
+                !$matched => 'Review the public DNS, HTTPS and verification file for this address.',
+                ($observation['verificationExpired'] ?? false) === true => 'Prepare a new verification file before checking this address again.',
+                ($observation['stale'] ?? null) !== false => 'The last check is over 15 minutes old. Get a fresh result before sharing the address.',
+                ($observation['tlsExpiryAttention'] ?? false) === true => 'The certificate seen in the saved check needs a new review.',
+                ($observation['dns'] ?? null) !== 'passed' || ($observation['tls'] ?? null) !== 'passed'
+                    || ($observation['content'] ?? null) !== 'passed' => 'Some checks have no passing result. Review the connection and check again when ready.',
+                default => null,
+            };
+            if ($reason !== null) {
+                return [
+                    'title' => $matched ? 'Refresh the connection check' : 'Check public access',
+                    'description' => $reason,
+                    'action_label' => 'Open connection checks', 'action_url' => $base . '/connection',
+                ];
+            }
+        }
+
+        if ($this->savedPublicAddress($service) === null) {
+            return [
+                'title' => 'Review the saved HTTPS details',
+                'description' => 'There is no saved HTTPS address to open from here. Review the certificate for your primary domain.',
+                'action_label' => 'See certificate details', 'action_url' => $base . '#ssl',
+            ];
+        }
+
+        return [
+            'title' => 'See what visitors see',
+            'description' => 'Check that your address opens the right pages and try your menu on a phone.',
+            'action_label' => 'See manual checks', 'action_url' => '#site-health-manual-steps',
+        ];
     }
 
     /** @param array<mixed> $website */
@@ -471,11 +633,22 @@ final class SiteHealthChecklist
     }
 
     /** @return array<string, string|null> */
-    private function check(DateTimeImmutable $now, string $title, string $state, string $description, ?DateTimeImmutable $verified, string $action, string $url, ?DateTimeImmutable $recorded = null, string $recordLabel = 'Record time'): array
-    {
+    private function check(
+        DateTimeImmutable $now,
+        string $title,
+        string $state,
+        string $description,
+        string $summary,
+        string $action,
+        string $url,
+        ?DateTimeImmutable $recorded = null,
+        string $recordLabel = 'Record time',
+    ): array {
         return ['title' => $title, 'state' => $state, 'description' => $description,
-            'verified_at' => $verified?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ($verified ? ' UTC' : ''),
-            'recorded_at' => $recorded?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ($recorded ? ' UTC' : ''),
+            'summary' => $summary,
+            // A saved event timestamp does not verify live delivery.
+            'verified_at' => '',
+            'recorded_at' => $recorded !== null ? $recorded->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ' UTC' : '',
             'recorded_age' => $recorded !== null ? $this->age($recorded, $now) : '',
             'record_label' => $recordLabel, 'action_label' => $action, 'action_url' => $url];
     }

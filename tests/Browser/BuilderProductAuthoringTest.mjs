@@ -84,8 +84,15 @@ async function indexContrast(page){return page.evaluate(()=>{
  });}
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`Builder landing palette and keyboard tasks stay readable at ${width}px ${theme} without JavaScript`,{timeout:60000},async t=>{
  const e=await environment(t,width,theme,false),{page,fixture}=e;await fixture({control:'template_catalog',path:base});
- for(const empty of [false,true]){if(empty)await fixture({control:'empty_pages',path:base});await page.goto(origin+base);
-  for(const scale of [100,200]){await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',scale);
+ for(const empty of [false,true]){if(empty)await fixture({control:'empty_pages',path:base});
+  for(const scale of [100,200]){
+   await page.goto(origin+base);
+   await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',scale);
+   const tools=page.getByRole('navigation',{name:'Builder tools'}),review=tools.getByRole('link',{name:'Redirects and publish review',exact:true});
+   // Start where a keyboard visitor lands. The overview provides a direct route
+   // to review without cycling through every control in the optional gallery.
+   for(let i=0;i<45&&!await review.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+   assert.equal(await review.evaluate(el=>el===document.activeElement),true,'the native overview reaches publish review directly');
    const siteTools=page.locator('.builder-tools-panel');if(!await siteTools.evaluate(el=>el.open))await siteTools.locator(':scope>summary').press('Enter');
    const starter=page.locator('[data-starter-gallery]');
    if(!await starter.evaluate(el=>el.open))await starter.locator(':scope>summary').press('Enter');
@@ -95,8 +102,9 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`Builder 
    if(!await replacement.evaluate(el=>el.open))await replacement.locator('summary').press('Enter');
    assert.equal(await page.getByRole('button',{name:'Apply Site Template',exact:true}).count(),1,'only the reviewed design exposes a replacement action');
    const menu=page.locator('.site-navigation-compact');if(await menu.isVisible()&&!await menu.evaluate(el=>el.open))await menu.locator(':scope>summary').press('Enter');
-   const tools=page.getByRole('navigation',{name:'Builder tools'}),review=tools.getByRole('link',{name:'Redirects and publish review',exact:true});
-   await review.scrollIntoViewIfNeeded();for(let i=0;i<160&&!await review.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');assert.equal(await review.evaluate(el=>el===document.activeElement),true,'keyboard reaches review without script');
+   // Sample the focused review link with the native disclosures still expanded.
+   await tools.getByRole('link',{name:'Review links',exact:true}).press('Tab');
+   assert.equal(await review.evaluate(el=>el===document.activeElement),true,'review stays next in the overview keyboard order');
    const data=await indexContrast(page);assert.equal(data.overflow,false,`landing fits ${scale}% text: ${JSON.stringify(data.overflowElements)}`);assert.equal(data.canvas,theme==='dark'?'rgb(24, 23, 26)':'rgb(247, 247, 248)','landing adopts the real shared workspace canvas');assert.ok(data.samples.length>=15,'checks header, status, tools, Website menu and primary action');for(const sample of data.samples)assert.ok(sample.contrast>=4.5,`${sample.selector}: ${sample.text} has contrast ${sample.contrast.toFixed(2)}`);assert.ok(data.focus.width>=3&&data.focus.outline!=='none'&&data.focus.contrast>=3,'keyboard focus has a visible contrasting outline: '+JSON.stringify(data.focus));assert.equal(await review.getAttribute('href'),base+'/releases');assert.equal(await page.getByRole('link',{name:'Create page',exact:true}).getAttribute('href'),base+'/pages/create#design');assert.equal(e.posts.length,0,'reading and opening native menus never mutates');for(const action of await page.locator('.starter-gallery .starter-sample,.starter-replace[open] button').all()){const layout=await action.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return{height:r.height,line:parseFloat(s.lineHeight),padding:parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)}});assert.ok(layout.height<=layout.line*4+layout.padding+3,'starter Preview/Apply labels retain readable word layout');}
    if(!empty){const table=page.getByRole('table',{name:'Pages',exact:true});assert.equal(await table.getByRole('columnheader').count(),6);assert.equal(await table.getByRole('rowheader').count(),2);for(const row of await page.locator('.builder-page-row').all()){assert.equal(await row.getByRole('cell').count(),5);for(const cell of await row.getByRole('cell').all()){const ids=(await cell.getAttribute('headers')).split(' ');for(const id of ids)assert.equal(await page.locator('[id="'+id+'"]').count(),1,'cells retain real column and page header associations');}if(width===390){assert.equal(await row.locator('.builder-page-field-label:visible').count(),5);for(const action of await row.getByRole('link').all()){const layout=await action.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return{width:r.width,height:r.height,line:parseFloat(s.lineHeight),padding:parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)}});assert.ok(layout.width>=Math.min(150,await row.evaluate(el=>el.getBoundingClientRect().width))-1,'page action has useful word width');assert.ok(layout.height<=layout.line*3+layout.padding+3,'Preview/Copy actions wrap at words rather than letters');}}}}
 
