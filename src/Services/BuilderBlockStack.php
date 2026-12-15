@@ -115,7 +115,7 @@ final class BuilderBlockStack
             }
             if ($type === 'features' || $type === 'gallery') {
                 $items = $row->items ?? [];
-                if (!is_array($items) || count($items) > self::MAX_ITEMS) {
+                if (!is_array($items) || !array_is_list($items) || count($items) > self::MAX_ITEMS) {
                     self::invalid('Use up to ' . self::MAX_ITEMS . ' items in block ' . $position . '.');
                 }
                 $settings = [];
@@ -328,6 +328,23 @@ final class BuilderBlockStack
         return false;
     }
 
+    /** @return array<string, mixed>|null */
+    private static function recoveryGalleryPhoto(mixed $source): ?array
+    {
+        if (!$source instanceof \stdClass) {
+            return null;
+        }
+        $photo = [];
+        foreach (['alt', 'caption'] as $key) {
+            $value = self::optionString($source->{$key} ?? null);
+            if ($value !== null) {
+                $photo[$key] = $value;
+            }
+        }
+        self::recoverFocus($photo, $source->focus ?? null, 'focus');
+        return $photo === [] ? null : $photo;
+    }
+
     /** Request-local editor recovery; only controlled types and scalar fields are retained.
      * @return list<array<string,mixed>>|null */
     public static function recover(string $raw): ?array
@@ -372,7 +389,9 @@ final class BuilderBlockStack
             if (is_array($row->items ?? null)) {
                 $block['items'] = array_values(array_filter($row->items, is_string(...)));
             }
-            if (($type === 'hero' || $type === 'content') && isset($row->image_focus) && !empty($block['image_url'])) {
+            $imageUrl = self::optionString($block['image_url'] ?? null) ?? '';
+            if (($type === 'hero' || $type === 'content') && isset($row->image_focus)
+                && $imageUrl !== '' && $imageUrl !== '0') {
                 self::recoverFocus($block, $row->image_focus);
             }
             if ($type === 'gallery' && is_array($row->photo_settings ?? null) && is_array($row->items ?? null)
@@ -382,17 +401,7 @@ final class BuilderBlockStack
                     if (!is_string($image)) {
                         continue;
                     }
-                    $source = $row->photo_settings[$index];
-                    $photo = [];
-                    if ($source instanceof \stdClass) {
-                        foreach (['alt', 'caption'] as $key) {
-                            if (is_string($source->{$key} ?? null)) {
-                                $photo[$key] = $source->{$key};
-                            }
-                        }
-                        self::recoverFocus($photo, $source->focus ?? null, 'focus');
-                    }
-                    $photos[] = $photo ?: null;
+                    $photos[] = self::recoveryGalleryPhoto($row->photo_settings[$index] ?? null);
                 }
                 if (array_filter($photos) !== []) {
                     $block['photo_settings'] = $photos;

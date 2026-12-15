@@ -6,6 +6,20 @@ namespace App\View;
 
 final class SiteNavigationView
 {
+    /** @param array<mixed>|null $actor */
+    public static function switchLink(int $id, ?string $type, ?array $actor, string $section): string
+    {
+        $roles = (array) ($actor['roles'] ?? []);
+        if ($id < 1 || ($type !== null && $type !== 'website_hosting')
+            || !in_array('customer', $roles, true) || in_array('admin', $roles, true)
+            || isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) || isset($actor['support_mode'])) {
+            return '';
+        }
+        $tool = \App\Services\WebsiteDirectory::tool($section);
+        $href = '/services/' . $id . '/switch-website' . ($tool === 'overview' ? '' : '?tool=' . $tool);
+        return '<a class="site-link" href="' . self::escape($href) . '">Switch website</a>' . PHP_EOL;
+    }
+
     /** @param array<mixed>|null $authUser */
     public static function render(
         int $serviceId,
@@ -93,6 +107,9 @@ foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
     $siteNavGroupMarkup = '';
     foreach ($siteNavGroup['sections'] as $siteNavSection) {
         $siteNavGroupMarkup .= $siteNavigationGroupLinks[$siteNavGroupKey][$siteNavSection] ?? '';
+        if ($siteNavSection === 'overview') {
+            $siteNavGroupMarkup .= self::switchLink($serviceId, $serviceType, $authUser, $siteNavigationSection);
+        }
     }
     $siteNavigationLinks .= '<div class="site-navigation-group" data-site-navigation-group="' . self::escape($siteNavGroupKey) . '" role="group" aria-label="' . self::escape($siteNavGroup['label']) . '">'
         . '<span class="site-navigation-group-title" aria-hidden="true">' . self::escape($siteNavGroup['label']) . '</span>'
