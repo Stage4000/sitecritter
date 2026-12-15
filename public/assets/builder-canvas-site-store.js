@@ -17,6 +17,14 @@ export function siteStore(form, identity, part) {
             pages.add(page.id);
         }
         const design = snapshot.design;
+        if (part === 'styles') {
+            return pages.size === 0 && design && Object.keys(design).length === 6 &&
+                ['page','site'].includes(design.source) && typeof design.color === 'string' && /^#[\da-f]{6}$/.test(design.color) &&
+                ['original','linen','grove','coast','clay','iris','slate'].includes(design.palette) &&
+                ['original','modern','editorial','humanist'].includes(design.font) &&
+                ['original','square','soft','pill'].includes(design.buttons) &&
+                ['narrow','standard','wide'].includes(design.width);
+        }
         if (!design || !['paper','ink','color'].includes(design.tone) || !/^#[\da-f]{6}$/.test(design.color) ||
             (design.action !== '' && !pages.has(design.action)) || !Array.isArray(design.items)) return false;
         for (const item of design.items) {

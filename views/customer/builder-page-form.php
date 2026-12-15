@@ -147,8 +147,11 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         <?php endif; ?>
     </form>
 
+    <?php $siteAccent = ($website['theme']['site_styles']['source'] ?? '') === 'site'
+        ? \App\Services\BuilderSiteSettings::fullAccent($website['theme']['accent'] ?? null) : ''; ?>
     <form
         id="builder-editor-form"
+        data-site-accent="<?= e($siteAccent) ?>"
         data-unsaved="<?= !empty($draft_unsaved) ? 'true' : 'false' ?>"
         data-inline-draft="<?= $mode === 'edit' ? 'true' : 'false' ?>"
         data-draft-paused="<?= !empty($draft_inline_paused) ? 'true' : 'false' ?>"
@@ -282,13 +285,11 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                         <div class="mb-3">
                             <?php
                             // Older drafts accept #rgb. A native color input needs #rrggbb or it silently submits black.
-                            $pageAccent = \App\Services\BuilderSiteSettings::accentColor($editor['accent_color'] ?? null) ?? '#0d6efd';
-                            if (strlen($pageAccent) === 4) {
-                                $pageAccent = '#' . $pageAccent[1] . $pageAccent[1] . $pageAccent[2] . $pageAccent[2] . $pageAccent[3] . $pageAccent[3];
-                            }
+                            $pageAccent = \App\Services\BuilderSiteSettings::fullAccent($editor['accent_color'] ?? null);
                             ?>
                             <label class="form-label" for="page-accent">Accent color</label>
                             <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e($pageAccent) ?>">
+                            <p class="form-text" data-site-color-note<?= $siteAccent === '' ? ' hidden' : '' ?>>Site styles use <strong><?= e(strtoupper($siteAccent)) ?></strong> on every page. Your page accent stays saved for later.</p>
                         </div>
 </details></section>
         <div class="card table-card mb-4 builder-action-bar">

@@ -33,6 +33,12 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
                 </svg>
                 Site footer
             </button>
+            <button type="button" data-site-styles class="studio-button" aria-haspopup="dialog">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <circle cx="7" cy="7" r="5"/><circle cx="13" cy="7" r="5"/><circle cx="10" cy="13" r="5"/>
+                </svg>
+                Site styles
+            </button>
         <?php endif; ?>
     </div>
     <p id="visual-pages-note" role="status" hidden></p>

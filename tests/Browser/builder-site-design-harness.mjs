@@ -32,7 +32,7 @@ export function siteDesignHarness({fixture, mount, origin, base}, part) {
         };
         const save = async () => {
             await panel.locator('[data-design-save]:enabled').press('Enter');
-            await panel.getByText(part === 'footer' ? /Footer saved/ : /Header saved/).waitFor();
+            await panel.getByText({footer: /Footer saved/, header: /Header saved/, styles: /Site styles saved/}[part]).waitFor();
             await ready();
         };
         return {page, editor, panel, opener, frame, ready, save, launch, call, requests, before};

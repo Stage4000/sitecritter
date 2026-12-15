@@ -62,7 +62,7 @@ return [
             $selected = $fixture->publication->selectedDelivery(1, 10);
             $revisions = $db->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll();
             $editor = new BuilderSiteDesignEditor($app);
-            $read = static fn () => $editor->read(1, 1, 10, '1:1:10:20', true);
+            $read = static fn () => $editor->read(1, 1, 10, '1:1:10:20', 'footer');
             $save = static fn (string $version, BuilderFooterEdit $edit) =>
                 $editor->save(1, 1, 10, '1:1:10:20', $version, $edit, static function (): void {});
             $first = $read();
@@ -102,7 +102,7 @@ return [
                 'opaque' => (object) ['keep' => (object) []]];
             $db->prepare('UPDATE websites SET theme_json=? WHERE id=20')->execute([json_encode($theme, JSON_THROW_ON_ERROR)]);
             $editor = new BuilderSiteDesignEditor($fixture->app);
-            $before = $editor->read(1, 1, 10, '1:1:10:20', true);
+            $before = $editor->read(1, 1, 10, '1:1:10:20', 'footer');
             test_assert_same(null, $before['design']['details']['social_links']);
             $apply = static fn ($links) => $editor->save(1, 1, 10, '1:1:10:20', $before['version'],
                 $footer([], ['social_links' => $links]), static function (): void {});

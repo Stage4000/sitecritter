@@ -7,8 +7,8 @@ import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
 import {createPageSettings} from './builder-canvas-page.js?v=6';
-import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=5';
-import {connectSiteDesign} from './builder-canvas-site.js?v=1';
+import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
+import {connectSiteDesign} from './builder-canvas-site.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectReleasePanel} from './builder-canvas-release.js?v=2';
@@ -164,11 +164,25 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     let revealSitePart;
+    function showSiteAccent(color) {
+        form.dataset.siteAccent = color;
+        for (const container of [form, dialog]) {
+            const note = container.querySelector('[data-site-color-note]');
+            if (!note) continue;
+            note.hidden = !color;
+            note.querySelector('strong').textContent = color.toUpperCase();
+        }
+    }
+    showSiteAccent(form.dataset.siteAccent || '');
     const editSite = connectSiteDesign({
-        dialog, form, render, signal, commit: inline.commit, rememberUpload,
-        saved(part, layout) {
-            template.dataset[part + 'Active'] = String(layout !== 'original');
-            revealSitePart = layout === 'original' ? null : part;
+        dialog, form, render, read, signal, commit: inline.commit, rememberUpload,
+        saved(part, design) {
+            if (part === 'styles') {
+                showSiteAccent(design.source === 'site' ? design.color : '');
+            } else {
+                template.dataset[part + 'Active'] = String(design.layout !== 'original');
+                revealSitePart = design.layout === 'original' ? null : part;
+            }
             requestPreview(true);
         },
     });

@@ -5,7 +5,7 @@ export function createRenderer(form, payload) {
     if (!/^[1-9]\d*$/.test(service)) throw new Error('Missing website');
     const field = name => form.elements.namedItem(name);
 
-    return async function render(signal, {view = 'blocks', blocks = payload.value, header = null, footer = null} = {}) {
+    return async function render(signal, {view = 'blocks', blocks = payload.value, header = null, footer = null, styles = null} = {}) {
         const body = new URLSearchParams({
             _csrf: field('_csrf').value,
             page_id: form.dataset.pageId,
@@ -17,6 +17,7 @@ export function createRenderer(form, payload) {
             body.set('view', view);
             if (header) body.set('header', JSON.stringify(header));
             if (footer) body.set('footer', JSON.stringify(footer));
+            if (styles) body.set('styles', JSON.stringify(styles));
             body.set('path', field('slug').value);
             body.set('menu', field('access_visibility')?.value === 'members' ? 'members'
                 : form.querySelector('#builder-page-hide-navigation').checked ? 'hidden' : 'visible');
