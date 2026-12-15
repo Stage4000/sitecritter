@@ -336,7 +336,11 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
             assert.equal(stack[2].button.url, '/contact');
             await editor.locator('[data-canvas-publish]').press('Enter');
             await editor.locator('[data-release-action]').press('Enter');
-            await editor.locator('[data-release-website]').press('Enter');
+            // Wait for the real save receipt to expose the next keyboard action.
+            await editor.locator('[data-release-state][data-confirmed]').waitFor();
+            const openWebsite = editor.locator('[data-release-website]');
+            await openWebsite.waitFor();
+            await openWebsite.press('Enter');
             const viewer = page.locator('dialog.website-preview[open]');
             const site = viewer.frameLocator('.wpv-viewport iframe');
             const button = site.getByRole('link', {name: 'Find a workshop'});

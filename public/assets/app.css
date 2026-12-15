@@ -482,8 +482,11 @@ body {
     }
 }
 #sitecritter-app-main:has(> .site-home) { padding-block: 0 !important; }
-body:has(> #sitecritter-app-main > :is(.site-home, .site-auth)) .site-brand { min-inline-size: 0; max-inline-size: 100%; white-space: normal; margin-inline-end: 0; }
-body:has(> #sitecritter-app-main > :is(.site-home, .site-auth)) .site-brand > span:last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.site-public-panel .site-header .site-brand { min-inline-size: 0; max-inline-size: 100%; white-space: normal; margin-inline-end: 0; }
+.site-public-panel .site-header .site-brand > span:last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+/* Recovery screens also appear outside the signed-in panel. A long word
+   must wrap inside its column when the visitor increases the text size. */
+#sitecritter-app-main > :is(.container, .site-workspace) > h1 { overflow-wrap: anywhere; }
 .site-home h1, .site-home h2, .site-home h3 { color: var(--home-ink); font-weight: 750; letter-spacing: -.045em; }
 .site-home-hero { display: grid; gap: 2rem; align-items: center; padding-block: 1rem 3.5rem; }
 .site-home-intro { max-inline-size: 43rem; }
@@ -890,8 +893,8 @@ body:has(#login-heading) .site-header-actions a[href^="/login"] { display: none;
 .site-auth-register .site-auth-reassurance { margin-bottom: .75rem; }
 @media (max-width: 32rem) {
     body:has(.site-auth) .site-header > .container { gap: .5rem; }
-    body:has(.site-auth) .site-header .site-brand { font-size: 1rem; gap: .375rem; }
-    body:has(.site-auth) .site-header .site-brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
+    body.site-public-panel:not(:has(.site-home)) .site-header .site-brand { font-size: 1rem; gap: .375rem; }
+    body.site-public-panel:not(:has(.site-home)) .site-header .site-brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
     body:has(.site-auth) .site-header .site-appearance label {
         position: absolute;
         inline-size: 1px;
@@ -899,7 +902,7 @@ body:has(#login-heading) .site-header-actions a[href^="/login"] { display: none;
         overflow: hidden;
         clip-path: inset(50%);
     }
-    body:has(.site-auth) .site-header .site-appearance select {
+    body.site-public-panel:not(:has(.site-home)) .site-header .site-appearance select {
         max-inline-size: min(100%, 9rem);
         padding-inline-end: 1.75rem;
         background-position: right .5rem center;

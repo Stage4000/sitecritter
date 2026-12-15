@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderMediaPlacements;
 use App\Services\CustomerSupportGrants;
 use App\Services\WebsiteMedia;
+use App\Support\CsrfToken;
 use DomainException;
 use Throwable;
 
@@ -27,11 +28,15 @@ final class MediaController
             if ($actor instanceof Response) { return $actor; }
             $service = $this->number($request->route('id'));
             $search = $request->input('q', '');
-            $invalidSearch = !is_string($search) || !$this->validSearch($search);
-            $before = $request->input('before');
+            $invalidSearch = !is_string($search) || strlen($search) > 120 || preg_match('//u', $search) !== 1
+                || preg_match('/[\x00-\x1F\x7F]/', $search);
+            $before = $this->optionalNumber($request->input('before'));
+            $after = $this->optionalNumber($request->input('after'));
+            $image = $this->optionalNumber($request->input('image'));
+            $filter = $this->descriptionFilter($request->input('default_description', ''));
             /** @var array<string,mixed> $context The Media workspace returns a named view model. */
             $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id'],
-                $invalidSearch ? '' : $search, $before === null ? null : $this->number($before));
+                $invalidSearch ? '' : $search, $before, $filter, $after, $image);
             $nativeProduct = $this->nativeProduct($request, $actor, $service);
             $picker = $request->input('pick') === '1';
             $usage = null;
@@ -41,9 +46,10 @@ final class MediaController
                     $this->number($actor['id'] ?? null),$this->number($request->input('used_in_builder')));
             }
             return $this->app->render('customer/media-index', $context + [
-                'notice' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
+                'notice' => '', 'searchError' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
                 'description' => '', 'picker' => $picker,
-                'nativeProduct' => $nativeProduct, 'builderImageUsage' => $usage, 'beforeImages' => $before === null ? null : $this->number($before),
+                'nativeProduct' => $nativeProduct, 'builderImageUsage' => $usage,
+                'beforeImages' => $before, 'afterImages' => $after,
             ], $invalidSearch ? 422 : 200)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
@@ -64,10 +70,10 @@ final class MediaController
         catch (Throwable) { return $this->unavailable(503); }
         try {
             $token = $request->bodyInput('_csrf');
-            if (!is_string($token) || !verify_csrf($token)) {
+            if (!is_string($token) || !CsrfToken::verify($token)) {
                 throw new DomainException('Your session needs refreshing. Open Media in a new tab before trying the upload again.');
             }
-            $description = $request->bodyInput('alt_text');
+            $description = $request->bodyInput('alt_text') ?? '';
             $file = $request->file('asset');
             if (!is_string($description) || $file === null) {
                 throw new DomainException('Choose an image and enter a short description, or leave the description blank.');
@@ -78,8 +84,16 @@ final class MediaController
                 : 'Image added to this website’s media library. Your pages, articles and product drafts have not changed.');
             $picker = $this->pickerToken($request);
             $path = $legacy ? '/services/' . $service . '/builder#builder-media' : '/services/' . $service . '/media';
-            if (!$legacy && $picker !== null) { $path .= '?pick=1#request=' . $picker; }
-            elseif (!$legacy && $nativeProduct !== null) { $path .= '?native_product=' . $nativeProduct['id']; }
+            if (!$legacy) {
+                $query = [];
+                if ($picker !== null) { $query['pick'] = '1'; }
+                elseif ($nativeProduct !== null) { $query['native_product'] = $nativeProduct['id']; }
+                // An exact duplicate can predate the first 24 results. Point to that
+                // record, never a name search that could return a different image.
+                if ($asset['reused']) { $query['image'] = $asset['id']; }
+                if ($query !== []) { $path .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986); }
+                if ($picker !== null) { $path .= '#request=' . $picker; }
+            }
             return $this->app->redirect($path, 303)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException $error) {
             $notice = $error->getMessage() . ' Your image was not added; choose the file again.';
@@ -107,6 +121,7 @@ final class MediaController
     /**
      * The visual editor browses the same private collection as Media. Do not
      * redirect a fetch to the login screen or return the workspace view model.
+     * @psalm-api Registered as an HTTP action in bootstrap/app.php.
      */
     public function picker(Request $request): Response
     {
@@ -129,11 +144,11 @@ final class MediaController
             if (!is_string($search) || !$this->validSearch($search)) {
                 return $this->pickerJson(['error' => 'Use a shorter image name or description to search.'], 422);
             }
-            $cursor = $request->input('before');
-            $before = CustomerSupportGrants::id($cursor);
-            if ($cursor !== null && $before === null) {
+            $before = CustomerSupportGrants::id($request->input('before'));
+            if ($request->input('before') !== null && $before === null) {
                 return $this->pickerJson(['error' => 'Return to the first page of images and try again.'], 422);
             }
+            /** @var array{assets:list<array{id:int,original_name:string,alt_text:string,public_path:?string,available:bool}>,nextBefore:?int} $workspace */
             $workspace = $this->media()->workspace($customer, $service, $user, $search, $before);
             $assets = [];
             foreach ($workspace['assets'] as $asset) {
@@ -152,7 +167,7 @@ final class MediaController
     private function pickerUpload(Request $request, int $customer, int $service, int $user): Response
     {
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             return $this->pickerJson(['error' => 'Your session needs refreshing. Open Media in a new tab and try again.'], 403);
         }
         $media = $this->media();
@@ -197,7 +212,7 @@ final class MediaController
         $actor = $this->customer();
         if ($actor instanceof Response || array_intersect((array) ($actor['roles'] ?? []), ['support', 'support_agent']) !== []
             || ($actor['support_mode'] ?? null) === 'admin_switch'
-            || array_key_exists(CustomerSupportGrants::SESSION_KEY, (array) ($_SESSION ?? []))) {
+            || array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])) {
             return null;
         }
         return [$this->number($actor['customer_id'] ?? null), $this->number($actor['id'] ?? null)];
@@ -252,6 +267,17 @@ final class MediaController
         return $user;
     }
 
+    private function descriptionFilter(mixed $value): string
+    {
+        if (!is_string($value)) { throw new DomainException('Choose a valid description filter.'); }
+        return $value;
+    }
+
+    private function optionalNumber(mixed $value): ?int
+    {
+        return $value === null ? null : $this->number($value);
+    }
+
     private function number(mixed $value): int
     {
         if ((!is_int($value) && !is_string($value))
@@ -271,6 +297,9 @@ final class MediaController
     {
         $value = $body ? $request->bodyInput('native_product') : $request->input('native_product');
         if ($value === null) { return null; }
+        if ($body ? $this->pickerToken($request) !== null : $request->input('pick') === '1') {
+            throw new DomainException('Choose one destination for this image.');
+        }
         $id = $this->number($value);
         $context = $this->app->storeProducts()->workspace((int) $actor['customer_id'], $service, $id);
         return ['id' => $id, 'name' => (string) $context['product']['name'],

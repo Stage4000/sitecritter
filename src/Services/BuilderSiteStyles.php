@@ -42,7 +42,7 @@ final class BuilderSiteStyles
             || !is_string($value['palette'] ?? null) || !isset(self::PALETTES[$value['palette']])
             || !is_string($value['buttons'] ?? null) || !isset(self::RADII[$value['buttons']])
             || !is_string($value['width'] ?? null) || !isset(self::WIDTHS[$value['width']])
-            || !in_array($value['source'] ?? null, ['page', 'site'], true)) {
+            || !is_string($value['source'] ?? null) || !in_array($value['source'], ['page', 'site'], true)) {
             return null;
         }
         return ['palette' => $value['palette'], 'buttons' => $value['buttons'],
@@ -62,8 +62,9 @@ final class BuilderSiteStyles
 
     public static function fromRequest(mixed $json): self
     {
+        /** @var mixed $input */
         $input = is_string($json) && strlen($json) <= 1024 ? json_decode($json, true, 4) : null;
-        if (is_array($input) && BuilderTypography::valid($input['font'] ?? null)
+        if (is_array($input) && is_string($input['font'] ?? null) && BuilderTypography::valid($input['font'])
             && is_string($input['color'] ?? null) && preg_match('/\A#[a-f0-9]{6}\z/i', $input['color'])) {
             $options = self::stored(array_diff_key($input, ['font' => true, 'color' => true]));
             if ($options !== null) {

@@ -325,6 +325,91 @@ return [
             $response=$f->dispatch('GET','/services/10/builder/sections/receipts/'.$key);test_assert_same(503,$response['status']);test_assert_true(!str_contains($response['body'],'Private integrity fixture'));
         });
     },
+    'Section discovery searches visible labels only and keeps private cues out of editor responses'=>static function():void {
+        builder_sections_unit(static function($f, $model): void {
+            $base = '/services/10/builder/sections';
+            $id = builder_sections_capture($f, 'Planning %_! <script>', builder_sections_key('label-search'))['receipt']['sectionId'];
+            $form = builder_sections_capture($f, 'Questions', builder_sections_key('form-search'), 2)['receipt']['sectionId'];
+            $before = $f->snapshot();
+            test_assert_same([$form], array_column($model->workspace(1, 10, 1, 'Contact form')['sections'], 'id'));
+            test_assert_same([$form, $id], array_column($model->workspace(1, 10, 1, 'Home')['sections'], 'id'));
+            foreach (['OUR services', 'cards', '%_!'] as $query) {
+                $workspace = $model->workspace(1, 10, 1, $query);
+                test_assert_same([$id], array_column($workspace['sections'], 'id'));
+                test_assert_same(['items' => 1, 'remoteImages' => false], $workspace['sectionCues'][$id]);
+            }
+            foreach (['Authored planning details.', $f->photoUrl, 'Get in touch', 'PRIVATE_LIBRARY_ALT'] as $private) {
+                test_assert_same([], $model->workspace(1, 10, 1, $private)['sections']);
+            }
+            $data = json_decode($f->dispatch('GET', $base, [], ['format' => 'json'])['body'], true, 16, JSON_THROW_ON_ERROR);
+            test_assert_true(!isset($data['sectionCues']) && !isset($data['sections'][0]['block']));
+            test_assert_true(!isset($data['sections'][0]['cue']));
+            $html = $f->dispatch('GET', $base)['body'];
+            test_assert_true(str_contains($html, 'Planning %_! &lt;script&gt;'));
+            test_assert_true(!str_contains($html, $f->photoUrl) && !str_contains($html, 'Authored planning details.'));
+            test_assert_same($before, $f->snapshot());
+            $f->pdo->prepare('UPDATE website_builder_sections SET block_json=? WHERE id=?')->execute(['{', $id]);
+            test_assert_same([], $model->workspace(1, 10, 1, 'unrelated')['sections']);
+            test_assert_throws(fn() => $model->workspace(1, 10, 1, 'Home'), RuntimeException::class);
+            $f->pdo->prepare('UPDATE website_builder_sections SET block_json=? WHERE id=?')->execute([str_repeat(' ', 270000) . '{}', $id]);
+            test_assert_same([$form], array_column($model->workspace(1, 10, 1, 'Contact form')['sections'], 'id'));
+            test_assert_throws(fn() => $model->workspace(1, 10, 1), RuntimeException::class);
+        });
+    },
+    'Section previews distinguish local gallery art from an external gallery reference'=>static function():void {
+        builder_sections_unit(static function($f, $model): void {
+            $local = '/assets/builder-demos/studio-hero.webp';
+            $remote = 'https://images.example.test/portrait.jpg';
+            $page = $f->source->source->homePageId;
+            $f->app->builder()->saveDraft(1, 10, $page, [
+                'title' => 'Home', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode([
+                    ['type' => 'gallery', 'heading' => 'Studio', 'items' => [$local]],
+                    ['type' => 'gallery', 'heading' => 'Team', 'items' => [$local, $remote]],
+                ], JSON_THROW_ON_ERROR),
+            ], 1);
+            $candidate = $model->captureContext(1, 10, 1, $page, 1);
+            test_assert_same([], $candidate['sourcePages']);
+            test_assert_same(false, $candidate['blocks'][0]['cue']['remoteImages']);
+            test_assert_same(true, $candidate['candidate']['cue']['remoteImages']);
+            $one = builder_sections_capture($f, 'Interior', builder_sections_key('studio'))['receipt']['sectionId'];
+            $two = builder_sections_capture($f, 'Team', builder_sections_key('team'), 1)['receipt']['sectionId'];
+            $base = '/services/10/builder/sections';
+            $listing = $f->dispatch('GET', $base)['body'];
+            test_assert_same(1, substr_count($listing, 'data-section-peek='));
+            test_assert_true(!str_contains($listing, $remote));
+            test_assert_true(str_contains($f->dispatch('GET', $base . '/' . $one)['body'], 'title="Saved section preview"'));
+            test_assert_true(!str_contains($f->dispatch('GET', $base . '/' . $two)['body'], '<iframe'));
+        });
+    },
+    'Section reuse suggests only other same-site public pages with room for the chosen block'=>static function():void {
+        builder_sections_unit(static function($f, $model): void {
+            $card = builder_sections_capture($f, 'Services', builder_sections_key('reuse-card'))['receipt']['sectionId'];
+            $form = builder_sections_capture($f, 'Enquiries', builder_sections_key('reuse-form'), 2)['receipt']['sectionId'];
+            $suggestions = static fn(int $id): array => $model->manage(1, 10, 1, $id)['section']['recentPages'];
+            $contact = $f->source->source->contactPageId;
+            $expected = [['id' => $contact, 'title' => 'Contact']];
+            test_assert_same($expected, $suggestions($card));
+            test_assert_same($expected, $suggestions($form));
+            $change = $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=(SELECT current_revision_id FROM website_pages WHERE id=?)');
+            $existingForm = $model->load(1, 10, 1, $form)['section']['block'];
+            $stack = ['version' => 2, 'sections' => [$existingForm]];
+            $change->execute([json_encode($stack, JSON_THROW_ON_ERROR), $contact]);
+            test_assert_same([], $suggestions($form));
+            test_assert_same($expected, $suggestions($card));
+            $stack['page_access'] = ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Ask.'];
+            $full = ['version' => 2, 'sections' => array_fill(0, BuilderBlockStack::MAX_BLOCKS, ['type' => 'content', 'heading' => 'Full'])];
+            foreach ([json_encode($stack, JSON_THROW_ON_ERROR), json_encode($full, JSON_THROW_ON_ERROR), '{'] as $unavailable) {
+                $change->execute([$unavailable, $contact]);
+                test_assert_same([], $suggestions($card));
+            }
+            unlink($f->photo);
+            test_assert_same([], $suggestions($card));
+            $unavailable = $f->dispatch('GET', '/services/10/builder/sections/' . $card)['body'];
+            test_assert_true(!str_contains($unavailable, 'Choose a page in Builder'));
+            test_assert_true(str_contains($unavailable, 'Rename this library entry'));
+        });
+    },
     'Section library bounded literal search pagination and maximum capacity do not silently truncate captures'=>static function():void {
         builder_sections_unit(static function($f,$model):void {
             $id=builder_sections_capture($f,'Literal %_! needle',builder_sections_key('capacity-seed'))['receipt']['sectionId'];
@@ -332,6 +417,11 @@ return [
             for($i=1;$i<200;$i++)$copy->execute(['Section '.$i,$id]);
             test_assert_count(1,$model->workspace(1,10,1,'%_!')['sections']);$first=$model->workspace(1,10,1);test_assert_count(25,$first['sections']);
             $next=$model->workspace(1,10,1,'',$first['nextBefore']);test_assert_count(25,$next['sections']);test_assert_same([],array_intersect(array_column($first['sections'],'id'),array_column($next['sections'],'id')));
+            $heading = $model->workspace(1, 10, 1, 'Our services', $first['nextBefore']);
+            test_assert_same($next['sections'], $heading['sections']);
+            $html = $f->dispatch('GET', '/services/10/builder/sections', [], ['q' => 'Our services', 'before' => $first['nextBefore']])['body'];
+            test_assert_true(str_contains($html, '?q=Our+services">Newest sections'));
+            test_assert_true(str_contains($html, '?q=Our+services&amp;before=' . $heading['nextBefore']));
             $before=builder_sections_rows($f->pdo);test_assert_throws(fn()=>builder_sections_capture($f,'201st',builder_sections_key('capacity-over')),BuilderSectionValidationException::class);test_assert_same($before,builder_sections_rows($f->pdo));
         });
     },
