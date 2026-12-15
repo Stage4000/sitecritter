@@ -75,6 +75,8 @@ final class LearningEditions
  [data-builder-block][data-layout="section-facts-workshop-evening-clockboard"] .builder-fact-list>li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,6fr);gap:1.2rem;align-items:baseline}
  [data-builder-block][data-layout="section-facts-workshop-evening-clockboard"] .builder-fact-list>li span{margin:0}
  [data-builder-block][data-layout="section-facts-equipment-pickup-slot-rack"] .builder-fact-list.row,[data-builder-block][data-layout="section-gallery-studio-classroom-hanging-panels"] .gallery-grid,[data-builder-block][data-layout="section-testimonials-classroom-principles-evidence-board"] .builder-structured-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-facts-equipment-pickup-slot-rack"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:1/-1}
+ [data-builder-block][data-layout="section-facts-equipment-pickup-slot-rack"] .builder-fact-list>li:last-child:nth-child(3n+3){grid-column:2/-1}
  [data-builder-block][data-layout="section-facts-equipment-pickup-slot-rack"] .builder-fact-list>li:not(:first-child):not(:last-child){border-inline-end:1px solid var(--le-line)}
  [data-builder-block][data-layout="section-gallery-studio-classroom-hanging-panels"] .gallery-grid>*:nth-child(even){margin-block-start:1rem}
  [data-builder-block][data-layout="section-pricing-evening-class-registration-slips"] .builder-price-card{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,2fr);gap:.55rem 1.1rem}
