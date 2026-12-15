@@ -1,6 +1,7 @@
-<template data-canvas-dialog>
-    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=4">
+<template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>">
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-header.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
@@ -83,6 +84,14 @@
                 <div class="visual-summary">
                     <span data-canvas-status role="status"></span>
                     <button type="button" data-canvas-retry hidden>Try again</button>
+                    <?php if ($sectionLibraryAllowed): ?>
+                        <button type="button" class="visual-header-action" data-site-header aria-haspopup="dialog">
+                            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                                <rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 9h16M6 6h2m4 0h2"/>
+                            </svg>
+                            Header &amp; menu
+                        </button>
+                    <?php endif; ?>
                     <span data-canvas-width></span>
                 </div>
                 <div class="visual-preview" aria-busy="true" data-canvas-preview></div>
@@ -224,6 +233,7 @@
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
         <?php require __DIR__ . '/builder-canvas-links.php'; ?>
         <?php require __DIR__ . '/builder-canvas-media.php'; ?>
+        <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-header.php'; ?>
         <?php require __DIR__ . '/builder-canvas-release.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">

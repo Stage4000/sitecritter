@@ -10,11 +10,11 @@ function foreground(hex) {
     return white >= black ? {ink: 'White', ratio: white} : {ink: 'Black', ratio: black};
 }
 
-function connectAccent(panel, picker, opening, signal) {
+export function connectAccent(panel, picker, opening, signal, resetLabel = 'Restore the opening color') {
     const choices = Array.from(panel.querySelectorAll('[data-accent-choice]'));
     const reset = panel.querySelector('[data-accent-reset]');
     const hex = panel.querySelector('[data-page-hex]');
-    const help = panel.querySelector('#visual-color-help');
+    const help = panel.querySelector('[data-accent-help]');
     const inkLabel = panel.querySelector('[data-accent-ink]');
     const ratioLabel = panel.querySelector('[data-accent-ratio]');
     const current = () => picker.value.toUpperCase();
@@ -28,7 +28,7 @@ function connectAccent(panel, picker, opening, signal) {
         picker.dispatchEvent(new Event('input', {bubbles: true}));
     }
 
-    reset.title = 'Restore the opening color ' + opening.toUpperCase();
+    reset.title = resetLabel + ' ' + opening.toUpperCase();
     reset.addEventListener('click', () => choose(opening), {signal});
     for (const [index, choice] of choices.entries()) {
         const value = choice.dataset.accentChoice;
@@ -216,7 +216,7 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
         source.dispatchEvent(new Event(type, {bubbles: true}));
         if (!changed) return;
         reflect(name);
-        if (name === 'title' || name === 'accent_color') refresh();
+        if (['title', 'accent_color', 'hide_from_navigation', 'slug', 'is_homepage'].includes(name)) refresh(name);
     }
 
     function edit(event) {

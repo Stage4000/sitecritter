@@ -5,16 +5,17 @@ import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
-import {createPageSettings} from './builder-canvas-page.js?v=4';
-import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=3';
+import {createPageSettings} from './builder-canvas-page.js?v=6';
+import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=4';
+import {connectSiteHeader} from './builder-canvas-header.js?v=1';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectReleasePanel} from './builder-canvas-release.js?v=1';
-import {browseLayouts} from './builder-canvas-layouts.js?v=2';
+import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, spacingSteps, applyStyle, finish}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -101,7 +102,9 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     const setup = find('[data-canvas-setup]');
     const sidebar = find('.visual-inspector');
     const pageSettings = createPageSettings({
-        form, dialog, signal, refresh: () => requestPreview(),
+        form, dialog, signal, refresh: name => {
+            if (name === 'title' || name === 'accent_color' || template.dataset.headerActive === 'true') requestPreview();
+        },
         back: () => { showPage(false); (picker.disabled ? add : picker).focus(); },
         advanced() {
             close();
@@ -158,6 +161,13 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         },
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
+    const editHeader = connectSiteHeader({
+        dialog, form, render, signal, commit: inline.commit, rememberUpload,
+        saved(layout) {
+            template.dataset.headerActive = String(layout !== 'original');
+            requestPreview(true);
+        },
+    });
     const browse = find('[data-browse-layouts]');
     browse.addEventListener('click', () => {
         inline.commit();
@@ -254,7 +264,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         if (!block) return;
         target?.setAttribute('data-selected', '');
         const selected = target || guideFor(doc, block);
-        if (scroll) selected.scrollIntoView({block: 'start'});
+        if (scroll && !index && doc.querySelector('body > header.sc-header')) activeFrame.contentWindow.scrollTo(0, 0);
+        else if (scroll) selected.scrollIntoView({block: 'start'});
         insertion.align();
         mover.sync();
         inspector.paintSelection();
@@ -390,6 +401,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             const style = doc.createElement('style');
             style.textContent = [
                 '[data-canvas-block] a { cursor: inherit }',
+                'body > header.sc-header, body > header.sc-header * { cursor: pointer }',
+                'body > header.sc-header:hover { outline: 2px dashed #b51b34; outline-offset: -3px }',
                 '.canvas-image-note { display: grid; place-items:center; text-align:center; padding:1rem; min-height:7rem; background:#f1ecea; color:#372f31; border:1px dashed currentColor; border-radius:1rem; font:600 .95rem/1.4 system-ui }',
                 '[data-canvas-block]:not([data-selected]):hover { outline: 2px dashed #b51b34; outline-offset: -3px }',
                 '[data-canvas-block][data-selected] { outline: 2px solid #c32440; outline-offset: -2px; box-shadow: inset 0 0 0 3px #fff }',
@@ -434,6 +447,11 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 event.preventDefault();
                 if (frame !== activeFrame || frame.inert) return;
                 inline.commit();
+                if (event.target.closest('body > header.sc-header')) {
+                    const shortcut = find('.visual-header-action');
+                    editHeader?.(shortcut?.getClientRects().length ? shortcut : find('[data-canvas-pages]'));
+                    return;
+                }
                 if (event.target === insert.button) { tools.openLibrary(); return; }
                 if (event.target.closest('[data-canvas-guide]')) {
                     showPage(false);
@@ -509,7 +527,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         pending = abort;
         const timeout = setTimeout(() => abort.abort(), 12000);
         try {
-            const {issue, html} = await render(abort.signal);
+            const view = template.dataset.headerActive === 'true' ? 'editor' : 'blocks';
+            const {issue, html} = await render(abort.signal, {view});
             if (version !== generation) return;
             if (issue) failed(issue, false);
             else display(html, version, scroll);

@@ -8,6 +8,9 @@ use App\Support\CsrfToken;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderAuthoredCatalog;
+use App\Services\BuilderHeaderEditor;
+use App\Services\BuilderSettingsAccessChanged;
+use App\Services\BuilderSiteHeader;
 use App\Services\BuilderSectionLibrary;
 use App\Services\BuilderSectionAccessChanged;
 use App\Services\BuilderSectionConflict;
@@ -28,6 +31,50 @@ final class BuilderSectionsController
     public function detail(Request $request):Response { return $this->respond($request,'detail'); }
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
+
+    /** @psalm-api The site header has its own version and save boundary. */
+    public function header(Request $request): Response
+    {
+        $headers = self::HEADERS + ['Content-Type' => 'application/json; charset=utf-8'];
+        $user = $this->app->auth()->refreshUser();
+        $token = $request->bodyInput('_csrf');
+        $identity = $request->bodyInput('identity');
+        if ($user === null || !$this->direct($user) || !is_string($token)
+            || !CsrfToken::verify($token) || !is_string($identity)) {
+            return new Response('{}', 403, $headers);
+        }
+        try {
+            $actor = $this->id($user['id'] ?? null);
+            $customer = $this->id($user['customer_id'] ?? null);
+            $service = $this->id($request->route('id'));
+            $editor = new BuilderHeaderEditor($this->app);
+            if ($request->bodyInput('operation') === 'read') {
+                $snapshot = $editor->read($actor, $customer, $service, $identity);
+                return new Response(json_encode(['snapshot' => $snapshot], JSON_THROW_ON_ERROR), 200, $headers);
+            }
+            $version = $request->bodyInput('version');
+            if ($request->bodyInput('operation') !== 'save' || !is_string($version)
+                || !preg_match('/\A[a-f0-9]{64}\z/D', $version)) {
+                return new Response('{}', 422, $headers);
+            }
+            $header = BuilderSiteHeader::fromRequest($request->bodyInput('design'));
+            $result = $editor->save($actor, $customer, $service, $identity, $version, $header,
+                function () use ($actor, $customer): void {
+                    $fresh = $this->app->auth()->refreshUser();
+                    if ($fresh === null || !$this->direct($fresh) || (int) $fresh['id'] !== $actor
+                        || (int) ($fresh['customer_id'] ?? 0) !== $customer) {
+                        throw new BuilderSettingsAccessChanged('Website access changed.');
+                    }
+                });
+            return new Response(json_encode($result, JSON_THROW_ON_ERROR), $result['conflict'] ? 409 : 200, $headers);
+        } catch (BuilderSectionValidationException | BuilderSettingsAccessChanged) {
+            return new Response('{}', 403, $headers);
+        } catch (\InvalidArgumentException $e) {
+            return new Response(json_encode(['message' => $e->getMessage()], JSON_THROW_ON_ERROR), 422, $headers);
+        } catch (Throwable) {
+            return new Response('{}', 503, $headers);
+        }
+    }
 
     /**
      * Render this tab's blocks or the whole page. Neither the submitted fields nor the
@@ -59,13 +106,25 @@ final class BuilderSectionsController
         $view = match ($request->bodyInput('view')) {
             null, 'blocks' => 'blocks',
             'page' => 'page',
+            'editor' => 'editor',
             default => null,
         };
         if ($view === null) {
             return new Response('{}', 422, $headers);
         }
+        $header = null;
+        if ($request->bodyInput('header') !== null) {
+            if ($view !== 'page') {
+                return new Response('{}', 422, $headers);
+            }
+            try {
+                $header = BuilderSiteHeader::fromRequest($request->bodyInput('header'));
+            } catch (\InvalidArgumentException) {
+                return new Response('{"message":"Check your site header before previewing."}', 422, $headers);
+            }
+        }
         $menu = null;
-        if ($view === 'page') {
+        if ($view !== 'blocks') {
             $path = $request->bodyInput('path');
             $visibility = $request->bodyInput('menu');
             if (!is_string($path) || !mb_check_encoding($path, 'UTF-8')
@@ -83,7 +142,8 @@ final class BuilderSectionsController
         try {
             $html = $this->app->builder()->canvasPreview(
                 $this->id($user['customer_id'] ?? null), $this->id($request->route('id')),
-                $this->id($request->bodyInput('page_id'), 0), $stack, $title, $accent, $menu
+                $this->id($request->bodyInput('page_id'), 0), $stack, $title, $accent, $menu, $header,
+                editableHeader: $view === 'editor'
             );
             return new Response(json_encode(['html' => $html], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
         } catch (\App\Services\BuilderPageValidationException $error) {

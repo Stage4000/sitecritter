@@ -60,11 +60,14 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         const count = entries.length;
         grid.paint();
         preview(latest?.public_path, latest?.original_name);
-        find('[data-media-description]').hidden = !latest || pick.gallery;
+        find('[data-media-description]').hidden = !latest || pick.gallery || pick.logo === true;
         apply.disabled = !count;
         apply.textContent = pick.adding ? (count ? 'Add ' + count + (count === 1 ? ' photo' : ' photos') : 'Add photos')
             : pick.gallery ? 'Replace photo' : 'Use image';
-        if (pick.adding) {
+        if (pick.logo) {
+            apply.textContent = 'Use logo';
+            help.textContent = 'Your brand name will describe the logo. Save the header to use it across the site.';
+        } else if (pick.adding) {
             help.textContent = count ? 'Added in selection order. Select a thumbnail below to remove it.'
                 : 'Choose up to ' + pick.limit + (pick.limit === 1 ? ' photo.' : ' photos in order.');
         } else if (pick.gallery) {
@@ -139,7 +142,7 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
             return;
         }
         if (uploading) return uploader.submit();
-        const alt = placement.value.replace(/[\r\n]+/g, ' ').trim();
+        const alt = pick.logo ? '' : placement.value.replace(/[\r\n]+/g, ' ').trim();
         if (!pick.gallery && new TextEncoder().encode(alt).length > 400) {
             message('Use a shorter description for this page.');
             placement.focus();
@@ -165,7 +168,8 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
     find('[data-media-close]').addEventListener('click', close);
     find('[data-media-cancel]').addEventListener('click', close);
     signal.addEventListener('abort', close, {once: true});
-    find('h2').textContent = pick.adding ? 'Add gallery photos' : pick.gallery ? 'Replace photo' : 'Choose an image';
+    if (pick.logo) find('[data-source="art"]').hidden = true;
+    find('h2').textContent = pick.logo ? 'Choose a logo' : pick.adding ? 'Add gallery photos' : pick.gallery ? 'Replace photo' : 'Choose an image';
     dialog.append(panel);
     panel.showModal();
     chooseSource(upload ? 'upload' : pick.hasUploads ? 'site' : 'art');
