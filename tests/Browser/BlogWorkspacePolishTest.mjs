@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {setTimeout as pause} from 'node:timers/promises';
 import {registerDraftComparison} from './blog-draft-comparison-cases.mjs';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
@@ -91,8 +92,10 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
-        await form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter');
-        await page.waitForURL(origin+list);
+        await Promise.all([
+            page.waitForURL(origin+list, {waitUntil:'domcontentloaded'}),
+            form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter'),
+        ]);
         const filterSummary=page.locator('summary').getByText('Filter articles',{exact:true});
         assert.equal(await filterSummary.count(),1,'Only one named disclosure controls the article filters.');
         assert.equal(await filterSummary.locator('..').evaluate(el=>el.open),false);
@@ -128,9 +131,24 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await copy.getAttribute('href'),list+'/new?from_article=2&from_version=1');assert.equal(await copy.getAttribute('target'),'_blank');
         assert.equal(await page.getByRole('link',{name:'Review saved versions',exact:true}).getAttribute('href'),list+'/2?versions=latest#article-saved-versions');
         assert.equal(await page.getByRole('link',{name:'Preview article list',exact:true}).isVisible(),true);
-        await fits(page);await back.press('Enter');
-        await page.waitForURL(url=>url.hash==='#article-draft-2');
+        await fits(page);
+        await Promise.all([
+            page.waitForURL(url=>url.hash==='#article-draft-2', {waitUntil:'domcontentloaded'}),
+            back.press('Enter'),
+        ]);
+        // Check DOM focus from the test runner: this page disables JavaScript, so
+        // an in-page polling loop can stall even after Chromium moves focus.
+        const expires=performance.now()+5000;
+        let active;
+        do {
+            active=await page.evaluate(()=>({id:document.activeElement?.id,tag:document.activeElement?.tagName}));
+            if(active.id==='article-draft-2'||performance.now()>=expires)break;
+            await pause(30);
+        } while(true);
+        assert.equal(active.id,'article-draft-2','Native fragment focus: '+JSON.stringify(active));
         assert.equal(await page.locator('#article-draft-2').evaluate(el=>el===document.activeElement),true);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Edit draft: Tip 2');
         assert.equal(await page.locator('article.message-card').count(),2);await fits(page);
     });
 }
