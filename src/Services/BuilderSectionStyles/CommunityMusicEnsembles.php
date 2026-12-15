@@ -155,7 +155,7 @@ final class CommunityMusicEnsembles
 [data-builder-block][data-layout="section-content-ensemble-concert-night-guest-note"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/2/span 2/3;align-self:center;max-width:34rem;margin:0}
 [data-builder-block][data-layout="section-content-ensemble-concert-night-guest-note"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-concert-tech-setup-arrival-cues"] .builder-fact-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
-[data-builder-block][data-layout="section-facts-concert-tech-setup-arrival-cues"] .builder-fact-list>li:nth-child(3){grid-column:1/-1;display:grid;gap:.55rem;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:baseline}
+[data-builder-block][data-layout="section-facts-concert-tech-setup-arrival-cues"] .builder-fact-list>li:is(:nth-child(3),:only-child,:last-child:nth-child(2n+4)){grid-column:1/-1;display:grid;gap:.55rem;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:baseline}
 [data-builder-block][data-layout="section-features-choir-warmup-preflight-table"]>.shell{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:.7rem;row-gap:.18rem;align-items:start}
 [data-builder-block][data-layout="section-features-choir-warmup-preflight-table"] .feature-list.row{display:contents}
 [data-builder-block][data-layout="section-features-choir-warmup-preflight-table"]>.shell>h2{grid-area:1/1/span 2/2;margin:0}

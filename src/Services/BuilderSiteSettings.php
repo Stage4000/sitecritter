@@ -251,26 +251,28 @@ class BuilderSiteSettings
                 continue;
             }
 
-            [$label, $url] = array_pad(array_map('trim', explode('|', $line, 2)), 2, '');
-
-            if ($url === '') {
-                $url = $label;
-                $label = $this->labelFromUrl($url);
+            $link = $this->socialLinkFromLine($line);
+            if ($link !== null) {
+                $links[] = $link;
             }
-
-            $url = $this->normalizeSocialUrl($url);
-
-            if ($label === '' || $url === '') {
-                continue;
-            }
-
-            $links[] = [
-                'label' => $label,
-                'url' => $url,
-            ];
         }
 
         return $links;
+    }
+
+    /** @return array{label:string,url:string}|null */
+    public function socialLinkFromLine(string $line): ?array
+    {
+        [$label, $url] = array_pad(array_map('trim', explode('|', $line, 2)), 2, '');
+
+        if ($url === '') {
+            $url = $label;
+            $label = $this->labelFromUrl($url);
+        }
+
+        $url = $this->normalizeSocialUrl($url);
+
+        return $label === '' || $url === '' ? null : ['label' => $label, 'url' => $url];
     }
 
     private function normalizeSocialUrl(string $url): string

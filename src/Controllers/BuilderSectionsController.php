@@ -69,8 +69,9 @@ final class BuilderSectionsController
                 || !preg_match('/\A[a-f0-9]{64}\z/D', $version)) {
                 return new Response('{}', 422, $headers);
             }
-            $input = $request->bodyInput('design');
-            $edit = $footer ? BuilderFooterEdit::fromRequest($input) : BuilderSiteHeader::fromRequest($input);
+            $edit = $footer
+                ? BuilderFooterEdit::fromRequest($request->bodyInput('design'))
+                : BuilderSiteHeader::fromRequest($request->bodyInput('design'));
             $result = $editor->save($actor, $customer, $service, $identity, $version, $edit,
                 function () use ($actor, $customer): void {
                     $fresh = $this->app->auth()->refreshUser();

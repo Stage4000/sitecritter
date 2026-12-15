@@ -113,7 +113,7 @@ final class BuilderProjectPreviewController
         if (!is_array($issued) || !is_string($receipt) || !is_string($issued['token'] ?? null) || !hash_equals($issued['token'],$receipt)
             || ($issued['identity'] ?? null) !== $identity || !is_int($issued['expires'] ?? null) || time() >= $issued['expires']
             || !is_string($issued['target'] ?? null) || !is_string($issued['digest'] ?? null)) {
-            return new Response('This project preview expired or changed. Check the project again before saving.',409,self::HEADERS);
+            return $this->saveConflict($service, 'This project preview expired or changed. Check the project again before saving.');
         }
         try {
             [$zip,$digest] = $this->uploadedZip($request->file('project'));
@@ -122,11 +122,20 @@ final class BuilderProjectPreviewController
                 $page = $drafts->save($customer,$service,$actor,$issued['target'],$receipt,$digest,$zip);
             } finally { $zip->close(); }
         } catch (DomainException $error) {
-            return new Response(htmlspecialchars($error->getMessage(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'),409,self::HEADERS);
+            return $this->saveConflict($service, $error->getMessage());
         } catch (RuntimeException) {
             return new Response('The draft Save could not be confirmed. Reopen the same checked package to verify or retry.',503,self::HEADERS);
         }
         return new Response('',303,self::HEADERS + ['Location'=>'/services/' . $service . '/builder/pages/' . $page]);
+    }
+
+    private function saveConflict(int $service, string $message): Response
+    {
+        // No target, previous receipt or uploaded content on the recovery page.
+        return new Response($this->app->view()->render('customer/builder-project-preview', [
+            'serviceId' => $service,
+            'saveConflict' => $message,
+        ]), 409, self::HEADERS);
     }
 
     /** @psalm-api Authenticated draft-media route registered in bootstrap. */
@@ -184,6 +193,7 @@ final class BuilderProjectPreviewController
         $error = null;
         $report = null;
         $saveReceipt = null;
+        $fileMatch = null;
         $saveBlocked = null;
         $status = 200;
         $drafts = new BuilderProjectDraftSave($this->app);
@@ -250,6 +260,9 @@ final class BuilderProjectPreviewController
                         unset($_SESSION[self::RECEIPT_SESSION_KEY]);
                         if ($canOfferSave && $target['checked'] && $saveBlocked === null && is_string($archiveDigest)) {
                             $saveReceipt = bin2hex(random_bytes(32));
+                            // Browser feedback only. Vary it per receipt so the page never
+                            // contains a stable file fingerprint. Save verifies the original bytes.
+                            $fileMatch = hash('sha256', $saveReceipt . ':' . $archiveDigest);
                             $_SESSION[self::RECEIPT_SESSION_KEY] = ['token'=>$saveReceipt,'identity'=>[$customer,$service,$actor],
                                 'target'=>$target['fingerprint'],'digest'=>$archiveDigest,'expires'=>time()+300];
                         }
@@ -260,6 +273,8 @@ final class BuilderProjectPreviewController
 
         return new Response($this->app->view()->render('customer/builder-project-preview',[
             'serviceId'=>$service,'target'=>$target,'report'=>$report,'previewError'=>$error,'saveReceipt'=>$saveReceipt,'saveBlocked'=>$saveBlocked,
+            'fileMatch' => $fileMatch, 'maxUpload' => self::MAX_UPLOAD_BYTES,
+            'checkOnly' => !$canOfferSave || !$target['checked'],
         ]),$status,self::HEADERS);
     }
 

@@ -84,6 +84,7 @@ final class CivicWayfindingEditions
 @container civic (min-width:48em){
 [data-builder-block][data-layout="section-facts-station-information-twin-timetable"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-facts-station-information-twin-timetable"] .builder-fact-list>li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr);gap:.65rem}
+[data-builder-block][data-layout="section-facts-station-information-twin-timetable"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-service-change-corner-notice"]>.shell{grid-template-columns:repeat(12,minmax(0,1fr));padding-block-end:1rem}
 [data-builder-block][data-layout="section-cta-service-change-corner-notice"]>.shell>.builder-block-copy{grid-column:1/11;min-width:0;width:auto;max-width:none}
 [data-builder-block][data-layout="section-cta-service-change-corner-notice"] :is(h2,.content-copy){padding-inline-end:clamp(1rem,4cqi,4rem)}

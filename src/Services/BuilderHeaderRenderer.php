@@ -30,7 +30,10 @@ final class BuilderHeaderRenderer
         foreach ($design->reconcile($links) as $item) {
             $link = $byId[$item['id']];
             $title = HtmlText::escape($item['label'] !== '' ? $item['label'] : $link['title']);
-            $url = HtmlText::escape($link['path']);
+            $url = self::escapedMenuHref($link['path']);
+            if ($url === null) {
+                continue;
+            }
             $current = rtrim($link['path'], '/') === rtrim($path, '/') && $path !== '' ? ' aria-current="page"' : '';
             if ($link['id'] === $design->action) {
                 $action = '<a class="sc-action" href="' . $url . '"' . $current . '>' . $title . '</a>';
@@ -45,8 +48,10 @@ final class BuilderHeaderRenderer
             if ($design->noticePage === '') {
                 $announcement = '<div class="sc-notice">' . $text . '</div>';
             } elseif (isset($byId[$design->noticePage])) {
-                $href = HtmlText::escape($byId[$design->noticePage]['path']);
-                $announcement = '<a class="sc-notice" href="' . $href . '">' . $text . '</a>';
+                $href = self::escapedMenuHref($byId[$design->noticePage]['path']);
+                if ($href !== null) {
+                    $announcement = '<a class="sc-notice" href="' . $href . '">' . $text . '</a>';
+                }
             }
         }
         $classes = 'sc-header sc-' . $design->layout . ' sc-' . $design->tone;
@@ -77,9 +82,21 @@ final class BuilderHeaderRenderer
 HTML;
     }
 
+    /**
+     * BuilderPageNavigation emits only encoded, root-relative page paths.
+     * Enforce that format here before placing paths in URL attributes.
+     * @psalm-taint-escape url_scheme
+     */
+    private static function escapedMenuHref(string $path): ?string
+    {
+        return preg_match('#\A/(?:(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+(?:/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+)*/?)?\z#D', $path) === 1
+            ? HtmlText::escape($path) : null;
+    }
+
     private static function initials(string $brand): string
     {
-        $words = preg_split('/\s+/u', $brand, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $split = preg_split('/\s+/u', $brand, -1, PREG_SPLIT_NO_EMPTY);
+        $words = $split === false ? [] : $split;
         $letters = mb_substr($words[0] ?? '', 0, 1);
         if (count($words) > 1) {
             $letters .= mb_substr($words[count($words) - 1], 0, 1);

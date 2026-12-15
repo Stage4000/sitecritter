@@ -30,6 +30,8 @@ final class FactsAndAnswers
 .builder-facts[data-layout="section-facts-captioned-preparation"] .builder-fact-list strong{order:1;display:block;margin:0;padding-inline-start:.75rem;border-inline-start:3px solid currentColor;font-size:1rem;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
 @media (min-width:768px){
  .builder-facts[data-layout="section-facts-captioned-preparation"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:clamp(1.5rem,3vw,2.5rem)}
+ .builder-facts[data-layout="section-facts-captioned-preparation"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+ .builder-facts[data-layout="section-facts-captioned-preparation"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 }
 
 /* Each open disclosure has its own question lane and complete answer lane. */

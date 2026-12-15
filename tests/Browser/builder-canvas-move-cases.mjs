@@ -180,12 +180,22 @@ export function registerCanvasMoveCases({test, fixture, mount, origin, base}) {
         const original = await stack();
         const session = await page.context().newCDPSession(page);
         const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', {type, touchPoints});
-        const box = await iframe.boundingBox();
-        const from = await grip.boundingBox();
-        const heading = await frame.locator('[data-selected] h2').boundingBox();
-        assert.ok(from.height >= 24 && from.y + from.height <= heading.y);
-        await touch('touchStart', {x: from.x + from.width / 2, y: from.y + from.height / 2});
-        await touch('touchMove', {x: box.x + box.width / 2, y: box.y + box.height - 6});
+        // A completed drop replaces the preview. Wait for the new grip to be
+        // stable and hit-testable before sampling this gesture's coordinates.
+        async function dragToEdge(direction) {
+            await grip.click({trial: true});
+            const [from, box] = await Promise.all([grip.boundingBox(), iframe.boundingBox()]);
+            assert.ok(from && box);
+            const heading = await frame.locator('[data-selected] h2').boundingBox();
+            assert.ok(from.height >= 24 && from.y + from.height <= heading.y);
+            const x = from.x + from.width / 2;
+            const y = from.y + from.height / 2;
+            await touch('touchStart', {x, y});
+            await touch('touchMove', {x, y: y + direction * 24});
+            await frame.locator('body[data-canvas-moving]').waitFor();
+            await touch('touchMove', {x: box.x + box.width / 2, y: box.y + (direction > 0 ? box.height - 6 : 6)});
+        }
+        await dragToEdge(1);
         await line.filter({hasText: 'After ' + original.length + '. Text'}).waitFor();
         assert.ok(await frame.locator('html').evaluate(root => root.scrollTop > root.clientHeight));
         await touch('touchEnd');
@@ -193,11 +203,9 @@ export function registerCanvasMoveCases({test, fixture, mount, origin, base}) {
         const moved = [...original.slice(1), original[0]];
         assert.deepEqual(await stack(), moved);
         assert.equal(await selector.inputValue(), String(original.length - 1));
-        const last = await grip.boundingBox();
         const scroll = () => frame.locator('html').evaluate(root => root.scrollTop);
         const position = await scroll();
-        await touch('touchStart', {x: last.x + last.width / 2, y: last.y + last.height / 2});
-        await touch('touchMove', {x: box.x + box.width / 2, y: box.y + 6});
+        await dragToEdge(-1);
         await line.filter({hasText: 'Before 3. Text'}).waitFor();
         assert.ok(await scroll() < position);
         await touch('touchCancel');

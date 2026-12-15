@@ -80,6 +80,7 @@ final class CompanionCareEditions
 [data-builder-block][data-layout="section-facts-adoption-meet-join-notice-strip"] .builder-fact-list li{background:var(--cc-paper);min-width:0}
 @container companion (min-width:48em){
 [data-builder-block][data-layout="section-facts-boarding-handoff-four-corners"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-boarding-handoff-four-corners"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
 [data-builder-block][data-layout="section-process-pet-sitter-access-checkpoints"] .builder-structured-list.row{grid-template-columns:repeat(3,minmax(0,1fr));border-block-start:.45rem solid var(--cc-line)}
 [data-builder-block][data-layout="section-process-pet-sitter-access-checkpoints"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1fr);border-block-start:0;border-inline-start:1px solid var(--cc-line)}
 [data-builder-block][data-layout="section-process-pet-sitter-access-checkpoints"] .builder-structured-list>.builder-entry:first-child{border-inline-start:0}
