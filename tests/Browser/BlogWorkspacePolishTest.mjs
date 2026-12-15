@@ -91,8 +91,10 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
-        await form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter');
-        await page.waitForURL(origin+list);
+        await Promise.all([
+            page.waitForURL(origin+list, {waitUntil:'domcontentloaded'}),
+            form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter'),
+        ]);
         const filterSummary=page.locator('summary').getByText('Filter articles',{exact:true});
         assert.equal(await filterSummary.count(),1,'Only one named disclosure controls the article filters.');
         assert.equal(await filterSummary.locator('..').evaluate(el=>el.open),false);
@@ -128,8 +130,12 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await copy.getAttribute('href'),list+'/new?from_article=2&from_version=1');assert.equal(await copy.getAttribute('target'),'_blank');
         assert.equal(await page.getByRole('link',{name:'Review saved versions',exact:true}).getAttribute('href'),list+'/2?versions=latest#article-saved-versions');
         assert.equal(await page.getByRole('link',{name:'Preview article list',exact:true}).isVisible(),true);
-        await fits(page);await back.press('Enter');
-        await page.waitForURL(url=>url.hash==='#article-draft-2');
+        await fits(page);
+        await Promise.all([
+            page.waitForURL(url=>url.hash==='#article-draft-2', {waitUntil:'domcontentloaded'}),
+            back.press('Enter'),
+        ]);
+        await page.waitForFunction(() => document.activeElement?.id === 'article-draft-2');
         assert.equal(await page.locator('#article-draft-2').evaluate(el=>el===document.activeElement),true);
         assert.equal(await page.locator('article.message-card').count(),2);await fits(page);
     });
