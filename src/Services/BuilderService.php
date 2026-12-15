@@ -2408,12 +2408,14 @@ HTML;
                 continue;
             }
             $src = $this->assetUrl($image);
-            $photo = $section['photo_settings'][$index] ?? null;
-            $alt = $photo['alt'] ?? ($demo ? ($section['image_alts'][$image] ?? null) : null);
-            $alt = is_string($alt) ? $alt : $this->imageAlternative($image, $website);
+            $photo = self::galleryPhotoEntry($section['photo_settings'] ?? null, $index);
+            $alt = self::photoText($photo['alt'] ?? null)
+                ?? ($demo ? self::photoText($section['image_alts'][$image] ?? null) : null)
+                ?? $this->imageAlternative($image, $website);
             $focus = BuilderImageSettings::attribute($photo['focus'] ?? null);
-            $caption = is_string($photo['caption'] ?? null) ? trim($photo['caption']) : '';
-            $items .= '<div class="gallery-card"><img src="' . e($src) . '" alt="' . e($alt) . '" loading="lazy"' . $focus . '>';
+            $caption = trim(self::photoText($photo['caption'] ?? null) ?? '');
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8')
+                . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"' . $focus . '>';
             if ($caption !== '') {
                 $items .= '<p class="gallery-caption">' . HtmlText::escape($caption) . '</p>';
             }
@@ -2525,6 +2527,20 @@ HTML;
 HTML;
     }
 
+    /** @return array<array-key, mixed> */
+    private static function galleryPhotoEntry(mixed $settings, int|string $index): array
+    {
+        if (is_array($settings) && is_array($settings[$index] ?? null)) {
+            return $settings[$index];
+        }
+        return [];
+    }
+
+    private static function photoText(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
     /** @param array<mixed> $website */
     private function blockImageHtml(string $imageUrl, array $website, mixed $alt, mixed $focus): string
     {
@@ -2532,7 +2548,8 @@ HTML;
             return '';
         }
         $description = is_string($alt) ? $alt : $this->imageAlternative($imageUrl, $website);
-        return '<div class="hero-image"><img src="' . e($this->assetUrl($imageUrl)) . '" alt="' . e($description) . '"' . BuilderImageSettings::attribute($focus) . '></div>';
+        return '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8')
+            . '" alt="' . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '"' . BuilderImageSettings::attribute($focus) . '></div>';
     }
 
     /** @param array<mixed> $section */
