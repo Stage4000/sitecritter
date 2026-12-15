@@ -204,6 +204,8 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
         assert.deepEqual(previews, [[index + '/pages/2/preview', 200]]);
         assert.ok(await dialog.getByRole('button', {name: 'Next page'}).isDisabled());
         await page.keyboard.press('Escape');
+        // Wait for the close handler to discard the frame and restore the opener's focus.
+        await page.locator('dialog.builder-quick-preview iframe').waitFor({state: 'detached'});
         await page.getByRole('button', {name: 'Clear filters'}).press('Enter');
         assert.equal(await feature.inputValue(), '');
         assert.equal(await rows.count(), 2);

@@ -129,18 +129,51 @@ function focusControl(src, focus, change) {
     return panel;
 }
 
-function singlePhoto(media, {block, sameOriginImage, sync}) {
+function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeImage, itemCommand, sync}) {
     const preview = media.querySelector('.studio-images');
     const picker = media.querySelector('.studio-media-controls');
-    const change = node('button', 'photo-change');
-    change.type = 'button';
-    change.addEventListener('click', () => openImages(picker));
-    const action = node('span');
-    const message = node('span');
+    const change = itemCommand('Choose image', 'M3 5h11m5 4v10H3V5m17-3v6m-3-3h6M3 16l5-5 4 4 2-2 5 5', () => openImages(picker));
+    change.className = 'photo-change';
+    const message = node('span', 'photo-note');
+    const action = node('span', 'photo-source');
+    const label = node('span');
+    action.append(change.querySelector('svg'), label);
     change.append(message, action);
+    const info = node('div', 'photo-info');
+    const status = node('span', 'visually-hidden');
+    status.setAttribute('role', 'status');
+    const description = button('', () => {
+        picker.open = true;
+        descriptionInput.focus();
+        revealDescription();
+    });
+    const text = node('span');
+    description.append(node('span', 'photo-alt', 'ALT'), text);
+    const remove = itemCommand('Remove image', 'M3 6h18M6 6l1 15h10l1-15M10 10v7m4-7v7M9 6V3h6v3', () => {
+        if (!block.image_url || !removeImage()) return;
+        picker.open = false;
+        change.focus();
+        status.textContent = 'Image removed from this block. Undo to restore it.';
+    });
+    remove.append(node('span', '', 'Remove'));
+    remove.setAttribute('aria-description', 'Remove from this block only. You can undo this change.');
+    info.append(description, remove);
+    preview.after(info, status);
+    media.classList.add('photo-single');
     let panel;
     let image;
+    let previousAlt;
 
+    // Opening the picker inserts thumbnails above the original description
+    // field. Reveal it again after that layout change, without moving focus.
+    function revealDescription() {
+        if (document.activeElement === descriptionInput) descriptionInput.scrollIntoView({block: 'nearest'});
+    }
+    picker.addEventListener('toggle', revealDescription);
+
+    function dimensions() {
+        message.textContent = image.naturalWidth + ' × ' + image.naturalHeight;
+    }
     function unavailable() {
         delete change.dataset.preview;
         message.textContent = 'Image unavailable';
@@ -148,23 +181,42 @@ function singlePhoto(media, {block, sameOriginImage, sync}) {
         if (panel?.contains(document.activeElement)) change.focus();
         panel?.remove();
     }
+    function detachImage() {
+        image?.removeEventListener('load', dimensions);
+        image?.removeEventListener('error', unavailable);
+        panel?.remove();
+        panel = null;
+    }
 
     function refresh() {
+        const alt = block.image_alt?.trim() || '';
+        if (alt !== previousAlt) {
+            previousAlt = alt;
+            const title = alt ? 'Edit image description' : 'Set image description';
+            description.title = alt || title;
+            description.setAttribute('aria-label', title);
+            if (alt) description.setAttribute('aria-description', alt);
+            else description.removeAttribute('aria-description');
+            text.textContent = alt || 'Set description';
+        }
+        info.hidden = !block.image_url;
+
         // The form rebuilds the thumbnail on every source edit, even if the
         // new address also has no local preview. Never reuse the old status.
         if (preview.contains(change)) {
             if (image) positionPhoto(image, block.image_focus);
             return;
         }
-        panel?.remove();
-        image?.removeEventListener('error', unavailable);
+        detachImage();
         image = preview.querySelector('img');
         const path = sameOriginImage(block.image_url);
-        action.textContent = block.image_url ? 'Replace image' : 'Choose image';
-        change.setAttribute('aria-label', action.textContent);
+        label.textContent = block.image_url ? 'Replace image' : 'Choose image';
+        change.title = label.textContent;
+        change.setAttribute('aria-label', label.textContent);
         change.removeAttribute('aria-description');
         delete change.dataset.preview;
         message.textContent = '';
+        status.textContent = '';
         preview.append(change);
         if (!path || !image) {
             if (block.image_url) {
@@ -176,6 +228,8 @@ function singlePhoto(media, {block, sameOriginImage, sync}) {
         }
         if (image.complete && !image.naturalWidth) return unavailable();
         change.dataset.preview = '';
+        if (image.complete) dimensions();
+        else image.addEventListener('load', dimensions, {once: true});
         image.addEventListener('error', unavailable, {once: true});
         positionPhoto(image, block.image_focus);
         panel = focusControl(path, block.image_focus, point => {
@@ -186,10 +240,13 @@ function singlePhoto(media, {block, sameOriginImage, sync}) {
         media.append(panel);
     }
     function release() {
-        image?.removeEventListener('error', unavailable);
+        detachImage();
         if (image) positionPhoto(image, null);
+        picker.removeEventListener('toggle', revealDescription);
+        media.classList.remove('photo-single');
+        info.remove();
+        status.remove();
         change.remove();
-        panel?.remove();
     }
     return {refresh, release};
 }
@@ -279,6 +336,12 @@ function gallery(media, binding) {
         choose(event.detail);
         focusSelected();
         status.textContent = 'Image ' + (index + 1) + ' replaced.';
+    }, {signal});
+
+    picker.addEventListener('builder:photos-added', event => {
+        choose(event.detail);
+        focusSelected();
+        status.textContent = 'Gallery updated.';
     }, {signal});
 
     function move(position) {

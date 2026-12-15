@@ -1,5 +1,5 @@
-import {connectImageChoices} from './builder-canvas-images.js?v=3';
-import {connectPhotoTools} from './builder-canvas-photos.js?v=2';
+import {connectImageChoices} from './builder-canvas-images.js?v=4';
+import {connectPhotoTools} from './builder-canvas-photos.js?v=3';
 import {connectItemPicker} from './builder-canvas-items.js?v=2';
 import {connectLinkSettings} from './builder-canvas-links.js?v=1';
 import {connectDesign} from './builder-canvas-design.js?v=1';
@@ -103,9 +103,9 @@ function connectPanelWidth(dialog, signal) {
     });
 }
 
-export function createInspector(dialog, signal, service, mediaBindings, designOptions) {
+export function createInspector(dialog, signal, form, mediaBindings, designOptions) {
     const appearance = connectDesign(dialog, designOptions);
-    const images = connectImageChoices(dialog, signal, service);
+    const images = connectImageChoices(dialog, signal, form, mediaBindings);
     const photos = connectPhotoTools(dialog, mediaBindings);
     connectPanelWidth(dialog, signal);
     const fields = dialog.querySelector('.visual-fields');
@@ -187,5 +187,5 @@ export function createInspector(dialog, signal, service, mediaBindings, designOp
         photos.sync();
         images.sync();
     }
-    return {display, release, reveal, show, startBlock, syncFields, paintSelection: appearance.paintSelection};
+    return {display, release, reveal, show, startBlock, syncFields, drop: images.drop, paintSelection: appearance.paintSelection};
 }
