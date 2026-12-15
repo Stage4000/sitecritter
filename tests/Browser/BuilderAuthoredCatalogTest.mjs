@@ -122,6 +122,8 @@ for(const id of ["section-content-maker-fair-exhibitor-visit-intro","section-fac
 
 for(const id of ["section-content-movement-studio-first-class-room-intro","section-facts-beginner-studio-class-arrival-keys","section-cta-movement-studio-class-fit-question","section-cards-movement-studio-first-visit-route-cards","section-faq-movement-class-first-visit-prep-questions","section-pricing-movement-studio-class-access-comparison","section-process-movement-class-booking-confirm-to-visit","section-features-studio-visit-what-to-share-privacy-list","section-form-movement-studio-class-enquiry-pane","section-gallery-movement-studio-visit-guide-room-photos","section-testimonials-movement-class-visit-reflection-tabs","section-content-movement-studio-session-change-note","section-facts-movement-class-booking-readback-items","section-features-movement-studio-class-transition-notes","section-faq-movement-studio-class-change-questions","section-cards-movement-studio-visit-details-navigation","section-facts-movement-studio-wait-list-status-stubs","section-process-movement-studio-try-and-choose-next"])artDirectionReflowIds.add(id);
 
+for (const layout of ['studio', 'ticket', 'letter']) artDirectionReflowIds.add('section-form-contact-' + layout);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
@@ -441,6 +443,13 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      assert.equal(result.hasForm,true,label+' native form workspace');
      const form=block.locator('.contact-form');const submit=form.locator('button');
      assert.equal(await submit.textContent(),item.content.submit_label);
+     const fields=await form.locator('label').evaluateAll(labels=>labels.map(node=>node.getBoundingClientRect().toJSON()));
+     for(const [index,a] of fields.entries()){
+      for(const b of fields.slice(index+1)){
+       assert.ok(Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1,
+        label+' contact fields have separate writing areas');
+      }
+     }
      for(const field of ['name','email','message']){
       const control=form.locator('[name="'+field+'"]');assert.equal(await control.getAttribute('required'),'');
       assert.equal(await control.getAttribute('maxlength'),String(data.fieldLimits[field]));

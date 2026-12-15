@@ -2342,7 +2342,7 @@ HTML;
             'content' => $this->renderTextSectionHtml($section, $blockHeading === null ? null : $website),
             'features' => $this->renderFeaturesSectionHtml($section, $blockHeading !== null),
             'gallery' => $this->renderGallerySectionHtml($section, $website, $demo, $blockHeading !== null),
-            'form' => $this->renderFormSectionHtml($section, $page, $website, $preview, $blockHeading !== null),
+            'form' => $this->renderFormSectionHtml($section, $page, $website, $preview, $blockHeading !== null, $canvas),
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section, $canvas),
             'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section, $canvas),
@@ -2515,7 +2515,7 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderFormSectionHtml(array $section, array $page, array $website, bool $preview, bool $styleText = false): string
+    private function renderFormSectionHtml(array $section, array $page, array $website, bool $preview, bool $styleText = false, bool $canvas = false): string
     {
         if (empty($section['enabled'])) {
             return '';
@@ -2526,13 +2526,21 @@ HTML;
         $submitLabel = htmlspecialchars((string) ($section['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
         $limits = FormService::FIELD_LIMITS;
         $layout = ($section['layout'] ?? null) === 'stacked' ? ' contact-shell--stacked' : '';
+        $art = $styleText ? BuilderSectionStyles\WritingStudioForms::illustration($section['style']['layout'] ?? null) : '';
+        $question = trim((string) ($section['message_label'] ?? ''));
+        $label = HtmlText::escape($question === '' ? 'Message' : $question);
+        $hint = trim((string) ($section['message_hint'] ?? ''));
+        $labelId = $hint === '' ? '' : ' id="contact-message-label"';
+        $describe = $hint === '' ? '' : ' aria-labelledby="contact-message-label" aria-describedby="contact-message-hint"';
+        $help = $hint === '' ? '' : '<small id="contact-message-hint">' . HtmlText::escape($hint) . '</small>';
         $phone = '';
         $phoneHint = '';
         if (FormService::collectsPhone($section)) {
-            $phoneHint = 'Phone is optional. ';
+            $phoneHint = $art === '' ? 'Phone is optional. ' : '';
+            $optional = $art === '' ? '' : ' (optional)';
             $phone = <<<HTML
                         <label>
-                            <span>Phone</span>
+                            <span>Phone{$optional}</span>
                             <input type="tel" name="phone" maxlength="{$limits['phone']}" autocomplete="tel" aria-description="Optional">
                         </label>
 HTML;
@@ -2545,7 +2553,7 @@ HTML;
         );
         if ($endpoint === null) {
             $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
-            $notice = "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
+            $notice = $canvas ? '' : "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
             if (!$preview) {
                 $notice = '<p class="small-note">This contact form is not available right now.</p>';
             }
@@ -2571,7 +2579,7 @@ HTML;
             <div class="shell">
                 <div class="contact-shell{$layout}">
                     <div>
-                        <h2{$headStyle}>{$heading}</h2>
+                        {$art}<h2{$headStyle}>{$heading}</h2>
                         <div class="content-copy"{$introStyle}>{$intro}</div>
                         {$notice}
                     </div>
@@ -2587,8 +2595,8 @@ HTML;
                         </label>
                         {$phone}
                         <label>
-                            <span>Message</span>
-                            <textarea name="message" rows="5" maxlength="{$limits['message']}" aria-description="Use up to {$limits['message']} characters." required></textarea>
+                            <span{$labelId}>{$label}</span>
+                            <textarea name="message" rows="5" maxlength="{$limits['message']}" aria-description="Use up to {$limits['message']} characters."{$describe} required></textarea>{$help}
                         </label>
                         <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
                         {$button}

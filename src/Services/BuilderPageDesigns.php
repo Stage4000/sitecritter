@@ -356,7 +356,7 @@ final class BuilderPageDesigns
                     ['question' => 'What do we need to prepare?', 'answer' => 'Bring a short description of the problem and one example of where it shows up. Leave sensitive records out.'],
                 ],
             ],
-            self::contact('section-form-parallel-reply-lanes', 'What needs a decision?',
+            self::contact('section-form-contact-studio', 'What needs a decision?',
                 'Outline the question, the size of your team and the timing you have in mind. Keep private client details out of this message.',
                 'Start a conversation', 'Thank you. We received your workshop enquiry.'),
         ];
@@ -564,9 +564,10 @@ final class BuilderPageDesigns
                     ['question' => 'Can we change the menu?', 'answer' => 'Tell us what the group needs before booking. The chef will get in touch to discuss the options.'],
                 ],
             ],
-            self::contact('section-form-enquiry-pavilion', 'Save a seat for everyone',
+            self::contact('section-form-contact-ticket', 'Save a seat for everyone',
                 'Share the occasion, your preferred evening and a rough head count.',
-                'Ask about the room', 'Thank you. We’ll check the diary and send the available times.'),
+                'Ask about the room', 'Thank you. We’ll check the diary and send the available times.',
+                'What are you planning?', 'Include a date and a rough head count.'),
         ];
     }
 
@@ -719,7 +720,7 @@ final class BuilderPageDesigns
                     'The question. What would you like a fresh pair of eyes to notice?',
                 ],
             ],
-            self::contact('section-form-independent-author-visit-booking-counterfoil', 'Tell us what you’re writing',
+            self::contact('section-form-contact-letter', 'Tell us what you’re writing',
                 'Send a short summary and a few possible meeting times. Keep the manuscript for the next step.',
                 'Ask for a reading', 'Thank you. An editor will reply with the next opening and how to share your pages.'),
         ];
@@ -774,7 +775,8 @@ final class BuilderPageDesigns
     }
 
     /** @return array<mixed> */
-    private static function contact(string $layout, string $heading, string $intro, string $submit, string $confirmation): array
+    private static function contact(string $layout, string $heading, string $intro, string $submit, string $confirmation,
+        string $label = '', string $hint = ''): array
     {
         return [
             'type' => 'form',
@@ -783,6 +785,8 @@ final class BuilderPageDesigns
             'collect_phone' => false,
             'heading' => $heading,
             'intro' => $intro,
+            'message_label' => $label,
+            'message_hint' => $hint,
             'submit_label' => $submit,
             'success_message' => $confirmation,
         ];

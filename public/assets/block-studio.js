@@ -286,6 +286,13 @@
             && (!category || entry.category === category) && terms.every(term => entry.search.includes(term))
             && (!paletteFitOnly || (stack.length < 30 && !(hasForm && entry.type === 'form')
                 && (!membersOnly || !sectionPublicOnly({type: entry.type, ...entry.content})))));
+        // Arrow Down picks the first result. Prefer a complete block name
+        // over descriptions or tags that happen to contain the same words.
+        if (terms.length) {
+            const title = terms.join(' ');
+            const exact = matches.findIndex(entry => entry.title.toLowerCase() === title);
+            if (exact > 0) matches.unshift(...matches.splice(exact, 1));
+        }
         const count = matches.length;
         const pages = Math.max(1, Math.ceil(count / palettePageSize));
         palettePage = Math.max(0, Math.min(palettePage, pages - 1));
@@ -925,7 +932,10 @@
             canvas.dataset[key] = value;
         };
         const composition = compositionOptions.get(block.style?.layout);
-        const currentComposition = composition?.type === block.type ? [[block.style.layout, composition.title]] : [];
+        const contactLayouts = block.type === 'form' ? [
+            ['section-form-contact-studio','Studio'], ['section-form-contact-ticket','Ticket'], ['section-form-contact-letter','Letter'],
+        ] : [];
+        const currentComposition = composition?.type === block.type && !contactLayouts.some(([id]) => id === block.style.layout) ? [[block.style.layout, composition.title]] : [];
         const tone = select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value));
         const spacing = select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => {
             update('spacing', value);
@@ -959,7 +969,7 @@
         describeEdges();
         tone.dataset.designChoices = 'tone';
         spacing.dataset.designChoices = 'spacing';
-        const layout = select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet']]}[block.type] || [])]), ...currentComposition], value => update('layout', value));
+        const layout = select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet'], ...contactLayouts]}[block.type] || [])]), ...currentComposition], value => update('layout', value));
         layout.dataset.layoutOptions = '';
         if (layout.querySelector('select').options.length <= 3) layout.dataset.designChoices = 'layout';
         grid.append(tone, spacing, edges, layout);
@@ -974,10 +984,21 @@
                 linkField('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }));
         }
         if (block.type === 'form') {
-            addContent(check('Show this contact form', block.enabled !== false, value => { block.enabled = value; }),
-                check('Include an optional phone field', block.collect_phone !== false, value => { block.collect_phone = value; }),
-                field('Submit button text', block.submit_label, value => { block.submit_label = value; }, {max: 60}),
-                field('After-submit message', block.success_message, value => { block.success_message = value; }, {area: true, max: 500}));
+            const setting = (name, control) => {
+                control.dataset.contactSetting = name;
+                addContent(control);
+            };
+            const prompt = (key, name, max, placeholder) => setting(key,
+                field(name, block[key], value => {
+                    if (value) block[key] = value;
+                    else delete block[key];
+                }, {max, placeholder}));
+            setting('enabled', check('Show this contact form', block.enabled !== false, value => { block.enabled = value; }));
+            setting('phone', check('Include an optional phone field', block.collect_phone !== false, value => { block.collect_phone = value; }));
+            prompt('message_label', 'Message label', 80, 'Message');
+            prompt('message_hint', 'Help text (optional)', 180, 'For example, include your preferred dates');
+            setting('submit', field('Submit button text', block.submit_label, value => { block.submit_label = value; }, {max: 60, placeholder: 'Send message'}));
+            setting('receipt', field('After-submit message', block.success_message, value => { block.success_message = value; }, {area: true, max: 500}));
         }
         panel.append(grid);
         return panel;
@@ -1121,7 +1142,7 @@
         }
         if (['cards','process','testimonials'].includes(block.type)) copyFields.append(structuredEditor(block));
         if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4,placeholder:'Add a key point on each line'}));
-        if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
+        if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000,className:'studio-contact-intro'}), node('p', 'studio-form-example', 'Name · Email · Message'));
         canvas.append(copyFields);
         if (block.type === 'hero' || block.type === 'content' || block.type === 'gallery') canvas.append(mediaEditor(block));
         card.append(bar, canvas, settings(block, canvas));
@@ -1685,7 +1706,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=11'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=12'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

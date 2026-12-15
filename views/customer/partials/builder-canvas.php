@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=1">
@@ -238,6 +239,7 @@
             </div>
         </template>
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
+        <?php require __DIR__ . '/builder-canvas-contact.php'; ?>
         <?php require __DIR__ . '/builder-canvas-links.php'; ?>
         <?php require __DIR__ . '/builder-canvas-media.php'; ?>
         <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-site.php'; ?>
