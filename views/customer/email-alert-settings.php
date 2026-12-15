@@ -104,10 +104,10 @@ $recipientInvalid = $recipientInvalid ?? false;
 .site-alert-settings [data-settings-comparison] { padding:.8rem 1rem; border:1px solid var(--dash-edge); border-radius:.65rem; background:var(--dash-surface); }
 .site-alert-settings [data-settings-recovery] { max-width:65rem; padding:1rem 1.25rem; border:1px solid var(--dash-edge); border-radius:.75rem; background:var(--dash-surface); }
 .site-alert-settings [data-settings-recovery] h2 { font-size:1.15rem; }
-.site-alert-settings .email-alert-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,22rem); align-items:start; gap:1rem; }
+.site-alert-settings .email-alert-layout { display:flex; flex-wrap:wrap; align-items:start; gap:1rem; }
 .site-alert-settings .email-settings-form,
 .site-alert-settings .email-alert-help { min-width:0; padding:clamp(1.1rem,2.5vw,1.75rem); border:1px solid var(--dash-edge); border-radius:.9rem; background:var(--dash-surface); }
-.site-alert-settings .email-settings-form { display:grid; gap:1rem; }
+.site-alert-settings .email-settings-form { flex:2 1 24rem; display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
 .site-alert-settings .email-settings-form h2 { margin:.1rem 0 .45rem; font-size:clamp(1.3rem,2vw,1.65rem); }
 .site-alert-settings .email-alert-form-intro { margin:0; color:var(--dash-muted); }
 .site-alert-settings .email-settings-form label:not(.email-checkbox) { font-weight:650; }
@@ -120,7 +120,7 @@ $recipientInvalid = $recipientInvalid ?? false;
 .site-alert-settings .email-settings-form button:disabled { opacity:.65; cursor:default; }
 .site-alert-settings .email-settings-form .email-settings-discard { border-color:var(--dash-muted); background:var(--dash-surface); color:var(--dash-ink); }
 .site-alert-settings #forms-settings-status { margin:0; padding:.65rem .8rem; border-radius:.55rem; background:var(--dash-next); color:var(--dash-ink); }
-.site-alert-settings .email-alert-help { display:grid; gap:1.25rem; }
+.site-alert-settings .email-alert-help { flex:1 1 18rem; display:grid; gap:1.25rem; }
 .site-alert-settings .email-alert-help h2 { font-size:1.12rem; }
 .site-alert-settings .email-alert-help p:last-child { margin-block-end:0; }
 .site-alert-settings .email-alert-preview { min-width:0; }
@@ -128,7 +128,6 @@ $recipientInvalid = $recipientInvalid ?? false;
 .site-alert-settings .email-alert-preview-message { min-width:0; padding:.85rem; border:1px solid var(--dash-edge); border-radius:.5rem; }
 .site-alert-settings .email-alert-preview-message pre { margin:0; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
 .site-alert-settings :is(a,button,input,summary):focus-visible { outline:3px solid var(--dash-action); outline-offset:4px; }
-@media (max-width:52rem) { .site-alert-settings .email-alert-layout { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:38rem) {
     .site-alert-settings .email-alert-summary { grid-template-columns:minmax(0,1fr); }
     .site-alert-settings .email-settings-form button { width:100%; }

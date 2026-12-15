@@ -93,6 +93,55 @@ final class StatisticsPeriod
     }
 
     /**
+     * Compare only complete rows belonging to this exact period, never a subset.
+     * @psalm-api Used by the customer statistics view for the selected date range.
+     * Prefer the most recent of multiple peaks and expose the tie to the reader.
+     * @param array<mixed> $daily
+     * @return array{index:int, label:string, views:int, ties:int}|null
+     */
+    public function busiestDay(array $daily, ?int $total): ?array
+    {
+        if ($total === null || $total <= 0 || $this->days < 2 || !array_is_list($daily) || count($daily) !== $this->days) {
+            return null;
+        }
+        $peak = 0;
+        $position = 0;
+        $ties = 0;
+        $sum = 0;
+        foreach ($this->selected as $index => $date) {
+            $row = $daily[$index];
+            if (!is_array($row) || ($row['date'] ?? null) !== $date->format('Y-m-d')
+                || !is_int($row['views'] ?? null) || $row['views'] < 0) {
+                return null;
+            }
+            $sum += $row['views'];
+            if ($row['views'] >= $peak) {
+                $ties = $row['views'] === $peak ? $ties + 1 : 1;
+                $peak = $row['views'];
+                $position = $index;
+            }
+        }
+        if ($sum !== $total || $ties === $this->days) {
+            return null;
+        }
+        return ['index'=>$position, 'label'=>$this->selected[$position]->format('D, j M'), 'views'=>$peak, 'ties'=>$ties];
+    }
+
+    /**
+     * Use the same local date label as the report, even across skipped civil days.
+     * @psalm-api Used for links to individual days in the customer statistics view.
+     */
+    public function singleDayQuery(int $index): ?string
+    {
+        if ($this->days < 2 || !isset($this->selected[$index])) {
+            return null;
+        }
+        $label = $this->selected[$index]->format('Y-m-d');
+        return http_build_query(['period'=>'custom', 'start'=>$label, 'end'=>$label, 'timezone'=>$this->timezone],
+            '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /**
      * Pick the longest complete run inside this selection; on ties prefer the newer run.
      * A zero total is complete. Never combine runs across a missing day.
      * @return array{query:string,label:string}|null
@@ -110,7 +159,10 @@ final class StatisticsPeriod
             if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]) {
                 return null;
             }
-            if ($dates[$index] < '2000-01-01' || !is_int($row['views'] ?? null) || !is_int($row['visitors'] ?? null)) {
+            // Verified page views can stand alone when the source omits visitor estimates.
+            if ($dates[$index] < '2000-01-01' || !is_int($row['views'] ?? null) || $row['views'] < 0
+                || !array_key_exists('visitors', $row)
+                || ($row['visitors'] !== null && (!is_int($row['visitors']) || $row['visitors'] < 0 || $row['visitors'] > $row['views']))) {
                 $length = 0;
                 continue;
             }
