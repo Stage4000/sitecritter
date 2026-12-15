@@ -1,7 +1,8 @@
-<template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>">
+<template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>"
+          data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
     <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-header.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
@@ -85,11 +86,17 @@
                     <span data-canvas-status role="status"></span>
                     <button type="button" data-canvas-retry hidden>Try again</button>
                     <?php if ($sectionLibraryAllowed): ?>
-                        <button type="button" class="visual-header-action" data-site-header aria-haspopup="dialog">
+                        <button type="button" class="visual-site-action" data-site-header aria-haspopup="dialog">
                             <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
                                 <rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 9h16M6 6h2m4 0h2"/>
                             </svg>
                             Header &amp; menu
+                        </button>
+                        <button type="button" class="visual-site-action" data-site-footer aria-haspopup="dialog">
+                            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                                <rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 11h16M6 14h2m4 0h2"/>
+                            </svg>
+                            Footer
                         </button>
                     <?php endif; ?>
                     <span data-canvas-width></span>
@@ -233,7 +240,7 @@
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
         <?php require __DIR__ . '/builder-canvas-links.php'; ?>
         <?php require __DIR__ . '/builder-canvas-media.php'; ?>
-        <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-header.php'; ?>
+        <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-site.php'; ?>
         <?php require __DIR__ . '/builder-canvas-release.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">

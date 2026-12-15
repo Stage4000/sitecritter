@@ -10,21 +10,21 @@ use PDO;
 use RuntimeException;
 
 /**
- * The visual editor saves only the site header. Never round-trip a second
- * copy of the site's business details, typography or page draft from the tab.
+ * Shared header and footer writes lock the same site row, but version only
+ * the fields each editor owns. Neither operation updates a page revision.
  *
  * @phpstan-import-type MenuLink from BuilderSiteHeader
- * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,design:array<string,mixed>,logoUnavailable:bool}
+ * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,design:array<string,mixed>,logoUnavailable?:bool,headerColor?:string}
  */
-final class BuilderHeaderEditor
+final class BuilderSiteDesignEditor
 {
     public function __construct(private readonly Application $app) {}
 
     /** @return Snapshot */
-    public function read(int $actor, int $customer, int $service, string $identity): array
+    public function read(int $actor, int $customer, int $service, string $identity, bool $footer = false): array
     {
         $site = $this->site($actor, $customer, $service, $identity, '');
-        return $this->snapshot($site, $identity);
+        return $this->snapshot($site, $identity, $footer, '');
     }
 
     /**
@@ -33,36 +33,45 @@ final class BuilderHeaderEditor
      */
     public function save(
         int $actor, int $customer, int $service, string $identity, string $version,
-        BuilderSiteHeader $header, callable $authorize
+        BuilderSiteHeader|BuilderFooterEdit $edit, callable $authorize
     ): array {
         $db = $this->app->db()->pdo();
-        return BuilderSettingsTransaction::run($db, function () use ($db, $actor, $customer, $service, $identity, $version, $header, $authorize): array {
+        return BuilderSettingsTransaction::run($db, function () use ($db, $actor, $customer, $service, $identity, $version, $edit, $authorize): array {
             $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $site = $this->site($actor, $customer, $service, $identity, $lock);
             $authorize();
-            $before = $this->snapshot($site, $identity, $lock);
+            $footer = $edit instanceof BuilderFooterEdit;
+            $before = $this->snapshot($site, $identity, $footer, $lock);
             $id = (int) $site['id'];
             $theme = $this->theme($site);
-            if ($header->layout === 'original') {
+            if ($edit instanceof BuilderFooterEdit) {
+                $edit->apply($theme);
+            } elseif ($edit->layout === 'original') {
                 unset($theme->site_header);
             } else {
-                $theme->site_header = $header->values();
+                $theme->site_header = $edit->values();
             }
             $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $after = $this->snapshot($site, $identity, $lock);
+            $after = $this->snapshot($site, $identity, $footer, $lock);
             $unchanged = hash_equals($before['version'], $after['version']);
             if (!hash_equals($before['version'], $version) && !$unchanged) {
                 return ['conflict' => true, 'snapshot' => $before];
             }
-            if ($header->layout !== 'original') {
-                $requested = array_column($header->items, 'id');
+            if ($edit instanceof BuilderFooterEdit) {
+                $edit->design->checkDestinations($before['pages']);
+                if ($edit->design->layout !== 'original'
+                    && isset($edit->details['social_links']) !== isset($before['design']['details']['social_links'])) {
+                    throw new InvalidArgumentException('Check the saved profiles in Website settings before changing them.');
+                }
+            } elseif ($edit->layout !== 'original') {
+                $requested = array_column($edit->items, 'id');
                 $available = array_column($before['pages'], 'id');
                 sort($requested, SORT_STRING);
                 sort($available, SORT_STRING);
                 if ($requested !== $available) {
                     throw new InvalidArgumentException('The site menu has changed. Reopen the header to see the saved pages.');
                 }
-                if ($after['logoUnavailable']) {
+                if ($after['logoUnavailable'] ?? true) {
                     throw new InvalidArgumentException('Choose an available logo from this website.');
                 }
             }
@@ -72,9 +81,9 @@ final class BuilderHeaderEditor
             $db->prepare('UPDATE websites SET theme_json=?, updated_at=NOW() WHERE id=? AND service_id=?')
                 ->execute([$site['theme_json'], $id, $service]);
             $db->prepare("INSERT INTO service_events (service_id,event_type,message,created_at) VALUES (?,'website_settings_updated',?,NOW())")
-                ->execute([$service, 'Website header and menu updated.']);
+                ->execute([$service, $footer ? 'Website footer updated.' : 'Website header and menu updated.']);
             $this->app->audit()->log($actor, 'builder.website_settings_updated', 'website', $id, [
-                'service_id' => $service, 'section' => 'header',
+                'service_id' => $service, 'section' => $footer ? 'footer' : 'header',
             ]);
             return ['conflict' => false, 'snapshot' => $after];
         });
@@ -94,12 +103,12 @@ final class BuilderHeaderEditor
         $query->execute([$service, $customer]);
         $site = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($site)) {
-            throw new BuilderSettingsAccessChanged('Reopen the website to edit the header.');
+            throw new BuilderSettingsAccessChanged('Reopen the website to edit the design.');
         }
         $siteId = $site['id'] ?? null;
         if ((!is_int($siteId) && !is_string($siteId))
             || $identity !== $actor . ':' . $customer . ':' . $service . ':' . $siteId) {
-            throw new BuilderSettingsAccessChanged('Reopen the website to edit the header.');
+            throw new BuilderSettingsAccessChanged('Reopen the website to edit the design.');
         }
         $pages = $db->prepare(<<<'SQL'
             SELECT p.id,p.title,p.slug,p.is_homepage,r.content_json AS current_content_json
@@ -135,14 +144,27 @@ final class BuilderHeaderEditor
     /** @param array<mixed> $site
      *  @return Snapshot
      */
-    private function snapshot(array $site, string $identity, string $lock = ''): array
+    private function snapshot(array $site, string $identity, bool $footer, string $lock): array
     {
         $theme = $this->theme($site);
+        /** @var mixed $values */
+        $values = json_decode(json_encode($theme, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($values)) {
+            throw new RuntimeException('The saved design could not be read.');
+        }
         /** @var mixed $raw */
-        $raw = json_decode(json_encode($theme->site_header ?? null, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        $raw = $values['site_header'] ?? null;
         $header = BuilderSiteHeader::stored($raw) ?? BuilderSiteHeader::original();
         /** @var list<MenuLink> $pages */
         $pages = $site['pages'];
+        $name = (string) $site['name'];
+        if ($footer) {
+            $design = BuilderFooterEdit::forEditor($values, $pages);
+            $headerColor = $header->layout === 'original' ? '' : $header->color;
+            $fields = array_intersect_key($values, $design['details'] + ['site_footer' => true]);
+            $version = hash('sha256', json_encode(['footer', $identity, $name, $pages, $fields], JSON_THROW_ON_ERROR));
+            return compact('identity', 'version', 'name', 'pages', 'design', 'headerColor');
+        }
         $design = $header->values();
         $logoUnavailable = false;
         if ($header->logo !== '') {
@@ -163,7 +185,6 @@ final class BuilderHeaderEditor
         if ($header->noticePage !== '' && !in_array($header->noticePage, array_column($pages, 'id'), true)) {
             $design['notice'] = $design['noticePage'] = '';
         }
-        $name = (string) $site['name'];
         $version = hash('sha256', json_encode([$identity, $name, $pages, $raw, $logoUnavailable], JSON_THROW_ON_ERROR));
         return compact('identity', 'version', 'name', 'pages', 'design', 'logoUnavailable');
     }

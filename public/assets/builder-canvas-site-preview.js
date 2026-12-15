@@ -1,24 +1,38 @@
-import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=4';
+import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=5';
 
 // Render with the current tab's typed blocks. No site changes are written
 // while comparing layouts, switching devices or opening the phone menu.
-export function headerPreview({panel, render, signal, shortcuts, ready}) {
-    const viewport = panel.querySelector('[data-header-preview]');
-    const sizes = panel.querySelectorAll('[data-header-size]');
-    const width = panel.querySelector('[data-header-width]');
-    const busy = panel.querySelector('.header-loading');
-    const status = panel.querySelector('[data-header-loading]');
-    const retry = panel.querySelector('[data-header-retry]');
+export function sitePreview({part, panel, render, signal, shortcuts, ready}) {
+    const viewport = panel.querySelector('[data-design-preview]');
+    const sizes = panel.querySelectorAll('[data-design-size]');
+    const width = panel.querySelector('[data-design-width]');
+    const busy = panel.querySelector('.site-design-loading');
+    const status = panel.querySelector('[data-design-loading]');
+    const retry = panel.querySelector('[data-design-retry]');
     let size = 'fit';
+    let anchor = '';
+    const empty = panel.querySelector('[data-design-empty]');
     let request;
     let pending;
     let timeout;
-    const resize = () => { width.textContent = fitPreview(viewport, size); };
+    function resize() {
+        width.textContent = fitPreview(viewport, size);
+        if (part !== 'footer') return;
+        const frame = viewport.querySelector('iframe:not([hidden])');
+        const doc = frame?.contentDocument;
+        if (!doc?.body) return;
+        // Reveal the edited part even when the footer is taller than the phone.
+        const footer = doc.querySelector('body > footer');
+        const target = anchor && footer?.querySelector(anchor);
+        const content = target || footer;
+        const top = content ? content.getBoundingClientRect().top + frame.contentWindow.scrollY : doc.body.scrollHeight;
+        frame.contentWindow.scrollTo(0, top - (target ? 30 : 0));
+    }
     const observer = new ResizeObserver(resize);
     observer.observe(viewport);
     for (const button of sizes) {
         button.addEventListener('click', () => {
-            size = button.dataset.headerSize;
+            size = button.dataset.designSize;
             for (const option of sizes) option.setAttribute('aria-pressed', String(option === button));
             resize();
         });
@@ -35,6 +49,7 @@ export function headerPreview({panel, render, signal, shortcuts, ready}) {
         stop();
         viewport.replaceChildren();
         viewport.setAttribute('aria-busy', 'false');
+        empty.hidden = true;
         status.textContent = message;
         busy.hidden = false;
         retry.hidden = false;
@@ -45,17 +60,17 @@ export function headerPreview({panel, render, signal, shortcuts, ready}) {
         const unavailable = 'Preview unavailable. Check your connection and try again.';
         timeout = setTimeout(() => failed(unavailable), 15000);
         try {
-            const result = await render(current, {view: 'page', header: design});
+            const result = await render(current, {view: 'page', [part]: design});
             if (current.aborted) return;
             if (result.issue) return failed(result.issue);
-            const frame = previewFrame('Site header preview');
+            const frame = previewFrame('Site ' + part + ' preview');
             frame.hidden = true;
             frame.onload = () => {
                 if (current.aborted) return;
                 const doc = frame.contentDocument;
                 if (!doc?.querySelector('body > header nav') || !doc.querySelector('body > main') ||
                     doc.querySelector('script,form') || (design.layout !== 'original' &&
-                        !doc.querySelector('body > header.sc-' + design.layout))) {
+                        !doc.querySelector('body > ' + (part === 'footer' ? 'footer.sf-' : 'header.sc-') + design.layout))) {
                     failed(unavailable);
                     return;
                 }
@@ -65,6 +80,7 @@ export function headerPreview({panel, render, signal, shortcuts, ready}) {
                 frame.hidden = false;
                 for (const old of [...viewport.children]) if (old !== frame) old.remove();
                 busy.hidden = true;
+                empty.hidden = part !== 'footer' || !!doc.querySelector('body > footer');
                 viewport.setAttribute('aria-busy', 'false');
                 resize();
                 ready(true);
@@ -76,7 +92,9 @@ export function headerPreview({panel, render, signal, shortcuts, ready}) {
         }
     }
 
-    function update(design, immediate) {
+    function update(design, immediate, focus = '') {
+        anchor = focus;
+        empty.hidden = true;
         stop();
         ready(false);
         request = new AbortController();
@@ -93,5 +111,11 @@ export function headerPreview({panel, render, signal, shortcuts, ready}) {
         observer.disconnect();
         viewport.replaceChildren();
     }, {once: true});
-    return {update, failed};
+    function pause() {
+        stop();
+        ready(false);
+        busy.hidden = true;
+        viewport.setAttribute('aria-busy', 'false');
+    }
+    return {update, failed, pause};
 }

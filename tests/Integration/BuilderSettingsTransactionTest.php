@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 use App\Application;
-use App\Services\BuilderHeaderEditor;
+use App\Services\BuilderFooterEdit;
+use App\Services\BuilderSiteDesignEditor;
 use App\Services\BuilderSiteHeader;
 use App\Services\BuilderPageValidationException;
 use App\Services\BuilderSettingsTransaction;
@@ -66,13 +67,14 @@ if (($argv[1] ?? '') === '--settings-race-worker') {
     exit(0);
 }
 
-if (($argv[1] ?? '') === '--header-race-worker') {
+if (in_array($argv[1] ?? '', ['--header-race-worker', '--footer-race-worker'], true)) {
     [$database, $version, $design] = array_slice($argv, 2);
     test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
     $app = builder_fixture_app($database, $dsn, $user, $password);
     $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
-    $result = (new BuilderHeaderEditor($app))->save(1, 1, 10, '1:1:10:20', $version,
-        BuilderSiteHeader::fromRequest($design), static function (): void {});
+    $result = (new BuilderSiteDesignEditor($app))->save(1, 1, 10, '1:1:10:20', $version,
+        $argv[1] === '--footer-race-worker' ? BuilderFooterEdit::fromRequest($design) : BuilderSiteHeader::fromRequest($design),
+        static function (): void {});
     echo $result['conflict'] ? "conflict\n" : "saved\n";
     exit(0);
 }
@@ -83,7 +85,7 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
     $waitingFor = match ($mode) {
         'draft' => 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE',
         'settings' => 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE',
-        'header' => 'SELECT w.id, w.service_id, w.name, w.theme_json%FROM websites w JOIN services s%FOR UPDATE',
+        'header', 'footer' => 'SELECT w.id, w.service_id, w.name, w.theme_json%FROM websites w JOIN services s%FOR UPDATE',
     };
     $workers = [];
     $pdo->beginTransaction();
@@ -251,7 +253,7 @@ try {
     echo "[PASS] Two simultaneous draft restores append exactly one new design revision and one audit record\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
-    $headers = new BuilderHeaderEditor($app);
+    $headers = new BuilderSiteDesignEditor($app);
     $initial = $headers->read(1, 1, 10, '1:1:10:20');
     $design = $initial['design'];
     $revisions = $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn();
@@ -267,8 +269,21 @@ try {
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
     test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
-    $pdo->exec("UPDATE websites SET theme_json='{}' WHERE id=20");
     echo "[PASS] Concurrent site headers commit once and retry without changing a page revision\n"; $passed++;
+
+    $footer = $headers->read(1, 1, 10, '1:1:10:20', true);
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        [$footer['version'], json_encode(['layout' => 'card'] + $footer['design'], JSON_THROW_ON_ERROR)],
+        [$footer['version'], json_encode(['layout' => 'columns'] + $footer['design'], JSON_THROW_ON_ERROR)],
+    ], 'footer'));
+    $latest = $headers->read(1, 1, 10, '1:1:10:20', true);
+    test_assert_true(in_array($latest['design']['layout'], ['card', 'columns'], true));
+    test_assert_same($winner, $headers->read(1, 1, 10, '1:1:10:20'));
+    test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+    $pdo->exec("UPDATE websites SET theme_json='{}' WHERE id=20");
+    echo "[PASS] Concurrent site footers save once and preserve the header and page revisions\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
 

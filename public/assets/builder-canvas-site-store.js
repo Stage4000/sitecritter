@@ -1,14 +1,14 @@
-// Keep the header transaction independent of the page form and its revision.
+// Keep each site design independent of the page form and its revision.
 // A receipt from another tab, site, account or operation cannot mark this edit saved.
-export function headerStore(form, identity) {
+export function siteStore(form, identity, part) {
     const service = form.dataset.serviceId;
-    const endpoint = '/services/' + service + '/builder/header';
+    const endpoint = '/services/' + service + '/builder/' + part;
     const local = new RegExp('^/uploads/service-' + service + '/[A-Za-z0-9_-]{1,160}\\.(?:png|jpe?g|webp|gif)$');
     const text = value => typeof value === 'string' && !/[\0-\x1f\x7f]/.test(value);
     const id = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
 
     function valid(snapshot) {
-        if (snapshot?.identity !== identity || typeof snapshot.logoUnavailable !== 'boolean' || !/^[a-f0-9]{64}$/.test(snapshot.version) ||
+        if (snapshot?.identity !== identity || !/^[a-f0-9]{64}$/.test(snapshot.version) ||
             typeof snapshot.name !== 'string' || !Array.isArray(snapshot.pages)) return false;
         const pages = new Set();
         for (const page of snapshot.pages) {
@@ -17,17 +17,28 @@ export function headerStore(form, identity) {
             pages.add(page.id);
         }
         const design = snapshot.design;
-        if (!design || !['original','studio','journal','island'].includes(design.layout) ||
-            !['paper','ink','color'].includes(design.tone) || !/^#[\da-f]{6}$/.test(design.color) ||
-            !['text','initials','logo','logo-only'].includes(design.mark) ||
-            !text(design.brand) || !text(design.logo) || !text(design.notice) ||
-            (design.noticePage !== '' && (!design.notice || !pages.has(design.noticePage))) ||
-            (design.mark.startsWith('logo') ? !local.test(design.logo) : design.logo !== '') ||
+        if (!design || !['paper','ink','color'].includes(design.tone) || !/^#[\da-f]{6}$/.test(design.color) ||
             (design.action !== '' && !pages.has(design.action)) || !Array.isArray(design.items)) return false;
         for (const item of design.items) {
             if (!text(item?.label) || !pages.delete(item.id)) return false;
         }
-        return pages.size === 0;
+        if (part === 'footer') {
+            const fields = design.details;
+            if (!['original','columns','spotlight','card'].includes(design.layout) || design.items.length > 8 ||
+                (snapshot.headerColor !== '' && !/^#[\da-f]{6}$/.test(snapshot.headerColor)) ||
+                typeof design.showContact !== 'boolean' || typeof design.showSocial !== 'boolean' ||
+                !text(design.headline) || !text(design.actionLabel) || typeof design.hours !== 'string' ||
+                typeof design.summary !== 'string' || !fields || !['business_name','business_address','business_email',
+                    'business_phone','footer_text'].every(key => typeof fields[key] === 'string')) return false;
+            const links = fields.social_links;
+            return links === null || (Array.isArray(links) && links.length <= 10 &&
+                links.every(link => text(link?.label) && text(link.url) && /^https?:\/\//i.test(link.url)));
+        }
+        return typeof snapshot.logoUnavailable === 'boolean' && pages.size === 0 &&
+            ['original','studio','journal','island'].includes(design.layout) &&
+            ['text','initials','logo','logo-only'].includes(design.mark) && text(design.brand) &&
+            text(design.logo) && text(design.notice) && (design.mark.startsWith('logo') ? local.test(design.logo) : design.logo === '') &&
+            (design.noticePage === '' || (design.notice && design.items.some(item => item.id === design.noticePage)));
     }
 
     async function request(signal, snapshot, design) {
@@ -42,7 +53,7 @@ export function headerStore(form, identity) {
         const timer = setTimeout(cancel, 20000);
         signal.addEventListener('abort', cancel, {once: true});
         const problem = design ? 'Save could not be confirmed. Your changes are still here. Try saving again.'
-            : 'Could not open the site header. Try again.';
+            : 'Could not open the site ' + part + '. Try again.';
         try {
             const response = await fetch(endpoint, {method: 'POST', mode: 'same-origin', credentials: 'same-origin',
                 redirect: 'error', cache: 'no-store', signal: timeout.signal, headers: {Accept: 'application/json'}, body});
@@ -71,7 +82,12 @@ export function headerStore(form, identity) {
 
 export function sameDesign(a, b) {
     if (a.layout === 'original' || b.layout === 'original') return a.layout === b.layout;
-    return ['layout','tone','color','brand','mark','logo','action','notice','noticePage'].every(field => a[field] === b[field]) &&
-        a.items.length === b.items.length &&
-        a.items.every((row,i) => row.id === b.items[i].id && row.label === b.items[i].label);
+    return sameValue(a, b);
+}
+
+function sameValue(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    return Object.keys(a).length === Object.keys(b).length &&
+        Object.keys(a).every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
 }

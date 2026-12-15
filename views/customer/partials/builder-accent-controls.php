@@ -1,6 +1,6 @@
 <div class="visual-page-accent">
     <div class="visual-accent-head">
-        <label for="<?= $headerAccent ? 'header-brand-color' : 'visual-page-color' ?>"><?= $headerAccent ? 'Brand color' : 'Accent color' ?></label>
+        <label for="<?= $headerAccent ? 'site-brand-color' : 'visual-page-color' ?>"><?= $headerAccent ? 'Brand color' : 'Accent color' ?></label>
         <button type="button" data-accent-reset>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
             <?= $headerAccent ? 'Match page' : 'Reset' ?>
@@ -20,8 +20,8 @@
     </div>
     <div class="visual-accent-controls">
         <div class="visual-accent-custom">
-            <input type="color" <?= $headerAccent ? 'data-header-custom' : 'data-page-field="accent_color"' ?> id="<?= $headerAccent ? 'header-brand-color' : 'visual-page-color' ?>" title="Pick a custom color">
-            <input type="text" data-page-hex aria-label="<?= $headerAccent ? 'Brand hex color' : 'Hex color' ?>" aria-describedby="<?= $headerAccent ? 'header-color-help' : 'visual-color-help' ?>"
+            <input type="color" <?= $headerAccent ? 'data-design-custom' : 'data-page-field="accent_color"' ?> id="<?= $headerAccent ? 'site-brand-color' : 'visual-page-color' ?>" title="Pick a custom color">
+            <input type="text" data-page-hex aria-label="<?= $headerAccent ? 'Brand hex color' : 'Hex color' ?>" aria-describedby="<?= $headerAccent ? 'site-color-help' : 'visual-color-help' ?>"
                    autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="#2456D3">
         </div>
         <div class="visual-accent-sample">
@@ -32,5 +32,5 @@
             </span>
         </div>
     </div>
-    <p data-accent-help id="<?= $headerAccent ? 'header-color-help' : 'visual-color-help' ?>" role="status"></p>
+    <p data-accent-help id="<?= $headerAccent ? 'site-color-help' : 'visual-color-help' ?>" role="status"></p>
 </div>

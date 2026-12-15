@@ -8,7 +8,8 @@ use App\Support\CsrfToken;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderAuthoredCatalog;
-use App\Services\BuilderHeaderEditor;
+use App\Services\BuilderFooterEdit;
+use App\Services\BuilderSiteDesignEditor;
 use App\Services\BuilderSettingsAccessChanged;
 use App\Services\BuilderSiteHeader;
 use App\Services\BuilderSectionLibrary;
@@ -32,8 +33,19 @@ final class BuilderSectionsController
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
 
-    /** @psalm-api The site header has its own version and save boundary. */
+    /** @psalm-api */
     public function header(Request $request): Response
+    {
+        return $this->sharedDesign($request, false);
+    }
+
+    /** @psalm-api */
+    public function footer(Request $request): Response
+    {
+        return $this->sharedDesign($request, true);
+    }
+
+    private function sharedDesign(Request $request, bool $footer): Response
     {
         $headers = self::HEADERS + ['Content-Type' => 'application/json; charset=utf-8'];
         $user = $this->app->auth()->refreshUser();
@@ -47,9 +59,9 @@ final class BuilderSectionsController
             $actor = $this->id($user['id'] ?? null);
             $customer = $this->id($user['customer_id'] ?? null);
             $service = $this->id($request->route('id'));
-            $editor = new BuilderHeaderEditor($this->app);
+            $editor = new BuilderSiteDesignEditor($this->app);
             if ($request->bodyInput('operation') === 'read') {
-                $snapshot = $editor->read($actor, $customer, $service, $identity);
+                $snapshot = $editor->read($actor, $customer, $service, $identity, $footer);
                 return new Response(json_encode(['snapshot' => $snapshot], JSON_THROW_ON_ERROR), 200, $headers);
             }
             $version = $request->bodyInput('version');
@@ -57,8 +69,10 @@ final class BuilderSectionsController
                 || !preg_match('/\A[a-f0-9]{64}\z/D', $version)) {
                 return new Response('{}', 422, $headers);
             }
-            $header = BuilderSiteHeader::fromRequest($request->bodyInput('design'));
-            $result = $editor->save($actor, $customer, $service, $identity, $version, $header,
+            $edit = $footer
+                ? BuilderFooterEdit::fromRequest($request->bodyInput('design'))
+                : BuilderSiteHeader::fromRequest($request->bodyInput('design'));
+            $result = $editor->save($actor, $customer, $service, $identity, $version, $edit,
                 function () use ($actor, $customer): void {
                     $fresh = $this->app->auth()->refreshUser();
                     if ($fresh === null || !$this->direct($fresh) || (int) $fresh['id'] !== $actor
@@ -123,6 +137,17 @@ final class BuilderSectionsController
                 return new Response('{"message":"Check your site header before previewing."}', 422, $headers);
             }
         }
+        $footer = null;
+        if ($request->bodyInput('footer') !== null) {
+            if ($view !== 'page' || $header !== null) {
+                return new Response('{}', 422, $headers);
+            }
+            try {
+                $footer = BuilderFooterEdit::fromRequest($request->bodyInput('footer'));
+            } catch (\InvalidArgumentException $error) {
+                return new Response(json_encode(['message' => $error->getMessage()], JSON_THROW_ON_ERROR), 422, $headers);
+            }
+        }
         $menu = null;
         if ($view !== 'blocks') {
             $path = $request->bodyInput('path');
@@ -143,7 +168,7 @@ final class BuilderSectionsController
             $html = $this->app->builder()->canvasPreview(
                 $this->id($user['customer_id'] ?? null), $this->id($request->route('id')),
                 $this->id($request->bodyInput('page_id'), 0), $stack, $title, $accent, $menu, $header,
-                editableHeader: $view === 'editor'
+                editableDesign: $view === 'editor', footer: $footer
             );
             return new Response(json_encode(['html' => $html], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
         } catch (\App\Services\BuilderPageValidationException $error) {
