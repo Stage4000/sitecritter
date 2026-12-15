@@ -250,6 +250,14 @@ final class BuilderBlockStack
                 $block['collect_phone'] = self::flag($row->collect_phone ?? true, $position);
                 $block['layout'] = self::formLayout($row->layout ?? null) ?? $style['layout'];
                 $block['intro'] = self::text($row->intro ?? '', 4000, $position);
+                foreach (['message_label' => 80, 'message_hint' => 180] as $key => $limit) {
+                    if (!property_exists($row, $key)) continue;
+                    $value = self::text($row->$key, 4 * $limit, $position);
+                    if (mb_strlen($value, 'UTF-8') > $limit || preg_match('/[\r\n\t]/', $value)) {
+                        self::invalid('Use a shorter, single-line message prompt in block ' . $position . '.');
+                    }
+                    if ($value !== '') $block[$key] = $value;
+                }
                 $block['submit_label'] = self::text($row->submit_label ?? '', 120, $position) ?: 'Send message';
                 $block['success_message'] = self::text($row->success_message ?? '', 1200, $position) ?: 'Thanks. Your submission was received.';
             }
@@ -360,6 +368,11 @@ final class BuilderBlockStack
             foreach (['enabled', 'collect_phone'] as $key) {
                 if (is_bool($row->{$key} ?? null)) {
                     $block[$key] = $row->{$key};
+                }
+            }
+            if ($type === 'form') {
+                foreach (['message_label', 'message_hint'] as $key) {
+                    if (is_string($row->$key ?? null)) $block[$key] = $row->$key;
                 }
             }
             $layout = self::formLayout($row->layout ?? null);

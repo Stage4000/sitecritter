@@ -4,6 +4,7 @@ const copy = [
     ['h1, h2', '.studio-heading-field input', 'Heading on page'],
     ['.builder-block-copy > .lead', '.studio-subheading-field input', 'Subheading on page'],
     ['.builder-block-copy > .content-copy', '.studio-body-field textarea', 'Body text on page'],
+    ['.contact-shell .content-copy', '.studio-contact-intro textarea', 'Form introduction on page'],
 ];
 const plain = ':is(' + copy.map(([selector]) => selector).join(',') + '):not(:has(> :not(br)))';
 

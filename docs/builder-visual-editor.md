@@ -107,6 +107,14 @@ for a recipient or **Phone** for a number. Check the destination and choose
 Escape to leave the original link untouched. The chooser does not open the
 destination. A saved page may still need to be included in your release.
 
+## Design a contact form
+
+In **Add a block**, choose **Forms** or search for **Project enquiry studio**, **Private event request** or **Editorial correspondence**. A page can have one contact form. To change its layout without retyping the content, select the form and choose **Design**.
+
+Edit the heading and introduction on the canvas. Select the message area or submit button to jump to its setting. Under **Content → Form fields**, adjust the message label, add a short hint or include an optional phone field. Name, email and message are required.
+
+Open **After sending** and choose **Preview confirmation** to see the note visitors will receive. The preview sends nothing. Save the draft, review the page and publish the checked release when ready. After publication, use **Open inbox in a new tab** to check website messages. The visitor confirmation acknowledges a saved message even when email alerts are off.
+
 ## Edit an item or photo
 
 For cards, questions, packages, steps, quotes and facts, use the selector in

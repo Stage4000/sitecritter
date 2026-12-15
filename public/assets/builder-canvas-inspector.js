@@ -3,6 +3,7 @@ import {connectPhotoTools} from './builder-canvas-photos.js?v=3';
 import {connectItemPicker} from './builder-canvas-items.js?v=2';
 import {connectLinkSettings} from './builder-canvas-links.js?v=1';
 import {connectDesign} from './builder-canvas-design.js?v=1';
+import {mountContact} from './builder-canvas-contact.js?v=1';
 
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
@@ -155,6 +156,9 @@ export function createInspector(dialog, signal, form, mediaBindings, designOptio
         const layout = settings.querySelector('[data-layout-options]');
         restore.push(mount(browse, settings));
         layout.after(browse);
+        if (content.querySelector('[data-contact-setting]')) {
+            restore.push(mountContact({dialog, content, settings, layout, mount}));
+        }
         fields.scrollTop = 0;
     }
 

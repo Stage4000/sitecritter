@@ -11,6 +11,7 @@ import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
 import {registerCanvasStarterCases} from './builder-canvas-starter-cases.mjs';
 import {registerCanvasHeaderCases} from './builder-canvas-header-cases.mjs';
 import {registerCanvasFooterCases} from './builder-canvas-footer-cases.mjs';
+import {registerCanvasContactCases} from './builder-canvas-contact-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
 import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
 import {registerCanvasLibraryCases} from './builder-canvas-library-cases.mjs';
@@ -109,6 +110,12 @@ async function mount(t,call,options){
   }
   let result;
   if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
+  else if(url.origin===origin && request.method()==='POST' && /^\/forms\/submit\/20\/\d+$/.test(url.pathname)){
+   result=await call({path:url.pathname,method:'POST',form:Object.fromEntries(new URLSearchParams(request.postData()))});
+  }
+  else if(url.origin===origin && request.method()==='GET' && /^\/services\/10\/forms(?:\/\d+)?$/.test(url.pathname)){
+   result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams)});
+  }
   else if(url.origin===origin&&url.pathname==='/uploads/service-10/sample.png')result=await call({photo:true});
   else if(url.origin===origin&&url.pathname==='/services/10/media/picker'&&request.method()==='GET'){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),headers:{HTTP_ACCEPT:request.headers().accept||''}});
@@ -162,6 +169,7 @@ registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasHeaderCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasFooterCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasContactCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasMoveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPhotoCases({test, fixture, mount, origin, publicOrigin, base});

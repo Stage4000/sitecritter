@@ -1,6 +1,7 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
-import {createInspector} from './builder-canvas-inspector.js?v=7';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
+import {createInspector} from './builder-canvas-inspector.js?v=8';
+import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
@@ -472,7 +473,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 showPage(false);
                 if (index !== id) inspect(id, false);
                 tools.hide();
-                const control = propertyFor(event.target);
+                const control = contactControl(event, fields) || propertyFor(event.target);
                 inspector.show('content');
                 if (!control || !inline.begin(event.target, target, control)) inspector.reveal(control);
             });
