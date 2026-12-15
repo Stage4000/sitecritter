@@ -44,7 +44,14 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'views/customer/builder-project-source-review.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
-        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0);
+        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/customer/websites.php')) ? 2 : 0);
+    if (existsSync(resolve(root, 'views/customer/websites.php'))) {
+        for (const route of ['/websites', '/services/{id}/switch-website']) {
+            assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+        }
+        assert.ok(actual.views.includes('customer/websites'));
+    }
     const recoveryGets = existsSync(resolve(root, 'src/Controllers/PasswordRecoveryController.php')) ? 2 : 0;
     const projectImage = actual.routes.find(r => r.method === 'GET' && r.route === '/services/{id}/builder/project-media/{assetId}');
     assert.ok(projectImage && !isHtmlRoute(projectImage), 'Private project media is binary, never a screenshot route.');
