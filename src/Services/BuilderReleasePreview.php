@@ -22,9 +22,10 @@ final class BuilderReleasePreview
     public function read(int $customer, int $service, ?string $candidate, ?int $page, ?int $revision): ?array
     {
         $review = (new BuilderRedirectPublication($this->app))->review($customer, $service);
-        $account = $review['service'];
-        if (($account['status'] ?? null) !== 'active' || isset($account['parent_hold_service_id'])
-            || (int) $account['customer_id'] !== $customer || (int) $account['id'] !== $service) {
+        /** @var mixed $account */
+        $account = $review['service'] ?? null;
+        if (!is_array($account) || ($account['status'] ?? null) !== 'active' || isset($account['parent_hold_service_id'])
+            || (int) ($account['customer_id'] ?? 0) !== $customer || (int) ($account['id'] ?? 0) !== $service) {
             throw new RuntimeException('Website unavailable.');
         }
 
@@ -36,12 +37,16 @@ final class BuilderReleasePreview
         /** @var array{site:array{customer_id:int,service_id:int,website_id:int,origin:string},pages:list<array{page_id:int,revision_id:int,path:string}>,redirects:list<array{from:string,to:string}>} $manifest */
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
         $site = $manifest['site'];
-        if ($site['customer_id'] !== $customer || $site['service_id'] !== $service
-            || $site['website_id'] !== (int) $review['website']['id']) {
+        /** @var mixed $website */
+        $website = $review['website'] ?? null;
+        if (!is_array($website) || !is_array($website['pages'] ?? null)
+            || $site['customer_id'] !== $customer || $site['service_id'] !== $service
+            || $site['website_id'] !== (int) ($website['id'] ?? 0)) {
             throw new RuntimeException('Website changed during review.');
         }
-        $saved = array_column($review['website']['pages'], null, 'id');
-        $prior = $review['selected_page_bindings'];
+        $saved = array_column($website['pages'], null, 'id');
+        /** @var array<int,array{path:string,revision:int}>|null $prior */
+        $prior = $review['selected_page_bindings'] ?? null;
         $pages = [];
         $matched = $candidate !== null;
         foreach ($manifest['pages'] as $binding) {

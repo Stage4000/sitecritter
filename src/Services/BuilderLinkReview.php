@@ -37,7 +37,12 @@ final class BuilderLinkReview
         $errors = [];
         $complete = true;
 
+        /** @var mixed $page */
         foreach ($pages as $page) {
+            if (!is_array($page)) {
+                $complete = false;
+                continue;
+            }
             $path = self::pagePath((string) ($page['slug'] ?? ''));
             if ($path === null) {
                 $complete = false;
@@ -57,7 +62,7 @@ final class BuilderLinkReview
             }
             $eligiblePaths[$path] = true;
             if (count($scannable) < self::MAX_PAGES) {
-                $scannable[$path] = ['page' => $page] + $public;
+                $scannable[$path] = ['page' => $page, 'schema' => $public['schema'], 'indices' => $public['indices']];
             }
         }
         $navigation = array_column($scannable, 'page');

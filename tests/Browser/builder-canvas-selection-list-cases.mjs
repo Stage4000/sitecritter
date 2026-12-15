@@ -422,7 +422,11 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
         assert.notEqual(proposed[2].heading, heading);
         await editor.locator('[data-canvas-publish]').press('Enter');
         await editor.locator('[data-release-action]').press('Enter');
-        await editor.locator('[data-release-review]').press('Enter');
+        // The review link is only actionable after the draft receipt is confirmed.
+        await editor.locator('[data-release-state][data-confirmed]').waitFor();
+        const review = editor.locator('[data-release-review]');
+        await review.waitFor();
+        await review.press('Enter');
         await page.waitForURL(origin + base + '/releases');
         const approval = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
         assert.ok(!await approval.isChecked());

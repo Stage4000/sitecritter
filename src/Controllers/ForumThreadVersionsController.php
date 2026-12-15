@@ -45,8 +45,7 @@ final class ForumThreadVersionsController
         $notice='';$status=200;$paused=false;$mode='saved';
         if($post) {
             try {
-                $csrf=$request->bodyInput('_csrf');
-                if(!is_string($csrf) || !CsrfToken::verify($csrf)) {
+                if (!CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
                     $status=403;$paused=true;$notice='Your session changed. Open a fresh review before restoring an opening message.';
                 } else {
                     $expected=$this->number($request->bodyInput('thread_revision'),ForumThreadHistory::MAX_REVISION);

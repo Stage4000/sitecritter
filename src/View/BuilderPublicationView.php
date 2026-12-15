@@ -62,7 +62,7 @@ final class BuilderPublicationView
             && !isset($service['parent_hold_service_id']) && in_array('customer', $roles, true)
             && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
             && ($actor['support_mode'] ?? null) !== 'admin_switch'
-            && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, (array) ($_SESSION ?? []));
+            && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
         $alreadySelected = $checked && $selected_error === null && $candidateId === $selectedId;
         $pageCount = count($reviewPageBindings);
         $redirectCount = count($nextRedirects);
@@ -357,7 +357,7 @@ final class BuilderPublicationView
                             </p>
                             <p><?= self::escape($issue['reason']) ?> <?= self::escape($issue['repair']) ?></p>
                         </div>
-                        <a href="/services/<?= $serviceId ?>/builder/pages/<?= $issue['page_id'] . $fragment ?>">
+                        <a href="/services/<?= $serviceId ?>/builder/pages/<?= self::escape((string) $issue['page_id'] . $fragment) ?>">
                             <?= $block === null ? 'Edit page' : 'Edit block ' . $block ?>
                             <span class="visually-hidden">on <?= self::escape($issue['page_title']) ?> (<?= self::escape($issue['path']) ?>) for <?= self::escape($issue['label']) ?></span>
                             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 16 12-12 4 4-12 12H4zM14 6l4 4"/></svg>

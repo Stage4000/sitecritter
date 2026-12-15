@@ -8,7 +8,9 @@ export function registerAddressReviewCases({ environment, origin, base }) {
             const path = base + '/releases';
             const button = name => page.getByRole('button', {name, exact: true});
             const request = async (target, status = 200) => {
-                const [response] = await Promise.all([page.waitForNavigation(), target.press('Enter')]);
+                const [response] = await Promise.all([
+                    page.waitForNavigation({waitUntil: 'domcontentloaded'}), target.press('Enter'),
+                ]);
                 assert.equal(response.status(), status);
                 assert.equal(response.request().method(), 'POST');
                 return posts.at(-1);

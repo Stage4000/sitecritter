@@ -1,7 +1,90 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+
+async function previewMenu(page, gallery) {
+    const row = gallery.locator('li[data-starter-page="/menu"]');
+    const preview = row.getByRole('link', {name: /^Preview Menu from Restaurant/});
+    const edit = row.getByRole('link', {name: /^Menu —/});
+    const [tab] = await Promise.all([page.waitForEvent('popup'), preview.press('Enter')]);
+    await tab.waitForLoadState();
+    const target = new URL(await edit.getAttribute('href'), page.url());
+    assert.equal(new URL(tab.url()).searchParams.get('page'), target.searchParams.get('template_page_id'));
+    assert.equal(await tab.locator('h1').first().innerText(), 'Menu');
+    assert.equal(await tab.locator('form, [type="submit"]').count(), 0);
+    assert.equal(await tab.evaluate(() => window.opener === null), true);
+    await tab.close();
+}
 
 export function registerBlockGalleryCases({environment, origin, base}) {
+    for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1440, 'light']]) {
+        test('Page shortlist compares across searches and clears replacement consent at ' + width + 'px', {timeout: 45000}, async t => {
+            const {page, fixture, posts} = await environment(t, width, theme);
+            const before = await fixture({control: 'template_catalog', path: base});
+            await page.goto(origin + base + '#builder-starters');
+            const gallery = page.locator('[data-starter-gallery]');
+            const search = gallery.getByRole('searchbox');
+            const cafe = gallery.getByRole('article', {name: 'Restaurant and Cafe Launch'});
+            const cafeMark = cafe.getByRole('button', {name: /^Shortlist /});
+            const fitness = gallery.getByRole('article', {name: 'Fitness Studio Membership'});
+            const gymMark = fitness.getByRole('button', {name: /^Shortlist /});
+            const focused = locator => locator.evaluate(el => document.activeElement === el);
+            const clipping = () => gallery.evaluate(el => {
+                const issues = document.documentElement.scrollWidth > innerWidth ? ['document'] : [];
+                for (const node of el.querySelectorAll('a, button, input, summary')) {
+                    const rect = node.getBoundingClientRect();
+                    if (!rect.width) continue;
+                    if (rect.left < 0 || rect.right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1) {
+                        issues.push([node.id || node.className, rect.x, rect.right, node.clientWidth, node.scrollWidth]);
+                    }
+                }
+                return issues;
+            });
+            await search.fill('menu CAFÉ');
+            assert.equal(await gallery.getByRole('article').count(), 1);
+            assert.equal(await cafe.locator('[data-starter-match]').getAttribute('data-starter-page'), '/menu');
+            await cafeMark.press('Space');
+            assert.equal(await cafeMark.getAttribute('aria-pressed'), 'true');
+            await previewMenu(page, gallery);
+            assert.equal(await search.inputValue(), 'menu CAFÉ');
+            await search.fill('fitness');
+            await gymMark.press('Space');
+            await fitness.locator('.starter-replace summary').press('Enter');
+            await fitness.getByRole('checkbox').press('Space');
+            await fitness.getByRole('button', {name: 'View shortlist'}).press('Enter');
+            const back = gallery.getByRole('button', {name: 'Back to results'});
+            assert.equal(await focused(back), true);
+            assert.equal(await gallery.getByRole('article').count(), 2);
+            assert.equal(await gallery.locator('.starter-replace[open], input:checked').count(), 0);
+            assert.deepEqual(await clipping(), []);
+            if (process.env.BUILDER_PRODUCT_SCREENSHOTS) {
+                mkdirSync(process.env.BUILDER_PRODUCT_SCREENSHOTS, {recursive: true});
+                await gallery.evaluate(el => el.scrollIntoView({block: 'start'}));
+                await page.screenshot({path: resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS, 'shortlist-' + width + '.png')});
+            }
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            assert.deepEqual(await clipping(), [], 'shortlist controls reflow at double text size');
+            await back.press('Enter');
+            assert.equal(await search.inputValue(), 'fitness');
+            assert.equal(await focused(search), true);
+            assert.equal(await gallery.getByRole('article').count(), 1);
+            await gallery.getByRole('button', {name: 'View shortlist (2)'}).press('Enter');
+            await gymMark.press('Enter');
+            assert.equal(await focused(cafeMark), true);
+            await cafeMark.press('Enter');
+            assert.equal(await focused(search), true);
+            assert.equal(await gallery.getByRole('article').count(), 1);
+            assert.equal(await gymMark.getAttribute('aria-pressed'), 'false');
+            assert.deepEqual(await clipping(), []);
+            assert.deepEqual(posts, []);
+            const after = await fixture({path: base});
+            assert.deepEqual(after.pages, before.pages);
+            assert.equal(after.audits, before.audits);
+            assert.equal(after.releaseCount, before.releaseCount);
+        });
+    }
+
     for (const [width, javascript] of [[320, false], [1200, true]]) {
         test('Create page offers individual designs without a replace-site action at ' + width + 'px', async t => {
             const {page, fixture, posts} = await environment(t, width, 'light', javascript);
@@ -20,6 +103,7 @@ export function registerBlockGalleryCases({environment, origin, base}) {
                 assert.equal(await search.isHidden(), true);
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await previewMenu(page, gallery);
             await gallery.getByRole('link', {name: /^Menu —/}).press('Enter');
             await page.waitForURL(url => url.searchParams.has('template_page_id'));
             assert.equal(await page.getByLabel('Title', {exact: true}).inputValue(), 'Menu');

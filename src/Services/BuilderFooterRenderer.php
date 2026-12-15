@@ -6,7 +6,10 @@ namespace App\Services;
 
 use App\Support\HtmlText;
 
-/** A static footer for the editor, previews and checked visitor files. */
+/** A static footer for the editor, previews and checked visitor files.
+ * @phpstan-import-type PublicDetails from BuilderFooterEdit
+ * @psalm-import-type PublicDetails from BuilderFooterEdit
+ */
 final class BuilderFooterRenderer
 {
     /** @param array<mixed> $theme
@@ -30,8 +33,11 @@ final class BuilderFooterRenderer
         if (isset($links[$design->action])) {
             $target = $links[$design->action];
             $label = $design->actionLabel !== '' ? $design->actionLabel : $target['title'];
-            $action = '<a class="sf-action" href="' . HtmlText::escape($target['path']) . '">'
-                . '<span>' . HtmlText::escape($label) . '</span>' . self::icon('arrow') . '</a>';
+            $href = self::pageHref($target['path']);
+            if ($href !== null) {
+                $action = '<a class="sf-action" href="' . $href . '">'
+                    . '<span>' . HtmlText::escape($label) . '</span>' . self::icon('arrow') . '</a>';
+            }
         }
         $lead = '<div class="sf-lead">' . $intro . $action . '</div>';
         $menu = '';
@@ -41,15 +47,21 @@ final class BuilderFooterRenderer
             }
             $target = $links[$item['id']];
             $label = $item['label'] !== '' ? $item['label'] : $target['title'];
-            $menu .= '<li><a href="' . HtmlText::escape($target['path']) . '">' . HtmlText::escape($label) . '</a></li>';
+            $href = self::pageHref($target['path']);
+            if ($href !== null) {
+                $menu .= '<li><a href="' . $href . '">' . HtmlText::escape($label) . '</a></li>';
+            }
         }
         $menu = $menu === '' ? '' : '<ul class="sf-pages">' . $menu . '</ul>';
         $contacts = $design->showContact ? self::contacts($details, $design->hours) : '';
         $profiles = '';
         if ($design->showSocial) {
             foreach ($details['social_links'] ?? [] as $link) {
-                $profiles .= '<li><a href="' . HtmlText::escape($link['url']) . '" rel="noopener noreferrer">'
-                    . '<span>' . HtmlText::escape($link['label']) . '</span>' . self::icon('external') . '</a></li>';
+                $href = self::profileHref($link['url']);
+                if ($href !== null) {
+                    $profiles .= '<li><a href="' . $href . '" rel="noopener noreferrer">'
+                        . '<span>' . HtmlText::escape($link['label']) . '</span>' . self::icon('external') . '</a></li>';
+                }
             }
         }
         $profiles = $profiles === '' ? '' : '<ul class="sf-profiles">' . $profiles . '</ul>';
@@ -65,7 +77,24 @@ final class BuilderFooterRenderer
             . '<div class="shell"><div class="sf-surface">' . $body . $base . '</div></div></footer>';
     }
 
-    /** @param array<string,mixed> $details */
+    /** Validate the encoded root-relative path before using it as a URL.
+     * @psalm-taint-escape url_scheme
+     */
+    private static function pageHref(string $path): ?string
+    {
+        return preg_match('#\A/(?:(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+(?:/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+)*/?)?\z#D', $path) === 1
+            ? HtmlText::escape($path) : null;
+    }
+
+    /** Profiles have already passed the public URL and credential checks. Enforce the URL scheme at the sink.
+     * @psalm-taint-escape url_scheme
+     */
+    private static function profileHref(string $url): ?string
+    {
+        return preg_match('~\Ahttps?://~i', $url) === 1 ? HtmlText::escape($url) : null;
+    }
+
+    /** @param PublicDetails $details */
     private static function contacts(array $details, string $hours): string
     {
         $html = '';

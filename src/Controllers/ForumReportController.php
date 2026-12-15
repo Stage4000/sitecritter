@@ -118,8 +118,7 @@ final class ForumReportController
         $notice = '';
         $currentStatus = true;
         if ($post) {
-            $token = $request->input('_csrf');
-            if (!is_string($token) || !CsrfToken::verify($token)) {
+            if (!CsrfToken::verifyInput($request->input('_csrf'))) {
                 $status = 403;
                 $notice = 'Your session could not be verified. Open a fresh copy to review your note before trying again.';
             } else {

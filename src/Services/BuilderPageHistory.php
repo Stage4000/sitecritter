@@ -41,7 +41,10 @@ final class BuilderPageHistory
             SQL);
         $query->execute([$source, $page, $service, $customer]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row) || $identity !== $actor . ':' . $customer . ':' . $service . ':' . $row['id']) {
+        /** @var mixed $website */
+        $website = is_array($row) ? ($row['id'] ?? null) : null;
+        if (!is_array($row) || (!is_string($website) && !is_int($website))
+            || !hash_equals($actor . ':' . $customer . ':' . $service . ':' . $website, $identity)) {
             throw new DomainException('Page unavailable.');
         }
         if ((int) $row['current_revision_id'] !== $expected) {

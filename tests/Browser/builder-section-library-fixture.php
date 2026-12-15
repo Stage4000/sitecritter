@@ -13,6 +13,15 @@ try {
         $input=json_decode($line,true,512,JSON_THROW_ON_ERROR);
         if(array_key_exists('actor',$input))$fixture->identity->actor=$input['actor'];
         if(isset($input['control']))switch($input['control']){
+            case 'external_image':
+                $json = $fixture->pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=1')->fetchColumn();
+                $schema = json_decode((string) $json, true, 32, JSON_THROW_ON_ERROR);
+                $schema['sections'][0]['items'][0]['image_url'] = 'https://external.example.test/synthetic.png';
+                $fixture->app->builder()->saveDraft(1, 10, 1, [
+                    'title' => 'Home', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                    'block_stack_json' => json_encode($schema['sections'], JSON_THROW_ON_ERROR),
+                ], 1);
+                break;
             case 'card_tone':
                 $tone=$input['tone']??null;if(!in_array($tone,['light','tint'],true))throw new LogicException('Invalid synthetic card tone.');
                 $json=$fixture->pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=1')->fetchColumn();$schema=json_decode((string)$json,true,32,JSON_THROW_ON_ERROR);$schema['sections'][0]['style']['tone']=$tone;
