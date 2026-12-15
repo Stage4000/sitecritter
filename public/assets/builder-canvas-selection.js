@@ -42,6 +42,7 @@ export function connectCanvasSelection({dialog, fields, frame, index, signal}) {
     const sidebar = dialog.querySelector('.visual-inspector');
     const content = fields.querySelector('[data-panel-body="content"]');
     let pending;
+    let placement;
 
     function sync(explicit = false) {
         if (signal.aborted) return;
@@ -73,15 +74,29 @@ export function connectCanvasSelection({dialog, fields, frame, index, signal}) {
             if (target !== previous) target.setAttribute('data-canvas-item', '');
             if (pending) reveal(target);
         }
+        // Wait for the newly rendered frame, then reveal the actual image.
+        // Phone layouts often place it below the text in a tall section.
+        if (placement && current !== placement.frame) {
+            const {media} = placement;
+            placement = null;
+            if (block && content.contains(media) && media.getClientRects().length) {
+                const entry = target?.closest('.builder-entry, .gallery-card');
+                const photo = (choice ? entry : block)?.querySelector('img, .canvas-image-note');
+                if (photo?.getClientRects().length) reveal(photo);
+            }
+        }
         pending = null;
     }
 
+    fields.addEventListener('builder:show-photo', event => {
+        placement = {frame: frame(), media: event.target};
+    }, {signal});
     fields.addEventListener('builder:pick-item', () => sync(true), {signal});
     fields.addEventListener('focusin', event => {
         if (event.target.matches('input, textarea')) pending = null;
         sync();
     }, {signal});
-    fields.addEventListener('input', () => { pending = null; }, {signal});
+    fields.addEventListener('input', () => { pending = placement = null; }, {signal});
     fields.addEventListener('click', event => {
         // A click on a caption in the canvas also activates its tile via JS.
         // Update the outline without pulling the author's page back to the photo.

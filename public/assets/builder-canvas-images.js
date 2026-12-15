@@ -1,21 +1,82 @@
+import {bindFileDrop} from './builder-canvas-file-drop.js?v=1';
+import {openImageLibrary} from './builder-canvas-media.js?v=1';
+
 // This is an alternate presentation of the native uploaded-image select.
 // Keep its duplicate checks, gallery limits, history, and draft serialization.
-export function connectImageChoices(dialog, signal, service) {
+export function connectImageChoices(dialog, signal, form, bindings) {
+    const service = form.dataset.serviceId;
     const fields = dialog.querySelector('.visual-fields');
     const template = dialog.querySelector('[data-site-images]');
     const rows = new Map();
     const local = new RegExp('^/uploads/service-' + service + '/[A-Za-z0-9_-]+\\.(png|jpe?g|gif|webp)$', 'i');
 
+    function launch(media, button, files) {
+        const binding = bindings.get(media);
+        const details = media.querySelector('.studio-media-controls');
+        const pick = binding.beginPick();
+        openImageLibrary({
+            dialog, form, signal, pick, files, upload: button.hasAttribute('data-open-upload'),
+            current: () => details.open && fields.contains(media) && binding === bindings.get(media),
+            refresh(applied) {
+                if (applied || files) details.open = false;
+                sync();
+                if (!fields.contains(media)) return;
+                if (applied || files) {
+                    const selected = media.querySelector(pick.gallery ? '[data-visual-photo][aria-pressed=true]' : '.photo-change');
+                    const target = selected || details.querySelector('summary');
+                    target.focus({preventScroll: true});
+                    target.scrollIntoView({block: 'center'});
+                    if (applied) media.dispatchEvent(new Event('builder:show-photo', {bubbles: true}));
+                } else if (!button.isConnected) details.querySelector('[data-open-images]')?.focus();
+            },
+        });
+    }
+
+    function drop(media, files, photo) {
+        const binding = bindings.get(media);
+        const details = media.querySelector('.studio-media-controls');
+        if (!binding || !fields.contains(media) || !media.getClientRects().length) return;
+        if (binding.block.type === 'gallery') {
+            if (photo !== undefined) {
+                const tile = media.querySelector('[data-visual-photo="' + photo + '"]');
+                if (!tile) return;
+                tile.click();
+                binding.replaceAt(photo);
+            } else if (details.hasAttribute('data-replace-photo')) binding.replaceAt(null);
+        }
+        details.open = true;
+        sync();
+        const upload = details.querySelector('[data-open-upload]');
+        if (upload && !upload.disabled) launch(media, upload, files);
+    }
+
+    bindFileDrop(dialog, target => {
+        const area = target.closest('.photo-change, [data-visual-photo], .photo-heading, .visual-image-launch');
+        if (!area || !fields.contains(area)) return null;
+        const media = area.closest('.studio-media');
+        const position = area.dataset.visualPhoto ?? area.closest('.studio-media-controls')?.dataset.replacePhoto;
+        const photo = position === undefined ? undefined : Number(position);
+        if (photo === undefined && bindings.get(media)?.block.type === 'gallery' && media.querySelectorAll('[data-visual-photo]').length >= 12) return null;
+        return {media, photo, element: area};
+    }, ({media, photo}, files) => drop(media, files, photo), signal);
+
     function choices(details) {
+        const media = details.closest('.studio-media');
+        const binding = bindings.get(media);
         const select = details.querySelector('select');
-        if (!select) return;
+        if (!binding || !select) return;
         const input = details.querySelector('.studio-field input, .studio-field textarea');
         const gallery = input.tagName === 'TEXTAREA';
         const replacing = details.hasAttribute('data-replace-photo');
         const assets = Array.from(select.options).filter(option => local.test(option.value));
-        if (!assets.length) return;
 
         const panel = template.content.firstElementChild.cloneNode(true);
+        const actions = panel.querySelector('.visual-image-launch');
+        const quick = panel.querySelector('[data-media-quick]');
+        quick.hidden = !assets.length;
+        for (const button of actions.querySelectorAll('button')) {
+            button.addEventListener('click', () => launch(media, button));
+        }
         const grid = panel.querySelector('[data-image-grid]');
         const note = panel.querySelector('[data-image-note]');
         const count = panel.querySelector('[data-image-count]');
@@ -34,6 +95,7 @@ export function connectImageChoices(dialog, signal, service) {
 
         function paintSelection() {
             const full = gallery && !replacing && used.length >= 12;
+            for (const button of actions.querySelectorAll('button')) button.disabled = full;
             if (!gallery) select.value = assets.find(option => option.value === used[0])?.value || '';
             for (const tile of grid.children) {
                 const chosen = used.includes(tile.dataset.siteImage);
@@ -140,12 +202,12 @@ export function connectImageChoices(dialog, signal, service) {
         next.addEventListener('click', () => turnPage(start + pageSize));
         details.querySelector('summary').after(panel);
         reset();
-        rows.set(details, {panel, mark});
+        rows.set(details, {panel, mark, first: select.options[1]?.value});
     }
 
     function sync() {
         for (const [details, row] of rows) {
-            if (!details.open || !fields.contains(details)) {
+            if (!details.open || !fields.contains(details) || row.first !== details.querySelector('select')?.options[1]?.value) {
                 row.panel.remove();
                 rows.delete(details);
             } else row.mark();
@@ -180,5 +242,5 @@ export function connectImageChoices(dialog, signal, service) {
         rows.delete(details);
         sync();
     }, {signal});
-    return {sync, release};
+    return {sync, release, drop};
 }

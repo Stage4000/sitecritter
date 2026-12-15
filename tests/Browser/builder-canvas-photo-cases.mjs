@@ -2,9 +2,27 @@ import assert from 'node:assert/strict';
 
 export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
     const sample = '/uploads/service-10/sample.png';
+    const studio = '/assets/builder-demos/studio-hero.webp';
+    const missing = '/assets/builder-demos/studio-detail.webp';
 
-    async function setup(t, width = 1440) {
+    function withoutPhoto(block) {
+        const result = {...block, image_url: '', image_alt: ''};
+        delete result.image_focus;
+        return result;
+    }
+
+    async function setup(t, width = 1440, blocks = null) {
         const call = fixture(t);
+        const path = base + (blocks ? '/pages/1' : '/pages/create?design=studio');
+        if (blocks) {
+            const before = await call({path});
+            const saved = await call({method: 'POST', path, form: {
+                _csrf: 'authoring-release-token', title: 'Studio', slug: '/', is_homepage: '1',
+                access_revision: String(before.pages.find(p => Number(p.id) === 1).current_revision_id),
+                content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
+            }});
+            assert.equal(saved.status, 302);
+        }
         const {context, unexpected, requests} = await mount(t, call, {width, js: true, dark: width < 600});
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
@@ -16,6 +34,7 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         });
         const {bytes} = await call({photo: true});
         await page.route(origin + '/uploads/service-10/shoot-*.png', route => route.fulfill({contentType: 'image/png', body: bytes}));
+        if (blocks) await page.route(origin + missing, route => route.fulfill({status: 404, body: ''}));
 
         const editor = page.getByRole('dialog', {name: 'Visual editor'});
         const ready = () => editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
@@ -41,10 +60,130 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
             await open();
             await search.waitFor();
         }
-        await page.goto(origin + base + '/pages/create?design=studio#design');
+        const button = name => editor.getByRole('button', {name, exact: true});
+        await page.goto(origin + path + '#design');
         await ready();
-        return {page, editor, media, panel, search, tiles, ready, command, stack, writes, toggle, browse};
+        return {call, page, editor, media, panel, search, tiles, ready, button, command, stack, writes, toggle, browse};
     }
+
+    test('Canvas photo removal clears the source, description and crop in one undoable edit and saves the result', async t => {
+        const alt = 'Sunlight falls across the desk';
+        const {call, page, editor, media, ready, button, command, stack, writes} = await setup(t, 1440, [
+            {type: 'hero', heading: 'Open studio', image_url: studio, image_alt: alt, image_focus: [36, 65]},
+        ]);
+        const initial = await stack();
+        const image = editor.frameLocator('[data-canvas-preview] iframe:visible').locator('[data-selected] img');
+        const remove = button('Remove image');
+        await image.waitFor();
+        await button('Replace image').press('Enter');
+        await remove.press('Enter');
+        await ready();
+        assert.ok(await button('Choose image').evaluate(el => el === document.activeElement));
+        assert.equal(await media.evaluate(el => el.open), false);
+        assert.equal(await media.getByLabel('Image URL', {exact: true}).inputValue(), '');
+        assert.equal(await media.getByLabel('Image description (alt text)').inputValue(), '');
+        assert.equal(await remove.count(), 0);
+        assert.equal(await editor.locator('.photo-focus').count(), 0);
+        assert.equal(await image.count(), 0);
+        const cleared = await stack();
+        assert.deepEqual(cleared, [withoutPhoto(initial[0])]);
+        await command('undo');
+        await ready();
+        assert.deepEqual(await stack(), initial);
+        assert.equal(await image.getAttribute('alt'), alt);
+        assert.equal(await editor.locator('.studio-images img').evaluate(el => el.style.objectPosition), '36% 65%');
+        await command('redo');
+        await ready();
+        assert.deepEqual(await stack(), cleared);
+        assert.deepEqual(writes(), []);
+        await command('save');
+        await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        await ready();
+        assert.equal(writes().length, 1);
+        assert.ok(await button('Choose image').isVisible());
+        const preview = await call({path: base + '/pages/1/preview'});
+        assert.equal(preview.status, 200);
+        assert.ok(!preview.body.includes(studio) && !preview.body.includes(alt));
+        await button('Back to page editor').press('Enter');
+        assert.equal(await page.locator('.photo-single, .photo-info, .photo-change').count(), 0);
+    });
+
+    test('Canvas photo description shortcut brings the real alt field into the phone dock without losing focus', async t => {
+        const {page, editor, media, ready, button, stack, writes, toggle} = await setup(t, 320, [
+            {type: 'content', heading: 'The studio', body: 'Meet the team.'},
+        ]);
+        await page.setViewportSize({width: 320, height: 740});
+        await button('Choose image').press('Enter');
+        assert.ok(await media.locator('summary').evaluate(el => el === document.activeElement));
+        await button('Use Synthetic sample.png').press('Enter');
+        await ready();
+        await toggle();
+        const text = 'Marigolds, lavender, dahlias and pink roses growing under the east window.';
+        const input = media.getByLabel('Image description (alt text)');
+        await button('Set image description').press('Enter');
+        await media.locator('[data-site-image]').first().waitFor();
+        assert.ok(await input.evaluate(el => {
+            const clip = el.closest('.visual-fields').getBoundingClientRect();
+            const rect = el.getBoundingClientRect();
+            return el === document.activeElement && rect.top >= clip.top - 1 && rect.bottom <= clip.bottom + 1;
+        }));
+        await input.fill(text);
+        await ready();
+        assert.ok(await input.evaluate(el => el === document.activeElement));
+        assert.equal(await button('Edit image description').getAttribute('aria-description'), text);
+        assert.equal((await stack())[0].image_alt, text);
+        await toggle();
+        for (const [width, font] of [[320, 100], [320, 200], [768, 100], [1200, 200]]) {
+            await page.setViewportSize({width, height: 740});
+            await page.evaluate(scale => document.documentElement.style.fontSize = scale + '%', font);
+            assert.ok(await editor.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+            assert.ok(await editor.locator('.photo-single, .photo-info, .photo-change, .photo-info button')
+                .evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)));
+            const box = await button('Remove image').boundingBox();
+            assert.ok(box.width >= 44 && box.height >= 44);
+        }
+        await button('Remove image').click();
+        await ready();
+        assert.ok(await button('Choose image').isVisible());
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Canvas photo removal targets only the selected card or quote, including missing and external images', async t => {
+        const {editor, ready, button, command, stack, writes} = await setup(t, 390, [
+            {type: 'cards', heading: 'Projects', items: [
+                {heading: 'Kitchen', body: 'New windows.', image_url: missing, image_alt: 'Wildflowers'},
+                {heading: 'Studio', body: 'New work.', image_url: 'https://other.invalid/room.jpg', image_alt: 'Skylight'},
+            ]},
+            {type: 'testimonials', heading: 'Clients', quotes: [
+                {quote: 'Excellent work.', name: 'Mo', image_url: studio, image_alt: 'Mo in the studio', image_focus: [25, 70]},
+                {quote: 'We love the garden.', name: 'Jess', image_url: sample},
+            ]},
+            {type: 'gallery', heading: 'Inside', items: [studio, sample]},
+        ]);
+        const initial = await stack();
+        const nav = editor.locator('#visual-section');
+        for (const [index, key, item, note] of [
+            [0, 'items', 0, 'Image unavailable'],
+            [0, 'items', 1, 'External image hidden in this preview'],
+            [1, 'quotes', 0],
+        ]) {
+            await nav.selectOption(String(index));
+            if (key === 'items') await editor.getByLabel('Edit card').selectOption(String(item));
+            if (note) await button('Replace image').getByText(note).waitFor();
+            await button('Remove image').press('Enter');
+            await ready();
+            const expected = structuredClone(initial);
+            expected[index][key][item] = withoutPhoto(initial[index][key][item]);
+            assert.deepEqual(await stack(), expected);
+            await command('undo');
+            await ready();
+            assert.deepEqual(await stack(), initial);
+        }
+        await nav.selectOption('2');
+        assert.equal(await editor.locator('.photo-single').count(), 0);
+        assert.equal(await editor.locator('[data-visual-photo]').count(), 2);
+        assert.deepEqual(writes(), []);
+    });
 
     test('Canvas photo search filters only this site, pages by keyboard and clears without changing the draft', async t => {
         const {page, panel, search, tiles, stack, writes, browse} = await setup(t);

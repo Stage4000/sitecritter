@@ -3,7 +3,8 @@
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=1">
@@ -169,34 +170,47 @@
             </aside>
         </div>
         <template data-site-images>
-            <div class="visual-site-images" role="group" aria-label="Images from this site">
-                <div class="visual-image-head">
-                    <strong>Site images</strong>
-                    <span data-image-count role="status"></span>
+            <div>
+                <div class="visual-image-launch">
+                    <button type="button" class="studio-button" aria-haspopup="dialog" data-open-images>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-4 3 2 5-6 4 5"/></svg>
+                        Browse images
+                    </button>
+                    <button type="button" class="studio-button" aria-haspopup="dialog" data-open-upload>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+                        Upload
+                    </button>
                 </div>
-                <div class="visual-image-tools">
-                    <div class="visual-image-search studio-field">
-                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                        <input type="search" aria-label="Search site images" placeholder="Find by name" autocomplete="off" maxlength="180">
-                        <button type="button" data-image-clear aria-label="Clear image search" title="Clear image search" hidden>
-                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18 18 6"/></svg>
-                        </button>
+                <div class="visual-site-images" data-media-quick role="group" aria-label="Images from this site">
+                    <div class="visual-image-head">
+                        <strong>Recent images</strong>
+                        <span data-image-count role="status"></span>
                     </div>
-                    <div data-image-turn>
-                        <button type="button" aria-label="Previous images" title="Previous images">
-                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
-                        </button>
-                        <button type="button" aria-label="Next images" title="Next images">
-                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
-                        </button>
+                    <div class="visual-image-tools">
+                        <div class="visual-image-search studio-field">
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                            <input type="search" aria-label="Search site images" placeholder="Find by name" autocomplete="off" maxlength="180">
+                            <button type="button" data-image-clear aria-label="Clear image search" title="Clear image search" hidden>
+                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18 18 6"/></svg>
+                            </button>
+                        </div>
+                        <div data-image-turn>
+                            <button type="button" aria-label="Previous images" title="Previous images">
+                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+                            </button>
+                            <button type="button" aria-label="Next images" title="Next images">
+                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+                            </button>
+                        </div>
                     </div>
+                    <div data-image-grid></div>
+                    <span data-image-note role="status"></span>
                 </div>
-                <div data-image-grid></div>
-                <span data-image-note role="status"></span>
             </div>
         </template>
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
         <?php require __DIR__ . '/builder-canvas-links.php'; ?>
+        <?php require __DIR__ . '/builder-canvas-media.php'; ?>
         <?php require __DIR__ . '/builder-canvas-release.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">

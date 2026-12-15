@@ -19,9 +19,8 @@ to the full page form with your edits intact.
 3. Use **Content** for structured items, links, images and form fields.
    Move, duplicate or remove an individual question, fact, card, step, quote
    or package inside its block. Edit the copy independently of the original.
-   Selecting an image on the page opens its controls. Pick a thumbnail or
-   choose an upload from the list. Larger collections include search and
-   paging. Check the image description after replacing a photo.
+   Select a picture on the page to open its controls. Pick a recent image
+   or choose **Browse images** to search the full library.
 4. Open **Design** from the toolbar on the selected section or from the
    settings panel. The toolbar also lets you add a block before this one or
    duplicate it. The **+** at the bottom opens the picker for the next position.
@@ -54,6 +53,16 @@ For cards, questions, packages, steps, quotes and facts, use the selector in
 fields appear. Selecting an item brings its outline into view on the page.
 An incomplete item can still be edited in the panel while it has no public
 output. Duplicate, move or remove it using the controls above its fields.
+
+Under **Browse images**, search **Site images** by name or description, or
+choose **Illustrations**. Check the description for this placement, then
+choose **Use image**. For a gallery, choose several photos in display order.
+Select a thumbnail in the selection strip to remove it before adding the group.
+
+To bring in a file, choose **Upload** or drop it on a photo or its settings.
+The preview stays on your device until you confirm the upload. The file then
+belongs to the site's library, even if you cancel placement or undo the edit.
+Apply the selection and save the page to keep the change in your draft.
 
 Select a gallery photo on the page or use **←** and **→** on a thumbnail.
 Use **Alt + ←** or **Alt + →** to move the photo with its caption, description

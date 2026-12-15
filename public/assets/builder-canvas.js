@@ -1,9 +1,10 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
-import {createInspector} from './builder-canvas-inspector.js?v=6';
+import {createInspector} from './builder-canvas-inspector.js?v=7';
+import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=3';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
-import {connectCanvasSelection} from './builder-canvas-selection.js?v=1';
+import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
 import {createPageSettings} from './builder-canvas-page.js?v=3';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=3';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
@@ -60,7 +61,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
         if (!active && deferredRefresh) requestPreview();
     }
-    const inspector = createInspector(dialog, signal, form.dataset.serviceId, mediaBindings, {
+    const inspector = createInspector(dialog, signal, form, mediaBindings, {
         spacingSteps,
         current() {
             const {blocks, labels} = read();
@@ -259,7 +260,11 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         inspector.paintSelection();
         selection.sync();
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
-        status.textContent = target ? 'Click text to edit. Select other elements for settings.'
+        const acceptsPhoto = ['hero', 'content', 'cards', 'testimonials', 'gallery'].includes(block.kind);
+        const hint = acceptsPhoto && matchMedia('(pointer:fine)').matches
+            ? 'Click text to edit. Drop a photo to preview it.'
+            : 'Select text to edit. Use settings for other changes.';
+        status.textContent = target ? hint
             : block.draft ? 'Draft only. This block won’t be published.'
             : 'Complete this block in Content.';
     }
@@ -389,6 +394,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 '[data-canvas-block]:not([data-selected]):hover { outline: 2px dashed #b51b34; outline-offset: -3px }',
                 '[data-canvas-block][data-selected] { outline: 2px solid #c32440; outline-offset: -2px; box-shadow: inset 0 0 0 3px #fff }',
                 insertStyles,
+                dropStyles,
                 '[data-canvas-guide] { box-sizing:border-box; display:grid; place-content:center; gap:.4rem; width:calc(100% - 2rem); margin:1rem; min-height:10rem; padding:1rem; border:2px dashed #bb1834; border-radius:.75rem; background:#fff6f7; color:#5a3842; cursor:pointer; font:400 .95rem/1.45 system-ui; text-align:center; overflow-wrap:anywhere }',
                 '[data-canvas-guide] strong { color:#a11530; font:650 1rem/1.35 system-ui }',
                 canvasTextStyles,
@@ -402,6 +408,27 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 el.removeAttribute('action');
             });
             const insert = createInsertButton(frame, add);
+            bindFileDrop(doc, target => {
+                if (frame !== activeFrame || frame.inert || moving) return null;
+                const guide = target.closest('[data-canvas-guide]');
+                if (guide && read().blocks[index]?.kind === 'gallery') {
+                    return {index, element: guide, message: 'Drop to add a gallery photo'};
+                }
+                return canvasFileTarget(target, read().blocks);
+            }, ({index: next, item, photo}, files) => {
+                inline.commit();
+                if (next !== index) inspect(next, false);
+                else {
+                    tools.hide();
+                    showPage(false);
+                }
+                inspector.show('content');
+                const entry = item === undefined ? fields : fields.querySelector('[data-editor-entry="' + item + '"]');
+                const media = entry?.querySelector('.studio-media');
+                if (!media) return;
+                inspector.reveal(media.querySelector('.studio-media-controls summary'));
+                inspector.drop(media, files, photo);
+            });
             doc.addEventListener('click', event => {
                 if (event.defaultPrevented || event.target.closest('[data-canvas-text], [data-canvas-move], [data-canvas-action]')) return;
                 event.preventDefault();
