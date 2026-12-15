@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Services\BuilderHeroStyles\CampaignHeroes;
+use App\Services\BuilderHeroStyles\HeroCampaignArtDirection;
 use App\Services\BuilderHeroStyles\EditorialHeaders;
 use App\Services\BuilderHeroStyles\MediaHeroes;
 use App\Services\BuilderHeroStyles\HeroSceneExpansion;
@@ -114,6 +115,6 @@ final class BuilderHeroCatalog
 
     public static function css(): string
     {
-        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css() . HeroOpenings::css() . HeroEntryways::css() . HeroReadingJoins::css() . HeroProposalStatement::css() . CoverageHeroes::css() . HeroVisualDirectionReview::css() . HospitalityHeroPolish::css() . HeroEnquiryPerspectives::css() . HeroVisitorEditions::css();
+        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroCampaignArtDirection::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css() . HeroOpenings::css() . HeroEntryways::css() . HeroReadingJoins::css() . HeroProposalStatement::css() . CoverageHeroes::css() . HeroVisualDirectionReview::css() . HospitalityHeroPolish::css() . HeroEnquiryPerspectives::css() . HeroVisitorEditions::css();
     }
 }

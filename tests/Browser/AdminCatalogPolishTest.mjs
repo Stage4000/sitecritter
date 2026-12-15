@@ -354,6 +354,11 @@ for (const javascript of [false, true]) test(`native service selection keeps dra
     const hosting = page.getByRole('radio', {name:/Website hosting/});
     const email = page.getByRole('radio', {name:/Business email/});
     const domain = page.getByRole('radio', {name:/Domain service/});
+    await page.waitForURL(origin + '/admin/products#add-product');
+    await hosting.waitFor({state:'visible'});
+    // The enhancement focuses the heading on hashchange. Let it finish
+    // before sending a key intended for the native radio group.
+    if (javascript) await page.waitForFunction(() => document.activeElement?.id === 'add-product');
     await hosting.press('ArrowRight');
     assert.ok(await email.isChecked());
     const form = page.getByRole('form', {name:'Create Business email plan'});

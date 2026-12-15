@@ -321,21 +321,74 @@
     }
     .page-designs .design-body { padding: 0 1.25rem 1.25rem; }
     .page-designs .design-body > p { color: var(--dash-muted); max-width: 66ch; }
+    .page-designs [hidden] { display: none !important; }
+    .page-designs .design-picker {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .65rem 1.25rem;
+        margin-bottom: 1.15rem;
+        color: var(--dash-muted);
+    }
+    .design-picker [role="group"] {
+        display: flex;
+        align-items: center;
+        gap: .25rem;
+        flex-wrap: wrap;
+    }
+    .page-designs button {
+        min-height: 44px;
+        min-width: 44px;
+        max-width: 100%;
+        padding: .45rem .85rem;
+        color: var(--dash-ink);
+        background: var(--dash-surface);
+        border: 1px solid var(--dash-edge);
+        border-radius: .7rem;
+        font-size: .875rem;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+    }
+    .page-designs button:disabled { color: var(--dash-muted); }
+    .page-designs button:is([aria-pressed="true"], :enabled:hover) {
+        background: var(--dash-next);
+        color: var(--dash-action);
+        border-color: currentColor;
+    }
+    .page-designs button:focus-visible {
+        outline: 3px solid var(--dash-action);
+        outline-offset: 2px;
+    }
+    .page-designs .design-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: .25rem;
+        width: 100%;
+        margin-block: -.35rem -.2rem;
+        flex-wrap: wrap;
+    }
+    .page-designs [data-pick] { padding: .35rem; flex: none; border-color: transparent; }
+    .page-designs [data-pick][aria-pressed="true"] svg { fill: currentColor; }
+    .page-designs article:has([data-pick][aria-pressed="true"]) {
+        border-color: var(--dash-action);
+        box-shadow: inset 0 0 0 1px var(--dash-action);
+    }
     .page-designs .design-shelf {
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr));
         gap: 1rem;
     }
     .page-designs article {
         display: flex;
         flex-direction: column;
-        grid-column: span 2;
         background: var(--dash-surface);
         border: 1px solid var(--dash-edge);
         border-radius: .9rem;
         min-width: 0;
+        overflow-wrap: anywhere;
     }
-    .page-designs article:nth-child(-n+2) { grid-column: span 3; }
     .page-designs .design-preview {
         display: grid;
         color: var(--dash-ink);
@@ -355,15 +408,15 @@
     .page-designs[open] .design-still { background: white var(--still) center top / cover no-repeat; }
     .page-designs .design-preview-label {
         grid-area: 1/1;
-        place-self: end end;
+        place-self: end center;
+        transform: translateY(50%);
         display: flex;
         align-items: center;
         gap: .4rem;
-        margin: .55rem;
-        padding: .35rem .7rem;
+        padding: .35rem .8rem;
         border-radius: 2rem;
         border: 1px solid var(--dash-edge);
-        box-shadow: 0 3px 12px rgb(20 16 21 / .15);
+        box-shadow: 0 3px 12px rgb(20 16 21 / .1);
         background: var(--dash-surface);
         color: var(--dash-ink);
         font-size: .86rem;
@@ -378,10 +431,10 @@
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        padding: 1rem;
+        padding: 1.65rem 1rem 1rem;
         flex: 1;
     }
-    .page-designs .design-content > span {
+    .page-designs .design-heading > span {
         color: var(--dash-action);
         font-size: .75rem;
         font-weight: 700;
@@ -391,20 +444,21 @@
     .page-designs h3 { margin: .3rem 0; font-size: 1.22rem; letter-spacing: -.025em; }
     .page-designs .design-content p { color: var(--dash-muted); font-size: .94rem; }
     .page-designs .design-content a { margin-top: auto; min-height: 44px; width: 100%; }
-    @container (max-width: 47rem) {
-        .page-designs .design-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .page-designs :is(article, article:nth-child(-n+2)) { grid-column: span 1; }
-        .page-designs article:first-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1.2fr 1fr; }
-        .page-designs article:first-child .design-preview { border-radius: .85rem 0 0 .85rem; border: 0; align-items: center; }
+    @container (min-width: 49rem) {
+        /* In the full gallery lead with two larger examples. Filtered
+           results use equal widths for a direct visual comparison. */
+        .page-designs:not([data-show]), .page-designs[data-show="all"] {
+            & .design-shelf { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+            & article { grid-column: span 2; }
+            & article:nth-child(-n+2) { grid-column: span 3; }
+        }
+        .page-designs[data-show="picks"] .design-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @container (max-width: 31rem) {
         .page-designs .design-body { padding-inline: .8rem; }
-        .page-designs .design-shelf { display: flex; flex-direction: column; }
-        .page-designs article:first-child { display: flex; }
-        .page-designs article:first-child .design-preview {
-            border-radius: .85rem .85rem 0 0;
-            border-bottom: 1px solid var(--dash-edge);
-        }
+        .page-designs .design-shelf { grid-template-columns: minmax(0, 1fr); }
+        .design-picker [role="group"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); width: 100%; }
+        .design-picker button { padding-inline: .35rem; }
     }
     /* At enlarged text sizes the preview action needs its own line. */
     @container (max-width: 16rem) {
@@ -412,6 +466,7 @@
         .page-designs .design-body { padding-inline: 8px; }
         .page-designs .design-preview { display: flex; flex-direction: column; }
         .page-designs .design-preview-label {
+            transform: none;
             align-self: stretch;
             justify-content: center;
             min-height: 44px;

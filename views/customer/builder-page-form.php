@@ -23,7 +23,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
     [$workspaceSection] = $scope('workspaceSection');
 }
 ?><div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-gallery-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-3">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
@@ -280,8 +280,15 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                             <?php endif; ?>
                         </div>
                         <div class="mb-3">
+                            <?php
+                            // Older drafts accept #rgb. A native color input needs #rrggbb or it silently submits black.
+                            $pageAccent = \App\Services\BuilderSiteSettings::accentColor($editor['accent_color'] ?? null) ?? '#0d6efd';
+                            if (strlen($pageAccent) === 4) {
+                                $pageAccent = '#' . $pageAccent[1] . $pageAccent[1] . $pageAccent[2] . $pageAccent[2] . $pageAccent[3] . $pageAccent[3];
+                            }
+                            ?>
                             <label class="form-label" for="page-accent">Accent color</label>
-                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e($pageAccent) ?>">
                         </div>
 </details></section>
         <div class="card table-card mb-4 builder-action-bar">
@@ -519,7 +526,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                                 <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
                                     <iframe
                                         class="builder-preview-frame"
-                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview"
+                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview?embedded=1"
                                         loading="lazy"
                                         title="Page preview"
                                         style="height: <?= e((string) $initialPreviewPreset['height']) ?>px;"
@@ -1212,7 +1219,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 const next = current.cloneNode(false);
                 if (!(next instanceof HTMLIFrameElement)) return;
                 const source = previewFrame.getAttribute('src');
-                next.src = revision ? source + '?reviewed_revision=' + revision : source;
+                next.src = revision ? source + '&reviewed_revision=' + encodeURIComponent(revision) : source;
                 next.loading = revision ? 'lazy' : 'eager';
                 current.replaceWith(next);
             };

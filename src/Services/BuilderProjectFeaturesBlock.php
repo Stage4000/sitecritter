@@ -44,7 +44,7 @@ final class BuilderProjectFeaturesBlock
                 throw new DomainException('This Features block uses unsupported style settings.');
             }
             $style = $input instanceof stdClass ? get_object_vars($input) : $input;
-            if (!is_array($style) || array_diff_key($style, ['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
+            if (!is_array($style) || array_diff_key($style, BuilderProjectDraftPage::PROJECT_STYLES) !== []) {
                 throw new DomainException('This Features block uses unsupported style settings.');
             }
             $normalized = BuilderBlockStack::options($style,'features');
