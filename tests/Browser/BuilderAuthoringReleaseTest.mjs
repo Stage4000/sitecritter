@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import {registerCanvasCases} from './builder-canvas-cases.mjs';
+import {registerCanvasDockCases} from './builder-canvas-dock-cases.mjs';
+import {registerCanvasLinksCases} from './builder-canvas-links-cases.mjs';
+import {registerCanvasAppearanceCases} from './builder-canvas-appearance-cases.mjs';
 import {registerCanvasWorkspaceCases} from './builder-canvas-workspace-cases.mjs';
 import {registerCanvasTextCases} from './builder-canvas-text-cases.mjs';
 import {registerCanvasSaveCases} from './builder-canvas-save-cases.mjs';
+import {registerCanvasReleaseCases} from './builder-canvas-release-cases.mjs';
 import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
 import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
@@ -141,9 +145,13 @@ test('Builder drains a pending image request before closing the PHP fixture', {t
 
 registerDesignCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasDockCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasLinksCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasAppearanceCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasWorkspaceCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasTextCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasReleaseCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasMoveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base});

@@ -1,3 +1,98 @@
+// Match BuilderService::accentTextColor for text on a solid accent background.
+function foreground(hex) {
+    const [r, g, b] = hex.slice(1).match(/../g).map(channel => {
+        const n = parseInt(channel, 16) / 255;
+        return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+    });
+    const luminance = .2126 * r + .7152 * g + .0722 * b;
+    const white = 1.05 / (luminance + .05);
+    const black = (luminance + .05) / .05;
+    return white >= black ? {ink: 'White', ratio: white} : {ink: 'Black', ratio: black};
+}
+
+function connectAccent(panel, picker, opening, signal) {
+    const choices = Array.from(panel.querySelectorAll('[data-accent-choice]'));
+    const reset = panel.querySelector('[data-accent-reset]');
+    const hex = panel.querySelector('[data-page-hex]');
+    const help = panel.querySelector('#visual-color-help');
+    const inkLabel = panel.querySelector('[data-accent-ink]');
+    const ratioLabel = panel.querySelector('[data-accent-ratio]');
+    const current = () => picker.value.toUpperCase();
+    const parsed = () => /^#?([0-9a-f]{6})$/i.exec(hex.value.trim())?.[1];
+
+    // Only the native color control writes to the underlying form. Incomplete
+    // input must never be coerced to black by assigning it to a color input.
+    function choose(value) {
+        if (picker.value === value) return;
+        picker.value = value;
+        picker.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+
+    reset.title = 'Restore the opening color ' + opening.toUpperCase();
+    reset.addEventListener('click', () => choose(opening), {signal});
+    for (const [index, choice] of choices.entries()) {
+        const value = choice.dataset.accentChoice;
+        choice.style.setProperty('--swatch', value);
+        choice.style.setProperty('--check', foreground(value).ink);
+        choice.addEventListener('click', () => choose(value), {signal});
+        choice.addEventListener('keydown', event => {
+            const offsets = {ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1};
+            if (event.altKey || event.metaKey || event.ctrlKey || !Object.hasOwn(offsets, event.key)) return;
+            event.preventDefault();
+            const next = choices[(index + offsets[event.key] + choices.length) % choices.length];
+            next.focus();
+            choose(next.dataset.accentChoice);
+        }, {signal});
+    }
+
+    function syncHex() {
+        const invalid = hex.getAttribute('aria-invalid') === 'true';
+        hex.value = current();
+        hex.removeAttribute('aria-invalid');
+        help.textContent = invalid ? 'Kept ' + current() + '. Enter six hex digits to change it.' : '';
+    }
+    hex.addEventListener('input', () => {
+        const digits = parsed();
+        if (!digits) {
+            if (hex.getAttribute('aria-invalid') === 'true') return;
+            hex.setAttribute('aria-invalid', 'true');
+            help.textContent = 'Enter six hex digits, like #2456D3. Still using ' + current() + '.';
+            return;
+        }
+        hex.removeAttribute('aria-invalid');
+        help.textContent = '';
+        choose('#' + digits.toLowerCase());
+    }, {signal});
+    hex.addEventListener('blur', syncHex, {signal});
+    hex.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape' && !parsed()) {
+            event.preventDefault();
+            syncHex();
+            hex.select();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            if (parsed()) syncHex();
+            hex.select();
+        }
+    }, {signal});
+
+    return () => {
+        // A save receipt may arrive halfway through the next hex value.
+        if (!hex.matches(':focus')) syncHex();
+        const selected = choices.find(choice => choice.dataset.accentChoice === picker.value);
+        for (const choice of choices) {
+            choice.setAttribute('aria-checked', String(choice === selected));
+            choice.tabIndex = choice === (selected || choices[0]) ? 0 : -1;
+        }
+        reset.setAttribute('aria-disabled', String(opening === picker.value));
+        const {ink, ratio} = foreground(picker.value);
+        panel.style.setProperty('--sample-ink', ink);
+        inkLabel.textContent = ink + ' text';
+        ratioLabel.textContent = ratio.toFixed(1) + ':1';
+    };
+}
+
 // Keep validation, duplicate checkbox fallbacks and draft recovery on the
 // original form. These unnamed controls never participate in a submission.
 export function createPageSettings({form, dialog, signal, refresh, back, advanced}) {
@@ -11,6 +106,7 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
     const addressHelp = find('#visual-address-help');
     const menuHelp = find('#visual-menu-help');
     const result = find('.visual-page-result');
+    const syncAccent = connectAccent(panel, fields.accent_color, sources.accent_color.value, signal);
     let previousAddress = '';
 
     function updateAddress() {
@@ -50,16 +146,16 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
             fields.seo_title.placeholder = title;
         }
         if (!name || name === 'accent_color') {
-            const accent = sources.accent_color.value;
-            dialog.style.setProperty('--site-accent', accent);
-            find('[data-page-hex]').textContent = accent.toUpperCase();
+            dialog.style.setProperty('--site-accent', sources.accent_color.value);
+            syncAccent();
         }
         if (!name || ['slug', 'is_homepage', 'hide_from_navigation'].includes(name)) updateAddress();
         if (!name || name === 'title' || name === 'seo_title') {
             find('[data-page-result-title]').textContent = sources.seo_title.value.trim() || title;
         }
         if (!name || name === 'seo_description') {
-            find('[data-page-result-description]').textContent = sources.seo_description.value.trim();
+            find('[data-page-result-description]').textContent = sources.seo_description.value.trim()
+                || fields.seo_description.placeholder;
         }
         if (!name || name === 'slug' || name === 'is_homepage') {
             find('[data-page-result-path]').textContent = sources.slug.value.trim();
@@ -117,7 +213,7 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
     // The editor and inspector can both scroll on a short screen. A save
     // notice can shrink the inspector after focus has already settled.
     function revealFocusedField() {
-        const field = panel.querySelector('[data-page-field]:focus');
+        const field = panel.querySelector(':is([data-page-field],[data-page-hex],[data-accent-choice]):focus');
         field?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     }
     panel.addEventListener('focusin', revealFocusedField, {signal});

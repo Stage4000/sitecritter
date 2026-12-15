@@ -19,7 +19,7 @@
     padding-bottom: var(--canvas-inset);
     color: var(--studio-ink);
 }
-.visual-page-head, .visual-page-switch, .visual-page-accent, .visual-page-search summary,
+.visual-page-head, .visual-page-switch, .visual-accent-head, .visual-page-search summary,
 [data-visual-page] button {
     display: flex;
     align-items: center;
@@ -55,7 +55,7 @@
 [data-visual-page] [data-page-field] { scroll-margin-block: 6px; }
 .visual-page-group .studio-field [aria-invalid=true] { border-color: var(--dash-danger, var(--studio-accent)); }
 .visual-page-switch { padding-block: .4rem; justify-content: space-between; }
-.visual-page-switch:has(:enabled), .visual-page-accent, .visual-page-search summary { cursor: pointer; }
+.visual-page-switch:has(:enabled), .visual-accent-head label, .visual-page-search summary { cursor: pointer; }
 .visual-page-switch:has(:disabled) { color: var(--studio-muted); }
 .visual-page-switch input {
     appearance: none;
@@ -84,24 +84,99 @@
     border-top: var(--canvas-rule);
     padding-block: .75rem;
 }
-.visual-page-accent { flex-wrap: wrap; }
-.visual-page-accent [data-page-hex] {
-    margin-left: auto;
-    color: var(--studio-muted);
-    font: .8rem var(--bs-font-monospace, monospace);
+.visual-page-accent { padding-block: .3rem 1rem; }
+.visual-accent-head { justify-content: space-between; flex-wrap: wrap; }
+.visual-page-accent [data-accent-reset] {
+    gap: .3rem;
+    font-size: .8rem;
+    color: var(--studio-accent);
 }
-.visual-page-accent input {
-    padding: 4px;
-    width: 48px;
-    height: 44px;
-    cursor: pointer;
+.visual-editor .visual-page-accent [aria-disabled=true] { cursor: default; background: none; color: var(--studio-muted); }
+.visual-accent-options {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin-bottom: .7rem;
+}
+.visual-accent-options [data-accent-choice] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    min-width: 0;
+    padding: 0;
+    gap: 0;
+    scroll-margin-block: 6px;
+}
+.visual-accent-options [data-accent-choice]:hover { background: transparent; }
+[data-accent-choice]::before, [data-accent-choice] svg { grid-area: 1 / 1; }
+[data-accent-choice]::before {
+    content: "";
+    width: min(34px, 78%);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--swatch);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+[data-accent-choice][aria-checked=true]::before, [data-accent-choice]:hover::before {
+    outline: 2px solid var(--swatch);
+    outline-offset: 2px;
+}
+[data-accent-choice] svg { color: var(--check); }
+[data-accent-choice][aria-checked=false] svg { visibility: hidden; }
+.visual-accent-controls, .visual-accent-sample, .visual-accent-custom {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+}
+.visual-accent-controls { flex-wrap: wrap; }
+.visual-accent-custom {
+    /* Reserve the native picker and all six digits even at phone text sizes. */
+    flex: 1 1 calc(46px + 5.3rem);
+    min-width: 0;
+    gap: 0;
     background: var(--studio-surface);
     border: var(--canvas-rule);
     border-radius: .65rem;
 }
+.visual-accent-custom:has([aria-invalid=true]) { border-color: var(--dash-danger, var(--studio-accent)); }
+.visual-accent-custom input {
+    height: 44px;
+    border: 0;
+    border-radius: .55rem;
+    background: transparent;
+    color: var(--studio-ink);
+}
+.visual-accent-custom input[type=color] { padding: 6px; flex: 0 0 44px; cursor: pointer; }
+.visual-accent-custom [data-page-hex] {
+    width: 100%;
+    min-width: 0;
+    padding-inline: .25rem .5rem;
+    font: .9rem var(--bs-font-monospace, monospace);
+    scroll-margin-block: .5rem 3rem;
+}
 .visual-page-accent input::-webkit-color-swatch-wrapper { padding: 0; }
 .visual-page-accent input::-webkit-color-swatch { border-radius: .4rem; border: var(--canvas-rule); }
 .visual-page-accent input::-moz-color-swatch { border-radius: .4rem; border: var(--canvas-rule); }
+.visual-accent-sample, #visual-color-help { font-size: .8rem; color: var(--studio-muted); }
+.visual-accent-sample {
+    /* A fixed sample keeps the field still when the foreground changes. */
+    flex: 0 0 7.5rem;
+    max-width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+.visual-accent-sample strong { display: block; color: var(--studio-ink); font-weight: 600; }
+.visual-accent-sample > [aria-hidden] {
+    flex: none;
+    white-space: nowrap;
+    padding: .45rem .55rem;
+    border-radius: .6rem;
+    background: var(--site-accent);
+    color: var(--sample-ink);
+    border: 1px solid rgb(0 0 0 / 14%);
+    font-weight: 700;
+    font-size: 1rem;
+}
+#visual-color-help { margin: 0; }
+#visual-color-help:not(:empty) { margin-top: .5rem; }
 .visual-page-search { border-bottom: var(--canvas-rule); }
 .visual-page-search summary { list-style: none; }
 .visual-page-search summary::-webkit-details-marker { display: none; }
@@ -126,9 +201,11 @@
     color: var(--studio-muted);
     font-size: .8rem;
 }
-.visual-page-result figcaption { margin-bottom: .45rem; font-weight: 600; }
-.visual-page-result strong { font-size: .96rem; color: var(--studio-ink); }
-.visual-page-result :is(span,strong) {
+.visual-page-result figcaption { margin-bottom: .75rem; font-weight: 600; }
+.visual-result-site { display: flex; gap: .4rem; align-items: center; }
+.visual-result-site svg { flex: none; }
+.visual-page-result strong { margin-block: .25rem; font-size: 1rem; color: var(--studio-ink); }
+.visual-page-result :is(span:not(.visual-result-site),strong) {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -144,8 +221,12 @@
     .visual-page-head { padding-block: .25rem; }
     .visual-page-group { padding-block: 10px 8px; }
     .visual-page-group .studio-field :is(input,textarea) { font-size: max(16px, .94rem); padding-block: .45rem; }
+    .visual-accent-custom [data-page-hex] { font-size: max(16px, .9rem); }
 }
 @media (forced-colors: active) {
     .visual-page-switch input { appearance: auto; }
     .visual-page-switch input::before { display: none; }
+    [data-accent-choice]::before, [data-accent-choice] svg, .visual-accent-sample > [aria-hidden] {
+        forced-color-adjust: none;
+    }
 }

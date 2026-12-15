@@ -380,7 +380,9 @@
         });
         input.addEventListener('input', event => {
             change(input.value);
-            sync(true, event.inputType === 'historyUndo' || event.inputType === 'historyRedo' ? null : input, entries);
+            // Explicit replacements such as Apply link are separate Undo steps even in quick succession.
+            const discrete = ['historyUndo', 'historyRedo', 'insertReplacementText'].includes(event.inputType);
+            sync(true, discrete ? null : input, entries);
         });
         input.addEventListener('blur', () => { typingGroup = null; });
         label.append(input);
@@ -411,6 +413,7 @@
                 picker.add(empty);
             }
         }
+        picker.addEventListener('builder:link-options', populate);
         picker.addEventListener('focus', populate);
         picker.addEventListener('pointerdown', populate);
         picker.addEventListener('change', () => {
@@ -1620,7 +1623,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=6'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=7'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
