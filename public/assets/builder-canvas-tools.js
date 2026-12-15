@@ -206,7 +206,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         for (const button of sides) button.setAttribute('aria-pressed', String(button.dataset.place === side));
     }
 
-    function openLibrary() {
+    function openLibrary(side = 'after') {
         if (add.disabled) return;
         commit();
         if (!tray.hidden) { hide(); return; }
@@ -216,12 +216,13 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         count = labels.length;
         placement.hidden = !count;
         find('[data-place-target]').textContent = labels[index] || '';
-        place('after');
+        place(side);
         palette.replaceWith(home);
         find('[data-palette-slot]').append(palette);
         tray.hidden = false;
         add.setAttribute('aria-expanded', 'true');
         library.open(index, add);
+        if (side === 'before') library.place(side);
         browser.open();
         tray.scrollTop = 0;
         palette.querySelector('[data-palette-search]').focus();
@@ -267,8 +268,8 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         showLayers();
         search.focus();
     });
-    add.addEventListener('click', openLibrary);
-    find('[data-blank-add]').addEventListener('click', openLibrary);
+    add.addEventListener('click', () => openLibrary());
+    find('[data-blank-add]').addEventListener('click', () => openLibrary());
     return {
         hide, openLibrary,
         update() {

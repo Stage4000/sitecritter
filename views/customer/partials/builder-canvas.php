@@ -3,8 +3,9 @@
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=1">
     <template data-page-destinations>
         <?php foreach (($website['pages'] ?? []) as $destination): ?>
             <?php
@@ -141,6 +142,7 @@
                     <p class="visual-empty-settings">Add a block to edit its content and design here.</p>
                     <div data-panel-body="content"></div>
                     <div data-panel-body="design" hidden>
+                        <?php require __DIR__ . '/builder-canvas-design.php'; ?>
                         <button type="button" class="studio-button" data-browse-layouts aria-haspopup="dialog" hidden>
                             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 3h10v8H3zM17 3h4v8h-4zM3 15h5v6H3zM12 15h9v6h-9z"/></svg>
                             Browse layouts

@@ -127,7 +127,7 @@ final class BuilderProjectDraftProjection
                     if (array_key_exists($field,$section)) { $block[$field] = BuilderProjectDraftPage::text($section[$field]); }
                 }
                 $style = $section['style'] ?? [];
-                if (!is_array($style) || array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true,'animation'=>true]) !== []) {
+                if (!is_array($style) || array_diff_key($style,BuilderProjectDraftPage::PROJECT_STYLES) !== []) {
                     throw new DomainException('A saved project block uses unsupported style settings.');
                 }
                 foreach ($style as $key=>$value) {

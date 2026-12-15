@@ -61,8 +61,12 @@
     const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form', cards: 'Service cards', process: 'Process steps', testimonials: 'Testimonials', pricing: 'Pricing cards'};
     const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
     const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
+    const spacingSteps = parse(studio.querySelector('[data-block-spacing]')?.textContent, {});
+    const edgeOptions = [['', 'Use preset'], ...Object.entries(spacingSteps).map(([key, size]) => [key, size + ' px'])];
     const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     const assets = parse(studio.querySelector('[data-studio-media]').textContent, []);
+    const examples = new Set(parse(studio.querySelector('[data-studio-examples]')?.textContent, []));
+    const imageService = form.dataset.serviceId || studio.dataset.mediaService;
     const mediaBindings = new WeakMap();
     let stack = parse(payload.value, []);
     if (!Array.isArray(stack)) return;
@@ -445,8 +449,17 @@
     function sameOriginImage(value) {
         try {
             const url = new URL(value, window.location.href);
-            return url.origin === window.location.origin && /^\/(?:uploads|assets\/builder-demos)\//.test(url.pathname)
-                && !url.pathname.toLowerCase().endsWith('.svg') ? url.pathname : '';
+            if (url.origin !== location.origin || url.username || url.password || url.search || url.hash) return '';
+            const path = url.pathname;
+            if (examples.has(path)) return path;
+            // The author can paste a path before validation. Keep thumbnail
+            // requests within this site, including its private project copies.
+            const upload = /^\/uploads\/service-([1-9]\d*)\/[a-z0-9_-]+\.(?:png|jpe?g|gif|webp)$/i.exec(path);
+            const project = /^\/services\/([1-9]\d*)\/builder\/project-media\/[a-f0-9]{32}$/.exec(path);
+            const scoped = upload || project;
+            if (scoped) return scoped[1] === imageService ? path : '';
+            return /^\/uploads\/[a-z0-9_-]+\.(?:png|jpe?g|gif|webp)$/i.test(path)
+                && assets.some(asset => asset.path === path) ? path : '';
         } catch { return ''; }
     }
     // Keep per-use settings in the same order as the original URL list. A
@@ -849,13 +862,42 @@
         const composition = compositionOptions.get(block.style?.layout);
         const currentComposition = composition?.type === block.type ? [[block.style.layout, composition.title]] : [];
         const tone = select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value));
-        const spacing = select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value));
+        const spacing = select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => {
+            update('spacing', value);
+            for (const edge of edges.querySelectorAll('select')) edge.value = '';
+            applyEdges();
+        });
+        const edges = node('details', 'studio-entry');
+        const edgeSummary = node('summary');
+        edges.dataset.spaceEdges = '';
+        edges.append(edgeSummary);
+        function describeEdges() {
+            const custom = Boolean(block.style?.space_top || block.style?.space_bottom);
+            spacing.toggleAttribute('data-custom', custom);
+            edgeSummary.textContent = custom ? 'Custom spacing' : 'Adjust top and bottom';
+        }
+        function applyEdges() {
+            // Read both controls together so a linked adjustment is one history entry.
+            block.style = {...defaults, ...block.style};
+            for (const edge of edges.querySelectorAll('select')) {
+                if (edge.value) block.style[edge.dataset.edge] = edge.value;
+                else delete block.style[edge.dataset.edge];
+            }
+            describeEdges();
+        }
+        for (const [key, name] of [['space_top', 'Top'], ['space_bottom', 'Bottom']]) {
+            const edge = select(name + ' spacing', block.style?.[key] || '', edgeOptions, applyEdges);
+            edge.querySelector('select').dataset.edge = key;
+            edges.append(edge);
+        }
+        edges.append(node('p', 'studio-item-guidance', 'Desktop values scale down on small screens. Choosing a new preset resets both edges.'));
+        describeEdges();
         tone.dataset.designChoices = 'tone';
         spacing.dataset.designChoices = 'spacing';
         const layout = select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet']]}[block.type] || [])]), ...currentComposition], value => update('layout', value));
         layout.dataset.layoutOptions = '';
         if (layout.querySelector('select').options.length <= 3) layout.dataset.designChoices = 'layout';
-        grid.append(tone, spacing, layout);
+        grid.append(tone, spacing, edges, layout);
         grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
         if (illustration) grid.append(illustration);
         const addContent = (...controls) => {
@@ -1578,12 +1620,12 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=5'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=6'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
-                    form, list, payload, template: canvasTemplate, mediaBindings,
+                    form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),
@@ -1592,11 +1634,24 @@
                             type: names[block.type],
                             title: blockHeading(block),
                             draft: block.draft_only === true,
+                            style: block.style,
                         })),
                         undo: !historyUndo.disabled, redo: !historyRedo.disabled,
                     }),
                     select(index) { activeBlock = stack[index] || null; },
                     move, restoreHistory,
+                    applyStyle(style) {
+                        if (!activeBlock) return;
+                        // Preserve the layout, illustration and any type-specific settings.
+                        const next = {...activeBlock.style};
+                        for (const key of ['tone', 'spacing', 'space_top', 'space_bottom', 'animation']) {
+                            if (style[key]) next[key] = style[key];
+                            else delete next[key];
+                        }
+                        activeBlock.style = next;
+                        sync();
+                        draw();
+                    },
                     layouts: {
                         choices: layoutChoices,
                         replace(block) {

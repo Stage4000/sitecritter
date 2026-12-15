@@ -519,7 +519,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                                 <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
                                     <iframe
                                         class="builder-preview-frame"
-                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview"
+                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview?embedded=1"
                                         loading="lazy"
                                         title="Page preview"
                                         style="height: <?= e((string) $initialPreviewPreset['height']) ?>px;"
@@ -1212,7 +1212,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 const next = current.cloneNode(false);
                 if (!(next instanceof HTMLIFrameElement)) return;
                 const source = previewFrame.getAttribute('src');
-                next.src = revision ? source + '?reviewed_revision=' + revision : source;
+                next.src = revision ? source + '&reviewed_revision=' + encodeURIComponent(revision) : source;
                 next.loading = revision ? 'lazy' : 'eager';
                 current.replaceWith(next);
             };

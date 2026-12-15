@@ -35,6 +35,8 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
     <script type="application/json" data-studio-media><?= json_encode($mediaChoices, $studioJson) ?></script>
+    <script type="application/json" data-studio-examples><?= json_encode(\App\Services\BuilderLibraryMedia::paths(), $studioJson) ?></script>
+    <script type="application/json" data-block-spacing><?= json_encode(\App\Services\BuilderBlockSpacing::scale(), $studioJson) ?></script>
     <script type="application/json" data-builder-composition-catalog><?= json_encode(\App\Services\BuilderCompositionCatalog::snapshot(), $studioJson) ?></script>
     <script type="application/json" data-builder-authored-catalog><?= json_encode(\App\View\BuilderBlockPreviews::forPicker(\App\Services\BuilderAuthoredCatalog::snapshot()), $studioJson) ?></script>
     <div class="studio-intro">
@@ -200,7 +202,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=visual-canvas-5" defer></script>
+<script src="/assets/block-studio.js?v=visual-canvas-6" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>

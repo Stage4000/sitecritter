@@ -9,7 +9,7 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         style: {layout: 'split'},
         photo_settings: [null, {caption: 'Natural materials'}, {alt: '', caption: 'Palette'}],
     };
-    async function open(t, blocks = [gallery], width = 1440) {
+    async function open(t, blocks = [gallery], width = 1440, unavailable = null) {
         const call = fixture(t);
         const path = base + '/pages/1';
         const before = await call({path});
@@ -21,6 +21,7 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         assert.equal(saved.status, 302);
         const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 600});
         const page = await context.newPage();
+        if (unavailable) await page.route(origin + unavailable, route => route.fulfill({status: 404, body: ''}));
         page.setDefaultTimeout(8000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
@@ -69,6 +70,7 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         await focus.press('Shift+ArrowDown');
         await ready();
         assert.equal(await frame.locator('.gallery-card img').nth(1).evaluate(img => img.style.objectPosition), '45% 51%');
+        assert.equal(await photo(2).locator('img').evaluate(img => img.style.objectPosition), '45% 51%');
         const settings = {alt: 'Green pencil on pale wood', caption: 'Oak, linen & stone', focus: [45, 51]};
         assert.deepEqual((await stack())[0].photo_settings[1], settings);
 
@@ -150,6 +152,32 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         assert.deepEqual(writes(), []);
     });
 
+    test('Gallery drafts never load cross-site or unrecognized local paths typed into the inspector', async t => {
+        const {page, editor, photo, stack, ready, writes} = await open(t);
+        const blocked = [
+            '/uploads/service-55/private.png', '/uploads/service-55/../service-88/other.jpg',
+            '/services/55/builder/project-media/' + 'a'.repeat(32),
+            '/assets/builder-demos/unknown.webp', '/uploads/service-10/fake.svg',
+        ];
+        const seen = [];
+        page.on('request', request => {
+            if (request.resourceType() === 'image') seen.push(new URL(request.url()).pathname);
+        });
+        await editor.locator('.studio-media-controls summary').press('Enter');
+        const urls = editor.getByLabel('Image URLs, one per line (up to 12)');
+        await urls.fill([first, ...blocked].join('\n'));
+        await editor.locator('[data-canvas-preview][aria-busy=false]').waitFor();
+        assert.deepEqual((await stack())[0].items, [first, ...blocked], 'Leave invalid input available for correction');
+        for (let i = 2; i <= blocked.length + 1; i++) {
+            assert.equal(await photo(i).locator('img').count(), 0);
+        }
+        assert.deepEqual(seen.filter(path => path !== first && path !== second && path !== sample), []);
+        await urls.fill([first, sample].join('\n'));
+        await ready();
+        assert.equal(await photo(2).locator('img').getAttribute('src'), sample);
+        assert.deepEqual(writes(), []);
+    });
+
     test('Gallery replaces linked photos without fetching them and restores library text after a decorative override', async t => {
         const {page, editor, frame, photo, command, caption, access, ready, stack, writes} = await open(t, [gallery], 390);
         await photo(3).press('Enter');
@@ -179,13 +207,115 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         assert.deepEqual(writes(), []);
     });
 
+    test('Gallery keeps a canvas photo and its replacement action in reach, including missing and linked images', async t => {
+        const items = [first, second, ...Array.from({length: 10}, (_, i) => 'https://example.invalid/scene-' + i + '.jpg')];
+        const {page, editor, frame, ready, command, photo, stack, writes} = await open(t, [
+            {type: 'gallery', heading: 'Inside our studio', items},
+        ], 320, second);
+        const before = await stack();
+        await page.setViewportSize({width: 320, height: 740});
+        const cards = frame.locator('.gallery-card');
+        await cards.nth(1).getByText('Image unavailable').click();
+        await photo(2).getByText('Missing').waitFor();
+        assert.equal(await photo(2).getAttribute('aria-pressed'), 'true');
+        assert.equal(await editor.locator('.photo-focus').count(), 0);
+        await command('Replace image 2');
+        const url = editor.getByLabel('Replacement image URL');
+        await url.fill('https://example.invalid/unfinished.jpg');
+        await url.press('Escape');
+        assert.ok(await photo(2).evaluate(el => el === document.activeElement));
+        assert.deepEqual(await stack(), before);
+
+        await cards.last().getByText('External image hidden in this preview').click();
+        assert.equal(await photo(12).getAttribute('aria-pressed'), 'true');
+        for (const el of [photo(12), editor.getByRole('button', {name: 'Replace image 12'})]) {
+            assert.ok(await el.evaluate(button => {
+                const view = button.closest('.visual-fields').getBoundingClientRect();
+                const box = button.getBoundingClientRect();
+                return box.top >= view.top - 1 && box.bottom <= view.bottom + 1
+                    && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+            }));
+        }
+        await command('Replace image 12');
+        await command('Replace with Synthetic sample.png');
+        await ready();
+        assert.deepEqual((await stack())[0].items, [...items.slice(0, -1), sample]);
+        assert.equal(await photo(12).getAttribute('aria-pressed'), 'true');
+        for (const width of [320, 768]) {
+            await page.setViewportSize({width, height: 900});
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            assert.ok(await editor.locator('.photo-tile').evaluateAll(tiles => tiles.every(tile =>
+                tile.scrollWidth <= tile.clientWidth + 1 && tile.scrollHeight <= tile.clientHeight + 1)));
+        }
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Card photo actions follow the selected entry and recover from missing or external previews', async t => {
+        const items = [
+            {heading: 'Workshop', body: 'A visit to our studio.', image_url: first, image_focus: [25, 60]},
+            {heading: 'Garden', body: 'Early spring.', image_url: 'https://example.invalid/spring.jpg'},
+            {heading: 'Kitchen', body: 'Fresh paint.', image_url: second},
+        ];
+        const {page, editor, frame, stack, ready, writes, command} = await open(t, [
+            {type: 'cards', heading: 'Recent work', items},
+        ], 390, second);
+        const original = await stack();
+        const cards = frame.locator('.builder-entry');
+        const media = editor.locator('.studio-media:visible');
+        const change = media.getByRole('button', {name: 'Replace image', exact: true});
+        await cards.first().locator('img').click();
+        assert.equal(await media.locator('.studio-images img').evaluate(img => img.style.objectPosition), '25% 60%');
+        await cards.nth(1).getByText('External image hidden in this preview').click();
+        assert.match(await change.textContent(), /External image/);
+        assert.equal(await media.locator('.photo-focus').count(), 0);
+        await cards.last().getByText('Image unavailable').click();
+        await change.getByText('Image unavailable').waitFor();
+        assert.equal(await media.locator('.photo-focus').count(), 0);
+        await media.locator('.studio-media-controls summary').press('Enter');
+        await change.press('Enter');
+        assert.deepEqual(await stack(), original);
+        await command('Use Synthetic sample.png');
+        await ready();
+        assert.equal(await change.getAttribute('aria-description'), null);
+        assert.equal(await media.locator('.studio-images img').getAttribute('src'), sample);
+        assert.equal(await media.locator('.photo-focus').count(), 1);
+        assert.deepEqual((await stack())[0].items.map(item => item.image_url), [first, items[1].image_url, sample]);
+        await command('Back to page editor');
+        assert.equal(await page.locator('.photo-change').count(), 0);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Gallery keeps the whole focus surface reachable when the phone dock changes size', async t => {
+        const {page, editor, focus, stack, writes} = await open(t, [gallery], 320);
+        const inView = () => page.waitForFunction(() => {
+            const image = document.querySelector('.photo-surface img');
+            if (!image?.naturalWidth) return false;
+            const box = image.getBoundingClientRect();
+            const dock = image.closest('.visual-inspector').getBoundingClientRect();
+            const fields = image.closest('.visual-fields').getBoundingClientRect();
+            return box.height >= 60 && box.top >= Math.max(dock.top, fields.top) - 1
+                && box.bottom <= Math.min(dock.bottom, fields.bottom) + 1;
+        });
+        await page.setViewportSize({width: 320, height: 740});
+        await editor.locator('.photo-focus summary').press('Enter');
+        await inView();
+        await focus.press('ArrowRight');
+        await page.setViewportSize({width: 320, height: 568});
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await inView();
+        await focus.press('Shift+ArrowDown');
+        await inView();
+        assert.deepEqual((await stack())[0].photo_settings[0].focus, [55, 51]);
+        assert.deepEqual(writes(), []);
+    });
+
     test('Image focus uses one history step per drag, resets on a changed source and follows a copied card', async t => {
         const {page, editor, frame, ready, writes, stack, focus, command} = await open(t, [
             {type: 'hero', heading: 'Open studio', image_url: first, image_alt: 'Studio'},
             {type: 'cards', heading: 'Materials', items: [{heading: 'Natural textiles', body: 'Handwoven', image_url: second}]},
         ]);
         await editor.locator('.photo-focus summary').click();
-        await focus.locator('img').evaluate(img => img.decode());
+        await focus.locator('img[src]').evaluate(img => img.decode());
         const box = await focus.locator('img').boundingBox();
         await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
         await page.mouse.down();

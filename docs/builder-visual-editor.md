@@ -18,7 +18,9 @@ page. The back arrow returns to the full page form with your edits intact.
    Selecting an image on the page opens its controls. Pick a thumbnail or
    choose an upload from the list. Larger collections include search and
    paging. Check the image description after replacing a photo.
-4. Use **Design** for the block’s background, spacing, layout and text styles.
+4. Open **Design** from the toolbar on the selected section or from the
+   settings panel. The toolbar also lets you add a block before this one or
+   duplicate it. The **+** at the bottom opens the picker for the next position.
    The selected block menu also reaches incomplete and draft-only blocks.
 5. Drag the numbered handle to a placement line. Escape cancels the move.
    With fewer than two rendered blocks there is no drag target. The inspector
@@ -33,7 +35,9 @@ page. The back arrow returns to the full page form with your edits intact.
 
 For cards, questions, packages, steps, quotes and facts, use the selector in
 **Content** or the arrows beside it to switch items. Only the selected item's
-fields appear. Duplicate, move or remove it using the controls above its fields.
+fields appear. Selecting an item brings its outline into view on the page.
+An incomplete item can still be edited in the panel while it has no public
+output. Duplicate, move or remove it using the controls above its fields.
 
 Select a gallery photo on the page or use **←** and **→** on a thumbnail.
 Use **Alt + ←** or **Alt + →** to move the photo with its caption, description
@@ -44,6 +48,24 @@ description, write one for this placement or explicitly mark it decorative.
 For supported local images, open **Image focus** and choose the part of the
 photo to keep in view when a layout crops it. Click, drag, or use the arrow
 keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
+
+## Adjust a section’s appearance
+
+Choose **Standard** to use the layout’s spacing or choose **Compact** or
+**Roomy** to override it. For finer control, use **Top** and **Bottom**.
+**Auto** follows the preset. The chain button links the sliders for the next
+adjustment. Each drag previews the spacing on the page and commits one
+undoable change when released.
+
+The displayed sizes are for a 1200 px canvas at the default text size. A
+custom 80 px edge scales to 40 px on a phone. Selecting any preset again
+clears both custom values. The full page form also has separate top and
+bottom controls under **Block settings**.
+
+To match two blocks, choose **Copy style**, select another block and choose
+**Paste style**. Only background, spacing and page-load animation transfer.
+The destination keeps its layout, copy, photos and text styles. The copied
+style lasts until the visual editor closes.
 
 ## Try a different layout
 
@@ -69,7 +91,9 @@ keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
 The whole-page preview is an author view. It skips draft-only blocks and
 unrenderable sections. Other menu entries come from saved pages. Private
 pages are excluded from the surrounding menu. Test member access separately.
-External images may be hidden. Previewing never submits an inquiry.
+The saved preview embedded in the editor also keeps linked external images
+from loading automatically. Open the standalone saved preview to check those
+images. Previewing never submits an inquiry.
 
 ## Local regression checks
 
@@ -82,6 +106,18 @@ php bin/test.php
 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 node --test tests/Browser/BuilderSectionLibraryTest.mjs
 ```
+
+The regular browser suite includes a sample from every authored block family.
+Run the full catalog geometry check after changing section spacing or the
+on-page controls.
+
+```sh
+BUILDER_CANVAS_MATRIX=full node --test --test-name-pattern='Canvas geometry' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+It reads the picker’s real catalog and checks both non-default spacing presets
+at 320, 768 and 1200 px. It also checks the toolbar and insertion target with
+standard and zero edge padding, including a desktop canvas scaled to phone width.
 
 The browser fixtures handle requests locally. Check selection after undo,
 pending edits during save or drag, phone and tablet layouts, and the distinction

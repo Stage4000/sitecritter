@@ -14,16 +14,36 @@ function button(label, action) {
     return el;
 }
 
-// Keep the editor toolbar in place. A short dock can fit the summary and the
-// beginning of a control even when the whole panel would be taller than it.
+// Short screens and large text move scrolling from the fields to the inspector.
+// Keep the drag surface inside that viewport so touch users can reach its edges.
 function reveal(panel) {
     const fields = panel.closest('.visual-fields');
     if (!fields || !panel.open) return;
+    const scroller = getComputedStyle(fields).overflowY === 'visible' ? fields.closest('.visual-inspector') : fields;
+    if (!scroller.clientHeight) return;
+    if (panel.classList.contains('photo-focus')) {
+        const space = scroller.clientHeight - panel.querySelector('summary').offsetHeight - 24;
+        panel.style.setProperty('--photo-height', Math.max(64, space) + 'px');
+    }
     const box = panel.getBoundingClientRect();
-    const viewport = fields.getBoundingClientRect();
+    const viewport = scroller.getBoundingClientRect();
     const top = box.top - viewport.top - 6;
     const bottom = box.bottom - viewport.bottom + 6;
-    if (top < 0 || bottom > 0) fields.scrollTop += Math.min(top, bottom > 0 ? bottom : top);
+    if (top < 0 || bottom > 0) scroller.scrollTop += Math.min(top, bottom > 0 ? bottom : top);
+}
+
+function openImages(picker) {
+    picker.open = true;
+    picker.querySelector('summary').focus({preventScroll: true});
+    reveal(picker);
+}
+
+function positionPhoto(image, point) {
+    image.style.objectPosition = point ? point[0] + '% ' + point[1] + '%' : '';
+}
+
+function linkedImage(path) {
+    return /^https?:\/\//i.test(path);
 }
 
 function focusControl(src, focus, change) {
@@ -37,7 +57,6 @@ function focusControl(src, focus, change) {
     const image = node('img');
     image.alt = '';
     image.draggable = false;
-    image.loading = 'lazy';
     const marker = node('span', 'photo-marker');
     const readout = node('span', 'visually-hidden');
     readout.setAttribute('role', 'status');
@@ -63,6 +82,7 @@ function focusControl(src, focus, change) {
         if (String(next) === String(point)) return update();
         point = next;
         update();
+        reveal(panel);
         change(next);
     }
     function position(event) {
@@ -96,7 +116,9 @@ function focusControl(src, focus, change) {
         surface.hidden = true;
         help.textContent = 'Image unavailable. Check the selected photo.';
     }, {once: true});
-    image.addEventListener('load', () => reveal(panel), {once: true});
+    image.addEventListener('load', () => {
+        if (panel.contains(document.activeElement)) reveal(panel);
+    }, {once: true});
     surface.append(image, marker);
     panel.append(summary, surface, help, reset, readout);
     panel.addEventListener('toggle', () => {
@@ -108,14 +130,54 @@ function focusControl(src, focus, change) {
 }
 
 function singlePhoto(media, {block, sameOriginImage, sync}) {
-    let last;
+    const preview = media.querySelector('.studio-images');
+    const picker = media.querySelector('.studio-media-controls');
+    const change = node('button', 'photo-change');
+    change.type = 'button';
+    change.addEventListener('click', () => openImages(picker));
+    const action = node('span');
+    const message = node('span');
+    change.append(message, action);
     let panel;
-    function refresh() {
-        const path = sameOriginImage(block.image_url);
-        if (last === path) return;
-        last = path;
+    let image;
+
+    function unavailable() {
+        delete change.dataset.preview;
+        message.textContent = 'Image unavailable';
+        change.setAttribute('aria-description', message.textContent);
+        if (panel?.contains(document.activeElement)) change.focus();
         panel?.remove();
-        if (!path) return;
+    }
+
+    function refresh() {
+        // The form rebuilds the thumbnail on every source edit, even if the
+        // new address also has no local preview. Never reuse the old status.
+        if (preview.contains(change)) {
+            if (image) positionPhoto(image, block.image_focus);
+            return;
+        }
+        panel?.remove();
+        image?.removeEventListener('error', unavailable);
+        image = preview.querySelector('img');
+        const path = sameOriginImage(block.image_url);
+        action.textContent = block.image_url ? 'Replace image' : 'Choose image';
+        change.setAttribute('aria-label', action.textContent);
+        change.removeAttribute('aria-description');
+        delete change.dataset.preview;
+        message.textContent = '';
+        preview.append(change);
+        if (!path || !image) {
+            if (block.image_url) {
+                message.textContent = linkedImage(block.image_url)
+                    ? 'External image hidden in this preview' : 'Image unavailable';
+                change.setAttribute('aria-description', message.textContent);
+            }
+            return;
+        }
+        if (image.complete && !image.naturalWidth) return unavailable();
+        change.dataset.preview = '';
+        image.addEventListener('error', unavailable, {once: true});
+        positionPhoto(image, block.image_focus);
         panel = focusControl(path, block.image_focus, point => {
             if (point) block.image_focus = point;
             else delete block.image_focus;
@@ -123,7 +185,13 @@ function singlePhoto(media, {block, sameOriginImage, sync}) {
         });
         media.append(panel);
     }
-    return {refresh, release() { panel?.remove(); }};
+    function release() {
+        image?.removeEventListener('error', unavailable);
+        if (image) positionPhoto(image, null);
+        change.remove();
+        panel?.remove();
+    }
+    return {refresh, release};
 }
 
 function gallery(media, binding) {
@@ -137,8 +205,12 @@ function gallery(media, binding) {
     panel.setAttribute('aria-label', 'Gallery images');
     const head = node('div', 'photo-heading');
     const count = node('strong');
-    const add = button('Add photos', () => openPicker(null));
-    head.append(count, add);
+    const add = button('Add', () => openPicker(null));
+    add.append(node('span', '', ' photos'));
+    add.setAttribute('aria-label', 'Add photos');
+    const replace = button('Replace', () => openPicker(index));
+    head.append(count, replace, add);
+    const strip = node('div', 'photo-strip');
     const grid = node('div', 'photo-grid');
     grid.setAttribute('role', 'group');
     grid.setAttribute('aria-label', 'Select a gallery image');
@@ -146,7 +218,8 @@ function gallery(media, binding) {
     const status = node('span', 'visually-hidden');
     status.setAttribute('role', 'status');
     native.hidden = true;
-    panel.append(head, grid, settings, status);
+    strip.append(head, grid);
+    panel.append(strip, settings, status);
     native.after(panel);
     const replaceBox = node('div', 'photo-replace');
     const cancel = button('Cancel replacement', () => {
@@ -175,6 +248,12 @@ function gallery(media, binding) {
             apply.click();
         }
     });
+    address.addEventListener('input', () => { error.textContent = ''; });
+    picker.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || replaceBox.hidden) return;
+        event.preventDefault();
+        cancel.click();
+    }, {signal});
     replaceBox.append(node('p', '', 'The new photo starts with its own description and no caption or focus point.'), address, apply, cancel, error);
     replaceBox.hidden = true;
     picker.append(replaceBox);
@@ -189,9 +268,7 @@ function gallery(media, binding) {
     }
     function openPicker(position) {
         if (position !== null || picker.hasAttribute('data-replace-photo')) replaceAt(position);
-        picker.open = true;
-        summary.focus({preventScroll: true});
-        reveal(picker);
+        openImages(picker);
     }
     picker.addEventListener('builder:photo-mode', () => {
         replaceBox.hidden = !picker.hasAttribute('data-replace-photo');
@@ -220,8 +297,10 @@ function gallery(media, binding) {
             tile.tabIndex = i === index ? 0 : -1;
         });
         settings.replaceChildren();
+        replace.hidden = !buttons.length;
         if (!buttons.length) return;
         const number = index + 1;
+        replace.setAttribute('aria-label', 'Replace image ' + number);
         const src = sameOriginImage(block.items[index]);
         const current = block.photo_settings?.[index] ?? {};
         function edit(property, value) {
@@ -238,9 +317,7 @@ function gallery(media, binding) {
         const earlier = itemCommand('Move image ' + number + ' earlier', 'M20 12H4m7-7-7 7 7 7', () => move(index - 1), !index);
         const later = itemCommand('Move image ' + number + ' later', 'M4 12h16m-7-7 7 7-7 7', () => move(index + 1), number === buttons.length);
         const remove = itemCommand('Remove image ' + number, 'M3 6h18M6 6l1 15h10l1-15M10 10v7m4-7v7M9 6V3h6v3', () => move(null));
-        const replace = button('Replace', () => openPicker(index));
-        replace.setAttribute('aria-label', 'Replace image ' + number);
-        tools.append(node('strong', '', 'Image ' + number), earlier, later, replace, remove);
+        tools.append(node('strong', '', 'Image ' + number), earlier, later, remove);
         const caption = field('Caption', current.caption, value => edit('caption', value || null),
             {max: 180, placeholder: 'Optional text below the photo'});
         caption.dataset.photoCaption = '';
@@ -248,7 +325,7 @@ function gallery(media, binding) {
             {max: 180, placeholder: 'Describe the image for screen readers'});
         const mode = node('label', 'studio-field');
         const select = node('select');
-        select.add(new Option('Use library description', 'library'));
+        select.add(new Option(src ? 'Use library description' : 'No library description', 'library'));
         select.add(new Option('Write a description', 'custom'));
         select.add(new Option('Decorative image', 'decorative'));
         select.value = current.alt === undefined ? 'library' : current.alt ? 'custom' : 'decorative';
@@ -262,8 +339,10 @@ function gallery(media, binding) {
             sync();
         });
         settings.append(tools, caption, mode, alt);
-        if (src) {
+        const thumbnail = buttons[index].querySelector('img');
+        if (src && thumbnail) {
             settings.append(focusControl(src, current.focus, point => {
+                positionPhoto(thumbnail, point);
                 edit('focus', point);
                 sync();
             }));
@@ -272,6 +351,9 @@ function gallery(media, binding) {
 
     function refresh() {
         if (previous === block.items) return;
+        if (previous && block.items.length === previous.length + 1 && previous.every((path, i) => path === block.items[i])) {
+            index = previous.length;
+        }
         previous = block.items;
         count.textContent = 'Photos · ' + block.items.length + ' / 12';
         add.disabled = block.items.length >= 12;
@@ -284,18 +366,33 @@ function gallery(media, binding) {
             const label = 'Image ' + (position + 1);
             tile.setAttribute('aria-label', label);
             tile.title = label;
-            const note = node('span', 'photo-missing', 'Linked');
+            const note = node('span', 'photo-missing');
+            function unavailable() {
+                note.textContent = 'Missing';
+                tile.setAttribute('aria-description', 'Image unavailable');
+                if (buttons[index] !== tile) return;
+                const focus = settings.querySelector('.photo-focus');
+                if (focus?.contains(document.activeElement)) tile.focus();
+                focus?.remove();
+            }
             if (src) {
                 const image = node('img');
                 image.alt = '';
                 image.loading = 'lazy';
+                positionPhoto(image, block.photo_settings?.[position]?.focus);
                 image.addEventListener('error', () => {
-                    note.textContent = 'Missing';
                     image.replaceWith(note);
+                    unavailable();
                 }, {once: true});
                 image.src = src;
                 tile.append(image);
-            } else tile.append(note);
+            } else {
+                if (linkedImage(path)) {
+                    note.textContent = 'Linked';
+                    tile.setAttribute('aria-description', 'External image hidden in this preview');
+                } else unavailable();
+                tile.append(note);
+            }
             tile.append(node('span', 'photo-number', String(position + 1)));
             const select = () => {
                 if (picker.hasAttribute('data-replace-photo')) replaceAt(null);
@@ -329,6 +426,10 @@ function gallery(media, binding) {
 export function connectPhotoTools(dialog, bindings) {
     const fields = dialog.querySelector('.visual-fields');
     const tools = new Map();
+    const resize = new ResizeObserver(() => {
+        const active = fields.querySelector('.photo-focus[open]:focus-within');
+        if (active) reveal(active);
+    });
     function sync() {
         for (const [media, row] of tools) {
             if (fields.contains(media)) continue;
@@ -343,8 +444,10 @@ export function connectPhotoTools(dialog, bindings) {
             }
             tools.get(media).refresh();
         }
+        if (tools.size) resize.observe(fields.closest('.visual-inspector'));
     }
     function release() {
+        resize.disconnect();
         for (const row of tools.values()) row.release();
         tools.clear();
     }

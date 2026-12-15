@@ -36,7 +36,7 @@ function entryPicker(list) {
         button.title = label;
         button.setAttribute('aria-label', label);
         button.addEventListener('click', () => {
-            choose(select.selectedIndex + delta);
+            pick(select.selectedIndex + delta);
             if (button.disabled) select.focus();
         });
         return button;
@@ -53,7 +53,13 @@ function entryPicker(list) {
             if (entry.tagName === 'DETAILS') entry.open = i === index;
         });
     }
-    select.addEventListener('change', () => choose(select.selectedIndex));
+    // A canvas click and a rebuild also choose an item. Only the inspector
+    // picker should bring the corresponding item into view on the page.
+    function pick(index) {
+        choose(index);
+        list.dispatchEvent(new Event('builder:pick-item', {bubbles: true}));
+    }
+    select.addEventListener('change', () => pick(select.selectedIndex));
 
     function sync() {
         const rebuilt = entries.length !== list.childElementCount || entries[0] !== list.children[0];
