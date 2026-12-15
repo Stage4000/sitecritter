@@ -72,7 +72,7 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
             assert.deepEqual(previews, [[index + '/pages/1/preview', 200]]);
             await dialog.getByRole('button', {name: 'Next page'}).press('Enter');
             await page.frameLocator('dialog iframe').getByRole('heading', {name: 'Contact', exact: true}).waitFor();
-            assert.equal(await dialog.getByRole('link', {name: 'Edit page'}).getAttribute('href'), origin + index + '/pages/2');
+            assert.equal(await dialog.getByRole('link', {name: 'Edit page'}).getAttribute('href'), origin + index + '/pages/2#design');
             assert.equal(await frame.evaluate(el => [...el.contentDocument.querySelectorAll('a,button,input')].every(node => node.inert)), true);
             assert.deepEqual(previews.at(-1), [index + '/pages/2/preview', 200]);
             await select.selectOption({index: 0});
@@ -84,7 +84,9 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
             }
             await page.keyboard.press('Escape');
             await dialog.waitFor({state:'hidden'});
+            await page.locator('dialog iframe').waitFor({state:'detached'});
             assert.ok(await browse.evaluate(el => el === document.activeElement));
+            await page.locator('dialog iframe').waitFor({state:'detached'});
             assert.equal(await page.locator('dialog iframe').count(), 0);
 
             await page.getByLabel('Find by title or slug').fill('contact');
