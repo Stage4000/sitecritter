@@ -11,12 +11,12 @@ import {createRenderer, previewFrame, fitPreview, localImages, connectPagePrevie
 import {connectSiteDesign} from './builder-canvas-site.js?v=1';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
-import {connectReleasePanel} from './builder-canvas-release.js?v=1';
+import {connectReleasePanel} from './builder-canvas-release.js?v=2';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish, reviewLink = false}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -699,6 +699,11 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             // phone keyboard before the owner has chosen a starting point.
             if (form.dataset.pageId === '0') showPage(true, false);
             add.focus();
+        } else if (reviewLink) {
+            // Only move to a specific button if its destination is unambiguous.
+            // For cards and pricing plans the owner can choose the named item.
+            const actions = fields.querySelectorAll('[data-edit-link]');
+            inspector.reveal(actions.length === 1 ? actions[0] : null);
         }
         dialog.scrollTop = 0;
     } catch (error) {

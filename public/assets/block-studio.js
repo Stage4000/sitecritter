@@ -1683,7 +1683,7 @@
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
     const contentLink = document.querySelector('[data-builder-content-link]');
-    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30))?$/;
+    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-link-([1-9]\d{0,18}))?)?$/;
     if (canPreview) {
         // Inert template links keep the classic and no-JS forms independent of
         // the editor bundle. Wait for the whole workspace before moving fields.
@@ -1706,12 +1706,13 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=12'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=13'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
                     form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps, rememberUpload,
+                    reviewLink: Boolean(launch && requested[2] && location.hash === requested[0]),
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),
@@ -1788,7 +1789,11 @@
     }
 
     const requested = designTarget.exec(location.hash);
-    const launch = canPreview && requested && !form.querySelector('[aria-invalid="true"]')
+    // An older report could refer to a different block after a reorder.
+    // Only follow a link repair back into the revision that was checked.
+    const staleLink = requested?.[2] && (requested[2] !== form.elements.namedItem('access_revision')?.value
+        || !stack[Number(requested[1]) - 1]);
+    const launch = canPreview && requested && !staleLink && !form.querySelector('[aria-invalid="true"]')
         && form.dataset.draftPaused !== 'true' && form.dataset.unsaved !== 'true';
     // The first native details toggle also sets the active block. Draw the
     // requested one open so it cannot race the lazy visual editor import.
@@ -1802,5 +1807,19 @@
     studio.hidden = false;
     contentLink?.setAttribute('href', canPreview ? '#design' : '#block-studio');
     if (launch) canvasButton.click();
+    if (canPreview && staleLink) {
+        const message = studio.querySelector('[data-canvas-error]');
+        message.textContent = 'The page changed after the link check. ';
+        const review = form.querySelector('[data-preview-review]');
+        if (review && !review.hidden) {
+            const back = document.createElement('a');
+            back.href = review.href + '#saved-link-checks';
+            back.textContent = 'Review the latest saved links';
+            message.append(back);
+        }
+        message.hidden = false;
+        message.tabIndex = -1;
+        message.focus();
+    }
     document.querySelector('[data-builder-stack-fallback]')?.setAttribute('hidden', '');
 })();

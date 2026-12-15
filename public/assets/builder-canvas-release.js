@@ -10,6 +10,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
     const omitted = find('[data-release-omitted]');
     const summary = omitted.querySelector('summary');
     const preview = find('[data-release-preview]');
+    const website = find('[data-release-website]');
     const action = find('[data-release-action]');
     const review = find('[data-release-review]');
     const source = form.querySelector('[data-preview-review]');
@@ -84,6 +85,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         status.textContent = saved ? 'Draft saved' : label;
         action.hidden = Boolean(path);
         review.hidden = !path;
+        if (website) website.hidden = !path;
         if (path) review.setAttribute('href', path);
         else review.removeAttribute('href');
 
@@ -151,6 +153,28 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
             const native = isNew || form.dataset.inlineActive !== 'true' || form.matches(':invalid');
             if (native) back();
             saving.save();
+        }
+    });
+    website?.addEventListener('click', async () => {
+        const base = destination();
+        if (!base || !panel.open) return update();
+        website.disabled = true;
+        try {
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=1');
+            if (!panel.open || signal.aborted || base !== destination()) return;
+            openWebsitePreview({
+                root: panel, trigger: website, base, signal,
+                pageId: form.dataset.pageId, revision: field('access_revision').value,
+                onReview(id) {
+                    if (panel.open && destination() === base) {
+                        location.assign(id ? base + '?from_preview=' + encodeURIComponent(id) : base);
+                    } else update();
+                },
+            });
+        } catch {
+            note.textContent = 'Website preview is unavailable. Choose Review website to check the pages individually.';
+        } finally {
+            website.disabled = false;
         }
     });
     review.addEventListener('click', event => {

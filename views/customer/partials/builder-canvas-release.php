@@ -25,6 +25,16 @@
         <div></div>
     </details>
     <p data-release-note id="visual-release-note"></p>
+    <?php if ($sectionLibraryAllowed): ?>
+        <button type="button" class="visual-site-tour" data-release-website aria-haspopup="dialog" hidden>
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+                <path d="M21 12V4H3v16h9M3 9h18M13 13l8 3-3 1.5L16.5 21z"/><circle cx="6.5" cy="6.5" r=".5"/>
+            </svg>
+            <span><strong>Preview website</strong><small>Try the menu and links across saved pages</small></span>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg>
+        </button>
+        <?php require __DIR__ . '/builder-website-preview.php'; ?>
+    <?php endif; ?>
     <footer>
         <button type="button" class="studio-button" data-release-preview>Preview page</button>
         <button type="button" class="studio-button studio-primary" data-release-action aria-describedby="visual-release-note"></button>

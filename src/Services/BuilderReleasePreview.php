@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use RuntimeException;
+
+/**
+ * Read the same bounded candidate reviewed by the publication controller.
+ * The only pages this exposes are the ones in the new manifest. A previous
+ * selection supplies change labels, never page contents or old files.
+ */
+final class BuilderReleasePreview
+{
+    public function __construct(private readonly Application $app) {}
+
+    /**
+     * @return array{id:string,origin:string,pages:list<array{id:string,title:string,path:string,change:string,html:string}>,redirects:list<array{from:string,to:string}>,assets:array<string,string>}|null
+     */
+    public function read(int $customer, int $service, ?string $candidate, ?int $page, ?int $revision): ?array
+    {
+        $review = (new BuilderRedirectPublication($this->app))->review($customer, $service);
+        $account = $review['service'];
+        if (($account['status'] ?? null) !== 'active' || isset($account['parent_hold_service_id'])
+            || (int) $account['customer_id'] !== $customer || (int) $account['id'] !== $service) {
+            throw new RuntimeException('Website unavailable.');
+        }
+
+        /** @var array{id:string,manifestJson:string,files:array<string,string>}|null $artifact */
+        $artifact = $review['candidate'];
+        if ($artifact === null || ($candidate !== null && !hash_equals($artifact['id'], $candidate))) {
+            return null;
+        }
+        /** @var array{site:array{customer_id:int,service_id:int,website_id:int,origin:string},pages:list<array{page_id:int,revision_id:int,path:string}>,redirects:list<array{from:string,to:string}>} $manifest */
+        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $site = $manifest['site'];
+        if ($site['customer_id'] !== $customer || $site['service_id'] !== $service
+            || $site['website_id'] !== (int) $review['website']['id']) {
+            throw new RuntimeException('Website changed during review.');
+        }
+        $saved = array_column($review['website']['pages'], null, 'id');
+        $prior = $review['selected_page_bindings'];
+        $pages = [];
+        $matched = $candidate !== null;
+        foreach ($manifest['pages'] as $binding) {
+            $id = $binding['page_id'];
+            $path = $binding['path'];
+            $row = $saved[$id] ?? null;
+            // Link review and rendering can span two reads of the site.
+            // Never show a title or address from a different revision.
+            if (!is_array($row) || (int) $row['current_revision_id'] !== $binding['revision_id']
+                || BuilderLinkReview::pagePath((string) $row['slug']) !== $path) {
+                return null;
+            }
+            if ($id === $page && $binding['revision_id'] === $revision) $matched = true;
+            $file = $path === '/' ? 'index.html' : ltrim($path, '/') . '/index.html';
+            $change = match (true) {
+                $prior === null => '',
+                !isset($prior[$id]) => 'Added',
+                $prior[$id]['path'] !== $path => 'Moved',
+                $prior[$id]['revision'] !== $binding['revision_id'] => 'Updated',
+                default => '',
+            };
+            $pages[] = [
+                'id' => (string) $id,
+                'title' => (string) $row['title'],
+                'path' => $path,
+                'change' => $change,
+                'html' => $artifact['files'][$file],
+            ];
+        }
+        if (!$matched) return null;
+
+        // Send each immutable image or font once, even if every page uses it.
+        // Never resolve URLs, read a draft upload, or expose arbitrary files.
+        $assets = [];
+        foreach ($artifact['files'] as $file => $bytes) {
+            if (preg_match('~\Amedia/[a-f0-9]{64}\.(?:webp|jpe?g|png|gif)\z~D', $file)
+                || BuilderReleaseFontFiles::contentType($file) === 'font/woff2') {
+                $assets['/' . $file] = base64_encode($bytes);
+            }
+        }
+        return ['id' => $artifact['id'], 'origin' => $site['origin'], 'pages' => $pages,
+            'redirects' => $manifest['redirects'], 'assets' => $assets];
+    }
+}

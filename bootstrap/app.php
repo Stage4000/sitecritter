@@ -128,6 +128,7 @@ $app->router()->post('/services/{id}/builder/project-download', [App\Controllers
 $app->router()->post('/services/{id}/builder/project-draft', [App\Controllers\BuilderProjectPreviewController::class, 'save']);
 $app->router()->get('/services/{id}/builder/project-media/{assetId}', [App\Controllers\BuilderProjectPreviewController::class, 'image']);
 $app->router()->get('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'show']);
+$app->router()->get('/services/{id}/builder/releases/preview', [App\Controllers\BuilderSectionsController::class, 'releasePreview']);
 $app->router()->post('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'update']);
 $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);
 $app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);

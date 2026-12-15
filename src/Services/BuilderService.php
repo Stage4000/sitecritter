@@ -1307,7 +1307,7 @@ class BuilderService
         return (new BuilderLinkReview($this->app->managedContentPaths()))->review(
             $serviceId, $pages, $hosts, $redirects,
             function (array $page, array $schema, array $navigation) use ($website, $name): string {
-                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true);
+                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true, linkReview: true);
             }
         );
     }
@@ -1993,7 +1993,8 @@ class BuilderService
         string $canonical = '',
         string $sampleHome = '',
         bool $canvas = false,
-        bool $canvasPage = false
+        bool $canvasPage = false,
+        bool $linkReview = false
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
@@ -2141,6 +2142,11 @@ CSS;
                     . '" data-tone="' . $style['tone'] . '" data-spacing="' . $style['spacing'] . '"';
                 if ($canvas) {
                     $attrs .= ' data-canvas-block="' . (int) $index . '"';
+                }
+                if ($linkReview) {
+                    // Empty sections can render no HTML. Retain the public
+                    // schema index for the private link check only.
+                    $attrs .= ' data-link-block="' . (int) $index . '"';
                 }
                 if (isset($style['animation'])) {
                     $attrs .= ' data-animation="' . $style['animation'] . '"';

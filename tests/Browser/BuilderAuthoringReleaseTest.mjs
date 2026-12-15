@@ -7,6 +7,7 @@ import {registerCanvasWorkspaceCases} from './builder-canvas-workspace-cases.mjs
 import {registerCanvasTextCases} from './builder-canvas-text-cases.mjs';
 import {registerCanvasSaveCases} from './builder-canvas-save-cases.mjs';
 import {registerCanvasReleaseCases} from './builder-canvas-release-cases.mjs';
+import {registerWebsitePreviewCases} from './builder-website-preview-cases.mjs';
 import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
 import {registerCanvasStarterCases} from './builder-canvas-starter-cases.mjs';
 import {registerCanvasHeaderCases} from './builder-canvas-header-cases.mjs';
@@ -110,6 +111,9 @@ async function mount(t,call,options){
   }
   let result;
   if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
+  else if(url.origin===origin && request.method()==='GET' && url.pathname===base+'/releases/preview'){
+   result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams)});
+  }
   else if(url.origin===origin && request.method()==='POST' && /^\/forms\/submit\/20\/\d+$/.test(url.pathname)){
    result=await call({path:url.pathname,method:'POST',form:Object.fromEntries(new URLSearchParams(request.postData()))});
   }
@@ -165,6 +169,7 @@ registerCanvasWorkspaceCases({test, fixture, mount, origin, publicOrigin, base})
 registerCanvasTextCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasReleaseCases({test, fixture, mount, origin, publicOrigin, base});
+registerWebsitePreviewCases({test, fixture, mount, origin, base, save});
 registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasHeaderCases({test, fixture, mount, origin, publicOrigin, base});
