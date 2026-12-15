@@ -5,6 +5,9 @@ if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\Vi
 }
 $websitePlans = $comparison['websites'];
 $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
+$mixedHosting = $hasBuilder && in_array(false, array_column($websitePlans, 'builder'), true);
+$capacities = array_unique(array_column($websitePlans, 'storage'));
+sort($capacities, SORT_NUMERIC);
 ?>
 <link rel="stylesheet" href="/assets/public-showcase.css">
 <script defer src="/assets/public-showcase.js"></script>
@@ -37,20 +40,37 @@ $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
         <section class="site-home-plans" id="website-plans" tabindex="-1" aria-labelledby="website-plans-heading">
             <div class="site-home-section-heading">
                 <div><p class="site-home-eyebrow">Plans and pricing</p><h2 id="website-plans-heading">Choose your website plan.</h2></div>
-                <p>Prices are monthly in USD. Domain registration and business email are separate. Review current prices before ordering.</p>
+                <p>Monthly prices in USD. Business email and domain registration are separate. You’ll review pricing before you order.</p>
             </div>
             <?php if ($websitePlans === []): ?>
                 <div class="site-home-empty"><h3>Website plans aren’t available right now.</h3><p>You can still create an account and return to review plans later.</p><a class="site-home-button" href="/register">Create an account</a></div>
             <?php else: ?>
-                <?php if ($comparison['email'] || $hasBuilder): ?>
+                <?php if ($comparison['email'] || $mixedHosting || count($capacities) > 1): ?>
                     <div class="home-price-tools" data-price-tools hidden>
-                        <?php if ($hasBuilder && in_array(false, array_column($websitePlans, 'builder'), true)): ?>
-                            <label class="home-builder-filter"><input type="checkbox" data-builder-filter> Only plans with Builder</label>
+                        <?php if ($mixedHosting): ?>
+                            <fieldset class="home-plan-intent">
+                                <legend>Website type</legend>
+                                <div>
+                                    <label><input type="radio" name="website-type" value="all" checked>All plans</label>
+                                    <label><input type="radio" name="website-type" value="builder">Use Builder</label>
+                                    <label><input type="radio" name="website-type" value="custom">Bring a site</label>
+                                </div>
+                            </fieldset>
+                        <?php endif; ?>
+                        <?php if (count($capacities) > 1): ?>
+                            <label class="home-plan-size">Min. storage
+                                <select class="form-select" data-min-storage>
+                                    <option value="0">Any size</option>
+                                    <?php foreach (array_slice($capacities, 1) as $gb): ?>
+                                        <option value="<?= (int) $gb ?>"><?= (int) $gb ?> GB</option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
                         <?php endif; ?>
                         <?php if ($comparison['email']): ?>
-                            <label>Monthly email estimate
-                                <select data-mail-offer class="form-select">
-                                    <option value="">No email added</option>
+                            <label class="home-email-estimate">Email estimate
+                                <select data-mail-offer class="form-select" aria-describedby="home-estimate-note">
+                                    <option value="">None</option>
                                     <?php foreach ($comparison['email'] as $offer): ?>
                                         <option value="<?= $offer['id'] ?>" data-cents="<?= $offer['cents'] ?>" data-limit="<?= $offer['maximum'] ?>"><?= e($offer['name']) ?> · <?= format_money($offer['price']) ?> <?= $offer['maximum'] ? 'per inbox' : 'flat rate' ?></option>
                                     <?php endforeach; ?>
@@ -63,16 +83,49 @@ $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
                         <p id="home-estimate-note" role="status"></p>
                     </div>
                 <?php endif; ?>
-                <div class="site-home-plan-grid">
+                <div class="home-no-match" data-plan-empty hidden>
+                    <h3>No website plan matches both choices.</h3>
+                    <p>Choose a different storage size or compare all website plans.</p>
+                    <button type="button" class="site-home-button" data-clear-fit>Show all website plans</button>
+                </div>
+                <div class="site-home-plan-grid" id="home-plan-results">
                     <?php foreach ($websitePlans as $plan): ?>
-                        <article class="site-home-plan" data-host-cents="<?= $plan['cents'] ?>" data-builder="<?= (int) $plan['builder'] ?>">
-                            <p class="site-home-eyebrow"><?= e($plan['product']) ?></p>
-                            <h3><?= e($plan['name']) ?></h3>
-                            <p class="site-home-price"><strong><?= format_money($plan['price']) ?></strong><span> / month</span></p>
+                        <article class="site-home-plan" data-host-cents="<?= $plan['cents'] ?>" data-builder="<?= (int) $plan['builder'] ?>"
+                                 data-capacity="<?= (int) $plan['storage'] ?>">
+                            <div class="home-plan-head">
+                                <div>
+                                    <p class="site-home-eyebrow"><?= e($plan['product']) ?></p>
+                                    <h3><?= e($plan['name']) ?></h3>
+                                    <p class="site-home-price"><strong><?= format_money($plan['price']) ?></strong><span> / month</span></p>
+                                </div>
+                                <svg class="home-plan-art" viewBox="0 0 152 112" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                    <?php if ($plan['builder']): ?>
+                                        <path class="plan-soft" d="M8 73a50 50 0 0 1 96-27l16 61H8z"/>
+                                        <rect x="29" y="18" width="104" height="75" rx="8" class="plan-paper"/>
+                                        <path d="M29 34h104M39 26h1m6 0h1m6 0h1"/>
+                                        <rect x="40" y="45" width="33" height="9" rx="2" class="plan-strong"/>
+                                        <path d="M40 63h26M40 70h20M40 79h10"/>
+                                        <rect x="86" y="43" width="35" height="35" rx="4" class="plan-soft"/>
+                                        <path class="plan-accent" d="M86 71l10-11 5 4 7-8 13 14v4q0 4-4 4H90q-4 0-4-4z"/>
+                                        <circle cx="95" cy="52" r="3" class="plan-accent"/>
+                                        <path class="plan-strong" d="M72 68l32 16-14 4 9 13-8 5-9-14-7 10z"/>
+                                        <path class="plan-accent" d="M15 21V7m-7 7h14m116 82v10m-5-5h10"/>
+                                    <?php else: ?>
+                                        <path class="plan-soft" d="M21 76l18-57 66-10 45 75-88 25z"/>
+                                        <path class="plan-accent" d="M15 36V23q0-6 6-6h24l10 10h59q7 0 7 7v54H15z"/>
+                                        <rect x="24" y="35" width="108" height="62" rx="7" class="plan-paper"/>
+                                        <path d="M24 49h108M33 42h1m6 0h1m6 0h1"/>
+                                        <path stroke-width="4" d="M51 62 40 72l11 9m25-19 11 10-11 9M67 59l-8 26"/>
+                                        <circle cx="119" cy="82" r="23" class="plan-strong"/>
+                                        <path class="plan-inverse" stroke-width="4" d="M119 94V71m-10 10 10-10 10 10"/>
+                                        <path class="plan-accent" d="M134 12v12m-6-6h12M11 89v12m-6-6h12"/>
+                                    <?php endif; ?>
+                                </svg>
+                            </div>
                             <p class="home-plan-total" hidden></p>
                             <ul>
-                                <li><?= $plan['storage'] ?> GB site storage</li>
-                                <li><?= $plan['builder'] ? 'Visual Builder included' : 'Bring your own site · No Builder' ?></li>
+                                <li><?= $plan['builder'] ? 'Design your website in Visual Builder' : 'Bring your own site · No Builder' ?></li>
+                                <li><?= (int) $plan['storage'] ?> GB site storage</li>
                                 <li>Website setup and billing dashboard</li>
                             </ul>
                             <a class="site-home-button" href="/register?plan=<?= e((string) $plan['id']) ?>">Choose <?= e($plan['name']) ?></a>

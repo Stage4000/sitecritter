@@ -62,8 +62,19 @@ for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])t
     await page.getByLabel('Review state',{exact:true}).selectOption('open');await page.getByLabel('Severity',{exact:true}).selectOption('error');
     await page.getByLabel('Recorded source',{exact:true}).selectOption('job_queue');await page.getByLabel('Alert or job number',{exact:true}).fill('10');
     await activate(page,page.getByRole('button',{name:'Apply filters',exact:true}));
-    assert.equal(await page.locator('.operator-alert-list>li').count(),25);assert.equal(await page.locator('.operator-alert-filters').getAttribute('open'),'');
+    assert.equal(await page.locator('.operator-alert-list>li').count(),25);
+    // The applied scope stays readable without pushing the results below an expanded form.
+    const filters=page.locator('.operator-alert-filters');
+    assert.equal(await filters.getAttribute('open'),null);
+    assert.match(await page.locator('.operator-alert-scope').innerText(),/Open · Error · Job queue · #10/);
     await capture(page,'filtered-queue',width,theme);
+    await filters.locator('summary').press('Enter');
+    assert.equal(await filters.getAttribute('open'),'');
+    for(const [name,value] of Object.entries({state:'open',severity:'error',source:'job_queue',number:'10'})) {
+        assert.equal(await filters.locator('[name='+name+']').inputValue(),value);
+    }
+    await filters.locator('summary').press('Space');
+    assert.ok((await page.locator('.operator-alert-list>li').first().boundingBox()).y < 900);
     const repeats=page.getByRole('region',{name:'Recurring job alerts on this page',exact:true});
     await repeats.getByText('Service setup',{exact:true}).waitFor();
     assert.match(await repeats.innerText(),/25 alerts/);
@@ -247,4 +258,101 @@ test('direct operator downloads the aggregate preview by keyboard without JavaSc
     assert.equal(denied.status,403);
     assert.equal(denied.headers['Content-Disposition'],undefined);
     assert.deepEqual(posts,[]);
+});
+
+for (const [width, javascript, theme] of [[320, false, 'dark'], [768, true, 'dark'], [1200, true, 'light']]) {
+    test('Review a recurring job across pages and return to the exact match at '+width+'px', {timeout:45000}, async t => {
+        const {page, fixture, responses, posts} = await environment(t, width, javascript, theme);
+        await page.goto(origin + queue);
+        await capture(page, 'recorded-queue', width, theme);
+        await page.getByRole('link', {name:'Jump to results'}).press('Enter');
+        await page.locator('#alert-results:focus').waitFor();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator(':focus').innerText(), 'Alert #103');
+        await fixture({seedMany:true});
+        await page.goto(origin + queue + '?state=open&number=10');
+        const group = page.getByRole('region', {name:'Recurring job alerts on this page'});
+        const drill = group.getByRole('link', {name:'View matches for Service setup · error'});
+        const scope = '?state=open&severity=error&source=job%3Aservice.provision&number=10';
+        assert.equal(await drill.getAttribute('href'), queue + scope + '#alert-results');
+        await activate(page, drill);
+        assert.equal(page.url(), origin + queue + scope + '#alert-results');
+        const filters = page.locator('.operator-alert-filters');
+        await filters.locator('summary').press('Enter');
+        assert.equal(await filters.getByLabel('Recorded source').inputValue(), 'job:service.provision');
+        await filters.locator('summary').press('Space');
+        assert.match(await page.locator('.operator-alert-scope').innerText(), /Open · Error · Service setup · #10/);
+        assert.equal(await group.getByRole('link', {name:/View matches/}).count(), 0);
+        const link = name => page.getByRole('link', {name, exact:true});
+        const reader = page.getByRole('navigation', {name:'Matching alerts'});
+        await activate(page, link('Alert #205'));
+        assert.match(await reader.innerText(), /25 of 25 on this page/);
+        assert.equal(await link('Newer #206').getAttribute('href'), queue + '/206' + scope);
+        const older = scope + '&before=205';
+        assert.equal(await link('Older #204').getAttribute('href'), queue + '/204' + older);
+        await activate(page, link('Older #204'));
+        assert.match(await reader.innerText(), /1 of 6 on this page/);
+        await activate(page, link('Newer #205'));
+        assert.equal(page.url(), origin + queue + '/205' + scope);
+        assert.match(await reader.innerText(), /25 of 25 on this page/);
+        await activate(page, link('Older #204'));
+        await activate(page, link('Older #203'));
+        assert.equal(await link('Back to alert queue').getAttribute('href'), queue + older);
+        await capture(page, 'job-type-reader', width, theme);
+        await activate(page, link('Show in queue'));
+        assert.equal(page.url(), origin + queue + older + '#alert-203');
+        assert.ok(await link('Alert #203').evaluate(a => {
+            const rect = a.getBoundingClientRect();
+            return a === document.activeElement && a.matches(':target') && rect.top >= 0 && rect.bottom <= innerHeight;
+        }));
+        await capture(page, 'matched-page', width, theme);
+        assert.deepEqual(posts, []);
+        assert.deepEqual(responses.at(-1).events, []);
+        await activate(page, link('Alert #203'));
+        await activate(page, page.getByRole('button', {name:'Acknowledge alert', exact:true}));
+        await page.waitForURL(origin + queue + '/203' + older);
+        assert.match(await reader.innerText(), /Outside the current results/);
+        assert.equal(await reader.getByRole('link', {name:'Show in queue'}).count(), 0);
+        assert.equal(await link('Newer #204').getAttribute('href'), queue + '/204' + older);
+        await capture(page, 'left-results', width, theme);
+        await activate(page, link('Older #202'));
+        assert.match(await reader.innerText(), /2 of 5 on this page/);
+        assert.equal(await link('Newer #204').getAttribute('href'), queue + '/204' + older);
+        await activate(page, link('Show in queue'));
+        assert.equal(await link('Alert #203').count(), 0);
+        await activate(page, link('Clear filters'));
+        assert.equal(page.url(), origin + queue);
+        assert.equal(await page.locator('.operator-alert-scope').count(), 0);
+        assert.deepEqual(posts, ['acknowledge']);
+        assert.equal(responses.at(-1).events.length, 1);
+        assert.equal(responses.at(-1).audits.length, 1);
+    });
+}
+
+test('Queue summaries, native filters and reader navigation reflow with long numbers and enlarged text', {timeout:45000}, async t => {
+    const {page, fixture, posts} = await environment(t, 320, false, 'dark', true);
+    const fitAtDoubleSize = async () => {
+        await page.locator('html').evaluate(el => { el.style.fontSize = '200%'; });
+        await fits(page);
+        assert.deepEqual(await page.locator('.operator-alerts').evaluate(root =>
+            [...root.querySelectorAll('a,button,select,summary,input,li,h1,h2')].filter(el => {
+                const box=el.getBoundingClientRect();
+                return box.width > 0 && (box.left < -1 || box.right > innerWidth+1);
+            }).map(el=>el.tagName)
+        ), []);
+    };
+    await page.goto(origin + queue);
+    await capture(page, 'mixed-queue', 320, 'dark');
+    await fitAtDoubleSize();
+    await fixture({seedMany:true});
+    await page.goto(origin + queue + '?state=open&severity=error&source=job%3Aservice.provision');
+    await fitAtDoubleSize();
+    await page.locator('.operator-alert-filters>summary').press('Enter');
+    await fitAtDoubleSize();
+    await page.goto(origin + queue + '/219?state=open&source=job%3Aservice.provision');
+    await fitAtDoubleSize();
+    await page.goto(origin + queue + '?number=9223372036854775807');
+    await fitAtDoubleSize();
+    assert.equal(await page.getByRole('link', {name:'View all recorded alerts'}).getAttribute('href'), queue + '?state=all');
+    assert.deepEqual(posts, []);
 });

@@ -15,6 +15,8 @@ use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
+use App\Services\WebsiteDirectory;
+use App\View\DefaultLayout;
 use PDO;
 use RuntimeException;
 
@@ -22,6 +24,27 @@ class CustomerController
 {
     public function __construct(private readonly Application $app)
     {
+    }
+
+    /** @psalm-api Website directory and scoped switcher. */
+    public function websites(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        if ($this->app->auth()->inCustomerSupport()) {
+            return $this->app->redirect('/dashboard');
+        }
+        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request);
+        if ($directory === null) {
+            return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
+        }
+        $body = $this->app->view()->renderStandalone('customer/websites', ['directory' => $directory]);
+
+        return new Response(DefaultLayout::renderContent($this->app, $body), 200, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     /**

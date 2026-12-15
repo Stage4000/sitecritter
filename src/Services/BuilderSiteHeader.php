@@ -114,6 +114,7 @@ final class BuilderSiteHeader
             }
             // The canvas can also pass the unsaved current page, with id 0.
             if (array_key_exists('published_content', $page) || array_key_exists('current_content_json', $page)) {
+                /** @var mixed $content */
                 $content = $page['published_content'] ?? $page['current_content_json'] ?? null;
                 $schema = is_string($content) ? json_decode($content, true) : $content;
                 if (!is_array($schema) || array_key_exists('page_access', $schema)) {
@@ -141,8 +142,12 @@ final class BuilderSiteHeader
                 unset($remaining[$item['id']]);
             }
         }
-        foreach (array_keys($remaining) as $id) {
-            $ordered[] = ['id' => (string) $id, 'label' => ''];
+        foreach ($links as $link) {
+            $id = $link['id'];
+            if (isset($remaining[$id])) {
+                $ordered[] = ['id' => $id, 'label' => ''];
+                unset($remaining[$id]);
+            }
         }
         return $ordered;
     }
@@ -158,8 +163,8 @@ final class BuilderSiteHeader
             return false;
         }
         $matches = 0;
-        foreach ((array) ($website['assets'] ?? []) as $asset) {
-            if (is_array($asset) && (int) ($asset['website_id'] ?? 0) === $id && ($asset['public_path'] ?? null) === $this->logo) {
+        foreach (array_filter((array) ($website['assets'] ?? []), is_array(...)) as $asset) {
+            if ((int) ($asset['website_id'] ?? 0) === $id && ($asset['public_path'] ?? null) === $this->logo) {
                 ++$matches;
             }
         }

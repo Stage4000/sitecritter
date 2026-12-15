@@ -6,7 +6,7 @@ namespace App\Services;
 
 use RuntimeException;
 
-/** Closed, integrity-pinned public illustrations; never a general image resolver. */
+/** Closed, integrity-pinned public images; never a general image resolver. */
 final class BuilderLibraryMedia
 {
     private const MAX_BYTES = 2 * 1024 * 1024;
@@ -72,6 +72,42 @@ final class BuilderLibraryMedia
             'title' => 'Repair bench',
             'sha256' => 'c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f',
             'alternative' => 'Illustrated workbench with a brake disc, torque wrench, sockets and a portable inspection lamp.',
+        ],
+        '/assets/builder-demos/flowers-hero.webp' => [
+            'file' => 'flowers-hero.webp',
+            'title' => 'Flowers in season',
+            'sha256' => '9f2795c122bd10c0c4397e9f9e8c9b92cce7bed0980ed94fa5cb515a6a2b7af0',
+            'alternative' => 'Coral poppies, burgundy ranunculus and pale roses arranged in a low stoneware bowl.',
+        ],
+        '/assets/builder-demos/flowers-detail.webp' => [
+            'file' => 'flowers-detail.webp',
+            'title' => 'Ribbon-tied bouquet',
+            'sha256' => '803a0e6eb21cddd58f687a5877a0992cae9f654a6ab901ebd911222496641f6e',
+            'alternative' => 'A hand-tied posy with flowing wine-red silk ribbons on pink linen.',
+        ],
+        '/assets/builder-demos/surf-hero.webp' => [
+            'file' => 'surf-hero.webp',
+            'title' => 'Catching a wave',
+            'sha256' => '34921d8e20bb3a38d86ff7f2cd8ab17a6d8b7521b28b08ebd17478e9b50f0d0c',
+            'alternative' => 'A surfer carrying a yellow board into a breaking turquoise wave.',
+        ],
+        '/assets/builder-demos/surf-detail.webp' => [
+            'file' => 'surf-detail.webp',
+            'title' => 'Boards by the beach',
+            'sha256' => '56db98a9229a18f7b8c67e16c16dbf59a97d4e58a8b297f035b58ce159c149ca',
+            'alternative' => 'Yellow, mint and cream boards in a wooden rack beside the beach.',
+        ],
+        '/assets/builder-demos/vinyl-hero.webp' => [
+            'file' => 'vinyl-hero.webp',
+            'title' => 'Record listening room',
+            'sha256' => '82095e725a0cde896662c5d2b2ba4f7a1286c0c5c887752293b5702c548246c5',
+            'alternative' => 'An orange chair between oak speakers in a listening room lined with vinyl records.',
+        ],
+        '/assets/builder-demos/vinyl-detail.webp' => [
+            'file' => 'vinyl-detail.webp',
+            'title' => 'Record on a turntable',
+            'sha256' => '3a9d001b35748fb434dee7de6ddc73a4133e8d95c789d483ff1aea08d9868e84',
+            'alternative' => 'A silver tonearm playing a record with an orange label on a walnut turntable.',
         ],
     ];
 
@@ -157,7 +193,10 @@ final class BuilderLibraryMedia
         }
     }
 
-    /** @return list<array{path:string,title:string,alt:string}> */
+    /**
+     * @return list<array{path:string,title:string,alt:string}>
+     * @psalm-api Called by the Builder canvas media PHP partial.
+     */
     public static function illustrations(): array
     {
         $choices = [];

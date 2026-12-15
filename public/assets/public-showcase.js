@@ -4,9 +4,10 @@
     function pricing() {
         const tools = document.querySelector('[data-price-tools]');
         if (!tools) return;
-        const filter = tools.querySelector('[data-builder-filter]');
+        const types = tools.querySelector('.home-plan-intent');
+        const storage = tools.querySelector('[data-min-storage]');
+        const empty = document.querySelector('[data-plan-empty]');
         const mail = tools.querySelector('[data-mail-offer]');
-        if (!filter && !mail) return;
         const count = tools.querySelector('[data-inbox-count]');
         const field = tools.querySelector('[data-inbox-field]');
         const status = tools.querySelector('[role=status]');
@@ -31,9 +32,12 @@
                 count.setAttribute('aria-invalid', String(!valid));
             }
             const extra = valid ? quantity * rate : 0;
+            const intent = types?.querySelector(':checked')?.value ?? 'all';
+            const minimum = Number(storage?.value ?? 0);
             let visible = 0;
             for (const card of cards) {
-                card.hidden = !!filter?.checked && card.dataset.builder !== '1';
+                const type = card.dataset.builder === '1' ? 'builder' : 'custom';
+                card.hidden = (intent !== 'all' && intent !== type) || Number(card.dataset.capacity) < minimum;
                 if (!card.hidden) visible++;
                 const total = card.querySelector('.home-plan-total');
                 total.hidden = !extra;
@@ -42,19 +46,33 @@
                     : '';
             }
             const summary = [];
-            if (filter) summary.push('Showing ' + visible + ' of ' + cards.length + ' website plans.');
+            empty.hidden = visible !== 0;
+            if (types || storage) summary.push(visible
+                ? 'Showing ' + visible + ' of ' + cards.length + ' website plans.'
+                : 'No matching plans. Change the website type or storage.');
             if (!valid) summary.push('Enter a whole number from 1 to ' + limit + ' to see the estimate.');
-            else if (extra) summary.push('Email adds ' + money(extra) + ' per month. Order it separately after hosting is active.');
-            else if (mail) summary.push('Estimate email costs here. You’ll choose hosting first.');
+            else if (extra) {
+                const calculation = limit ? quantity + ' × ' + money(rate) + ' = ' : '';
+                summary.push(calculation + money(extra) + ' a month for email. Order it separately after hosting is active.');
+            }
+            else if (mail && !summary.length) summary.push('Add email to estimate the combined cost.');
             const note = summary.join(' ');
             if (status.textContent !== note) status.textContent = note;
         }
-        filter?.addEventListener('change', compare);
-        mail?.addEventListener('change', compare);
+        tools.addEventListener('change', compare);
+        empty.querySelector('[data-clear-fit]').addEventListener('click', () => {
+            const all = types?.querySelector('[value="all"]');
+            if (all) all.checked = true;
+            if (storage) storage.value = '0';
+            compare();
+            (all || storage)?.focus();
+        });
         count?.addEventListener('input', compare);
         window.addEventListener('pageshow', compare);
         document.querySelector('[data-see-builder]')?.addEventListener('click', () => {
-            if (filter) filter.checked = true;
+            const builder = types?.querySelector('[value="builder"]');
+            if (builder) builder.checked = true;
+            if (storage) storage.value = '0';
             compare();
         });
         compare();
