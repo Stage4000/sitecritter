@@ -78,7 +78,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await shown.count(), 3);
         await pick('The listening room').press('Space');
         await gallery.getByRole('button', {name: 'Illustrations'}).press('Space');
-        assert.equal(await shown.count(), 5);
+        assert.equal(await shown.count(), 10, 'all illustrated layouts remain available');
         await pick('Inside the studio').press('Enter');
         await shortlist.press('Enter');
         assert.equal(await shown.count(), 2);
@@ -107,7 +107,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await pick('Inside the studio').press('Enter');
         assert.equal(await shortlist.isDisabled(), true);
-        assert.equal(await shown.count(), 8);
+        assert.equal(await shown.count(), 13, 'clearing the shortlist restores all starter layouts');
         assert.equal(await gallery.getByRole('button', {name: 'All designs'}).getAttribute('aria-pressed'), 'true');
         await page.reload();
         assert.equal(await shortlist.isDisabled(), true);
