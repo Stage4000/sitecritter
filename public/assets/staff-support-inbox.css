@@ -48,7 +48,7 @@ body.support-inbox-page:has([data-support-surface="admin-panel"]),
 }
 
 /* Only the embedded staff view. The standalone inbox and visitor widgets keep their own layout. */
-[data-support-surface="admin-panel"].staff-support-workspace { max-width: 1280px; min-width: 0; padding-block: 1.5rem 2.5rem; }
+[data-support-surface="admin-panel"].staff-support-workspace { container: staff-inbox / inline-size; max-width: 1280px; min-width: 0; padding-block: 1.5rem 2.5rem; }
 [data-support-surface="admin-panel"] .support-intro { margin-block: 0 1rem; }
 [data-support-surface="admin-panel"] .support-intro h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); margin-block: .25rem .5rem; }
 [data-support-surface="admin-panel"] .staff-inbox-shortcuts { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: 0 .75rem; }
@@ -85,8 +85,10 @@ body.support-inbox-page:has([data-support-surface="admin-panel"]),
 [data-support-surface="admin-panel"] :is(#staff-support-queue,#subject) { scroll-margin-top: 1.25rem; }
 [data-support-surface="admin-panel"] :is(input,textarea,select,button,.support-button,summary) { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 [data-support-surface="admin-panel"] .staff-inbox-no-script { border-left: 3px solid var(--accent); padding: .75rem 1rem; background: var(--panel); }
-@media(max-width: 75rem) { [data-support-surface="admin-panel"] .support-grid { grid-template-columns: minmax(0,1fr); } }
-@media(max-width: 40rem) {
+@container staff-inbox (max-width: 56em) {
+    [data-support-surface="admin-panel"] .support-grid { grid-template-columns: minmax(0,1fr); }
+}
+@container staff-inbox (max-width: 38em) {
     [data-support-surface="admin-panel"] #ticket-filter-form { grid-template-columns: minmax(0,1fr); }
     [data-support-surface="admin-panel"] #ticket-filter-form > :is(label,select,button) { grid-column: auto; grid-row: auto; }
     [data-support-surface="admin-panel"] #inbox { max-height: 20rem; }
