@@ -128,9 +128,9 @@ final class BuilderBlockStack
                 }
                 $block['items'] = [];
                 $photos = [];
-                foreach ($items as $key => $item) {
-                    $value = $type === 'features' ? self::text($item, 500, $position)
-                        : self::image($item, $owned, $platformUrl, $position);
+                foreach (array_keys($items) as $key) {
+                    $value = $type === 'features' ? self::text($items[$key], 500, $position)
+                        : self::image($items[$key], $owned, $platformUrl, $position);
                     if ($value !== '') {
                         $block['items'][] = $value;
                         if ($settings !== []) {
@@ -389,8 +389,9 @@ final class BuilderBlockStack
             if (is_array($row->items ?? null)) {
                 $block['items'] = array_values(array_filter($row->items, is_string(...)));
             }
+            $imageUrl = self::optionString($block['image_url'] ?? null) ?? '';
             if (($type === 'hero' || $type === 'content') && isset($row->image_focus)
-                && ($block['image_url'] ?? '') !== '' && $block['image_url'] !== '0') {
+                && $imageUrl !== '' && $imageUrl !== '0') {
                 self::recoverFocus($block, $row->image_focus);
             }
             if ($type === 'gallery' && is_array($row->photo_settings ?? null) && is_array($row->items ?? null)
