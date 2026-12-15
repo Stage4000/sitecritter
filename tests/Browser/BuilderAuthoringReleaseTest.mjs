@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict';
 import {registerCanvasCases} from './builder-canvas-cases.mjs';
+import {registerCanvasDockCases} from './builder-canvas-dock-cases.mjs';
+import {registerCanvasLinksCases} from './builder-canvas-links-cases.mjs';
+import {registerCanvasAppearanceCases} from './builder-canvas-appearance-cases.mjs';
 import {registerCanvasWorkspaceCases} from './builder-canvas-workspace-cases.mjs';
 import {registerCanvasTextCases} from './builder-canvas-text-cases.mjs';
 import {registerCanvasSaveCases} from './builder-canvas-save-cases.mjs';
+import {registerCanvasReleaseCases} from './builder-canvas-release-cases.mjs';
 import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
 import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
 import {registerCanvasLibraryCases} from './builder-canvas-library-cases.mjs';
 import {registerCanvasLayoutCases} from './builder-canvas-layout-cases.mjs';
 import {registerCanvasPhotoCases} from './builder-canvas-photo-cases.mjs';
+import {registerCanvasGalleryCases} from './builder-canvas-gallery-cases.mjs';
 import {registerCanvasItemsCases} from './builder-canvas-items-cases.mjs';
+import {registerCanvasSelectionCases} from './builder-canvas-selection-cases.mjs';
+import {registerCanvasActionCases} from './builder-canvas-actions-cases.mjs';
+import {registerCanvasDesignCases} from './builder-canvas-design-cases.mjs';
+import {registerCanvasGeometryCases} from './builder-canvas-geometry-cases.mjs';
 import {registerDesignCases} from './builder-design-cases.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -136,14 +145,23 @@ test('Builder drains a pending image request before closing the PHP fixture', {t
 
 registerDesignCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasDockCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasLinksCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasAppearanceCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasWorkspaceCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasTextCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasReleaseCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasMoveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasPhotoCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasGalleryCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasItemsCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasSelectionCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasActionCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasGeometryCases({test, fixture, mount, origin, base});
 registerCanvasLibraryCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasLayoutCases({test, fixture, mount, origin, publicOrigin, base});
 

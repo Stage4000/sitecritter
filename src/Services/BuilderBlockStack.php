@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use DomainException;
 use JsonException;
 
 final class BuilderBlockStack
@@ -91,6 +92,9 @@ final class BuilderBlockStack
             }
             if ($type === 'hero' || $type === 'content') {
                 $block['image_url'] = self::image($row->image_url ?? '', $owned, $platformUrl, $position);
+                if (property_exists($row, 'image_focus')) {
+                    $block['image_focus'] = self::imageFocus($row->image_focus, $block['image_url'], $position);
+                }
                 if (property_exists($row, 'image_alt')) {
                     $block['image_alt'] = self::text($row->image_alt, 400, $position);
                 }
@@ -111,16 +115,31 @@ final class BuilderBlockStack
             }
             if ($type === 'features' || $type === 'gallery') {
                 $items = $row->items ?? [];
-                if (!is_array($items) || count($items) > self::MAX_ITEMS) {
+                if (!is_array($items) || !array_is_list($items) || count($items) > self::MAX_ITEMS) {
                     self::invalid('Use up to ' . self::MAX_ITEMS . ' items in block ' . $position . '.');
                 }
+                $settings = [];
+                if ($type === 'gallery' && property_exists($row, 'photo_settings')) {
+                    try {
+                        $settings = BuilderImageSettings::gallery($row->photo_settings, count($items));
+                    } catch (DomainException $error) {
+                        self::invalid('Block ' . $position . ': ' . $error->getMessage());
+                    }
+                }
                 $block['items'] = [];
+                $photos = [];
                 foreach (array_keys($items) as $key) {
                     $value = $type === 'features' ? self::text($items[$key], 500, $position)
                         : self::image($items[$key], $owned, $platformUrl, $position);
                     if ($value !== '') {
                         $block['items'][] = $value;
+                        if ($settings !== []) {
+                            $photos[] = $settings[$key];
+                        }
                     }
+                }
+                if (array_filter($photos) !== []) {
+                    $block['photo_settings'] = $photos;
                 }
             }
             if ($type === 'faq') {
@@ -176,6 +195,9 @@ final class BuilderBlockStack
                     if ($type !== 'process') {
                         $item['image_url'] = self::image($entry->image_url ?? '', $owned, $platformUrl, $position);
                         $item['image_alt'] = self::text($entry->image_alt ?? '', 400, $position);
+                        if (property_exists($entry, 'image_focus')) {
+                            $item['image_focus'] = self::imageFocus($entry->image_focus, $item['image_url'], $position);
+                        }
                     }
                     if ($type === 'cards') {
                         $button = $entry->button ?? new \stdClass();
@@ -238,7 +260,7 @@ final class BuilderBlockStack
 
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
-     * @return array{layout:string,tone:string,spacing:string,animation?:'soft-fade'|'rise',illustrated?:true} */
+     * @return array{layout:string,tone:string,spacing:string,space_top?:string,space_bottom?:string,animation?:'soft-fade'|'rise',illustrated?:true} */
     public static function options(array $raw, ?string $type = null): array
     {
         $layout = self::optionString($raw['layout'] ?? null);
@@ -248,7 +270,7 @@ final class BuilderBlockStack
             'layout' => is_string($layout) && (in_array($layout, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($layout, $type)) ? $layout : 'stacked',
             'tone' => is_string($tone) && in_array($tone, ['light', 'tint', 'dark'], true) ? $tone : 'light',
             'spacing' => is_string($spacing) && in_array($spacing, ['compact', 'normal', 'roomy'], true) ? $spacing : 'normal',
-        ] + self::motionOptions($raw) + (
+        ] + BuilderBlockSpacing::options($raw) + self::motionOptions($raw) + (
             ($type === null || $type === 'hero') && ($raw['illustrated'] ?? null) === true
             && in_array($raw['layout'] ?? null, ['hero-editorial-masthead', 'hero-document-cover', 'hero-consultation-title-rail'], true)
                 ? ['illustrated' => true] : []
@@ -306,6 +328,23 @@ final class BuilderBlockStack
         return false;
     }
 
+    /** @return array<string, mixed>|null */
+    private static function recoveryGalleryPhoto(mixed $source): ?array
+    {
+        if (!$source instanceof \stdClass) {
+            return null;
+        }
+        $photo = [];
+        foreach (['alt', 'caption'] as $key) {
+            $value = self::optionString($source->{$key} ?? null);
+            if ($value !== null) {
+                $photo[$key] = $value;
+            }
+        }
+        self::recoverFocus($photo, $source->focus ?? null, 'focus');
+        return $photo === [] ? null : $photo;
+    }
+
     /** Request-local editor recovery; only controlled types and scalar fields are retained.
      * @return list<array<string,mixed>>|null */
     public static function recover(string $raw): ?array
@@ -350,6 +389,24 @@ final class BuilderBlockStack
             if (is_array($row->items ?? null)) {
                 $block['items'] = array_values(array_filter($row->items, is_string(...)));
             }
+            $imageUrl = self::optionString($block['image_url'] ?? null) ?? '';
+            if (($type === 'hero' || $type === 'content') && isset($row->image_focus)
+                && $imageUrl !== '' && $imageUrl !== '0') {
+                self::recoverFocus($block, $row->image_focus);
+            }
+            if ($type === 'gallery' && is_array($row->photo_settings ?? null) && is_array($row->items ?? null)
+                && count($row->photo_settings) === count($row->items) && count($row->items) <= self::MAX_ITEMS) {
+                $photos = [];
+                foreach ($row->items as $index => $image) {
+                    if (!is_string($image)) {
+                        continue;
+                    }
+                    $photos[] = self::recoveryGalleryPhoto($row->photo_settings[$index] ?? null);
+                }
+                if (array_filter($photos) !== []) {
+                    $block['photo_settings'] = $photos;
+                }
+            }
             if ($type === 'faq' && is_array($row->entries ?? null)) {
                 $block['entries'] = [];
                 foreach (self::recoveryObjects($row->entries, self::MAX_FAQ_ENTRIES) as $entry) {
@@ -379,6 +436,9 @@ final class BuilderBlockStack
                         $item = [];
                         foreach ($keys as $key) {
                             $item[$key] = is_string($entry->{$key} ?? null) ? $entry->{$key} : '';
+                        }
+                        if (!empty($item['image_url']) && isset($entry->image_focus)) {
+                            self::recoverFocus($item, $entry->image_focus);
                         }
                         if ($type === 'cards') {
                             $item['button'] = self::recoveryButton($entry->button ?? null);
@@ -423,6 +483,31 @@ final class BuilderBlockStack
     private static function recoveryObjects(array $rows, int $limit): array
     {
         return array_values(array_filter(array_slice($rows, 0, $limit), static fn(mixed $row): bool => $row instanceof \stdClass));
+    }
+
+    /** @return array{int,int} */
+    private static function imageFocus(mixed $point, string $image, int $position): array
+    {
+        if ($image === '') {
+            self::invalid('Choose an image before setting its focus in block ' . $position . '.');
+        }
+        try {
+            return BuilderImageSettings::focus($point);
+        } catch (DomainException $error) {
+            self::invalid('Block ' . $position . ': ' . $error->getMessage());
+        }
+    }
+
+    /** @param array<string,mixed> $target */
+    private static function recoverFocus(array &$target, mixed $point, string $key = 'image_focus'): void
+    {
+        if ($point !== null) {
+            try {
+                $target[$key] = BuilderImageSettings::focus($point);
+            } catch (DomainException) {
+                // An invalid crop must not discard the author's recoverable text.
+            }
+        }
     }
 
     private static function text(mixed $value, int $max, int $position): string

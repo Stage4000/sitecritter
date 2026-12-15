@@ -2,7 +2,11 @@
 
 Open **Edit** from Builder or **Content** from the page form. The editor shows the
 page beside **Block settings**. On a narrow phone the settings dock below the
-page. The back arrow returns to the full page form with your edits intact.
+page. Drag the divider or use its arrow keys to give either pane more room.
+On a phone, tap the handle to switch between a larger panel and an even
+split. The up and down buttons adjust the height in smaller steps.
+Escape cancels a drag or closes the open drawer. The back arrow returns
+to the full page form with your edits intact.
 
 ## Build a page
 
@@ -18,7 +22,9 @@ page. The back arrow returns to the full page form with your edits intact.
    Selecting an image on the page opens its controls. Pick a thumbnail or
    choose an upload from the list. Larger collections include search and
    paging. Check the image description after replacing a photo.
-4. Use **Design** for the block’s background, spacing, layout and text styles.
+4. Open **Design** from the toolbar on the selected section or from the
+   settings panel. The toolbar also lets you add a block before this one or
+   duplicate it. The **+** at the bottom opens the picker for the next position.
    The selected block menu also reaches incomplete and draft-only blocks.
 5. Drag the numbered handle to a placement line. Escape cancels the move.
    With fewer than two rendered blocks there is no drag target. The inspector
@@ -28,6 +34,64 @@ page. The back arrow returns to the full page form with your edits intact.
    listing. Change an established homepage from Builder’s homepage workflow.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
+
+## Choose where a button goes
+
+Choose **Content → Edit link** on a button, card or pricing package. Search
+for a saved page by name or address, or choose the contact form if one is
+enabled on this page. Use **Web** for a site path or web address, **Email**
+for a recipient or **Phone** for a number. Check the destination and choose
+**Apply link**. Each applied change can be undone separately.
+
+**Site links** and the direct link field are also available. Cancel or press
+Escape to leave the original link untouched. The chooser does not open the
+destination. A saved page may still need to be included in your release.
+
+## Edit an item or photo
+
+For cards, questions, packages, steps, quotes and facts, use the selector in
+**Content** or the arrows beside it to switch items. Only the selected item's
+fields appear. Selecting an item brings its outline into view on the page.
+An incomplete item can still be edited in the panel while it has no public
+output. Duplicate, move or remove it using the controls above its fields.
+
+Select a gallery photo on the page or use **←** and **→** on a thumbnail.
+Use **Alt + ←** or **Alt + →** to move the photo with its caption, description
+and focus point. **Replace** keeps its position and clears those settings.
+Captions are visible below the photo. Under **Accessibility**, keep the library
+description, write one for this placement or explicitly mark it decorative.
+
+For supported local images, open **Image focus** and choose the part of the
+photo to keep in view when a layout crops it. Click, drag, or use the arrow
+keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
+
+## Choose the page accent
+
+Open **Page setup** and pick a swatch, use the color picker or type a
+six-digit hex value. The sample shows the contrast of black or white text
+on the solid accent. Check the actual result in the preview. **Reset**
+restores the color the page had when you opened the editor.
+
+Under **Search listing**, a blank page description uses the website’s
+default description if one is set.
+
+## Adjust a section’s appearance
+
+Choose **Standard** to use the layout’s spacing or choose **Compact** or
+**Roomy** to override it. For finer control, use **Top** and **Bottom**.
+**Auto** follows the preset. The chain button links the sliders for the next
+adjustment. Each drag previews the spacing on the page and commits one
+undoable change when released.
+
+The displayed sizes are for a 1200 px canvas at the default text size. A
+custom 80 px edge scales to 40 px on a phone. Selecting any preset again
+clears both custom values. The full page form also has separate top and
+bottom controls under **Block settings**.
+
+To match two blocks, choose **Copy style**, select another block and choose
+**Paste style**. Only background, spacing and page-load animation transfer.
+The destination keeps its layout, copy, photos and text styles. The copied
+style lasts until the visual editor closes.
 
 ## Try a different layout
 
@@ -43,6 +107,19 @@ page. The back arrow returns to the full page form with your edits intact.
 
 ## Preview, save and publish
 
+1. **Preview** opens a read-only page at the device width you chose. Try
+   other widths without changing the editing canvas. Use **Review to publish**
+   here or **Publish** in the editor to see the next steps.
+2. Check the page address and menu visibility. Expand the list of omitted
+   blocks to edit a draft-only or incomplete section. The list uses the
+   current canvas when available. Website review checks the saved site.
+3. Choose **Create page** for a new draft, or **Save draft** to keep your
+   changes. After creating a page, open **Publish** again. If a save fails,
+   correct the field or compare with the saved copy before continuing.
+4. Choose **Review website** to check all saved pages and links. Approval
+   and **Publish checked release** are separate actions on that screen.
+   Members-only pages are available for owner preview only.
+
 | Action | What you see | What changes |
 | --- | --- | --- |
 | Preview page | Current edits in the saved site theme with the page header and available navigation | No save. Forms and links are inactive. |
@@ -53,7 +130,9 @@ page. The back arrow returns to the full page form with your edits intact.
 The whole-page preview is an author view. It skips draft-only blocks and
 unrenderable sections. Other menu entries come from saved pages. Private
 pages are excluded from the surrounding menu. Test member access separately.
-External images may be hidden. Previewing never submits an inquiry.
+The saved preview embedded in the editor also keeps linked external images
+from loading automatically. Open the standalone saved preview to check those
+images. Previewing never submits an inquiry.
 
 ## Local regression checks
 
@@ -66,6 +145,18 @@ php bin/test.php
 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 node --test tests/Browser/BuilderSectionLibraryTest.mjs
 ```
+
+The regular browser suite includes a sample from every authored block family.
+Run the full catalog geometry check after changing section spacing or the
+on-page controls.
+
+```sh
+BUILDER_CANVAS_MATRIX=full node --test --test-name-pattern='Canvas geometry' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+It reads the picker’s real catalog and checks both non-default spacing presets
+at 320, 768 and 1200 px. It also checks the toolbar and insertion target with
+standard and zero edge padding, including a desktop canvas scaled to phone width.
 
 The browser fixtures handle requests locally. Check selection after undo,
 pending edits during save or drag, phone and tablet layouts, and the distinction

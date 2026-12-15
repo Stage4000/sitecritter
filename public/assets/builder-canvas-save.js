@@ -46,7 +46,7 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing}
         if (node.textContent !== text) node.textContent = text;
     }
 
-    function update() {
+    function snapshot() {
         const paused = form.dataset.draftPaused === 'true';
         const busy = form.getAttribute('aria-busy') === 'true';
         const dirty = form.dataset.unsaved === 'true';
@@ -54,8 +54,6 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing}
         const rejected = notice?.classList.contains('site-notice--danger');
         const confirmed = notice?.classList.contains('site-notice--success');
         const disabled = !submit || submit.disabled || paused;
-        if (disabled && button.matches(':focus')) restoreFocus = true;
-        button.disabled = disabled;
 
         let label = form.dataset.pageId === '0' ? 'New page' : 'Saved';
         let kind = confirmed ? 'saved' : 'clean';
@@ -72,6 +70,13 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing}
             kind = typing ? 'editing' : 'dirty';
             label = confirmed ? 'Newer edits unsaved' : 'Unsaved';
         }
+        return {kind, label, disabled, paused, rejected, busy, notice};
+    }
+
+    function update() {
+        const {kind, label, disabled, paused, rejected, busy, notice} = snapshot();
+        if (disabled && button.matches(':focus')) restoreFocus = true;
+        button.disabled = disabled;
         state.dataset.state = kind;
         announce(state, label);
 
@@ -122,7 +127,7 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing}
     update();
 
     return {
-        save,
+        save, snapshot,
         editing(active) {
             typing = active;
             update();

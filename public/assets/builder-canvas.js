@@ -1,15 +1,19 @@
+import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=1';
-import {createInspector} from './builder-canvas-inspector.js?v=3';
-import {createCanvasTools} from './builder-canvas-tools.js?v=2';
-import {createBlockMover} from './builder-canvas-move.js?v=1';
-import {createPageSettings} from './builder-canvas-page.js?v=2';
-import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=2';
-import {connectCanvasSave} from './builder-canvas-save.js?v=2';
-import {browseLayouts} from './builder-canvas-layouts.js?v=1';
+import {createInspector} from './builder-canvas-inspector.js?v=6';
+import {createCanvasTools} from './builder-canvas-tools.js?v=3';
+import {createBlockMover} from './builder-canvas-move.js?v=2';
+import {connectCanvasSelection} from './builder-canvas-selection.js?v=1';
+import {createPageSettings} from './builder-canvas-page.js?v=3';
+import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=3';
+import {connectCanvasSave} from './builder-canvas-save.js?v=3';
+import {connectMobileDock} from './builder-canvas-dock.js?v=1';
+import {connectReleasePanel} from './builder-canvas-release.js?v=1';
+import {browseLayouts} from './builder-canvas-layouts.js?v=2';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, finish}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, spacingSteps, applyStyle, finish}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -29,11 +33,13 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     const lifetime = new AbortController();
     const {signal} = lifetime;
     const render = createRenderer(form, payload);
+    connectMobileDock(dialog, signal);
 
     let index = read().index;
     let card;
     let activeFrame;
     let mover;
+    let insertion;
     let pendingFrame;
     let pending;
     let delay;
@@ -54,7 +60,28 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
         if (!active && deferredRefresh) requestPreview();
     }
-    const inspector = createInspector(dialog, signal, form.dataset.serviceId);
+    const inspector = createInspector(dialog, signal, form.dataset.serviceId, mediaBindings, {
+        spacingSteps,
+        current() {
+            const {blocks, labels} = read();
+            return blocks[index] && {style: blocks[index].style, label: labels[index]};
+        },
+        paste(style) { changeStack(() => applyStyle(style)); },
+        paint(values) {
+            const doc = activeFrame?.contentDocument;
+            if (!doc || activeFrame.inert) return;
+            const target = doc.querySelector('[data-canvas-block="' + index + '"][data-selected]');
+            if (!target) return;
+            for (const [i, edge] of ['top', 'bottom'].entries()) {
+                const key = 'data-space-' + edge;
+                if (values[i]) target.setAttribute(key, values[i]);
+                else target.removeAttribute(key);
+            }
+            mover.resize();
+            insertion.align();
+        },
+    });
+    const selection = connectCanvasSelection({dialog, fields, frame: () => activeFrame, index: () => index, signal});
     const inline = createCanvasTextEditor({
         save: () => saving.save(),
         onActiveChange(active, dirty) {
@@ -114,10 +141,22 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             picker.focus();
         },
     });
-    connectPagePreview({
-        dialog, render, signal,
-        prepare() { inline.commit(); tools.hide(); mover?.cancel(); },
+    function prepare() {
+        inline.commit();
+        tools.hide();
+        mover?.cancel();
+    }
+    const publish = connectReleasePanel({
+        form, dialog, saving, read, signal, prepare,
+        frame: () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
+            ? activeFrame?.contentDocument : null,
+        select(next) {
+            inspect(next);
+            inspector.show('content');
+            picker.focus();
+        },
     });
+    connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     const browse = find('[data-browse-layouts]');
     browse.addEventListener('click', () => {
         inline.commit();
@@ -171,7 +210,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         visibility.setAttribute('aria-label', visibility.title);
         visibility.setAttribute('aria-pressed', String(Boolean(block?.draft)));
         tools.update();
-        inspector.syncImages();
+        inspector.syncFields();
     }
 
     // An incomplete section has no public HTML. Mark only the selected gap,
@@ -215,8 +254,10 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         target?.setAttribute('data-selected', '');
         const selected = target || guideFor(doc, block);
         if (scroll) selected.scrollIntoView({block: 'start'});
-        alignInsert(doc);
+        insertion.align();
         mover.sync();
+        inspector.paintSelection();
+        selection.sync();
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
         status.textContent = target ? 'Click text to edit. Select other elements for settings.'
             : block.draft ? 'Draft only. This block won’t be published.'
@@ -306,7 +347,11 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             const photos = target.closest('.gallery-grid')?.querySelectorAll('.gallery-card');
             if (photos) {
                 const position = Array.from(photos).indexOf(target.closest('.gallery-card'));
-                control = fields.querySelectorAll('[data-photo-focus]')[position];
+                control = fields.querySelectorAll('[data-visual-photo]')[position];
+                if (control && target.closest('.gallery-caption')) {
+                    control.click();
+                    control = fields.querySelector('[data-photo-caption] input');
+                }
             }
         }
         if (!control) {
@@ -322,16 +367,6 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
         control ??= fields.querySelector('.studio-heading-field input');
         return control;
-    }
-
-    function alignInsert(doc) {
-        const button = doc.querySelector('[data-visual-add]');
-        if (!button) return;
-        const target = doc.querySelector('[data-selected]');
-        button.hidden = !target || add.disabled;
-        if (button.hidden) return;
-        const bottom = target.getBoundingClientRect().bottom + doc.defaultView.scrollY;
-        button.style.top = Math.max(0, Math.min(bottom - 22, doc.body.offsetHeight - 44)) + 'px';
     }
 
     function display(html, version, scroll) {
@@ -353,11 +388,9 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 '.canvas-image-note { display: grid; place-items:center; text-align:center; padding:1rem; min-height:7rem; background:#f1ecea; color:#372f31; border:1px dashed currentColor; border-radius:1rem; font:600 .95rem/1.4 system-ui }',
                 '[data-canvas-block]:not([data-selected]):hover { outline: 2px dashed #b51b34; outline-offset: -3px }',
                 '[data-canvas-block][data-selected] { outline: 2px solid #c32440; outline-offset: -2px; box-shadow: inset 0 0 0 3px #fff }',
-                '[data-visual-add] { position: absolute; z-index: 10; margin:0; padding:0; color:#fff; background:#bb1834; border:3px solid white; box-shadow:0 2px 8px #24162035; cursor:pointer; font:400 27px/1 system-ui; border-radius:50%; width:44px; height:44px; left:50%; transform:translateX(-50%) }',
+                insertStyles,
                 '[data-canvas-guide] { box-sizing:border-box; display:grid; place-content:center; gap:.4rem; width:calc(100% - 2rem); margin:1rem; min-height:10rem; padding:1rem; border:2px dashed #bb1834; border-radius:.75rem; background:#fff6f7; color:#5a3842; cursor:pointer; font:400 .95rem/1.45 system-ui; text-align:center; overflow-wrap:anywhere }',
                 '[data-canvas-guide] strong { color:#a11530; font:650 1rem/1.35 system-ui }',
-                '[data-visual-add]:hover { background:#86122a }',
-                '[data-visual-add][hidden] { display:none }',
                 canvasTextStyles,
             ].join('\n');
             doc.head.append(style);
@@ -368,25 +401,13 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 el.removeAttribute('href');
                 el.removeAttribute('action');
             });
-            // Keep the insertion affordance out of the actual page sections.
-            // The same command is always reachable from the main toolbar.
-            const insert = doc.createElement('button');
-            insert.type = 'button';
-            insert.textContent = '+';
-            insert.title = 'Add block here';
-            insert.dataset.visualAdd = '';
-            insert.tabIndex = -1;
-            insert.hidden = true;
-            doc.body.append(insert);
-            const position = new ResizeObserver(() => alignInsert(doc));
-            position.observe(doc.body);
-            frame.addEventListener('canvas-dispose', () => position.disconnect(), {once: true});
+            const insert = createInsertButton(frame, add);
             doc.addEventListener('click', event => {
-                if (event.defaultPrevented || event.target.closest('[data-canvas-text], [data-canvas-move]')) return;
+                if (event.defaultPrevented || event.target.closest('[data-canvas-text], [data-canvas-move], [data-canvas-action]')) return;
                 event.preventDefault();
                 if (frame !== activeFrame || frame.inert) return;
                 inline.commit();
-                if (event.target === insert) { tools.openLibrary(); return; }
+                if (event.target === insert.button) { tools.openLibrary(); return; }
                 if (event.target.closest('[data-canvas-guide]')) {
                     showPage(false);
                     tools.hide();
@@ -423,10 +444,22 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             const previousY = activeFrame?.contentWindow.scrollY ?? 0;
             disposeFrame();
             activeFrame = frame;
+            insertion = insert;
             pendingFrame = null;
             frame.style.visibility = '';
             mover = createBlockMover({
-                frame, read,
+                frame, read, duplicate: copy,
+                design() {
+                    inline.commit();
+                    tools.hide();
+                    showPage(false);
+                    inspector.show('design');
+                    find('[data-panel=design]').focus();
+                },
+                insertBefore() {
+                    tools.hide();
+                    tools.openLibrary('before');
+                },
                 onActiveChange(active) {
                     moving = active;
                     protectInteraction(active);
@@ -466,6 +499,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         activeFrame.remove();
         activeFrame = null;
         mover = null;
+        insertion = null;
     }
 
     function requestPreview(immediate = false) {
@@ -519,7 +553,16 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     }
 
     function shortcuts(event) {
-        if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+        if (event.defaultPrevented || event.isComposing) return;
+        // Browsers can make repeated dialog cancel events non-cancelable.
+        // Dismiss the active drawer before Escape reaches the outer dialog.
+        if (event.key === 'Escape' && event.target.closest('dialog') === dialog
+            && (tools.open || sidebar.dataset.view === 'page')) {
+            event.preventDefault();
+            cancelAction();
+            return;
+        }
+        if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
         const key = event.key.toLowerCase();
         if (key === 's') {
             event.preventDefault();
@@ -553,7 +596,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     find('[data-canvas-done]').addEventListener('click', close);
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
-        cancelAction();
+        if (event.cancelable) cancelAction();
+        else close();
     });
     function cancelAction() {
         if (inline.active) inline.cancel();

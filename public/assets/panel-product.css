@@ -924,15 +924,15 @@
 /* Keep page actions high in the workspace between the phone menu and the
    desktop rail. Both navigation layouts contain the same authorized links. */
 @media (min-width: 768px) and (max-width: 79.999rem) {
-    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview) > .site-navigation {
+    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview,.publication-workspace,.site-messages) > .site-navigation {
         padding: 0;
         border: none;
         margin-block: .75rem 1.25rem;
     }
-    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview) > .site-navigation .site-navigation-wide {
+    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview,.publication-workspace,.site-messages) > .site-navigation .site-navigation-wide {
         display: none;
     }
-    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview) > .site-navigation .site-navigation-compact {
+    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview,.publication-workspace,.site-messages) > .site-navigation .site-navigation-compact {
         display: block;
         min-width: 0;
     }

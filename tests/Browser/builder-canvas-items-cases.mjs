@@ -103,6 +103,27 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
         assert.equal(await page.locator('[data-canvas-entry], [data-editor-entry], .studio-item-actions').count(), 0);
     });
 
+    test('Repeated item navigation reveals one editor at a time without changing the draft', async t => {
+        const blocks = samples.map(([type, key, , item]) => ({type, [key]: [item, item]}));
+        const {editor, button, press, stack, select, writes} = await open(t, blocks);
+        const original = await stack();
+        for (const [i, [, , name]] of samples.entries()) {
+            await select(i);
+            const picker = editor.getByRole('combobox', {name: 'Edit ' + name, exact: true});
+            const visible = editor.locator('[data-editor-entry]:visible');
+            assert.equal(await visible.count(), 1, name);
+            assert.ok(await button('Previous ' + name).isDisabled());
+            await press('Next ' + name);
+            assert.equal(await picker.inputValue(), '1');
+            assert.equal(await visible.getAttribute('data-editor-entry'), '1');
+            assert.ok(await button('Next ' + name).isDisabled());
+            await picker.press('ArrowUp');
+            assert.equal(await visible.getAttribute('data-editor-entry'), '0');
+        }
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+    });
+
     test('Repeated items respect per-block limits, keep touch controls reachable and recover focus on the last removal', async t => {
         const blocks = samples.map(([type, key, , item]) => ({type, [key]: Array(type === 'faq' ? 7 : 5).fill(item)}));
         const {page, editor, button, press, stack, select, writes} = await open(t, blocks, 320);
