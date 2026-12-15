@@ -479,3 +479,60 @@ test('Audit log has a truthful empty state without JavaScript', async t => {
     assert.match(await page.locator('.site-audit-empty').innerText(),/does not confirm that every operation succeeded/);
     assert.deepEqual(await audit(page,'light'),[]);
 });
+
+test('Dashboard incidents and failed jobs remain usable together without scripts', async t => {
+    const records = {
+        alerts: [
+            {id: 218, title: 'Website setup needs review', status: 'open', severity: 'error', job_id: 74,
+                source: 'Service setup', created_at: '2026-12-13 10:35:00', message: 'Check the recorded provisioning step.'},
+            {id: 217, title: 'Mail delivery paused', status: 'acknowledged', severity: 'warning',
+                source: 'Notifications', created_at: '2026-12-13 10:28:00', message: 'Notification queued again.',
+                acknowledged_at: '2026-12-13 10:31:00', acknowledged_by_name: 'Support operator'},
+        ],
+        jobs: [
+            {id: 75, type: 'domain_registrar_sync', status: 'running', attempts: 1, updated_at: '2026-12-13 10:36:00'},
+            {id: 74, type: 'service.provision', status: 'failed', attempts: 3, updated_at: '2026-12-13 10:35:00'},
+            {id: 73, type: 'mailbox.reconcile', status: 'completed', attempts: 1, updated_at: '2026-12-13 10:25:00'},
+        ],
+    };
+    const rendered = execFileSync('php', ['-r',
+        'require "tests/bootstrap.php"; require "tests/Unit/AdminDashboardPolishTest.php"; echo admin_dashboard_polish_render(json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR));'],
+        {cwd: fileURLToPath(new URL('../..', import.meta.url)), input: JSON.stringify(records), encoding: 'utf8'});
+    for (const options of [{width: 320, theme: 'dark'}, {width: 320, textScale: 2, theme: 'light'},
+        {width: 768, theme: 'light', forcedColors: true}, {width: 1200, theme: 'dark'}]) {
+        const html = `<!doctype html><html data-bs-theme="${options.theme}"><head><meta charset="utf-8">
+            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+            <link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css">
+            </head><body class="site-product-panel"><main id="sitecritter-app-main">${rendered}</main></body></html>`;
+        const page = await open(t, {file: 'dashboard-activity.html', html}, {...options, javascript: false});
+        const alerts = page.locator('#admin-operator-alerts');
+        const jobs = page.locator('#admin-recent-jobs');
+        const note = alerts.locator('details').first();
+        assert.equal(await note.evaluate(el => el.open), false);
+        await note.locator('summary').press('Enter');
+        assert.match(await note.innerText(), /Check the recorded provisioning step/);
+        assert.equal(await alerts.getByRole('link', {name:'Job #74'}).getAttribute('href'), '/admin/jobs/74');
+        assert.equal(await alerts.getByRole('link', {name:'Review alert #218'}).getAttribute('href'), '/admin/alerts/218');
+        assert.equal(await alerts.locator('form').count(), 0);
+        const failures = jobs.getByRole('link', {name: 'View failed jobs'});
+        assert.equal(await failures.getAttribute('href'), '/admin/jobs?job_status=failed');
+        assert.match(await jobs.innerText(), /1 failed job in this list/);
+        await failures.focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '/admin/jobs/75');
+        assert.equal(await jobs.getByRole('listitem').count(), 3);
+        assert.match(await jobs.getByRole('listitem').nth(1).innerText(), /Service provision[\s\S]+10:35:00[\s\S]+3 attempts/);
+        assert.ok(await page.locator('.site-admin-attention, .admin-activity-list, .admin-activity-list li')
+            .evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth + 1)));
+        if (options.width === 1200) assert.equal((await alerts.boundingBox()).y, (await jobs.boundingBox()).y);
+        if (process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR) {
+            mkdirSync(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR, {recursive: true});
+            const clip = await page.locator('.site-admin-attention').evaluate(node => {
+                const {x, y, width, height} = node.getBoundingClientRect();
+                return {x: x + scrollX, y: y + scrollY, width, height};
+            });
+            await page.screenshot({fullPage: true, clip, path: resolve(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR,
+                `dashboard-activity-${options.width}-${options.theme}.png`)});
+        }
+    }
+});

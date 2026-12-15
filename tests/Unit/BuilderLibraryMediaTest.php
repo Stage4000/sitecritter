@@ -7,7 +7,7 @@ use App\Services\BuilderLibraryMedia;
 use App\Services\BuilderPageValidationException;
 
 return [
-    'Library media admits exactly ten literal public paths and no aliases' => static function (): void {
+    'Library media admits exactly sixteen literal public paths and no aliases' => static function (): void {
         $paths = [
             '/assets/builder-demos/studio-hero.webp',
             '/assets/builder-demos/studio-detail.webp',
@@ -19,6 +19,12 @@ return [
             '/assets/builder-demos/stay-detail.webp',
             '/assets/builder-demos/auto-hero.webp',
             '/assets/builder-demos/auto-detail.webp',
+            '/assets/builder-demos/flowers-hero.webp',
+            '/assets/builder-demos/flowers-detail.webp',
+            '/assets/builder-demos/surf-hero.webp',
+            '/assets/builder-demos/surf-detail.webp',
+            '/assets/builder-demos/vinyl-hero.webp',
+            '/assets/builder-demos/vinyl-detail.webp',
         ];
         test_assert_same($paths, BuilderLibraryMedia::paths());
         foreach ($paths as $path) {
@@ -50,7 +56,7 @@ return [
             }
         }
     },
-    'Library media returns pinned complete WebPs and inspected illustration alternatives' => static function (): void {
+    'Library media returns pinned complete WebPs and inspected image alternatives' => static function (): void {
         $expected = [
             '/assets/builder-demos/studio-hero.webp' => ['500a08eb2a1ba16568d4d832b7171879088f0420c52548ba8eabd96b4ffaf498', 1280, 853],
             '/assets/builder-demos/studio-detail.webp' => ['681ec621417d35bc628d296ba20369f9b5532e2175b2bb1a21e4e08a67ae39dc', 1040, 693],
@@ -62,6 +68,12 @@ return [
             '/assets/builder-demos/stay-detail.webp' => ['5d4d951f20b69eb4705d4d44f7c6344adfdb9617cadc2023e9a2f149874ca61e', 1040, 693],
             '/assets/builder-demos/auto-hero.webp' => ['1d4d0192da4a2d2e3d527b53102be97b443161fe7ba65735e9fa87aa4ee0e92e', 1280, 853],
             '/assets/builder-demos/auto-detail.webp' => ['c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f', 1040, 693],
+            '/assets/builder-demos/flowers-hero.webp' => ['9f2795c122bd10c0c4397e9f9e8c9b92cce7bed0980ed94fa5cb515a6a2b7af0', 1536, 1024],
+            '/assets/builder-demos/flowers-detail.webp' => ['803a0e6eb21cddd58f687a5877a0992cae9f654a6ab901ebd911222496641f6e', 1536, 1024],
+            '/assets/builder-demos/surf-hero.webp' => ['34921d8e20bb3a38d86ff7f2cd8ab17a6d8b7521b28b08ebd17478e9b50f0d0c', 1536, 1024],
+            '/assets/builder-demos/surf-detail.webp' => ['56db98a9229a18f7b8c67e16c16dbf59a97d4e58a8b297f035b58ce159c149ca', 1536, 1024],
+            '/assets/builder-demos/vinyl-hero.webp' => ['82095e725a0cde896662c5d2b2ba4f7a1286c0c5c887752293b5702c548246c5', 1536, 1024],
+            '/assets/builder-demos/vinyl-detail.webp' => ['3a9d001b35748fb434dee7de6ddc73a4133e8d95c789d483ff1aea08d9868e84', 1536, 1024],
         ];
         $alternatives = [];
         foreach ($expected as $path => [$hash, $width, $height]) {
@@ -74,11 +86,15 @@ return [
             test_assert_true(is_array($image));
             test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
             $alternative = BuilderLibraryMedia::alternative($path);
-            test_assert_true(str_starts_with($alternative, 'Illustrated '));
+            if (preg_match('~/(flowers|surf|vinyl)-(hero|detail)\.webp$~', $path)) {
+                test_assert_true(strlen($alternative) > 20 && !str_starts_with($alternative, 'Illustrated '));
+            } else {
+                test_assert_true(str_starts_with($alternative, 'Illustrated '));
+            }
             test_assert_true(strlen($alternative) < 400 && !str_contains($alternative, '/assets/'));
             $alternatives[] = $alternative;
         }
-        test_assert_same(10, count(array_unique($alternatives)));
+        test_assert_same(16, count(array_unique($alternatives)));
     },
     'Library byte checks reject tampering truncation swapping oversize and path aliases without asset writes' => static function (): void {
         $path = '/assets/builder-demos/studio-hero.webp';

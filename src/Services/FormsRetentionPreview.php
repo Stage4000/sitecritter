@@ -21,6 +21,17 @@ final class FormsRetentionPreview
         return $date;
     }
 
+    /** @return list<array{days:int,before:string}> */
+    public static function dateShortcuts(DateTimeImmutable $now): array
+    {
+        $today = $now->setTimezone(new DateTimeZone('UTC'))->setTime(0, 0);
+        $shortcuts = [];
+        foreach ([30, 90, 365] as $days) {
+            $shortcuts[] = ['days'=>$days, 'before'=>$today->sub(new \DateInterval('P'.$days.'D'))->format('Y-m-d')];
+        }
+        return $shortcuts;
+    }
+
     /** Return the equivalent inclusive filter without widening an unrepresentable range. */
     public static function historyThrough(?string $cutoff): ?string
     {
