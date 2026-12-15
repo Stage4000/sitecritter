@@ -11,12 +11,13 @@ import {createRenderer, previewFrame, fitPreview, localImages, connectPagePrevie
 import {connectSiteDesign} from './builder-canvas-site.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
+import {connectPageHistory} from './builder-canvas-history.js?v=1';
 import {connectReleasePanel} from './builder-canvas-release.js?v=2';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish, reviewLink = false}) {
+export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish, compareHistory = false, reviewLink = false}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -152,6 +153,15 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         tools.hide();
         mover?.cancel();
     }
+    connectPageHistory({
+        dialog, form, render, read, payload, signal, saving, prepare, recovery,
+        apply(next, focus) {
+            showPage(false);
+            changeStack(() => recovery.apply(next, focus));
+            inspector.show('content');
+            picker.focus();
+        },
+    });
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare,
         frame: () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
@@ -720,6 +730,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             inspector.reveal(actions.length === 1 ? actions[0] : null);
         }
         dialog.scrollTop = 0;
+        if (compareHistory) find('.visual-tools [data-history-open]')?.click();
     } catch (error) {
         close();
         throw error;

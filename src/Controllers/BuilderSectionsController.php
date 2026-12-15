@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderAuthoredCatalog;
 use App\Services\BuilderFooterEdit;
+use App\Services\BuilderPageHistory;
 use App\Services\BuilderReleasePreview;
 use App\Services\BuilderSiteDesignEditor;
 use App\Services\BuilderSiteStyles;
@@ -70,6 +71,43 @@ final class BuilderSectionsController
         } catch (\PDOException | \JsonException) {
             return new Response('{}', 503, $headers);
         } catch (\RuntimeException | DomainException) {
+            return new Response('{}', 404, $headers);
+        }
+    }
+
+    /** @psalm-api Read saved versions without writing to the page. */
+    public function history(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+        ];
+        $user = $this->app->auth()->refreshUser();
+        $token = $request->bodyInput('_csrf');
+        $identity = $request->bodyInput('identity');
+        if ($user === null || !$this->direct($user) || !is_string($token)
+            || !CsrfToken::verify($token) || !is_string($identity)) {
+            return new Response('{}', 403, $headers);
+        }
+        try {
+            $source = $this->optionalId($request->bodyInput('source'));
+            $before = $this->optionalId($request->bodyInput('before'));
+            if ($source !== null && $before !== null) {
+                return new Response('{}', 400, $headers);
+            }
+            $history = (new BuilderPageHistory($this->app))->read(
+                $this->id($user['id'] ?? null), $this->id($user['customer_id'] ?? null),
+                $this->id($request->route('id')), $this->id($request->route('pageId')), $identity,
+                $this->id($request->bodyInput('revision')), $source, $before
+            );
+            if ($history === null) return new Response('{}', 409, $headers);
+            return new Response(json_encode($history, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+        } catch (BuilderSectionValidationException) {
+            return new Response('{}', 400, $headers);
+        } catch (\PDOException | \JsonException) {
+            return new Response('{}', 503, $headers);
+        } catch (DomainException | \RuntimeException) {
             return new Response('{}', 404, $headers);
         }
     }

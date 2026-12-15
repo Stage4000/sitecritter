@@ -49,6 +49,9 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 <button type="button" data-site-header class="studio-button" aria-haspopup="dialog">Header &amp; menu</button>
                 <button type="button" data-site-footer class="studio-button" aria-haspopup="dialog">Site footer</button>
                 <button type="button" data-site-styles class="studio-button" aria-haspopup="dialog">Site styles</button>
+                <?php if ($canvasHasHistory): ?>
+                    <button type="button" data-history-open class="studio-button" aria-haspopup="dialog">Page history</button>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
         <?php $headerAccent = false; require __DIR__ . '/builder-accent-controls.php'; ?>

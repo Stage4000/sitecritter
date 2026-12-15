@@ -110,6 +110,7 @@ $app->router()->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSe
 $app->router()->post('/services/{id}/builder/header', [App\Controllers\BuilderSectionsController::class, 'header']);
 $app->router()->post('/services/{id}/builder/footer', [App\Controllers\BuilderSectionsController::class, 'footer']);
 $app->router()->post('/services/{id}/builder/styles', [App\Controllers\BuilderSectionsController::class, 'styles']);
+$app->router()->post('/services/{id}/builder/pages/{pageId}/history', [App\Controllers\BuilderSectionsController::class, 'history']);
 $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);

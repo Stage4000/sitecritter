@@ -320,7 +320,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 <ul data-draft-errors class="mb-2" hidden></ul>
                 <a data-draft-recovery class="btn btn-outline-secondary" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved page in a new tab to compare</a>
             </div>
-            <p data-draft-loaded-guidance class="small text-muted" hidden>Quality checks and revision history reflect when you opened this editor. <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved copy</a> to check them again.</p>
+            <p data-draft-loaded-guidance class="small text-muted" hidden>The checks and revision list below reflect the draft you opened. <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved copy</a> to check them again.</p>
         <?php endif; ?>
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
@@ -469,9 +469,18 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                             <h2 class="h5 mb-3" id="builder-revision-history" tabindex="-1">Revision history</h2>
                             <?php $restoreEnabled = empty($draft_unsaved) && ($access_policy ?? null) === null && (int) ($page['current_revision_id'] ?? 0) > 0; ?>
                             <?php if ($restoreEnabled): ?>
-                                <p class="small text-body-secondary">Restore an earlier design as a new draft. This replaces the open editor’s content, not its address or live page.</p>
+                                <?php if (!empty($canvasHasHistory)): ?>
+                                    <button type="button" data-compare-page-history hidden aria-haspopup="dialog"
+                                            class="btn btn-outline-primary mb-2" style="min-height:44px">Compare saved blocks</button>
+                                <?php endif; ?>
+                                <p class="small text-body-secondary" data-restore-explanation>Restore an earlier design as a new draft. The page address and live site stay the same.</p>
+                                <p class="small text-body-secondary" data-restore-paused hidden>
+                                    This list reflects the draft you opened.
+                                    <a href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>#builder-revision-history"
+                                       target="_blank" rel="noopener noreferrer">Open the latest history in a new tab</a> to restore a full design.
+                                </p>
                             <?php endif; ?>
-                            <div class="vstack gap-2">
+                            <fieldset class="vstack gap-2" data-revision-actions aria-labelledby="builder-revision-history">
                                 <?php foreach ($page['revisions'] as $revision): ?>
                                     <div class="border rounded p-2 bg-body-tertiary small d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                         <span>Revision <?= e((string) $revision['revision_number']) ?></span>
@@ -487,7 +496,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                                         <?php endif; ?>
                                     </div>
                                 <?php endforeach; ?>
-                            </div>
+                            </fieldset>
                         </div>
                     </div>
                 <?php endif; ?>
@@ -1349,4 +1358,4 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-3" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-4" defer></script><?php endif; ?>

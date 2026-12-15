@@ -1699,19 +1699,21 @@
             // Place overrides after the shared block-studio.css on this form.
             if (!link.isConnected) studio.before(link);
         });
-        const openDesign = async () => {
+        const historyButton = form.querySelector('[data-compare-page-history]');
+        const openDesign = async event => {
             if (canvasButton.disabled) return;
+            const compareHistory = Boolean(historyButton && event?.currentTarget === historyButton);
             canvasButton.disabled = true;
             const unavailable = studio.querySelector('[data-canvas-error]');
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=14'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=15'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
-                    form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps, rememberUpload,
+                    form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps, rememberUpload, compareHistory,
                     reviewLink: Boolean(launch && requested[2] && location.hash === requested[0]),
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
@@ -1727,6 +1729,27 @@
                     }),
                     select(index) { activeBlock = stack[index] || null; },
                     move, restoreHistory,
+                    recovery: {
+                        names,
+                        problem(next) {
+                            const previous = history[historyIndex];
+                            const bytes = JSON.stringify({stack: next, removedBlocks}).length * 2;
+                            if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
+                                return 'This change is too large to undo safely. Save your draft before recovering blocks.';
+                            }
+                            if (new TextEncoder().encode(JSON.stringify(next)).length > 262144) {
+                                return 'This would make the page too large to save. Try a smaller block.';
+                            }
+                            return '';
+                        },
+                        apply(next, focus) {
+                            sectionGeneration++;
+                            stack = next;
+                            activeBlock = stack[focus];
+                            sync();
+                            draw();
+                        },
+                    },
                     applyStyle(style) {
                         if (!activeBlock) return;
                         // Preserve the layout, illustration and any type-specific settings.
@@ -1766,7 +1789,8 @@
                     },
                     finish(index) {
                         if (designTarget.test(location.hash)) window.history.replaceState(window.history.state, '', location.pathname + location.search);
-                        if (stack.length) focusCard(index);
+                        if (compareHistory) historyButton.focus();
+                        else if (stack.length) focusCard(index);
                         else paletteTriggers[0].focus();
                         setStatus('Back in the page editor. Save your draft to keep any changes.');
                     }
@@ -1780,6 +1804,10 @@
             }
         };
         canvasButton.addEventListener('click', openDesign);
+        if (historyButton) {
+            historyButton.hidden = false;
+            historyButton.addEventListener('click', openDesign);
+        }
         contentLink?.setAttribute('aria-haspopup', 'dialog');
         contentLink?.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

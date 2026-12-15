@@ -204,6 +204,30 @@ style lasts until the visual editor closes.
    restores the previous design. **Cancel** or **Escape** closes the browser
    without applying anything. Save the draft separately when ready.
 
+## Recover saved blocks
+
+Open **Pages → Page history** or **Page setup → Page history** on a saved page.
+Choose a version by date or use **Older version** and **Newer version**. Switch
+between the saved version and **In editor** to compare the same page with
+your current settings. The block list shows exact matches, including moves.
+Choose **Hide matches** to focus on changed or missing blocks. You can
+use Tab and Enter to select blocks from the list.
+
+Choose a block and where it belongs. If a single block is missing between
+two matching neighbors, the editor suggests that position. Your own choice
+takes precedence. **Preview placement** lets you try it
+alongside your edits. Choose **Insert block** to keep both copies, or select
+a block to replace and confirm. **Use all blocks** replaces the page’s block
+list after confirmation. The page name, address, access and site settings stay
+in place. Escape backs out of a confirmation or preview.
+
+Each recovery is one undoable edit. Save the draft when ready, then review
+and publish separately. If the draft changed in another tab, history offers
+to open the latest draft in a new tab so you can keep your current edits.
+Only unrestricted versions with supported blocks and available media can
+be used. For a full design restore, save your work and open the latest
+**Revision history** on the page form.
+
 ## Preview, save and publish
 
 1. **Preview** opens a read-only page at the device width you chose. Try

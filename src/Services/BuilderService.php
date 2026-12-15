@@ -553,8 +553,8 @@ class BuilderService
 
             $query = $pdo->prepare('SELECT content_json FROM website_page_revisions WHERE id = :revision AND page_id = :page' . $lock);
             $query->execute(['revision' => $sourceRevision, 'page' => $pageId]);
-            $old = self::restorableDraftSchema($query->fetchColumn());
-            $current = self::restorableDraftSchema($page['current_content_json'] ?? null);
+            $old = BuilderPageHistory::schema($query->fetchColumn());
+            $current = BuilderPageHistory::schema($page['current_content_json'] ?? null);
             $restored = array_replace($current, ['version' => $old['version'], 'theme' => $old['theme'], 'sections' => $old['sections']]);
 
             $id = $this->insertRevision($pageId, (int) $page['latest_revision_number'] + 1, $restored);
@@ -570,33 +570,6 @@ class BuilderService
             $this->app->audit()->log($actorUserId, 'builder.page_draft_restored', 'website_page', $pageId,
                 ['service_id' => $serviceId, 'source_revision_id' => $sourceRevision, 'previous_revision_id' => $expectedCurrent, 'revision_id' => $id]);
         });
-    }
-
-    /** @return array{version:int,theme:array<mixed>,sections:list<array<mixed>>, ...} */
-    private static function restorableDraftSchema(mixed $json): array
-    {
-        return self::verifiedRestorableDraft(is_string($json) ? json_decode($json, true) : null);
-    }
-
-    /** @return array{version:int,theme:array<mixed>,sections:list<array<mixed>>, ...} */
-    private static function verifiedRestorableDraft(mixed $schema): array
-    {
-        if (!is_array($schema) || !is_int($schema['version'] ?? null) || !in_array($schema['version'], [1, BuilderBlockStack::VERSION], true)
-            || !isset($schema['theme'], $schema['sections']) || !is_array($schema['theme'])
-            || !is_array($schema['sections']) || !array_is_list($schema['sections']) || array_key_exists('page_access', $schema)) {
-            throw new BuilderPageValidationException(['revision' => 'Only another verified, unrestricted saved design on this page can be restored.']);
-        }
-        $schema['sections'] = array_map(
-            /** @return array<mixed> */
-            static function (mixed $section): array {
-                if (!is_array($section) || !is_string($section['type'] ?? null)) {
-                    throw new BuilderPageValidationException(['revision' => 'That saved design is not compatible with this editor.']);
-                }
-                return $section;
-            },
-            $schema['sections']
-        );
-        return $schema;
     }
 
     public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
@@ -1162,7 +1135,7 @@ class BuilderService
         if (!is_int($number)) {
             throw new RuntimeException('The saved design is not available.');
         }
-        return ['number' => $number, 'schema' => self::restorableDraftSchema($row['content_json'] ?? null)];
+        return ['number' => $number, 'schema' => BuilderPageHistory::schema($row['content_json'] ?? null)];
     }
 
     /**
@@ -1645,25 +1618,13 @@ class BuilderService
     {
         $blocks = BuilderBlockStack::stored($current);
         if (($input['content_mode'] ?? null) === 'blocks') {
-            $paths = [];
-            $service = (int) ($website['service_id'] ?? 0);
-            $websiteId = (int) ($website['id'] ?? 0);
-            foreach ($blocks ?? [] as $currentBlock) {
-                foreach (BuilderPrivateProjectMedia::placements($currentBlock) as $path) {
-                    try {
-                        $id = BuilderPrivateProjectMedia::idAt($path,$service);
-                        (new BuilderPrivateProjectMedia($this->app))->read($websiteId,$id);
-                        $paths[$path] = true;
-                    } catch (\DomainException) {
-                        throw new BuilderPageValidationException(['block_stack_json'=>'A saved private project picture could not be verified.']);
-                    }
-                }
-            }
             $blocks = BuilderBlockStack::parse(
                 $input['block_stack_json'] ?? null,
                 (array) ($website['assets'] ?? []),
                 (string) $this->app->config('url'),
-                array_keys($paths)
+                (new BuilderPrivateProjectMedia($this->app))->verifiedPaths(
+                    (int) ($website['id'] ?? 0), (int) ($website['service_id'] ?? 0), $blocks ?? []
+                )
             );
         }
         if ($blocks === null) {

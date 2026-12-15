@@ -1,9 +1,16 @@
+<?php
+$canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_policy ?? null) === null
+    && (int) ($page['current_revision_id'] ?? 0) > 0;
+?>
 <template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>"
           data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
     <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=1">
+    <?php if ($canvasHasHistory): ?>
+        <link rel="stylesheet" href="/assets/builder-canvas-history.css?v=1">
+    <?php endif; ?>
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
@@ -88,6 +95,14 @@
                     </button>
                 <?php endif; ?>
                 <button type="button" data-canvas-review aria-haspopup="dialog" aria-label="Preview page" title="Preview page" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Zm7 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span>Preview</span></button>
+                <?php if ($canvasHasHistory): ?>
+                    <button type="button" data-history-open aria-haspopup="dialog" title="Page history" aria-label="Page history">
+                        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/>
+                        </svg>
+                        <span>History</span>
+                    </button>
+                <?php endif; ?>
                 <button type="button" data-canvas-setup aria-controls="visual-inspector" aria-pressed="false" title="Page setup">
                     <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 10.5 22.5 13.5 19.9 13.5 18.6 16.5 20.5 18.4 18.4 20.5 16.5 18.6 13.5 19.9 13.5 22.5 10.5 22.5 10.5 19.9 7.5 18.6 5.6 20.5 3.5 18.4 5.4 16.5 4.1 13.5 1.5 13.5 1.5 10.5 4.1 10.5 5.4 7.5 3.5 5.6 5.6 3.5 7.5 5.4 10.5 4.1 10.5 1.5 13.5 1.5 13.5 4.1 16.5 5.4 18.4 3.5 20.5 5.6 18.6 7.5 19.9 10.5Z"/><circle cx="12" cy="12" r="3.5"/></svg><span>Page setup</span>
                 </button>
@@ -253,6 +268,7 @@
         <?php require __DIR__ . '/builder-canvas-links.php'; ?>
         <?php require __DIR__ . '/builder-canvas-media.php'; ?>
         <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-site.php'; ?>
+        <?php if ($canvasHasHistory) require __DIR__ . '/builder-canvas-history.php'; ?>
         <?php require __DIR__ . '/builder-canvas-release.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">

@@ -54,6 +54,7 @@ try {
     $router->post('/services/{id}/builder/header', [App\Controllers\BuilderSectionsController::class, 'header']);
     $router->post('/services/{id}/builder/footer', [App\Controllers\BuilderSectionsController::class, 'footer']);
     $router->post('/services/{id}/builder/styles', [App\Controllers\BuilderSectionsController::class, 'styles']);
+    $router->post('/services/{id}/builder/pages/{pageId}/history', [App\Controllers\BuilderSectionsController::class, 'history']);
     $router->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
     $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
         (new App\Controllers\TemplatePreviewController($app))->show($request));
