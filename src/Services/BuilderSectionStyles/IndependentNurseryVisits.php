@@ -110,7 +110,7 @@ final class IndependentNurseryVisits
 [data-builder-block][data-layout="section-content-garden-nursery-plan-a-visit-leaf"] .builder-reading-before{grid-area:2/1}
 [data-builder-block][data-layout="section-content-garden-nursery-plan-a-visit-leaf"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-nursery-visit-stock-availability-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
-[data-builder-block][data-layout="section-facts-nursery-visit-stock-availability-keys"] .builder-fact-list>li:nth-child(3){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-nursery-visit-stock-availability-keys"] .builder-fact-list>li:is(:nth-child(3),:only-child,:last-child:nth-child(2n+4)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-garden-shop-send-space-photo-request"]>.shell{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
 [data-builder-block][data-layout="section-cta-garden-shop-send-space-photo-request"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-garden-shop-send-space-photo-request"]>.shell .content-copy{grid-area:2/1}
@@ -155,6 +155,7 @@ final class IndependentNurseryVisits
 [data-builder-block][data-layout="section-facts-nursery-plant-order-readback-cues"] .builder-fact-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-facts-nursery-plant-order-readback-cues"] .builder-fact-list>li:is(:first-child,:nth-child(4)){grid-column:span 8}
 [data-builder-block][data-layout="section-facts-nursery-plant-order-readback-cues"] .builder-fact-list>li:is(:nth-child(2),:nth-child(3)){grid-column:span 4}
+[data-builder-block][data-layout="section-facts-nursery-plant-order-readback-cues"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-garden-shop-return-with-label-note"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-garden-shop-return-with-label-note"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-independent-nursery-delivery-pickup-change"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.84rem}
