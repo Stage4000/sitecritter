@@ -112,7 +112,7 @@ final class IndependentScreeningPrograms
 [data-builder-block][data-layout="section-content-film-program-poster-and-intent-leaf"] .builder-reading-after{grid-area:3/2}
 [data-builder-block][data-layout="section-facts-cinema-entry-stub-tiers"] .builder-fact-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-facts-cinema-entry-stub-tiers"] .builder-fact-list>li:nth-child(2){border-inline-start:1px solid var(--fp-line)}
-[data-builder-block][data-layout="section-facts-cinema-entry-stub-tiers"] .builder-fact-list>li:nth-child(3){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.55rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-cinema-entry-stub-tiers"] .builder-fact-list>li:is(:nth-child(3),:only-child,:last-child:nth-child(2n+4)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.55rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-screening-show-of-interest-marquee"]>.shell{max-width:56rem}
 [data-builder-block][data-layout="section-cta-screening-show-of-interest-marquee"] h2{max-width:18ch}
 [data-builder-block][data-layout="section-cards-film-program-double-feature-deck"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}

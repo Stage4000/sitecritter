@@ -19,8 +19,8 @@ after(async () => {
     await browser?.close();
     if (process.env.PANEL_FIELD_LABELS_REPORT) writeFileSync(resolve(process.env.PANEL_FIELD_LABELS_REPORT), JSON.stringify({ scope: 'synthetic native panel names/references; not screen-reader or login acceptance', inputs: entries.length, reports }, null, 2) + '\n');
 });
-async function open(t, entry, width = 390) {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: 950 } });
+async function open(t, entry, width = 390, { javaScriptEnabled = false, expandDetails = !javaScriptEnabled } = {}) {
+    const context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 950 } });
     t.after(() => context.close());
     await context.route('**/*', route => {
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Label checks do not submit any action');
@@ -41,14 +41,105 @@ async function open(t, entry, width = 390) {
         if (url.pathname === '/assets/article-body.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/article-body.css', import.meta.url))});
         if (url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/paid-member-workspace.css', import.meta.url))});
         if (url.pathname === '/assets/builder-sections.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/builder-sections.css', import.meta.url))});
-        if (['/assets/block-studio.css', '/assets/media-library.css'].includes(url.pathname)) return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        if (['/assets/block-studio.css', '/assets/media-library.css', '/assets/customer-directory.css',
+            '/support/inbox.css', '/assets/staff-support-inbox.css', '/support/batch-triage.css',
+            '/assets/builder-starters.css', '/assets/paid-access-workspace.css'].includes(url.pathname)) {
+            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
+        }
         if (['/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) return route.fulfill({contentType:'image/webp', body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         return route.abort();
     });
     const page = await context.newPage(); await page.goto('https://labels.example.test/' + entry.file);
-    await page.locator('details').evaluateAll(items => { for (const item of items) item.open = true; });
+    if (expandDetails) await page.locator('details').evaluateAll(items => { for (const item of items) item.open = true; });
     return page;
 }
+
+for (const [view, field, aside] of [
+    ['customer/profile', '#profile-full_name', '.site-account-aside'],
+    ['admin/customer-new', '#customer-name', '.site-customer-create-next'],
+    ['customer/email-alert-settings', '#alert-recipient', '.email-alert-help'],
+]) {
+    for (const javaScriptEnabled of [false, true]) test(`${view}: field, help and navigation fit at 200% text, JS ${javaScriptEnabled}`, { timeout: 30000 }, async t => {
+        const entry = entries.find(item => item.view === view);
+        assert.ok(entry, 'Exercise the actual form fixture');
+        const page = await open(t, entry, 1024, { javaScriptEnabled });
+        const input = page.locator(field);
+        const help = page.locator(aside);
+        const home = page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link');
+        const finder = page.getByRole('button', { name: 'Find a tool', exact: true });
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        // The global sidebar and the site navigation use different breakpoints.
+        for (const width of [1024, 1200, 1280, 1440]) {
+            await page.setViewportSize({ width, height: 950 });
+            const box = await input.boundingBox();
+            const note = await help.boundingBox();
+            assert.ok(box && box.width >= 160 && box.x >= 0 && box.x + box.width <= width, `Usable field at ${width}px`);
+            assert.ok(note && note.y > box.y + box.height && note.x + note.width <= width, `Stack guidance at ${width}px`);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+            const link = await home.boundingBox();
+            assert.ok(link && link.height >= 44);
+            if (javaScriptEnabled) {
+                const tool = await finder.boundingBox();
+                assert.ok(tool && tool.width >= 44 && tool.height >= 44);
+                assert.ok(link.x + link.width <= tool.x, `Separate click targets at ${width}px`);
+                assert.ok(tool.x + tool.width <= width);
+            } else {
+                assert.equal(await finder.count(), 0);
+            }
+        }
+        if (javaScriptEnabled) {
+            await page.setViewportSize({ width: 1024, height: 950 });
+            await home.focus();
+            await page.keyboard.press('Tab');
+            assert.ok(await finder.evaluate(el => el.matches(':focus')));
+            await page.keyboard.press('Enter');
+            await page.locator('#panel-tool-query:focus').waitFor();
+            await page.keyboard.press('Escape');
+            assert.ok(await finder.evaluate(el => el.matches(':focus')));
+        }
+        await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+        await page.setViewportSize({ width: 1600, height: 950 });
+        const box = await input.boundingBox();
+        const note = await help.boundingBox();
+        assert.ok(box && note && note.x > box.x + box.width, 'Room for parallel guidance on desktop');
+    });
+}
+for (const view of ['customer/builder-page-form', 'customer/paid-access-index']) {
+    const forms = entries.filter(entry => entry.view === view && entry.id.startsWith('page-'));
+    assert.ok(forms.length >= (view === 'customer/builder-page-form' ? 2 : 1));
+    for (const entry of forms) test(`${entry.id}: large text keeps every site tool reachable without scripts`, { timeout: 30000 }, async t => {
+        const page = await open(t, entry, 1280, { expandDetails: false });
+        const nav = page.locator('.site-navigation');
+        const wide = nav.locator('.site-navigation-wide');
+        const summary = nav.locator('summary');
+        assert.ok(await wide.isVisible());
+        const links = await wide.locator('a').evaluateAll(items => items.map(a => a.href));
+        assert.ok(links.length > 0);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.equal(await wide.isVisible(), false);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280);
+        await summary.press('Enter');
+        await page.keyboard.press('Tab');
+        const tools = nav.locator('.site-navigation-compact a:visible');
+        assert.ok(await tools.first().evaluate(el => el.matches(':focus')));
+        assert.deepEqual(await tools.evaluateAll(items => items.map(a => a.href)), links);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280);
+    });
+}
+
+test('Staff ticket controls leave room for both status and assignment at 200% text', { timeout: 30000 }, async t => {
+    const page = await open(t, entries.find(entry => entry.view === 'admin/support-inbox'), 1280);
+    await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+    for (const width of [1200, 1201, 1280, 1440, 1600]) {
+        await page.setViewportSize({ width, height: 950 });
+        for (const control of [page.locator('#ticket-status'), page.locator('#assigned'), page.getByRole('button', { name: 'Update ticket' })]) {
+            const box = await control.boundingBox();
+            assert.ok(box && box.width >= 150 && box.x + box.width <= width, `${control} at ${width}px`);
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+});
+
 for (const entry of entries) test(`${entry.id} ${entry.view}: native controls have names and valid references`, { timeout: 30000 }, async t => {
     const page = await open(t, entry);
     const result = await page.evaluate(() => {

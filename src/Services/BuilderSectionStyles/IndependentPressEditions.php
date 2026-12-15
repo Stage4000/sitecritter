@@ -91,6 +91,8 @@ final class IndependentPressEditions
 [data-builder-block][data-layout="section-content-small-press-release-introduction-spine"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:2/2}
 [data-builder-block][data-layout="section-content-small-press-release-introduction-spine"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 [data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li strong{padding-block-end:.42rem;border-block-end:3px double var(--ip-line)}
 [data-builder-block][data-layout="section-cta-literary-reading-reserve-margin-stop"]>.shell{grid-template-columns:repeat(12,minmax(0,1fr))}
 [data-builder-block][data-layout="section-cta-literary-reading-reserve-margin-stop"]>.shell>.builder-block-copy{grid-column:1/-1}

@@ -110,7 +110,7 @@ final class FamilyArchiveDigitization
 [data-builder-block][data-layout="section-content-family-archive-scan-project-starter"] .builder-reading-before{grid-area:2/1}
 [data-builder-block][data-layout="section-content-family-archive-scan-project-starter"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-family-archive-scan-intake-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
-[data-builder-block][data-layout="section-facts-family-archive-scan-intake-keys"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-family-archive-scan-intake-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-archive-digitization-batch-sample-request"]>.shell{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
 [data-builder-block][data-layout="section-cta-archive-digitization-batch-sample-request"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-archive-digitization-batch-sample-request"]>.shell .content-copy{grid-area:2/1}
@@ -158,6 +158,7 @@ final class FamilyArchiveDigitization
 [data-builder-block][data-layout="section-facts-archive-scan-intake-count-and-labels-readback"] .builder-fact-list>li:nth-child(2){grid-column:span 5}
 [data-builder-block][data-layout="section-facts-archive-scan-intake-count-and-labels-readback"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-archive-scan-intake-count-and-labels-readback"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
+[data-builder-block][data-layout="section-facts-archive-scan-intake-count-and-labels-readback"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-archive-scan-privacy-first-pass-cues"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-archive-scan-privacy-first-pass-cues"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-family-archive-scan-edit-and-order-questions"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.85rem}
