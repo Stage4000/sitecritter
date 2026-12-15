@@ -1,0 +1,189 @@
+<style>
+/* The launch checklist also appears in narrow customer workspaces beside both sidebars. */
+.site-launch-checklist { overflow-wrap: anywhere; }
+.site-launch-checklist > summary .health-preview { font-weight: 600; }
+.site-health { container: launch-checks / inline-size; overflow-wrap: anywhere; scroll-margin-top: 5rem; }
+.site-launch-checklist[open] > summary .health-preview { display: none; }
+.site-product-panel .site-launch-checklist .site-health > .card-body { padding: .85rem .25rem 0; }
+.site-health #site-health-heading { font-weight: 730; letter-spacing: -.025em; margin: 0 0 .32rem; }
+.site-health .health-intro { font-size: .94rem; color: var(--dash-muted, #635d66); }
+.site-health :is(.site-health-priority,.site-health-coverage-notice) {
+    display: grid;
+    gap: .75rem 1.25rem;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--dash-edge, #d8d3da);
+    border-radius: .85rem;
+}
+.site-health .site-health-priority {
+    border-inline-start: .25rem solid var(--dash-action, #b42332);
+    background: var(--dash-next, var(--health-priority, #fff0f1));
+    background-image: linear-gradient(45deg, transparent 66%, color-mix(in srgb, var(--dash-action, #b42332) 8%, transparent) 66%);
+    background-position: right top;
+    background-size: 4.25rem 4.25rem;
+    background-repeat: no-repeat;
+}
+.site-health :is(.site-health-priority,.site-health-coverage-notice) h3 {
+    margin: 0 0 .35rem;
+    font-size: 1.05rem;
+    line-height: 1.35;
+    font-weight: 700;
+    text-wrap: pretty;
+}
+.site-health :is(.site-health-priority,.site-health-coverage-notice) p {
+    margin: 0;
+    font-size: .925rem;
+    line-height: 1.5;
+    max-width: 68ch;
+}
+.site-health .site-health-priority .health-context { margin-bottom: .3rem; font-size: .85rem; }
+.site-health .site-health-priority .health-next {
+    justify-self: start;
+    gap: .65rem;
+    font-size: .925rem;
+    font-weight: 650;
+    border: 1px solid currentColor;
+    background: var(--dash-surface, var(--health-panel, #fff));
+    border-radius: .6rem;
+    padding: .65rem .85rem;
+    text-decoration: none;
+}
+.site-health .site-health-priority .health-next svg { flex: none; }
+.site-health .site-health-priority .health-next:is(:hover, :focus-visible) span { text-decoration: underline; }
+.site-health :is(.site-health-priority,.site-health-coverage-notice) .health-next { min-width: 0; }
+.site-health .site-health-coverage-notice { border-inline-start: .25rem solid var(--dash-warning-ink, #6c4208); }
+.site-health .health-check-index { scroll-margin-top: 5rem; }
+.site-health .health-check-index:focus-visible { outline: 3px solid var(--health-focus,var(--dash-action,#b42332)); outline-offset: 4px; }
+.site-health .health-check-index ul { display: grid; gap: .65rem; grid-template-columns: minmax(0,1fr); }
+.site-health .health-check-index .health-next {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    align-items: center;
+    gap: .14rem .6rem;
+    height: 100%;
+    padding: .85rem;
+    border-radius: .75rem;
+    border: 1px solid var(--dash-edge,#d8d3da);
+    text-decoration: none;
+    background: var(--dash-surface,var(--health-panel,#fff));
+}
+.site-health .health-check-index .health-next:is(:hover,:focus-visible) { border-color: currentColor; }
+.site-health .health-check-index .health-next > span {
+    color: var(--dash-ink,var(--health-label,#242126));
+    font-weight: 650;
+    line-height: 1.35;
+}
+.site-health .health-check-index .health-next:is(:hover,:focus-visible) > span { text-decoration: underline; }
+.site-health .health-check-index small {
+    color: var(--dash-muted,#635d66);
+    grid-column: 2;
+    font-size: .825rem;
+    line-height: 1.4;
+}
+.site-health .health-check-index strong { grid-column: 3; grid-row: 1 / 3; }
+@container launch-checks (min-width: 46rem) {
+    .site-health :is(.health-check-index ul, .health-records) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .site-health .health-records { column-gap: 2rem; }
+    .site-health :is(.site-health-priority,.site-health-coverage-notice) { grid-template-columns: minmax(0, 1fr) fit-content(36%); }
+}
+@container launch-checks (max-width: 26rem) {
+    .site-health .health-check-index .health-next { gap: .25rem .5rem; padding: .7rem; }
+    .site-health .health-check-index strong { grid-row: 1; }
+    .site-health .health-check-index small { grid-column: 2 / -1; }
+}
+@container launch-checks (max-width: 17rem) {
+    .site-health .health-check-index .health-next { grid-template-columns: minmax(0,1fr) auto; }
+    .site-health .health-check-index svg { display: none; }
+    .site-health .health-check-index strong { grid-column: 2; }
+    .site-health .health-check-index small { grid-column: 1 / -1; }
+    .site-health .site-health-priority .health-next svg { display: none; }
+    .site-health :is(.site-health-priority,.site-health-coverage-notice) { padding: .85rem; }
+}
+@container launch-checks (max-width: 13.5rem) {
+    .site-health .health-check-index .health-next { grid-template-columns: minmax(0,1fr); padding: .65rem; }
+    .site-health .health-check-index :is(strong,small) { grid-column: 1; grid-row: auto; justify-self: start; }
+    .site-health .site-health-priority .health-next { padding-inline: .25rem; }
+}
+.site-health .health-record {
+    padding-block: 1.15rem;
+    border-top: 1px solid var(--dash-edge,#d8d3da);
+    font-size: .95rem;
+}
+.site-health .health-record .health-check-target { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-weight: 700; }
+.site-health .health-record p { max-width: 75ch; margin-bottom: .5rem; }
+.site-health .health-record > .small { color: var(--dash-muted,#635d66); }
+.site-health .health-record > .health-next { font-weight: 650; }
+.site-health .health-record:has(> .health-check-target:target) { border-top-color: var(--dash-action,#b42332); }
+.site-health #site-health-manual-steps { scroll-margin-top: 5rem; }
+.site-health #site-health-manual-steps:focus-visible { outline: 3px solid var(--dash-action,#b42332); outline-offset: 3px; }
+@media (max-width: 47.999rem) {
+    .site-product-panel .site-launch-checklist { padding-inline: .8rem; }
+    .site-launch-checklist > summary .health-preview { margin-top: .4rem; width: fit-content; max-width: 100%; }
+}
+@media (forced-colors: active) {
+    .site-health .health-check-index .health-next,
+    .site-health .site-health-priority .health-next { border-color: LinkText; }
+    .site-health .site-health-priority { border-color: Highlight; }
+}
+:is(.site-health, .site-launch-checklist > summary) [data-health-tone] {
+    color:var(--dash-muted,#635d66); background:var(--dash-subtle,#f5f3f6);
+    font-size:.85rem; line-height:1.4; padding:.2rem .6rem; border-radius:.5rem;
+}
+:is(.site-health, .site-launch-checklist > summary) [data-health-tone="danger"] { color:var(--dash-danger,#b42338); background:var(--dash-danger-paper,#fff0f1); }
+:is(.site-health, .site-launch-checklist > summary) [data-health-tone="warning"] { color:var(--dash-warning-ink,#6c4208); background:var(--dash-warning-paper,#fff3d5); }
+:is(.site-health, .site-launch-checklist > summary) [data-health-tone="success"] { color:var(--dash-success-ink,#125950); background:var(--dash-success-paper,#def5ee); }
+.site-health .health-return { font-size:.875rem; }
+.site-health .health-check-target, #site-dns-nameservers { scroll-margin-top: 5rem; }
+#site-dns-nameservers:target:focus-visible { outline: 3px solid var(--dash-action, #b42332); outline-offset: 3px; }
+.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
+.site-health .badge { white-space: normal; }
+.site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
+.site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
+.site-health .health-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; }
+.site-health .health-status-grid > div { border: 1px solid var(--bs-border-color, #d0d5dd); border-inline-start: 3px solid var(--dash-action, #b42332); border-radius: .5rem; padding: .75rem; }
+.site-health .health-status-grid dt { margin-bottom: .25rem; }
+.site-health .health-status-grid dd { margin-bottom: 0; font-size: .875rem; }
+.site-health .health-next:focus-visible,
+.site-health .health-manual-next:focus-visible,
+.site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
+
+/* Keep this read-only checklist legible without changing other workspace panels. */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) .site-health.card {
+        --health-priority: #35242a;
+        --health-panel: #302b33;
+        --health-label: #f6f3f5;
+        --bs-border-color: var(--dash-edge, #655c68);
+        --bs-card-border-color: var(--bs-border-color);
+        --health-focus: var(--dash-action, #ff9ba8);
+        color: var(--dash-ink, #f6f3f5);
+        background-color: var(--dash-surface, #242227);
+    }
+    :root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next) {
+        color: var(--dash-action, #ff9ba8);
+    }
+    :root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next):hover {
+        color: var(--dash-action-hover, #ffbdc6);
+    }
+}
+
+:root[data-bs-theme="dark"] .site-health.card {
+    --health-priority: #35242a;
+    --health-panel: #302b33;
+    --health-label: #f6f3f5;
+    --bs-border-color: var(--dash-edge, #655c68);
+    --bs-card-border-color: var(--bs-border-color);
+    --health-focus: var(--dash-action, #ff9ba8);
+    color: var(--dash-ink, #f6f3f5);
+    background-color: var(--dash-surface, #242227);
+}
+:root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next) {
+    color: var(--dash-action, #ff9ba8);
+}
+:root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next):hover {
+    color: var(--dash-action-hover, #ffbdc6);
+}
+
+</style>

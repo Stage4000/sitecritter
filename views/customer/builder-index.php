@@ -613,8 +613,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                         </div>
                         <div class="mb-4">
                             <label class="form-label" for="social-links">Social links</label>
-                            <textarea id="social-links" class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example"><?= e((string) ($settingsInput['social_links'] ?? $settingsSnapshot['values']['social_links'])) ?></textarea>
-                            <div class="form-text">Use one link per line in the format <code>Label | URL</code>. If you only enter a URL, the platform will derive the label.</div>
+                            <textarea id="social-links" class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example" aria-describedby="settings-social-links-help<?= isset($settingsErrors['social_links']) ? ' settings-social-links-error' : '' ?>"<?= isset($settingsErrors['social_links']) ? ' aria-invalid="true"' : '' ?>><?= e((string) ($settingsInput['social_links'] ?? $settingsSnapshot['values']['social_links'])) ?></textarea>
+                            <div class="form-text" id="settings-social-links-help">Use one link per line in the format <code>Label | URL</code>. If you only enter a URL, the platform will derive the label.</div>
+                            <?php if (isset($settingsErrors['social_links'])): ?><div class="invalid-feedback d-block" id="settings-social-links-error"><?= e((string) $settingsErrors['social_links']) ?></div><?php endif; ?>
                         </div>
                         <p id="builder-settings-status" class="small text-muted" role="status"><?= !empty($settings_unsaved) ? 'Unsaved settings changes. Save before leaving this page.' : 'No unsaved settings changes.' ?></p>
                         <div class="d-grid d-sm-flex gap-2">
