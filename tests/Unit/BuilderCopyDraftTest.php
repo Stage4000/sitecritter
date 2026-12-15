@@ -2,11 +2,37 @@
 
 declare(strict_types=1);
 
+use App\Http\Request;
 use Tests\Support\BuilderSocialLinksFixture;
 
-require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 
 return [
+    'Builder page creation validates one source before rendering an editor' => static function (): void {
+        with_builder_draft_controller(static function (BuilderDraftControllerApplication $app, BuilderSocialLinksFixture $fixture): void {
+            $path = '/services/10/builder/pages/create';
+            $request = static fn (array $query): array => builder_draft_response(
+                $app->router()->dispatch(new Request('GET', $path, $query, [], '', []), $app)
+            );
+            $before = (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM website_pages')->fetchColumn();
+            test_assert_same(200, $request(['template_page_id' => ''])['status']);
+            $copy = $request(['copy_page_id' => (string) $fixture->contactPageId]);
+            test_assert_same(200, $copy['status']);
+            test_assert_true(str_contains($copy['body'], 'data-builder-copy-guide'));
+            foreach ([
+                ['copy_page_id' => ['1']],
+                ['copy_page_id' => (string) PHP_INT_MAX . '0'],
+                ['template_page_id' => ['1']],
+                ['template_page_id' => '1a'],
+                ['copy_page_id' => (string) $fixture->contactPageId, 'template_page_id' => '1'],
+            ] as $query) {
+                $response = $request($query);
+                test_assert_same(302, $response['status']);
+                test_assert_same('/services/10/builder', $response['headers']['Location']);
+            }
+            test_assert_same($before, (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+        });
+    },
     'copy saved Builder page prefills a separate unpublished draft without changing the source' => static function (): void {
         $fixture = new BuilderSocialLinksFixture();
         try {

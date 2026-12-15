@@ -122,7 +122,8 @@
     function open(button, design = null) {
         // Only navigate the matching pages. Nothing loads until the owner asks.
         designMode = design !== null;
-        pages = designMode ? designs : triggers.map(trigger => trigger.closest('tr')).filter(row => !row.hidden);
+        pages = (designMode ? designs : triggers.map(trigger => trigger.closest('tr')))
+            .filter(row => !row.hidden);
         const index = button === browse ? 0 : pages.indexOf(design || button.closest('tr'));
         if (!pages[index]) return;
         title.textContent = designMode ? 'Design preview' : 'Saved preview';

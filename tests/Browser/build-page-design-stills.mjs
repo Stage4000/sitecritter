@@ -1,4 +1,4 @@
-// Rebuild only the five design stills from the visitor rendering
+// Rebuild the design stills from the visitor rendering
 // of synthetic, unsaved drafts. Uses the browser suite's local PHP/Chromium setup.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -43,8 +43,25 @@ try {
         await page.goto(origin + '/' + key);
         const hero = page.locator('main > section').first();
         await hero.locator('img').first().evaluate(image => image.decode());
-        const {y} = await hero.boundingBox();
-        const png = await page.screenshot({clip: {x: 0, y, width: 1200, height: 750}});
+        // Keep the 8:5 picker crop from cutting through a line of type or
+        // the first action. Let the renderer wrap at a wider desktop size.
+        let clip;
+        for (const width of [1200, 1440, 1680, 1920]) {
+            await page.setViewportSize({width, height: 1400});
+            const {y} = await hero.boundingBox();
+            const height = width * 5 / 8;
+            const cutThrough = await hero.locator('h1, h2, .lead, .content-copy, .button').evaluateAll(
+                (items, edge) => items.some(item => {
+                    const box = item.getBoundingClientRect();
+                    return box.top < edge && box.bottom > edge - 8;
+                }), y + height);
+            if (!cutThrough) {
+                clip = {x: 0, y, width, height};
+                break;
+            }
+        }
+        assert.ok(clip, key + ' needs a crop that leaves text intact');
+        const png = await page.screenshot({clip});
         const encoded = await page.evaluate(async data => {
             const image = new Image();
             image.src = 'data:image/png;base64,' + data;
