@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/article-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$approvalInboxMode, $approvalLabels, $article, $articleBase, $articleListReturnPath] = $scope('approvalInboxMode', 'approvalLabels', 'article', 'articleBase', 'articleListReturnPath');
+    [$approvalInboxMode, $approvalLabels, $article, $articleBase, $articleListReturnPath, $articleDraftListContext] = $scope('approvalInboxMode', 'approvalLabels', 'article', 'articleBase', 'articleListReturnPath', 'articleDraftListContext');
     [$authUser, $blogAccent, $blogLayout, $builderPath, $canEdit] = $scope('authUser', 'blogAccent', 'blogLayout', 'builderPath', 'canEdit');
     [$chronicleLayout, $collision, $content, $count, $counts] = $scope('chronicleLayout', 'collision', 'content', 'count', 'counts');
     [$draftPath, $dueCount, $entries, $entry, $featurePhoto] = $scope('draftPath', 'dueCount', 'entries', 'entry', 'featurePhoto');
@@ -96,7 +96,7 @@ $servicePath = '/services/' . (int) $service['id'];
         </div>
         <div class="site-module-actions">
             <a class="site-link" href="<?= e($articleListReturnPath ?? $servicePath . '/articles') ?>">Back to saved drafts</a>
-            <a class="btn <?= ($releaseReviewAvailable ?? false) ? 'btn-outline-primary' : 'btn-primary' ?>" href="<?= e($servicePath . '/articles/' . (int) $article['id']) ?>">Back to draft</a>
+            <a class="btn <?= ($releaseReviewAvailable ?? false) ? 'btn-outline-primary' : 'btn-primary' ?>" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . ($articleDraftListContext ?? '')) ?>">Back to draft</a>
             <?php if ($releaseReviewAvailable ?? false): ?>
                 <a class="btn btn-primary" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/release') ?>">Review Blog release</a>
             <?php endif; ?>

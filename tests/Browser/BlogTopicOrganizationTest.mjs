@@ -100,11 +100,17 @@ test('native topic directory pages exact labels and drafts independently with re
     assert.equal(await page.locator('.topic-catalog li').count(),50);
     assert.equal(await page.locator('.topic-draft').count(),25);
     const first=await page.locator('.topic-catalog a span:first-child').allTextContents();
-    await page.getByRole('link',{name:'More saved topics',exact:true}).click();
+    await Promise.all([
+        page.waitForURL(url => url.pathname === topics && url.searchParams.has('topic_after'), {waitUntil: 'domcontentloaded'}),
+        page.getByRole('link',{name:'More saved topics',exact:true}).click(),
+    ]);
     assert.equal(await page.locator('.topic-catalog li').count(),6);
     const next=await page.locator('.topic-catalog a span:first-child').allTextContents();
     assert.equal(next.some(label=>first.includes(label)),false);
-    await page.getByRole('link',{name:'Older saved drafts',exact:true}).click();
+    await Promise.all([
+        page.waitForURL(url => url.pathname === topics && url.searchParams.has('topic_after') && url.searchParams.has('before'), {waitUntil: 'domcontentloaded'}),
+        page.getByRole('link',{name:'Older saved drafts',exact:true}).click(),
+    ]);
     assert.equal(await page.locator('.topic-draft').count(),25);
     assert.equal(await page.locator('.topic-catalog li').count(),6);
     await page.getByLabel('Open an exact topic',{exact:true}).fill('garden');

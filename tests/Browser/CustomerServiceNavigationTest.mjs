@@ -32,6 +32,51 @@ async function environment(t,{width=390,theme='light',javascript=true,websiteSta
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1440, 'dark', true]]) {
+    test(`Website switcher keeps the tool and changes only the website ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        await page.goto(origin + '/services/13');
+        const menu = page.locator('.site-navigation-compact');
+        if (await menu.isVisible()) await menu.locator('summary').press('Enter');
+        const switcher = page.getByRole('link', {name:'Switch website', exact:true});
+        assert.ok((await switcher.boundingBox()).height >= 44);
+        await follow(page, switcher, origin + '/services/13/switch-website');
+        await fits(page);
+        const rows = page.locator('.directory-list article');
+        assert.equal(await rows.count(), 6);
+        assert.equal(await rows.filter({hasText:'Current website'}).locator('h3').innerText(), 'Harbor Studio');
+        assert.doesNotMatch(await page.locator('main').innerText(), /other-owner|Private neighboring site/);
+        await page.goto(origin + '/services/13/switch-website?tool=builder');
+        assert.deepEqual(await rows.locator('a[href$="/builder"]').evaluateAll(links => links.map(link=>link.pathname)),
+            ['/services/22/builder', '/services/13/builder']);
+        const search = page.getByRole('searchbox');
+        await search.fill('fieldwork.example');
+        await search.press('Enter');
+        await page.waitForURL(url => url.searchParams.get('q') === 'fieldwork.example' && url.hash === '#website-results');
+        assert.equal(await rows.count(), 1);
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'website-results');
+        assert.equal(await page.getByRole('link', {name:'Edit website · Website #22'}).getAttribute('href'), '/services/22/builder');
+        await search.fill('outside');
+        await search.press('Enter');
+        await page.getByText('No websites match', {exact:false}).waitFor();
+        await page.getByRole('link', {name:'Clear search'}).press('Enter');
+        await page.waitForURL(url => !url.searchParams.has('q') && url.searchParams.get('tool') === 'builder');
+        assert.equal(await rows.count(), 6);
+        await page.getByLabel('Open in', {exact:true}).selectOption('messages');
+        await page.getByRole('button', {name:'Search', exact:true}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('tool') === 'messages');
+        assert.equal(await page.getByLabel('Open in', {exact:true}).inputValue(), 'messages');
+        assert.equal(new URL(page.url()).pathname, '/services/13/switch-website');
+        const target = page.getByRole('article', {name:'The Coast House'});
+        assert.equal(await target.getByRole('link', {name:'Messages · Website #23'}).getAttribute('href'), '/services/23/forms');
+        assert.equal(await page.getByRole('link', {name:'Messages · Website #14'}).count(), 0);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await fits(page);
+        await follow(page, target.getByRole('link', {name:'Overview · Website #23'}), origin + '/services/23');
+        await fits(page);
+    });
+}
+
 async function openServiceTools(article){
     const summary=article.locator('summary').filter({hasText:/^(Website|Email) tools$/});
     assert.equal(await summary.count(),1,'The service exposes its named native tools disclosure');
@@ -682,6 +727,7 @@ test('customer dashboard searches saved names and domains and can clear the sear
 test('dashboard status takes owners straight to matching websites and keeps invoice search intact',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,websiteStates:true});
     await page.goto(origin+'/dashboard?service_search=first&invoice_search=44');
+    assert.equal(await page.getByRole('link',{name:'Switch website',exact:true}).getAttribute('href'),'/websites');
     const direct=page.getByRole('link',{name:'Show the website that needs attention',exact:true});
     await follow(page,direct,origin+'/dashboard?invoice_search=44&website_status=attention#websites');
     const status=page.getByRole('navigation',{name:'Website status',exact:true});
@@ -1199,6 +1245,8 @@ test('mailbox pages keep searches and the exact saved feedback without JavaScrip
     await pager.getByText('Page 3 of 3').waitFor();
     const target=page.getByRole('region',{name:'team128@first.example.invalid',exact:true});
     await target.getByRole('status').getByText('Mailbox password updated.').waitFor();
+    // Native fragment focus can settle after the feedback becomes visible.
+    await page.locator('#mailbox-address-128:focus').waitFor({state:'attached'});
     assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
     await page.getByRole('search',{name:'Find a mailbox'}).getByRole('searchbox').fill('team101');
     await page.getByRole('search',{name:'Find a mailbox'}).getByRole('button',{name:'Find'}).press('Enter');

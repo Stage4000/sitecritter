@@ -84,6 +84,7 @@ final class RetailCounterEditions
 [data-builder-block][data-layout="section-testimonials-repair-counter-practice-banner"] figcaption :is(strong,span){color:inherit}
 @container retail-counter (min-width:46em){
  [data-builder-block][data-layout="section-faq-stock-collection-flip-stand"] .builder-faq-entries.row,[data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list.row,[data-builder-block][data-layout="section-testimonials-repair-counter-practice-banner"] .builder-structured-list.row,[data-builder-block][data-layout="section-cards-fitting-and-repair-entry-plates"] .builder-structured-list.row,[data-builder-block][data-layout="section-features-online-pickup-preparation-pocket"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
  [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr)}
  [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card:not(.builder-price-card--featured){margin-block-start:1.5rem}
  [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-action{margin-block-start:auto}

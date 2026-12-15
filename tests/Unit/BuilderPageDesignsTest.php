@@ -119,7 +119,7 @@ return [
                 $fixture->cleanup();
             }
         }
-        test_assert_same(47, count($seen));
+        test_assert_same(62, count($seen));
     },
     'An existing website keeps its homepage, access boundary and releases when exploring designs' => static function (): void {
         $fixture = new BuilderPublicationFixture();

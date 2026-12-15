@@ -112,6 +112,8 @@ final class IndependentGuestStays
 [data-builder-block][data-layout="section-content-guesthouse-stay-overview-room-window"] .builder-reading-before{grid-area:3/1}
 [data-builder-block][data-layout="section-content-guesthouse-stay-overview-room-window"] .builder-reading-after{grid-area:3/2}
 [data-builder-block][data-layout="section-facts-guesthouse-check-in-arrival-plain-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr)}
+[data-builder-block][data-layout="section-facts-guesthouse-check-in-arrival-plain-keys"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-guesthouse-check-in-arrival-plain-keys"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 [data-builder-block][data-layout="section-facts-guesthouse-check-in-arrival-plain-keys"] .builder-fact-list>li:nth-child(2){padding-block:1.35rem .66rem}
 [data-builder-block][data-layout="section-cta-small-inn-ask-a-date-window"]>.shell{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-cta-small-inn-ask-a-date-window"] h2{grid-area:1/1/span 2/2;align-content:center;border-block-start:0;border-inline-start:5px solid var(--gs-line)}
@@ -162,7 +164,7 @@ final class IndependentGuestStays
 [data-builder-block][data-layout="section-content-small-inn-shared-room-guest-expectations"] .builder-reading-before{grid-area:2/2}
 [data-builder-block][data-layout="section-content-small-inn-shared-room-guest-expectations"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-small-inn-checkout-leave-room-slip"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-facts-small-inn-checkout-leave-room-slip"] .builder-fact-list>li:nth-child(3){grid-column:1/-1;display:grid;gap:.53rem;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:baseline}
+[data-builder-block][data-layout="section-facts-small-inn-checkout-leave-room-slip"] .builder-fact-list>li:is(:nth-child(3),:only-child,:last-child:nth-child(2n+4)){grid-column:1/-1;display:grid;gap:.53rem;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:baseline}
 [data-builder-block][data-layout="section-features-guesthouse-compare-room-access-details"] .feature-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
 [data-builder-block][data-layout="section-features-guesthouse-compare-room-access-details"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-guesthouses-change-room-booking-questions"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr))}

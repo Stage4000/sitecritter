@@ -12,65 +12,96 @@ use RuntimeException;
  */
 final class BuilderPageDesigns
 {
-    /** @return array<string,array{label:string,title:string,description:string,accent:string}> */
+    /** @return array<string,array{label:string,title:string,description:string,accent:string,art:string}> */
     public static function directory(): array
     {
         return [
+            'flowers' => [
+                'art' => 'photo',
+                'label' => 'Wedding florist',
+                'title' => 'Flowers in season',
+                'description' => 'Show your work, walk couples through a proposal and check a wedding date.',
+                'accent' => '#923635',
+            ],
+            'vinyl' => [
+                'art' => 'photo',
+                'label' => 'Record shop',
+                'title' => 'The listening room',
+                'description' => 'Introduce an album night, explain how it works and collect seat requests.',
+                'accent' => '#a73511',
+            ],
+            'surf' => [
+                'art' => 'photo',
+                'label' => 'Outdoor lessons',
+                'title' => 'Surf school',
+                'description' => 'Compare lesson prices, explain where to meet and invite a booking enquiry.',
+                'accent' => '#006679',
+            ],
             'supper' => [
+                'art' => 'illustration',
                 'label' => 'Restaurant',
                 'title' => 'At the table',
                 'description' => 'Seasonal plates, private gatherings and table requests.',
                 'accent' => '#a53820',
             ],
             'stay' => [
+                'art' => 'illustration',
                 'label' => 'Hospitality',
                 'title' => 'Woodland stays',
                 'description' => 'A cabin retreat with trip planning and booking questions.',
                 'accent' => '#206052',
             ],
             'studio' => [
+                'art' => 'illustration',
                 'label' => 'Interior design',
                 'title' => 'Inside the studio',
                 'description' => 'A design story, material selection and project brief.',
                 'accent' => '#315842',
             ],
             'workshop' => [
+                'art' => 'illustration',
                 'label' => 'Auto service',
                 'title' => 'Workshop',
                 'description' => 'From the first sign of trouble to a visit request.',
                 'accent' => '#934409',
             ],
             'advisory' => [
+                'art' => 'illustration',
                 'label' => 'Consulting',
                 'title' => 'Team workshops',
                 'description' => 'Facilitated sessions, preparation and a first conversation.',
                 'accent' => '#2046a0',
             ],
             'gather' => [
+                'art' => 'illustration',
                 'label' => 'Private events',
                 'title' => 'The garden room',
                 'description' => 'An invitation to a private dinner with a sample menu and party request.',
                 'accent' => '#9d3a50',
             ],
             'rooms' => [
+                'art' => 'illustration',
                 'label' => 'Accommodation',
                 'title' => 'Rooms and rates',
                 'description' => 'Compare nightly rates, see the rooms and ask about arrival times.',
                 'accent' => '#625032',
             ],
             'materials' => [
+                'art' => 'illustration',
                 'label' => 'Creative classes',
                 'title' => 'The colour lab',
                 'description' => 'A hands-on design class with a schedule, materials and registration.',
                 'accent' => '#753891',
             ],
             'office-hours' => [
+                'art' => 'illustration',
                 'label' => 'Writing and editing',
                 'title' => 'Editorial office hours',
                 'description' => 'A manuscript clinic with three ways to get feedback and a project enquiry.',
                 'accent' => '#3642a5',
             ],
             'residency' => [
+                'art' => 'illustration',
                 'label' => 'Arts and culture',
                 'title' => 'An artist in residence',
                 'description' => 'A call for artists with studio access, selection steps and application questions.',
@@ -92,6 +123,9 @@ final class BuilderPageDesigns
             'studio' => self::studio(),
             'workshop' => self::workshop(),
             'advisory' => self::advisory(),
+            'flowers' => self::flowers(),
+            'vinyl' => self::vinyl(),
+            'surf' => self::surf(),
             'gather' => self::gather(),
             'rooms' => self::rooms(),
             'materials' => self::materials(),
@@ -329,6 +363,166 @@ final class BuilderPageDesigns
     }
 
     /** @return list<array<mixed>> */
+    private static function flowers(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-studio-closing-signature'],
+                'heading' => 'Let it grow wild.',
+                'subheading' => 'Garden flowers for city weddings',
+                'body' => 'From the first stem in your bouquet to the last candle on the table, we work with what’s blooming the week you get married.',
+                'image_url' => '/assets/builder-demos/flowers-hero.webp',
+                'image_alt' => 'Coral poppies, burgundy ranunculus and pale roses arranged in a low stoneware bowl.',
+                'button' => ['label' => 'Tell us your date', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-floral-studio-event-order-intro'],
+                'heading' => 'A ribbon from the dress',
+                'body' => "It started with a scrap of burgundy silk. We carried that colour through the ranunculus, then let the poppies take over.\n\nBring us a fabric swatch, a picture of the room or the name of a flower you remember from home.",
+                'image_url' => '/assets/builder-demos/flowers-detail.webp',
+                'image_alt' => 'A hand-tied posy with flowing wine-red silk ribbons on pink linen.',
+            ],
+            [
+                'type' => 'process',
+                'style' => ['layout' => 'section-process-florist-event-order-date-to-handoff'],
+                'heading' => 'From the garden to your table',
+                'steps' => [
+                    ['heading' => 'Send the details', 'body' => 'Share the date, venue and rough guest count. We’ll check the studio calendar.'],
+                    ['heading' => 'Walk us through the room', 'body' => 'We’ll look at table shapes, sight lines and where the light falls during dinner.'],
+                    ['heading' => 'Choose your pieces', 'body' => 'Review a palette and an itemised proposal with delivery, setup and collection listed separately.'],
+                    ['heading' => 'Enjoy the day', 'body' => 'We’ll meet your venue team, dress the tables and deliver your bouquet before the ceremony.'],
+                ],
+            ],
+            [
+                'type' => 'faq',
+                'style' => ['layout' => 'section-faq-floral-studio-season-and-swap-questions', 'tone' => 'dark'],
+                'heading' => 'Before you pick a palette',
+                'entries' => [
+                    ['question' => 'Can I order just a bouquet?', 'answer' => 'Yes. Ask about a studio pickup, with a matching buttonhole if you’d like one.'],
+                    ['question' => 'What if a favourite bloom is out of season?', 'answer' => 'Tell us what you love about it. We can suggest an alternative with a similar shape, scent or shade.'],
+                    ['question' => 'Can guests take the flowers home?', 'answer' => 'Let us know ahead of time. We can include paper wraps and mark which vessels stay with the venue.'],
+                ],
+            ],
+            self::contact('section-form-floral-event-date-enquiry-slip', 'When is the wedding?',
+                'Include the date, the venue or neighbourhood, and the pieces you have in mind. We’ll reply with availability.',
+                'Ask about our date', 'Thank you. We’ll check the calendar and email you before reserving a date.'),
+        ];
+    }
+
+    /** @return list<array<mixed>> */
+    private static function vinyl(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-cover-note', 'tone' => 'dark'],
+                'heading' => 'Side A, then side B.',
+                'subheading' => 'Album nights · Every Thursday',
+                'body' => 'Two speakers, twelve chairs and one record, played from start to finish. Take a seat at the back of the shop.',
+                'image_url' => '/assets/builder-demos/vinyl-hero.webp',
+                'image_alt' => 'An orange chair between oak speakers in a listening room lined with vinyl records.',
+                'button' => ['label' => 'Request a seat', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'facts',
+                'style' => ['layout' => 'section-facts-recording-studio-session-start-keys'],
+                'heading' => 'Plan your evening',
+                'facts' => [
+                    ['value' => '6:30 pm', 'label' => 'Doors open at the record shop'],
+                    ['value' => '7 pm', 'label' => 'Needle drops in the back room'],
+                    ['value' => '12 seats', 'label' => 'Choose a sofa or an individual chair'],
+                    ['value' => '$8', 'label' => 'Pay at the counter on arrival'],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-music-ensemble-start-note-and-stage', 'tone' => 'dark'],
+                'heading' => 'This month, the bass leads.',
+                'body' => "Our resident selector pulls four records from the dub shelves. Each week we play one pressing, from the crackle before the first drum hit to the runout groove.\n\nStay for tea after the last track. We’ll put a second copy at the counter so you can read the sleeve notes.",
+                'image_url' => '/assets/builder-demos/vinyl-detail.webp',
+                'image_alt' => 'A silver tonearm playing a record with an orange label on a walnut turntable.',
+            ],
+            [
+                'type' => 'features',
+                'style' => ['layout' => 'section-features-recording-studio-shared-listen-notes'],
+                'heading' => 'A few house rules',
+                'items' => [
+                    'Arrive a little early. Browse the bins and ask the person at the counter for the door to the listening room.',
+                    'Leave phones on silent. Save the conversation for the record flip so everyone catches the quieter tracks.',
+                    'Need a different seat? Tell us when you write and we’ll describe the room and the route in.',
+                ],
+            ],
+            self::contact('section-form-recording-studio-session-request-brief', 'Save a seat for Thursday',
+                'Which Thursday would you like to join us? Tell us how many seats you need. We’ll confirm by email.',
+                'Request seats', 'Your note reached the shop. Please wait for a reply before making the trip.'),
+        ];
+    }
+
+    /** @return list<array<mixed>> */
+    private static function surf(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-practical-scene-note'],
+                'heading' => 'Your first wave.',
+                'subheading' => 'Surf lessons at East Beach',
+                'body' => 'Learn to read the water, pick a wave and ride it to shore with a local coach. Four surfers per group, boards included.',
+                'image_url' => '/assets/builder-demos/surf-hero.webp',
+                'image_alt' => 'A surfer carrying a yellow board into a breaking turquoise wave.',
+                'button' => ['label' => 'Find a lesson', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'pricing',
+                'style' => ['layout' => 'section-pricing-repair-estimate-scope-tabs', 'tone' => 'tint'],
+                'heading' => 'Who’s coming with you?',
+                'body' => 'Each lesson includes a board, a wetsuit fitting and time with a coach on the sand and in the water.',
+                'plans' => [
+                    [
+                        'heading' => 'Group lesson', 'price' => '$60', 'unit' => 'per surfer',
+                        'body' => 'Meet other beginners on a weekend morning.',
+                        'features' => ['90 minutes', 'Up to four surfers'],
+                    ],
+                    [
+                        'heading' => 'Bring a friend', 'price' => '$160', 'unit' => 'for two',
+                        'body' => 'Work on the same waves with a coach to yourselves.',
+                        'features' => ['90 minutes', 'Choose a weekday or weekend'],
+                        'badge' => 'Just the two of you', 'featured' => true,
+                    ],
+                    [
+                        'heading' => 'Private lesson', 'price' => '$110', 'unit' => 'per session',
+                        'body' => 'Choose a skill and spend the hour getting it right.',
+                        'features' => ['60 minutes', 'One surfer, one coach'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-waterfront-marina-visitor-arrival-note'],
+                'heading' => 'Meet at the yellow boards',
+                'body' => "Follow the boardwalk past the café to the timber hut. Come fifteen minutes early to try on a wetsuit and find a board that fits.\n\nBring swimwear, a towel and a dry layer for the walk back.",
+                'image_url' => '/assets/builder-demos/surf-detail.webp',
+                'image_alt' => 'Yellow, mint and cream boards in a wooden rack beside the beach.',
+            ],
+            [
+                'type' => 'faq',
+                'style' => ['layout' => 'section-faq-recreation-rain-day-callout-decision-dock', 'tone' => 'dark'],
+                'heading' => 'Planning around the tide',
+                'entries' => [
+                    ['question' => 'When do lessons start?', 'answer' => 'Start times move with the tide. Give us the days you’re here and we’ll send the available times.'],
+                    ['question' => 'What if the waves are too big?', 'answer' => 'If we call off your lesson, we’ll contact you to arrange another date or a refund.'],
+                    ['question' => 'Can I use my own board?', 'answer' => 'Tell us the size and shape when you write. The coach will help you decide which board to bring.'],
+                ],
+            ],
+            self::contact('section-form-outdoor-group-visit-request', 'Pick your beach day',
+                'Tell us your dates, group size and lesson choice. We’ll reply with times and how to book.',
+                'Check lesson times', 'We have your request. Look for an email with times and next steps.'),
+        ];
+    }
+
+    /** @return list<array<mixed>> */
     private static function gather(): array
     {
         return [
@@ -370,7 +564,7 @@ final class BuilderPageDesigns
                     ['question' => 'Can we change the menu?', 'answer' => 'Tell us what the group needs before booking. The chef will get in touch to discuss the options.'],
                 ],
             ],
-            self::contact('section-form-floral-event-date-enquiry-slip', 'Save a seat for everyone',
+            self::contact('section-form-enquiry-pavilion', 'Save a seat for everyone',
                 'Share the occasion, your preferred evening and a rough head count.',
                 'Ask about the room', 'Thank you. We’ll check the diary and send the available times.'),
         ];

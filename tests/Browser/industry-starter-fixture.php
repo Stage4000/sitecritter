@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Installer\BuilderStarterLibrary;
-use Tests\Support\BuilderSocialLinksFixture;
+use Tests\Support\BuilderPublicationFixture;
 use Tests\Support\BuilderStarterSchema;
 
 if (PHP_SAPI !== 'cli') {
@@ -12,14 +12,15 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
-require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderStarterSchema.php';
 
-$fixture = new BuilderSocialLinksFixture();
+$fixture = new BuilderPublicationFixture();
 try {
-    $app = $fixture->application();
+    $app = $fixture->app;
     BuilderStarterSchema::prepare($app->db()->pdo());
     $sites = [];
+    $media = [];
     BuilderStarterLibrary::install($app);
     foreach ($app->templates()->activeTemplates() as $definition) {
         $id = (int) $definition['id'];
@@ -28,7 +29,16 @@ try {
             continue;
         }
         $app->builder()->applyTemplate(1, 10, $id, null);
-        $candidate = $app->builder()->buildWebsiteRelease(1, 10, 'https://site.customer-1.invalid', '');
+        $review = $fixture->publication->review(1, 10);
+        $candidate = $review['candidate'];
+        if ($candidate === null) {
+            throw new RuntimeException($definition['name'] . ' failed review ' . json_encode($review['report']['issues'], JSON_THROW_ON_ERROR));
+        }
+        foreach ($candidate['files'] as $file => $bytes) {
+            if (str_starts_with($file, 'media/')) {
+                $media['/' . $file] = base64_encode($bytes);
+            }
+        }
         foreach ($template['pages'] as $page) {
             $path = trim($page['slug'], '/');
             $sites[] = [
@@ -38,7 +48,7 @@ try {
             ];
         }
     }
-    echo json_encode($sites, JSON_THROW_ON_ERROR);
+    echo json_encode(['sites' => $sites, 'media' => $media], JSON_THROW_ON_ERROR);
 } finally {
     $fixture->cleanup();
 }
