@@ -1,0 +1,207 @@
+/* Gallery controls live inside the resizable inspector, including its phone dock. */
+.visual-fields .photo-gallery {
+    position: relative;
+    container: gallery / inline-size;
+    display: grid;
+    gap: .65rem;
+    min-width: 0;
+    color: var(--studio-ink);
+}
+.photo-heading, .photo-actions, .photo-replace {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+.photo-heading, .photo-actions { font-size: .87rem; font-variant-numeric: tabular-nums; }
+.photo-heading { justify-content: space-between; gap: .5rem; }
+.visual-fields .photo-heading .studio-button {
+    background: var(--studio-selected);
+    border-color: transparent;
+    padding-inline: .75rem;
+    color: var(--studio-accent);
+}
+.photo-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+}
+.photo-grid:empty { display: none; }
+@container gallery (min-width: 420px) {
+    .photo-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@container gallery (max-width: 270px) {
+    .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container gallery (max-width: 188px) {
+    .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.visual-editor .photo-grid .photo-tile {
+    display: grid;
+    place-items: center;
+    position: relative;
+    border-radius: .55rem;
+    overflow: hidden;
+    min-width: 0;
+    width: 100%;
+    aspect-ratio: 1.12;
+    min-height: 48px;
+    padding: 0;
+    border: 1px solid var(--studio-line);
+    background: var(--studio-wash);
+    color: var(--studio-muted);
+    cursor: pointer;
+}
+.photo-grid .photo-tile img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.visual-editor .photo-grid .photo-tile:hover { border-color: var(--studio-accent); }
+.visual-editor .photo-grid .photo-tile[aria-pressed=true] {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: 1px;
+}
+.visual-editor .photo-grid .photo-tile:focus-visible {
+    outline: 3px double var(--studio-ink);
+    outline-offset: 2px;
+}
+.photo-number {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: auto auto 3px 3px;
+    height: 20px;
+    min-width: 20px;
+    padding: 0 4px;
+    background: rgb(18 17 24 / .86);
+    color: white;
+    font-size: 12px;
+    border-radius: .36rem;
+    font-weight: 700;
+}
+.photo-tile[aria-pressed=true] .photo-number { background: var(--studio-accent); color: var(--studio-active); }
+.photo-missing { margin: 4px 2px 25px; font-size: .74rem; overflow-wrap: anywhere; }
+.photo-settings { min-width: 0; }
+.photo-settings:empty { display: none; }
+.photo-actions {
+    padding-block: .25rem;
+    gap: 2px;
+    margin-bottom: .75rem;
+    border-bottom: 1px solid var(--studio-line);
+}
+.photo-actions strong { margin-inline-end: auto; }
+.visual-fields .photo-actions .studio-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-color: transparent;
+    color: inherit;
+    background: transparent;
+    padding: 4px;
+    flex: 0 0 44px;
+    min-height: 44px;
+}
+.visual-fields .photo-actions .studio-button:nth-last-child(2) {
+    flex-basis: auto;
+    padding-inline: 8px;
+    color: var(--studio-accent);
+}
+.visual-fields :is(.photo-actions, .photo-heading) .studio-button:enabled:hover {
+    background: var(--studio-wash);
+    border-color: var(--studio-line);
+    color: var(--studio-accent);
+}
+.photo-actions svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.photo-replace { gap: .5rem; }
+.photo-replace input {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--studio-line);
+    border-radius: .55rem;
+    color: inherit;
+    padding: .55rem;
+    background: var(--studio-surface);
+}
+.photo-replace small, .photo-replace p, .photo-focus p {
+    color: var(--studio-muted);
+    margin: .45rem 0;
+    font-size: .84rem;
+    overflow-wrap: anywhere;
+}
+.photo-replace small:empty { display: none; }
+
+.photo-focus {
+    position: relative;
+    min-width: 0;
+    border: 1px solid var(--studio-line);
+    border-radius: .65rem;
+    padding-inline: .7rem;
+    margin-block: .5rem;
+}
+.photo-focus[open] { padding-bottom: .7rem; }
+.photo-focus summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem .5rem;
+    min-height: 44px;
+    font-size: .85rem;
+    cursor: pointer;
+    font-weight: 650;
+}
+.photo-focus summary span { margin-inline-start: auto; color: var(--studio-muted); font-size: .83rem; font-weight: 500; }
+.photo-focus summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    margin: 0 2px 4px;
+}
+.photo-focus[open] summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+.visual-editor .photo-focus .photo-surface {
+    position: relative;
+    display: block;
+    background: var(--studio-wash);
+    width: fit-content;
+    max-width: 100%;
+    margin: .25rem auto;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: .45rem;
+    touch-action: none;
+    cursor: crosshair;
+}
+.photo-surface img {
+    display: block;
+    max-height: min(280px, 36vh);
+    max-width: 100%;
+    pointer-events: none;
+    user-select: none;
+}
+.photo-marker {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 3px solid white;
+    box-shadow: 0 0 0 2px #14141ab0, 0 0 0 100vmax rgb(12 13 26 / .19);
+    pointer-events: none;
+}
+.photo-marker::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 2px #14141a;
+}

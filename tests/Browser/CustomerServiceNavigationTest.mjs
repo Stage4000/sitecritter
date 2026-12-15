@@ -1245,6 +1245,8 @@ test('mailbox pages keep searches and the exact saved feedback without JavaScrip
     await pager.getByText('Page 3 of 3').waitFor();
     const target=page.getByRole('region',{name:'team128@first.example.invalid',exact:true});
     await target.getByRole('status').getByText('Mailbox password updated.').waitFor();
+    // Native fragment focus can settle after the feedback becomes visible.
+    await page.locator('#mailbox-address-128:focus').waitFor({state:'attached'});
     assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
     await page.getByRole('search',{name:'Find a mailbox'}).getByRole('searchbox').fill('team101');
     await page.getByRole('search',{name:'Find a mailbox'}).getByRole('button',{name:'Find'}).press('Enter');

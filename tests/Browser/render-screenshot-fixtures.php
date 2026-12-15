@@ -256,6 +256,17 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if (in_array($view, ['auth/register', 'auth/login'], true)) {
+            // Exercise the plan picker through the actual public auth views.
+            $data['signup_plan_id'] = '22';
+            $data['signup_plan'] = [
+                'selected' => ['id'=>22, 'name'=>'Starter', 'product'=>'Synthetic Website Hosting',
+                    'storage'=>10, 'builder'=>true, 'price'=>'12.00'],
+                'alternatives' => [['id'=>23, 'name'=>'Plus', 'product'=>'Synthetic Website Hosting',
+                    'storage'=>25, 'builder'=>true, 'price'=>'22.00']],
+                'approval' => false,
+            ];
+        }
         if ($view === 'admin/dashboard') {
             $data['metrics']['services'] = 9;
             $data['metrics']['customers'] = 2;
@@ -588,6 +599,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $save('state-first-visit', $render('customer/dashboard', $base, 'customer'),
+        ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
     $firstWebsite = $siteOperations['service'];
     $guide = new App\Services\OnboardingService();
     $firstWebsite['onboarding'] = $guide->serviceChecklist($firstWebsite);

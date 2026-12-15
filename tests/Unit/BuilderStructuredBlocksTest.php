@@ -30,6 +30,15 @@ $structured = static fn (string $image = ''): array => [
 ];
 
 return [
+    'Draft recovery only retains supported block shapes and scalar button fields' => static function (): void {
+        $raw = '[{"type":[]},{"type":"cards","items":[{"heading":"Card","button":[]},{"heading":"Real","button":{"label":"Keep me","url":8}}]},{"type":"facts","facts":[false,{"label":"Word","value":7}]},{"type":"form","layout":"split"}]';
+        $blocks = \App\Services\BuilderBlockStack::recover($raw);
+        test_assert_same(['cards','facts','form'], array_column($blocks, 'type'));
+        test_assert_same(['label'=>'','url'=>''], $blocks[0]['items'][0]['button']);
+        test_assert_same(['label'=>'Keep me','url'=>''], $blocks[0]['items'][1]['button']);
+        test_assert_same([['value'=>'','label'=>'Word']], $blocks[1]['facts']);
+        test_assert_same('split', $blocks[2]['layout']);
+    },
     'Structured Builder blocks retain canonical entry text order defaults and request-local recovery' => static function () use ($structured): void {
         $raw = json_encode($structured(), JSON_THROW_ON_ERROR);
         $parsed = BuilderBlockStack::parse($raw, [], 'https://platform.example.test');

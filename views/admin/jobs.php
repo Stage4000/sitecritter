@@ -4,24 +4,29 @@ if (($template ?? null) === 'admin/jobs' && isset($scope) && $scope instanceof \
     [$job, $jobNotice, $jobReference, $jobStatus, $jobStatuses] = $scope('job', 'jobNotice', 'jobReference', 'jobStatus', 'jobStatuses');
     [$jobs, $label, $scheduledSweeps, $sweep, $value] = $scope('jobs', 'label', 'scheduledSweeps', 'sweep', 'value');
 }
-?><div class="container py-4 site-admin site-job-directory">
-    <link rel="stylesheet" href="/assets/job-directory.css">
-    <header class="site-job-hero">
-        <div class="site-job-hero-copy">
-            <p class="site-module-eyebrow">Operations · Saved work</p>
-            <h1>Jobs</h1>
-            <p>Find a job by its number or review recent work by status. A saved job record does not confirm that a website or provider is live.</p>
-            <a class="btn btn-outline-secondary" href="/admin/registrar-holds">Registrar holds</a>
-        </div>
-        <img src="/assets/scenes/sitecritter-workshop-red-v2-512.webp" width="192" height="160" class="site-job-guide" alt="">
-    </header>
 
-    <section class="site-job-search card" aria-label="Find background jobs">
+$filterSet = !empty($jobReference) || !empty($jobStatus);
+$jobCount = count($jobs);
+$failedCount = count(array_keys(array_column($jobs, 'status'), 'failed', true));
+?><div class="container site-admin site-job-directory"
+       data-job-queue="<?= e(($jobStatus ?? '') ?: 'all') ?>"
+       data-job-reference="<?= e((string) ($jobReference ?? '')) ?>">
+    <link rel="stylesheet" href="/assets/job-directory.css?v=inspection-20261214">
+    <script src="/assets/job-directory.js" defer></script>
+    <section class="site-job-search card" aria-labelledby="job-queue-heading">
+        <header class="site-job-hero">
+            <div>
+                <p class="site-module-eyebrow">Operations</p>
+                <h1 id="job-queue-heading">Jobs</h1>
+            </div>
+            <a class="btn btn-outline-secondary" href="/admin/registrar-holds">Registrar holds</a>
+            <img src="/assets/scenes/sitecritter-workshop-red-v2-512.webp" width="192" height="160" class="site-job-guide" alt="">
+        </header>
         <?php if (!empty($jobNotice)): ?><p class="alert alert-warning" role="alert"><?= e($jobNotice) ?></p><?php endif; ?>
         <form method="get" action="/admin/jobs" class="site-job-search-form" aria-label="Find background jobs">
             <div>
                 <label class="form-label" for="job-reference">Job number</label>
-                <input id="job-reference" class="form-control" name="job" maxlength="24" placeholder="125" value="<?= e((string) ($jobReference ?? '')) ?>">
+                <input id="job-reference" class="form-control" name="job" maxlength="24" placeholder="e.g. 125" inputmode="numeric" value="<?= e((string) ($jobReference ?? '')) ?>">
             </div>
             <div>
                 <label class="form-label" for="job-status">Status</label>
@@ -34,7 +39,7 @@ if (($template ?? null) === 'admin/jobs' && isset($scope) && $scope instanceof \
             </div>
             <div class="site-job-search-actions">
                 <button class="btn btn-primary" type="submit">Find jobs</button>
-                <?php if (!empty($jobReference) || !empty($jobStatus) || !empty($jobNotice)): ?>
+                <?php if ($filterSet || !empty($jobNotice)): ?>
                     <a class="btn btn-outline-secondary" href="/admin/jobs">Clear filters</a>
                 <?php endif; ?>
             </div>
@@ -66,28 +71,71 @@ if (($template ?? null) === 'admin/jobs' && isset($scope) && $scope instanceof \
     <section class="site-job-results card" aria-labelledby="site-job-results-title">
         <div class="site-job-results-heading">
             <div>
-                <p class="site-module-eyebrow">Recorded activity</p>
-                <h2 id="site-job-results-title">Recent jobs</h2>
+                <h2 id="site-job-results-title" tabindex="-1"><?= $filterSet ? 'Search results' : 'Recent jobs' ?></h2>
+                <p data-job-count role="status">
+                    <?= $jobCount === 50 ? 'Latest 50 records' : $jobCount . ($jobCount === 1 ? ' record' : ' records') ?>
+                    <?php if ($failedCount > 0 && !$filterSet): ?> · <?= $failedCount ?> failed<?php endif; ?>
+                </p>
             </div>
-            <p><?= count($jobs) ?> <?= count($jobs) === 1 ? 'record' : 'records' ?> shown</p>
+            <?php if ($failedCount > 0 && empty($jobStatus) && empty($jobReference)): ?>
+                <a class="site-job-failures" href="/admin/jobs?job_status=failed">Failed jobs</a>
+            <?php endif; ?>
+            <div class="site-job-type-filter" hidden>
+                <label for="job-type">Filter these jobs by task</label>
+                <select id="job-type" class="form-select" aria-controls="job-results">
+                    <option value="">All tasks</option>
+                </select>
+            </div>
         </div>
+        <p class="site-job-return" hidden>
+            That job is no longer in these results.
+            <a href="/admin/jobs" data-job-lookup>Find it by number</a>
+        </p>
         <div class="table-responsive site-job-table-region" tabindex="0" role="region" aria-label="Jobs table">
             <table class="table align-middle mb-0" role="table">
-                <thead role="rowgroup"><tr role="row"><th role="columnheader">ID</th><th role="columnheader">Type</th><th role="columnheader">Status</th><th role="columnheader">Attempts</th><th role="columnheader">Worker</th><th role="columnheader">Updated</th></tr></thead>
-                <tbody role="rowgroup">
-                    <?php if ($jobs === []): ?><tr role="row"><td role="cell" colspan="6" class="site-job-empty"><?= !empty($jobNotice) ? 'Correct the filter to see results.' : (!empty($jobReference) || !empty($jobStatus) ? 'No jobs match these filters.' : 'No background job records.') ?></td></tr><?php endif; ?>
-                    <?php foreach ($jobs as $job): ?>
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <?php foreach (['Job number', 'Task', 'Status', 'Attempts', 'Worker', 'Updated'] as $label): ?>
+                            <th role="columnheader" scope="col"><?= e($label) ?></th>
+                        <?php endforeach; ?>
+                    </tr>
+                </thead>
+                <tbody id="job-results" role="rowgroup">
+                    <?php if ($jobs === []): ?>
                         <tr role="row">
-                            <td role="cell" data-label="Job"><a class="text-nowrap" href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a></td>
-                            <td role="cell" data-label="Type"><?= e($job['type']) ?></td>
-                            <td role="cell" data-label="Status"><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
-                            <td role="cell" data-label="Attempts"><?= e((string) $job['attempts']) ?>/<?= e((string) $job['max_attempts']) ?></td>
+                            <td role="cell" colspan="6" class="site-job-empty">
+                                <?php if (!empty($jobNotice)): ?>
+                                    Correct the filter to see results.
+                                <?php elseif ($filterSet): ?>
+                                    No jobs match these filters.
+                                    <?php if (!empty($jobReference) && !empty($jobStatus)): ?>
+                                        <a href="/admin/jobs?job=<?= (int) $jobReference ?>">Find #<?= (int) $jobReference ?> in any status</a>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    No background job records.
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                    <?php foreach ($jobs as $job):
+                        $task = \App\Services\JobPresentation::label($job['type']);
+                        $id = (int) $job['id'];
+                    ?>
+                        <tr role="row" data-job-row="<?= $id ?>" data-task="<?= e($job['type']) ?>">
+                            <td role="cell" data-label="Job"><a id="job-<?= $id ?>" href="/admin/jobs/<?= $id ?>">Job #<?= $id ?></a></td>
+                            <td role="cell" data-label="Task">
+                                <strong><?= e($task ?? $job['type']) ?></strong>
+                                <?php if ($task !== null): ?><small><?= e($job['type']) ?></small><?php endif; ?>
+                            </td>
+                            <td role="cell" data-label="Status"><span class="<?= e(status_class($job['status'])) ?>"><?= e(ucfirst($job['status'])) ?></span></td>
+                            <td role="cell" data-label="Attempts"><?= e((string) $job['attempts']) ?> / <?= e((string) $job['max_attempts']) ?></td>
                             <td role="cell" data-label="Worker"><?= e((string) $job['reserved_by']) ?: 'Unassigned' ?></td>
-                            <td role="cell" data-label="Updated"><?= e((string) ($job['updated_at'] ?? '')) ?></td>
+                            <td role="cell" data-label="Updated"><?= e((string) ($job['updated_at'] ?? '')) ?: 'Not recorded' ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
+        <p class="site-job-footnote">Job records reflect saved work. They do not confirm that a website or provider is live.</p>
     </section>
 </div>

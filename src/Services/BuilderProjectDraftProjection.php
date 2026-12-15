@@ -54,6 +54,10 @@ final class BuilderProjectDraftProjection
              */
             $projectImage = static function (array $source,array $result) use ($readImage,&$seenPaths,&$seenDigests,&$assets,&$members,&$total,&$imageRefs): array {
             $path = $source['image_url'] ?? '';
+            if (array_key_exists('image_focus', $source)) {
+                if ($path === '') { throw new DomainException('A saved focus point has no picture.'); }
+                $result['image_focus'] = BuilderImageSettings::focus($source['image_focus']);
+            }
             if ($path !== '') {
                 if (!is_string($path)) { throw new DomainException('A saved Builder image reference is invalid.'); }
                 if (!isset($seenPaths[$path])) {
@@ -102,9 +106,10 @@ final class BuilderProjectDraftProjection
                 $block = ['type'=>$section['type']];
                 $textFields = ['eyebrow','heading','subheading','body','caption'];
                 $linkLabels = ['cta_url'=>['cta_label'],'button_url'=>['button_label','button_text'],'link_url'=>[]];
-                $recognized = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_url','image_alt'],...array_values($linkLabels)),true);
+                $recognized = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_url','image_alt','image_focus'],...array_values($linkLabels)),true);
                 if (in_array($section['type'], ['cards','gallery'], true)) {
                     $recognized = ['type'=>true,'heading'=>true,'style'=>true,'items'=>true];
+                    if ($section['type'] === 'gallery') { $recognized['photo_settings'] = true; }
                 } elseif ($section['type'] === 'faq') {
                     $recognized = ['type'=>true,'heading'=>true,'style'=>true,'entries'=>true];
                     $block['entries'] = BuilderProjectDraftPage::faqEntries($section['entries'] ?? null);
@@ -171,6 +176,9 @@ final class BuilderProjectDraftProjection
                         }
                         $block['items'][] = $image['image_asset'];
                     }
+                    if (array_key_exists('photo_settings', $section)) {
+                        $block['photo_settings'] = BuilderProjectDraftPage::photoSettings($section['photo_settings'], count($items));
+                    }
                 }
                 if ($section['type'] === 'cards') {
                     $items = $section['items'] ?? null;
@@ -179,7 +187,7 @@ final class BuilderProjectDraftProjection
                     }
                     $block['items'] = [];
                     foreach ($items as $item) {
-                        if (!is_array($item) || array_diff_key($item,['heading'=>true,'body'=>true,'image_url'=>true,'image_alt'=>true,'button'=>true]) !== []) {
+                        if (!is_array($item) || array_diff_key($item,['heading'=>true,'body'=>true,'image_url'=>true,'image_alt'=>true,'image_focus'=>true,'button'=>true]) !== []) {
                             throw new DomainException('A saved card contains fields that cannot be preserved.');
                         }
                         $card = ['heading'=>BuilderProjectDraftPage::text($item['heading'] ?? ''),'body'=>BuilderProjectDraftPage::text($item['body'] ?? '')];

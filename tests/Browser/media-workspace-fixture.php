@@ -200,6 +200,11 @@ try {
                     'block_stack_json'=>json_encode([[
                         'type'=>'gallery','heading'=>'From the trail','style'=>['tone'=>'light','spacing'=>'normal'],
                         'items'=>[$assets[0],$assets[1],$assets[0]],
+                        'photo_settings'=>[
+                            ['alt'=>'A view across the hills','caption'=>'From the first overlook','focus'=>[15,75]],
+                            null,
+                            ['alt'=>'','caption'=>'The same view at sunset','focus'=>[80,10]],
+                        ],
                     ]],JSON_THROW_ON_ERROR),
                 ],7);
                 $builder->saveDraft(1,10,$fixture->builder->contactPageId,[
