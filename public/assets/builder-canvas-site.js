@@ -44,7 +44,10 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         find, all, choose, edit, message, active: () => panel.open && !pending,
     });
     const sample = styles && read().blocks.every(block => block.draft);
-    if (sample) find('[data-style-example]').hidden = false;
+    if (sample) {
+        find('[data-style-example]').hidden = false;
+        find('[data-design-preview]').setAttribute('aria-label', 'Sample page for site styles');
+    }
     const preview = sitePreview({panel, part, render, blocks: sample ? exampleBlocks : undefined, signal: lifetime.signal, shortcuts, ready(value) {
         rendered = value;
         controls();
@@ -114,8 +117,10 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     function describe() {
         if (blocked) message('The saved site changed. Load the latest ' + part + ' to replace your edits.', true);
         else if (uncertain) message('Save not confirmed. Check the preview and retry.', true);
-        else if (comparing) message('Showing the previously saved ' + part + ' on this page.');
+        else if (comparing) message('Showing the saved ' + part + (sample ? ' on the sample page.' : ' on this page.'));
         else if (invalid) message(invalid, true);
+        else if (styles && dirty()) message('Save styles to use this look across your site. Publishing is separate.');
+        else if (sample) message('This sample shows your styles on a blank page. Its content won’t be saved.');
         else if (dirty() && draft.layout === 'original') message(footer
             ? 'Saving Original removes the custom footer. Saved business details and profiles will remain.'
             : 'Saving Original removes custom branding, menu labels and announcements across the site.', true);
@@ -216,6 +221,10 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         tab.addEventListener('click', () => {
             choose('[data-design-tab]', 'designTab', tab.dataset.designTab);
             for (const content of all('[data-design-content]')) content.hidden = content.dataset.designContent !== tab.dataset.designTab;
+            if (styles) {
+                settings.scrollTop = 0;
+                settings.parentElement.scrollTop = 0;
+            }
         });
     }
     for (const button of all('[data-design-layout]')) {

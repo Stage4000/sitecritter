@@ -11,10 +11,12 @@ $styleLooks = [
 ];
 $stylePalettes = \App\Services\BuilderSiteStyles::PALETTES;
 ?>
-<div class="site-design-tabs" role="group" aria-label="Style settings">
-    <button type="button" data-design-tab="looks" aria-pressed="true">Looks</button>
-    <button type="button" data-design-tab="colors" aria-pressed="false">Colors</button>
-    <button type="button" data-design-tab="details" aria-pressed="false">Type &amp; layout</button>
+<div class="site-style-navigation">
+    <div class="site-design-tabs" role="group" aria-label="Style settings">
+        <button type="button" data-design-tab="looks" aria-pressed="true">Looks</button>
+        <button type="button" data-design-tab="colors" aria-pressed="false">Colors</button>
+        <button type="button" data-design-tab="details" aria-pressed="false">Type &amp; layout</button>
+    </div>
 </div>
 <div data-design-content="looks">
     <h3>Choose a look</h3>

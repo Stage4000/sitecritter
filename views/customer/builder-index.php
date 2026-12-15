@@ -488,7 +488,14 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="settings-accent_color">Accent color</label>
-                            <input class="form-control form-control-color" type="color" name="accent_color" id="settings-accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? $settingsSnapshot['values']['accent_color'])) ?>">
+                            <input class="form-control form-control-color" type="color" name="accent_color" id="settings-accent_color" aria-describedby="settings-accent-help" value="<?= e((string) ($settingsInput['accent_color'] ?? $settingsSnapshot['values']['accent_color'])) ?>">
+                            <div class="form-text" id="settings-accent-help">
+                                <?php if (($website['theme']['site_styles']['source'] ?? '') === 'site'): ?>
+                                    Site styles use this color across the website. Choose Page accents in the visual editor to use each page’s saved color.
+                                <?php else: ?>
+                                    Pages can use their own accent. Open Site styles in the visual editor to use one color across the website.
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="settings-font_pair">Page typography</label>

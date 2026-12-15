@@ -2094,8 +2094,7 @@ HTML;
         $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
         $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
         $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
-        $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme)
-            . BuilderSiteStyles::css($websiteTheme);
+        $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . HtmlText::escape($accessPreview) . ' simulation') . '</div>' : '';
@@ -2111,7 +2110,9 @@ HTML;
         $pricingStylesAdded = false;
         $v2 = $orderedBlocks !== null;
         $primaryHeading = false;
-        $blocksCss = $v2 ? $this->blockStyles() : '';
+        // Apply the palette before layout CSS so a composition with its own
+        // foreground and background can keep those two colors together.
+        $blocksCss = ($v2 ? $this->blockStyles() : '') . BuilderSiteStyles::css($websiteTheme);
         if ($v2) {
             $blocksCss .= <<<'CSS'
 

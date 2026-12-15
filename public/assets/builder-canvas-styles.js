@@ -4,7 +4,7 @@ export function styleFields({find, all, choose, edit}) {
     const looks = new Map([...all('[data-style-look]')].map(button => [button, JSON.parse(button.dataset.lookValues)]));
     const keys = ['palette', 'source', 'font', 'buttons', 'width'];
     const original = {palette: 'original', font: 'original', source: 'page', buttons: 'original', width: 'standard'};
-    let draft, savedColor;
+    let draft, savedColor, pendingColor;
 
     for (const [button, values] of looks) {
         button.addEventListener('click', () => {
@@ -21,13 +21,23 @@ export function styleFields({find, all, choose, edit}) {
         const [selector, attr] = options(key);
         for (const button of all(selector)) {
             button.addEventListener('click', () => {
-                draft[key] = button.dataset[attr];
-                if (key === 'source' && draft.source === 'page') draft.color = savedColor;
-                edit();
+                const value = button.dataset[attr];
+                if (draft[key] === value) return;
+                // Trying individual accents shouldn't lose a custom color or
+                // quietly change the site default while its control is hidden.
+                if (key === 'source') {
+                    if (value === 'page') pendingColor = draft.color;
+                    draft.color = value === 'page' ? savedColor : pendingColor;
+                }
+                draft[key] = value;
+                edit(true, false, key === 'buttons' ? 'main :is(a.button, a.builder-price-action, .contact-form button)' : '');
             });
         }
     }
-    find('[data-style-reset]').addEventListener('click', () => {
+    const reset = find('[data-style-reset]');
+    reset.addEventListener('click', () => {
+        if (reset.getAttribute('aria-disabled') === 'true') return;
+        pendingColor = savedColor;
         Object.assign(draft, original, {color: savedColor});
         edit();
     });
@@ -35,7 +45,7 @@ export function styleFields({find, all, choose, edit}) {
     return {
         install(snapshot, copy) {
             draft = copy;
-            savedColor = snapshot.design.color;
+            savedColor = pendingColor = snapshot.design.color;
         },
         sync() {
             for (const key of keys) choose(...options(key), draft[key]);
@@ -47,7 +57,7 @@ export function styleFields({find, all, choose, edit}) {
             find('[data-style-source-note]').textContent = draft.source === 'page'
                 ? 'Each page uses the accent in its page settings.'
                 : 'One accent replaces page colors across the site. Switch back at any time to use your saved page colors.';
-            find('[data-style-reset]').disabled = Object.keys(original).every(key => draft[key] === original[key]);
+            reset.setAttribute('aria-disabled', String(Object.keys(original).every(key => draft[key] === original[key])));
         },
     };
 }

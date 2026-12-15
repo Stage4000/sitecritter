@@ -98,10 +98,10 @@ final class BuilderSiteStyles
             $css .= <<<CSS
 
         :root { --bg: {$paper}; --ink: {$ink}; --muted: {$muted}; }
-        main [data-builder-block][data-tone="light"] { background-color: {$paper}; }
-        main [data-builder-block][data-tone="tint"] { background-color: {$tint}; }
-        main [data-builder-block]:is([data-tone="light"],[data-tone="tint"]) { color: {$ink}; --builder-ink: {$ink}; --muted: {$muted}; }
-        main [data-builder-block][data-tone="dark"] { background-color: {$ink}; color: {$paper}; --builder-ink: {$paper}; --muted: {$tint}; }
+        [data-builder-block][data-tone="light"] { background-color: {$paper}; }
+        [data-builder-block][data-tone="tint"] { background-color: {$tint}; }
+        [data-builder-block]:is([data-tone="light"],[data-tone="tint"]) { color: {$ink}; --builder-ink: {$ink}; --muted: {$muted}; }
+        [data-builder-block][data-tone="dark"] { background-color: {$ink}; color: {$paper}; --builder-ink: {$paper}; --muted: {$tint}; }
 CSS;
         }
         // These two explicit choices take precedence over layout-specific
@@ -112,7 +112,12 @@ CSS;
         }
         $width = self::WIDTHS[$styles['width']];
         if ($width !== '') {
-            $css .= "\n        main section > .shell { max-width: {$width} !important; }";
+            // The panoramic hero deliberately extends the photo beyond the copy.
+            $css .= <<<CSS
+
+        main section:not([data-layout="hero-product-stage"]) > .shell,
+        main [data-layout="hero-product-stage"] > .shell > .builder-block-copy { max-width: {$width} !important; }
+CSS;
         }
         return $css;
     }

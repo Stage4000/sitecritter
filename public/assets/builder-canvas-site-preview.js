@@ -86,6 +86,14 @@ export function sitePreview({part, panel, render, blocks, signal, shortcuts, rea
                 viewport.setAttribute('aria-busy', 'false');
                 resize();
                 if (scroll) frame.contentWindow.scrollTo(0, scroll);
+                if (part === 'styles' && anchor) {
+                    const actions = [...doc.querySelectorAll(anchor)];
+                    const visible = actions.some(action => {
+                        const box = action.getBoundingClientRect();
+                        return box.height && box.top >= 0 && box.bottom <= frame.contentWindow.innerHeight;
+                    });
+                    if (!visible) actions[0]?.scrollIntoView({block: 'center'});
+                }
                 ready(true);
             };
             frame.srcdoc = result.html;

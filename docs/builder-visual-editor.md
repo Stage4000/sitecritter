@@ -54,6 +54,27 @@ alone. Check links to other pages before publishing, since you may need to
 create those destinations or point the links to existing pages.
 Choose **Create page** to save the draft. Publishing is a separate step.
 
+## Set a look for the website
+
+Choose **Styles** on the left or open **Pages → Site styles**. Try a look on
+your current page, including any unsaved edits. On a blank page the preview
+shows a sample. Its content stays out of the page draft.
+
+* **Colors** sets the light, tinted and dark backgrounds used by blocks.
+  Looks use one accent across the website. Select **Page accents** to use
+  the colors saved in each page’s **Page setup** again.
+* **Type & layout** changes the font pair, button shape and maximum content
+  width. Individual text settings still apply. Check the result in
+  **Desktop** and **Phone**.
+* Choose **Show saved** to compare, then **Show changes** to return. Choose
+  **Use original styles** for the default typography, backgrounds, button
+  shape, width and individual page accents.
+
+**Save styles** saves the website design separately from the page draft.
+The font pair and site accent are shared with **Website settings**. Save
+any page edits you want to include, review the website and publish a checked
+release when ready.
+
 ## Design the site header
 
 Open **Pages → Header & menu** or select a custom header on the canvas.
