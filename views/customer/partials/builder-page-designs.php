@@ -43,7 +43,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
                         </div>
                         <h3><?= e($design['title']) ?></h3>
                         <p><?= e($design['description']) ?></p>
-                        <a class="btn btn-outline-primary" data-use-design href="<?= e($designPath) ?>#builder-page-identity"
+                        <a class="btn btn-outline-primary" data-use-design href="<?= e($designPath) ?>#design"
                            aria-label="Use design <?= e($design['title']) ?>">Use design</a>
                     </div>
                 </article>

@@ -205,6 +205,35 @@ class BuilderService
         ];
     }
 
+    /** Preview exactly the single draft that choosing an active template page would open. */
+    public function previewTemplatePage(int $customerId, int $serviceId, int $templatePageId): string
+    {
+        if ($templatePageId < 1) {
+            throw new RuntimeException('Template page not found.');
+        }
+        $draft = $this->createPageDraftForCustomerService($customerId, $serviceId, $templatePageId);
+        $editor = $draft['editor'] ?? null;
+        $page = $draft['page'] ?? null;
+        if (!is_array($editor) || !is_array($page) || ($draft['selected_template_page_id'] ?? null) !== $templatePageId) {
+            throw new RuntimeException('Template page not found.');
+        }
+        /** @var mixed $blocks */
+        $blocks = $draft['block_stack'] ?? null;
+        if (!is_array($blocks)) {
+            /** @var mixed $sectionOrder */
+            $sectionOrder = $editor['section_order'] ?? null;
+            if ($sectionOrder !== null && !is_string($sectionOrder)) {
+                throw new RuntimeException('Template page section order is unavailable.');
+            }
+            $blocks = BuilderEditorBlocks::fromFields($editor, $this->sectionLayout()->orderFromInput($sectionOrder));
+        }
+        return $this->canvasPreview(
+            $customerId, $serviceId, 0, json_encode($blocks, JSON_THROW_ON_ERROR),
+            (string) $page['title'], (string) $editor['accent_color'],
+            ['path' => (string) $page['slug'], 'visibility' => 'visible']
+        );
+    }
+
     public function previewPageDesign(int $customerId, int $serviceId, string $key): string
     {
         $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));

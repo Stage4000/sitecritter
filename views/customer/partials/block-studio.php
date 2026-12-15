@@ -1,21 +1,8 @@
 <?php
-$fromLegacyFields = [
-    'hero' => ['type'=>'hero', 'heading'=>$editor['hero_heading'] ?? '', 'subheading'=>$editor['hero_subheading'] ?? '',
-        'body'=>$editor['hero_body'] ?? '', 'image_url'=>$editor['hero_image_url'] ?? '',
-        'button'=>['label'=>$editor['button_label'] ?? '', 'url'=>$editor['button_url'] ?? '']],
-    'content' => ['type'=>'content', 'heading'=>$editor['content_heading'] ?? '', 'body'=>$editor['content_body'] ?? ''],
-    'features' => ['type'=>'features', 'heading'=>$editor['features_heading'] ?? '', 'items'=>preg_split('/\R/', (string) ($editor['features_items'] ?? '')) ?: []],
-    'gallery' => ['type'=>'gallery', 'heading'=>$editor['gallery_heading'] ?? '', 'items'=>preg_split('/\R/', (string) ($editor['gallery_images'] ?? '')) ?: []],
-    'form' => ['type'=>'form', 'enabled'=>!empty($editor['form_enabled']), 'heading'=>$editor['form_heading'] ?? '',
-        'intro'=>$editor['form_intro'] ?? '', 'submit_label'=>$editor['form_submit_label'] ?? 'Send message',
-        'success_message'=>$editor['form_success_message'] ?? 'Thanks. Your submission was received.',
-        'layout'=>$editor['form_layout'] ?? 'split', 'collect_phone'=>($editor['form_phone'] ?? '') !== 'hidden'],
-];
 $hasStack = is_array($block_stack ?? null);
 $startBlank = $mode === 'create' && !$selectedTemplatePageId && !isset($copied_page_title) && empty($draft_unsaved);
-$displayStack = $hasStack ? array_values($block_stack) : ($startBlank ? [] : array_map(
-    static fn (string $type): array => $fromLegacyFields[$type], $orderedTypes
-));
+$displayStack = $hasStack ? array_values($block_stack) : ($startBlank ? []
+    : \App\Services\BuilderEditorBlocks::fromFields($editor, $orderedTypes));
 $mediaChoices = [];
 foreach (array_slice((array) ($website['assets'] ?? []), 0, 75) as $asset) {
     if (is_array($asset) && is_string($asset['public_path'] ?? null) && str_starts_with($asset['public_path'], '/uploads/')) {
@@ -202,7 +189,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=visual-canvas-8" defer></script>
+<script src="/assets/block-studio.js?v=visual-canvas-9" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>

@@ -1,4 +1,5 @@
 import {createCanvasLibrary} from './builder-canvas-library.js?v=1';
+import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=1';
 
 // Page changes are navigation, never a silent save. If the active page has
 // pending edits, leave this tab intact and explain where the link will open.
@@ -12,6 +13,7 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
     const note = drawer.querySelector('#visual-pages-note');
     const links = drawer.querySelectorAll('a');
     const first = () => drawer.querySelector('li:not([hidden]) > :is(a,button)');
+    connectPageGallery({dialog, form, signal});
 
     function filter() {
         const terms = search.value.toLowerCase().trim().split(/\s+/);
@@ -33,8 +35,7 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
         const field = name => form.elements.namedItem(name).value.trim();
         current.querySelector('strong').textContent = field('title') || 'Untitled page';
         current.querySelector('small').textContent = field('slug') || 'Choose a page address';
-        const preserve = form.dataset.unsaved === 'true' || form.dataset.draftPaused === 'true'
-            || form.getAttribute('aria-busy') === 'true';
+        const preserve = preservePage(form);
         for (const link of links) {
             if (preserve) {
                 link.target = '_blank';

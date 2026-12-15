@@ -1,5 +1,6 @@
 <template data-canvas-dialog>
-    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=4">
+    <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
@@ -87,6 +88,16 @@
                 <div class="visual-preview" aria-busy="true" data-canvas-preview></div>
                 <div class="visual-blank" hidden>
                     <div>
+                        <?php if ($mode === 'create'): ?>
+                        <div class="blank-composition" aria-hidden="true">
+                            <?php foreach (['supper', 'stay', 'studio'] as $cover): ?>
+                                <img loading="lazy" alt="" src="/assets/builder-demos/start-<?= e($cover) ?>.webp" width="800" height="500">
+                            <?php endforeach; ?>
+                        </div>
+                        <h3 data-blank-title>Start your page</h3>
+                        <p data-blank-help>Choose a complete design or build one section at a time.</p>
+                        <button type="button" class="studio-button studio-primary" data-page-gallery aria-haspopup="dialog">Browse designs</button>
+                        <?php else: ?>
                         <svg viewBox="0 0 184 118" width="184" height="118" fill="none" aria-hidden="true">
                             <g transform="rotate(-9 85 62)">
                                 <rect x="28" y="17" width="111" height="83" rx="6" fill="currentColor" opacity=".18"/>
@@ -103,7 +114,8 @@
                         </svg>
                         <h3 data-blank-title>Start with a block</h3>
                         <p data-blank-help>Pick a layout, then click the text on the page to make it yours.</p>
-                        <button type="button" class="studio-button studio-primary" data-blank-add><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Add a block</button>
+                        <?php endif; ?>
+                        <button type="button" class="studio-button<?= $mode === 'create' ? '' : ' studio-primary' ?>" data-blank-add><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Add a block</button>
                     </div>
                 </div>
                 <section id="visual-library" class="visual-library" aria-label="Add a block" hidden>
@@ -116,6 +128,7 @@
                     <div data-palette-slot></div>
                 </section>
                 <?php require __DIR__ . '/builder-canvas-pages.php'; ?>
+                <?php require __DIR__ . '/builder-canvas-starters.php'; ?>
                 <section id="visual-layers" class="visual-layers" aria-labelledby="visual-layer-title" hidden>
                     <div class="visual-layer-head">
                         <h3 id="visual-layer-title">Page layers</h3>

@@ -178,7 +178,7 @@ test('Builder overview distinguishes creating a draft from reviewing publication
     await header.getByRole('heading',{name:'Website Builder',exact:true}).waitFor();
     assert.equal(await header.getByRole('link').count(),1);
     const create=header.getByRole('link',{name:'Create page',exact:true});
-    assert.match(await create.getAttribute('href'),/\/builder\/pages\/create$/);
+    assert.equal(await create.getAttribute('href'),'/services/10/builder/pages/create#design');
     const tools=page.getByRole('navigation',{name:'Builder tools',exact:true});
     assert.match(await tools.getByRole('link',{name:'Redirects and publish review',exact:true}).getAttribute('href'),/\/builder\/releases$/);
     for (const link of [create,...await tools.getByRole('link').all()]){

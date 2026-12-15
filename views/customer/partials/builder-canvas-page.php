@@ -33,6 +33,9 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                        autocapitalize="none" spellcheck="false" aria-describedby="visual-address-help">
             </label>
             <p id="visual-address-help"></p>
+            <?php if ($mode === 'create'): ?>
+                <button type="button" data-address-suggestion hidden></button>
+            <?php endif; ?>
             <label class="visual-page-switch">
                 Set as homepage
                 <input type="checkbox" data-page-field="is_homepage" aria-describedby="visual-address-help">

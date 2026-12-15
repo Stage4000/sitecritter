@@ -1,5 +1,5 @@
-// Rebuild the design stills from the visitor rendering
-// of synthetic, unsaved drafts. Uses the browser suite's local PHP/Chromium setup.
+// Rebuild stills from synthetic, unsaved drafts with the suite’s PHP and Chromium.
+// Pass design keys for selected stills, or omit them for the full catalog.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -24,6 +24,8 @@ const documents = JSON.parse(execFileSync(process.env.PHP_BINARY || 'php', ['-r'
     }
 `], {cwd: fileURLToPath(root), maxBuffer: 8 * 1024 * 1024, encoding: 'utf8'}));
 
+const selected = process.argv.slice(2);
+for (const key of selected) assert.ok(Object.hasOwn(documents, key), 'Unknown page design: ' + key);
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
 try {
     const origin = 'https://platform.example.test';
@@ -38,7 +40,7 @@ try {
         if (!Object.hasOwn(documents, key)) return route.abort();
         return route.fulfill({contentType: 'text/html', body: documents[key]});
     });
-    for (const key of Object.keys(documents)) {
+    for (const key of selected.length ? selected : Object.keys(documents)) {
         assert.match(key, /^[a-z-]+$/);
         await page.goto(origin + '/' + key);
         const hero = page.locator('main > section').first();

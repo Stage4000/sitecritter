@@ -52,6 +52,16 @@
 }
 .visual-page-group .visual-page-switch + p { margin-top: .1rem; }
 .visual-page-group .studio-field input:read-only { background: var(--studio-wash); }
+[data-visual-page] [data-address-suggestion] {
+    max-width: 100%;
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    text-align: left;
+    overflow-wrap: anywhere;
+    padding-inline: .75rem;
+    margin-bottom: .65rem;
+}
+[data-visual-page] [data-address-suggestion]:hover { text-decoration: underline; }
 [data-visual-page] [data-page-field] { scroll-margin-block: 6px; }
 .visual-page-group .studio-field [aria-invalid=true] { border-color: var(--dash-danger, var(--studio-accent)); }
 .visual-page-switch { padding-block: .4rem; justify-content: space-between; }
