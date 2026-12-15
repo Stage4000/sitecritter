@@ -169,7 +169,7 @@ export function browseLayouts({dialog, render, signal, payload, index, block, si
             const page = blocks.slice();
             if (choice) page[index] = choice.block;
             const result = (choice ? choice.result : original) ??
-                await render(loading.signal, false, JSON.stringify(page));
+                await render(loading.signal, {blocks: JSON.stringify(page)});
             if (request !== loading) return;
             if (result.issue) return fail(result.issue);
             const frame = previewFrame('Page with selected layout');

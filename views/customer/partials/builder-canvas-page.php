@@ -45,43 +45,11 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 <input type="checkbox" data-page-field="hide_from_navigation" aria-describedby="visual-menu-help">
             </label>
             <p id="visual-menu-help" hidden></p>
+            <?php if ($sectionLibraryAllowed): ?>
+                <button type="button" data-site-header class="studio-button" aria-haspopup="dialog">Header &amp; menu</button>
+            <?php endif; ?>
         </div>
-        <div class="visual-page-accent">
-            <div class="visual-accent-head">
-                <label for="visual-page-color">Accent color</label>
-                <button type="button" data-accent-reset>
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
-                    Reset
-                </button>
-            </div>
-            <div class="visual-accent-options" role="radiogroup" aria-label="Accent presets">
-                <?php foreach ([
-                    'Crimson' => '#b42339', 'Tangerine' => '#f68a42', 'Saffron' => '#f3bf47',
-                    'Evergreen' => '#15705c', 'Cobalt' => '#2456d3', 'Violet' => '#7443ba',
-                ] as $accentName => $accentValue): ?>
-                    <button type="button" role="radio" aria-checked="false" tabindex="-1"
-                            data-accent-choice="<?= e($accentValue) ?>" aria-label="<?= e($accentName) ?>"
-                            title="<?= e($accentName . ' ' . strtoupper($accentValue)) ?>">
-                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
-                    </button>
-                <?php endforeach; ?>
-            </div>
-            <div class="visual-accent-controls">
-                <div class="visual-accent-custom">
-                    <input type="color" data-page-field="accent_color" id="visual-page-color" title="Pick a custom color">
-                    <input type="text" data-page-hex aria-label="Hex color" aria-describedby="visual-color-help"
-                           autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="#2456D3">
-                </div>
-                <div class="visual-accent-sample">
-                    <span aria-hidden="true">Aa</span>
-                    <span role="status" aria-label="Text contrast" data-accent-contrast>
-                        <strong data-accent-ink></strong>
-                        <span data-accent-ratio></span>
-                    </span>
-                </div>
-            </div>
-            <p id="visual-color-help" role="status"></p>
-        </div>
+        <?php $headerAccent = false; require __DIR__ . '/builder-accent-controls.php'; ?>
         <details class="visual-page-search">
             <summary>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>

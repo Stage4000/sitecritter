@@ -166,7 +166,7 @@
 .visual-page-accent input::-webkit-color-swatch-wrapper { padding: 0; }
 .visual-page-accent input::-webkit-color-swatch { border-radius: .4rem; border: var(--canvas-rule); }
 .visual-page-accent input::-moz-color-swatch { border-radius: .4rem; border: var(--canvas-rule); }
-.visual-accent-sample, #visual-color-help { font-size: .8rem; color: var(--studio-muted); }
+.visual-accent-sample, [data-accent-help] { font-size: .8rem; color: var(--studio-muted); }
 .visual-accent-sample {
     /* A fixed sample keeps the field still when the foreground changes. */
     flex: 0 0 7.5rem;
@@ -185,8 +185,8 @@
     font-weight: 700;
     font-size: 1rem;
 }
-#visual-color-help { margin: 0; }
-#visual-color-help:not(:empty) { margin-top: .5rem; }
+[data-accent-help] { margin: 0; }
+[data-accent-help]:not(:empty) { margin-top: .5rem; }
 .visual-page-search { border-bottom: var(--canvas-rule); }
 .visual-page-search summary { list-style: none; }
 .visual-page-search summary::-webkit-details-marker { display: none; }

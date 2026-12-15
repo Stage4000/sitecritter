@@ -20,6 +20,14 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Blank page
         </a>
+        <?php if ($sectionLibraryAllowed): ?>
+            <button type="button" data-site-header class="studio-button" aria-haspopup="dialog">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                    <rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 9h16M6 6h2m4 0h2"/>
+                </svg>
+                Header &amp; menu
+            </button>
+        <?php endif; ?>
     </div>
     <p id="visual-pages-note" role="status" hidden></p>
     <label class="studio-field">

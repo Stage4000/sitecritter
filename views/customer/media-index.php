@@ -61,12 +61,17 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
     <?php if ($builderImageUsage !== null): ?>
     <section class="border rounded bg-body text-body p-3 mb-3" id="builder-image-placements" aria-labelledby="builder-image-placements-heading" tabindex="-1">
         <h2 class="h5 text-break" id="builder-image-placements-heading">Saved Builder uses: <?= e($builderImageUsage['image_name']) ?></h2>
-        <p>Checks supported image fields in current saved Builder pages, including draft-only blocks. It does not check published releases, previous drafts, Articles, products or other content.</p>
-        <?php if ($builderImageUsage['pages'] === []): ?>
+        <p>Checks the saved site header and supported image fields in current saved Builder pages, including draft-only blocks. It does not check published releases, previous drafts, Articles, products or other content.</p>
+        <?php if ($builderImageUsage['header_logo'] === true): ?>
+            <p class="border-start border-3 ps-3"><strong>Site logo</strong> · Used in the shared header. To change it, open a Builder page and choose <strong>Header &amp; menu</strong>.</p>
+        <?php elseif ($builderImageUsage['header_logo'] === null): ?>
+            <p>The saved site header could not be checked. It may still use this image.</p>
+        <?php endif; ?>
+        <?php if ($builderImageUsage['pages'] === [] && $builderImageUsage['header_logo'] === false): ?>
             <?php if ($builderImageUsage['excluded'] === 0 && $builderImageUsage['unavailable'] === 0 && !$builderImageUsage['truncated']): ?>
             <p>No uses found in current saved Builder pages.</p>
             <?php else: ?><p>No uses could be verified in the pages checked. Other saved pages might still use this image.</p><?php endif; ?>
-        <?php else: ?>
+        <?php elseif ($builderImageUsage['pages'] !== []): ?>
             <ul><?php foreach ($builderImageUsage['pages'] as $usedOn): ?>
                 <li class="text-break">
                     <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $usedOn['id'] ?>">Edit <?= e($usedOn['title']) ?></a>

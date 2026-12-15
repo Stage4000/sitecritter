@@ -1176,10 +1176,11 @@ class BuilderService
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.
      * A new page (0) cannot inherit private pictures from an existing draft.
-     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu Only requested for whole-page previews.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu For whole-page previews and editors with a custom header.
      */
     public function canvasPreview(
-        int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null
+        int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null,
+        ?BuilderSiteHeader $header = null, bool $editableHeader = false
     ): string {
         $pdo = $this->app->db()->pdo();
         $find = $pdo->prepare(<<<'SQL'
@@ -1205,6 +1206,14 @@ class BuilderService
         $assets = $pdo->prepare('SELECT website_id, public_path, alt_text FROM website_assets WHERE website_id = ?');
         $assets->execute([$site['id']]);
         $site['assets'] = $assets->fetchAll(PDO::FETCH_ASSOC);
+        if ($header !== null) {
+            if (!$header->hasLocalLogo($site)) {
+                throw new BuilderPageValidationException(['block_stack_json' => 'Choose an available logo from this website.']);
+            }
+            $theme = $this->siteSettings()->hydrateStored($site['theme_json'] ?? null);
+            $theme['site_header'] = $header->values();
+            $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR);
+        }
         $schema = $this->submittedDraftSchema([
             'content_mode' => 'blocks', 'block_stack_json' => $stack, 'accent_color' => $accent,
         ], $site, is_array($current) ? $current : []);
@@ -1222,7 +1231,7 @@ class BuilderService
 
         return $this->renderPageHtml(
             $this->renderSiteName($site, []), $site, $page, $schema, $links, true,
-            canvas: $menu === null, canvasPage: $menu !== null
+            canvas: $menu === null || $editableHeader, canvasPage: $menu !== null
         );
     }
 
@@ -2202,9 +2211,31 @@ HTML;
 HTML;
             $previewBanner = '';
         }
+        $header = BuilderSiteHeader::stored($websiteTheme['site_header'] ?? null);
+        $customHeader = !$demo && (!$canvas || $canvasPage) && $header !== null && $header->layout !== 'original';
         if ($canvas) {
             $footerHtml = '';
-            $blocksCss .= 'body > header {display:none} [data-canvas-block] {animation:none!important;cursor:pointer}';
+            $blocksCss .= ($customHeader ? '' : 'body > header {display:none} ')
+                . '[data-canvas-block] {animation:none!important;cursor:pointer}';
+        }
+
+        $headerHtml = <<<HTML
+    <header>
+        <div class="shell">
+            <nav>
+                <a class="brand" href="{$brandUrl}">{$siteName}</a>
+                <div class="links">{$navHtml}</div>
+            </nav>
+        </div>
+    </header>
+HTML;
+        if ($customHeader) {
+            if (!$header->hasLocalLogo($website)) {
+                throw new RuntimeException('Choose an available site logo before continuing.');
+            }
+            $headerHtml = BuilderHeaderRenderer::html($header, $siteNameText, $navPages, (string) ($page['slug'] ?? ''),
+                $contentLanguage, $this->assetUrl($header->logo));
+            $blocksCss .= BuilderHeaderRenderer::styles($header, $this->accentTextColor($header->color));
         }
 
         return <<<HTML
@@ -2264,14 +2295,7 @@ HTML;
 </head>
 <body{$demoBody}{$fontBody}>
     {$previewBanner}
-    <header>
-        <div class="shell">
-            <nav>
-                <a class="brand" href="{$brandUrl}">{$siteName}</a>
-                <div class="links">{$navHtml}</div>
-            </nav>
-        </div>
-    </header>
+{$headerHtml}
     <main>
         {$sectionsHtml}
     </main>
