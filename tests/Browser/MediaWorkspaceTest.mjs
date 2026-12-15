@@ -61,6 +61,47 @@ test('real multipart upload records actual image bytes and reuses the existing c
     await fits(page);
 });
 
+test('Builder image picker returns the exact stored upload and reuses it beyond the first result page at quota', {timeout: 30000}, async t => {
+    const {context, origin, control, csrf} = await environment(t);
+    const picker = service => origin + '/services/' + service + '/media/picker';
+    const headers = {Accept: 'application/json'};
+    const token = await csrf();
+    const upload = (description, service = 10) => context.request.post(picker(service), {
+        headers, maxRedirects: 0,
+        multipart: {_csrf: token, alt_text: description, asset: {name: 'Garden.png', mimeType: 'image/png', buffer: png}},
+    });
+    const before = await control({op: 'state'});
+    const created = await upload('  Bay garden.  ');
+    assert.equal(created.status(), 200);
+    assert.match(created.headers()['cache-control'], /private, no-store/);
+    const saved = await control({op: 'state'});
+    assert.equal(saved.assets.length, 1);
+    assert.equal(saved.events, before.events + 1);
+    assert.equal(saved.audits, before.audits + 1);
+    assert.equal(saved.revisions, before.revisions);
+    assert.deepEqual(saved.published, before.published);
+    const {id, public_path: path} = saved.assets[0];
+    const asset = {id, public_path: path, original_name: 'Garden.png', alt_text: 'Bay garden.'};
+    assert.deepEqual(await created.json(), {service: 10, asset, reused: false});
+    assert.deepEqual(await (await context.request.get(origin + '/services/10/media/' + id + '/image')).body(), png);
+
+    assert.equal((await upload('Bay garden.', 12)).status(), 404);
+    assert.deepEqual(await control({op: 'state'}), saved);
+    for (let i = 0; i < 24; i++) await control({op: 'seed', service: 10});
+    const page = await (await context.request.get(picker(10), {headers})).json();
+    assert.equal(page.assets.length, 24);
+    assert.ok(page.nextBefore > id && !page.assets.some(row => row.id === id));
+    await control({op: 'quota', full: true});
+    const full = await control({op: 'state'});
+    const repeated = await upload('Bay garden.');
+    assert.equal(repeated.status(), 200);
+    assert.deepEqual(await repeated.json(), {service: 10, asset, reused: true});
+    const changed = await upload('A different description.');
+    assert.equal(changed.status(), 422);
+    assert.match((await changed.json()).error, /storage allowance/);
+    assert.deepEqual(await control({op: 'state'}), full);
+});
+
 test('identical uploads reuse an available image without new storage or an audit event, even at quota', {timeout: 30000}, async t => {
     const {page, context, control, origin, upload} = await environment(t);
     const first = await upload({description: '  A garden in spring.  '});

@@ -135,7 +135,23 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
             page.waitForURL(url=>url.hash==='#article-draft-2', {waitUntil:'domcontentloaded'}),
             back.press('Enter'),
         ]);
-        await page.waitForFunction(() => document.activeElement?.id === 'article-draft-2');
+        try {
+            await page.waitForFunction(() => document.activeElement?.id === 'article-draft-2');
+        } catch (error) {
+            // Report actual native focus and the keyboard starting point; never focus the target ourselves.
+            const beforeTab = await page.evaluate(() => {
+                const active = document.activeElement;
+                const target = document.getElementById('article-draft-2');
+                return {hash: location.hash, ready: document.readyState, hasFocus: document.hasFocus(),
+                    visibility: document.visibilityState, active: {tag: active?.tagName, id: active?.id},
+                    target: {present: Boolean(target), visible: Boolean(target?.getClientRects().length),
+                        tabindex: target?.getAttribute('tabindex')}};
+            });
+            await page.keyboard.press('Tab');
+            const afterTab = await page.evaluate(() => ({tag: document.activeElement?.tagName,
+                id: document.activeElement?.id, label: document.activeElement?.getAttribute('aria-label')}));
+            throw new Error('Native fragment focus not confirmed: ' + JSON.stringify({beforeTab, afterTab}), {cause: error});
+        }
         assert.equal(await page.locator('#article-draft-2').evaluate(el=>el===document.activeElement),true);
         assert.equal(await page.locator('article.message-card').count(),2);await fits(page);
     });

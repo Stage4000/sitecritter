@@ -127,8 +127,17 @@ export function registerDraftComparison(getBrowser, bootstrap) {
             await page.waitForURL(url => url.searchParams.has('before'));
             assert.equal((await titles()).length, 3);
             assert.equal(await group('Not included 28').getAttribute('aria-current'), 'page');
-            await activate(group('Same version 2'));
-            assert.deepEqual(await titles(), ['Inside the sail loft', 'A year at the fish market']);
+            const same = group('Same version 2');
+            const sameUrl = new URL(await same.getAttribute('href'), origin);
+            await Promise.all([
+                page.waitForURL(sameUrl.href, {waitUntil: 'domcontentloaded'}),
+                activate(same),
+            ]);
+            const expected = ['Inside the sail loft', 'A year at the fish market'];
+            for (const name of expected) {
+                await page.locator('article.message-card').getByRole('heading', {name, exact: true}).waitFor();
+            }
+            assert.deepEqual(await titles(), expected);
             assert.ok(!new URL(page.url()).searchParams.has('before'));
             await activate(link('Add photo for Inside the sail loft'));
             await photo.waitFor();

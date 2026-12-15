@@ -8,7 +8,9 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderMediaPlacements;
+use App\Services\CustomerSupportGrants;
 use App\Services\WebsiteMedia;
+use App\Support\CsrfToken;
 use DomainException;
 use Throwable;
 
@@ -68,7 +70,7 @@ final class MediaController
         catch (Throwable) { return $this->unavailable(503); }
         try {
             $token = $request->bodyInput('_csrf');
-            if (!is_string($token) || !verify_csrf($token)) {
+            if (!is_string($token) || !CsrfToken::verify($token)) {
                 throw new DomainException('Your session needs refreshing. Open Media in a new tab before trying the upload again.');
             }
             $description = $request->bodyInput('alt_text') ?? '';
@@ -114,6 +116,119 @@ final class MediaController
         return $this->app->render('customer/media-index', $context + ['notice' => $notice, 'description' => $safeDescription,
             'picker' => $this->pickerToken($request) !== null, 'nativeProduct' => $nativeProduct,
             'checkLatest' => $status === 503], $status)->withHeaders(self::PRIVATE_HEADERS);
+    }
+
+    /**
+     * The visual editor browses the same private collection as Media. Do not
+     * redirect a fetch to the login screen or return the workspace view model.
+     * @psalm-api Registered as an HTTP action in bootstrap/app.php.
+     */
+    public function picker(Request $request): Response
+    {
+        $accept = $request->header('Accept');
+        if (!is_string($accept) || preg_match('~(?:^|,)\s*application/json\s*(?:[,;]|$)~i', $accept) !== 1) {
+            return $this->pickerJson(['error' => 'Open the image picker in Builder.'], 406);
+        }
+        try {
+            $actor = $this->pickerActor();
+            if ($actor === null) {
+                return $this->pickerJson(['error' => 'Sign in to your customer account and reopen Media.'], 403);
+            }
+            [$customer, $user] = $actor;
+            $service = CustomerSupportGrants::id($request->route('id'));
+            if ($service === null) { throw new DomainException('Website media unavailable.'); }
+            if ($request->method() === 'POST') {
+                return $this->pickerUpload($request, $customer, $service, $user);
+            }
+            $search = $request->input('q', '');
+            if (!is_string($search) || !$this->validSearch($search)) {
+                return $this->pickerJson(['error' => 'Use a shorter image name or description to search.'], 422);
+            }
+            $before = CustomerSupportGrants::id($request->input('before'));
+            if ($request->input('before') !== null && $before === null) {
+                return $this->pickerJson(['error' => 'Return to the first page of images and try again.'], 422);
+            }
+            /** @var array{assets:list<array{id:int,original_name:string,alt_text:string,public_path:?string,available:bool}>,nextBefore:?int} $workspace */
+            $workspace = $this->media()->workspace($customer, $service, $user, $search, $before);
+            $assets = [];
+            foreach ($workspace['assets'] as $asset) {
+                $assets[] = $this->pickerAsset($asset) + ['available' => $asset['available']];
+            }
+            return $this->pickerJson(['service' => $service, 'assets' => $assets, 'nextBefore' => $workspace['nextBefore']]);
+        } catch (DomainException) {
+            return $this->pickerJson(['error' => 'Media is unavailable for this website.'], 404);
+        } catch (Throwable) {
+            return $this->pickerJson(['error' => $request->method() === 'POST'
+                ? 'The upload could not be confirmed. Check Media before trying again.'
+                : 'Images are temporarily unavailable. Try again shortly.'], 503);
+        }
+    }
+
+    private function pickerUpload(Request $request, int $customer, int $service, int $user): Response
+    {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
+            return $this->pickerJson(['error' => 'Your session needs refreshing. Open Media in a new tab and try again.'], 403);
+        }
+        $media = $this->media();
+        $media->workspace($customer, $service, $user);
+        $file = $request->file('asset');
+        $description = $request->bodyInput('alt_text');
+        if ($file === null || !is_string($description)) {
+            return $this->pickerJson(['error' => 'Choose one image. You can leave its description blank.'], 422);
+        }
+        try {
+            $saved = $media->upload($customer, $service, $user, $file, $description);
+        } catch (DomainException $error) {
+            // The native service supplies the same validation and storage allowance messages as Media.
+            return $this->pickerJson(['error' => $error->getMessage()], 422);
+        }
+
+        // Upload can wait for a role or site transfer. Verify both the active
+        // customer and the exact stored asset before disclosing its path.
+        if ($this->pickerActor() !== [$customer, $user]) {
+            return $this->pickerJson(['error' => 'Your access changed. Reopen Media before trying again.'], 403);
+        }
+        $asset = $media->reference($customer, $service, $user, $saved['id']);
+        if (!$asset['available'] || $asset['public_path'] !== $saved['public_path']) {
+            return $this->pickerJson(['error' => 'The image could not be verified. Check Media before trying again.'], 503);
+        }
+        return $this->pickerJson(['service' => $service, 'asset' => $this->pickerAsset($asset), 'reused' => $saved['reused']]);
+    }
+
+    /** @param array<string, mixed> $asset
+     * @return array<string, mixed> */
+    private function pickerAsset(array $asset): array
+    {
+        return [
+            'id' => $asset['id'], 'original_name' => $asset['original_name'],
+            'alt_text' => $asset['alt_text'], 'public_path' => $asset['public_path'],
+        ];
+    }
+
+    /** @return array{int, int}|null */
+    private function pickerActor(): ?array
+    {
+        $actor = $this->customer();
+        if ($actor instanceof Response || array_intersect((array) ($actor['roles'] ?? []), ['support', 'support_agent']) !== []
+            || ($actor['support_mode'] ?? null) === 'admin_switch'
+            || array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])) {
+            return null;
+        }
+        return [$this->number($actor['customer_id'] ?? null), $this->number($actor['id'] ?? null)];
+    }
+
+    private function validSearch(string $search): bool
+    {
+        return strlen($search) <= 120 && preg_match('//u', $search) === 1 && !preg_match('/[\x00-\x1F\x7F]/', $search);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function pickerJson(array $data, int $status = 200): Response
+    {
+        return new Response(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), $status,
+            self::PRIVATE_HEADERS + ['Content-Type' => 'application/json; charset=utf-8', 'Vary' => 'Accept',
+                'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin']);
     }
 
     public function image(Request $request): Response

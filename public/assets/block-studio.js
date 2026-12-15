@@ -482,6 +482,20 @@
         block.items = paths;
     }
 
+    function rememberUpload(asset) {
+        if (assets.some(item => item.path === asset.public_path)) return;
+        assets.unshift({path: asset.public_path, label: asset.original_name});
+        if (assets.length > 75) assets.pop();
+        // Includes fields currently lent to the inspector. A new upload should
+        // be available immediately in the next block, even on an empty site.
+        for (const label of document.querySelectorAll('[data-studio-uploads]')) {
+            const picker = label.querySelector('select');
+            picker.add(new Option(asset.original_name, asset.public_path), 1);
+            if (picker.length > 76) picker.remove(picker.length - 1);
+            label.hidden = false;
+        }
+    }
+
     function mediaEditor(block, owner = block) {
         const target = node('div', 'studio-media');
         const thumbnails = node('div', 'studio-images');
@@ -587,27 +601,70 @@
             return true;
         }
         controls.append(inputLabel);
-        if (assets.length) {
-            controls.append(select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], (path, picker) => {
-                if (!path) return false;
-                if (!multi) {
-                    input.value = path;
-                    setImages(path);
-                    return;
-                }
-                // In a gallery this picker adds a photo; it does not represent a saved selection.
-                picker.value = '';
-                const paths = lineList(input.value);
-                if (paths.includes(path)) { setStatus('This image is already in the gallery.'); return false; }
-                if (replacing) {
-                    replaceImage(path);
-                    return false; // updateGallery has already recorded the change.
-                }
-                if (paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
-                input.value = [...paths, path].join('\n');
-                setImages(input.value);
-                setStatus('Image added to the gallery.');
-            }));
+        const uploads = select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], (path, picker) => {
+            if (!path) return false;
+            if (!multi) {
+                // A recent thumbnail only has a filename. Never carry the
+                // previous photo's description over to an unrelated image.
+                const keep = !block.image_url || block.image_url === path;
+                setPhoto(path, keep ? block.image_alt || '' : '');
+                return false;
+            }
+            // In a gallery this picker adds a photo; it does not represent a saved selection.
+            picker.value = '';
+            const paths = lineList(input.value);
+            if (paths.includes(path)) { setStatus('This image is already in the gallery.'); return false; }
+            if (replacing) {
+                replaceImage(path);
+                return false; // updateGallery has already recorded the change.
+            }
+            if (paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
+            input.value = [...paths, path].join('\n');
+            setImages(input.value);
+            setStatus('Image added to the gallery.');
+        });
+        uploads.dataset.studioUploads = '';
+        uploads.hidden = !assets.length;
+        controls.append(uploads);
+
+        function setPhoto(path, description) {
+            input.value = path;
+            descriptionInput.value = description;
+            block.image_alt = description;
+            setImages(path);
+            sync(true, null, true);
+        }
+        function removeImage() {
+            if (multi || !block.image_url || !stack.includes(owner) || !input.isConnected) return false;
+            setPhoto('', '');
+            return true;
+        }
+        // The dialog holds only a selection. Recheck the original target on
+        // Apply, including a replace operation cancelled and restarted in place.
+        function beginPick() {
+            const original = replacing;
+            const before = JSON.stringify(block);
+            const paths = multi ? block.items.slice() : [block.image_url].filter(Boolean);
+            const adding = multi && !original;
+            const limit = adding ? Math.max(0, 12 - paths.length) : 1;
+            return {
+                paths, limit, adding, gallery: multi, hasUploads: assets.length > 0, rememberUpload,
+                apply(sources, description) {
+                    if (!stack.includes(owner) || !input.isConnected || original !== replacing
+                        || JSON.stringify(block) !== before || !sources.length || sources.length > limit
+                        || new Set(sources).size !== sources.length
+                        || sources.some(path => !path || sameOriginImage(path) !== path || paths.includes(path))) return false;
+                    if (original) return replaceImage(sources[0]);
+                    if (adding) {
+                        galleryItems(block, [...paths, ...sources]);
+                        updateGallery(paths.length, sources.length === 1 ? 'Image added.' : 'Images added.');
+                        controls.dispatchEvent(new CustomEvent('builder:photos-added', {detail: paths.length, bubbles: true}));
+                    } else {
+                        setPhoto(sources[0], description);
+                    }
+                    return true;
+                },
+            };
         }
         const service = Number(studio.dataset.mediaService || 0);
         if (Number.isSafeInteger(service) && service > 0) {
@@ -621,19 +678,23 @@
                     const paths = multi ? lineList(input.value) : [];
                     if (multi && paths.includes(asset.public_path)) return 'gallery-duplicate';
                     if (multi && !replacing && paths.length >= 12) return 'gallery-full';
-                    if (!assets.some(item => item.path === asset.public_path)) assets.push({path: asset.public_path, label: asset.original_name});
+                    rememberUpload(asset);
                     if (replacing) return replaceImage(asset.public_path);
-                    if (multi) paths.push(asset.public_path);
-                    input.value = multi ? paths.join('\n') : asset.public_path;
                     let longDescription = false;
-                    if (!multi && !String(block.image_alt || '').trim() && asset.alt_text) {
-                        if (new TextEncoder().encode(asset.alt_text).length <= 180 && !/[\x00-\x1F\x7F]/.test(asset.alt_text)) {
-                            block.image_alt = asset.alt_text;
-                            if (descriptionInput) descriptionInput.value = asset.alt_text;
-                        } else longDescription = true;
+                    if (multi) {
+                        input.value = [...paths, asset.public_path].join('\n');
+                        setImages(input.value);
+                        sync();
+                    } else {
+                        const keep = !block.image_url || block.image_url === asset.public_path;
+                        let description = keep ? block.image_alt || '' : '';
+                        if (!description.trim() && asset.alt_text) {
+                            longDescription = new TextEncoder().encode(asset.alt_text).length > 255
+                                || /[\x00-\x1F\x7F]/.test(asset.alt_text);
+                            if (!longDescription) description = asset.alt_text;
+                        }
+                        setPhoto(asset.public_path, description);
                     }
-                    setImages(input.value);
-                    sync();
                     input.focus();
                     setStatus(longDescription ? 'Image selected. Write a shorter image description here, then save the draft.' : 'Image selected. Save the draft to keep this change.');
                     return true;
@@ -643,13 +704,14 @@
             controls.append(browse);
         }
         if (!multi) {
-            const description = field('Image description (alt text)', block.image_alt, value => { block.image_alt = value; }, {max: 180, placeholder: 'Describe useful details for people who cannot see the image'});
+            const description = field('Image description (alt text)', block.image_alt, value => { block.image_alt = value; }, {max: 255, placeholder: 'Describe useful details for people who cannot see the image'});
             descriptionInput = description.querySelector('input,textarea');
             controls.append(description);
         }
         render();
         target.append(thumbnails, controls);
-        mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, sameOriginImage, field, itemCommand, sync});
+        mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, removeImage, beginPick, descriptionInput,
+            sameOriginImage, field, itemCommand, sync});
         return target;
     }
     function itemCommand(label, path, action, disabled = false) {
@@ -1623,7 +1685,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=7'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=8'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
