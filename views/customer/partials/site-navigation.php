@@ -63,6 +63,9 @@ foreach ($siteNavigationItems as $siteNavSection => [$siteNavPath, $siteNavLabel
         }
     }
 }
+$siteNavigationGroupLinks['overview']['overview'] .= \App\View\SiteNavigationView::switchLink(
+    (int) $service['id'], $service['service_type'] ?? null, $authUser ?? null, $siteNavigationSection
+);
 $siteNavigationLinks = '';
 foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
     if (empty($siteNavigationGroupLinks[$siteNavGroupKey])) { continue; }

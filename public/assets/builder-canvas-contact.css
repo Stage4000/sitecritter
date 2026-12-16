@@ -1,0 +1,120 @@
+.visual-contact {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: .85rem;
+    margin: .25rem 0 1.25rem;
+    overflow-wrap: anywhere;
+}
+.visual-contact p { margin: 0; font-size: .82rem; line-height: 1.5; color: var(--studio-muted); }
+.visual-contact :is(details,.contact-availability,.contact-delivery) {
+    border: 1px solid var(--studio-line);
+    border-radius: .75rem;
+    background: var(--studio-surface);
+    min-width: 0;
+}
+.visual-contact .contact-availability {
+    padding: .15rem .85rem .8rem;
+    background: var(--studio-wash);
+    border-color: transparent;
+}
+.visual-contact .contact-availability p { margin-left: 1.85rem; }
+.visual-contact.contact-off .contact-availability p { color: var(--studio-accent); }
+.visual-fields .visual-contact :is(.studio-field,.studio-check) { margin-bottom: 0; }
+.visual-contact .studio-check { min-height: 44px; }
+.visual-contact .contact-availability .studio-check { font-weight: 650; }
+.visual-contact summary {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: .6rem .85rem;
+    gap: .65rem;
+    color: var(--studio-ink);
+    font-size: .91rem;
+    font-weight: 650;
+    cursor: pointer;
+    list-style: none;
+}
+.visual-contact summary svg { flex: none; color: var(--studio-accent); }
+.visual-contact summary span { margin-inline-start: auto; font-size: .78rem; font-weight: 500; color: var(--studio-muted); }
+.visual-contact summary::after {
+    content: "";
+    flex: none;
+    width: .48rem;
+    height: .48rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    margin: -.2rem .16rem 0 0;
+    transform: rotate(45deg);
+}
+.visual-contact [data-contact-response] summary::after { margin-inline-start: auto; }
+.visual-contact details[open] summary::after { transform: rotate(225deg); margin-block: .25rem 0; }
+.visual-contact :is(summary:hover,details[open] summary) { color: var(--studio-accent); }
+.visual-contact .contact-controls {
+    padding: .85rem;
+    border-top: 1px solid var(--studio-line);
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: .65rem;
+}
+.visual-contact [data-contact-preview] { display: flex; gap: .5rem; justify-content: center; align-items: center; }
+.visual-contact .contact-delivery {
+    display: flex;
+    font-size: .84rem;
+    gap: .75rem;
+    align-items: flex-start;
+    padding: .9rem;
+    background: var(--studio-wash);
+    border-color: transparent;
+}
+.visual-contact .contact-delivery svg { flex: none; }
+.visual-contact .contact-delivery a { display: block; padding-block: .32rem .1rem; color: var(--studio-accent); text-underline-offset: .2em; }
+.visual-contact-layouts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; margin: .5rem 0 .9rem; }
+.visual-editor .visual-contact-layouts button {
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    border: 1px solid var(--studio-line);
+    border-radius: .65rem;
+    padding: .56rem .32rem;
+    min-width: 0;
+    min-height: 44px;
+    font-size: .8rem;
+    font-weight: 650;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.visual-contact-layouts svg { display: block; width: min(100%,5.5rem); height: auto; margin: 0 auto .32rem; }
+.visual-editor .visual-contact-layouts button:is([aria-pressed=true],:hover) {
+    color: var(--studio-accent);
+    background: color-mix(in srgb,var(--studio-accent) 6%,var(--studio-surface));
+    border-color: currentColor;
+}
+.visual-editor .visual-contact-layouts button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+.visual-contact :is(summary,a,[tabindex]):focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 3px; border-radius: .35rem; }
+.visual-editor dialog.contact-receipt {
+    padding: 0;
+    width: min(55rem, calc(100% - 2rem));
+    height: min(52rem, calc(100dvh - 2rem));
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: auto;
+    border: 1px solid var(--studio-line);
+    border-radius: 1rem;
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    overflow: auto;
+}
+.contact-receipt[open] { display: grid; grid-template-rows: auto minmax(12rem,1fr); grid-template-columns: minmax(0,1fr); }
+.contact-receipt::backdrop { background: #17131fc2; }
+.contact-receipt > div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-bottom: var(--canvas-rule); overflow-wrap: anywhere; }
+.contact-receipt h2 { font-size: 1.05rem; margin: 0; }
+.contact-receipt p { font-size: .83rem; line-height: 1.5; margin: .18rem 0 0; color: var(--studio-muted); }
+.contact-receipt button { border: 0; background: var(--studio-wash); color: inherit; border-radius: 50%; width: 44px; height: 44px; flex: none; }
+.contact-receipt iframe { width: 100%; height: 100%; min-width: 0; border: none; }
+@media (max-width: 32rem) {
+    .visual-editor dialog.contact-receipt { width: 100%; height: 100dvh; border-radius: 0; border: none; }
+    .contact-receipt > div { padding: .75rem; }
+}
+@media (forced-colors: active) {
+    .visual-contact-layouts button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px; }
+}

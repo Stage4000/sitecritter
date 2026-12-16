@@ -3,8 +3,8 @@
 $pageChooser = ($mode ?? null) === 'create';
 $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementReview::version($website);
 ?>
-<link rel="stylesheet" href="/assets/builder-starters.css?v=page-chooser-1">
-<script src="/assets/builder-starters.js" defer></script>
+<link rel="stylesheet" href="/assets/builder-starters.css?v=page-preview-2">
+<script src="/assets/builder-starters.js?v=page-preview-2" defer></script>
 <details class="starter-gallery mb-4" data-starter-gallery<?= !$pageChooser && !$website['pages'] ? ' open' : '' ?>>
     <summary id="builder-starters">
         <?php if ($pageChooser): ?>
@@ -20,17 +20,24 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
         <span class="starter-total"><?= count($website['available_templates']) ?> <?= count($website['available_templates']) === 1 ? 'design' : 'designs' ?></span>
     </summary>
     <div class="starter-body">
-        <?php if ($pageChooser): ?>
-            <p>Preview a design in another tab or load one editable page here. Loading a page starts a new draft. Save any changes you want to keep first.</p>
-        <?php else: ?>
-            <p>Choose a page to open it in the editor. Your other pages stay in place. Nothing is saved until you save a draft.</p>
-            <p>Adding one page leaves other pages from that design out. Before publishing, add any pages the sample links lead to, or edit those links.</p>
-        <?php endif; ?>
+        <p class="starter-guidance">
+            <?php if ($pageChooser): ?>
+                Preview sample pages in a new tab. Choosing a page opens a new draft here, so save any edits you want to keep first.
+            <?php else: ?>
+                Preview sample pages in a new tab, or choose a title to start an editable draft. Your other pages stay in place.
+            <?php endif; ?>
+        </p>
         <div class="starter-search" hidden>
-            <label for="starter-search">Find a design or page</label>
             <div class="starter-inputs">
-                <input class="form-control" type="search" id="starter-search" placeholder="Try “menu” or “fitness”" maxlength="120" autocomplete="off" aria-controls="starter-results">
-                <button type="button" class="btn btn-outline-secondary" data-clear-starters>Clear search</button>
+                <div class="starter-field">
+                    <label for="starter-search" class="starter-query-label">Find a design or page</label>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                    </svg>
+                    <input class="form-control" type="search" id="starter-search" placeholder="Find a design or page" maxlength="120" autocomplete="off" aria-controls="starter-results">
+                </div>
+                <button type="button" class="btn btn-outline-secondary" data-clear-starters hidden>Clear search</button>
+                <button type="button" class="btn btn-outline-secondary" data-show-shortlist aria-controls="starter-results" hidden></button>
             </div>
             <p role="status" data-starter-status></p>
         </div>
@@ -38,26 +45,49 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
             <?php foreach ($website['available_templates'] as $starter): ?>
                 <?php $templatePageOptions = array_values((array) ($starter['page_options'] ?? [])); ?>
                 <article class="starter-design" aria-labelledby="starter-title-<?= (int) $starter['id'] ?>">
-                    <?php require __DIR__ . '/builder-starter-art.php'; ?>
+                    <div class="starter-cover">
+                        <?php require __DIR__ . '/builder-starter-art.php'; ?>
+                        <?php if ($templatePageOptions !== []): ?>
+                            <div class="starter-cover-actions">
+                                <a class="starter-sample" href="/templates/<?= (int) $starter['id'] ?>/preview" target="_blank" rel="noopener noreferrer"
+                                   aria-label="Preview site <?= e($starter['name']) ?> with sample content (opens in a new tab)">Preview site <span aria-hidden="true">↗</span></a>
+                                <button type="button" hidden data-shortlist-design aria-pressed="false"
+                                        aria-label="Shortlist <?= e($starter['name']) ?>" title="Shortlist this design while you browse">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                                        <path d="M5 3h14v18l-7-5-7 5Z"/>
+                                    </svg>
+                                    Shortlist
+                                </button>
+                            </div>
+                        <?php endif; ?>
+                    </div>
                     <div class="starter-copy">
                         <div class="starter-intro">
                             <p class="starter-category" data-starter-key><?= e($starter['category']) ?></p>
                             <h3 id="starter-title-<?= (int) $starter['id'] ?>" data-starter-key><?= e($starter['name']) ?></h3>
                             <p class="starter-description" data-starter-key><?= e($starter['description']) ?></p>
+                            <?php if ($templatePageOptions !== []): ?>
+                                <button class="starter-compare" type="button" hidden aria-controls="starter-results">View shortlist</button>
+                            <?php endif; ?>
                         </div>
                         <?php if ($templatePageOptions === []): ?>
                             <p>There are no pages in this design yet.</p>
                         <?php else: ?>
                             <div class="starter-choices">
-                                <a class="starter-sample" href="/templates/<?= (int) $starter['id'] ?>/preview" target="_blank" rel="noopener noreferrer"
-                                   aria-label="Preview <?= e($starter['name']) ?> with sample content (opens in a new tab)">Preview with sample content <span aria-hidden="true">↗</span></a>
                                 <h4>Start with one page</h4>
-                                <div class="starter-pages">
+                                <ul class="starter-pages">
                                     <?php foreach ($templatePageOptions as $option): ?>
-                                        <a class="btn btn-outline-primary" data-starter-key href="/services/<?= (int) $service['id'] ?>/builder/pages/create?template_page_id=<?= (int) $option['page_id'] ?>"
-                                           aria-label="<?= e($option['page_title']) ?> — start a new page from <?= e($starter['name']) ?> (<?= e($option['page_slug']) ?>)"><?= e($option['page_title']) ?></a>
+                                        <li data-starter-page="<?= e($option['page_slug']) ?>">
+                                            <a class="starter-edit" href="/services/<?= (int) $service['id'] ?>/builder/pages/create?template_page_id=<?= (int) $option['page_id'] ?>"
+                                               aria-label="<?= e($option['page_title']) ?> — start a new page from <?= e($starter['name']) ?> (<?= e($option['page_slug']) ?>)">
+                                                <span data-starter-key><?= e($option['page_title']) ?></span>
+                                                <span aria-hidden="true">→</span>
+                                            </a>
+                                            <a class="starter-preview" href="/templates/<?= (int) $starter['id'] ?>/preview?page=<?= (int) $option['page_id'] ?>" target="_blank" rel="noopener noreferrer"
+                                               aria-label="Preview <?= e($option['page_title']) ?> from <?= e($starter['name']) ?> (<?= e($option['page_slug']) ?>, opens in a new tab)">Preview <span aria-hidden="true">↗</span></a>
+                                        </li>
                                     <?php endforeach; ?>
-                                </div>
+                                </ul>
                             </div>
                             <?php if (!$pageChooser): ?>
                             <details class="starter-replace" name="builder-replacement">
@@ -87,6 +117,7 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
                 </article>
             <?php endforeach; ?>
         </div>
+        <p class="starter-link-note">Adding one page leaves other pages from that design out. Before publishing, add any pages the sample links lead to, or edit those links.</p>
         <?php if ($pageChooser): ?>
             <a class="starter-return" href="#builder-page-identity">Continue to page setup ↓</a>
         <?php else: ?>

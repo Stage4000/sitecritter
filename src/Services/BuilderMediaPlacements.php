@@ -31,7 +31,7 @@ final class BuilderMediaPlacements
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return array{image_id:int,image_name:string,pages:list<PageUse>,excluded:int,unavailable:int,truncated:bool} */
+    /** @return array{image_id:int,image_name:string,header_logo:?bool,pages:list<PageUse>,excluded:int,unavailable:int,truncated:bool} */
     public function inspect(int $customer, int $service, int $actor, int $asset): array
     {
         $pdo = $this->app->db()->pdo();
@@ -47,17 +47,19 @@ final class BuilderMediaPlacements
             $report = self::inspectCurrent($pdo,$image['site'],$image['path'],rtrim((string)$this->app->config('url'),'/'),$driver === 'mysql');
             PaidAccessActor::requireCurrent($pdo,$actor,$customer,$lock);
             if (!$pdo->commit()) { throw new RuntimeException('Image placement inspection could not be confirmed.'); }
-            return ['image_id'=>$asset,'image_name'=>$image['name']] + $report;
+            return ['image_id'=>$asset,'image_name'=>$image['name'],'header_logo'=>$image['header_logo']] + $report;
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $error;
         }
     }
 
-    /** @return array{site:int,path:string,name:string} */
+    /** @return array{site:int,path:string,name:string,header_logo:?bool} */
     private static function ownedImage(PDO $pdo, int $customer, int $service, int $asset, string $lock): array
     {
+        $length = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'OCTET_LENGTH(w.theme_json)' : 'LENGTH(CAST(w.theme_json AS BLOB))';
         $query = $pdo->prepare('SELECT a.original_name,a.public_path,a.stored_name,w.id AS website_id'
+            . ", CASE WHEN " . $length . " > " . self::MAX_SCHEMA_BYTES . " THEN NULL ELSE COALESCE(w.theme_json,'{}') END AS theme"
             . ' FROM websites w JOIN services s ON s.id=w.service_id JOIN customers c ON c.id=s.customer_id'
             . ' JOIN plans p ON p.id=s.plan_id JOIN website_assets a ON a.website_id=w.id'
             . " WHERE a.id=:asset AND s.id=:service AND s.customer_id=:customer AND c.status='active'"
@@ -77,7 +79,18 @@ final class BuilderMediaPlacements
         if ($duplicate->fetchColumn() !== false) { throw new DomainException('Image placement report unavailable.'); }
         $duplicate->closeCursor();
         $name = is_string($image['original_name'] ?? null) ? $image['original_name'] : '';
-        return ['site'=>$site,'path'=>$image['public_path'],'name'=>trim($name) !== '' && strlen($name) <= 255 ? $name : 'Website image'];
+        return ['site'=>$site,'path'=>$image['public_path'],'name'=>trim($name) !== '' && strlen($name) <= 255 ? $name : 'Website image',
+            'header_logo'=>self::headerLogo($image['theme'], $image['public_path'])];
+    }
+
+    // A logo is one site-wide placement. Do not count it once per page or expose private page labels.
+    private static function headerLogo(mixed $theme, string $path): ?bool
+    {
+        $settings = is_string($theme) ? json_decode($theme, true, 16) : null;
+        if (!is_array($settings)) { return null; }
+        if (!array_key_exists('site_header', $settings)) { return false; }
+        $header = BuilderSiteHeader::stored($settings['site_header']);
+        return $header === null ? null : $header->layout !== 'original' && $header->logo === $path;
     }
 
     /** @return array{pages:list<PageUse>,excluded:int,unavailable:int,truncated:bool} */

@@ -1,0 +1,115 @@
+.visual-fields .studio-destination:has([data-edit-link]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .45rem .5rem;
+    margin-bottom: .85rem;
+    container: visual-link / inline-size;
+}
+.visual-fields .studio-destination :is(.studio-field, [data-link-summary]) { grid-column: 1 / -1; }
+.visual-editor:not(.visual-no-links) .visual-fields .studio-destination .studio-choose-link {
+    margin-bottom: 0;
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+}
+.visual-fields .studio-destination [data-edit-link] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    padding-inline: .85rem;
+    font-size: .85rem;
+}
+.visual-fields [data-link-summary] { font-size: .8rem; color: var(--studio-muted); }
+.visual-fields [data-link-summary]:empty { display: none; }
+@container visual-link (max-width: 15em) {
+    .visual-fields .studio-destination :is(.studio-choose-link, [data-edit-link]) { grid-column: 1 / -1; }
+}
+.visual-link-dialog {
+    width: min(29rem, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    padding: 0;
+    box-shadow: 0 20px 80px rgb(0 0 0 / .24);
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    overscroll-behavior: contain;
+}
+.visual-link-dialog::backdrop { background: rgb(16 13 20 / .42); }
+.visual-link-dialog[open] { display: flex; flex-direction: column; }
+.visual-link-dialog .visual-link-body {
+    min-height: min(9rem, 45dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 1.1rem;
+}
+.visual-link-dialog header { margin-bottom: 1.1rem; }
+.visual-link-dialog h2 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: -.025em; }
+.visual-link-dialog p { margin: .25rem 0 0; color: var(--studio-muted); font-size: .86rem; }
+.visual-link-dialog .visual-link-types {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5em), 1fr));
+    gap: .4rem;
+    margin-bottom: 1.1rem;
+    font-size: .85rem;
+}
+.visual-link-dialog .visual-link-types button {
+    display: grid;
+    justify-items: center;
+    gap: .32rem;
+    padding: .6rem .1rem;
+}
+.visual-link-dialog .visual-link-types button[aria-pressed=true] {
+    border-color: var(--studio-accent);
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+.visual-link-dialog .studio-field { margin-bottom: .55rem; }
+.visual-link-dialog [data-link-results] {
+    display: grid;
+    gap: .4rem;
+    max-height: 17rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.visual-link-dialog [data-link-results] label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: .08rem .85rem;
+    padding: .65rem .8rem;
+    border: var(--canvas-rule);
+    border-radius: .55rem;
+    font-size: .88rem;
+    cursor: pointer;
+}
+.visual-link-dialog [data-link-results] input {
+    grid-row: span 2;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: var(--studio-accent);
+}
+.visual-link-dialog [data-link-results] span { font-size: .8rem; color: var(--studio-muted); }
+.visual-link-dialog [data-link-results] label:hover { background: var(--studio-wash); }
+.visual-link-dialog [data-link-results] label:has(:checked) {
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+}
+.visual-link-dialog footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .55rem;
+    padding: .8rem 1.1rem;
+    border-top: var(--canvas-rule);
+}
+.visual-link-dialog footer button { min-width: 5.75rem; font-size: .9rem; }
+@media (max-width: 360px) {
+    .visual-link-dialog :is(footer, .visual-link-body) { padding: .75rem min(.8rem, 16px); }
+    .visual-link-dialog footer button { min-width: 0; flex: 1; padding-inline: .3rem; }
+}

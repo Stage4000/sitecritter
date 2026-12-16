@@ -8,6 +8,13 @@ use App\Support\CsrfToken;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderAuthoredCatalog;
+use App\Services\BuilderFooterEdit;
+use App\Services\BuilderPageHistory;
+use App\Services\BuilderReleasePreview;
+use App\Services\BuilderSiteDesignEditor;
+use App\Services\BuilderSiteStyles;
+use App\Services\BuilderSettingsAccessChanged;
+use App\Services\BuilderSiteHeader;
 use App\Services\BuilderSectionLibrary;
 use App\Services\BuilderSectionAccessChanged;
 use App\Services\BuilderSectionConflict;
@@ -28,6 +35,253 @@ final class BuilderSectionsController
     public function detail(Request $request):Response { return $this->respond($request,'detail'); }
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
+
+    /** @psalm-api */
+    public function releasePreview(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+            'X-Robots-Tag' => 'noindex',
+        ];
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null || !$this->direct($user)) {
+            return new Response('{}', 403, $headers);
+        }
+        /** @var mixed $candidate */
+        $candidate = $request->input('candidate');
+        try {
+            $customer = $this->id($user['customer_id'] ?? null);
+            $service = $this->id($request->route('id'));
+            $page = $this->optionalId($request->input('page_id'));
+            $revision = $this->optionalId($request->input('revision'));
+        } catch (BuilderSectionValidationException) {
+            return new Response('{}', 400, $headers);
+        }
+        // Review pins the entire release. The editor knows only its last
+        // confirmed page revision. Never fall back to an unpinned preview.
+        if ($candidate === null) {
+            if ($page === null || $revision === null) return new Response('{}', 400, $headers);
+        } elseif (!is_string($candidate) || preg_match('/\A[a-f0-9]{64}\z/D', $candidate) !== 1
+            || $page !== null || $revision !== null) {
+            return new Response('{}', 400, $headers);
+        }
+        try {
+            $preview = (new BuilderReleasePreview($this->app))->read($customer, $service, $candidate, $page, $revision);
+            if ($preview === null) return new Response('{}', 409, $headers);
+            return new Response(json_encode($preview, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+        } catch (\PDOException | \JsonException) {
+            return new Response('{}', 503, $headers);
+        } catch (\RuntimeException | DomainException) {
+            return new Response('{}', 404, $headers);
+        }
+    }
+
+    /** @psalm-api Read saved versions without writing to the page. */
+    public function history(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+        ];
+        $user = $this->app->auth()->refreshUser();
+        $token = $request->bodyInput('_csrf');
+        $identity = $request->bodyInput('identity');
+        if ($user === null || !$this->direct($user) || !is_string($token)
+            || !CsrfToken::verify($token) || !is_string($identity)) {
+            return new Response('{}', 403, $headers);
+        }
+        try {
+            $source = $this->optionalId($request->bodyInput('source'));
+            $before = $this->optionalId($request->bodyInput('before'));
+            if ($source !== null && $before !== null) {
+                return new Response('{}', 400, $headers);
+            }
+            $history = (new BuilderPageHistory($this->app))->read(
+                $this->id($user['id'] ?? null), $this->id($user['customer_id'] ?? null),
+                $this->id($request->route('id')), $this->id($request->route('pageId')), $identity,
+                $this->id($request->bodyInput('revision')), $source, $before
+            );
+            if ($history === null) return new Response('{}', 409, $headers);
+            return new Response(json_encode($history, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+        } catch (BuilderSectionValidationException) {
+            return new Response('{}', 400, $headers);
+        } catch (\PDOException | \JsonException) {
+            return new Response('{}', 503, $headers);
+        } catch (DomainException | \RuntimeException) {
+            return new Response('{}', 404, $headers);
+        }
+    }
+
+    /** @psalm-api */
+    public function header(Request $request): Response
+    {
+        return $this->sharedDesign($request, 'header');
+    }
+
+    /** @psalm-api */
+    public function footer(Request $request): Response
+    {
+        return $this->sharedDesign($request, 'footer');
+    }
+
+    /** @psalm-api */
+    public function styles(Request $request): Response
+    {
+        return $this->sharedDesign($request, 'styles');
+    }
+
+    /** @param 'header'|'footer'|'styles' $part */
+    private function sharedDesign(Request $request, string $part): Response
+    {
+        $headers = self::HEADERS + ['Content-Type' => 'application/json; charset=utf-8'];
+        $user = $this->app->auth()->refreshUser();
+        $token = $request->bodyInput('_csrf');
+        $identity = $request->bodyInput('identity');
+        if ($user === null || !$this->direct($user) || !is_string($token)
+            || !CsrfToken::verify($token) || !is_string($identity)) {
+            return new Response('{}', 403, $headers);
+        }
+        try {
+            $actor = $this->id($user['id'] ?? null);
+            $customer = $this->id($user['customer_id'] ?? null);
+            $service = $this->id($request->route('id'));
+            $editor = new BuilderSiteDesignEditor($this->app);
+            if ($request->bodyInput('operation') === 'read') {
+                $snapshot = $editor->read($actor, $customer, $service, $identity, $part);
+                return new Response(json_encode(['snapshot' => $snapshot], JSON_THROW_ON_ERROR), 200, $headers);
+            }
+            $version = $request->bodyInput('version');
+            if ($request->bodyInput('operation') !== 'save' || !is_string($version)
+                || !preg_match('/\A[a-f0-9]{64}\z/D', $version)) {
+                return new Response('{}', 422, $headers);
+            }
+            $edit = match ($part) {
+                'styles' => BuilderSiteStyles::fromRequest($request->bodyInput('design')),
+                'footer' => BuilderFooterEdit::fromRequest($request->bodyInput('design')),
+                'header' => BuilderSiteHeader::fromRequest($request->bodyInput('design')),
+            };
+            $result = $editor->save($actor, $customer, $service, $identity, $version, $edit,
+                function () use ($actor, $customer): void {
+                    $fresh = $this->app->auth()->refreshUser();
+                    if ($fresh === null || !$this->direct($fresh) || (int) $fresh['id'] !== $actor
+                        || (int) ($fresh['customer_id'] ?? 0) !== $customer) {
+                        throw new BuilderSettingsAccessChanged('Website access changed.');
+                    }
+                });
+            return new Response(json_encode($result, JSON_THROW_ON_ERROR), $result['conflict'] ? 409 : 200, $headers);
+        } catch (BuilderSectionValidationException | BuilderSettingsAccessChanged) {
+            return new Response('{}', 403, $headers);
+        } catch (\InvalidArgumentException $e) {
+            return new Response(json_encode(['message' => $e->getMessage()], JSON_THROW_ON_ERROR), 422, $headers);
+        } catch (Throwable) {
+            return new Response('{}', 503, $headers);
+        }
+    }
+
+    /**
+     * Render this tab's blocks or the whole page. Neither the submitted fields nor the
+     * resulting document enter a draft revision, session flash or release.
+     * @psalm-api
+     */
+    public function canvas(Request $request): Response
+    {
+        $headers = self::HEADERS + [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+        ];
+        $user = $this->app->auth()->refreshUser();
+        $token = $request->bodyInput('_csrf');
+        if ($user === null || !$this->direct($user) || !is_string($token) || !CsrfToken::verify($token)) {
+            return new Response('{}', 403, $headers);
+        }
+        $stack = $request->bodyInput('block_stack_json');
+        $title = $request->bodyInput('title');
+        $accent = $request->bodyInput('accent_color');
+        if (!is_string($stack) || !is_string($title) || !is_string($accent)
+            || !mb_check_encoding($title, 'UTF-8')
+            || !preg_match('/\A#[a-f0-9]{6}\z/iD', $accent)) {
+            return new Response('{}', 422, $headers);
+        }
+        if (mb_strlen($title) > 255) {
+            return new Response('{"message":"Shorten the page title to 255 characters to preview your edits."}', 422, $headers);
+        }
+        $view = match ($request->bodyInput('view')) {
+            null, 'blocks' => 'blocks',
+            'page' => 'page',
+            'editor' => 'editor',
+            default => null,
+        };
+        if ($view === null) {
+            return new Response('{}', 422, $headers);
+        }
+        $header = null;
+        if ($request->bodyInput('header') !== null) {
+            if ($view !== 'page') {
+                return new Response('{}', 422, $headers);
+            }
+            try {
+                $header = BuilderSiteHeader::fromRequest($request->bodyInput('header'));
+            } catch (\InvalidArgumentException) {
+                return new Response('{"message":"Check your site header before previewing."}', 422, $headers);
+            }
+        }
+        $footer = null;
+        if ($request->bodyInput('footer') !== null) {
+            if ($view !== 'page' || $header !== null) {
+                return new Response('{}', 422, $headers);
+            }
+            try {
+                $footer = BuilderFooterEdit::fromRequest($request->bodyInput('footer'));
+            } catch (\InvalidArgumentException $error) {
+                return new Response(json_encode(['message' => $error->getMessage()], JSON_THROW_ON_ERROR), 422, $headers);
+            }
+        }
+        $styles = null;
+        if ($request->bodyInput('styles') !== null) {
+            if ($view !== 'page' || $header !== null || $footer !== null) {
+                return new Response('{}', 422, $headers);
+            }
+            try {
+                $styles = BuilderSiteStyles::fromRequest($request->bodyInput('styles'));
+            } catch (\InvalidArgumentException $error) {
+                return new Response(json_encode(['message' => $error->getMessage()], JSON_THROW_ON_ERROR), 422, $headers);
+            }
+        }
+        $menu = null;
+        if ($view !== 'blocks') {
+            $path = $request->bodyInput('path');
+            $visibility = $request->bodyInput('menu');
+            if (!is_string($path) || !mb_check_encoding($path, 'UTF-8')
+                || !in_array($visibility, ['visible', 'hidden', 'members'], true)) {
+                return new Response('{}', 422, $headers);
+            }
+            if (mb_strlen($path) > 255) {
+                return new Response('{"message":"Shorten the page address to 255 characters to preview your edits."}', 422, $headers);
+            }
+            $menu = ['path' => trim($path), 'visibility' => $visibility];
+        }
+        if (strlen($stack) + strlen($title) + strlen($accent) + strlen($menu['path'] ?? '') > \App\Services\BuilderPageSubmission::MAX_BYTES) {
+            return new Response('{}', 413, $headers);
+        }
+        try {
+            $html = $this->app->builder()->canvasPreview(
+                $this->id($user['customer_id'] ?? null), $this->id($request->route('id')),
+                $this->id($request->bodyInput('page_id'), 0), $stack, $title, $accent, $menu, $header,
+                editableDesign: $view === 'editor', footer: $footer, styles: $styles
+            );
+            return new Response(json_encode(['html' => $html], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+        } catch (\App\Services\BuilderPageValidationException $error) {
+            $message = $error->errors['block_stack_json'] ?? 'Check your block settings before previewing.';
+            return new Response(json_encode(['message' => $message], JSON_THROW_ON_ERROR | JSON_HEX_TAG), 422, $headers);
+        } catch (\PDOException | \JsonException) {
+            return new Response('{}', 503, $headers);
+        } catch (DomainException | \RuntimeException) {
+            return new Response('{}', 404, $headers);
+        }
+    }
 
     /** @psalm-api Read-only catalog preview for a direct customer using the site's saved theme. */
     public function example(Request $request): Response

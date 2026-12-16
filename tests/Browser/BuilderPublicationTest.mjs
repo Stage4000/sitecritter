@@ -20,6 +20,23 @@ function bridge(t){
  t.after(async()=>{php.stdin.end();const[code]=await done;assert.equal(code,0,stderr);});
  return input=>{const response=pending.then(async()=>{php.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=response.catch(()=>{});return response;};
 }
+test('release actions reject ambiguous or malformed selections without saving', async t=>{
+ const call=bridge(t), path='/services/10/builder/releases';
+ const before=await call({method:'GET',path});
+ for(const [input,notice] of [
+   [{action:['publish'],confirm:'1',candidate:'test'},/Choose an explicit action/],
+   [{action:'save',stage_move:'test',redirects:'/old -> /'},/Choose one release action at a time/],
+   [{action:'save',redirects:'/old -> /',omitted:[['1']]},/Choose pages from this website/],
+   [{action:'publish',confirm:'1',candidate:['test']},/Choose an explicit action/],
+   [{action:'rollback',confirm:'1',release:['test']},/Choose an explicit action/],
+ ]){
+  const out=await call({method:'POST',path,form:{_csrf:'publication-fixture-token',revision:before.revision,...input}});
+  assert.equal(out.status,409);assert.match(out.body,notice);
+  assert.equal(out.revision,before.revision);
+  assert.equal(out.audits,before.audits);
+  assert.deepEqual(out.selected,before.selected);
+ }
+});
 for(const width of [390,1440]) test(`owner rename remove revert publish rollback keyboard workflow ${width}px`,async t=>{
  const call=bridge(t),ctx=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce',colorScheme:width===1440?'dark':'light'});t.after(()=>ctx.close());const results=[],unexpected=[];
  const host='site.customer-1.invalid', publicOrigin='https://'+host;
@@ -50,6 +67,9 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await scenario.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
+  if(url.origin==='https://platform.example.test'&&['/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
+   return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  }
   if(url.origin==='https://platform.example.test'&&(url.pathname.startsWith('/assets/scenes/')||url.pathname==='/assets/sitecritter-guide-mascot.webp'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
@@ -256,6 +276,7 @@ test('no selected release preserves the redirect draft and the link checks remai
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin!==origin)return route.abort();
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(url.pathname==='/assets/builder-website-preview.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   assert.equal(url.pathname,release);methods.push(request.method());

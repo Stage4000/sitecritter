@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict';
+
+export function registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base}) {
+    const create = base + '/pages/create';
+
+    async function open(t, {path = 'create', width = 1440, seed = true} = {}) {
+        const call = fixture(t);
+        const before = await call(seed ? {path: base, control: 'installed_page_sets'} : {path: base});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.setDefaultTimeout(8000);
+        const editor = page.locator('dialog.visual-editor[open]');
+        const command = name => editor.locator('[data-canvas-' + name + ']:visible').press('Enter');
+        const chooser = editor.locator('dialog.canvas-starters[open]');
+        const search = chooser.getByRole('searchbox');
+        const use = chooser.locator('[data-starter-use]');
+        const preview = chooser.frameLocator('iframe:visible');
+        const ready = () => editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        const noWrites = async () => {
+            assert.deepEqual(requests.filter(r => r.method !== 'GET' && r.path !== base + '/canvas').map(r => r.path), []);
+            const now = await call({path: base});
+            for (const key of ['pages', 'audits', 'revision', 'releaseCount', 'selectedId']) {
+                assert.deepEqual(now[key], before[key], key);
+            }
+        };
+        t.after(() => {
+            assert.deepEqual(unexpected, []);
+            assert.deepEqual(errors, []);
+        });
+        await page.goto(origin + base + '/pages/' + path + '#design');
+        let opener;
+        if (path === 'create') {
+            opener = editor.locator('.visual-blank [data-page-gallery]');
+        } else {
+            await ready();
+            await command('pages');
+            opener = editor.locator('#visual-pages [data-page-gallery]');
+        }
+        await opener.press('Enter');
+        await chooser.waitFor();
+        return {call, page, editor, context, chooser, search, use, preview, ready, command, opener, noWrites, requests};
+    }
+
+    test('Canvas page designs preview every active single page without writing or following links', {timeout: 90000}, async t => {
+        const {page, chooser, use, preview, noWrites, requests} = await open(t);
+        const covers = await chooser.locator('.starter-art').evaluateAll(nodes => nodes.map(node =>
+            node instanceof HTMLImageElement ? 'image:' + node.getAttribute('src') : 'svg:' + node.innerHTML));
+        assert.equal(covers.length, 19, 'every installed page set renders its own cover');
+        assert.equal(new Set(covers).size, 19, 'every installed page set has its own cover');
+        const buttons = chooser.locator('[data-starter-page]');
+        const paths = await buttons.evaluateAll(nodes => nodes.map(node => node.dataset.starterPage));
+        assert.equal(paths.length, 70, '57 installed pages plus all 13 standalone designs');
+        assert.equal(new Set(paths).size, paths.length, 'each preview destination is unique');
+        assert.equal(paths.filter(path => path.startsWith(create + '?template_page_id=')).length, 57);
+        assert.equal(requests.filter(r => r.path === create).length, 1, 'no preview until a page is chosen');
+        assert.equal(await chooser.locator('form,[name=template_id]').count(), 0);
+        for (const [index, path] of paths.entries()) {
+            if (!index) await buttons.first().press('Enter');
+            else await chooser.getByRole('button', {name: 'Next design'}).press('Enter');
+            await use.waitFor();
+            assert.equal(await use.getAttribute('href'), origin + path + '#design');
+            assert.equal(await use.getAttribute('target'), null);
+            assert.equal(await chooser.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+            assert.equal(await preview.locator('a[href],form,script').count(), 0);
+            assert.ok(await preview.locator('main [data-builder-block]').count() >= 2);
+            for (const width of [320, 768, 1200]) {
+                await page.setViewportSize({width, height: width === 320 ? 568 : 860});
+                await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+                assert.ok(await chooser.evaluate(el => el.scrollWidth <= el.clientWidth), path + ' chooser at ' + width);
+                assert.ok(await preview.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth), path + ' preview at ' + width);
+            }
+        }
+        assert.ok(await chooser.getByRole('button', {name: 'Next design'}).isDisabled());
+        await chooser.getByRole('button', {name: 'Phone', exact: true}).press('Enter');
+        assert.equal(await preview.locator('html').evaluate(el => el.clientWidth), 390);
+        await chooser.getByRole('button', {name: 'Desktop', exact: true}).press('Enter');
+        assert.equal(await preview.locator('html').evaluate(el => el.clientWidth), 1200);
+        await noWrites();
+    });
+
+    test('Canvas page designs launch from the overview and save a second page through checked publication', async t => {
+        const call = fixture(t);
+        const {context, unexpected, requests} = await mount(t, call, {width: 768, js: true});
+        const page = await context.newPage();
+        page.setDefaultTimeout(9000);
+        await page.goto(origin + base);
+        await page.getByRole('link', {name: 'Create page', exact: true}).press('Enter');
+        const editor = page.locator('dialog.visual-editor[open]');
+        const title = editor.locator('[data-page-field=title]');
+        const slug = editor.locator('[data-page-field=slug]');
+        const suggest = editor.locator('[data-address-suggestion]');
+        await title.fill('Contact');
+        assert.equal(await suggest.textContent(), 'Use /contact-2');
+        await slug.fill('/chosen');
+        await title.fill('  L’été — Dining & Events!  ');
+        assert.equal(await slug.inputValue(), '/chosen', 'typing a title cannot replace a chosen address');
+        assert.equal(await suggest.textContent(), 'Use /lete-dining-events');
+        await suggest.press('Enter');
+        assert.equal(await slug.inputValue(), '/lete-dining-events');
+        assert.equal(await page.locator('#builder-page-slug').inputValue(), '/lete-dining-events');
+        assert.ok(await slug.evaluate(el => el.matches(':focus')));
+        await editor.locator('.visual-blank [data-page-gallery]').press('Enter');
+        const gallery = editor.locator('.canvas-starters');
+        await gallery.getByRole('searchbox').fill('private events');
+        await gallery.getByRole('searchbox').press('Enter');
+        const use = gallery.locator('[data-starter-use]:visible');
+        await use.waitFor();
+        assert.equal(await use.getAttribute('target'), '_blank');
+        assert.equal(await use.getAttribute('href'), origin + create + '?design=gather#design');
+        const popup = context.waitForEvent('page', {timeout: 9000});
+        await use.press('Enter');
+        const next = await popup;
+        next.setDefaultTimeout(10000);
+        const draft = next.locator('dialog.visual-editor[open]');
+        const frame = draft.frameLocator('[data-canvas-preview] iframe:visible');
+        await frame.getByRole('heading', {name: 'The room is yours.'}).waitFor();
+        assert.equal(await next.locator('#builder-page-slug').inputValue(), '/gather');
+        assert.equal(await next.locator('#is_homepage').isChecked(), false);
+        assert.equal(requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas').length, 0);
+        const headline = 'An evening in the garden';
+        await frame.locator('h1').click();
+        await frame.locator('[data-canvas-text]').fill(headline);
+        await frame.locator('[data-canvas-text]').press('Enter');
+        await draft.locator('[data-canvas-save]').press('Enter');
+        await next.waitForURL(/\/pages\/\d+#design-1$/);
+        await frame.getByRole('heading', {name: headline}).waitFor();
+        assert.equal((await call({path: base})).selectedId, null);
+        await next.goto(origin + base + '/releases');
+        await next.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await next.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await next.getByRole('status').waitFor();
+        await next.goto(publicOrigin + '/gather/');
+        await next.getByRole('heading', {name: headline}).waitFor();
+        assert.equal(await next.locator('main [data-builder-block]').count(), 5);
+        assert.equal(await next.locator('main form').count(), 1);
+        assert.equal(await next.locator('main img').count(), 2);
+        for (const image of await next.locator('main img').all()) await image.evaluate(el => el.decode());
+        assert.equal(await next.locator('.visual-editor,[data-canvas-block]').count(), 0);
+        assert.equal(await slug.inputValue(), '/lete-dining-events');
+        assert.deepEqual(unexpected, []);
+    });
+
+    test('Canvas page designs filter inside a set and open only that editable template page', async t => {
+        const {page, chooser, use, preview, search, editor, ready, noWrites} = await open(t, {width: 390});
+        await chooser.locator('[data-filter=set]').click();
+        await search.fill('menu appointments');
+        await search.press('Enter');
+        assert.equal(await chooser.locator('iframe').count(), 0);
+        await chooser.locator('[data-starter-clear]').press('Enter');
+        assert.ok(await search.evaluate(el => document.activeElement === el));
+        await search.fill('restaurant menu');
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '1 page');
+        await search.press('ArrowDown');
+        const menu = chooser.locator('button[data-starter-page]:visible');
+        assert.equal(await menu.textContent(), 'Menu');
+        assert.ok(await menu.evaluate(el => document.activeElement === el));
+        await page.keyboard.press('Enter');
+        const heading = await preview.locator('h1').textContent();
+        assert.match(await chooser.locator('#starter-action-note').textContent(), /\/reservations/);
+        await page.keyboard.press('Escape');
+        assert.doesNotMatch(await chooser.locator('#starter-action-note').textContent(), /\/reservations/);
+        assert.equal(await search.inputValue(), 'restaurant menu');
+        assert.ok(await menu.evaluate(el => document.activeElement === el));
+        await menu.press('Enter');
+        // Reopening starts a fresh preview. The link has no destination until it loads.
+        await use.waitFor();
+        const destination = origin + create + '?template_page_id=7#design';
+        assert.equal(await use.getAttribute('href'), destination);
+        await use.press('Enter');
+        await page.waitForURL(destination);
+        await ready();
+        assert.equal(await editor.frameLocator('[data-canvas-preview] iframe:visible').locator('h1').textContent(), heading);
+        assert.equal(await page.locator('#builder-page-slug').inputValue(), '/menu');
+        assert.equal(await page.locator('#is_homepage').isChecked(), false);
+        await noWrites();
+    });
+
+    test('Canvas page designs keep dirty settings in the original tab and restore keyboard focus', async t => {
+        const {page, editor, context, chooser, opener, search, use, command, noWrites} = await open(t, {path: '2', width: 390, seed: false});
+        assert.equal(await chooser.locator('[data-filter]').count(), 0);
+        await page.keyboard.press('Escape');
+        assert.ok(await opener.evaluate(el => document.activeElement === el));
+        await page.keyboard.press('Escape');
+        await command('setup');
+        const field = editor.locator('[data-page-field=title]');
+        await field.fill('Visiting hours');
+        await command('pages');
+        await opener.press('Enter');
+        const blank = chooser.locator('[data-starter-blank]');
+        assert.equal(await blank.getAttribute('target'), '_blank');
+        await search.fill('artist residency');
+        await search.press('Enter');
+        await use.waitFor();
+        assert.equal(await use.getAttribute('target'), '_blank');
+        assert.equal(await use.getAttribute('rel'), 'noopener');
+        assert.match(await chooser.locator('#starter-action-note').textContent(), /new tab/);
+        const opened = context.waitForEvent('page', {timeout: 9000});
+        await use.press('Enter');
+        const next = await opened;
+        await next.waitForURL(origin + create + '?design=residency#design');
+        assert.equal(await next.evaluate(() => window.opener), null);
+        await next.locator('dialog.visual-editor[open]').waitFor();
+        await next.close();
+        assert.equal(await field.inputValue(), 'Visiting hours');
+        await noWrites();
+    });
+
+    test('Canvas page designs fail closed on access changes, incorrect responses and delayed previews', async t => {
+        const {page, call, search, chooser, use, preview, noWrites} = await open(t);
+        await search.fill('restaurant menu');
+        await call({path: base, control: 'hold'});
+        await search.press('Enter');
+        const retry = chooser.getByRole('button', {name: 'Try again'});
+        await retry.waitFor();
+        assert.equal(await use.getAttribute('href'), null);
+        await call({path: base, control: 'unhold'});
+        await page.route('**/pages/create?*design_preview=1', route =>
+            route.fulfill({contentType: 'text/html', body: '<main>Sign in</main>'}), {times: 1});
+        await retry.press('Enter');
+        await retry.waitFor();
+        assert.equal(await use.getAttribute('href'), null);
+        await retry.press('Enter');
+        await use.waitFor();
+        await page.keyboard.press('Escape');
+
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const held = page.waitForRequest('**/pages/create?design=rooms&design_preview=1');
+        await page.route('**/pages/create?design=rooms&design_preview=1', async route => {
+            await gate;
+            await route.fulfill({contentType: 'text/html', body: '<main><section data-builder-block>Delayed</section></main>'});
+        }, {times: 1});
+        await search.fill('rooms and rates');
+        await search.press('Enter');
+        try {
+            await held;
+            await page.keyboard.press('Escape');
+            await search.fill('the colour lab');
+            await search.press('Enter');
+            await preview.getByRole('heading', {name: 'Mix a room in colour.'}).waitFor();
+        } finally { release(); }
+        assert.equal(await use.getAttribute('href'), origin + create + '?design=materials#design');
+        await noWrites();
+    });
+}

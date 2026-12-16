@@ -26,6 +26,49 @@ class BrowserPlanTest(unittest.TestCase):
         self.assertNotIn("standard/Browser Support", result)
         self.assertEqual(sorted(set(result)), result)
 
+    def test_connection_ux_keeps_its_suite_in_both_profiles_and_appearance(self):
+        paths = (
+            b"public/assets/site-connection.css",
+            b"src/View/SiteConnectionGuidance.php",
+            b"tests/Browser/SiteConnectionWorkspaceTest.mjs",
+            b"tests/Unit/SiteConnectionGuidanceTest.php",
+            b"views/customer/partials/site-connection-target.php",
+            b"views/customer/site-connection.php",
+        )
+        self.assertEqual(
+            ["compatibility/Browser C", "standard/Browser Appearance", "standard/Browser C"],
+            mod.classify(b"".join(entry(path) for path in paths)),
+        )
+
+    def test_statistics_ux_keeps_its_suite_in_both_profiles_and_appearance(self):
+        paths = (
+            b"public/assets/statistics-filters.js",
+            b"src/Services/StatisticsPeriod.php",
+            b"tests/Browser/StatisticsTest.mjs",
+            b"tests/Browser/statistics-day-cases.mjs",
+            b"tests/Unit/StatisticsDayFocusTest.php",
+            b"views/customer/partials/statistics-style.php",
+            b"views/customer/statistics.php",
+        )
+        self.assertEqual(
+            ["compatibility/Browser A", "standard/Browser A", "standard/Browser Appearance"],
+            mod.classify(b"".join(entry(path) for path in paths)),
+        )
+
+    def test_only_explicit_owned_paths_receive_reduced_browser_coverage(self):
+        for path in (
+            b"views/customer/partials/site-connection-provider.php",
+            b"src/View/SiteConnectionShared.php",
+            b"tests/Browser/statistics-fixture.php",
+            b"public/assets/statistics-new-widget.js",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(mod.FULL, mod.classify(entry(path)))
+        known = b"tests/Browser/SiteConnectionWorkspaceTest.mjs"
+        self.assertEqual(mod.FULL, mod.classify(entry(known, operation=b"D")))
+        self.assertEqual(mod.FULL, mod.classify(entry(known, mode=b"100755")))
+        self.assertEqual(mod.FULL, mod.classify(entry(known) + entry(b"src/Http/Router.php")))
+
     def test_support_keeps_both_browser_profiles(self):
         result = mod.classify(entry(b"src/Services/SupportDeskAuthorization.php"))
         self.assertTrue(mod.SUPPORT.issubset(result))

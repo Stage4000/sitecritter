@@ -88,7 +88,7 @@ if ($id === 23) {
     $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>3,'builder_enrolled'=>0,'publish_status'=>'failed','site_path'=>'/synthetic/existing-site','pages'=>[]];
 }
-if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31, 33, 37, 38], true)) {
+if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31, 33, 35, 36, 37, 38, 40, 41], true)) {
     $service['status'] = 'active';
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'custom.example.test','status'=>'ssl_active',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s'),
@@ -177,6 +177,9 @@ if ($publicationView === 'builder' && $id === 10) {
     if (($argv[4] ?? '') === 'recorded-hold' && $id === 41) {
         $service['parent_hold_service_id'] = null;
         $service['suspension_reason'] = 'Fixture delivery hold';
+    }
+    if (isset($savedConnectionObservation)) {
+        $savedConnectionObservation += ['domainId'=>2, 'hostname'=>$service['domains'][0]['domain_name']];
     }
     require dirname(__DIR__,2).'/views/customer/service-detail.php';
 }

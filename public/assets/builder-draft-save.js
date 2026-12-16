@@ -12,6 +12,9 @@
     const previewLink = feedback?.querySelector('[data-saved-preview-link]');
     const previewWarning = form.querySelector('[data-preview-warning]');
     const review = form.querySelector('[data-preview-review]');
+    const revisions = form.querySelector('[data-revision-actions]');
+    const restoreExplanation = form.querySelector('[data-restore-explanation]');
+    const restorePaused = form.querySelector('[data-restore-paused]');
     const buttons = [...form.querySelectorAll('button[type=submit]')].filter(button => button.form === form);
     const service = form.dataset.serviceId, page = form.dataset.pageId;
     const path = '/services/' + service + '/builder/pages/' + page;
@@ -37,6 +40,7 @@
         form.setAttribute('aria-busy', pending ? 'true' : 'false');
         const changed = dirty();
         const unsaved = changed || !!pending || uncertain;
+        refreshReview?.(unsaved && !pending);
         form.dataset.unsaved = unsaved ? 'true' : 'false';
         form.dataset.draftPaused = paused ? 'true' : 'false';
         status.className = 'badge ' + (paused || changed ? 'text-bg-warning' : pending ? 'text-bg-info' : 'text-bg-secondary');
@@ -51,6 +55,11 @@
         if (warning) warning.hidden = !stale;
         const guidance = form.querySelector('[data-draft-loaded-guidance]');
         if (guidance) guidance.hidden = !stale;
+        // The native restore form pins the revision at page load. Never offer
+        // to overwrite newer edits or post that obsolete receipt after a save.
+        if (revisions) revisions.disabled = stale;
+        if (restoreExplanation) restoreExplanation.hidden = stale;
+        if (restorePaused) restorePaused.hidden = !stale;
     };
     const clearErrors = () => {
         errors.replaceChildren(); errors.hidden = true;
@@ -77,6 +86,184 @@
             && control.matches('input:not([type=hidden]), select, textarea')
             && !control.matches(':disabled') && !control.closest('[hidden], [inert]'));
     };
+    function revealControl(target) {
+        for (let disclosure = target.closest('details'); disclosure; disclosure = disclosure.parentElement?.closest('details')) {
+            disclosure.open = true;
+        }
+        target.focus({preventScroll: true});
+        target.scrollIntoView({block: 'center'});
+    }
+    // Compare against this tab's last acknowledged form, never a guess about the current server revision.
+    // Only build the review on demand. Saving, unloading and the next edit must not leave a stale list.
+    function installChangeReview() {
+        if (!window.HTMLDialogElement?.prototype.showModal) return null;
+        const element = (tag, classes, text) => {
+            const node = document.createElement(tag);
+            node.className = classes;
+            if (text) node.textContent = text;
+            return node;
+        };
+        const button = (classes, text) => {
+            const control = element('button', 'btn btn-sm text-wrap ' + classes, text);
+            control.type = 'button';
+            control.style.minHeight = '44px';
+            return control;
+        };
+        const trigger = button('btn-outline-secondary', 'Review changes');
+        trigger.hidden = true;
+        trigger.setAttribute('aria-haspopup', 'dialog');
+        status.after(trigger);
+
+        const fields = values => {
+            const result = new Map();
+            for (const [key, value] of JSON.parse(values)) {
+                if (!result.has(key)) result.set(key, []);
+                result.get(key).push(value);
+            }
+            return result;
+        };
+        const readStack = entries => {
+            try {
+                const stack = JSON.parse(entries?.[0]);
+                if (!Array.isArray(stack) || !stack.every(block => block && typeof block === 'object')) return null;
+                // Legacy galleries start with an empty image slot. The studio drops it on the first block edit.
+                for (const block of stack) {
+                    if (block.type === 'gallery' && Array.isArray(block.items)) {
+                        block.items = block.items.filter(path => path !== '');
+                    }
+                }
+                return stack;
+            } catch { return null; }
+        };
+        // Positions, not transient IDs, are the stable reference in an ordered stack.
+        function blockDifference(old, block) {
+            if (!old || old.type !== block.type) return 'Different block in this position';
+            const labels = {
+                heading: 'Heading', body: 'Text', subheading: 'Subheading', button: 'Button',
+                style: 'Design', text_styles: 'Typography', image_url: 'Image', image_alt: 'Image description',
+                draft_only: 'Draft visibility', items: 'Items', steps: 'Steps', facts: 'Facts', entries: 'Questions',
+                intro: 'Introduction', submit_label: 'Submit button', success_message: 'Confirmation',
+            };
+            const differences = Object.keys(labels).filter(key => JSON.stringify(old[key]) !== JSON.stringify(block[key]));
+            return differences.length ? differences.map(key => labels[key]).join(' · ') : 'Block settings';
+        }
+        const fieldLabels = new Map([
+            ['title', 'Page title'], ['slug', 'Page address'], ['seo_title', 'Search title'],
+            ['seo_description', 'Search description'], ['accent_color', 'Accent color'],
+            ['is_homepage', 'Homepage setting'], ['hide_from_navigation', 'Navigation setting'],
+            ['exclude_from_search', 'Search visibility'], ['section_order', 'Section order'],
+            ['access_visibility', 'Page access'], ['access_offer', 'Access offer'], ['access_visitor_copy', 'Visitor message'],
+        ]);
+        let dialog;
+        const dismiss = () => {
+            if (!dialog) return;
+            dialog.close();
+            dialog.remove();
+            dialog = null;
+        };
+        trigger.addEventListener('click', () => {
+            const before = fields(saved);
+            const current = fields(serialize());
+            const differs = key => JSON.stringify(before.get(key)) !== JSON.stringify(current.get(key));
+            const panel = element('dialog', 'border rounded-4 bg-body text-body shadow-lg p-0 text-break');
+            panel.style.width = 'min(35rem, calc(100% - 1rem))';
+            panel.setAttribute('aria-labelledby', 'draft-review-title');
+            const header = element('div', 'p-3 border-bottom');
+            header.style.borderTop = '4px solid var(--dash-action)';
+            const top = element('div', 'd-flex align-items-center flex-wrap justify-content-between gap-2 mb-2');
+            const heading = element('h2', 'h6 fw-bold mb-0', 'Changes in this tab');
+            heading.id = 'draft-review-title';
+            const close = button('btn-outline-secondary', 'Close');
+            close.addEventListener('click', dismiss);
+            top.append(heading, close);
+            header.append(top, element('p', 'small text-body-secondary mb-0', acknowledged
+                ? 'Compared with the last save confirmed in this tab.'
+                : 'Since this editor finished loading.'));
+            if (retained) header.append(element('p', 'small mt-2 mb-0', 'Earlier edits already on the page may also need saving.'));
+            if (paused) header.append(element('p', 'alert alert-warning small mt-2 mb-0',
+                'Saving is paused. Keep this tab open and compare the saved page before reapplying edits.'));
+            panel.append(header);
+            const list = element('ul', 'list-unstyled mb-0');
+            const add = (label, detail, target, reason = '') => {
+                const row = element('li', 'border-bottom d-flex flex-wrap align-items-center gap-2 p-3');
+                const copy = element('div', 'flex-grow-1');
+                copy.style.flexBasis = '8.5rem';
+                copy.style.minWidth = '0';
+                copy.append(element('strong', 'd-block', label));
+                if (detail) {
+                    const excerpt = detail.length > 160 ? detail.slice(0, 159) + '…' : detail;
+                    copy.append(element('bdi', 'd-block small text-body-secondary', excerpt));
+                }
+                if (reason) copy.append(element('span', 'd-block small fw-semibold mt-1 text-body', reason));
+                row.append(copy);
+                if (target) {
+                    const jump = button('btn-outline-primary', 'Go to edit');
+                    jump.setAttribute('aria-label', 'Go to edit ' + label);
+                    jump.addEventListener('click', () => {
+                        dismiss();
+                        revealControl(target);
+                    });
+                    row.append(jump);
+                }
+                list.append(row);
+            };
+            // Never display hidden controls, access tokens, raw block JSON or an untrusted response.
+            const blocks = current.get('content_mode')?.[0] === 'blocks';
+            const keys = new Set([...before.keys(), ...current.keys()]);
+            for (const key of keys) {
+                if (!differs(key) || key === 'block_stack_json' || key === 'content_mode') continue;
+                const target = correctionControl(key);
+                const label = fieldLabels.get(key) || target?.labels?.[0]?.textContent.trim();
+                if (!label || (!target && !fieldLabels.has(key))) continue;
+                const detail = metadataFields.includes(key) && target
+                    ? target.value.trim() || 'Cleared'
+                    : 'Setting changed';
+                add(label, detail, target);
+            }
+            if (blocks && differs('block_stack_json')) {
+                const first = readStack(before.get('block_stack_json'));
+                const now = readStack(current.get('block_stack_json'));
+                const cards = form.querySelectorAll('#block-studio:not([hidden]) .studio-card > [data-card-focus]');
+                if (!first || !now || cards.length !== now.length) {
+                    add('Page blocks', 'Content or order changed', cards[0]);
+                } else {
+                    if (first.length !== now.length) {
+                        add('Block count', first.length + ' before, ' + now.length + ' now', cards[0]);
+                    }
+                    now.forEach((block, index) => {
+                        if (JSON.stringify(first[index]) === JSON.stringify(block)) return;
+                        const card = cards[index];
+                        // Use the same visible label and heading as the destination in the editor.
+                        const label = card.querySelector('h3')?.textContent.trim() || 'Block ' + (index + 1);
+                        const caption = card.querySelector('.studio-block-caption')?.textContent.trim();
+                        add(label, caption, card, blockDifference(first[index], block));
+                    });
+                }
+            }
+            if (list.children.length) panel.append(list);
+            else panel.append(element('p', 'p-3 mb-0', 'No individual changes to list. Check the page and its settings before leaving.'));
+            if (paused) {
+                const footer = element('div', 'p-3');
+                const open = recovery.cloneNode(true);
+                open.removeAttribute('data-draft-recovery');
+                footer.append(open);
+                panel.append(footer);
+            }
+            dialog = panel;
+            form.after(panel);
+            panel.addEventListener('close', () => {
+                if (dialog === panel) dialog = null;
+                panel.remove();
+            }, {once: true});
+            panel.showModal();
+        });
+        window.addEventListener('pagehide', dismiss);
+        return visible => {
+            dismiss();
+            trigger.hidden = !visible;
+        };
+    }
+    const refreshReview = installChangeReview();
     const fieldErrors = value => {
         for (const [field, text] of Object.entries(value)) {
             const item = document.createElement('li');
@@ -99,10 +286,7 @@
                     action.addEventListener('click', () => {
                         const target = correctionControl(field);
                         if (!target) return;
-                        for (let disclosure = target.closest('details'); disclosure; disclosure = disclosure.parentElement?.closest('details')) {
-                            disclosure.open = true;
-                        }
-                        target.focus();
+                        revealControl(target);
                     });
                     item.append(action);
                 }

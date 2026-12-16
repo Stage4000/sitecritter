@@ -22,6 +22,12 @@ final class BuilderSectionLibraryFixture
     public readonly object $identity;
     private readonly array $oldSession;
     private readonly array $oldServer;
+    public static function createSectionTables(PDO $pdo): void
+    {
+        $pdo->exec('CREATE TABLE website_builder_sections(id INTEGER PRIMARY KEY AUTOINCREMENT,website_id INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1,name TEXT NOT NULL,block_json TEXT NOT NULL,block_sha256 TEXT NOT NULL,source_page_id INTEGER NOT NULL,source_revision_id INTEGER NOT NULL,source_revision_number INTEGER NOT NULL,source_position INTEGER NOT NULL,source_title TEXT NOT NULL,created_by_user_id INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE website_builder_section_operations(id INTEGER PRIMARY KEY AUTOINCREMENT,website_id INTEGER NOT NULL,service_id INTEGER NOT NULL,customer_id INTEGER NOT NULL,actor_user_id INTEGER NOT NULL,operation_key_hash TEXT NOT NULL,request_hash TEXT NOT NULL,result_json TEXT NOT NULL,result_sha256 TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(website_id,customer_id,operation_key_hash));');
+    }
+
     public function __construct(string $googleFontsRoot = '')
     {
         $this->oldSession=$_SESSION??[];
@@ -29,9 +35,8 @@ final class BuilderSectionLibraryFixture
         $this->source=new BuilderPublicationFixture();
         $root=$this->source->source->root;
         $this->pdo=$this->source->app->db()->pdo();$pdo=$this->pdo;
-        $pdo->exec('CREATE TABLE website_builder_sections(id INTEGER PRIMARY KEY AUTOINCREMENT,website_id INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1,name TEXT NOT NULL,block_json TEXT NOT NULL,block_sha256 TEXT NOT NULL,source_page_id INTEGER NOT NULL,source_revision_id INTEGER NOT NULL,source_revision_number INTEGER NOT NULL,source_position INTEGER NOT NULL,source_title TEXT NOT NULL,created_by_user_id INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
-        CREATE TABLE website_builder_section_operations(id INTEGER PRIMARY KEY AUTOINCREMENT,website_id INTEGER NOT NULL,service_id INTEGER NOT NULL,customer_id INTEGER NOT NULL,actor_user_id INTEGER NOT NULL,operation_key_hash TEXT NOT NULL,request_hash TEXT NOT NULL,result_json TEXT NOT NULL,result_sha256 TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(website_id,customer_id,operation_key_hash));
-        ALTER TABLE website_assets ADD COLUMN original_name TEXT;ALTER TABLE website_assets ADD COLUMN size_bytes INTEGER;ALTER TABLE website_assets ADD COLUMN created_at TEXT;ALTER TABLE website_assets ADD COLUMN mime_type TEXT;
+        self::createSectionTables($pdo);
+        $pdo->exec('ALTER TABLE website_assets ADD COLUMN original_name TEXT;ALTER TABLE website_assets ADD COLUMN size_bytes INTEGER;ALTER TABLE website_assets ADD COLUMN created_at TEXT;ALTER TABLE website_assets ADD COLUMN mime_type TEXT;
         INSERT INTO users VALUES(2,\'Other owner\',2,1),(3,\'Admin\',1,1);INSERT INTO user_roles VALUES(2,1),(3,2);');
         $this->photoUrl='/uploads/service-10/'.str_repeat('a',24).'.png';$this->photo=$root.$this->photoUrl;
         mkdir(dirname($this->photo),0700,true);file_put_contents($this->photo,self::photoBytes());

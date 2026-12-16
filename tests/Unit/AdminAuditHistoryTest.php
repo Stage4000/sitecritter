@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+use function Tests\Support\adminAuditHistoryFixture;
+
+require_once dirname(__DIR__) . '/Support/AdminAuditHistoryFixture.php';
+
+return [
+    'Audit history combines filters before paging and preserves DNS privacy across both directions' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $service = $fixture->app->audit();
+            $filters = ['q' => 'DNS authoritative synced', 'actor' => '4', 'entity' => 'domain', 'entity_id' => '30'];
+            $page = $service->history($filters);
+            test_assert_same(range(204, 106, -2), array_column($page['entries'], 'id'));
+            test_assert_same(null, $page['auditNewer']);
+            test_assert_same(106, $page['auditOlder']);
+            test_assert_same(['domain', 'mailbox', 'service', 'website_page'], $page['entityTypes']);
+
+            // An intervening new matching record must not shift events across a page boundary.
+            $fixture->pdo->exec("INSERT INTO audit_logs VALUES (208,4,'dns.authoritative_synced','domain',30,'{}','2026-12-13 10:16:00')");
+            $before = $fixture->rows('audit_logs');
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $middle = $service->history($filters + ['before' => (string) $page['auditOlder']]);
+            test_assert_same(range(104, 6, -2), array_column($middle['entries'], 'id'));
+            test_assert_same(104, $middle['auditNewer']);
+            test_assert_same(6, $middle['auditOlder']);
+            $last = $service->history($filters + ['before' => (string) $middle['auditOlder']]);
+            test_assert_same([4, 2], array_column($last['entries'], 'id'));
+            test_assert_same(null, $last['auditOlder']);
+            test_assert_same($middle, $service->history($filters + ['after' => (string) $last['auditNewer']]));
+            $previous = $service->history($filters + ['after' => (string) $middle['auditNewer']]);
+            test_assert_same($page['entries'], $previous['entries']);
+            test_assert_same(204, $previous['auditNewer']);
+            $newest = $service->history($filters + ['after' => (string) $previous['auditNewer']]);
+            test_assert_same([208], array_column($newest['entries'], 'id'));
+            test_assert_same(null, $newest['auditNewer']);
+            test_assert_same(208, $newest['auditOlder']);
+            [$status, $headers, $html] = $fixture->dispatch('GET', '/admin/audit', [], $filters + ['before' => '6']);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_same('no-referrer', $headers['Referrer-Policy']);
+            test_assert_true(str_contains($html, 'example.org'));
+            test_assert_true(!str_contains($html, 'PRIVATE_'));
+            test_assert_same($before, $fixture->rows('audit_logs'));
+        } finally {
+            $fixture->close();
+        }
+    },
+
+    'Audit history searches action labels, codes or exact event numbers without searching names or saved details' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $ids = static fn(array $params): array => array_column($fixture->app->audit()->history($params)['entries'], 'id');
+            test_assert_same([205], $ids(['q' => '  Page Saved ']));
+            test_assert_same([205], $ids(['q' => 'builder.page_saved']));
+            test_assert_same([2], $ids(['q' => '#2']));
+            test_assert_same([], $ids(['q' => '#2', 'actor' => '1']));
+            test_assert_same([], $ids(['q' => 'contextneedle']));
+            test_assert_same([], $ids(['q' => 'PRIVATE_COMMAND']));
+            test_assert_same([], $ids(['q' => 'Admin']));
+            test_assert_same([205], $ids(['entity_id' => '30', 'actor' => '1']));
+            test_assert_same([], $ids(['entity_id' => '30', 'actor' => '1', 'entity' => 'service']));
+            test_assert_same([207], $ids(['entity' => 'mailbox']));
+            test_assert_same([], $ids(['entity' => 'mailbox', 'entity_id' => '30']));
+            [$status, , $html] = $fixture->dispatch('GET', '/admin/audit', [], ['q' => '#205']);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($html, 'System &lt;script&gt;unsafe()&lt;/script&gt;'));
+            test_assert_true(!str_contains($html, '<script>unsafe()'));
+            test_assert_true(str_contains($html, 'All events by actor #1'));
+            test_assert_true(str_contains($html, 'All events for Website page #30'));
+            [$status, , $html] = $fixture->dispatch('GET', '/admin/audit', [], ['q' => '#206']);
+            test_assert_same(200, $status);
+            test_assert_true(!str_contains($html, 'PRIVATE_'));
+            test_assert_true(str_contains($html, 'System or unlinked'));
+            [$status, , $html] = $fixture->dispatch('GET', '/admin/audit', [], ['before' => '1']);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($html, 'No events on this page'));
+            test_assert_true(!str_contains($html, 'No events recorded yet'));
+        } finally {
+            $fixture->close();
+        }
+    },
+
+    'Older audit entries expose selected evidence without sending saved contexts to the browser' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $update = $fixture->pdo->prepare('UPDATE audit_logs SET action=?, entity_type=?, context_json=? WHERE id=?');
+            $update->execute(['billing.stripe_additional_payment', 'invoice', '{"operator_alert_id":81,"settled_session":"PRIVATE_PAYMENT","additional_session":"PRIVATE_REFERENCE"}', 1]);
+            $update->execute(['provisioning.completed', 'service', '{"job_id":12,"path":"PRIVATE_PATH","user_id":["PRIVATE_PAYLOAD"]}', 3]);
+            $update->execute(['customer.registered', 'customer', '{"user_id":"53","email":"PRIVATE_EMAIL","zone":"PRIVATE_ZONE"}', 5]);
+            $update->execute(['platform.integration_credential_replaced', 'platform_settings', '{"setting":"namesilo_api_key","value":"PRIVATE_KEY"}', 7]);
+            $update->execute(['platform.integration_credential_replaced', 'platform_settings', '{"setting":"PRIVATE_SETTING"}', 9]);
+            $update->execute(['builder.page_saved', 'website_page', '{"revision_id":32,"website_id":"PRIVATE_ID","note":"PRIVATE_NOTE"}', 11]);
+            $update->execute(['email.mailbox_created', 'mailbox', 'PRIVATE_BROKEN_CONTEXT', 13]);
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $query = ['before' => '14'];
+            $history = $fixture->app->audit()->history($query);
+            foreach ($history['entries'] as $entry) {
+                test_assert_true(!array_key_exists('context_json', $entry));
+            }
+            test_assert_true(!str_contains(json_encode($history, JSON_THROW_ON_ERROR), 'PRIVATE_'));
+            [$status, , $html] = $fixture->dispatch('GET', '/admin/audit', [], $query);
+            test_assert_same(200, $status);
+            foreach (['billing.stripe_additional_payment', 'Operator alert ID', '#81', 'Job ID', '#12',
+                'User ID', '#53', 'namesilo_api_key', 'Revision ID', '#32', 'example.org', 'withheld for privacy'] as $evidence) {
+                test_assert_true(str_contains($html, $evidence), $evidence);
+            }
+            test_assert_true(!str_contains($html, 'PRIVATE_'));
+            test_assert_true(!str_contains($html, '<pre>'));
+            $recent = $fixture->app->audit()->recent(207);
+            test_assert_true(str_contains($recent[206]['context_json'], 'PRIVATE_PAYMENT'), 'Leave internal evidence intact.');
+        } finally {
+            $fixture->close();
+        }
+    },
+
+    'Invalid audit filters do not silently widen the query, echo unsafe inputs or imply an empty log' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            foreach ([
+                ['q' => ['DNS']], ['q' => '%'], ['q' => 'bad' . "\n" . 'line'], ['q' => '#0'], ['q' => '#-1'],
+                ['q' => str_repeat('x', 151)], ['q' => '#'.PHP_INT_MAX.'0'], ['q' => '<img src=INVALID_MARKER>'],
+                ['actor' => ['4']], ['actor' => '1 OR 2'], ['actor' => '0'], ['entity_id' => '4.0'], ['entity_id' => '+1'],
+                ['entity' => 'INVALID_MARKER'], ['entity' => []], ['before' => '4', 'after' => '5'], ['before' => ''],
+                ['after' => ['1']], ['before' => PHP_INT_MAX . '0'],
+            ] as $query) {
+                [$status, $headers, $html] = $fixture->dispatch('GET', '/admin/audit', [], $query);
+                test_assert_same(422, $status, json_encode($query));
+                test_assert_same('no-referrer', $headers['Referrer-Policy']);
+                test_assert_true(str_contains($html, 'Check your filters'));
+                test_assert_true(!str_contains($html, 'INVALID_MARKER'));
+                test_assert_true(!str_contains($html, 'class="site-audit-event"'));
+                test_assert_true(!str_contains($html, 'No events recorded yet'));
+            }
+        } finally {
+            $fixture->close();
+        }
+    },
+
+    'Audit routes and filter options require a current direct Super admin session on every page' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $query = ['actor' => '4', 'before' => '12'];
+            $service = $fixture->app->audit();
+            foreach ([null, 1, 2, 5] as $actor) {
+                $fixture->actor = $actor;
+                test_assert_same(null, $service->history($query));
+                [$status, $headers, $html] = $fixture->dispatch('GET', '/admin/audit', [], ['q' => ['bad']]);
+                test_assert_same(403, $status);
+                test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+                test_assert_true(!str_contains($html, 'website_page'));
+            }
+            $fixture->actor = 2;
+            $fixture->pdo->exec('INSERT INTO platform_super_admin_grants VALUES (2)');
+            test_assert_same(200, $fixture->dispatch('GET', '/admin/audit', [], $query)[0]);
+            $_SESSION['admin_customer_preview'] = ['actor' => 2];
+            test_assert_same(null, $service->history($query));
+            test_assert_same(403, $fixture->dispatch('GET', '/admin/audit', [], $query)[0]);
+            unset($_SESSION['admin_customer_preview']);
+            $fixture->pdo->exec('DELETE FROM platform_super_admin_grants WHERE user_id=2');
+            test_assert_same(null, $service->history($query));
+            test_assert_same(403, $fixture->dispatch('GET', '/admin/audit', [], $query)[0]);
+            $fixture->actor = 4;
+            $fixture->pdo->exec('ALTER TABLE audit_logs RENAME TO unavailable_audit_logs');
+            [$status, $headers, $html] = $fixture->dispatch('GET', '/admin/audit', [], $query);
+            test_assert_same(503, $status);
+            test_assert_same('no-referrer', $headers['Referrer-Policy']);
+            test_assert_true(str_contains($html, 'The audit log is unavailable'));
+            test_assert_true(!str_contains($html, 'No events recorded yet'));
+            test_assert_true(!str_contains($html, 'SQLSTATE'));
+        } finally {
+            $fixture->close();
+        }
+    },
+];

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Services\BuilderMediaPlacements;
+use App\Services\BuilderSiteHeader;
 
 require_once dirname(__DIR__) . '/Support/WebsiteMediaFixture.php';
 
@@ -55,7 +56,7 @@ return [
             $pdo->prepare('UPDATE website_pages SET current_revision_id=? WHERE id=?')->execute([$beforeP,$unreadable]);
             $before=$fixture->state();
             $report=(new BuilderMediaPlacements($app))->inspect(1,10,7,$image['id']);
-            test_assert_same(['image_id'=>$image['id'],'image_name'=>'Shared image.png','pages'=>[
+            test_assert_same(['image_id'=>$image['id'],'image_name'=>'Shared image.png','header_logo'=>false,'pages'=>[
                 ['id'=>$home,'title'=>'Home','route'=>'/','uses'=>4,'blocks'=>[
                     ['position'=>1,'label'=>'Hero','uses'=>1,'draft_only'=>false],
                     ['position'=>2,'label'=>'Gallery','uses'=>1,'draft_only'=>true],
@@ -94,13 +95,38 @@ return [
             test_assert_same($before,$fixture->state());
         } finally { $fixture->cleanup(); }
     },
+    'Media reports the shared logo once and keeps incomplete theme checks separate from page counts' => static function ():void {
+        $fixture=media_placement_fixture();
+        try {
+            $app=$fixture->source;
+            $image=$fixture->seed(10);
+            $other=$fixture->seed(10,'Other.png');
+            $service=new BuilderMediaPlacements($app);
+            $save=$app->db()->pdo()->prepare('UPDATE websites SET theme_json=? WHERE id=20');
+            $header=BuilderSiteHeader::original()->values();
+            $header['layout']='journal';
+            $header['mark']='logo';
+            $header['logo']=$image['public_path'];
+            $header['brand']='Private sample brand';
+            $save->execute([json_encode(['site_header'=>$header],JSON_THROW_ON_ERROR)]);
+            $report=$service->inspect(1,10,7,$image['id']);
+            test_assert_same(true,$report['header_logo']);
+            test_assert_same([],$report['pages']);
+            test_assert_true(!str_contains(json_encode($report,JSON_THROW_ON_ERROR),'Private sample brand'));
+            test_assert_same(false,$service->inspect(1,10,7,$other['id'])['header_logo']);
+            foreach (['{','{"site_header":{}}',json_encode(['more'=>str_repeat('a',262144)],JSON_THROW_ON_ERROR)] as $invalid) {
+                $save->execute([$invalid]);
+                test_assert_same(null,$service->inspect(1,10,7,$image['id'])['header_logo']);
+            }
+        } finally { $fixture->cleanup(); }
+    },
     'Media placements distinguish complete absence from a capped inspection and refuse stale ownership' => static function ():void {
         $fixture=media_placement_fixture();
         try {
             $app=$fixture->source;$pdo=$app->db()->pdo();
             $image=$fixture->seed(10,'Unused photo.png');
             $service=new BuilderMediaPlacements($app);
-            test_assert_same(['image_id'=>$image['id'],'image_name'=>'Unused photo.png','pages'=>[],'excluded'=>0,'unavailable'=>0,'truncated'=>false],
+            test_assert_same(['image_id'=>$image['id'],'image_name'=>'Unused photo.png','header_logo'=>false,'pages'=>[],'excluded'=>0,'unavailable'=>0,'truncated'=>false],
                 $service->inspect(1,10,7,$image['id']));
             $page=$pdo->prepare("INSERT INTO website_pages (website_id,title,slug,is_homepage,is_published,created_at,updated_at) VALUES (20,'Synthetic bounded page',?,0,0,NOW(),NOW())");
             for ($index=0;$index<101;++$index) {

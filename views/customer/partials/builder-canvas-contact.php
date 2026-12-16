@@ -1,0 +1,78 @@
+<template data-contact-tools>
+    <div class="visual-contact">
+        <div class="contact-availability">
+            <div data-contact-slot="enabled"></div>
+            <p data-contact-status></p>
+        </div>
+        <details data-contact-fields>
+            <summary>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>
+                Form fields <span data-contact-count></span>
+            </summary>
+            <div class="contact-controls">
+                <p data-contact-required tabindex="-1">Name, email and message are required. Visitors can leave their phone number blank.</p>
+                <div data-contact-slot="phone"></div>
+                <div data-contact-slot="message_label"></div>
+                <div data-contact-slot="message_hint"></div>
+                <p>Ask for details you need to reply. Leave private information out.</p>
+            </div>
+        </details>
+        <div data-contact-slot="submit"></div>
+        <details data-contact-response>
+            <summary>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                After sending
+            </summary>
+            <div class="contact-controls">
+                <div data-contact-slot="receipt"></div>
+                <p>Visitors see this note once the website saves their message.</p>
+                <button type="button" class="studio-button" data-contact-preview aria-haspopup="dialog">
+                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    Preview confirmation
+                </button>
+            </div>
+        </details>
+        <?php if ($sectionLibraryAllowed): ?>
+            <div class="contact-delivery">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 13 7 4h10l4 9v7H3z"/><path d="M3 13h5l1.5 3h5l1.5-3h5"/></svg>
+                <div><strong>Website messages</strong>
+                    <a href="/services/<?= (int) $service['id'] ?>/forms" target="_blank" rel="noopener noreferrer">
+                        Open inbox in a new tab <span aria-hidden="true">↗</span>
+                    </a>
+                </div>
+            </div>
+        <?php endif; ?>
+    </div>
+    <div class="visual-contact-layouts" role="group" aria-label="Form layouts">
+        <?php foreach (['studio' => 'Studio', 'ticket' => 'Ticket', 'letter' => 'Letter'] as $preset => $caption): ?>
+            <button type="button" data-contact-choice="section-form-contact-<?= $preset ?>" aria-pressed="false">
+                <svg aria-hidden="true" width="80" height="48" viewBox="0 0 80 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <?php if ($preset === 'studio'): ?>
+                        <circle cx="13" cy="13" r="6" fill="currentColor"/><path d="M7 26h23M7 32h16"/>
+                        <rect x="37" y="4" width="37" height="40" rx="4"/><path d="M43 12h9m6 0h9M43 19h24M43 24h24"/>
+                        <rect x="43" y="31" width="24" height="6" rx="2" fill="currentColor"/>
+                    <?php elseif ($preset === 'ticket'): ?>
+                        <rect x="5" y="4" width="70" height="40" rx="4"/><path fill="currentColor" d="M6 8q0-3 3-3h62q3 0 3 3v8H6Z"/>
+                        <path d="M12 24h19m-19 6h19m9-6h27m-27 6h27M12 37h18"/><rect x="50" y="35" width="17" height="4" rx="2" fill="currentColor"/>
+                    <?php else: ?>
+                        <path d="M12 4h56v40H12zM19 12h25M19 21h41M19 27h41M19 33h41"/><path d="m53 9 8 1-1 7-8-1z" fill="currentColor"/>
+                    <?php endif; ?>
+                </svg>
+                <?= $caption ?>
+            </button>
+        <?php endforeach; ?>
+    </div>
+    <dialog class="contact-receipt" aria-labelledby="contact-receipt-title" aria-describedby="contact-receipt-notice">
+        <div>
+            <div>
+                <h2 id="contact-receipt-title">Confirmation preview</h2>
+                <p id="contact-receipt-notice">Preview only. No message was sent.</p>
+            </div>
+            <button type="button" data-close-receipt aria-label="Close confirmation preview">
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <iframe title="Visitor confirmation" sandbox="allow-same-origin" referrerpolicy="no-referrer"
+                data-receipt-html="<?= e(\App\Services\FormReceipt::saved('Thanks. Your submission was received.', true)) ?>"></iframe>
+    </dialog>
+</template>
