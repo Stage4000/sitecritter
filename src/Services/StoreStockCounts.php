@@ -8,7 +8,10 @@ use DomainException;
 use PDO;
 use RuntimeException;
 
-/** Explicit private counts only: no CSV import, price, availability or checkout writes. */
+/** Explicit private counts only: no CSV import, price, availability or checkout writes.
+ * @psalm-type CountIntent = array{website_id:string,product_revision:string,rows:list<array{id:int,revision:string,recorded:string,count:string}>,note:string,operation_key:string}
+ * @psalm-type CountRow = array{id:int,revision:string,name:string,sku:string,before:string,count:string,delta:string,newRevision?:string}
+ */
 final class StoreStockCounts
 {
     public const MAX_ROWS = 50;
@@ -30,10 +33,17 @@ final class StoreStockCounts
             // Reuse the exact native filter predicates with two bounded pages;
             // a second older cursor proves >50 without loading a 5,000-row CSV.
             $context=$store->variantWorkspace($customer,$service,$product,null,null,true,false,$stock,$search);
-            if($context['nextBefore']!==null) {
-                $older=$store->variantWorkspace($customer,$service,$product,null,$context['nextBefore'],true,false,$stock,$search);
+            $nextBefore = $context['nextBefore'] ?? null;
+            if ($nextBefore !== null) {
+                if (!is_int($nextBefore) || $nextBefore < 1) {
+                    throw new RuntimeException('The saved list of stock options could not be verified.');
+                }
+                $older=$store->variantWorkspace($customer,$service,$product,null,$nextBefore,true,false,$stock,$search);
                 if($older['nextBefore']!==null) {
                     throw new StoreStockCountValidation('More than 50 options match. Narrow the name, SKU or stock filter before entering counts. No options were omitted.');
+                }
+                if (!is_array($context['variants'] ?? null) || !is_array($older['variants'] ?? null)) {
+                    throw new RuntimeException('The saved list of stock options could not be verified.');
                 }
                 $context['variants']=array_merge($context['variants'],$older['variants']);
             }
@@ -145,7 +155,7 @@ final class StoreStockCounts
             }
             unset($row);
             $receipt = ['schema'=>1,'websiteId'=>$website,'customerId'=>$customer,'serviceId'=>$service,'productId'=>$product,
-                'productName'=>(string) $context['product']['name'],'actorId'=>$actor,'note'=>$intent['note'],'rows'=>$rows,'recordedAt'=>gmdate('Y-m-d H:i:s')];
+                'productName'=>$context['product']['name'],'actorId'=>$actor,'note'=>$intent['note'],'rows'=>$rows,'recordedAt'=>gmdate('Y-m-d H:i:s')];
             $json = json_encode($receipt, JSON_THROW_ON_ERROR);
             $save = $pdo->prepare('INSERT INTO website_store_stock_count_operations
                 (website_id,customer_id,service_id,product_id,actor_user_id,operation_key_hash,request_hash,result_json,result_hash,created_at)
@@ -228,7 +238,7 @@ final class StoreStockCounts
 
     /**
      * @param array<mixed> $input
-     * @return array{website_id:string,product_revision:string,rows:list<array{id:int,revision:string,recorded:string,count:string}>,note:string,operation_key:string} */
+     * @return CountIntent */
     public static function intent(array $input): array
     {
         $website = (string) self::whole($input['website_id'] ?? null, 1, PHP_INT_MAX);
@@ -260,23 +270,29 @@ final class StoreStockCounts
 
     /** Lock the exact product before constructing source labels/revision; no legacy writer changes.
      *
-     * @return array<mixed>
+     * @return array{product:array{name:string,revision:int|string,...},...}
      */
     private function productContext(PDO $pdo, int $website, int $customer, int $service, int $product): array
     {
         $query=$pdo->prepare('SELECT id,revision,name FROM website_store_products WHERE website_id=:website AND id=:product'
             .($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''));
         $query->execute(['website'=>$website,'product'=>$product]);$locked=$query->fetch(PDO::FETCH_ASSOC);
-        if(!is_array($locked)) { throw new DomainException('Count product unavailable.'); }
+        if (!is_array($locked) || !is_string($locked['name'] ?? null)
+            || (!is_int($locked['revision'] ?? null) && !is_string($locked['revision'] ?? null))) {
+            throw new DomainException('Count product unavailable.');
+        }
         $context=$this->app->storeProducts()->workspace($customer,$service,$product);
+        if (!is_array($context['product'] ?? null)) {
+            throw new DomainException('Count product unavailable.');
+        }
         $context['product']=array_replace($context['product'],$locked);
         return $context;
     }
 
     /**
-     * @param array<mixed> $context
-     * @param array<mixed> $intent
-     * @return list<array<mixed>> */
+     * @param array{product:array{name:string,revision:int|string,...},...} $context
+     * @param CountIntent $intent
+     * @return list<CountRow> */
     private function sourceRows(PDO $pdo, int $website, int $product, array $context, array $intent): array
     {
         if ((string)$website!==$intent['website_id'] || (string)$context['product']['revision']!==$intent['product_revision']) {
@@ -292,7 +308,10 @@ final class StoreStockCounts
             if ((string)$saved['revision']!==$row['revision'] || (string)$saved['stock_quantity']!==$row['recorded']) {
                 throw new StoreProductConflict('An option changed. No counts were applied. Compare a fresh saved copy.');
             }
-            foreach (['name','sku'] as $field) { if (!is_string($saved[$field]) || !mb_check_encoding($saved[$field],'UTF-8')) { throw new RuntimeException('Saved count labels unavailable.'); } }
+            if (!is_string($saved['name'] ?? null) || !is_string($saved['sku'] ?? null)
+                || !mb_check_encoding($saved['name'], 'UTF-8') || !mb_check_encoding($saved['sku'], 'UTF-8')) {
+                throw new RuntimeException('Saved count labels unavailable.');
+            }
             $result[]=['id'=>$row['id'],'revision'=>$row['revision'],'name'=>$saved['name'],'sku'=>$saved['sku'],
                 'before'=>$row['recorded'],'count'=>$row['count'],'delta'=>(string)((int)$row['count']-(int)$row['recorded'])];
         }
@@ -312,7 +331,7 @@ final class StoreStockCounts
     }
 
     /**
-     * @param array<mixed> $intent */
+     * @param CountIntent $intent */
     private function fingerprint(int $customer,int $service,int $product,int $actor,array $intent):string
     {
         return hash('sha256',json_encode([$customer,$service,$product,$actor,$intent],JSON_THROW_ON_ERROR));
