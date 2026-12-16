@@ -27,6 +27,21 @@ $render = static function (array $record): string {
 };
 
 return [
+    'certificate rows for another hostname do not label the current domain active or expired' => static function () use ($render): void {
+        foreach (['active', 'failed', 'pending'] as $status) {
+            $html = $render(['common_name'=>'former.example.invalid', 'status'=>$status,
+                'expires_at'=>'2099-01-01 00:00:00', 'last_error'=>'PRIVATE_PRIOR_HOST_FAILURE']);
+            test_assert_true(str_contains($html, '>Different hostname</span>'));
+            test_assert_true(str_contains($html, 'This record is not evidence for the current domain.'));
+            test_assert_true(str_contains($html, '/services/17#connected-domain-21'));
+            test_assert_true(str_contains($html, 'Review current domain'));
+            foreach (['Recorded active', 'Expired on record', 'Review DNS for', 'PRIVATE_PRIOR_HOST_FAILURE'] as $unexpected) {
+                test_assert_true(!str_contains($html, $unexpected));
+            }
+        }
+        $missing = $render(['common_name'=>null, 'expires_at'=>'2099-01-01 00:00:00']);
+        test_assert_true(str_contains($missing, '>Hostname unavailable</span>'));
+    },
     'expired active record is not presented as live HTTPS evidence' => static function () use ($render): void {
         $html = $render(['expires_at' => '2000-01-01 00:00:00']);
         test_assert_true(str_contains($html, '>Expired on record</span>'));

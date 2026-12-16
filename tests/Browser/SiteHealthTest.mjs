@@ -495,6 +495,14 @@ for (const width of [320, 390, 1280]) {
                     const navigation = page.waitForURL('**/' + id + '#ssl');
                     await review.press('Enter');
                     await navigation;
+                    const saved = page.locator('#saved-certificate-1');
+                    const label = id === 37 ? 'Different hostname' : 'Hostname unavailable';
+                    assert.ok(await saved.getByText(label, {exact:true}).isVisible());
+                    assert.match(await saved.innerText(), /not evidence for the current domain/);
+                    assert.doesNotMatch(await saved.innerText(), /Recorded active|Expired on record|PRIVATE_STALE_CERTIFICATE_DETAIL/);
+                    const domain = saved.getByRole('link', {name:'Review current domain',exact:true});
+                    assert.equal(await domain.getAttribute('href'), '/services/' + id + '#connected-domain-2');
+                    assert.equal(await saved.getByRole('link', {name:/Review DNS for/}).count(), 0);
                 }
                 if (id === 26 || id === 27) {
                     const summary = page.locator('.site-service-guidance summary').filter({ hasText: 'HTTPS and certificates' });
