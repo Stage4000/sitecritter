@@ -70,4 +70,45 @@ return [
             OperatorAlertQueueFixture::closeReferenceFixture($fixture['root'], $file);
         }
     },
+    'Private error export distinguishes limited and full without changing retained counts' => static function (): void {
+        $fixture = OperatorAlertQueueFixture::referenceFixture();
+        $app = new OperatorAlertQueueFixture(requestJournalRoot:$fixture['root']);
+        $file = $fixture['file'];
+        $query = ['request_ref'=>'', 'download_error_summary'=>'1'];
+        try {
+            [$status,,$body] = $app->dispatch('GET','/admin/alerts',[],$query);
+            test_assert_same(200, $status);
+            $room = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+            test_assert_same('room', $room['journal_capacity_state'] ?? null);
+            test_assert_same(false, $room['journal_near_capacity']);
+
+            $journal = new PlatformFailureJournal($fixture['root']);
+            file_put_contents($file, '');
+            test_assert_true($journal->record(new TypeError()) !== null);
+            $shortest = strlen((string) file_get_contents($file));
+            $limited = platform_fixture_at_capacity($shortest);
+            $full = substr($limited, 0, -1) . " \n";
+            $counts = null;
+            foreach (['limited'=>$limited, 'full'=>$full] as $expected=>$exact) {
+                file_put_contents($file, $exact);
+                [$status,$headers,$body] = $app->dispatch('GET','/admin/alerts',[],$query);
+                test_assert_same(200, $status);
+                test_assert_same('private, no-store, max-age=0', $headers['Cache-Control']);
+                $report = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+                test_assert_same(1, $report['format_version']);
+                test_assert_same($expected, $report['journal_capacity_state'] ?? null);
+                test_assert_same(true, $report['journal_near_capacity']);
+                test_assert_same(false, $report['complete_telemetry']);
+                $counts ??= $report['counts_all_retained'];
+                test_assert_same($counts, $report['counts_all_retained']);
+                foreach ([$fixture['root'], 'requests.jsonl', sprintf('%024x', 1)] as $private) {
+                    test_assert_true(!str_contains($body, $private));
+                }
+                test_assert_same($exact, file_get_contents($file));
+            }
+        } finally {
+            $app->close();
+            OperatorAlertQueueFixture::closeReferenceFixture($fixture['root'], $file);
+        }
+    },
 ];
