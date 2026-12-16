@@ -6,7 +6,7 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
     [$hasMessage, $ids, $isolatedSiteNavigationSection, $message, $option] = $scope('hasMessage', 'ids', 'isolatedSiteNavigationSection', 'message', 'option');
     [$previewUrl, $productsPath, $publicUrl, $publication, $publicationPath] = $scope('previewUrl', 'productsPath', 'publicUrl', 'publication', 'publicationPath');
     [$publicationPausedReason, $publishedPriceChanges, $quotesPath, $reviewPhotoUrl, $search] = $scope('publicationPausedReason', 'publishedPriceChanges', 'quotesPath', 'reviewPhotoUrl', 'search');
-    [$publishedMembershipChanges] = $scope('publishedMembershipChanges');
+    [$publishedMembershipChanges, $publishedOptionChanges] = $scope('publishedMembershipChanges', 'publishedOptionChanges');
     [$selectedId, $selectionUrl, $service, $settingsPath, $siteNavCurrentAttribute] = $scope('selectedId', 'selectionUrl', 'service', 'settingsPath', 'siteNavCurrentAttribute');
     [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
     [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
@@ -95,6 +95,32 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
                         </li>
                     <?php endforeach; ?>
                 </ul>
+            <?php endif; ?>
+        </section>
+        <section class="card card-body mb-4" aria-labelledby="catalog-option-changes-heading">
+            <h2 class="h5" id="catalog-option-changes-heading">Changes to product options</h2>
+            <?php if (!isset($publishedOptionChanges)): ?>
+                <p class="mb-0">The prior published copy could not be verified for option comparison. Check the options in this review before publishing.</p>
+            <?php elseif ($publishedOptionChanges === []): ?>
+                <p class="mb-0">No option names changed for products kept in both copies.</p>
+            <?php else: ?>
+                <p>Shoppers can search by option name. These changes only affect visitors after you publish.</p>
+                <?php foreach ($publishedOptionChanges as $optionChange): ?>
+                    <div class="border-top py-2 text-break">
+                        <h3 class="h6 mb-1"><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="#catalog-review-product-<?= (int) $optionChange['id'] ?>"><?= e($optionChange['name']) ?></a></h3>
+                        <ul class="mb-0">
+                            <?php foreach ($optionChange['renamed'] as $rename): ?>
+                                <li>Renamed: <?= e($rename['previous']) ?> to <?= e($rename['current']) ?></li>
+                            <?php endforeach; ?>
+                            <?php foreach ($optionChange['removed'] as $removedOption): ?>
+                                <li>Removed: <?= e($removedOption) ?></li>
+                            <?php endforeach; ?>
+                            <?php foreach ($optionChange['added'] as $addedOption): ?>
+                                <li>Added: <?= e($addedOption) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endforeach; ?>
             <?php endif; ?>
         </section>
     <?php endif; ?>

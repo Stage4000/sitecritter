@@ -408,6 +408,7 @@ test('replacement review shows exact changed prices without changing the publish
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
     assert.match(await page.getByRole('region',{name:'Price changes',exact:true}).innerText(),/No prices changed for products kept in both copies/);
     assert.match(await page.getByRole('region',{name:'Products added or removed',exact:true}).innerText(),/No products are being added or removed/);
+    assert.match(await page.getByRole('region',{name:'Changes to product options',exact:true}).innerText(),/No option names changed/);
     await activate(page,page.getByRole('link',{name:'Back to selection',exact:true}));
     await fixture({privatePrice:newPrice});
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
@@ -426,4 +427,51 @@ test('replacement review shows exact changed prices without changing the publish
     assert.ok(!(await visitor.locator('body').innerText()).includes(newPrice+' USD'));
     assert.equal(posts.filter(v=>v==='publish').length,1);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+
+test('replacement review names shopper-visible option changes before search results change', {timeout:45000}, async t=>{
+    const {page,context,fixture,responses,posts}=await environment(t,320,false,'light');
+    await page.goto(origin+path);
+    for (const id of [100,102]) await page.locator('input[name="checked[]"][value="'+id+'"]').check();
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    const publicUrl=await page.getByRole('region',{name:'Visitor address',exact:true}).getByRole('link').getAttribute('href');
+    assert.equal(await page.getByRole('region',{name:'Changes to product options',exact:true}).count(),0);
+    await confirmPublish(page);
+    const before=responses.at(-1).publications;
+    await fixture({privateOptionChanges:true});
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    const changes=page.getByRole('region',{name:'Changes to product options',exact:true});
+    await changes.getByText('Renamed: Option <200> to Daylight <shade>',{exact:true}).waitFor({timeout:1500});
+    assert.equal(await changes.getByText('Removed: Option <201>',{exact:true}).count(),1);
+    assert.equal(await changes.getByText('Added: Soft glow',{exact:true}).count(),1);
+    assert.equal(await changes.getByRole('listitem').count(),3);
+    assert.doesNotMatch(await changes.innerText(),/Option <202>|PRIVATE_|99999999/);
+    const reviewed=changes.getByRole('link',{name:'Handmade <bowl>',exact:true});
+    assert.ok((await reviewed.boundingBox()).height>=44);
+    await activate(page,reviewed);
+    assert.equal(await page.locator('#catalog-review-product-100').evaluate(el=>el===document.activeElement),true);
+    assert.match(await page.getByRole('region',{name:'Products added or removed',exact:true}).innerText(),/No products are being added or removed/);
+    assert.match(await page.getByRole('region',{name:'Price changes',exact:true}).innerText(),/No prices changed/);
+    assert.deepEqual(responses.at(-1).publications,before);
+    const visitor=await context.newPage();
+    const matches=async term=>{
+        const url=new URL(publicUrl);url.searchParams.set('q',term);
+        await visitor.goto(url.href);
+        return visitor.getByRole('link',{name:'Handmade <bowl>',exact:true}).count();
+    };
+    assert.equal(await matches('Option <200>'),1);
+    assert.equal(await matches('Option <201>'),1);
+    assert.equal(await matches('Daylight <shade>'),0);
+    assert.equal(await matches('Soft glow'),0);
+    assert.deepEqual(responses.at(-1).publications,before);
+    assert.equal(posts.filter(v=>v==='publish').length,1);
+    await capture(page,'owner-option-change',320,'light');
+    await confirmPublish(page);
+    assert.equal(await matches('Option <200>'),0);
+    assert.equal(await matches('Option <201>'),0);
+    assert.equal(await matches('Daylight <shade>'),1);
+    assert.equal(await matches('Soft glow'),1);
+    assert.equal(await matches('Option <202>'),1);
+    assert.equal(posts.filter(v=>v==='publish').length,2);
 });

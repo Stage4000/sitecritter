@@ -84,6 +84,7 @@ final class StoreCatalogPublicationService
                 $changes = $this->comparePublishedCatalog($row, $review['snapshot']);
                 $dto['publishedPriceChanges'] = $changes['prices'] ?? null;
                 $dto['publishedMembershipChanges'] = $changes['membership'] ?? null;
+                $dto['publishedOptionChanges'] = $changes['options'] ?? null;
             }
             return $dto;
         });
@@ -588,7 +589,11 @@ final class StoreCatalogPublicationService
      * product list. Null means the previous public snapshot could not be verified.
      * @param array<mixed> $publication
      * @param array<mixed> $proposed
-     * @return array{prices:list<array{id:int,name:string,published:string,proposed:string}>,membership:array{added:list<array{id:int,name:string}>,removed:list<string>}}|null
+     * @return array{
+     *     prices:list<array{id:int,name:string,published:string,proposed:string}>,
+     *     membership:array{added:list<array{id:int,name:string}>,removed:list<string>},
+     *     options:list<array{id:int,name:string,renamed:list<array{previous:string,current:string}>,added:list<string>,removed:list<string>}>
+     * }|null
      */
     private function comparePublishedCatalog(array $publication, array $proposed): ?array
     {
@@ -596,19 +601,25 @@ final class StoreCatalogPublicationService
         if ($published === null) {
             return null;
         }
-        /** @var list<array{id:int,name:string,price:string}> $oldProducts */
+        /** @var list<array{id:int,name:string,price:string,options:list<array{id:int,name:string}>}> $oldProducts */
         $oldProducts = $published['products'];
-        /** @var list<array{id:int,name:string,price:string}> $newProducts */
+        /** @var list<array{id:int,name:string,price:string,options:list<array{id:int,name:string}>}> $newProducts */
         $newProducts = $proposed['products'];
-        $previousPrices = array_column($oldProducts, 'price', 'id');
+        $previous = array_column($oldProducts, null, 'id');
         $proposedIds = array_fill_keys(array_column($newProducts, 'id'), true);
-        $prices = $added = $removed = [];
+        $prices = $added = $removed = $options = [];
         foreach ($newProducts as $product) {
-            $old = $previousPrices[$product['id']] ?? null;
+            $old = $previous[$product['id']] ?? null;
             if ($old === null) {
                 $added[] = ['id'=>$product['id'], 'name'=>$product['name']];
-            } elseif ($old !== $product['price']) {
-                $prices[] = ['id'=>$product['id'], 'name'=>$product['name'], 'published'=>$old, 'proposed'=>$product['price']];
+                continue;
+            }
+            if ($old['price'] !== $product['price']) {
+                $prices[] = ['id'=>$product['id'], 'name'=>$product['name'], 'published'=>$old['price'], 'proposed'=>$product['price']];
+            }
+            $optionChanges = $this->comparePublishedOptions($old['options'], $product['options']);
+            if ($optionChanges !== null) {
+                $options[] = ['id'=>$product['id'], 'name'=>$product['name']] + $optionChanges;
             }
         }
         foreach ($oldProducts as $product) {
@@ -616,7 +627,33 @@ final class StoreCatalogPublicationService
                 $removed[] = $product['name'];
             }
         }
-        return ['prices'=>$prices, 'membership'=>['added'=>$added, 'removed'=>$removed]];
+        return ['prices'=>$prices, 'membership'=>['added'=>$added, 'removed'=>$removed], 'options'=>$options];
+    }
+
+    /**
+     * @param list<array{id:int,name:string}> $published
+     * @param list<array{id:int,name:string}> $proposed
+     * @return array{renamed:list<array{previous:string,current:string}>,added:list<string>,removed:list<string>}|null
+     */
+    private function comparePublishedOptions(array $published, array $proposed): ?array
+    {
+        $previousNames = array_column($published, 'name', 'id');
+        $currentNames = array_column($proposed, 'name', 'id');
+        $renamed = $added = $removed = [];
+        foreach ($currentNames as $id => $name) {
+            if (!isset($previousNames[$id])) {
+                $added[] = $name;
+            } elseif ($previousNames[$id] !== $name) {
+                $renamed[] = ['previous'=>$previousNames[$id], 'current'=>$name];
+            }
+        }
+        foreach ($previousNames as $id => $name) {
+            if (!isset($currentNames[$id])) {
+                $removed[] = $name;
+            }
+        }
+        return $renamed === [] && $added === [] && $removed === []
+            ? null : ['renamed'=>$renamed, 'added'=>$added, 'removed'=>$removed];
     }
 
     private function changed(PDOStatement $statement): void
