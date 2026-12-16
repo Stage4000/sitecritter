@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {createServer} from 'node:http';
@@ -22,11 +22,19 @@ async function environment(t,width=390,theme='light',javaScriptEnabled=false){
     server=createServer(async(req,res)=>{
         try{
             const url=new URL(origin+req.url);let data='';for await(const chunk of req)data+=chunk;
-            if(/^\/assets\/[a-zA-Z0-9._-]+\.(css|js|webp)$/.test(url.pathname)){
+            if(/^\/assets\/[a-zA-Z0-9._-]+\.(css|js|webp)$/.test(url.pathname)
+                || /^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)){
                 const type=url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp';
                 res.writeHead(200,{'Content-Type':type});res.end(readFileSync(new URL('../../public'+url.pathname,import.meta.url)));return;
             }
             if(url.pathname==='/favicon.ico'){res.writeHead(204);res.end();return;}
+            if(url.pathname==='/services/10'&&req.method==='GET'&&url.search===''){
+                const overview=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./site-health-fixture.php',import.meta.url)),'10'],{encoding:'utf8'});
+                assert.equal(overview.status,0,overview.stderr);
+                assert.equal(overview.stderr,'');
+                requests.push({method:'GET',path:url.pathname,status:200,location:null});
+                res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(overview.stdout);return;
+            }
             assert.match(url.pathname,/^\/services\/10\/connection(?:\/challenge\/[a-f0-9]{32})?$/);
             const response=await call({op:'route',method:req.method,path:url.pathname,query:Object.fromEntries(url.searchParams),form:Object.fromEntries(new URLSearchParams(data))});
             requests.push({method:req.method,path:url.pathname,status:response.status,location:response.headers.Location??null});
@@ -46,6 +54,21 @@ async function environment(t,width=390,theme='light',javaScriptEnabled=false){
 }
 async function reach(page,control){for(let n=0;n<160&&!await control.evaluate(el=>el===document.activeElement);n++)await page.keyboard.press('Tab');assert.ok(await control.evaluate(el=>{const style=getComputedStyle(el);return el===document.activeElement&&(style.outlineStyle!=='none'||style.boxShadow!=='none');}),'Tab reaches the native control with visible focus');}
 async function activate(page,control){await reach(page,control);assert.ok((await control.boundingBox()).height>=44);await page.keyboard.press('Enter');}
+for(const [width,theme] of [[320,'light'],[1440,'dark']]){
+    test(`Connection workspace returns to the same saved launch checklist at ${width}px`,{timeout:30000},async t=>{
+        const {page,call,origin,requests,capture}=await environment(t,width,theme);
+        await page.goto(origin+path);
+        const back=page.locator('.site-module-header').getByRole('link',{name:'Back to launch checklist',exact:true});
+        assert.equal(await back.getAttribute('href'),'/services/10#site-health');
+        await capture('return-to-launch-checklist');
+        await activate(page,back);
+        await page.waitForURL(origin+'/services/10#site-health');
+        await page.getByRole('heading',{name:'Launch checklist',exact:true}).waitFor();
+        assert.match(await page.locator('#site-health').innerText(),/uses saved records and does not test your live site/);
+        assert.deepEqual(requests.map(x=>[x.method,x.path]),[['GET',path],['GET','/services/10']]);
+        assert.equal((await call({op:'state'})).calls,0);
+    });
+}
 async function fields(page,action){return page.locator(`form:has(input[name=action][value=${action}])`).evaluate(form=>Object.fromEntries(new FormData(form)));}
 async function waitNotice(page,text){await page.getByRole('status').filter({hasText:text}).first().waitFor();}
 for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connection workflow has native file download, separate observations and replacement recovery at ${width}px ${theme}`,{timeout:60000},async t=>{

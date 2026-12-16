@@ -92,6 +92,10 @@ with the site's next setup step or turn an unknown status into a failure.
 Missing verification remains **Unknown** in the checklist; neither notice is
 a launch-ready claim.
 
+The website connection workspace links directly back to the same site's launch
+checklist from the page header. Returning opens the saved overview without
+starting a connection check or changing any records.
+
 ## Validation and boundaries
 
 Focused PHP checks cover missing, invalid and future timestamps, primary-domain
