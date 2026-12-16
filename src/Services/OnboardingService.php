@@ -420,6 +420,16 @@ class OnboardingService
         $serviceId = (int) ($service['id'] ?? 0);
 
         if (($service['service_type'] ?? null) === 'website_hosting') {
+            if ((new SiteHealthChecklist())->deliveryHeld($service)) {
+                $holdUrl = '/services/' . $serviceId . '#service-hold';
+                return $status === 'reactivating'
+                    ? $this->step('Website reactivation is in progress', 'waiting',
+                        'Wait for the hold to clear. This status does not confirm public access.',
+                        'Review the service hold', $holdUrl)
+                    : $this->step('Website delivery is on hold', 'blocked',
+                        'Review the service hold before changing website settings or sharing your address.',
+                        'Review the service hold', $holdUrl);
+            }
             if ($status === 'runtime_ready') {
                 return $this->step('Public delivery is still on hold', 'waiting',
                     'Hosting is prepared, but this website is not public yet. Review the saved launch checks before sharing your address.',

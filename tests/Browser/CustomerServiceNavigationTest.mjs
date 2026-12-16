@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -1936,6 +1936,24 @@ test('a completed but unpaid checkout points to the saved invoice without assert
     await fits(page);
 });
 
+
+for (const [websiteHoldState,title] of [
+    ['on_hold','Website delivery is on hold'],
+    ['reactivating','Website reactivation is in progress'],
+]) test('dashboard opens the exact service hold for '+websiteHoldState+' at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,websiteHoldState});
+    await page.goto(origin+'/dashboard');
+    const next=page.getByRole('region',{name:title,exact:true});
+    await next.getByRole('heading',{name:title,exact:true}).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(),/Internal hold fixture|customer-record/);
+    await fits(page);
+    await follow(page,next.getByRole('link',{name:'Review the service hold',exact:true}),origin+'/services/10#service-hold');
+    const hold=page.locator('#service-hold');
+    assert.match(await hold.innerText(),/This service has a hold on record/);
+    assert.equal(await hold.evaluate(el=>el===document.activeElement),true);
+    assert.doesNotMatch(await page.locator('main').innerText(),/Internal hold fixture|customer-record/);
+    await fits(page);
+});
 
 test('Customer hold notice links to the service and never exposes the staff note',async t=>{
     const {page}=await environment(t,{width:390,javascript:false});

@@ -46,6 +46,29 @@ return [
         test_assert_same('Website setup is in progress', $waived['next_step']['title']);
         test_assert_true(!str_contains($waived['next_step']['description'], 'payment recorded'));
     },
+    'held website onboarding opens the service hold instead of suggesting setup or another order' => static function (): void {
+        $onboarding = new OnboardingService();
+        $base = ['id'=>93, 'name'=>'Existing website', 'service_type'=>'website_hosting',
+            'billing_status'=>'paid', 'builder_enabled'=>0, 'domains'=>[], 'status'=>'active'];
+        foreach ([
+            [['status'=>'on_hold'], 'Website delivery is on hold', 'blocked'],
+            [['status'=>'suspended'], 'Website delivery is on hold', 'blocked'],
+            [['status'=>'suspending'], 'Website delivery is on hold', 'blocked'],
+            [['parent_hold_service_id'=>76], 'Website delivery is on hold', 'blocked'],
+            [['suspension_reason'=>'Internal operator reason'], 'Website delivery is on hold', 'blocked'],
+            [['status'=>'reactivating'], 'Website reactivation is in progress', 'waiting'],
+        ] as [$change, $title, $status]) {
+            $service = $change + $base;
+            $service['onboarding'] = $onboarding->serviceChecklist($service);
+            $step = $service['onboarding']['next_step'];
+            test_assert_same([$title, $status, '/services/93#service-hold'], [$step['title'], $step['status'], $step['action_url']]);
+            $summary = $onboarding->dashboardSummary([$service]);
+            test_assert_same($step['action_url'], $summary['action_url']);
+            test_assert_true(!str_contains($summary['description'], 'Internal operator reason'));
+        }
+        $released = $onboarding->serviceChecklist(['suspension_reason'=>'   '] + $base);
+        test_assert_same('/services/93#primary-domain', $released['next_step']['action_url']);
+    },
     'email setup distinguishes unpaid, queued, and failed service records without retrying or exposing errors' => static function (): void {
         $onboarding = new OnboardingService();
         $base = ['id'=>77, 'service_type'=>'email_service', 'billing_status'=>'current', 'parent_service'=>['id'=>44],
