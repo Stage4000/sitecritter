@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-class DnsRecordTemplatePolicy
+/** @psalm-type TemplateRecord = array{type:string,host:string,value:string,priority:int|null} */
+final class DnsRecordTemplatePolicy
 {
     /**
-     * @return array<mixed>
+     * @return list<TemplateRecord>
      */
     public function requiredWebRecords(string $domainName, string $target): array
     {
@@ -23,7 +24,7 @@ class DnsRecordTemplatePolicy
     }
 
     /**
-     * @return array<mixed>
+     * @return list<TemplateRecord>
      */
     public function requiredMailRecords(string $domainName, string $mailHost, string $mailIp, string $dkimKey): array
     {
@@ -40,11 +41,13 @@ class DnsRecordTemplatePolicy
     /**
      * @param array<mixed> $existingRecords
      * @param array<mixed> $requiredRecords
-     * @return array<mixed>
+     * @return list<TemplateRecord>
      */
     public function missingRecords(array $existingRecords, array $requiredRecords): array
     {
         $missing = [];
+        $requiredRecords = array_map(self::requiredRecord(...), $requiredRecords);
+        $existingRecords = array_filter($existingRecords, 'is_array');
 
         foreach ($requiredRecords as $required) {
             $found = false;
@@ -67,5 +70,21 @@ class DnsRecordTemplatePolicy
         }
 
         return $missing;
+    }
+
+    /** @return TemplateRecord */
+    private static function requiredRecord(mixed $record): array
+    {
+        if (!is_array($record)
+            || !is_string($record['type'] ?? null)
+            || !is_string($record['host'] ?? null)
+            || !is_string($record['value'] ?? null)
+            || !array_key_exists('priority', $record)
+            || ($record['priority'] !== null && !is_int($record['priority']))) {
+            throw new \UnexpectedValueException('The DNS template contains an invalid record.');
+        }
+
+        return ['type' => $record['type'], 'host' => $record['host'],
+            'value' => $record['value'], 'priority' => $record['priority']];
     }
 }
