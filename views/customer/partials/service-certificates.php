@@ -11,6 +11,11 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $certificateId = \App\Services\CustomerSupportGrants::id($certificate['id'] ?? null) ?? 0;
         $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
         $certificateDomain = $certificateDomains[$certificateDomainId] ?? null;
+        $linkedHostname = $certificateDomain['domain_name'] ?? null;
+        $savedHostname = $certificate['common_name'] ?? null;
+        $hostnameAvailable = is_string($savedHostname) && $savedHostname !== '';
+        $hostnameMismatch = is_string($linkedHostname) && $linkedHostname !== ''
+            && !\App\Services\CertificateEvidence::matchesHostname($savedHostname, $linkedHostname);
         $certificateStatus = (string) $certificate['status'];
         $provider = $certificate['provider'] ?? null;
         $issuer = \App\Services\CertificateEvidence::issuer($provider);
@@ -23,6 +28,7 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $datesNeedReview = $certificateStatus === 'active' && !$unverifiedActive && $expiry !== null && !$usableDates;
         $expiryUnknown = $certificateStatus === 'active' && $expiry === null;
         $statusLabel = match (true) {
+            $hostnameMismatch => $hostnameAvailable ? 'Different hostname' : 'Hostname unavailable',
             $unverifiedActive && $issuer === 'simulated' => 'Simulation only',
             $unverifiedActive => 'Issuer unverified',
             $expired => 'Expired on record',
@@ -31,21 +37,27 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $certificateStatus === 'active' => 'Recorded active',
             default => ucfirst($certificateStatus),
         };
-        $statusStyle = $expired ? 'failed' : (($expiryUnknown || $unverifiedActive || $datesNeedReview) ? 'pending' : $certificateStatus);
+        $statusStyle = $hostnameMismatch ? 'pending'
+            : ($expired ? 'failed' : (($expiryUnknown || $unverifiedActive || $datesNeedReview) ? 'pending' : $certificateStatus));
         $recordedFailure = $certificateStatus === 'failed' || !empty($certificate['last_error']);
         ?>
         <div class="border rounded p-3 bg-white"<?= $certificateId > 0 && $isWebsiteService ? ' id="saved-certificate-' . $certificateId . '" tabindex="-1"' : '' ?>>
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                 <div>
-                    <h3 class="h6 text-break mb-0"><?= e($certificate['common_name']) ?></h3>
+                    <h3 class="h6 text-break mb-0"><?= e($hostnameAvailable ? $savedHostname : 'Unnamed certificate') ?></h3>
                     <div class="small text-muted text-break">Provider: <?= e(is_string($provider) && $provider !== '' ? $provider : 'Not recorded') ?></div>
                 </div>
                 <span class="<?= e(status_class($statusStyle)) ?>"><?= e($statusLabel) ?></span>
             </div>
-            <?php if (!$unverifiedActive && !$datesNeedReview && $issued !== null && $issued <= $certificateNow): ?>
+            <?php if (!$hostnameMismatch && !$unverifiedActive && !$datesNeedReview && $issued !== null && $issued <= $certificateNow): ?>
                 <div class="small text-muted">Issued: <?= e((string) $certificate['issued_at']) ?></div>
             <?php endif; ?>
-            <?php if ($unverifiedActive): ?>
+            <?php if ($hostnameMismatch): ?>
+                <p class="small mb-1"><?= $hostnameAvailable ? 'The saved certificate name differs from the connected domain.' : 'No certificate hostname is saved.' ?>
+                    This record is not evidence for the current domain.</p>
+                <a class="btn btn-outline-secondary d-inline-block mw-100 text-break mt-1" style="min-height:44px"
+                   href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= $certificateDomainId ?>">Review current domain</a>
+            <?php elseif ($unverifiedActive): ?>
                 <p class="small mb-1">This saved record does not establish real issuance or verify live HTTPS.</p>
             <?php elseif ($expiryUnknown): ?>
                 <p class="small mb-1">No usable expiration date is saved. This record does not verify live HTTPS.</p>
@@ -54,15 +66,15 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             <?php elseif (is_string($rawExpiry) && $rawExpiry !== ''): ?>
                 <div class="small text-muted"><?= $expired ? 'Recorded expiry:' : 'Expires:' ?> <?= e($rawExpiry) ?></div>
             <?php endif; ?>
-            <?php if ($expired): ?>
+            <?php if (!$hostnameMismatch && $expired): ?>
                 <p class="small mb-1">The saved certificate has expired. This does not tell you which certificate your website serves now. Check the public site and stop if your browser shows a security warning.</p>
             <?php endif; ?>
-            <?php if ($recordedFailure): ?>
+            <?php if (!$hostnameMismatch && $recordedFailure): ?>
                 <p class="small text-danger mb-1"><?= $certificateStatus === 'failed'
                     ? 'This certificate request did not complete.'
                     : 'The last certificate update did not complete. This record does not verify live HTTPS.' ?></p>
             <?php endif; ?>
-            <?php if ($expired || $recordedFailure): ?>
+            <?php if (!$hostnameMismatch && ($expired || $recordedFailure)): ?>
                 <p class="small mb-1">If you contact support, include this domain<?= $certificateId > 0 ? ' and certificate #' . $certificateId : '' ?>.</p>
                 <?php if ($certificateDomainId > 0 && $certificateDomain !== null): ?>
                     <a class="btn btn-outline-secondary d-inline-block mw-100 text-break mt-1" style="min-height:44px"
