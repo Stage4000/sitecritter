@@ -117,6 +117,7 @@ for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])t
 test('error source coverage is keyboard usable without JavaScript and keeps references private',{timeout:30000},async t=>{
     const {page,responses}=await environment(t,320,false,'light',true);
     await page.goto(origin+queue);
+    assert.equal(await page.getByRole('note',{name:'Request error capture warning'}).count(),0);
     const disclosure=page.locator('summary').filter({hasText:'Error source coverage'});
     await disclosure.press('Enter');
     const details=disclosure.locator('..');
@@ -222,8 +223,23 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
 
 test('Full platform error storage warns at 320px without hiding retained counts', {timeout: 30000}, async t => {
     const {page,fixture,posts}=await environment(t,320,false,'light',true);
-    await fixture({filledJournal:true});
-    await page.goto(origin + queue + '?request_ref=');
+    const queueWarning=page.getByRole('note',{name:'Request error capture warning'});
+    for (const [journalSize, warning] of [
+        ['near','The private error log is nearly full.'],
+        ['limited','Some new error records no longer fit.'],
+        ['full','The private error log is full.'],
+    ]) {
+        await fixture({journalSize});
+        await page.goto(origin + queue);
+        assert.ok(await queueWarning.getByText(warning,{exact:true}).isVisible());
+        await fits(page);
+    }
+    assert.ok(await queueWarning.getByText('The private error log is full.',{exact:true}).isVisible());
+    assert.ok(await queueWarning.getByText(/No new error records fit/).isVisible());
+    assert.doesNotMatch(await queueWarning.innerText(),/1a2b3c4d5e6f101112131415|requests[.]jsonl/);
+    await fits(page);
+    const savedCounts=queueWarning.getByRole('link',{name:'See saved error counts'});
+    await Promise.all([page.waitForURL(origin+queue+'?request_ref='),savedCounts.press('Enter')]);
     const panel=page.getByRole('region',{name:'Saved platform errors'});
     assert.ok(await panel.getByText('The private error log is full.',{exact:true}).isVisible());
     assert.ok(await panel.getByText(/No new error records fit/).isVisible());

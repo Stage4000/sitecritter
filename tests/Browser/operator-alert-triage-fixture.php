@@ -18,13 +18,17 @@ try {
                 'source'=>'platform_request', 'category'=>'application',
             ], JSON_THROW_ON_ERROR)."\n");
         }
-        if (($input['filledJournal'] ?? false) === true && $journal !== null) {
+        $journalSize = $input['journalSize'] ?? null;
+        if (in_array($journalSize, ['near', 'limited', 'full'], true) && $journal !== null) {
+            $shortestLine = strlen(json_encode(['version'=>1,'reference'=>str_repeat('0',24),
+                'time'=>'2026-12-07T08:00:00Z','source'=>'platform_request','category'=>'type'], JSON_THROW_ON_ERROR)) + 1;
+            $bytes = match ($journalSize) {'near'=>61000, 'limited'=>65536-$shortestLine, default=>65536};
             $data = '';
-            for ($id = 1; strlen($data) < 65376; ++$id) {
+            for ($id = 1; strlen($data) + $shortestLine <= $bytes; ++$id) {
                 $data .= json_encode(['version'=>1,'reference'=>sprintf('%024x',$id),
                     'time'=>'2026-12-07T08:00:00Z','source'=>'platform_request','category'=>'type'], JSON_THROW_ON_ERROR)."\n";
             }
-            file_put_contents($journal['file'], substr($data, 0, -1).str_repeat(' ', 65536 - strlen($data))."\n");
+            file_put_contents($journal['file'], substr($data, 0, -1).str_repeat(' ', $bytes - strlen($data))."\n");
         }
         if(!empty($input['seedMany'])) {for($id=200;$id<230;$id++) {$fixture->insertAlert($id);}}
         if(isset($input['commitFault'])) {

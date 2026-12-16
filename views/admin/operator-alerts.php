@@ -172,12 +172,26 @@ $currentTab = in_array($filters['state'], ['open','acknowledged'], true) ? 'unre
             <h1>Operator alerts</h1>
         </div>
         <div class="operator-alert-actions">
-            <?php if (in_array($requestCaptureCoverage ?? null, ['empty', 'retained', 'unavailable'], true)): ?>
+            <?php if (isset($requestCaptureCoverage) && $requestCaptureCoverage !== 'off'): ?>
                 <a class="btn btn-outline-primary" href="/admin/alerts?request_ref=">Look up an error reference</a>
             <?php endif; ?>
             <a class="site-link" href="/admin">Back to overview</a>
         </div>
     </header>
+    <?php if (in_array($requestCaptureCoverage ?? null, ['near_capacity', 'limited', 'full'], true)): ?>
+        <aside class="alert alert-warning" role="note" aria-label="Request error capture warning">
+            <p class="mb-2">
+                <?php if ($requestCaptureCoverage === 'full'): ?>
+                    <strong>The private error log is full.</strong> No new error records fit.
+                <?php elseif ($requestCaptureCoverage === 'limited'): ?>
+                    <strong>Some new error records no longer fit.</strong> Recent counts may be incomplete.
+                <?php else: ?>
+                    <strong>The private error log is nearly full.</strong> New errors may not be saved once it fills.
+                <?php endif; ?>
+            </p>
+            <a class="alert-link" href="/admin/alerts?request_ref=">See saved error counts</a>
+        </aside>
+    <?php endif; ?>
     <?php if (isset($requestCaptureCoverage)): ?>
         <details class="mb-3">
             <summary class="py-3">Error source coverage</summary>

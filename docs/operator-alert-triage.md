@@ -42,7 +42,9 @@ request succeeded. Future-dated entries do not count toward the daily history.
 The capacity warning distinguishes nearly full, room for only some error
 categories, and no room for another error record. It uses the saved log
 size and actual record format, not a write attempt. Existing counts and
-reference lookup remain available if the full journal is still readable.
+reference lookup remain available if the full journal is still readable. The
+alert queue also shows a capacity warning and links to the saved counts, even
+when there are no matching alerts.
 The table does not display error references, raw request data, worker jobs or
 customer-site events, and does not change capture or retention.
 
