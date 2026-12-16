@@ -156,6 +156,80 @@ test('browser readiness checks local capability without asking permission or sho
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(fixture('counts'),before);
 });
+test('foreground test alert uses no ticket data and respects opt-in and quiet mode', {timeout:30000}, async t=>{
+    const {visitor,agent,origin,fixture}=await environment(t,320);
+    await create(visitor);
+    await agent.addInitScript(()=>{
+        window.supportTestAlerts=[];window.supportTestPrompts=0;window.supportTestClosed=0;
+        class FixtureNotification {
+            static permission='default';
+            static async requestPermission(){window.supportTestPrompts++;this.permission='granted';return 'granted'}
+            constructor(title,options){window.supportTestAlerts.push([title,options.body,options.tag])}
+            close(){window.supportTestClosed++}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await open(agent,origin);
+    const before=fixture('counts');
+    const sample=agent.getByRole('button',{name:'Try a test alert',exact:true});
+    const status=agent.locator('#test-notification-status');
+    await sample.press('Enter');
+    await status.filter({hasText:'Enable notifications in this window before trying a test alert.'}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.supportTestPrompts),0);
+    assert.deepEqual(await agent.evaluate(()=>window.supportTestAlerts),[]);
+
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    const disable=agent.getByRole('button',{name:'Disable notifications',exact:true});
+    await disable.waitFor();
+    await sample.press('Enter');
+    await status.filter({hasText:/Test requested. If no alert appears/}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.supportTestAlerts),
+        [['SiteCritter support test','This is a sample alert. No ticket has changed.','sc-support-test']]);
+    assert.equal(await agent.evaluate(()=>window.supportTestPrompts),1);
+
+    const quiet=agent.getByRole('button',{name:'Quiet mode',exact:true});
+    await quiet.press('Enter');
+    assert.equal(await agent.evaluate(()=>window.supportTestClosed),1);
+    await sample.press('Enter');
+    await status.filter({hasText:'Alerts are paused in this window. Your inbox still receives updates.'}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.supportTestAlerts.length),1);
+    await quiet.press('Enter');
+    await sample.press('Enter');
+    assert.equal(await agent.evaluate(()=>window.supportTestAlerts.length),2);
+    await disable.press('Enter');
+    assert.equal(await agent.evaluate(()=>window.supportTestClosed),2);
+    assert.equal(await status.innerText(),'');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(fixture('counts'),before);
+});
+test('foreground test alert turns off foreground alerts if this browser cannot show them', {timeout:30000}, async t=>{
+    const {visitor,agent,origin,fixture}=await environment(t,320);
+    await create(visitor);
+    await agent.addInitScript(()=>{
+        window.sampleConstructorCalls=0;window.samplePermissionRequests=0;
+        class RefusedNotification {
+            static permission='granted';
+            static async requestPermission(){window.samplePermissionRequests++;return 'granted'}
+            constructor(){window.sampleConstructorCalls++;throw new DOMException('Synthetic notification refusal','NotSupportedError')}
+        }
+        Object.defineProperty(window,'Notification',{value:RefusedNotification,configurable:true});
+    });
+    await open(agent,origin);
+    const before=fixture('counts');
+    const enable=agent.getByRole('button',{name:'Enable notifications',exact:true});
+    const sample=agent.getByRole('button',{name:'Try a test alert',exact:true});
+    await enable.press('Enter');
+    await agent.getByRole('button',{name:'Disable notifications',exact:true}).waitFor();
+    await sample.press('Enter');
+    const explanation=agent.locator('#test-notification-status');
+    assert.match(await explanation.innerText(),/could not show a test alert/);
+    assert.equal(await enable.isVisible(),true,'An unavailable alert must not leave the browser marked as enabled.');
+    assert.match(await agent.locator('#notification-status').innerText(),/unavailable.*Use the inbox/);
+    await sample.press('Enter');
+    assert.match(await explanation.innerText(),/Enable notifications in this window/);
+    assert.deepEqual(await agent.evaluate(()=>[window.sampleConstructorCalls,window.samplePermissionRequests]),[1,0]);
+    assert.equal(fixture('counts'),before);
+});
 test('fixture retries a loopback backend bind collision without changing the visitor origin', {timeout:30000}, async t => {
     const occupied = net.createServer(socket => socket.destroy());
     occupied.listen(0, '127.0.0.1');

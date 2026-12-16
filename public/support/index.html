@@ -56,10 +56,13 @@
                     <button id="manage-devices" type="button" disabled>Manage remembered devices</button>
                     <button id="forget" type="button">Forget device</button>
                     <button id="notify" type="button" aria-describedby="notification-help">Enable notifications</button>
+                    <button id="test-notification" type="button" aria-describedby="test-notification-help">Try a test alert</button>
                     <button id="quiet" type="button" aria-pressed="false">Quiet mode</button>
                 </div>
                 <p id="notification-help" class="support-hint">Show a generic alert for new activity on this queue page while the inbox is open. Read tickets and tickets that leave this view no longer show an alert. Alerts never show names, subjects, or messages.</p>
                 <p id="notification-status" class="support-hint" role="status">Notifications are off for this window.</p>
+                <p id="test-notification-help" class="support-hint">Shows one sample on this device after you enable alerts. It does not contact a customer or test delivery with the app closed.</p>
+                <p id="test-notification-status" class="support-hint" role="status"></p>
                 <div id="alert-audience" class="support-alert-audience" hidden>
                     <label for="alert-audience-choice">Browser alerts for</label>
                     <select id="alert-audience-choice" aria-describedby="alert-audience-help">
@@ -270,6 +273,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=assignment-activity-1"></script>
+    <script type="module" src="inbox.js?v=test-alert-1"></script>
 </body>
 </html>

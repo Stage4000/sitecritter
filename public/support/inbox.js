@@ -10,6 +10,7 @@ let pollingInbox=false,queuedTicketFilter=null;
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false,deviceReadVersion=0;
 let notificationGeneration=0,visibleNotification=null,visibleNotificationTicket=null;
+let visibleTestNotification=null,testNotificationTimer;
 let alertAudience='all',alertAudienceScope=null;
 let hoursScope=null,scheduledHours=null;
 const notificationPauseMilliseconds=30*60*1000;
@@ -633,14 +634,14 @@ const alertPauseButton=$('pause-browser-alerts');
 if(alertPauseButton)alertPauseButton.onclick=()=>{
  if(!hoursScope)return;
  if(temporarilyPaused()){notificationPauseUntil=0}
- else{notificationPauseUntil=Date.now()+notificationPauseMilliseconds;closeNotification()}
+ else{notificationPauseUntil=Date.now()+notificationPauseMilliseconds;closeNotification();closeTestNotification()}
  renderNotificationPause();
 };
 function refreshQuietHours(){
  if(!hoursScope)return;
  renderNotificationPause();
  const muted=scheduledQuiet();
- if(muted)closeNotification();
+ if(muted){closeNotification();closeTestNotification()}
  const text=!scheduledHours?'No quiet hours set.':muted
   ?'Quiet hours are on now. The inbox and unread counts still update.'
   :'Quiet hours are set for '+scheduledHours.start+' to '+scheduledHours.end+' in your device’s local time.';
@@ -718,8 +719,14 @@ function closeNotification(){
  const previous=visibleNotification;visibleNotification=null;visibleNotificationTicket=null;
  if(previous){try{previous.close()}catch{/* The inbox remains the fallback. */}}
 }
+function closeTestNotification(){
+ window.clearTimeout(testNotificationTimer);
+ const previous=visibleTestNotification;visibleTestNotification=null;
+ if(previous){try{previous.close()}catch{/* Dismissing the sample is best effort. */}}
+}
 function stopNotifications(message='Notifications are off for this window.'){
- notificationGeneration++;notify=false;notificationProblem=false;closeNotification();
+ notificationGeneration++;notify=false;notificationProblem=false;closeNotification();closeTestNotification();
+ $('test-notification-status').textContent='';
  $('notify').textContent='Enable notifications';$('notify').disabled=false;
  $('notification-status').textContent=message;
 }
@@ -743,7 +750,36 @@ $('notify').onclick=async()=>{
  $('notify').textContent='Disable notifications';$('notify').disabled=false;
  $('notification-status').textContent='Foreground notifications are on for this window.';
 };
-$('quiet').onclick=()=>{quiet=!quiet;if(quiet)closeNotification();$('quiet').setAttribute('aria-pressed',String(quiet))};
+$('test-notification').onclick=()=>{
+ const status=$('test-notification-status');
+ if(!workspace||!activeUser||!booted){
+  status.textContent='Open a support inbox before trying a test alert.';return;
+ }
+ if(!('Notification'in window)){
+  status.textContent='This browser does not support notifications. Use the inbox for updates.';return;
+ }
+ if(!notify||Notification.permission!=='granted'){
+  status.textContent='Enable notifications in this window before trying a test alert.';return;
+ }
+ if(notificationsQuiet()){
+  status.textContent='Alerts are paused in this window. Your inbox still receives updates.';return;
+ }
+ try{
+  closeTestNotification();
+  // A sample never reads ticket data and cannot open a conversation.
+  visibleTestNotification=new Notification('SiteCritter support test',{body:'This is a sample alert. No ticket has changed.',tag:'sc-support-test'});
+  testNotificationTimer=window.setTimeout(closeTestNotification,6000);
+  status.textContent='Test requested. If no alert appears, check your device notification settings. Your inbox still receives updates.';
+ }catch{
+  stopNotifications('Browser notifications are unavailable. Use the inbox.');
+  status.textContent='This browser could not show a test alert. Your inbox still receives updates.';
+ }
+};
+$('quiet').onclick=()=>{
+ quiet=!quiet;
+ if(quiet){closeNotification();closeTestNotification()}
+ $('quiet').setAttribute('aria-pressed',String(quiet));
+};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
 const initial=new URL(location.href).searchParams.get('workspace');
 const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;
