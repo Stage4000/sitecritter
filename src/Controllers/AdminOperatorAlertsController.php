@@ -57,7 +57,7 @@ final class AdminOperatorAlertsController
         catch (Throwable) { return $this->unavailable(503); }
     }
 
-    /** @return 'off'|'unavailable'|'empty'|'retained' */
+    /** @return 'off'|'unavailable'|'empty'|'retained'|'near_capacity'|'limited'|'full' */
     private function requestCaptureCoverage(): string
     {
         if ($this->app->config('platform_failure_capture', false) !== true) {
@@ -66,6 +66,13 @@ final class AdminOperatorAlertsController
         $summary = (new PlatformFailureJournal($this->app->config('paths.root', '')))->summary();
         if ($summary['status'] !== 'available') {
             return 'unavailable';
+        }
+
+        if ($summary['capacityState'] === 'full' || $summary['capacityState'] === 'limited') {
+            return $summary['capacityState'];
+        }
+        if ($summary['nearCapacity']) {
+            return 'near_capacity';
         }
 
         return $summary['latest'] === null && $summary['futureCount'] === 0 ? 'empty' : 'retained';
