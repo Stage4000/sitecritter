@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$alerts, $before, $detailSuffix, $filterSuffix, $filters] = $scope('alerts', 'before', 'detailSuffix', 'filterSuffix', 'filters');
-    [$nextBefore, $patterns, $requestReferencesEnabled] = $scope('nextBefore', 'patterns', 'requestReferencesEnabled');
+    [$nextBefore, $patterns, $requestCaptureCoverage] = $scope('nextBefore', 'patterns', 'requestCaptureCoverage');
     [$requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
 }
@@ -172,12 +172,40 @@ $currentTab = in_array($filters['state'], ['open','acknowledged'], true) ? 'unre
             <h1>Operator alerts</h1>
         </div>
         <div class="operator-alert-actions">
-            <?php if (!empty($requestReferencesEnabled)): ?>
+            <?php if (in_array($requestCaptureCoverage ?? null, ['empty', 'retained', 'unavailable'], true)): ?>
                 <a class="btn btn-outline-primary" href="/admin/alerts?request_ref=">Look up an error reference</a>
             <?php endif; ?>
             <a class="site-link" href="/admin">Back to overview</a>
         </div>
     </header>
+    <?php if (isset($requestCaptureCoverage)): ?>
+        <details class="mb-3">
+            <summary class="py-3">Error source coverage</summary>
+            <div class="card card-body mt-2">
+                <p>A quiet alert queue does not mean every service is healthy.</p>
+                <dl class="mb-0">
+                    <dt>SiteCritter requests</dt>
+                    <dd>
+                        <?php if ($requestCaptureCoverage === 'off'): ?>
+                            <strong>Capture is off.</strong> New request failures are not saved here.
+                        <?php elseif ($requestCaptureCoverage === 'unavailable'): ?>
+                            <strong>Saved error log unavailable.</strong> No reliable count can be shown.
+                        <?php elseif ($requestCaptureCoverage === 'empty'): ?>
+                            <strong>No errors in the current saved log.</strong> This does not prove every request succeeded.
+                        <?php else: ?>
+                            <strong>Current log contains saved errors.</strong> The log covers only retained failures that escaped SiteCritter request handling.
+                        <?php endif; ?>
+                    </dd>
+                    <dt>Background jobs</dt>
+                    <dd><a href="/admin/jobs?job_status=failed">View failed jobs</a>.
+                        This list shows jobs marked failed, not every failed attempt or a live worker check. A failure the worker could not save may not appear.</dd>
+                    <dt>Hosted client sites</dt>
+                    <dd class="mb-0"><strong>Runtime coverage not verified here.</strong>
+                        Request and job records do not establish whether a client site had an error.</dd>
+                </dl>
+            </div>
+        </details>
+    <?php endif; ?>
     <nav class="site-module-tabs" aria-label="Alert queue views">
         <?php foreach (['unresolved'=>'Unresolved', 'resolved'=>'Resolved', 'all'=>'All alerts'] as $state => $label): ?>
             <a href="<?= e($queueLink(['state'=>$state])) ?>"<?= $currentTab === $state ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>

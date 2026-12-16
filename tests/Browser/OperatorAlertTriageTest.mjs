@@ -114,6 +114,23 @@ for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])t
     await capture(page,'empty-filter',width,theme);
 });
 
+test('error source coverage is keyboard usable without JavaScript and keeps references private',{timeout:30000},async t=>{
+    const {page,responses}=await environment(t,320,false,'light',true);
+    await page.goto(origin+queue);
+    const disclosure=page.locator('summary').filter({hasText:'Error source coverage'});
+    await disclosure.press('Enter');
+    const details=disclosure.locator('..');
+    await details.getByText('Current log contains saved errors.',{exact:true}).waitFor();
+    await details.getByText('Runtime coverage not verified here.',{exact:true}).waitFor();
+    const jobs=details.getByRole('link',{name:'View failed jobs',exact:true});
+    assert.equal(await jobs.getAttribute('href'),'/admin/jobs?job_status=failed');
+    assert.doesNotMatch(await details.innerText(),/1a2b3c4d5e6f101112131415|requests\.jsonl/);
+    assert.deepEqual(responses.at(-1).events,[]);
+    await fits(page);
+    await disclosure.press('Space');
+    assert.equal(await details.getAttribute('open'),null);
+});
+
 test('stale and unknown decisions preserve structured intent and pause retries in separate fresh copies',{timeout:60000},async t=>{
     const{page,context,fixture,responses,posts}=await environment(t,390,true,'dark');await page.goto(origin+queue+'/100');
     await page.locator('summary').filter({hasText:'Resolve this alert instead'}).press('Enter');

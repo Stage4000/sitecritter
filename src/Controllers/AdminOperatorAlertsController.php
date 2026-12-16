@@ -48,13 +48,27 @@ final class AdminOperatorAlertsController
             $before=$this->cursor($request->input('before'));
             $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
             return $this->app->render('admin/operator-alerts',$listing+[
-                'requestReferencesEnabled'=>$this->app->config('platform_failure_capture', false) === true,
+                'requestCaptureCoverage'=>$this->requestCaptureCoverage(),
                 'filterSuffix'=>OperatorAlertFilters::suffix($filters),
                 'detailSuffix'=>OperatorAlertFilters::suffix($filters,$before),
             ])->withHeaders(self::HEADERS);
         } catch (InvalidArgumentException) { return $this->unavailable(422); }
         catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
         catch (Throwable) { return $this->unavailable(503); }
+    }
+
+    /** @return 'off'|'unavailable'|'empty'|'retained' */
+    private function requestCaptureCoverage(): string
+    {
+        if ($this->app->config('platform_failure_capture', false) !== true) {
+            return 'off';
+        }
+        $summary = (new PlatformFailureJournal($this->app->config('paths.root', '')))->summary();
+        if ($summary['status'] !== 'available') {
+            return 'unavailable';
+        }
+
+        return $summary['latest'] === null && $summary['futureCount'] === 0 ? 'empty' : 'retained';
     }
 
     private function downloadErrorSummary(): Response

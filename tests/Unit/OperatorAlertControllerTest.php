@@ -30,6 +30,56 @@ function alert_controller_state(OperatorAlertQueueFixture $f): array
 }
 
 return [
+    'operator alerts distinguish error source coverage without revealing or changing evidence' => static function (): void {
+        $route = '/admin/alerts';
+        $disabled = new OperatorAlertQueueFixture();
+        try {
+            [$status, , $page] = $disabled->dispatch('GET', $route);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($page, 'Capture is off.'));
+            test_assert_true(!str_contains($page, 'Look up an error reference'));
+        } finally {
+            $disabled->close();
+        }
+
+        $journal = OperatorAlertQueueFixture::referenceFixture();
+        $f = new OperatorAlertQueueFixture(requestJournalRoot: $journal['root']);
+        try {
+            $before = alert_controller_state($f);
+            foreach (['' => 'No errors in the current saved log.', 'incomplete' => 'Saved error log unavailable.'] as $contents => $label) {
+                file_put_contents($journal['file'], $contents);
+                [$status, $headers, $page] = $f->dispatch('GET', $route);
+                test_assert_same(200, $status);
+                test_assert_same('private, no-store, max-age=0', $headers['Cache-Control']);
+                test_assert_true(str_contains($page, $label));
+                test_assert_same($contents, file_get_contents($journal['file']));
+            }
+            file_put_contents($journal['file'], '');
+            $ref = (new \App\Services\PlatformFailureJournal($journal['root']))->record(new RuntimeException('PRIVATE_EXCEPTION'));
+            test_assert_true(is_string($ref));
+            $saved = file_get_contents($journal['file']);
+            [$status, , $page] = $f->dispatch('GET', $route);
+            test_assert_same(200, $status);
+            foreach (['Current log contains saved errors.', '/admin/jobs?job_status=failed', 'A failure the worker could not save',
+                'Runtime coverage not verified here.'] as $label) {
+                test_assert_true(str_contains($page, $label));
+            }
+            foreach ([$ref, 'PRIVATE_EXCEPTION', 'requests.jsonl'] as $hidden) {
+                test_assert_true(!str_contains($page, $hidden));
+            }
+            foreach ([3, 4, 5, 6] as $actor) {
+                $f->actor = $actor;
+                [$status, , $page] = $f->dispatch('GET', $route);
+                test_assert_same(403, $status);
+                test_assert_true(!str_contains($page, 'Error source coverage'));
+            }
+            test_assert_same($saved, file_get_contents($journal['file']));
+            test_assert_same($before, alert_controller_state($f));
+        } finally {
+            $f->close();
+            OperatorAlertQueueFixture::closeReferenceFixture($journal['root'], $journal['file']);
+        }
+    },
     'direct owners browse only redacted saved error references without changing journal or queue' => static function (): void {
         $journal=OperatorAlertQueueFixture::referenceFixture();
         $f=new OperatorAlertQueueFixture(requestJournalRoot:$journal['root']);

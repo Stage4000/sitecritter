@@ -32,6 +32,15 @@ normal HTTP responses while the journal is locked. This is evidence for the
 platform-side request boundary only, not a deployed collector or a hosted
 client-site, native appliance, or retention acceptance test.
 
+## Read the source coverage
+
+The direct Super Admin Operator Alerts page distinguishes capture off, an
+unavailable log, an empty current log, and retained request errors. This is a
+read of the bounded current journal, not a probe of capture uptime. Failed Jobs
+links to saved queue records; an attempt the worker could not persist may not
+appear. Hosted client-site runtime coverage is not verified by either source.
+The page adds no collection, permissions, or production setting changes.
+
 ## Find a reference
 
 When capture is enabled, a direct Super Admin can open **Operator alerts → Look up an error reference** and enter the code from the 500 page. The lookup returns only the matching code, timestamp in UTC, and predefined error category. It neither opens raw exception details nor changes the alert queue or journal. A missing reference does not establish that the failure never happened. Requests made while the journal is locked, invalid, or unavailable return a retryable unavailable result rather than a partial record.
