@@ -81,6 +81,28 @@ for (const width of [320, 390, 1280]) {
         assert.equal(await statusTerms.first().isVisible(), false);
         assert.equal(requests, 1, 'Opening status guidance must not request or change the site');
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Stale', 'Pending', 'Failed', 'Healthy']);
+        const share = panel.locator('.site-health-share-summary');
+        const shareToggle = share.getByText('Copy a launch summary', {exact: true});
+        const shareText = share.getByRole('textbox', {name: 'Launch summary'});
+        assert.equal(await shareText.isVisible(), false);
+        await shareToggle.press('Enter');
+        assert.equal(await shareText.getAttribute('readonly'), '');
+        const summary = await shareText.inputValue();
+        assert.match(summary, /Saved records only.*not a live website check or proof of a restore/);
+        for (const row of ['Review first: Publish state (Failed)', 'Domain and DNS: Stale', 'HTTPS: Pending',
+            'Publish state: Failed', 'Backup record and coverage: Healthy', 'Next step in SiteCritter:']) {
+            assert.ok(summary.includes(row), row);
+        }
+        assert.match(summary, /Last delegation check: .* UTC/);
+        assert.doesNotMatch(summary, /https?:\/\/|\.(?:example|test)\b|\/services\/|\btoken\b|\bsecret\b/i);
+        await shareText.focus();
+        await page.keyboard.press('Control+a');
+        assert.equal(await shareText.evaluate(el => el.selectionEnd - el.selectionStart), summary.length);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await shareToggle.press('Enter');
+        assert.equal(await shareText.isVisible(), false);
+        assert.equal(requests, 1, 'Reading and selecting the summary must not request or change the site');
+
         assert.match(await panel.innerText(), /Custom website files, application databases, uploaded assets and mail are not included/);
         assert.match(await panel.innerText(), /Coverage also excludes checked releases and their redirect rules/);
         assert.match(await panel.innerText(), /Last verification: Not verified here/);

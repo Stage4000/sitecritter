@@ -157,6 +157,37 @@ $reviewSummary = $reviewFirst !== null
             </dl>
         </details>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
+            <details class="site-health-share-summary border rounded p-3 mb-3">
+                <summary class="health-manual-summary">Copy a launch summary</summary>
+                <?php
+                    // Only copy the reviewed status labels and saved times. Keep
+                    // addresses, IDs, URLs, verification details and hold reasons
+                    // in the private workspace, not in text meant to be shared.
+                    $shareLines = [
+                        'Website launch checklist',
+                        'Saved records only. This is not a live website check or proof of a restore.',
+                        '',
+                    ];
+                    if ($reviewFirst !== null) {
+                        $shareLines[] = 'Review first: ' . $reviewFirst['title'] . ' (' . ucfirst((string) $reviewFirst['state']) . ')';
+                    }
+                    foreach ($healthChecks as $shareCheck) {
+                        $shareLine = $shareCheck['title'] . ': ' . ucfirst((string) $shareCheck['state']);
+                        if ($shareCheck['recorded_at']) {
+                            $shareLine .= ' | ' . $shareCheck['record_label'] . ': ' . $shareCheck['recorded_at'];
+                        }
+                        $shareLines[] = $shareLine;
+                    }
+                    if ($nextReview !== null) {
+                        $shareLines[] = '';
+                        $shareLines[] = 'Next step in SiteCritter: ' . $nextReview['action_label'];
+                    }
+                ?>
+                <label class="form-label mt-2 mb-1" for="site-launch-share-text">Launch summary</label>
+                <p class="small mb-2" id="site-launch-share-help">Select and copy this text to share it. It leaves out website addresses and private links.</p>
+                <textarea class="form-control" id="site-launch-share-text" rows="6" readonly
+                          aria-describedby="site-launch-share-help"><?= e(implode("\n", $shareLines)) ?></textarea>
+            </details>
             <?php if ($canCheckConnection): ?>
                 <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
             <?php elseif ($canOpenConnection): ?>
