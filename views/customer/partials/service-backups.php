@@ -290,7 +290,12 @@
                                     Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
                                     <?php if (($latestRestoreTimes['requested'] ?? null) !== null): ?> · Requested <?= e($latestRestoreTimes['requested']) ?><?php endif; ?>
                                 </p>
-                                <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore)) !== null): ?>
+                                <?php if (($latestRestoreTimes['outcome'] ?? null) !== null): ?>
+                                    <p class="small site-backup-muted mb-2">Outcome recorded: <?= e($latestRestoreTimes['outcome']) ?></p>
+                                <?php elseif ($latestRestoreTimes['terminal'] ?? false): ?>
+                                    <p class="small site-backup-muted mb-2">Outcome time unavailable.</p>
+                                <?php endif; ?>
+                                <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore, $clock)) !== null): ?>
                                     <p class="small site-backup-muted mb-2">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
                                 <?php endif; ?>
                                 <?php if (($failure = \App\Services\BackupRecoveryScope::savedFailureExplanation($latestRestore)) !== null): ?>
