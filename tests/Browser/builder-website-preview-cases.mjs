@@ -295,7 +295,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
             const call = fixture(t);
             const revision = await brokenPage(call);
             const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 320});
-            const page = await context.newPage();
+            let page = await context.newPage();
             page.setDefaultTimeout(8000);
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
@@ -312,14 +312,18 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
             } else {
                 await page.goto(origin + review + '#saved-link-checks');
             }
-            const row = page.locator('.release-link-issues li');
+            const row = page.locator('.release-link-group').filter({hasText: '/retired'});
             assert.match(await row.textContent(), /Find a workshop/);
             assert.match(await row.textContent(), /\/retired/);
             assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
             const fix = row.getByRole('link', {name: /Edit block 3/});
             assert.equal(await fix.getAttribute('href'), base + '/pages/1#design-3-link-' + revision);
             assert.equal(await page.locator('[data-preview-candidate]').count(), 0);
-            await fix.press('Enter');
+            const [editPage] = await Promise.all([page.waitForEvent('popup'), fix.press('Enter')]);
+            assert.match(page.url(), /\/releases/);
+            page = editPage;
+            page.setDefaultTimeout(8000);
+            page.on('pageerror', error => errors.push(error.message));
             const editor = page.locator('dialog.visual-editor[open]');
             await editor.locator('[data-canvas-preview][aria-busy=false] iframe').waitFor();
             assert.equal(await editor.locator('#visual-section').inputValue(), '2');
@@ -353,7 +357,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
             await viewer.locator('[data-website-continue]').press('Enter');
             await page.waitForURL(/\/releases\?from_preview=/);
             await page.getByText(/No link issues found/).waitFor();
-            assert.equal(await page.locator('.release-link-issues').count(), 0);
+            assert.equal(await page.locator('.release-link-group').count(), 0);
             assert.deepEqual(requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas').map(r => r.path),
                 [base + '/pages/1']);
             assert.deepEqual(errors, []);
@@ -366,15 +370,15 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
         await brokenPage(call);
         await page.goto(origin + review);
         await save(call, 'A rearranged home page', 'Schedule a visit');
-        await page.getByRole('link', {name: /Edit block 3/}).press('Enter');
-        const message = page.locator('[data-canvas-error]');
+        const [editPage] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', {name: /Edit block 3/}).press('Enter')]);
+        const message = editPage.locator('[data-canvas-error]');
         await message.filter({hasText: 'changed after the link check'}).waitFor();
         assert.ok(await message.evaluate(el => el === document.activeElement));
-        assert.equal(await page.locator('dialog.visual-editor[open]').count(), 0);
+        assert.equal(await editPage.locator('dialog.visual-editor[open]').count(), 0);
         assert.equal(requests.filter(r => r.path === base + '/canvas').length, 0);
         await message.getByRole('link', {name: 'Review the latest saved links'}).press('Enter');
-        await page.waitForURL(origin + review + '#saved-link-checks');
-        await page.getByText(/No link issues found/).waitFor();
+        await editPage.waitForURL(origin + review + '#saved-link-checks');
+        await editPage.getByText(/No link issues found/).waitFor();
     });
 
     test('Website preview keeps a usable canvas and touch controls at 200% text size, including short landscape windows', async t => {

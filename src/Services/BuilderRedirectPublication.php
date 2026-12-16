@@ -9,7 +9,10 @@ use App\Hosting\ApacheSiteConfig;
 use PDO;
 use RuntimeException;
 
-/** Panel state and immutable releases. No provider, filesystem selection or host activation. */
+/**
+ * Panel state and immutable releases. No provider, filesystem selection or host activation.
+ * @phpstan-import-type Report from BuilderLinkReview
+ */
 final class BuilderRedirectPublication
 {
     // Room for the six-megabyte output limit, base64, escaped slashes and the manifest.
@@ -153,11 +156,16 @@ final class BuilderRedirectPublication
             $changed=false;
         }
         if ($changed) {
-            $separator=$rules==='' || str_ends_with($rules,"\n") || str_ends_with($rules,"\r") ? '' : "\n";
-            $rules.=$separator.$line;
+            $rules = self::appendRedirect($rules, $line);
         }
         $this->validateDraft($context,$rules,$omitted);
         return ['rules'=>$rules,'changed'=>$changed];
+    }
+
+    private static function appendRedirect(string $rules, string $line): string
+    {
+        $separator = $rules === '' || str_ends_with($rules, "\n") || str_ends_with($rules, "\r") ? '' : "\n";
+        return $rules . $separator . $line;
     }
 
     /** @param list<int> $omitted */
@@ -201,7 +209,78 @@ final class BuilderRedirectPublication
         } catch (RuntimeException $error) {
             $context['release_error'] = $error->getMessage();
         }
+        // A broken inbound link can prevent a candidate from existing at all.
+        // Only suggest the exact saved move, independently of candidate approval.
+        if ($context['candidate'] === null && $report['complete']
+            && $report['issues'] !== [] && $context['suggestion_tokens'] !== [] && $context['selected_routing'] !== null) {
+            try {
+                if ($this->origin($context) === $context['selected_routing']['origin']) {
+                    $context['link_repair_tokens'] = $this->linkRepairs(
+                        $service, $context['website'], $omitted, $state['rules_text'], $context['suggestion_tokens'], $report
+                    );
+                }
+            } catch (RuntimeException) {
+                // A missing or unverifiable origin must not obscure the original check results.
+            }
+        }
         return $context;
+    }
+
+    /**
+     * Reuse the redirect validator without rendering every page again for every issue.
+     * A token remains only a suggestion. Staging rechecks the owner, revision, rules and exclusions.
+     * @param array<mixed> $website
+     * @param list<int> $omitted
+     * @param array<string,string> $choices
+     * @param Report $report
+     * @return array<string,string>
+     */
+    private function linkRepairs(int $service, array $website, array $omitted, string $rules, array $choices, array $report): array
+    {
+        $occupied = $eligible = $suggestions = [];
+        if (!is_array($website['pages'] ?? null)) {
+            return [];
+        }
+        $pages = $website['pages'];
+        foreach (array_keys($pages) as $key) {
+            if (!is_array($pages[$key]) || !is_string($pages[$key]['slug'] ?? null)) {
+                return [];
+            }
+            $page = $pages[$key];
+            if (in_array((int) $page['id'], $omitted, true)) {
+                continue;
+            }
+            $path = BuilderLinkReview::pagePath($page['slug']);
+            if ($path === null || isset($occupied[$path])) {
+                return [];
+            }
+            $occupied[$path] = true;
+            try {
+                BuilderPageAccess::publicSchema($page['current_content_json'] ?? null);
+                $eligible[$path] = true;
+            } catch (RuntimeException) {
+                // Private and unverifiable pages still reserve their addresses.
+            }
+        }
+        $destinations = array_fill_keys(array_column($report['issues'], 'destination'), true);
+        $redirects = array_fill_keys(array_column($report['redirects'], 'from'), true);
+        $validator = new BuilderLinkReview($this->app->managedContentPaths());
+        foreach ($choices as $token => $line) {
+            $pair = explode(' -> ', $line, 2);
+            if (count($pair) !== 2) {
+                continue;
+            }
+            [$from, $to] = $pair;
+            if (!isset($destinations[$from], $eligible[$to]) || isset($redirects[$from])) {
+                continue;
+            }
+            $proposed = self::appendRedirect($rules, $line);
+            [$preview, $errors] = $validator->previewRedirects($service, $occupied, $eligible, $proposed);
+            if ($errors === [] && ($preview[$from]['final'] ?? null) === $to) {
+                $suggestions[$token] = $line;
+            }
+        }
+        return $suggestions;
     }
 
     public function publish(int $customer, int $service, int $actor, int $revision, string $expected): string
@@ -369,7 +448,7 @@ final class BuilderRedirectPublication
     /**
      * @param array<mixed> $context
      * @param list<int> $omitted
-     * @return array<mixed>
+     * @return Report
      */
     private function validateDraft(array $context, string $rules, array $omitted): array
     {
@@ -410,7 +489,7 @@ final class BuilderRedirectPublication
         $issues = $report['issues'] ?? null;
         if (!is_array($issues) || !array_is_list($issues)) { return true; }
         foreach ($issues as $issue) {
-            if (!is_array($issue) || ($issue['reason'] ?? null) !== 'This address uses a proposed redirect.') { return true; }
+            if (!is_array($issue) || ($issue['reason'] ?? null) !== BuilderLinkReview::REDIRECT_ADVICE) { return true; }
         }
         return false;
     }

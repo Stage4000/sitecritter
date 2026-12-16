@@ -30,6 +30,7 @@ final class BuilderPublicationController
         try { $context = $publication->context($customer, $service); }
         catch (RuntimeException) { return new Response('Website release workspace unavailable. Return to Builder or ask the operator to check the code-only migration.', 404, ['Cache-Control' => 'private, no-store']); }
         $error = null; $notice = null; $status = 200; $submitted = null;
+        $recheck = false;
         if ($write) {
             try {
                 $csrf = $request->bodyInput('_csrf');
@@ -38,18 +39,26 @@ final class BuilderPublicationController
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
                 // The moved-page submitter carries the owner's current unsaved text and page choices.
                 $action = self::releaseAction($request->bodyInput('action'), $request->bodyInput('stage_move') !== null);
-                if ($action === 'save' || $action === 'stage_suggestion') {
+                if (in_array($action, ['save', 'stage_suggestion', 'recheck'], true)) {
                     $rules = $request->bodyInput('redirects');
                     $omitted = $request->bodyInput('omitted') ?? [];
                     if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
                     $ids = array_values(array_map(self::omittedPage(...), $omitted));
-                    if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) {
-                        // A failed save must not rebase the owner's older text onto another tab's revision.
-                        $submitted = ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
+                    // A browser counts characters and sends CRLF. Retain the editable text even
+                    // when multibyte characters put the form over the stricter storage limit.
+                    if (strlen($rules) > 32768 || !mb_check_encoding($rules, 'UTF-8')
+                        || mb_strlen(str_replace("\r\n", "\n", $rules), 'UTF-8') > 8192) {
+                        throw new RuntimeException('Keep the redirect text within 8,192 characters.');
                     }
-                    if ($action === 'stage_suggestion') {
+                    $submitted = ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
+                    if ($action !== 'recheck' && strlen($rules) > 8192) {
+                        throw new RuntimeException('Your edits are still below. Shorten the redirect text to 8 KiB before saving.');
+                    }
+                    if ($action === 'recheck') {
+                        // Rechecking uses only saved state, but the form may contain unsaved work.
+                        $recheck = true;
+                    } elseif ($action === 'stage_suggestion') {
                         $choice = $request->bodyInput('stage_move') ?? $request->bodyInput('suggestion');
-                        if ($submitted === null) { throw new RuntimeException('Keep the redirect text within 8 KiB before adding a suggestion.'); }
                         if (!is_string($choice)) { throw new RuntimeException('Choose a listed address change to add to the unsaved text.'); }
                         $staged=$publication->stageSuggestion($customer,$service,$revision,$choice,$rules,$ids);
                         $submitted['rules']=$staged['rules'];
@@ -72,7 +81,7 @@ final class BuilderPublicationController
                     $publication->withdraw($customer, $service, (int) $user['id'], $revision);
                     $notice = 'Selected release withdrawn. Editor drafts and immutable history are retained.';
                 } else { throw new RuntimeException('Choose an explicit action and confirm publication or rollback.'); }
-                if ($action !== 'stage_suggestion') {
+                if (!$recheck && $action !== 'stage_suggestion') {
                     $context = $publication->context($customer, $service);
                     $submitted = null;
                 }
@@ -83,6 +92,12 @@ final class BuilderPublicationController
         catch (RuntimeException) {
             $context['candidate'] = null;
             $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
+        }
+        if ($recheck && $submitted !== null) {
+            $context['rechecked'] = true;
+            if (self::sameRedirectDraft($context['redirect_state'] ?? null, $submitted)) {
+                $submitted = null;
+            }
         }
         if (!$write && $request->input('from_preview') !== null) {
             // This hint can only warn. Approval still requires the current
@@ -127,5 +142,24 @@ final class BuilderPublicationController
     private static function confirmedSelection(mixed $confirmation, mixed $value): ?string
     {
         return $confirmation === '1' && is_string($value) ? $value : null;
+    }
+
+    /** @param array{rules:string,omitted:list<int>,revision:int} $submitted */
+    private static function sameRedirectDraft(mixed $state, array $submitted): bool
+    {
+        if (!is_array($state) || ($state['revision'] ?? null) !== $submitted['revision']
+            || !is_string($state['omitted_json'] ?? null) || !is_string($state['rules_text'] ?? null)) {
+            return false;
+        }
+        /** @var mixed $savedIds */
+        $savedIds = json_decode($state['omitted_json'], true);
+        if (!is_array($savedIds) || !array_is_list($savedIds)) {
+            return false;
+        }
+        // Browsers post CRLF and order checkboxes by appearance, not by the original save.
+        sort($savedIds);
+        sort($submitted['omitted']);
+        return $submitted['omitted'] === $savedIds
+            && str_replace("\r\n", "\n", $submitted['rules']) === str_replace("\r\n", "\n", $state['rules_text']);
     }
 }

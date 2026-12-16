@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 return [
     'Checked release view distinguishes no pages, clean results, incomplete review and release errors' => static function (): void {
-        $render = static function (?array $report, ?string $release_error = null): string {
+        $render = static function (?array $report, ?string $release_error = null, array $pages = []): string {
             $service = ['id' => 317, 'service_type' => 'website_hosting'];
-            $website = ['name' => 'Fixture', 'pages' => []];
+            $website = ['name' => 'Fixture', 'pages' => $pages];
             $authUser = ['roles' => ['customer']];
             $redirect_state = ['revision' => 1, 'selected_release_id' => null, 'omitted_json' => '[]', 'rules_text' => ''];
             $publication_error = $publication_notice = null;
@@ -39,15 +39,39 @@ return [
             ['page_id' => 46, 'page_title' => 'Services & <help>', 'path' => '/team/services', 'destination' => '/old-b', 'reason' => 'Path moved.', 'repair' => 'Update the link target.'],
         ];
         $checks = $render(['issues' => $issues, 'scanned_pages' => 2] + $base);
-        test_assert_same(1, substr_count($checks, '<ul class="release-link-issues" role="list">'));
-        test_assert_same(2, substr_count($checks, 'on Services &amp; &lt;help&gt; ('));
+        test_assert_same(2, substr_count($checks, '<li class="release-link-group"'));
         test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/45">'));
+        test_assert_true(str_contains($checks, 'Services &amp; &lt;help&gt; (/services) in a new tab'));
         test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/46">'));
-        test_assert_true(str_contains($checks, 'on Services &amp; &lt;help&gt; (/services) for Link'));
-        test_assert_true(str_contains($checks, 'on Services &amp; &lt;help&gt; (/team/services) for Link'));
+        test_assert_true(str_contains($checks, 'Services &amp; &lt;help&gt; (/team/services) in a new tab'));
         test_assert_true(str_contains($checks, '/old-b</code>'));
         test_assert_true(str_contains($checks, 'Path moved. Update the link target.'));
         test_assert_true(!str_contains($checks, 'No link issues found'));
         test_assert_true(!str_contains($checks, '<help>'));
+
+        $sharedIssues = [$issues[0], array_replace($issues[1], ['destination' => '/old-a'])];
+        $shared = $render(['issues' => $sharedIssues, 'scanned_pages' => 2] + $base);
+        test_assert_same(1, substr_count($shared, '<li class="release-link-group"'));
+        test_assert_same(1, substr_count($shared, '<code>/old-a</code>'));
+        test_assert_true(preg_match('/1 destination across\s+2 saved pages/', $shared) === 1);
+        test_assert_same(1, substr_count($shared, 'href="/services/317/builder/pages/45">'));
+        test_assert_same(1, substr_count($shared, 'href="/services/317/builder/pages/46">'));
+
+        $groupedBlocks = [
+            $sharedIssues[0] + ['block' => 3, 'label' => 'Find a workshop'],
+            $sharedIssues[1] + ['block' => 2, 'label' => 'Book a place'],
+        ];
+        $pages = [
+            ['id' => 45, 'title' => 'Services', 'slug' => '/services', 'current_revision_id' => 52],
+            ['id' => 46, 'title' => 'Team services', 'slug' => '/team/services', 'current_revision_id' => 67],
+        ];
+        $withBlocks = $render(['issues' => $groupedBlocks] + $base, null, $pages);
+        test_assert_same(1, substr_count($withBlocks, '<li class="release-link-group"'));
+        test_assert_same(1, substr_count($withBlocks, 'href="/services/317/builder/pages/45#design-3-link-52">'));
+        test_assert_same(1, substr_count($withBlocks, 'href="/services/317/builder/pages/46#design-2-link-67">'));
+        $groupedBlocks[1]['block'] = 31;
+        $withFallback = $render(['issues' => $groupedBlocks] + $base, null, $pages);
+        test_assert_same(1, substr_count($withFallback, 'href="/services/317/builder/pages/46">'));
+        test_assert_true(!str_contains($withFallback, '#design-31-link-'));
     },
 ];

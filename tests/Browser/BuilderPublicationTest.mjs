@@ -7,6 +7,7 @@ import {createInterface} from 'node:readline';
 import {before,after,test} from 'node:test';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {registerSavedPageCases} from './builder-saved-page-cases.mjs';
+import {registerReleaseRepairCases} from './builder-release-repair-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8');
 const styles=readFileSync(new URL('../../public/assets/app.css',import.meta.url),'utf8');
@@ -14,6 +15,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true});});
 after(async()=>{await browser?.close();});
 registerSavedPageCases({test, browser:()=>browser, bridge, bootstrap});
+registerReleaseRepairCases({test, browser:()=>browser, bridge, bootstrap});
 function bridge(t){
  const php=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./builder-publication-fixture.php',import.meta.url))],{stdio:['pipe','pipe','pipe']});
  const lines=createInterface({input:php.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';php.stderr.setEncoding('utf8').on('data',x=>stderr+=x);const done=once(php,'exit');let pending=Promise.resolve();
