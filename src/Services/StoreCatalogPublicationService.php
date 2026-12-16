@@ -377,20 +377,23 @@ final class StoreCatalogPublicationService
     }
 
     /** @param array<mixed> $row
-     * @return array<mixed>
+     * @return array{key:string,revision:int,state:'private'|'published'|'withdrawn',publishedAt:?string,productIds:list<int>}
      */
     private function metadata(array $row): array
     {
+        $state = match ($row['state'] ?? null) {
+            'private' => 'private', 'published' => 'published', 'withdrawn' => 'withdrawn', default => null,
+        };
         if (!is_string($row['public_key']) || preg_match('/^[a-f0-9]{32}$/D', $row['public_key']) !== 1
-            || !in_array($row['state'], ['private', 'published', 'withdrawn'], true)
+            || $state === null
             || (!is_int($row['revision']) && (!is_string($row['revision']) || preg_match('/^(?:0|[1-9][0-9]{0,9})$/D', $row['revision']) !== 1))
             || (int) $row['revision'] < 0 || (int) $row['revision'] > self::MAX_REVISION) {
             throw new StoreCatalogPublicationConflict('The stored Store catalog publication could not be verified.');
         }
-        $snapshot = $row['state'] === 'published' ? StoreCatalogPublicationSnapshot::decode($row['snapshot_json'], $row['snapshot_sha256']) : null;
-        return ['key' => $row['public_key'], 'revision' => (int) $row['revision'], 'state' => $row['state'],
-            'publishedAt' => $row['state'] === 'published' && is_string($row['published_at']) ? $row['published_at'] : null,
-            'productIds' => $snapshot === null ? [] : array_column($snapshot['products'], 'id')];
+        $snapshot = $state === 'published' ? StoreCatalogPublicationSnapshot::decode($row['snapshot_json'], $row['snapshot_sha256']) : null;
+        return ['key' => $row['public_key'], 'revision' => (int) $row['revision'], 'state' => $state,
+            'publishedAt' => $state === 'published' && is_string($row['published_at']) ? $row['published_at'] : null,
+            'productIds' => array_keys(self::approvedProductSummaries($snapshot))];
     }
 
     /** @param array<mixed>|null $row */
@@ -422,15 +425,23 @@ final class StoreCatalogPublicationService
             throw new StoreCatalogPublicationValidation('Choose between 1 and 50 products for public reading.');
         }
         $ids = [];
-        foreach ($values as $value) {
-            $id = (is_int($value) || (is_string($value) && preg_match('/^[1-9][0-9]*$/D', $value)))
-                ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
-            if ($id === false) { throw new StoreCatalogPublicationValidation('Choose saved products from this website.'); }
+        foreach (array_keys($values) as $key) {
+            $id = self::selectedProductId($values[$key]);
             if (isset($ids[$id])) { throw new StoreCatalogPublicationValidation('Choose each product only once.'); }
             $ids[$id] = $id;
         }
         sort($ids, SORT_NUMERIC);
         return $ids;
+    }
+
+    private static function selectedProductId(mixed $raw): int
+    {
+        $id = (is_int($raw) || (is_string($raw) && preg_match('/^[1-9][0-9]*$/D', $raw) === 1))
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        if ($id === false) {
+            throw new StoreCatalogPublicationValidation('Choose saved products from this website.');
+        }
+        return $id;
     }
 
     /** @param array<mixed> $row
@@ -459,6 +470,30 @@ final class StoreCatalogPublicationService
             $params)->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Shape only the saved, verified snapshot values needed by the private selection.
+     * @param array<mixed>|null $snapshot
+     * @return array<int,array{name:string,photo:bool,optionCount:int}>
+     */
+    private static function approvedProductSummaries(?array $snapshot): array
+    {
+        $products = $snapshot['products'] ?? null;
+        if (!is_array($products)) {
+            return [];
+        }
+        $summaries = [];
+        foreach (array_keys($products) as $key) {
+            $row = $products[$key];
+            if (!is_array($row) || !is_int($row['id'] ?? null)
+                || !is_string($row['name'] ?? null) || !is_array($row['options'] ?? null)) {
+                throw new StoreCatalogPublicationConflict('The stored Store catalog publication could not be verified.');
+            }
+            $summaries[$row['id']] = ['name' => $row['name'], 'photo' => ($row['photo'] ?? null) !== null,
+                'optionCount' => count($row['options'])];
+        }
+        return $summaries;
+    }
+
     /** @param array<mixed> $site
      * @param list<int> $ids
      * @param array<mixed>|null $publication
@@ -469,14 +504,13 @@ final class StoreCatalogPublicationService
         $rows = [];
         foreach ($this->sourceRows($site, $ids) as $row) { $rows[(int) $row['id']] = $row; }
         $approved = $publication === null ? null : StoreCatalogPublicationSnapshot::decode($publication['snapshot_json'], $publication['snapshot_sha256']);
-        $old = [];
-        foreach ($approved['products'] ?? [] as $product) { $old[$product['id']] = $product; }
+        $old = self::approvedProductSummaries($approved);
         $result = [];
         foreach ($ids as $id) {
             if (isset($rows[$id])) { $result[] = $this->candidate($rows[$id]); }
             elseif (isset($old[$id])) {
-                $result[] = ['id' => $id, 'name' => $old[$id]['name'], 'revision' => 0, 'photo' => $old[$id]['photo'] !== null,
-                    'optionCount' => count($old[$id]['options']), 'eligible' => false,
+                $result[] = ['id' => $id, 'name' => $old[$id]['name'], 'revision' => 0, 'photo' => $old[$id]['photo'],
+                    'optionCount' => $old[$id]['optionCount'], 'eligible' => false,
                     'issue' => 'This saved product no longer exists. Remove it before reviewing a replacement, or withdraw the current catalog.'];
             } else { throw new DomainException('A selected product is not available on this website.', 404); }
         }
