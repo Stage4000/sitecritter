@@ -180,7 +180,19 @@ $reviewSummary = $reviewFirst !== null
                     }
                     if ($nextReview !== null) {
                         $shareLines[] = '';
-                        $shareLines[] = 'Next step in SiteCritter: ' . $nextReview['action_label'];
+                        // Private action labels can contain exact backup references.
+                        // The shared instructions use fixed wording, never a link label.
+                        $shareLines[] = 'Next step in SiteCritter: ' . match ($nextReview['title']) {
+                            'Domain and DNS', 'Start with your website address', 'Find your primary address',
+                            'Check where your domain points' => 'Review the domain setup.',
+                            'HTTPS', 'HTTPS connection', 'Review the saved HTTPS details' => 'Review the saved HTTPS details.',
+                            'Website connection', 'Refresh the connection check', 'Check public access' => 'Review the website connection.',
+                            'Publish state' => 'Review the saved publication status.',
+                            'Backup record and coverage' => 'Review backups and coverage.',
+                            'Start with your hosting setup', 'Your hosting is prepared' => 'Review the hosting setup.',
+                            'See what visitors see' => 'Follow the manual website checks.',
+                            default => 'Review the next step in your private launch checklist.',
+                        };
                     }
                 ?>
                 <label class="form-label mt-2 mb-1" for="site-launch-share-text">Launch summary</label>
