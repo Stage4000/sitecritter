@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Hosting\CheckedBuilderReleaseHttp;
+use App\Http\Request;
+use App\Services\BuilderPageDesigns;
+use App\Services\BuilderRedirectPublication;
+
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
+
+// Each design gets a fresh database. Never run a worker or connect to a provisioned website.
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (PHP_SAPI !== 'cli' || getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
+    || !preg_match('~\Amysql:(?:host=127\.0\.0\.1;port=[1-9][0-9]{0,4}|unix_socket=/[^;\x00-\x1f]+);charset=utf8mb4\z~D', $dsn)) {
+    fwrite(STDERR, "Explicit disposable local MariaDB configuration is required.\n");
+    exit(1);
+}
+$root = dirname(__DIR__, 2);
+$router = (static fn () => require dirname(__DIR__, 2) . '/bootstrap/app.php')()->router();
+$user = (string) getenv('MIGRATION_TEST_USER');
+$password = (string) getenv('MIGRATION_TEST_PASSWORD');
+$options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
+$server = new PDO($dsn, $user, $password, $options);
+$directory = BuilderPageDesigns::directory();
+
+foreach (['flowers', 'vinyl', 'surf'] as $design) {
+    $database = 'sc_starter_' . bin2hex(random_bytes(8));
+    $server->exec("CREATE DATABASE `$database`");
+    try {
+        $app = new Application([
+            'name' => 'SiteCritter', 'url' => 'https://platform.example.test',
+            'paths' => [
+                'root' => $root, 'views' => $root . '/views',
+                'uploads' => sys_get_temp_dir() . '/' . $database . '/uploads',
+                'sites' => sys_get_temp_dir() . '/' . $database . '/sites',
+            ],
+            'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password, 'options' => $options],
+            'builder' => ['release_bindings' => [1 => [
+                'website_id' => 1, 'customer_id' => 1, 'origin' => 'https://site.customer-1.invalid',
+            ]]],
+            'dns' => ['authoritative_mode' => 'disabled'],
+            'notifications' => ['email_transport' => 'log'],
+        ]);
+        $db = $app->db()->pdo();
+        foreach (glob($root . '/migrations/*.sql') ?: [] as $migration) {
+            $db->exec((string) file_get_contents($migration));
+        }
+        $db->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');
+            INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at)
+                VALUES(1,NULL,'Owner','owner@example.invalid','fixture',1,NOW(),NOW());
+            INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW());
+            UPDATE platform_owner SET user_id=1,bound_at=NOW() WHERE singleton=1");
+
+        $token = ['_csrf' => 'starter-journey'];
+        $session = static function (?int $actor) use ($app): void {
+            $app->auth()->logout();
+            $_SESSION = ['_csrf_token' => 'starter-journey'];
+            if ($actor !== null) {
+                $_SESSION['auth_user_id'] = $actor;
+            }
+        };
+        $visit = static function (string $url, ?array $body = null, int $expected = 200) use ($router, $app): array {
+            $method = $body === null ? 'GET' : 'POST';
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $_SERVER['REQUEST_URI'] = $url;
+            $request = new Request($method, $path, $query, $body ?? [], '', ['REMOTE_ADDR' => '192.0.2.70']);
+            $response = builder_draft_response($router->dispatch($request, $app));
+            test_assert_same($expected, $response['status'], "$method $path");
+            return $response;
+        };
+
+        $session(1);
+        $app->catalog()->createProductWithPlan([
+            'product_name' => 'Studio web', 'plan_name' => 'Studio plan', 'description' => 'An editable website',
+            'storage_gb' => 1, 'email_accounts' => 0, 'service_type' => 'website_hosting', 'price_monthly' => '0.00',
+            'free_website_signup' => '1', 'builder_enabled' => '1',
+        ], 1);
+        $session(null);
+        $visit('/');
+        $visit('/register');
+        $signup = $visit('/register', $token + [
+            'company_name' => 'Fern Studio', 'full_name' => 'Studio User', 'email' => 'studio@example.invalid',
+            'password' => bin2hex(random_bytes(16)),
+        ], 302);
+        test_assert_same('/catalog', $signup['headers']['Location']);
+        test_assert_same(2, (int) $app->auth()->user()['id']);
+        test_assert_true(!str_contains($visit('/catalog')['body'], 'action="/orders/free-website"'));
+
+        $session(1);
+        $visit('/admin/customers/1/free-website-enrollment', $token + ['plan_id' => '1'], 303);
+        $session(2);
+        test_assert_true(str_contains($visit('/catalog')['body'], 'action="/orders/free-website"'));
+        $order = $visit('/orders/free-website', $token + ['plan_id' => '1'], 303);
+        test_assert_same('/services/1#website', $order['headers']['Location']);
+        test_assert_same('queued', $db->query('SELECT status FROM services WHERE id=1')->fetchColumn());
+
+        // Fixture boundary. Supply the records normally produced by provisioning.
+        $db->exec("UPDATE services SET status='active' WHERE id=1;
+            INSERT INTO websites (id,service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at)
+                VALUES(1,1,'Fern Studio','/synthetic-not-served','draft','{}',1,NOW(),NOW());
+            INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
+                VALUES(1,1,1,'site.customer-1.invalid',1,'dns_ready',NOW(),NOW())");
+        $base = '/services/1/builder';
+        test_assert_true(str_contains($visit('/dashboard')['body'], '/services/1'));
+        test_assert_true(str_contains($visit('/services/1')['body'], 'href="' . $base . '"'));
+        test_assert_true(str_contains($visit($base)['body'], 'data-page-design="' . $design . '"'));
+        $create = $base . '/pages/create?design=' . $design;
+        $blocks = $app->builder()->createPageDraftForCustomerService(1, 1, null, $design)['block_stack'];
+        test_assert_same(5, count($blocks));
+        foreach ([$create . '&design_preview=1', $create] as $url) {
+            test_assert_true(str_contains($visit($url)['body'], $blocks[0]['heading']));
+        }
+        test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+
+        $blocks[0]['heading'] = 'Fern Studio presents ' . $directory[$design]['title'];
+        $created = $visit($base . '/pages', $token + [
+            'title' => $directory[$design]['title'], 'slug' => '/', 'is_homepage' => '1',
+            'accent_color' => $directory[$design]['accent'], 'content_mode' => 'blocks',
+            'block_stack_json' => json_encode($blocks, JSON_THROW_ON_ERROR),
+        ], 302);
+        $page = $base . '/pages/1';
+        test_assert_same($page, $created['headers']['Location']);
+        test_assert_true(str_contains($visit($page . '/preview')['body'], $blocks[0]['heading']));
+        $publication = new BuilderRedirectPublication($app);
+        $review = $visit($base . '/releases')['body'];
+        test_assert_same(null, $publication->selected(1, 1));
+        test_assert_same(1, preg_match('/name="candidate" value="([a-f0-9]{64})"/', $review, $candidate));
+        $visit($base . '/releases', $token + [
+            'revision' => (string) $publication->context(1, 1)['redirect_state']['revision'],
+            'candidate' => $candidate[1], 'action' => 'publish', 'confirm' => '1',
+        ]);
+        $release = $publication->selected(1, 1);
+
+        $session(null);
+        $delivery = new CheckedBuilderReleaseHttp($publication);
+        $read = static function (string $path) use ($delivery): string {
+            $result = builder_draft_response($delivery->respond(1, 1, 'site.customer-1.invalid', 'GET', $path));
+            test_assert_same(200, $result['status']);
+            return $result['body'];
+        };
+        $html = $read('/');
+        test_assert_true($html === $release['files']['index.html']);
+        test_assert_true(str_contains($html, $blocks[0]['heading']));
+        $photos = 0;
+        foreach ($release['files'] as $path => $bytes) {
+            if (str_starts_with($path, 'media/')) {
+                test_assert_true(str_contains($html, $path));
+                test_assert_true($bytes === $read('/' . $path));
+                ++$photos;
+            }
+        }
+        test_assert_same(2, $photos);
+        test_assert_true(str_contains($html, 'https://platform.example.test/forms/submit/1/1'));
+        $request = [
+            'name' => 'Example Visitor', 'email' => 'reader@example.invalid', 'message' => 'Could we arrange a visit?',
+            'form_attempt' => bin2hex(random_bytes(16)), 'contact_extra' => '',
+        ];
+        $visit('/forms/submit/1/1', $request);
+        $visit('/forms/submit/1/1', $request);
+        test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+
+        $session(2);
+        test_assert_true(str_contains($visit('/services/1/forms')['body'], 'Example Visitor'));
+        $message = '/services/1/forms/1';
+        $detail = $visit($message)['body'];
+        test_assert_same(1, preg_match('/name="revision" value="([0-9]+)"/', $detail, $revision));
+        $visit($message . '/review-status', $token + ['action' => 'reviewed', 'revision' => $revision[1]], 302);
+        test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions WHERE inbox_reviewed_at IS NOT NULL')->fetchColumn());
+        test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+        echo "[PASS] $design from signup through publication, exact media, retry and inbox review\n";
+    } finally {
+        $server->exec("DROP DATABASE `$database`");
+    }
+}

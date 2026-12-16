@@ -61,6 +61,7 @@ use App\Services\BuilderSectionStyles\ScopeAndQuestionPlates;
 use App\Services\BuilderSectionStyles\PlanningArchitecture;
 use App\Services\BuilderSectionStyles\ReadingScopeStudies;
 use App\Services\BuilderSectionStyles\WritingInvitations;
+use App\Services\BuilderSectionStyles\WritingStudioForms;
 use App\Services\BuilderSectionStyles\QuotationDiscovery;
 use App\Services\BuilderSectionStyles\GalleryVisitorStudies;
 use App\Services\BuilderSectionStyles\SettingConversations;
@@ -182,6 +183,7 @@ final class BuilderAuthoredCatalog
         'planning-architecture' => PlanningArchitecture::class,
         'reading-scope-studies' => ReadingScopeStudies::class,
         'writing-invitations' => WritingInvitations::class,
+        'writing-studio-forms' => WritingStudioForms::class,
         'quotation-discovery' => QuotationDiscovery::class,
         'gallery-visitor-studies' => GalleryVisitorStudies::class,
         'principle-art-direction' => PrincipleArtDirection::class,

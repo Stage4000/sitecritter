@@ -6,62 +6,108 @@ namespace App\Services;
 
 use RuntimeException;
 
-/** Closed, integrity-pinned public illustrations; never a general image resolver. */
+/** Closed, integrity-pinned public images; never a general image resolver. */
 final class BuilderLibraryMedia
 {
     private const MAX_BYTES = 2 * 1024 * 1024;
 
-    /** @var array<string,array{file:string,sha256:string,alternative:string}> */
+    /** @var array<string,array{file:string,title:string,sha256:string,alternative:string}> */
     private const FILES = [
         '/assets/builder-demos/studio-hero.webp' => [
             'file' => 'studio-hero.webp',
+            'title' => 'Design studio',
             'sha256' => '500a08eb2a1ba16568d4d832b7171879088f0420c52548ba8eabd96b4ffaf498',
             'alternative' => 'Illustrated green studio with a curved desk, computer, sofa and large window.',
         ],
         '/assets/builder-demos/studio-detail.webp' => [
             'file' => 'studio-detail.webp',
+            'title' => 'Swatches and sketches',
             'sha256' => '681ec621417d35bc628d296ba20369f9b5532e2175b2bb1a21e4e08a67ae39dc',
             'alternative' => 'Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.',
         ],
         '/assets/builder-demos/advisory-hero.webp' => [
             'file' => 'advisory-hero.webp',
+            'title' => 'Meeting room',
             'sha256' => 'c0870f40ae4dd4950b6ee95c27cbc0a9a09571f778c44a2e301772d4be8fc42d',
             'alternative' => 'Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.',
         ],
         '/assets/builder-demos/advisory-detail.webp' => [
             'file' => 'advisory-detail.webp',
+            'title' => 'Planning desk',
             'sha256' => '14dad57abbd08cec90b92e9fba074a8902fc5899edb289660eeeaef44a3301cd',
             'alternative' => 'Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.',
         ],
         '/assets/builder-demos/table-hero.webp' => [
             'file' => 'table-hero.webp',
+            'title' => 'Dining room',
             'sha256' => 'e4504d69848e671f1de5b0e803f96fd0c03c2fbe4e801e95d7e76c6ee9f3b318',
             'alternative' => 'Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.',
         ],
         '/assets/builder-demos/table-detail.webp' => [
             'file' => 'table-detail.webp',
+            'title' => 'Roasted vegetables',
             'sha256' => 'da5e368aca1def8c06cdbe9139f4c0ac24fb3ab9f97c72fbfba747003c1a117b',
             'alternative' => 'Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.',
         ],
         '/assets/builder-demos/stay-hero.webp' => [
             'file' => 'stay-hero.webp',
+            'title' => 'Forest cabin',
             'sha256' => '24286f805470b053c0134bb5f29a3939404212f1c919ca22b5779cfd3a53016c',
             'alternative' => 'Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.',
         ],
         '/assets/builder-demos/stay-detail.webp' => [
             'file' => 'stay-detail.webp',
+            'title' => 'Cabin retreat',
             'sha256' => '5d4d951f20b69eb4705d4d44f7c6344adfdb9617cadc2023e9a2f149874ca61e',
             'alternative' => 'Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.',
         ],
         '/assets/builder-demos/auto-hero.webp' => [
             'file' => 'auto-hero.webp',
+            'title' => 'Service garage',
             'sha256' => '1d4d0192da4a2d2e3d527b53102be97b443161fe7ba65735e9fa87aa4ee0e92e',
             'alternative' => 'Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.',
         ],
         '/assets/builder-demos/auto-detail.webp' => [
             'file' => 'auto-detail.webp',
+            'title' => 'Repair bench',
             'sha256' => 'c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f',
             'alternative' => 'Illustrated workbench with a brake disc, torque wrench, sockets and a portable inspection lamp.',
+        ],
+        '/assets/builder-demos/flowers-hero.webp' => [
+            'file' => 'flowers-hero.webp',
+            'title' => 'Flowers in season',
+            'sha256' => '9f2795c122bd10c0c4397e9f9e8c9b92cce7bed0980ed94fa5cb515a6a2b7af0',
+            'alternative' => 'Coral poppies, burgundy ranunculus and pale roses arranged in a low stoneware bowl.',
+        ],
+        '/assets/builder-demos/flowers-detail.webp' => [
+            'file' => 'flowers-detail.webp',
+            'title' => 'Ribbon-tied bouquet',
+            'sha256' => '803a0e6eb21cddd58f687a5877a0992cae9f654a6ab901ebd911222496641f6e',
+            'alternative' => 'A hand-tied posy with flowing wine-red silk ribbons on pink linen.',
+        ],
+        '/assets/builder-demos/surf-hero.webp' => [
+            'file' => 'surf-hero.webp',
+            'title' => 'Catching a wave',
+            'sha256' => '34921d8e20bb3a38d86ff7f2cd8ab17a6d8b7521b28b08ebd17478e9b50f0d0c',
+            'alternative' => 'A surfer carrying a yellow board into a breaking turquoise wave.',
+        ],
+        '/assets/builder-demos/surf-detail.webp' => [
+            'file' => 'surf-detail.webp',
+            'title' => 'Boards by the beach',
+            'sha256' => '56db98a9229a18f7b8c67e16c16dbf59a97d4e58a8b297f035b58ce159c149ca',
+            'alternative' => 'Yellow, mint and cream boards in a wooden rack beside the beach.',
+        ],
+        '/assets/builder-demos/vinyl-hero.webp' => [
+            'file' => 'vinyl-hero.webp',
+            'title' => 'Record listening room',
+            'sha256' => '82095e725a0cde896662c5d2b2ba4f7a1286c0c5c887752293b5702c548246c5',
+            'alternative' => 'An orange chair between oak speakers in a listening room lined with vinyl records.',
+        ],
+        '/assets/builder-demos/vinyl-detail.webp' => [
+            'file' => 'vinyl-detail.webp',
+            'title' => 'Record on a turntable',
+            'sha256' => '3a9d001b35748fb434dee7de6ddc73a4133e8d95c789d483ff1aea08d9868e84',
+            'alternative' => 'A silver tonearm playing a record with an orange label on a walnut turntable.',
         ],
     ];
 
@@ -145,6 +191,19 @@ final class BuilderLibraryMedia
             || $image[0] < 1 || $image[1] < 1) {
             throw new RuntimeException('Library illustration is not a valid WebP image.');
         }
+    }
+
+    /**
+     * @return list<array{path:string,title:string,alt:string}>
+     * @psalm-api Called by the Builder canvas media PHP partial.
+     */
+    public static function illustrations(): array
+    {
+        $choices = [];
+        foreach (self::FILES as $path => $file) {
+            $choices[] = ['path' => $path, 'title' => $file['title'], 'alt' => $file['alternative']];
+        }
+        return $choices;
     }
 
     public static function alternative(string $path): string

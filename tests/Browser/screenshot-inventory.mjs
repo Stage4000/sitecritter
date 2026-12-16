@@ -17,7 +17,14 @@ const textDownloadHandlers = new Map([
     ['/services/{id}/articles/{articleId}/versions/{version}/download', ['BlogController', 'download']],
 ]);
 const jsonHandlers = new Map([
-    ['/services/{id}/builder/support', ['BuilderController', 'supportWidget']],
+    ['/services/{id}/builder/support', {
+        handler: ['BuilderController', 'supportWidget'],
+        reason: 'SupportBuilderTest covers access to the Builder support widget JSON configuration.',
+    }],
+    ['/services/{id}/media/picker', {
+        handler: ['MediaController', 'picker'],
+        reason: 'MediaPickerTest covers private image search, ownership and pagination in this JSON response.',
+    }],
 ]);
 const jsonDownloadHandlers = new Map([
     ['/services/{id}/builder/content-export', ['BuilderController', 'downloadContent']],
@@ -103,7 +110,7 @@ export function routeInventory(source) {
             const handler = remainder.slice((added ?? declaration)[0].length).match(
                 /^\s*\[\s*App\\Controllers\\(\w+)\s*::\s*class\s*,\s*(['"])(\w+)\2\s*,?\s*\]\s*,?\s*\)/,
             );
-            assert.deepEqual(handler && [handler[1], handler[3]], jsonHandler, 'JSON route handler changed; review exclusion');
+            assert.deepEqual(handler && [handler[1], handler[3]], jsonHandler.handler, 'JSON route handler changed; review exclusion');
         }
         const jsonDownloadHandler = jsonDownloadHandlers.get(route);
         if (jsonDownloadHandler && /^(GET|HEAD)$/i.test(method)) {
@@ -161,7 +168,7 @@ export function validateCoverage(inventory, manifest) {
     assert.ok(manifest.entries.every(e => e.kind !== 'template' || manifest.templates.some(t => t.id === e.template_id)), 'Unknown template');
     return inventory.routes.filter(r => !isHtmlRoute(r)).map(r => ({ ...r,
         status: r.method === 'GET' ? (textDownloadHandlers.has(r.route) ? 'excluded-text-download' : jsonDownloadHandlers.has(r.route) ? 'excluded-json-download' : jsonHandlers.has(r.route) ? 'excluded-json-api' : imageHandlers.has(r.route) ? 'excluded-image-preview' : 'excluded-binary-download') : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page',
-        reason: r.method === 'GET' ? (jsonDownloadHandlers.has(r.route) ? (r.route.endsWith('/sections/download') ? 'Private My sections JSON reference; exact bytes, owner authority and the no-partial-download limit are covered by BuilderSectionLibrary tests.' : 'Private saved Builder content JSON attachment, not an HTML page; exact bytes, direct-customer authority, privacy and failure responses are tested separately by BuilderContentExportTest and BuilderProductAuthoringTest.') : textDownloadHandlers.has(r.route) ? (r.route.startsWith('/services/{id}/connection/') ? 'Private expiring verification-file attachment; actual bytes, authority, expiry and bodyless HEAD are tested separately by SiteConnection owner tests.' : r.route === '/services/{id}/store/products/catalog.csv' ? 'Private product draft CSV attachment; scoped filters, bytes, and formula handling are tested by StoreCatalogWorksheetTest.' : 'Private saved article text; actual response bytes and authorization are tested by BlogTextDownloadTest and ArticleTextDownloadTest.') : jsonHandlers.has(r.route) ? 'JSON configuration API; real controller/browser authorization is covered separately by SupportBuilderTest.' : imageHandlers.has(r.route) ? (r.route.includes('/project-media/') ? 'Authenticated Builder project image bytes are not HTML; private Save browser tests verify their exact scope and bytes.' : 'Image bytes are not HTML; media and Store catalog tests verify route admission, exact bytes, MIME and bodyless HEAD.') : 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.') : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
+        reason: r.method === 'GET' ? (jsonDownloadHandlers.has(r.route) ? (r.route.endsWith('/sections/download') ? 'Private My sections JSON reference; exact bytes, owner authority and the no-partial-download limit are covered by BuilderSectionLibrary tests.' : 'Private saved Builder content JSON attachment, not an HTML page; exact bytes, direct-customer authority, privacy and failure responses are tested separately by BuilderContentExportTest and BuilderProductAuthoringTest.') : textDownloadHandlers.has(r.route) ? (r.route.startsWith('/services/{id}/connection/') ? 'Private expiring verification-file attachment; actual bytes, authority, expiry and bodyless HEAD are tested separately by SiteConnection owner tests.' : r.route === '/services/{id}/store/products/catalog.csv' ? 'Private product draft CSV attachment; scoped filters, bytes, and formula handling are tested by StoreCatalogWorksheetTest.' : 'Private saved article text; actual response bytes and authorization are tested by BlogTextDownloadTest and ArticleTextDownloadTest.') : jsonHandlers.has(r.route) ? jsonHandlers.get(r.route).reason : imageHandlers.has(r.route) ? (r.route.includes('/project-media/') ? 'Authenticated Builder project image bytes are not HTML; private Save browser tests verify their exact scope and bytes.' : 'Image bytes are not HTML; media and Store catalog tests verify route admission, exact bytes, MIME and bodyless HEAD.') : 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.') : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
 }
 
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
