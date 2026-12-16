@@ -76,6 +76,123 @@
     });
     const library = document.querySelector('[data-media-library]');
     if (!library) return;
+    // Bypass dozens of card controls without replacing the picker request fragment.
+    library.querySelector('[data-media-skip]')?.addEventListener('click', event => {
+        const link = library.querySelector('#media-pages a');
+        if (!link) return;
+        event.preventDefault();
+        link.focus();
+    });
+    // Use the same authorized image route as the thumbnail. The public image
+    // address is for placement in a draft, never for inspecting this library.
+    const inspector = library.querySelector('[data-media-inspector]');
+    if (typeof inspector?.showModal === 'function') {
+        const photos = [...library.querySelectorAll('[data-media-preview]')];
+        const stage = inspector.querySelector('[data-media-stage]');
+        const title = inspector.querySelector('[data-media-title]');
+        const caption = inspector.querySelector('[data-media-caption]');
+        const position = inspector.querySelector('[data-media-position]');
+        const specs = inspector.querySelector('[data-media-specs]');
+        const photoStatus = inspector.querySelector('[data-media-photo-status]');
+        const close = inspector.querySelector('[data-media-close]');
+        const retry = inspector.querySelector('[data-media-retry]');
+        const zoom = inspector.querySelector('[data-media-zoom]');
+        const use = inspector.querySelector('[data-media-use]');
+        let index = 0;
+        let returnToPhoto = true;
+
+        const setZoom = actual => {
+            stage.classList.toggle('is-actual', actual);
+            stage.tabIndex = actual ? 0 : -1;
+            zoom.textContent = actual ? 'Fit image' : 'Actual size';
+            stage.scrollTop = stage.scrollLeft = 0;
+        };
+        const show = next => {
+            index = (next + photos.length) % photos.length;
+            const card = photos[index].closest('.media-card');
+            position.textContent = (index + 1) + ' / ' + photos.length;
+            title.textContent = card.querySelector('h2').textContent;
+            caption.textContent = card.querySelector('.media-caption').textContent;
+            specs.textContent = card.querySelector('.media-specs').textContent.trim();
+            // Disabling a focused action would send keyboard users out of the dialog.
+            if ([retry, zoom, use].includes(document.activeElement)) close.focus();
+            setZoom(false);
+            zoom.hidden = use.hidden = false;
+            retry.hidden = true;
+            zoom.disabled = use.disabled = true;
+            photoStatus.textContent = 'Loading preview…';
+            inspector.scrollTop = 0;
+            const image = new Image();
+            image.alt = '';
+            image.addEventListener('load', () => {
+                // A slow response from a previous image must never enable this one.
+                if (image.parentElement !== stage) return;
+                zoom.disabled = false;
+                use.disabled = card.querySelector('[data-media-select]')?.disabled === true;
+                photoStatus.textContent = use.disabled ? 'Return to your editor and open the chooser again to select an image.' : '';
+            });
+            image.addEventListener('error', () => {
+                if (image.parentElement !== stage) return;
+                stage.replaceChildren();
+                zoom.hidden = use.hidden = true;
+                retry.hidden = false;
+                photoStatus.textContent = 'Preview unavailable. Try again or reopen Media to check the latest images.';
+            });
+            stage.replaceChildren(image);
+            image.src = photos[index].href;
+        };
+        inspector.querySelector('[data-media-stepper]').hidden = photos.length < 2;
+        close.addEventListener('click', () => inspector.close());
+        retry.addEventListener('click', () => show(index));
+        inspector.querySelector('[data-media-previous]').addEventListener('click', () => show(index - 1));
+        inspector.querySelector('[data-media-next]').addEventListener('click', () => show(index + 1));
+        inspector.addEventListener('keydown', event => {
+            if (photos.length < 2 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+                || (event.target === stage && stage.classList.contains('is-actual'))) return;
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                show(index + (event.key === 'ArrowLeft' ? -1 : 1));
+            }
+        });
+        zoom.addEventListener('click', () => {
+            const actual = !stage.classList.contains('is-actual');
+            setZoom(actual);
+            if (actual) stage.focus();
+        });
+        inspector.addEventListener('close', () => {
+            if (inspector.open) return;
+            stage.replaceChildren();
+            if (returnToPhoto) photos[index].focus();
+        });
+        use.addEventListener('click', () => {
+            const card = photos[index].closest('.media-card');
+            const select = card.querySelector('[data-media-select], [data-media-product] button');
+            if (select?.disabled) return;
+            returnToPhoto = false;
+            inspector.close();
+            // Reuse the exact card action, including all existing picker checks.
+            if (select) {
+                select.focus();
+                select.click();
+                return;
+            }
+            const address = card.querySelector('.media-address');
+            address.open = true;
+            const field = address.querySelector('input[readonly]');
+            field.focus();
+            field.select();
+        });
+        photos.forEach((photo, entry) => {
+            photo.setAttribute('aria-haspopup', 'dialog');
+            photo.addEventListener('click', event => {
+                if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
+                try { inspector.showModal(); } catch (_) { return; }
+                event.preventDefault();
+                returnToPhoto = true;
+                show(entry);
+            });
+        });
+    }
     const upload = library.querySelector('.media-upload');
     const uploadSummary = upload?.querySelector('summary');
     const uploadForm = upload?.querySelector('[data-media-upload]');
@@ -238,7 +355,12 @@
             && event.data.type === 'sitecritter:media-accepted' && event.data.token === token) finish(event.data.accepted === true, event.data.reason);
     });
     for (const choice of choices) choice.addEventListener('click', () => {
-        if (waiting) return;
+        if (waiting || choice.disabled) return;
+        // Keep the result beside the action even far down a page of matches.
+        if (status) {
+            choice.after(status);
+            status.scrollIntoView({block: 'nearest'});
+        }
         if (!window.opener || window.opener.closed) { finish(false); return; }
         const asset = {id: Number(choice.dataset.assetId), public_path: choice.dataset.assetPath,
             original_name: choice.dataset.assetName, alt_text: choice.dataset.assetAlt};

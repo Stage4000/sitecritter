@@ -174,6 +174,10 @@ return [
             $after=estimate_database_state($db);test_assert_same(302,$send('POST',$base.'/estimates/1',$fields)['status']);test_assert_same($after,estimate_database_state($db));
             test_assert_throws(fn()=>$model->saveDraft(1,10,1,1,4,'Sneaky','',[1=>'1'],hash('sha256','missing-line')),StoreProductConflict::class);
             test_assert_throws(fn()=>$model->saveDraft(1,10,1,1,4,'Sneaky','',[1=>'1',2=>'1',999=>'1'],hash('sha256','extra-line')),StoreProductConflict::class);
+            foreach (['01', '+1', '1 ', '9999999999999999999999'] as $invalidLine) {
+                test_assert_throws(fn()=>$model->saveDraft(1,10,1,1,4,'Old title','',[$invalidLine=>'1',2=>'5'],hash('sha256','corrupt-key')),DomainException::class);
+                test_assert_same($after,estimate_database_state($db));
+            }
             test_assert_same($after,estimate_database_state($db));
             $model->saveDraft(1,10,1,1,4,'Keep my new title','Keep my private note',[2=>'5',1=>'4'],hash('sha256','no-op'));
             test_assert_same(4,(int)$db->query('SELECT revision FROM website_store_estimates')->fetchColumn());

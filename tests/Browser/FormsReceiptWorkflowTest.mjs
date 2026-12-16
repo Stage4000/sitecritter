@@ -175,7 +175,20 @@ test('an owner previews older inbox and archived message counts without any acti
     await page.locator('summary[aria-label="Message tools"]').press('Enter');
     await page.getByRole('link',{name:'Preview older messages',exact:true}).press('Enter');
     await page.waitForURL(inbox+'/retention-preview');
+    const shortcuts=page.getByRole('navigation',{name:'Quick cutoff dates'});
+    assert.deepEqual(await shortcuts.getByRole('link').allTextContents().then(values=>values.map(value=>value.trim())),
+        ['30 days ago','90 days ago','365 days ago']);
+    const quick=shortcuts.getByRole('link',{name:'30 days ago',exact:true});
+    const quickHref=await quick.getAttribute('href');
+    const quickUrl=new URL(quickHref,inbox);
+    const quickDate=quickUrl.searchParams.get('before');
+    assert.match(quickDate,/^\d{4}-\d{2}-\d{2}$/);
+    await Promise.all([page.waitForURL(quickUrl.href),quick.press('Enter')]);
+    await page.getByRole('region',{name:'Saved messages before '+quickDate}).waitFor();
+    assert.equal(await quick.getAttribute('aria-current'),'true');
     const date=page.getByLabel('Count messages received before',{exact:true});
+    assert.equal(await date.inputValue(),quickDate);
+    await checkWidth(page);
     await date.fill('2026-12-06');
     const next=page.waitForResponse(r=>r.url()===inbox+'/retention-preview?before=2026-12-06');
     await page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter');

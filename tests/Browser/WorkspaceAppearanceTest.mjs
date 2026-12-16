@@ -178,7 +178,7 @@ test('Builder overview distinguishes creating a draft from reviewing publication
     await header.getByRole('heading',{name:'Website Builder',exact:true}).waitFor();
     assert.equal(await header.getByRole('link').count(),1);
     const create=header.getByRole('link',{name:'Create page',exact:true});
-    assert.match(await create.getAttribute('href'),/\/builder\/pages\/create$/);
+    assert.equal(await create.getAttribute('href'),'/services/10/builder/pages/create#design');
     const tools=page.getByRole('navigation',{name:'Builder tools',exact:true});
     assert.match(await tools.getByRole('link',{name:'Redirects and publish review',exact:true}).getAttribute('href'),/\/builder\/releases$/);
     for (const link of [create,...await tools.getByRole('link').all()]){
@@ -190,3 +190,28 @@ test('Builder overview distinguishes creating a draft from reviewing publication
     assert.match(await status.innerText(),/Publish status[\s\S]*Pages[\s\S]*Last published/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const id of ['error-404', 'state-site-connection-unavailable', 'state-support-unavailable',
+    'state-store-stock-worksheet-unavailable', 'state-store-stock-history-unavailable']) {
+    test(`${id} keeps recovery actions reachable at 320px with 200% text`, async t => {
+        const entry = manifest.entries.find(item => item.id === id);
+        assert.ok(entry, 'Recovery fixture required');
+        const page = await open(t, entry, {width: 320, theme: 'dark', javascript: false, textScale: 2});
+        const main = page.locator('#sitecritter-app-main');
+        assert.equal(await main.locator('h1').count(), 1);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+        const actions = main.locator('a.btn, button[type=submit]');
+        assert.ok(await actions.count() > 0);
+        for (const action of await actions.all()) {
+            await action.focus();
+            const box = await action.boundingBox();
+            assert.ok(box && box.x >= 0 && box.x + box.width <= 321 && box.height >= 44,
+                `${id} must fit the focused action: ${await action.innerText()}`);
+        }
+        if (id === 'state-support-unavailable') {
+            const end = main.getByRole('button', {name: 'End support session'});
+            assert.equal(await end.evaluate(button => button.form.method), 'post');
+            assert.equal(await end.evaluate(button => button.form.getAttribute('action')), '/admin/customer-support/end');
+        }
+    });
+}

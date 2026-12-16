@@ -21,6 +21,8 @@ return [
         $base = ['type'=>'hero','heading'=>'Private fixture'];
         foreach ([
             ['type'=>'hero','style'=>['tone'=>'dark','spacing'=>'roomy','layout'=>'split']],
+            ['type'=>'hero','style'=>['spacing'=>'compact','space_top'=>'s0','space_bottom'=>'s104']],
+            ['type'=>'features','items'=>['Nearby parking'],'style'=>['space_bottom'=>'s160']],
             ['type'=>'hero','style'=>['layout'=>$heroOnly]],
             ['type'=>'content','style'=>[]],
         ] as $change) {
@@ -30,6 +32,7 @@ return [
         }
         foreach ([
             ['style'=>['tone'=>'neon']], ['style'=>['spacing'=>'tight']], ['style'=>['layout'=>'imaginary-layout']],
+            ['style'=>['space_top'=>'s161']], ['style'=>['space_bottom'=>'s06']],
             ['type'=>'content','style'=>['layout'=>$heroOnly]],
         ] as $change) {
             $block = array_replace($base,$change);

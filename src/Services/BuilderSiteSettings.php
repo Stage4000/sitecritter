@@ -27,6 +27,14 @@ class BuilderSiteSettings
         return is_string($value) && preg_match('/\A#(?:[0-9a-f]{3}|[0-9a-f]{6})\z/i', $value) === 1 ? $value : null;
     }
 
+    public static function fullAccent(mixed $value): string
+    {
+        $color = strtolower(self::accentColor($value) ?? '#0d6efd');
+        return strlen($color) === 4
+            ? '#' . $color[1] . $color[1] . $color[2] . $color[2] . $color[3] . $color[3]
+            : $color;
+    }
+
     /**
      * @return array<mixed>
      */
@@ -102,6 +110,18 @@ class BuilderSiteSettings
                 $normalized[$key] = '';
             }
         }
+        $header = BuilderSiteHeader::stored($settings['site_header'] ?? null);
+        if ($header !== null) {
+            $normalized['site_header'] = $header->values();
+        }
+        $footer = BuilderSiteFooter::stored($settings['site_footer'] ?? null);
+        if ($footer !== null) {
+            $normalized['site_footer'] = $footer->values();
+        }
+        $styles = BuilderSiteStyles::stored($settings['site_styles'] ?? null);
+        if ($styles !== null) {
+            $normalized['site_styles'] = $styles;
+        }
         return $normalized;
     }
 
@@ -123,7 +143,7 @@ class BuilderSiteSettings
             throw new \RuntimeException('Choose one of the listed website content languages.');
         }
         $websiteName = trim((string) ($input['website_name'] ?? ''));
-        $businessName = trim((string) ($input['business_name'] ?? ''));
+        $businessName = trim((string) ($input['business_name'] ?? $current['business_name']));
 
         $textStyles = [];
         foreach (BuilderTextTypography::settingChoices($installed) as $key => $choices) {
@@ -147,7 +167,7 @@ class BuilderSiteSettings
             'social_links' => array_key_exists('social_links', $input)
                 ? $this->parseSocialLinks(is_string($input['social_links']) ? $input['social_links'] : '')
                 : $current['social_links'],
-        ] + $textStyles;
+        ] + $textStyles + array_intersect_key($current, ['site_header' => true, 'site_footer' => true, 'site_styles' => true]);
     }
 
     /**
@@ -243,26 +263,28 @@ class BuilderSiteSettings
                 continue;
             }
 
-            [$label, $url] = array_pad(array_map('trim', explode('|', $line, 2)), 2, '');
-
-            if ($url === '') {
-                $url = $label;
-                $label = $this->labelFromUrl($url);
+            $link = $this->socialLinkFromLine($line);
+            if ($link !== null) {
+                $links[] = $link;
             }
-
-            $url = $this->normalizeSocialUrl($url);
-
-            if ($label === '' || $url === '') {
-                continue;
-            }
-
-            $links[] = [
-                'label' => $label,
-                'url' => $url,
-            ];
         }
 
         return $links;
+    }
+
+    /** @return array{label:string,url:string}|null */
+    public function socialLinkFromLine(string $line): ?array
+    {
+        [$label, $url] = array_pad(array_map('trim', explode('|', $line, 2)), 2, '');
+
+        if ($url === '') {
+            $url = $label;
+            $label = $this->labelFromUrl($url);
+        }
+
+        $url = $this->normalizeSocialUrl($url);
+
+        return $label === '' || $url === '' ? null : ['label' => $label, 'url' => $url];
     }
 
     private function normalizeSocialUrl(string $url): string

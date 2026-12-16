@@ -4,6 +4,8 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {setTimeout as pause} from 'node:timers/promises';
+import {registerDraftComparison} from './blog-draft-comparison-cases.mjs';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -15,6 +17,7 @@ const fixture=fileURLToPath(new URL('./article-list-return-fixture.php', import.
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
+registerDraftComparison(() => browser, bootstrap);
 
 async function open(t,width,theme){
     const context=await browser.newContext({viewport:{width,height:1000},javaScriptEnabled:false,colorScheme:theme});
@@ -28,7 +31,7 @@ async function open(t,width,theme){
         if(['/assets/app.css','/assets/panel-product.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,url.pathname+url.search],{encoding:'utf8'}));
         const head='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css">';
-        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><main id="sitecritter-app-main">'+result.html+'</main></body></html>'});
+        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><div class="site-panel-shell"><aside aria-hidden="true"></aside><main id="sitecritter-app-main">'+result.html+'</main></div></body></html>'});
     });
     const page=await context.newPage();page.setDefaultTimeout(5000);return page;
 }
@@ -89,8 +92,10 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
-        await form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter');
-        await page.waitForURL(origin+list);
+        await Promise.all([
+            page.waitForURL(origin+list, {waitUntil:'domcontentloaded'}),
+            form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter'),
+        ]);
         const filterSummary=page.locator('summary').getByText('Filter articles',{exact:true});
         assert.equal(await filterSummary.count(),1,'Only one named disclosure controls the article filters.');
         assert.equal(await filterSummary.locator('..').evaluate(el=>el.open),false);
@@ -126,9 +131,24 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await copy.getAttribute('href'),list+'/new?from_article=2&from_version=1');assert.equal(await copy.getAttribute('target'),'_blank');
         assert.equal(await page.getByRole('link',{name:'Review saved versions',exact:true}).getAttribute('href'),list+'/2?versions=latest#article-saved-versions');
         assert.equal(await page.getByRole('link',{name:'Preview article list',exact:true}).isVisible(),true);
-        await fits(page);await back.press('Enter');
-        await page.waitForURL(url=>url.hash==='#article-draft-2');
+        await fits(page);
+        await Promise.all([
+            page.waitForURL(url=>url.hash==='#article-draft-2', {waitUntil:'domcontentloaded'}),
+            back.press('Enter'),
+        ]);
+        // Check DOM focus from the test runner: this page disables JavaScript, so
+        // an in-page polling loop can stall even after Chromium moves focus.
+        const expires=performance.now()+5000;
+        let active;
+        do {
+            active=await page.evaluate(()=>({id:document.activeElement?.id,tag:document.activeElement?.tagName}));
+            if(active.id==='article-draft-2'||performance.now()>=expires)break;
+            await pause(30);
+        } while(true);
+        assert.equal(active.id,'article-draft-2','Native fragment focus: '+JSON.stringify(active));
         assert.equal(await page.locator('#article-draft-2').evaluate(el=>el===document.activeElement),true);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Edit draft: Tip 2');
         assert.equal(await page.locator('article.message-card').count(),2);await fits(page);
     });
 }
@@ -152,7 +172,7 @@ for(const width of [390,768,1024,1440])test(`unfiltered Blog prioritizes article
     }
     await filterSummary.press('Enter');
     assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).isVisible(),true);
-    const sourceSummary=page.locator('summary').getByText('Open a saved article source as a new draft',{exact:true});
+    const sourceSummary=page.locator('summary').getByText('Import draft',{exact:true});
     assert.equal(await sourceSummary.locator('..').evaluate(el=>el.open),false,'Opening the filter does not open the separate article recovery tool.');
     await fits(page);
 });

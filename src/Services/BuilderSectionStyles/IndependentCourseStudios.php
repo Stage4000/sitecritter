@@ -108,7 +108,7 @@ final class IndependentCourseStudios
 [data-builder-block][data-layout="section-content-independent-course-overview-syllabus-lens"] .builder-reading-before{grid-area:2/2}
 [data-builder-block][data-layout="section-content-independent-course-overview-syllabus-lens"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-course-session-at-a-glance-registration-slip"] .builder-fact-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
-[data-builder-block][data-layout="section-facts-course-session-at-a-glance-registration-slip"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.61rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-course-session-at-a-glance-registration-slip"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.61rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-independent-course-fit-question-side-note"]>.shell{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 [data-builder-block][data-layout="section-cta-independent-course-fit-question-side-note"] h2{grid-area:1/2/span 2/3;align-content:center;border-block:1px solid var(--ic-line);border-inline-end:5px solid var(--ic-line)}
 [data-builder-block][data-layout="section-cta-independent-course-fit-question-side-note"]>.shell .content-copy{grid-area:1/1}
@@ -145,6 +145,7 @@ final class IndependentCourseStudios
 [data-builder-block][data-layout="section-content-course-follow-up-reading-bridge"] .builder-reading-before{grid-area:2/1}
 [data-builder-block][data-layout="section-content-course-follow-up-reading-bridge"] .builder-reading-after{grid-area:2/2}
 [data-builder-block][data-layout="section-facts-course-access-requirements-ledger"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-course-access-requirements-ledger"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
 [data-builder-block][data-layout="section-features-class-instructor-lesson-prep-strips"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-class-instructor-lesson-prep-strips"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-features-class-instructor-lesson-prep-strips"] .feature-list>li:nth-child(4){text-align:end}

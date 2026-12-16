@@ -111,7 +111,7 @@ final class CommunityFoodShare
 [data-builder-block][data-layout="section-content-community-food-pickup-welcome-note"] .builder-reading-before{grid-area:2/1/3/-1}
 [data-builder-block][data-layout="section-content-community-food-pickup-welcome-note"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-community-food-pickup-check-in-slip"] .builder-fact-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
-[data-builder-block][data-layout="section-facts-community-food-pickup-check-in-slip"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.61rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-community-food-pickup-check-in-slip"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.61rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-food-pickup-help-before-arrival"]>.shell{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
 [data-builder-block][data-layout="section-cta-food-pickup-help-before-arrival"] h2{grid-area:1/1/span 2/2;border-inline-start:5px solid var(--fs-line);border-block-start:0}
 [data-builder-block][data-layout="section-cta-food-pickup-help-before-arrival"]>.shell .content-copy{grid-area:1/2;border-block-start:3px solid var(--fs-line)}
@@ -153,6 +153,7 @@ final class CommunityFoodShare
 [data-builder-block][data-layout="section-content-community-food-share-change-notice"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/2/span 2/3;max-width:39rem;justify-self:center;margin:0}
 [data-builder-block][data-layout="section-content-community-food-share-change-notice"] .builder-reading-after{grid-area:3/2}
 [data-builder-block][data-layout="section-facts-neighborhood-food-donation-intake-lines"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-neighborhood-food-donation-intake-lines"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
 [data-builder-block][data-layout="section-features-food-share-shift-end-checklist"] .feature-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-features-food-share-shift-end-checklist"] .feature-list>li:is(:first-child,:nth-child(4)){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr))}
