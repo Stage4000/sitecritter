@@ -163,7 +163,17 @@ while (($line = fgets(STDIN)) !== false) {
             'capacityWarning'=>App\Services\MailboxStorageObservation::capacityWarning($storage),
         ]];
     }
+    $websiteHoldState = $input['websiteHoldState'] ?? null;
+    $heldWebsite = in_array($websiteHoldState, ['on_hold', 'reactivating'], true)
+        ? array_replace($website, ['status'=>$websiteHoldState, 'suspension_reason'=>'Internal hold fixture: /private/hold/customer-record'])
+        : null;
     if ($path === '/dashboard') {
+        if ($heldWebsite !== null) {
+            $guide = new App\Services\OnboardingService();
+            $heldWebsite['onboarding'] = $guide->serviceChecklist($heldWebsite);
+            $data['services'] = [$heldWebsite];
+            $data['dashboard_onboarding'] = $guide->dashboardSummary([$heldWebsite]);
+        }
         if (isset($query['recent_pages'])) {
             $data['services'] = [];
             foreach ([22=>'North Studio', 23=>'South Studio'] as $id=>$name) {
@@ -259,7 +269,7 @@ while (($line = fgets(STDIN)) !== false) {
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
-        $service = $path === '/services/10' ? $website : $email;
+        $service = $path === '/services/10' ? ($heldWebsite ?? $website) : $email;
         if ($path === '/services/10' && in_array($query['hold_notice_fixture'] ?? null, ['with-note', 'without-note'], true)) {
             $service['status'] = 'suspended';
             $service['suspension_reason'] = $query['hold_notice_fixture'] === 'with-note' ? 'Internal hold fixture: /private/hold/customer-record' : null;
