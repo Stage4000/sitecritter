@@ -8,6 +8,7 @@ if (($template ?? null) === 'customer/site-connection' && isset($scope) && $scop
     [$connectionReasons, $connectionReceipt, $connectionService, $connectionShowObservation, $connectionStates] = $scope('connectionReasons', 'connectionReceipt', 'connectionService', 'connectionShowObservation', 'connectionStates');
     [$connectionTarget, $connectionTime, $connectionWorkspace, $currentHistory, $detail] = $scope('connectionTarget', 'connectionTime', 'connectionWorkspace', 'currentHistory', 'detail');
     [$expiryChange, $historyEntry, $historyFilterSuffix, $httpStatus, $kind] = $scope('expiryChange', 'historyEntry', 'historyFilterSuffix', 'httpStatus', 'kind');
+    [$connectionHistoryBefore] = $scope('connectionHistoryBefore');
     [$label, $message, $observation, $part, $partDescription] = $scope('label', 'message', 'observation', 'part', 'partDescription');
     [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
     [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
@@ -265,7 +266,11 @@ $connectionShowObservation = static function (array $observation, bool $detail =
     </section>
     <?php endif; ?>
     <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
-        <?php $currentHistory = !empty($connectionWorkspace['currentHistory']); ?>
+        <?php
+        $currentHistory = !empty($connectionWorkspace['currentHistory']);
+        $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$connectionHistoryBefore] : [])
+            + ['history'=>1] + ($currentHistory ? ['history_scope'=>'current'] : []);
+        ?>
         <nav class="connection-secondary-links" aria-label="Connection history scope">
             <a href="<?= e($connectionPath . '?history=1#connection-history') ?>"<?= !$currentHistory ? ' aria-current="page"' : '' ?>>All saved checks</a>
             <a href="<?= e($connectionPath . '?history=1&history_scope=current#connection-history') ?>"<?= $currentHistory ? ' aria-current="page"' : '' ?>>Current verification file</a>
@@ -285,7 +290,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <?php if ($historyEntry['completedAt'] !== null && in_array($historyEntry['state'], ['passed', 'failed', 'unavailable'], true)): ?>
                     <div class="connection-actions">
                         <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $historyEntry['id']) ?>">Download summary for check #<?= (int) $historyEntry['id'] ?></a>
-                        <a href="<?= e($connectionPath . '?review_check=' . (int) $historyEntry['id']) ?>">Read saved check #<?= (int) $historyEntry['id'] ?></a>
+                        <a href="<?= e($connectionPath . '?' . http_build_query(['review_check'=>(int) $historyEntry['id']] + $historyContext)) ?>">Read saved check #<?= (int) $historyEntry['id'] ?></a>
                     </div>
                 <?php endif; ?>
             </details>
