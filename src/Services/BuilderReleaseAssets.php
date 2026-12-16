@@ -25,8 +25,13 @@ final class BuilderReleaseAssets
     public function snapshot(array $artifact, array $context): array
     {
         $this->directoryIndex = null;
-        $assets = [];
-        foreach ($context['website']['assets'] as $asset) { $assets[$asset['public_path']] = $asset; }
+        $assets = self::uploadOwners($context['website'] ?? null);
+        $service = self::recordId($context['service'] ?? null);
+        $website = self::recordId($context['website'] ?? null);
+        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest) || ($manifest['format'] ?? null) !== 1) {
+            throw new RuntimeException('Release manifest is invalid.');
+        }
         foreach ($artifact['files'] as $file => $html) {
             if (!str_ends_with($file, '.html')) { continue; }
             $replacements = [];
@@ -54,8 +59,6 @@ final class BuilderReleaseAssets
                     if ($source !== $path && ($platform === '' || $source !== $platform . $path)) {
                         throw new RuntimeException('A private project picture does not match its checked website.');
                     }
-                    $service = is_array($context['service'] ?? null) ? CustomerSupportGrants::id($context['service']['id'] ?? null) : null;
-                    $website = is_array($context['website'] ?? null) ? CustomerSupportGrants::id($context['website']['id'] ?? null) : null;
                     if ($service === null || $website === null) {
                         throw new RuntimeException('A private project picture needs a verified checked website.');
                     }
@@ -76,10 +79,11 @@ final class BuilderReleaseAssets
                 if ($host !== null && $host !== parse_url((string) $this->app->config('url'), PHP_URL_HOST)) {
                     throw new RuntimeException('A referenced upload has a foreign origin.');
                 }
-                $asset = $assets[$path] ?? null;
-                $service = (int) $context['service']['id'];
+                if ($service === null || $website === null) {
+                    throw new RuntimeException('A referenced upload needs a verified checked website.');
+                }
                 $prefix = '/uploads/service-' . $service . '/';
-                if (!is_array($asset) || (int) $asset['website_id'] !== (int) $context['website']['id']
+                if (($assets[$path] ?? null) !== $website
                     || !str_starts_with($path, $prefix) || !preg_match('/\A[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/D', substr($path, strlen($prefix)))) {
                     throw new RuntimeException('A referenced upload does not belong to this website.');
                 }
@@ -106,7 +110,6 @@ final class BuilderReleaseAssets
             }
             $artifact['files'][$file] = $html;
         }
-        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
         ksort($artifact['files'], SORT_STRING);
         $manifest['files'] = [];
         $total = 0;
@@ -118,6 +121,49 @@ final class BuilderReleaseAssets
         $artifact['manifestJson'] = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $artifact['id'] = hash('sha256', $artifact['manifestJson']);
         return $artifact;
+    }
+
+    private static function recordId(mixed $record): ?int
+    {
+        return is_array($record) ? CustomerSupportGrants::id($record['id'] ?? null) : null;
+    }
+
+    /** @return array<string,int> */
+    private static function uploadOwners(mixed $website): array
+    {
+        $records = is_array($website) ? ($website['assets'] ?? []) : [];
+        if (!is_array($records)) {
+            throw new RuntimeException('The saved website upload inventory is invalid.');
+        }
+        $owners = [];
+        foreach (array_keys($records) as $key) {
+            $reference = self::uploadReference($records[$key] ?? null);
+            if ($reference === null) {
+                continue;
+            }
+            if (isset($owners[$reference['path']]) && $owners[$reference['path']] !== $reference['owner']) {
+                throw new RuntimeException('The saved website upload inventory is invalid.');
+            }
+            $owners[$reference['path']] = $reference['owner'];
+        }
+        return $owners;
+    }
+
+    /** @return array{path:string,owner:int}|null */
+    private static function uploadReference(mixed $record): ?array
+    {
+        if (!is_array($record) || !is_string($record['public_path'] ?? null)) {
+            throw new RuntimeException('The saved website upload inventory is invalid.');
+        }
+        $path = $record['public_path'];
+        if (!str_starts_with($path, '/uploads/')) {
+            return null;
+        }
+        $owner = CustomerSupportGrants::id($record['website_id'] ?? null);
+        if ($owner === null) {
+            throw new RuntimeException('The saved website upload inventory is invalid.');
+        }
+        return ['path' => $path, 'owner' => $owner];
     }
 
     /** DOM parsing remains the authority; the byte tokenizer must agree with it.
@@ -360,6 +406,9 @@ final class BuilderReleaseAssets
         $hasFont = false;
         $hasNotice = false;
         foreach ($artifact['files'] as $file => $bytes) {
+            if (!is_string($file)) {
+                throw new RuntimeException('Release file checksum or path mismatch.');
+            }
             $fontType = BuilderReleaseFontFiles::contentType($file);
             if ($fontType !== null) {
                 $hasFont = $hasFont || $fontType === 'font/woff2';
