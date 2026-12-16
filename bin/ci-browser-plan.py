@@ -8,7 +8,11 @@ import sys
 FULL = ["*"]
 A = {"standard/Browser A", "compatibility/Browser A"}
 B = {"standard/Browser B", "compatibility/Browser B"}
-C = {"standard/Browser C", "compatibility/Browser C"}
+# Compatibility C's original Builder groups run on two existing lanes now.
+C = {
+    "standard/Browser C", "compatibility/Browser C",
+    "compatibility/Browser B 2", "compatibility/Browser B 3",
+}
 APPEARANCE = {"standard/Browser Appearance"}
 SUPPORT = {
     "standard/Browser Support", "standard/Browser Support 2", "standard/Browser Support 3",
