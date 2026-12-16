@@ -103,6 +103,7 @@ final class AdminOperatorAlertsController
             'latest_nonfuture_error_utc' => $summary['latest'],
             'future_dated_count' => $summary['futureCount'],
             'journal_near_capacity' => $summary['nearCapacity'],
+            'journal_capacity_state' => $summary['capacityState'],
             'complete_telemetry' => false,
         ];
         return new Response(json_encode($report, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n", 200, self::HEADERS + [

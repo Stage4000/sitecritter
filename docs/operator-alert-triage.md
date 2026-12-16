@@ -53,7 +53,11 @@ customer-site events, and does not change capture or retention.
 The private request-reference summary offers JSON with the current bounded
 aggregation, not the raw journal. The report supplies the exact 24-hour UTC
 window, daily retained totals, latest non-future error time, future-dated count,
-and storage warning. It includes no request references, event rows, messages,
+and storage warning. The format stays at version 1: the existing
+`journal_near_capacity` flag is unchanged, and `journal_capacity_state` adds
+`room`, `near`, `limited` (some new record categories fit), or `full` (none fit).
+This is a storage measurement, not proof the collector is receiving telemetry.
+The report includes no request references, event rows, messages,
 paths, tenant records, headers, addresses or credentials. Results can change
 between preview and download if new records arrive.
 
