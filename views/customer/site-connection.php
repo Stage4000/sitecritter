@@ -139,6 +139,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
 <div class="site-workspace site-connection">
     <header class="site-module-header">
         <div><p class="site-module-eyebrow"><?= e($connectionWorkspace['website']['name'] ?? $connectionService['name']) ?></p><h1>Website connection</h1></div>
+        <a class="btn btn-outline-primary d-inline-flex align-items-center" href="<?= e($connectionBase . '#site-health') ?>">Back to launch checklist</a>
     </header>
     <?php (static function (array $connectionWorkspace): void {
         $service = $connectionWorkspace['service'] + ['service_type' => 'website_hosting'];
