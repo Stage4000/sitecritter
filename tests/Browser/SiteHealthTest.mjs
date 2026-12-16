@@ -221,6 +221,12 @@ for (const width of [320, 390, 1280]) {
         assert.match(await failedBackup.innerText(), /Latest completion: 1 hour ago/);
         assert.doesNotMatch(await failedBackup.innerText(), /PRIVATE_BACKUP_FAILURE/);
         const exactBackup = failedBackup.getByRole('link', { name: 'Review backup #2', exact: true });
+        const backupShare = panel.locator('.site-health-share-summary');
+        await backupShare.getByText('Copy a launch summary', {exact:true}).press('Enter');
+        const sharedBackupSummary = await backupShare.getByRole('textbox',{name:'Launch summary'}).inputValue();
+        assert.match(sharedBackupSummary, /Review first: Backup record and coverage \(Failed\)/);
+        assert.match(sharedBackupSummary, /Next step in SiteCritter: Review backups and coverage\./);
+        assert.doesNotMatch(sharedBackupSummary, /#\d|backup_reference|PRIVATE_BACKUP_FAILURE|https?:|\/services\//);
         await exactBackup.focus();
         const beforeBackup = requests;
         await Promise.all([page.waitForURL('**/34?backup_reference=2#backup-record-2'), page.keyboard.press('Enter')]);
