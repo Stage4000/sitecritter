@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-form-contact-studio",
+      "name": "Project enquiry studio",
+      "industry": "Design services",
+      "description": "Introduce a first conversation and collect a brief beside a reply card.",
+      "task": "Request a project estimate",
+      "hierarchy": "A large opening question sits beneath an illustrated pair of speech bubbles. A separate reply card pairs contact fields above a project brief and full-width action.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "What are you working on?",
+        "intro": "Tell us a little about the project and the kind of help you need. We’ll reply with a practical next step.",
+        "enabled": true,
+        "collect_phone": false,
+        "message_label": "Your brief",
+        "message_hint": "A goal, a deadline and a rough scope are enough to start.",
+        "submit_label": "Send my brief",
+        "success_message": "Your brief has reached the studio. We’ll reply to the email address you shared.",
+        "style": {
+          "layout": "section-form-contact-studio",
+          "tone": "tint",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-form-contact-ticket",
+      "name": "Private event request",
+      "industry": "Hospitality",
+      "description": "Collect the occasion and guest count in a perforated booking ticket.",
+      "task": "Ask about event availability",
+      "hierarchy": "A perforated accent band introduces the invitation. The organizer’s details and the event question share two writing areas over a separate action row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "An evening together",
+        "intro": "Tell us a little about your gathering. We’ll reply with dates and menu options.",
+        "enabled": true,
+        "collect_phone": true,
+        "message_label": "What are you planning?",
+        "message_hint": "Include an evening and a rough head count.",
+        "submit_label": "Ask about dates",
+        "success_message": "Thank you for your enquiry. We’ll reply to confirm availability.",
+        "style": {
+          "layout": "section-form-contact-ticket",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-form-contact-letter",
+      "name": "Editorial correspondence",
+      "industry": "Publishing",
+      "description": "Invite a short story pitch on a stamped sheet with ruled fields.",
+      "task": "Send a note to an editor",
+      "hierarchy": "A narrow sheet separates an editorial greeting and postmark from a single path of labeled, ruled lines. A sign-off action closes the letter.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Write to the editor",
+        "intro": "A question about a story or a pitch for our next issue? Send a short note.",
+        "enabled": true,
+        "collect_phone": false,
+        "message_label": "Your note",
+        "message_hint": "Describe the idea in a few sentences. Keep unpublished drafts private.",
+        "submit_label": "Send my note",
+        "success_message": "Your note is with the editorial team. Thank you for getting in touch.",
+        "style": {
+          "layout": "section-form-contact-letter",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    }
+  ]
+}

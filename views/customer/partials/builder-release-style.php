@@ -356,4 +356,49 @@
         .release-review-heading h1 { line-height: 1.15; }
         .release-page-diff { grid-template-columns: minmax(0,1fr); }
     }
+    .release-pages-heading { display: flex; gap: .75rem; align-items: center; justify-content: space-between; margin: 0 0 1rem; flex-wrap: wrap; }
+    .release-pages-heading p { margin: 0; }
+    .release-pages-heading [data-preview-candidate]:not([hidden]) {
+        display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .55rem .95rem;
+        border: 1px solid var(--builder-stage-accent); border-radius: .65rem; color: var(--builder-stage-accent);
+        font-size: .9rem; background: var(--builder-stage-surface); font-weight: 650;
+    }
+    .release-pages-heading [data-preview-candidate]:hover { text-decoration: underline; text-underline-offset: .2em; }
+    .release-link-issues { display: grid; list-style: none; padding: 0; gap: .85rem; }
+    .release-link-issues li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .75rem 1.2rem;
+        padding: 1rem;
+        border: 1px solid var(--builder-stage-edge);
+        border-radius: .8rem;
+        background: var(--builder-stage-surface);
+    }
+    .release-link-issues li > div { flex: 1 1 22rem; min-width: 0; overflow-wrap: anywhere; }
+    .release-link-issues li p { margin: 0; font-size: .9rem; }
+    .release-link-issues .release-link-source { color: var(--dash-muted); font-size: .8rem; }
+    .release-link-source bdi { margin-inline-start: .4rem; }
+    .release-link-issues .release-link-target {
+        display: flex;
+        align-items: center;
+        gap: .25rem .55rem;
+        flex-wrap: wrap;
+        margin-block: .25rem;
+        font-size: 1rem;
+    }
+    .release-link-target :is(code,strong) { min-width: 0; color: inherit; overflow-wrap: anywhere; }
+    .release-link-target svg { flex-shrink: 0; color: var(--dash-muted); }
+    .publication-workspace .release-link-issues a {
+        display: inline-flex;
+        gap: .5rem;
+        align-items: center;
+        min-height: 44px;
+        padding: .5rem 1rem;
+        border: 1px solid currentColor;
+        border-radius: .65rem;
+        text-decoration: none;
+        font-weight: 620;
+    }
+    .publication-workspace .release-link-issues a:hover { text-decoration: underline; text-underline-offset: .2em; }
 </style>

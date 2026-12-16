@@ -1,3 +1,4 @@
+import {registerQuickFactFlowTests} from './builder-quick-fact-flow-cases.mjs';
 import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
 import {registerPrincipleReflowTests} from './builder-principle-reflow-cases.mjs';
 import {test} from 'node:test';
@@ -13,6 +14,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
  ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const normalize=value=>value.replace(/\s+/gu,' ').trim();
 registerPrincipleReflowTests(chromium);
+registerQuickFactFlowTests(chromium);
 const artDirectionReflowIds=new Set(['section-facts-workshop-checkin-tally','section-faq-museum-visit-reference-desk','section-features-library-resource-threads','section-process-field-service-commissioning-ribbon','section-testimonials-statement-image-diptychs','section-testimonials-illustrated-quote-covers','section-testimonials-working-principle-trail','section-cta-consultation-statement','section-cta-title-led-invitation','section-cta-enquiry-tab-header','section-form-enquiry-pavilion','section-form-brief-first-contact-spread','section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates','section-cards-enquiry-decision-bands','section-content-setting-note-reading','section-cta-invitation-anchor','section-pricing-offer-title-address','section-pricing-handover-premise','section-testimonials-principle-headwords','section-testimonials-principle-image-folios','section-testimonials-principle-cut-in-spreads','section-content-cut-corner-letter','section-content-studio-three-zone-article','section-content-photo-led-occasion-article','section-gallery-asymmetric-stay-lookbook','section-gallery-editorial-cover-spread']);
 for(const id of ['section-gallery-expanding-scene-sequence','section-gallery-equal-proof-sheet','section-gallery-chapter-break-essay','section-form-field-chapters','section-form-parallel-reply-lanes','section-cta-conversation-seal'])artDirectionReflowIds.add(id);
 
@@ -119,6 +121,8 @@ for(const id of ["section-content-family-archive-scan-project-starter","section-
 for(const id of ["section-content-maker-fair-exhibitor-visit-intro","section-facts-maker-fair-vendor-load-in-keys","section-cta-maker-fair-vendor-space-check","section-cards-maker-fair-stall-visit-pathways","section-faq-maker-fair-tables-and-shared-space-rules","section-pricing-maker-fair-stall-scope-compare","section-process-maker-fair-day-check-in-to-open","section-features-maker-fair-visitor-information-checks","section-form-maker-fair-stall-enquiry-brief","section-gallery-maker-fair-stall-and-room-photo-map","section-testimonials-maker-fair-end-of-day-review-notes","section-content-maker-stall-packout-end-of-day-note","section-facts-maker-fair-vendor-confirmation-readback","section-features-maker-fair-shared-display-brief","section-faq-maker-fair-vendor-change-questions","section-cards-maker-fair-vendor-next-note-resources"])artDirectionReflowIds.add(id);
 
 for(const id of ["section-content-movement-studio-first-class-room-intro","section-facts-beginner-studio-class-arrival-keys","section-cta-movement-studio-class-fit-question","section-cards-movement-studio-first-visit-route-cards","section-faq-movement-class-first-visit-prep-questions","section-pricing-movement-studio-class-access-comparison","section-process-movement-class-booking-confirm-to-visit","section-features-studio-visit-what-to-share-privacy-list","section-form-movement-studio-class-enquiry-pane","section-gallery-movement-studio-visit-guide-room-photos","section-testimonials-movement-class-visit-reflection-tabs","section-content-movement-studio-session-change-note","section-facts-movement-class-booking-readback-items","section-features-movement-studio-class-transition-notes","section-faq-movement-studio-class-change-questions","section-cards-movement-studio-visit-details-navigation","section-facts-movement-studio-wait-list-status-stubs","section-process-movement-studio-try-and-choose-next"])artDirectionReflowIds.add(id);
+
+for (const layout of ['studio', 'ticket', 'letter']) artDirectionReflowIds.add('section-form-contact-' + layout);
 
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
@@ -439,6 +443,13 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      assert.equal(result.hasForm,true,label+' native form workspace');
      const form=block.locator('.contact-form');const submit=form.locator('button');
      assert.equal(await submit.textContent(),item.content.submit_label);
+     const fields=await form.locator('label').evaluateAll(labels=>labels.map(node=>node.getBoundingClientRect().toJSON()));
+     for(const [index,a] of fields.entries()){
+      for(const b of fields.slice(index+1)){
+       assert.ok(Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1,
+        label+' contact fields have separate writing areas');
+      }
+     }
      for(const field of ['name','email','message']){
       const control=form.locator('[name="'+field+'"]');assert.equal(await control.getAttribute('required'),'');
       assert.equal(await control.getAttribute('maxlength'),String(data.fieldLimits[field]));

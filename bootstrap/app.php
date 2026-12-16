@@ -40,6 +40,8 @@ $app->router()->get('/reset-password', [App\Controllers\PasswordRecoveryControll
 $app->router()->post('/reset-password', [App\Controllers\PasswordRecoveryController::class, 'reset']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
+$app->router()->get('/services/{id}/switch-website', [App\Controllers\CustomerController::class, 'websites']);
 $app->router()->get('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
 $app->router()->post('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
 $app->router()->post('/services/{id}/media/descriptions/review', [App\Controllers\MediaDescriptionsController::class, 'review']);
@@ -47,6 +49,8 @@ $app->router()->post('/services/{id}/media/descriptions/apply', [App\Controllers
 $app->router()->get('/services/{id}/media/descriptions/receipts/{operationKey}', [App\Controllers\MediaDescriptionsController::class, 'receipt']);
 $app->router()->get('/services/{id}/media', [App\Controllers\MediaController::class, 'index']);
 $app->router()->post('/services/{id}/media', [App\Controllers\MediaController::class, 'upload']);
+$app->router()->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
+$app->router()->post('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
@@ -105,6 +109,10 @@ $app->router()->get('/services/{id}/builder/sections/{sectionId}/preview', [App\
 $app->router()->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
 $app->router()->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
 $app->router()->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
+$app->router()->post('/services/{id}/builder/header', [App\Controllers\BuilderSectionsController::class, 'header']);
+$app->router()->post('/services/{id}/builder/footer', [App\Controllers\BuilderSectionsController::class, 'footer']);
+$app->router()->post('/services/{id}/builder/styles', [App\Controllers\BuilderSectionsController::class, 'styles']);
+$app->router()->post('/services/{id}/builder/pages/{pageId}/history', [App\Controllers\BuilderSectionsController::class, 'history']);
 $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);
@@ -124,6 +132,7 @@ $app->router()->post('/services/{id}/builder/project-download', [App\Controllers
 $app->router()->post('/services/{id}/builder/project-draft', [App\Controllers\BuilderProjectPreviewController::class, 'save']);
 $app->router()->get('/services/{id}/builder/project-media/{assetId}', [App\Controllers\BuilderProjectPreviewController::class, 'image']);
 $app->router()->get('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'show']);
+$app->router()->get('/services/{id}/builder/releases/preview', [App\Controllers\BuilderSectionsController::class, 'releasePreview']);
 $app->router()->post('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'update']);
 $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);
 $app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Services;
 
 use DOMDocument;
+use DOMElement;
 use RuntimeException;
 
 /**
  * @phpstan-type Preview array{from:string,to:string,final:string,hops:int}
- * @phpstan-type Issue array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string}
+ * @phpstan-type Issue array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,block:?int}
  * @phpstan-type Report array{redirects:list<Preview>,errors:list<string>,issues:list<Issue>,scanned_pages:int,complete:bool}
  */
 final class BuilderLinkReview
@@ -37,7 +38,12 @@ final class BuilderLinkReview
         $errors = [];
         $complete = true;
 
+        /** @var mixed $page */
         foreach ($pages as $page) {
+            if (!is_array($page)) {
+                $complete = false;
+                continue;
+            }
             $path = self::pagePath((string) ($page['slug'] ?? ''));
             if ($path === null) {
                 $complete = false;
@@ -51,17 +57,17 @@ final class BuilderLinkReview
             // A members-only draft or an unverifiable revision still owns its address.
             $occupiedPaths[$path] = true;
             try {
-                $schema = BuilderPageAccess::publicSchema($page['current_content_json'] ?? null);
+                $public = BuilderPageAccess::publicPage($page['current_content_json'] ?? null);
             } catch (RuntimeException) {
                 continue;
             }
             $eligiblePaths[$path] = true;
             if (count($scannable) < self::MAX_PAGES) {
-                $scannable[$path] = ['page' => $page, 'schema' => $schema];
+                $scannable[$path] = ['page' => $page, 'schema' => $public['schema'], 'indices' => $public['indices']];
             }
         }
         $navigation = array_column($scannable, 'page');
-        foreach ($scannable as $path => ['page' => $page, 'schema' => $schema]) {
+        foreach ($scannable as $path => ['page' => $page, 'schema' => $schema, 'indices' => $indices]) {
             $html = $render($page, $schema, $navigation);
             $document = new DOMDocument();
             if (!$document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
@@ -79,7 +85,7 @@ final class BuilderLinkReview
             foreach ($document->getElementsByTagName('a') as $link) {
                 if ($link->hasAttribute('href')) {
                     $href = $link->getAttribute('href');
-                    $links[$href] ??= trim($link->textContent);
+                    $links[$href] ??= [trim($link->textContent), self::blockNumber($link, $indices)];
                 }
             }
             $documents[$path] = ['id' => (int) $page['id'], 'title' => (string) $page['title'], 'anchors' => $anchors, 'links' => $links];
@@ -99,7 +105,7 @@ final class BuilderLinkReview
 
         $issues = [];
         foreach ($documents as $path => $page) {
-            foreach ($page['links'] as $href => $label) {
+            foreach ($page['links'] as $href => [$label, $block]) {
                 $target = $this->linkTarget((string) $href, $path, $hosts);
                 if ($target === null) {
                     continue;
@@ -130,7 +136,7 @@ final class BuilderLinkReview
                 }
                 $issues[] = ['page_id' => $page['id'], 'page_title' => $page['title'], 'path' => $path,
                     'label' => $label === '' ? 'Link' : mb_strimwidth($label, 0, 120, '…', 'UTF-8'),
-                    'destination' => $address, 'reason' => $reason, 'repair' => $repair];
+                    'destination' => $address, 'reason' => $reason, 'repair' => $repair, 'block' => $block];
             }
         }
 
@@ -280,6 +286,20 @@ final class BuilderLinkReview
         $display = mb_strimwidth($address . ($encoded === '' ? '' : '#' . $encoded), 0, 250, '…', 'UTF-8');
 
         return [self::pagePath($address), $fragment, $display];
+    }
+
+    /** @param list<int> $indices */
+    private static function blockNumber(DOMElement $link, array $indices): ?int
+    {
+        for ($node = $link->parentNode; $node instanceof DOMElement; $node = $node->parentNode) {
+            if (!$node->hasAttribute('data-builder-block')) continue;
+            $slot = filter_var($node->getAttribute('data-link-block'), FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 0, 'max_range' => BuilderBlockStack::MAX_BLOCKS - 1],
+            ]);
+            if ($slot === false || !isset($indices[$slot])) return null;
+            return $indices[$slot] < BuilderBlockStack::MAX_BLOCKS ? $indices[$slot] + 1 : null;
+        }
+        return null;
     }
 
     public static function pagePath(string $value): ?string

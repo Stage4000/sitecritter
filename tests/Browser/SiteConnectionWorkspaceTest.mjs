@@ -10,7 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const reports=[],path='/services/10/connection';
-async function environment(t,width=390,theme='light'){
+async function environment(t,width=390,theme='light',javaScriptEnabled=false){
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./site-connection-fixture.php',import.meta.url))]);
     const completion=once(child,'exit'),lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
     let pending=Promise.resolve(),errors='',browser,context,server,origin;const requests=[],serverErrors=[];
@@ -18,12 +18,13 @@ async function environment(t,width=390,theme='light'){
     function call(input){const answer=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,errors);return JSON.parse(line.value).value;});pending=answer.catch(()=>{});return answer;}
     t.after(async()=>{await context?.close();await browser?.close();if(server)await new Promise(done=>server.close(done));await pending;child.stdin.end();const [code]=await completion;assert.equal(code,0,errors);assert.deepEqual(serverErrors,[]);});
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
-    context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme:theme,acceptDownloads:true});
+    context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled,serviceWorkers:'block',colorScheme:theme,acceptDownloads:true});
     server=createServer(async(req,res)=>{
         try{
             const url=new URL(origin+req.url);let data='';for await(const chunk of req)data+=chunk;
-            if(/^\/assets\/[a-zA-Z0-9._-]+\.(css|webp)$/.test(url.pathname)){
-                res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css':'image/webp'});res.end(readFileSync(new URL('../../public'+url.pathname,import.meta.url)));return;
+            if(/^\/assets\/[a-zA-Z0-9._-]+\.(css|js|webp)$/.test(url.pathname)){
+                const type=url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp';
+                res.writeHead(200,{'Content-Type':type});res.end(readFileSync(new URL('../../public'+url.pathname,import.meta.url)));return;
             }
             if(url.pathname==='/favicon.ico'){res.writeHead(204);res.end();return;}
             assert.match(url.pathname,/^\/services\/10\/connection(?:\/challenge\/[a-f0-9]{32})?$/);
@@ -33,6 +34,7 @@ async function environment(t,width=390,theme='light'){
         }catch(error){serverErrors.push(error.stack);res.writeHead(500,{'Content-Type':'text/plain'});res.end('Disposable fixture request failed.');}
     });
     server.listen(0,'127.0.0.1');await once(server,'listening');origin='http://127.0.0.1:'+server.address().port;
+    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await context.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)}));
     const page=await context.newPage();page.setDefaultTimeout(8000);
     async function capture(name){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow: '+name);
@@ -104,7 +106,13 @@ test('exact stored failure stays readable without JavaScript after a later check
     await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
     await page.getByRole('region',{name:'Latest recorded check'}).getByText('Passed',{exact:true}).nth(2).waitFor();
     const before=requests.filter(r=>r.method==='POST').length;
-    await page.goto(origin+path+'?review_check='+id);
+    const history=page.locator('#connection-history');
+    await activate(page,history.locator(':scope > summary'));
+    const entry=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
+    await activate(page,entry.locator('summary'));
+    const savedReport=entry.getByRole('link',{name:'Read saved check #'+id,exact:true});
+    assert.equal(await savedReport.getAttribute('href'),path+'?review_check='+id);
+    await activate(page,savedReport);
     await page.getByRole('heading',{name:'Saved connection check #'+id,exact:true}).waitFor();
     const results=page.getByRole('region',{name:'Recorded results'});
     assert.deepEqual(await results.locator('dt').allTextContents(),['Public DNS','HTTPS connection','Verification file']);
@@ -327,4 +335,117 @@ test('an exact saved HTTPS report distinguishes expired evidence from live avail
     assert.equal((await call({op:'state'})).calls,1);
     assert.equal(requests.filter(r=>r.method==='POST').length,requestsBefore);
     await capture('expired-saved-observed-certificate');
+});
+
+test('a phone owner can recover a missing file, refresh availability and read the exact report without scripts', async t => {
+    const {page,call,origin,requests,capture} = await environment(t);
+    const target = page.locator('#connection-target');
+    const check = page.getByRole('button',{name:'Run check',exact:true});
+    const download = page.getByRole('link',{name:'Download verification file',exact:true});
+    const open = page.getByRole('link',{name:'Open checked website (new tab)',exact:true});
+    const jumps = async (from,name,id) => {
+        await activate(page,from.getByRole('link',{name,exact:true}));
+        await page.waitForURL(origin+path+'#'+id);
+        assert.equal(await page.evaluate(() => document.activeElement.id),id);
+    };
+    await page.goto(origin+path);
+    await activate(page,target.getByRole('button',{name:'Prepare verification file'}));
+    await waitNotice(page,'Verification file prepared.');
+    assert.ok((await download.boundingBox()).y < 800);
+    assert.equal(await page.getByRole('button',{name:/^Copy /}).count(),0);
+    await jumps(target,'Upload instructions','connection-file-instructions');
+    await call({op:'observer',mode:'missing'});
+    await activate(page,check);
+
+    const diagnosis = target.getByRole('heading',{name:'The file was missing'});
+    await diagnosis.waitFor();
+    assert.ok((await diagnosis.boundingBox()).y < 720,'Diagnosis is on the first phone screen.');
+    assert.ok((await download.boundingBox()).y < 800,'Replacement download is reachable without reading every result.');
+    assert.equal(await open.count(),0);
+    assert.equal(await check.isDisabled(),true);
+    assert.equal(await target.locator('.connection-wait time').getAttribute('datetime'),'2030-04-10T10:01:00Z');
+    await capture('missing-file-recovery');
+    await jumps(target,'Check file placement','connection-file-instructions');
+    await jumps(page.locator('#connection-file-instructions'),'Back to check controls','connection-target');
+    await call({op:'advance',seconds:61});
+    await activate(page,target.getByRole('link',{name:'Refresh availability'}));
+    await target.locator('button:enabled').waitFor();
+    assert.equal(await check.isEnabled(),true);
+    assert.equal((await call({op:'state'})).calls,1,'Following guidance and refreshing only reads saved results.');
+    await call({op:'observer',mode:'passed'});
+    await activate(page,check);
+    await target.getByRole('heading',{name:'The file matched over HTTPS'}).waitFor();
+    assert.equal(await open.count(),1);
+    await jumps(target,'See saved results','connection-latest');
+
+    const latest = page.locator('#connection-latest');
+    const report = latest.getByRole('link',{name:'Read saved report',exact:true});
+    const id = new URL(await report.getAttribute('href'),origin).searchParams.get('review_check');
+    assert.match(id,/^[1-9][0-9]*$/);
+    const attachment = latest.getByRole('link',{name:'Download connection summary'});
+    assert.equal(new URL(await attachment.getAttribute('href'),origin).searchParams.get('summary_check'),id);
+    await activate(page,report);
+    await page.getByRole('heading',{name:'Saved connection check #'+id,exact:true}).waitFor();
+    await call({op:'hold',enabled:true});
+    await activate(page,page.getByRole('link',{name:'Open current website connection'}));
+    await target.getByRole('heading',{name:'Checks are paused'}).waitFor();
+    assert.equal(await open.count(),0);
+    assert.equal(await download.count(),0,'The held service cannot serve an attachment.');
+    assert.equal(await check.isDisabled(),true);
+    assert.equal((await call({op:'state'})).calls,2);
+    assert.equal(requests.filter(request=>request.method==='POST').length,3);
+});
+
+test('copy controls use only visible public file details and select text when clipboard access is denied', async t => {
+    const {page,call,origin,requests,capture} = await environment(t,320,'dark',true);
+    await page.addInitScript(() => {
+        window.testWrites = [];
+        Object.defineProperty(navigator,'clipboard',{value:{
+            async writeText(value) {
+                if (window.denyTestWrite) throw new Error('No clipboard access');
+                window.testWrites.push(value);
+            },
+        }});
+    });
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file'}));
+    await waitNotice(page,'Verification file prepared.');
+    await page.addStyleTag({content:'html{font-size:200%!important}'});
+    const filename = await page.locator('#connection-file-name').textContent();
+    const address = await page.locator('#connection-file-address').textContent();
+    assert.match(filename,/^sitecritter-connection-[a-f0-9]{32}\.txt$/);
+    assert.equal(address,'https://example.com/'+filename);
+    const writes = () => page.evaluate(() => window.testWrites);
+    assert.deepEqual(await writes(),[]);
+    await activate(page,page.getByRole('button',{name:'Copy filename'}));
+    await waitNotice(page,'Filename copied.');
+    await activate(page,page.getByRole('button',{name:'Copy address'}));
+    await waitNotice(page,'Address copied.');
+    assert.deepEqual(await writes(),[filename,address]);
+
+    await page.evaluate(() => {window.denyTestWrite = true;});
+    await activate(page,page.getByRole('button',{name:'Copy address'}));
+    await waitNotice(page,'Copy was unavailable.');
+    assert.equal(await page.evaluate(() => window.getSelection().toString()),address);
+    assert.equal(await page.evaluate(() => document.activeElement.id),'connection-file-address');
+    assert.deepEqual(await writes(),[filename,address]);
+    assert.equal((await call({op:'state'})).calls,0);
+    assert.equal(requests.filter(request=>request.method==='POST').length,1);
+    await capture('copy-fallback');
+});
+
+test('the tablet website menu keeps the first connection action and all domain links keyboard reachable', async t => {
+    const {page,origin,call} = await environment(t,1024,'dark');
+    await page.goto(origin+path);
+    const nav = page.locator('.site-connection > .site-navigation');
+    const prepare = page.getByRole('button',{name:'Prepare verification file'});
+    assert.ok((await prepare.boundingBox()).y < 700);
+    const toggle = nav.locator('summary');
+    await activate(page,toggle);
+    const link = nav.getByRole('link',{name:'Connect domain',exact:true});
+    await reach(page,link);
+    assert.equal(await link.getAttribute('href'),'/services/10#primary-domain');
+    await activate(page,toggle);
+    await reach(page,prepare);
+    assert.equal((await call({op:'state'})).calls,0);
 });

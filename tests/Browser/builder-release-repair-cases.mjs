@@ -28,6 +28,10 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
         }
         if (url.origin === origin) {
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+            if (/^\/assets\/(?:builder-website-preview\.(?:css|js)|builder-website-document\.js|builder-canvas-preview\.js)$/.test(url.pathname)) {
+                return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',
+                    body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
             if (/^\/assets\/(app\.css|panel-product\.css|block-studio\.css|sitecritter-guide-mascot\.webp|scenes\/sitecritter-release-scene-v1-640\.webp)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});

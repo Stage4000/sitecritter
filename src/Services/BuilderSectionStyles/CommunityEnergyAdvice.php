@@ -115,6 +115,7 @@ final class CommunityEnergyAdvice
 [data-builder-block][data-layout="section-facts-community-energy-session-visit-placard"] .builder-fact-list>li:nth-child(2){grid-column:span 9}
 [data-builder-block][data-layout="section-facts-community-energy-session-visit-placard"] .builder-fact-list>li:nth-child(3){grid-column:span 8}
 [data-builder-block][data-layout="section-facts-community-energy-session-visit-placard"] .builder-fact-list>li:nth-child(4){grid-column:span 4}
+[data-builder-block][data-layout="section-facts-community-energy-session-visit-placard"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-neighborhood-energy-question-hour-door"]>.shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-cta-neighborhood-energy-question-hour-door"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-neighborhood-energy-question-hour-door"]>.shell .content-copy{grid-area:2/1/span 2/2}

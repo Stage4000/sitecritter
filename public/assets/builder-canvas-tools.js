@@ -1,6 +1,96 @@
+import {createCanvasLibrary} from './builder-canvas-library.js?v=1';
+import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=1';
+
+// Page changes are navigation, never a silent save. If the active page has
+// pending edits, leave this tab intact and explain where the link will open.
+function createPages({dialog, form, signal, beforeOpen, setup}) {
+    const toggle = dialog.querySelector('[data-canvas-pages]');
+    const drawer = dialog.querySelector('#visual-pages');
+    const current = drawer.querySelector('[data-current-page]');
+    const search = drawer.querySelector('[data-page-filter]');
+    const rows = Array.from(drawer.querySelectorAll('li'));
+    const count = drawer.querySelector('[data-page-count]');
+    const note = drawer.querySelector('#visual-pages-note');
+    const links = drawer.querySelectorAll('a');
+    const first = () => drawer.querySelector('li:not([hidden]) > :is(a,button)');
+    connectPageGallery({dialog, form, signal});
+
+    function filter() {
+        const terms = search.value.toLowerCase().trim().split(/\s+/);
+        let matches = 0;
+        for (const row of rows) {
+            const title = row.querySelector('strong').textContent;
+            const address = row.querySelector('small').textContent;
+            const text = (title + ' ' + address).toLowerCase();
+            row.hidden = !terms.every(term => text.includes(term));
+            if (!row.hidden) matches++;
+        }
+        count.textContent = matches
+            ? matches + ' of ' + rows.length + (rows.length === 1 ? ' page' : ' pages')
+            : 'No matching pages. Try another name or address.';
+    }
+
+    function update() {
+        if (drawer.hidden) return;
+        const field = name => form.elements.namedItem(name).value.trim();
+        current.querySelector('strong').textContent = field('title') || 'Untitled page';
+        current.querySelector('small').textContent = field('slug') || 'Choose a page address';
+        const preserve = preservePage(form);
+        for (const link of links) {
+            if (preserve) {
+                link.target = '_blank';
+                link.setAttribute('aria-describedby', note.id);
+            } else {
+                link.removeAttribute('target');
+                link.removeAttribute('aria-describedby');
+            }
+        }
+        note.hidden = !preserve;
+        note.textContent = preserve ? 'Other pages open in a new tab to keep your edits here.' : '';
+        filter();
+    }
+
+    function close() {
+        if (drawer.hidden) return;
+        drawer.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.focus();
+    }
+
+    toggle.addEventListener('click', () => {
+        if (!drawer.hidden) { close(); return; }
+        beforeOpen();
+        toggle.setAttribute('aria-expanded', 'true');
+        drawer.hidden = false;
+        search.value = '';
+        update();
+        drawer.scrollTop = 0;
+        search.focus({preventScroll: true});
+    });
+    drawer.querySelector('[data-close-pages]').addEventListener('click', close);
+    current.addEventListener('click', () => { close(); setup(); });
+    search.addEventListener('input', filter);
+    search.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            first()?.focus();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            first()?.click();
+        }
+    });
+    const observer = new MutationObserver(update);
+    observer.observe(form, {attributes: true, attributeFilter: ['aria-busy', 'data-draft-paused', 'data-unsaved']});
+    form.addEventListener('builder:draft-saved', update, {signal});
+    form.addEventListener('input', update, {signal});
+    signal.addEventListener('abort', () => observer.disconnect(), {once: true});
+    return {close, get open() { return !drawer.hidden; }};
+}
+
 // The page editor has one picker, including its private library and current
 // restrictions. Temporarily dock that picker on the canvas instead of copying it.
-export function createCanvasTools({dialog, library, read, pick, reorder, inserted, commit, signal}) {
+export function createCanvasTools({dialog, form, library, read, pick, reorder, inserted, commit, setup, signal}) {
     const find = selector => dialog.querySelector(selector);
     const layers = find('.visual-layers');
     const list = find('[data-layer-list]');
@@ -11,6 +101,11 @@ export function createCanvasTools({dialog, library, read, pick, reorder, inserte
     const placement = find('.visual-placement');
     const sides = tray.querySelectorAll('[data-place]');
     const {palette} = library;
+    const browser = createCanvasLibrary({dialog, signal});
+    const pages = createPages({
+        dialog, form, signal, setup,
+        beforeOpen() { hide(); commit(); },
+    });
     const home = document.createComment('block picker');
     let count = 0;
 
@@ -103,6 +198,7 @@ export function createCanvasTools({dialog, library, read, pick, reorder, inserte
     }
 
     function hide() {
+        pages.close();
         if (!tray.hidden) library.close();
         hideLayers();
     }
@@ -111,27 +207,31 @@ export function createCanvasTools({dialog, library, read, pick, reorder, inserte
         for (const button of sides) button.setAttribute('aria-pressed', String(button.dataset.place === side));
     }
 
-    function openLibrary() {
+    function openLibrary(side = 'after') {
         if (add.disabled) return;
         commit();
         if (!tray.hidden) { hide(); return; }
+        pages.close();
         hideLayers();
         const {labels, index} = read();
         count = labels.length;
         placement.hidden = !count;
         find('[data-place-target]').textContent = labels[index] || '';
-        place('after');
+        place(side);
         palette.replaceWith(home);
         find('[data-palette-slot]').append(palette);
         tray.hidden = false;
         add.setAttribute('aria-expanded', 'true');
         library.open(index, add);
+        if (side === 'before') library.place(side);
+        browser.open();
         tray.scrollTop = 0;
-        palette.querySelector('[data-palette-search]').focus({preventScroll: true});
+        palette.querySelector('[data-palette-search]').focus();
     }
 
     palette.addEventListener('builder:palette-closed', () => {
         if (tray.hidden) return;
+        browser.close();
         home.replaceWith(palette);
         tray.hidden = true;
         add.setAttribute('aria-expanded', 'false');
@@ -169,13 +269,17 @@ export function createCanvasTools({dialog, library, read, pick, reorder, inserte
         showLayers();
         search.focus();
     });
-    add.addEventListener('click', openLibrary);
-    find('[data-blank-add]').addEventListener('click', openLibrary);
+    add.addEventListener('click', () => openLibrary());
+    find('[data-blank-add]').addEventListener('click', () => openLibrary());
     return {
         hide, openLibrary,
         update() {
             if (!layers.hidden) layerRows();
+            if (!tray.hidden) {
+                const {index, labels} = read();
+                find('[data-place-target]').textContent = labels[index] || '';
+            }
         },
-        get open() { return !layers.hidden || !tray.hidden; },
+        get open() { return pages.open || !layers.hidden || !tray.hidden; },
     };
 }

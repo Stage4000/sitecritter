@@ -55,8 +55,15 @@ final class BuilderPublicationView
         $releases = self::releases($context['releases'] ?? null);
         $report = self::report($context['report'] ?? null);
         $releaseIssues = $report['issues'] ?? [];
+        $linkRevisions = array_column($savedPages, 'current_revision_id', 'id');
         $checked = $candidateId !== null && $reviewManifest !== null && $release_error === null;
         $canSelect = $checked && $submitted === null;
+        $roles = (array) ($actor['roles'] ?? []);
+        $canPreviewWebsite = $canSelect && ($service['status'] ?? null) === 'active'
+            && !isset($service['parent_hold_service_id']) && in_array('customer', $roles, true)
+            && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
+            && ($actor['support_mode'] ?? null) !== 'admin_switch'
+            && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
         $alreadySelected = $checked && $selected_error === null && $candidateId === $selectedId;
         $pageCount = count($reviewPageBindings);
         $redirectCount = count($nextRedirects);
@@ -170,7 +177,7 @@ final class BuilderPublicationView
                 <a href="#redirect-draft">Return to your edits</a>
             <?php elseif ($savedPages === []): ?>
                 <h2 id="builder-release-state">Start with a homepage</h2>
-                <a href="/services/<?= $serviceId ?>/builder/pages/create">Create your first page</a>
+                <a href="/services/<?= $serviceId ?>/builder/pages/create#design">Create your first page</a>
             <?php elseif ($prioritizeLinks): ?>
                 <h2 id="builder-release-state"><?= $blockingCount ?> saved <?= $blockingCount === 1 ? 'link needs' : 'links need' ?> review</h2>
                 <a href="#saved-link-checks">See what needs fixing</a>
@@ -183,6 +190,9 @@ final class BuilderPublicationView
             <?php elseif ($alreadySelected): ?>
                 <h2 id="builder-release-state">This version is already selected</h2>
                 <a href="/services/<?= $serviceId ?>#site-health">View launch checklist</a>
+            <?php elseif (($context['preview_matches'] ?? false) === true): ?>
+                <h2 id="builder-release-state">This version matches your preview</h2>
+                <a href="#saved-link-checks">Continue to link checks</a>
             <?php else: ?>
                 <h2 id="builder-release-state">Ready for your review</h2>
                 <a href="#release-saved-pages">Preview pages first</a>
@@ -236,8 +246,24 @@ final class BuilderPublicationView
     </section>
     <?php if ($prioritizeLinks): ?><?= $linkCheckMarkup ?><?php endif; ?>
     <section class="release-pages" aria-labelledby="release-saved-pages">
-        <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
-        <p>Preview or edit a page in a new tab. After saving, return here and recheck your pages.</p>
+        <div class="release-pages-heading">
+            <div>
+                <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
+                <p>Preview saved versions or edit a page in a new tab. After saving, return here and recheck your pages.</p>
+            </div>
+            <?php if ($canPreviewWebsite): ?>
+                <button type="button" data-preview-candidate="<?= self::escape($candidateId) ?>"
+                        data-service="<?= $serviceId ?>" aria-haspopup="dialog" hidden>
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                        <path d="M21 12V4H3v16h9M3 9h18M13 13l8 3-3 1.5L16.5 21z"/><circle cx="6.5" cy="6.5" r=".5"/>
+                    </svg>
+                    Preview website
+                </button>
+                <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
+                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
+                <script type="module" src="/assets/builder-website-preview.js?v=1"></script>
+            <?php endif; ?>
+        </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
         <?php if ($comparePages && $changedRows > 0 && count($savedPages) > $changedRows): ?>
             <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only</label>
@@ -617,7 +643,7 @@ final class BuilderPublicationView
         return $releases;
     }
 
-    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,optional:bool}>,scanned_pages:?int}|null */
+    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,optional:bool,block:?int}>,scanned_pages:?int}|null */
     private static function report(mixed $value): ?array
     {
         if (!is_array($value)) {
@@ -632,9 +658,11 @@ final class BuilderPublicationView
                 || !is_string($row['destination'] ?? null) || !is_string($row['reason'] ?? null) || !is_string($row['repair'] ?? null)) {
                 return ['complete' => false, 'hasErrors' => true, 'issues' => $issues, 'scanned_pages' => null];
             }
+            $position = self::integer($row['block'] ?? null);
             $issues[] = ['page_id' => $id, 'page_title' => $row['page_title'], 'path' => $row['path'],
                 'label' => self::text($row['label'] ?? null) ?? 'Link',
                 'optional' => $row['reason'] === BuilderLinkReview::REDIRECT_ADVICE,
+                'block' => $position >= 1 && $position <= 30 ? $position : null,
                 'destination' => $row['destination'], 'reason' => $row['reason'], 'repair' => $row['repair']];
         }
         return ['complete' => ($value['complete'] ?? false) === true,

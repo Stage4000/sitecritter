@@ -1,0 +1,248 @@
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=3';
+
+export function preservePage(form) {
+    return form.dataset.unsaved === 'true' || form.dataset.draftPaused === 'true'
+        || form.getAttribute('aria-busy') === 'true';
+}
+
+// Templates can describe a whole site. Show the owner which other pages
+// a single selection links to before the read-only preview strips its URLs.
+// The saved-site release review still decides whether those links resolve.
+function linkedPages(doc) {
+    const links = new Set();
+    for (const anchor of doc.querySelectorAll('main a[href]')) {
+        const path = anchor.getAttribute('href').split(/[?#]/, 1)[0];
+        if (/^\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\/?$/i.test(path)) links.add(path.replace(/\/$/, ''));
+    }
+    const paths = [...links];
+    if (!paths.length) return '';
+    if (paths.length > 2 || paths.join('').length > 55) return 'Check links to ' + paths.length + ' other pages before publishing.';
+    return 'Check ' + paths.join(' and ') + ' before publishing. Only this page will be added.';
+}
+
+// Browsing never substitutes blocks into the current page. Each action goes
+// through the existing new-page route and starts a separate, unsaved draft.
+export function connectPageGallery({dialog, form, signal}) {
+    const template = dialog.querySelector('template[data-starter-dialog]');
+    for (const opener of dialog.querySelectorAll('[data-page-gallery]')) {
+        opener.addEventListener('click', () => {
+            const panel = template.content.querySelector('dialog').cloneNode(true);
+            openGallery({dialog, form, signal, panel, opener});
+        });
+    }
+}
+
+function openGallery({dialog, form, signal, panel, opener}) {
+    const find = selector => panel.querySelector(selector);
+    const all = selector => Array.from(panel.querySelectorAll(selector));
+    const title = find('h2');
+    const initialTitle = title.textContent;
+    const browse = find('.starter-browse');
+    const inspect = find('.starter-inspect');
+    const search = find('input');
+    const clear = find('[data-starter-clear]');
+    const count = find('[data-starter-count]');
+    const filters = all('[data-filter]');
+    const back = find('[data-starter-back]');
+    const blank = find('[data-starter-blank]');
+    const use = find('[data-starter-use]');
+    const note = find('#starter-action-note');
+    const viewport = find('[data-starter-preview]');
+    const wait = find('.starter-wait');
+    const retry = wait.querySelector('button');
+    const steps = all('[data-starter-step]');
+    const widths = all('[data-starter-width]');
+    const entries = all('[data-starter-page]').map(button => {
+        const card = button.closest('article');
+        const group = card.querySelector('strong').textContent;
+        const set = card.dataset.kind === 'set';
+        const name = set ? button.textContent.trim() + ' · ' + group : group;
+        const terms = set ? name + ' ' + card.querySelector('.starter-caption > span').textContent
+            : card.textContent + ' ' + new URL(button.dataset.starterPage, location.origin).searchParams.get('design');
+        return {button, name, kind: card.dataset.kind, terms: terms.toLowerCase()};
+    });
+    let matches = [];
+    let filter = '';
+    let selected;
+    let linkReminder = '';
+    let size = 'fit';
+    let timer;
+
+    function refreshActions() {
+        const preserve = preservePage(form);
+        for (const a of [blank, use]) {
+            if (preserve) {
+                a.target = '_blank';
+                a.setAttribute('aria-describedby', note.id);
+            } else {
+                a.removeAttribute('target');
+                a.removeAttribute('aria-describedby');
+            }
+        }
+        const action = preserve ? 'Opens in a new tab to keep your edits here.'
+            : selected ? 'You can edit every block before saving.' : 'Preview a design to start one new page.';
+        note.textContent = linkReminder ? linkReminder + (preserve ? ' ' + action : '') : action;
+    }
+
+    function filterPages() {
+        const terms = search.value.trim().toLowerCase().split(/\s+/);
+        matches = entries.filter(item => {
+            item.button.hidden = (filter && item.kind !== filter) || !terms.every(term => item.terms.includes(term));
+            return !item.button.hidden;
+        });
+        for (const card of all('[data-kind]')) card.hidden = !card.querySelector('[data-starter-page]:not([hidden])');
+        for (const button of filters) button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+        count.textContent = matches.length
+            ? matches.length + (matches.length === 1 ? ' page' : ' pages')
+            : 'No pages found. Try another search.';
+        clear.hidden = !filter && !search.value;
+        find('.starter-results-pane').scrollTop = 0;
+    }
+
+    const resize = new ResizeObserver(() => fitPreview(viewport, size));
+    const observer = new MutationObserver(refreshActions);
+
+    function discard() {
+        clearTimeout(timer);
+        linkReminder = '';
+        viewport.replaceChildren();
+        use.hidden = true;
+        use.removeAttribute('href');
+    }
+
+    function close() {
+        signal.removeEventListener('abort', close);
+        resize.disconnect();
+        observer.disconnect();
+        discard();
+        panel.close();
+        panel.remove();
+        if (!signal.aborted) opener.focus();
+    }
+
+    function showResults() {
+        discard();
+        title.textContent = initialTitle;
+        title.removeAttribute('title');
+        inspect.hidden = back.hidden = true;
+        browse.hidden = blank.hidden = false;
+        const button = selected.button;
+        selected = null;
+        refreshActions();
+        button.focus({preventScroll: true});
+        button.scrollIntoView({block: 'nearest'});
+    }
+
+    function shortcuts(event) {
+        event.stopPropagation();
+        if (event.isComposing || event.defaultPrevented) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            if (selected) showResults();
+            else close();
+        } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+        }
+    }
+
+    function preview(item) {
+        const first = !selected;
+        selected = item;
+        discard();
+        const index = matches.indexOf(item);
+        title.textContent = item.name;
+        title.title = item.name;
+        find('[data-starter-position]').textContent = (index + 1) + ' / ' + matches.length;
+        for (const step of steps) step.disabled = !matches[index + Number(step.dataset.starterStep)];
+        browse.hidden = blank.hidden = true;
+        inspect.hidden = back.hidden = false;
+        refreshActions();
+        if (first || document.activeElement === retry || !panel.contains(document.activeElement)) back.focus();
+        wait.hidden = false;
+        retry.hidden = true;
+        wait.querySelector('span').textContent = 'Preparing preview…';
+        viewport.setAttribute('aria-busy', 'true');
+        fitPreview(viewport, size);
+
+        const page = new URL(item.button.dataset.starterPage, location.origin);
+        const source = new URL(page);
+        source.searchParams.set('design_preview', '1');
+        const frame = previewFrame('Preview of ' + item.name);
+        frame.style.visibility = 'hidden';
+        function fail() {
+            if (!frame.isConnected) return;
+            discard();
+            viewport.setAttribute('aria-busy', 'false');
+            wait.querySelector('span').textContent = 'This page is unavailable. Try again or choose another design.';
+            retry.hidden = false;
+        }
+        frame.addEventListener('load', () => {
+            if (!frame.isConnected) return;
+            const doc = frame.contentDocument;
+            if (doc?.URL !== source.href || !doc.querySelector('main [data-builder-block]') || doc.querySelector('form')) {
+                fail();
+                return;
+            }
+            clearTimeout(timer);
+            linkReminder = linkedPages(doc);
+            refreshActions();
+            makeReadOnly(doc);
+            doc.addEventListener('keydown', shortcuts);
+            frame.style.visibility = '';
+            wait.hidden = true;
+            viewport.setAttribute('aria-busy', 'false');
+            page.hash = 'design';
+            use.href = page.href;
+            use.hidden = false;
+        }, {once: true});
+        timer = setTimeout(fail, 15000);
+        frame.src = source.href;
+        viewport.append(frame);
+    }
+
+    for (const item of entries) item.button.addEventListener('click', () => preview(item));
+    for (const button of filters) {
+        button.addEventListener('click', () => { filter = button.dataset.filter; filterPages(); });
+    }
+    for (const step of steps) {
+        step.addEventListener('click', () => {
+            const item = matches[matches.indexOf(selected) + Number(step.dataset.starterStep)];
+            if (item) preview(item);
+            if (step.disabled) steps.find(other => !other.disabled)?.focus();
+        });
+    }
+    for (const width of widths) {
+        width.addEventListener('click', () => {
+            size = width.dataset.starterWidth;
+            for (const other of widths) other.setAttribute('aria-pressed', String(other === width));
+            fitPreview(viewport, size);
+        });
+    }
+    search.addEventListener('input', filterPages);
+    search.addEventListener('keydown', event => {
+        if (event.isComposing || !matches.length) return;
+        if (event.key === 'ArrowDown' || event.key === 'Enter') {
+            event.preventDefault();
+            if (event.key === 'ArrowDown') matches[0].button.focus();
+            else preview(matches[0]);
+        }
+    });
+    clear.addEventListener('click', () => {
+        filter = search.value = '';
+        filterPages();
+        search.focus();
+    });
+    retry.addEventListener('click', () => preview(selected));
+    back.addEventListener('click', showResults);
+    find('[data-starter-close]').addEventListener('click', close);
+    panel.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    panel.addEventListener('keydown', shortcuts);
+    signal.addEventListener('abort', close, {once: true});
+    observer.observe(form, {attributes: true, attributeFilter: ['aria-busy', 'data-draft-paused', 'data-unsaved']});
+    dialog.append(panel);
+    refreshActions();
+    filterPages();
+    panel.showModal();
+    resize.observe(viewport);
+    if (matchMedia('(pointer: fine)').matches) search.focus({preventScroll: true});
+}

@@ -23,7 +23,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
     [$workspaceSection] = $scope('workspaceSection');
 }
 ?><div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
-<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-2">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-3">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
@@ -147,8 +147,11 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         <?php endif; ?>
     </form>
 
+    <?php $siteAccent = ($website['theme']['site_styles']['source'] ?? '') === 'site'
+        ? \App\Services\BuilderSiteSettings::fullAccent($website['theme']['accent'] ?? null) : ''; ?>
     <form
         id="builder-editor-form"
+        data-site-accent="<?= e($siteAccent) ?>"
         data-unsaved="<?= !empty($draft_unsaved) ? 'true' : 'false' ?>"
         data-inline-draft="<?= $mode === 'edit' ? 'true' : 'false' ?>"
         data-draft-paused="<?= !empty($draft_inline_paused) ? 'true' : 'false' ?>"
@@ -280,8 +283,13 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                             <?php endif; ?>
                         </div>
                         <div class="mb-3">
+                            <?php
+                            // Older drafts accept #rgb. A native color input needs #rrggbb or it silently submits black.
+                            $pageAccent = \App\Services\BuilderSiteSettings::fullAccent($editor['accent_color'] ?? null);
+                            ?>
                             <label class="form-label" for="page-accent">Accent color</label>
-                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e($pageAccent) ?>">
+                            <p class="form-text" data-site-color-note<?= $siteAccent === '' ? ' hidden' : '' ?>>Site styles use <strong><?= e(strtoupper($siteAccent)) ?></strong> on every page. Your page accent stays saved for later.</p>
                         </div>
 </details></section>
         <div class="card table-card mb-4 builder-action-bar">
@@ -312,7 +320,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 <ul data-draft-errors class="mb-2" hidden></ul>
                 <a data-draft-recovery class="btn btn-outline-secondary" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved page in a new tab to compare</a>
             </div>
-            <p data-draft-loaded-guidance class="small text-muted" hidden>Quality checks and revision history reflect when you opened this editor. <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved copy</a> to check them again.</p>
+            <p data-draft-loaded-guidance class="small text-muted" hidden>The checks and revision list below reflect the draft you opened. <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved copy</a> to check them again.</p>
         <?php endif; ?>
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
@@ -461,9 +469,18 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                             <h2 class="h5 mb-3" id="builder-revision-history" tabindex="-1">Revision history</h2>
                             <?php $restoreEnabled = empty($draft_unsaved) && ($access_policy ?? null) === null && (int) ($page['current_revision_id'] ?? 0) > 0; ?>
                             <?php if ($restoreEnabled): ?>
-                                <p class="small text-body-secondary">Restore an earlier design as a new draft. This replaces the open editor’s content, not its address or live page.</p>
+                                <?php if (!empty($canvasHasHistory)): ?>
+                                    <button type="button" data-compare-page-history hidden aria-haspopup="dialog"
+                                            class="btn btn-outline-primary mb-2" style="min-height:44px">Compare saved blocks</button>
+                                <?php endif; ?>
+                                <p class="small text-body-secondary" data-restore-explanation>Restore an earlier design as a new draft. The page address and live site stay the same.</p>
+                                <p class="small text-body-secondary" data-restore-paused hidden>
+                                    This list reflects the draft you opened.
+                                    <a href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>#builder-revision-history"
+                                       target="_blank" rel="noopener noreferrer">Open the latest history in a new tab</a> to restore a full design.
+                                </p>
                             <?php endif; ?>
-                            <div class="vstack gap-2">
+                            <fieldset class="vstack gap-2" data-revision-actions aria-labelledby="builder-revision-history">
                                 <?php foreach ($page['revisions'] as $revision): ?>
                                     <div class="border rounded p-2 bg-body-tertiary small d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                         <span>Revision <?= e((string) $revision['revision_number']) ?></span>
@@ -479,7 +496,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                                         <?php endif; ?>
                                     </div>
                                 <?php endforeach; ?>
-                            </div>
+                            </fieldset>
                         </div>
                     </div>
                 <?php endif; ?>
@@ -519,7 +536,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                                 <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
                                     <iframe
                                         class="builder-preview-frame"
-                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview"
+                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview?embedded=1"
                                         loading="lazy"
                                         title="Page preview"
                                         style="height: <?= e((string) $initialPreviewPreset['height']) ?>px;"
@@ -1212,7 +1229,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 const next = current.cloneNode(false);
                 if (!(next instanceof HTMLIFrameElement)) return;
                 const source = previewFrame.getAttribute('src');
-                next.src = revision ? source + '?reviewed_revision=' + revision : source;
+                next.src = revision ? source + '&reviewed_revision=' + encodeURIComponent(revision) : source;
                 next.loading = revision ? 'lazy' : 'eager';
                 current.replaceWith(next);
             };
@@ -1341,4 +1358,4 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-3" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-4" defer></script><?php endif; ?>

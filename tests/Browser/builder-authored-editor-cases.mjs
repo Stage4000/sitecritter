@@ -133,7 +133,15 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
   assert.ok(categories.size>=4,'mixed page proves interoperability across categories');
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
-  const saving=e.page.waitForResponse(r=>r.url()===origin+builder+'/pages/'+e.ready.contact&&r.request().method()==='POST');await keyboard(e.page,e.page.locator('#builder-save-button'));assert.equal((await saving).status(),200);await e.page.getByText(/Draft saved/).first().waitFor();
+  // Walking the full keyboard order can take longer than the response budget.
+  // Keep the focus and target-size checks, then measure the save from Enter.
+  await tabTo(e.page,e.page.locator('#builder-save-button'));
+  const [saveResponse] = await Promise.all([
+   e.page.waitForResponse(r=>r.url()===origin+builder+'/pages/'+e.ready.contact&&r.request().method()==='POST'),
+   e.page.keyboard.press('Enter'),
+  ]);
+  assert.equal(saveResponse.status(),200);
+  await e.page.getByText(/Draft saved/).first().waitFor();
   await keyboard(e.page,e.page.getByRole('link',{name:'3. Saved preview',exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'Refresh preview',exact:true}));
   const frame=e.page.frameLocator('iframe[title="Page preview"]');for(const d of selected)await frame.locator('[data-builder-block][data-layout="'+d.id+'"]').getByRole('heading',{name:d.content.heading,exact:true}).waitFor();
   assert.equal(await frame.locator('form.contact-form').count(),0,'preview cannot submit the public form');

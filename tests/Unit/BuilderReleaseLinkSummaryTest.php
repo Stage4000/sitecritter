@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 return [
     'Checked release view distinguishes no pages, clean results, incomplete review and release errors' => static function (): void {
-        $render = static function (?array $report, ?string $release_error = null): string {
+        $render = static function (?array $report, ?string $release_error = null, array $pages = []): string {
             $service = ['id' => 317, 'service_type' => 'website_hosting'];
-            $website = ['name' => 'Fixture', 'pages' => []];
+            $website = ['name' => 'Fixture', 'pages' => $pages];
             $authUser = ['roles' => ['customer']];
             $redirect_state = ['revision' => 1, 'selected_release_id' => null, 'omitted_json' => '[]', 'rules_text' => ''];
             $publication_error = $publication_notice = null;
@@ -56,5 +56,22 @@ return [
         test_assert_true(preg_match('/1 destination across\s+2 saved pages/', $shared) === 1);
         test_assert_same(1, substr_count($shared, 'href="/services/317/builder/pages/45">'));
         test_assert_same(1, substr_count($shared, 'href="/services/317/builder/pages/46">'));
+
+        $groupedBlocks = [
+            $sharedIssues[0] + ['block' => 3, 'label' => 'Find a workshop'],
+            $sharedIssues[1] + ['block' => 2, 'label' => 'Book a place'],
+        ];
+        $pages = [
+            ['id' => 45, 'title' => 'Services', 'slug' => '/services', 'current_revision_id' => 52],
+            ['id' => 46, 'title' => 'Team services', 'slug' => '/team/services', 'current_revision_id' => 67],
+        ];
+        $withBlocks = $render(['issues' => $groupedBlocks] + $base, null, $pages);
+        test_assert_same(1, substr_count($withBlocks, '<li class="release-link-group"'));
+        test_assert_same(1, substr_count($withBlocks, 'href="/services/317/builder/pages/45#design-3-link-52">'));
+        test_assert_same(1, substr_count($withBlocks, 'href="/services/317/builder/pages/46#design-2-link-67">'));
+        $groupedBlocks[1]['block'] = 31;
+        $withFallback = $render(['issues' => $groupedBlocks] + $base, null, $pages);
+        test_assert_same(1, substr_count($withFallback, 'href="/services/317/builder/pages/46">'));
+        test_assert_true(!str_contains($withFallback, '#design-31-link-'));
     },
 ];

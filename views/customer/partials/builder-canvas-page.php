@@ -1,0 +1,96 @@
+<?php
+// Moving an existing homepage requires the two-page confirmation in Builder.
+$canvasHome = 'available';
+foreach (($website['pages'] ?? []) as $canvasPage) {
+    if (($canvasPage['slug'] ?? null) !== '/' && empty($canvasPage['is_homepage'])) {
+        continue;
+    }
+    if ((int) ($canvasPage['id'] ?? 0) !== (int) ($page['id'] ?? 0)) {
+        $canvasHome = 'other';
+        break;
+    }
+    if (($canvasPage['slug'] ?? null) === '/' && !empty($canvasPage['is_homepage'])) {
+        $canvasHome = 'current';
+    }
+}
+?>
+<section data-visual-page data-home="<?= e($canvasHome) ?>" aria-labelledby="visual-page-heading" hidden>
+    <div class="visual-page-head">
+        <button type="button" data-page-back aria-label="Back to block settings" title="Back to block settings">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <h3 id="visual-page-heading">Page settings</h3>
+    </div>
+    <div class="visual-page-body">
+        <div class="visual-page-group">
+            <label class="studio-field">
+                <span class="studio-label">Page title</span>
+                <input type="text" data-page-field="title" required autocomplete="off">
+            </label>
+            <label class="studio-field">
+                <span class="studio-label">Page address</span>
+                <input type="text" data-page-field="slug" placeholder="/about" required autocomplete="off"
+                       autocapitalize="none" spellcheck="false" aria-describedby="visual-address-help">
+            </label>
+            <p id="visual-address-help"></p>
+            <?php if ($mode === 'create'): ?>
+                <button type="button" data-address-suggestion hidden></button>
+            <?php endif; ?>
+            <label class="visual-page-switch">
+                Set as homepage
+                <input type="checkbox" data-page-field="is_homepage" aria-describedby="visual-address-help">
+            </label>
+            <label class="visual-page-switch">
+                Show in site menu
+                <input type="checkbox" data-page-field="hide_from_navigation" aria-describedby="visual-menu-help">
+            </label>
+            <p id="visual-menu-help" hidden></p>
+            <?php if ($sectionLibraryAllowed): ?>
+                <button type="button" data-site-header class="studio-button" aria-haspopup="dialog">Header &amp; menu</button>
+                <button type="button" data-site-footer class="studio-button" aria-haspopup="dialog">Site footer</button>
+                <button type="button" data-site-styles class="studio-button" aria-haspopup="dialog">Site styles</button>
+                <?php if ($canvasHasHistory): ?>
+                    <button type="button" data-history-open class="studio-button" aria-haspopup="dialog">Page history</button>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+        <?php $headerAccent = false; require __DIR__ . '/builder-accent-controls.php'; ?>
+        <p data-site-color-note hidden>Site styles use <strong></strong> on every page. Your page accent stays saved for later.</p>
+        <details class="visual-page-search">
+            <summary>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                Search listing
+            </summary>
+            <div class="visual-page-group">
+                <label class="studio-field">
+                    <span class="studio-label">Search title</span>
+                    <input type="text" data-page-field="seo_title" autocomplete="off" aria-describedby="visual-search-help">
+                </label>
+                <p id="visual-search-help">Leave blank to use the page title.</p>
+                <label class="studio-field">
+                    <span class="studio-label">Search description</span>
+                    <textarea data-page-field="seo_description" rows="3" autocomplete="off"
+                              placeholder="<?= e(trim((string) ($website['theme']['default_seo_description'] ?? ''))) ?>"></textarea>
+                </label>
+                <label class="visual-page-switch">
+                    Ask search engines to skip this page
+                    <input type="checkbox" data-page-field="exclude_from_search" aria-describedby="visual-listing-help">
+                </label>
+                <p id="visual-listing-help">Search preferences apply after publishing. They don’t make the page private.</p>
+                <figure class="visual-page-result" hidden>
+                    <figcaption>Example listing</figcaption>
+                    <span class="visual-result-site">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+                        <span><?= e((string) ($website['name'] ?? '')) ?> <bdi data-page-result-path></bdi></span>
+                    </span>
+                    <strong data-page-result-title></strong>
+                    <span data-page-result-description></span>
+                </figure>
+            </div>
+        </details>
+        <button type="button" data-page-advanced>
+            Open full page editor
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </button>
+    </div>
+</section>

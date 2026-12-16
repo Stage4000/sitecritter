@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { registerStatisticsDayCases } from './statistics-day-cases.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -457,8 +458,8 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,state+' should fit the viewport');
             await assertTextContrast(page,'#statistics',state,contrastEvidence);
-            // The only Statistics script enhances the local date form. It does
-            // not collect traffic, load a provider, or change the no-JS report.
+            // The local date form and chart share one progressive enhancement.
+            // No provider or collector is loaded into the report.
             assert.equal(await page.locator('form[method="post"]').count(),0);
             assert.deepEqual(await page.locator('script[src]').evaluateAll(scripts => scripts.map(script => script.getAttribute('src'))),
                 ['/assets/statistics-filters.js']);
@@ -672,3 +673,5 @@ test('saved page views reconcile to the site total without exposing paths or req
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
 });
+
+registerStatisticsDayCases(chromium);

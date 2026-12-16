@@ -14,6 +14,24 @@ SUPPORT = {
     "standard/Browser Support", "standard/Browser Support 2", "standard/Browser Support 3",
     "compatibility/Browser B 2", "compatibility/Browser B 3",
 }
+# These files have a named feature suite in both profiles. Keep the standard
+# appearance lane too: its shared label and viewport suites render these views.
+# Explicit paths prevent a new shared helper, route, or fixture inheriting scope.
+OWNED_PATHS = {
+    **dict.fromkeys((
+        "public/assets/site-connection.css",
+        "src/View/SiteConnectionGuidance.php",
+        "tests/Browser/SiteConnectionWorkspaceTest.mjs",
+        "views/customer/partials/site-connection-target.php",
+        "views/customer/site-connection.php",
+    ), C | APPEARANCE),
+    **dict.fromkeys((
+        "public/assets/statistics-filters.js",
+        "tests/Browser/StatisticsTest.mjs",
+        "tests/Browser/statistics-day-cases.mjs",
+        "views/customer/partials/statistics-style.php",
+    ), A | APPEARANCE),
+}
 # Cross-module Builder/Store content and site appearance deliberately fan out.
 MODULES = [
     (r"(?:src/Services/(?:Statistics|Backup|Restore)|src/Controllers/StatisticsController\.php$|"
@@ -55,6 +73,11 @@ def classify(diff):
         if any(ord(char) < 32 or ord(char) == 127 for char in path):
             return FULL
         if LOW_IMPACT.fullmatch(path) and b"100755" not in (fields[0].lstrip(b":"), fields[1]):
+            continue
+        if path in OWNED_PATHS:
+            if fields[4] == b"D" or b"100755" in (fields[0].lstrip(b":"), fields[1]):
+                return FULL
+            result.update(OWNED_PATHS[path])
             continue
         for pattern, lanes in MODULES:
             if re.match(pattern, path):

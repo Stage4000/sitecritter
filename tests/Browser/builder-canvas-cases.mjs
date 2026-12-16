@@ -59,7 +59,7 @@ export function registerCanvasCases({test, fixture, mount, origin, publicOrigin,
         if (width === 1440) assert.deepEqual(await viewport(), {width: 1200, overflow: false});
         await button('Fit').press('Enter');
         const fit = await viewport();
-        for (const [device, size] of [['Phone', 390], ['Desktop', 1200], ['Fit', fit.width]]) {
+        for (const [device, size] of [['Phone', 390], ['Tablet', 768], ['Desktop', 1200], ['Fit', fit.width]]) {
             await button(device).press('Enter');
             assert.deepEqual(await viewport(), {width: size, overflow: false});
             assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));

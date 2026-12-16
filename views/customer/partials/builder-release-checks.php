@@ -74,7 +74,11 @@
                         <?php endif; ?>
                     </div>
                     <ul class="release-link-sources" role="list">
-                        <?php foreach ($group['sources'] as $issue): ?>
+                        <?php foreach ($group['sources'] as $issue):
+                            $revision = $linkRevisions[$issue['page_id']] ?? 0;
+                            $block = $revision > 0 ? $issue['block'] : null;
+                            $fragment = $block === null ? '' : '#design-' . $block . '-link-' . $revision;
+                        ?>
                             <li>
                                 <div>
                                     <span class="visually-hidden">Link text</span>
@@ -82,8 +86,8 @@
                                     <small><?= self::escape($issue['page_title']) ?> · <code><?= self::escape($issue['path']) ?></code></small>
                                 </div>
                                 <a target="_blank" rel="noopener noreferrer" aria-describedby="release-edit-help"
-                                   href="<?= self::escape($basePath) ?>/pages/<?= $issue['page_id'] ?>">
-                                    Edit<span class="visually-hidden"> <?= self::escape($issue['page_title']) ?> (<?= self::escape($issue['path']) ?>) in a new tab</span>
+                                   href="<?= self::escape($basePath) ?>/pages/<?= self::escape((string) $issue['page_id'] . $fragment) ?>">
+                                    <?= $block === null ? 'Edit' : 'Edit block ' . $block ?><span class="visually-hidden"> <?= self::escape($issue['page_title']) ?> (<?= self::escape($issue['path']) ?>) in a new tab</span>
                                     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6v6m0-6-7 7M6 4H3v11h11v-3"/></svg>
                                 </a>
                             </li>
