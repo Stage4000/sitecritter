@@ -17,16 +17,13 @@
                     continue;
                 }
                 $newestCompletedWithoutTime ??= $entry;
-                $value = $entry['completed_at'] ?? null;
-                if (!is_string($value) || preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $value) !== 1) {
+                $date = \App\Services\BackupRecoveryScope::savedBackupCompletion(
+                    $entry['created_at'] ?? null, $entry['completed_at'] ?? null, $clock
+                );
+                if ($date === null) {
                     continue;
                 }
-                $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new \DateTimeZone('UTC'));
-                $requestedAt = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
-                if ($date === false || $date->format('Y-m-d H:i:s') !== $value || substr($value, 0, 4) === '0000'
-                    || $requestedAt === null || $date < $requestedAt || $date > $clock) {
-                    continue;
-                }
+                $value = $date->format('Y-m-d H:i:s');
                 if ($latestRecordedCompletion === null || strcmp($value, $latestRecordedCompletion) > 0) {
                     $latestRecordedCompletion = $value;
                     $latestCompletedEntry = $entry;

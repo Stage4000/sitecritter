@@ -91,6 +91,21 @@ final class BackupRecoveryScope
         return null;
     }
 
+    /** Require the request and completion to describe a possible sequence on the same record. */
+    public static function savedBackupCompletion(
+        mixed $requestedAt,
+        mixed $completedAt,
+        DateTimeImmutable $now,
+    ): ?DateTimeImmutable {
+        if (!is_string($completedAt) || !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $completedAt)) {
+            return null;
+        }
+        $requested = self::recordedInstant($requestedAt, $now);
+        $completed = self::recordedInstant($completedAt, $now);
+        return $requested !== null && $completed !== null && $completed >= $requested
+            && $completed->format('Y') !== '0000' ? $completed : null;
+    }
+
     /** @param array<mixed> $service The already authorized service record. */
     public static function savedRecordNote(array $service, int $reference, ?DateTimeImmutable $now = null): ?string
     {
