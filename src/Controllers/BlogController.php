@@ -84,8 +84,7 @@ final class BlogController
     private function layoutAction(Request $request, string $mode): Response
     {
         $workspace = ['workspaceSection' => 'builder', 'workspaceBuilderEditor' => true];
-        $accept = $request->header('Accept');
-        $json = $mode === 'save' && is_string($accept) && str_contains(strtolower($accept), 'application/json');
+        $json = $mode === 'save' && $this->acceptsJson($request);
         try {
             $user = $this->app->auth()->refreshUser();
             if ($user === null || $user === []) return $json ? $this->layoutJson(['ok'=>false,'message'=>'Sign in before saving this layout.'],401) : $this->app->redirect('/login');
@@ -96,8 +95,7 @@ final class BlogController
             $service = $this->number($request->route('id'),1);
             $customer = $this->number($user['customer_id']??null,1);
             if ($mode === 'preview') {
-                $cursor = $request->input('before');
-                $before = $cursor === null ? null : $this->number($cursor,1);
+                $before = $this->optionalIdentifier($request->input('before'));
                 $topic = $this->requestedTopic($request);
                 $context = $this->app->blog()->workspace($customer,$service,before:$before,includeLayout:true,topic:$topic);
                 return $this->app->render('customer/blog-index-preview',$context+$workspace+['before'=>$before,'topic'=>$topic]);
@@ -120,16 +118,15 @@ final class BlogController
                 return $json ? $this->layoutJson(['ok'=>false,'message'=>'This form belongs to a different account or website. Keep your choices and reopen the layout.'],403)
                     : new Response('This form belongs to a different account or website. Reopen the layout.',403);
             }
-            $layout = $request->bodyInput('layout');
-            $details = $request->bodyInput('show_details') ?? '0';
-            $valid = is_string($layout) && BlogLayoutSnapshot::supported($layout) && in_array($details,['0','1'],true);
+            $layout = self::text($request->bodyInput('layout'));
+            $details = self::text($request->bodyInput('show_details') ?? '0');
+            $valid = $layout !== null && BlogLayoutSnapshot::supported($layout) && in_array($details,['0','1'],true);
             if ($valid) {
                 $context['blogLayout'] = array_replace($savedLayout, ['layout'=>$layout, 'showDetails'=>$details === '1']);
             }
-            $csrf = $request->bodyInput('_csrf');
             $attempted = false;
             try {
-                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+                if (!self::validFormToken($request->bodyInput('_csrf'))) {
                     if ($json) return $this->layoutJson(['ok'=>false,'message'=>'Your session needs refreshing. Keep your choices and review a fresh copy.'],419);
                     $notice = 'Your session needs refreshing. Keep this copy open while you compare with a fresh layout.';
                     $status = 403; $savePaused = true;
@@ -222,8 +219,9 @@ final class BlogController
             }
             $service = $this->number($request->route('id'), 1);
             $customer = (int) ($user['customer_id'] ?? 0);
-            $requestedArticle = $write ? $request->route('articleId') : $request->input('article');
-            $article = $requestedArticle === null && !$write ? null : $this->number($requestedArticle, 1);
+            $article = $write
+                ? $this->number($request->route('articleId'), 1)
+                : $this->optionalIdentifier($request->input('article'));
             $context = $this->app->blog()->workspace($customer, $service, $article, includePlan: true);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404);
@@ -231,10 +229,8 @@ final class BlogController
             return $this->app->render('customer/articles-unavailable', [], 503);
         }
 
-        $rawTime = $write ? $request->bodyInput('local_time') : $request->input('local_time', '');
-        $rawZone = $write ? $request->bodyInput('timezone') : $request->input('timezone', '');
-        $localTime = is_string($rawTime) && strlen($rawTime) <= 32 ? $rawTime : '';
-        $timezone = is_string($rawZone) && strlen($rawZone) <= 100 ? $rawZone : '';
+        $localTime = self::boundedText($write ? $request->bodyInput('local_time') : $request->input('local_time'), 32);
+        $timezone = self::boundedText($write ? $request->bodyInput('timezone') : $request->input('timezone'), 100);
         $notice = '';
         $result = null;
         $status = 200;
@@ -244,12 +240,11 @@ final class BlogController
         ]), $now);
         if ($write && $article !== null) {
             try {
-                $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+                if (!self::validFormToken($request->bodyInput('_csrf'))) {
                     throw new \DomainException('Reopen this page to refresh your session, then try again.');
                 }
                 $version = $this->number($request->bodyInput('plan_version'), 0);
-                $action = $request->bodyInput('action');
+                $action = self::text($request->bodyInput('action'));
                 if ($action === 'cancel') {
                     $this->app->blog()->cancelPublicationPlan($customer, $service, $article, $version, (int) $user['id']);
                 } elseif ($action === 'save') {
@@ -298,18 +293,19 @@ final class BlogController
             \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),
             static fn (string $zone): bool => $zone === 'UTC' || str_contains($zone, '/')
         ));
-        $plan = $context['publicationPlan'] ?? null;
-        $planUtc = $plan['utc'] ?? null;
+        $plan = self::arrayOrEmpty($context['publicationPlan'] ?? null);
+        $articleSnapshot = self::arrayOrEmpty($context['article'] ?? null);
+        $planUtc = self::text($plan['utc'] ?? null);
         $releaseReviewPath = null;
-        if ($article !== null && $plan !== null && !$plan['cancelled']
-            && $plan['articleRevision'] === (int) $context['article']['revision']
+        if ($article !== null && ($plan['cancelled'] ?? null) === false
+            && $this->sameSavedRevision($plan['articleRevision'] ?? null, $articleSnapshot['revision'] ?? null)
             && (new BlogCheckedPublication($this->app))->available($customer, $service)) {
             $releaseReviewPath = '/services/' . $service . '/articles/' . $article . '/release';
         }
         return $this->app->render('customer/article-time-preview', $context + [
             'localTime' => $localTime, 'timezone' => $timezone, 'timezones' => $zones,
             'timeResult' => $result, 'notice' => $notice,
-            'planElapsed' => is_string($planUtc) && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'planElapsed' => $planUtc !== null && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'planActionsAllowed' => $status !== 503,
             'releaseReviewPath' => $releaseReviewPath,
             'plannerReturnPath' => $plannerReturn?->url($service), 'plannerHandoff' => $plannerReturn?->handoff() ?? [],
@@ -348,8 +344,7 @@ final class BlogController
     }
     private function handle(Request $r,string $mode):Response
     {
-        $accept=$r->header('Accept');
-        if ($mode==='save' && is_string($accept) && str_contains(strtolower($accept),'application/json')) {
+        if ($mode==='save' && $this->acceptsJson($r)) {
             return $this->saveInlineDraft($r);
         }
         try{
@@ -487,8 +482,8 @@ final class BlogController
 
     private function saveInlineDraft(Request $request): Response
     {
-        $nonce=$request->bodyInput('draft_request_id');
-        $nonce=is_string($nonce) && preg_match('/^[a-f0-9]{32}$/D',$nonce) ? $nonce : '';
+        $nonce=self::text($request->bodyInput('draft_request_id')) ?? '';
+        $nonce=preg_match('/^[a-f0-9]{32}$/D',$nonce) === 1 ? $nonce : '';
         $reply=static fn(array $body,int $status=200):Response=>new Response(
             json_encode($body+['request_id'=>$nonce],JSON_THROW_ON_ERROR),$status,
             ['Content-Type'=>'application/json; charset=utf-8','Cache-Control'=>'private, no-store','Vary'=>'Accept']);
@@ -559,9 +554,9 @@ final class BlogController
             if ($titleSearch === null) { return null; }
             if ($titleSearch !== '') { $query['q'] = $titleSearch; }
             if ($request->input('check_release') === '1') { $query['check_release'] = '1'; }
-            $before = $request->input('before');
+            $before = $this->optionalIdentifier($request->input('before'));
             if ($before !== null) {
-                $query['before'] = $this->number($before, 1);
+                $query['before'] = $before;
                 if ($article >= $query['before']) {
                     return null;
                 }
@@ -584,6 +579,48 @@ final class BlogController
             throw new \DomainException('Invalid topic.');
         }
         return $topic;
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
+    private static function boundedText(mixed $value, int $limit): string
+    {
+        return is_string($value) && strlen($value) <= $limit ? $value : '';
+    }
+
+    private function acceptsJson(Request $request): bool
+    {
+        $accept = self::text($request->header('Accept'));
+        return $accept !== null && str_contains(strtolower($accept), 'application/json');
+    }
+
+    private static function validFormToken(mixed $token): bool
+    {
+        return is_string($token) && CsrfToken::verify($token);
+    }
+
+    private function optionalIdentifier(mixed $value): ?int
+    {
+        return $value === null ? null : $this->number($value, 1);
+    }
+
+    /** @return array<mixed> */
+    private static function arrayOrEmpty(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
+    }
+
+    private function sameSavedRevision(mixed $planned, mixed $saved): bool
+    {
+        if (!is_int($planned)) return false;
+        try {
+            return $planned === $this->number($saved, 1);
+        } catch (\DomainException) {
+            return false;
+        }
     }
 
     private function number(mixed $value,int $minimum):int
