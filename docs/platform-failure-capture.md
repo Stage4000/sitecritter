@@ -66,3 +66,17 @@ tenant or prove collection coverage. If the journal rotates and an older-page
 cursor disappears, the page refuses to show a partial or misleading result;
 start again from the latest saved references. The aggregate JSON download
 continues to omit all references.
+
+## Hosted-site status signal (disposable fixture only)
+
+Run `python3 tests/Integration/HostedErrorSignalTest.py --require-tools` as an
+unprivileged user on a Debian/Ubuntu host with packaged Apache. Two disposable
+loopback vhosts each return one intentional 503. The fixture checks the
+configured source, Unix timestamp, and final HTTP status. A successful response
+and an unmapped-host 503 produce no event, and no path, query, or user agent
+is retained. A missing or non-private fixture sink is unavailable, not empty.
+
+This proves that a minimal Apache-level signal is possible in this runtime.
+It neither diagnoses PHP exceptions nor establishes live client telemetry,
+retention, or tenant authorization. The isolated test does not modify SiteCritter
+managed frontend profiles, reuse the deny-only probe log, or install a collector.
