@@ -1,0 +1,322 @@
+# Visual page editor
+
+Open **Edit** from Builder or **Content** from the page form. The editor shows the
+page beside **Block settings**. On a narrow phone the settings dock below the
+page. Drag the divider or use its arrow keys to give either pane more room.
+On a phone, tap the handle to switch between a larger panel and an even
+split. The up and down buttons adjust the height in smaller steps.
+Escape cancels a drag or closes the open drawer. The back arrow returns
+to the full page form with your edits intact.
+
+## Build a page
+
+1. Choose **Add block**, search by task or browse a category. With a block
+   selected, choose **Before** or **After**. Search also accepts **Arrow Down**
+   to reach the results and **Enter** to insert a focused block.
+2. Select a heading or paragraph to edit its text on the page. Enter applies a
+   heading or starts another line in a paragraph. Tab applies the text.
+   Escape cancels the current text edit.
+3. Use **Content** for structured items, links, images and form fields.
+   Move, duplicate or remove an individual question, fact, card, step, quote
+   or package inside its block. Edit the copy independently of the original.
+   Select a picture on the page to open its controls. Pick a recent image
+   or choose **Browse images** to search the full library.
+4. Open **Design** from the toolbar on the selected section or from the
+   settings panel. The toolbar also lets you add a block before this one or
+   duplicate it. The **+** at the bottom opens the picker for the next position.
+   The selected block menu also reaches incomplete and draft-only blocks.
+5. Drag the numbered handle to a placement line. Escape cancels the move.
+   With fewer than two rendered blocks there is no drag target. The inspector
+   arrows and **Layers** can still move hidden or incomplete blocks. In the
+   unfiltered layer list use **Alt + ↑** or **Alt + ↓** on a block.
+6. Choose **Page setup** for the title, address, site menu, accent and search
+   listing. Change an established homepage from Builder’s homepage workflow.
+   Use **Pages** to find another page or start a new one. While edits are
+   pending, other pages open in a new tab.
+
+## Start a new page
+
+Choose **Browse designs** on an empty canvas or **Pages → New from design**
+while editing. Choose **Blank page** if you want to add sections yourself.
+Search by business or page name. When page sets are available, filter by
+**One-page designs** or **Page sets**. In the search box, press Down to focus
+the first match or Enter to preview it.
+
+Select an individual page to see it in **Fit**, **Desktop** or **Phone** view.
+The preview is read-only. Press Escape to return to the results. **Use this
+design** opens one editable page. If you have unsaved changes, the new page
+opens in a separate tab so you can return to the original draft.
+
+In **Page setup**, name the page and check its address. For a new page that
+isn't the homepage, you can accept a suggested address based on its title or
+type your own. Choosing one page from a set leaves the rest of your site
+alone. Check links to other pages before publishing, since you may need to
+create those destinations or point the links to existing pages.
+Choose **Create page** to save the draft. Publishing is a separate step.
+
+## Set a look for the website
+
+Choose **Styles** on the left or open **Pages → Site styles**. Try a look on
+your current page, including any unsaved edits. On a blank page the preview
+shows a sample. Its content stays out of the page draft.
+
+* **Colors** sets the light, tinted and dark backgrounds used by blocks.
+  Looks use one accent across the website. Select **Page accents** to use
+  the colors saved in each page’s **Page setup** again.
+* **Type & layout** changes the font pair, button shape and maximum content
+  width. Individual text settings still apply. Check the result in
+  **Desktop** and **Phone**.
+* Choose **Show saved** to compare, then **Show changes** to return. Choose
+  **Use original styles** for the default typography, backgrounds, button
+  shape, width and individual page accents.
+
+**Save styles** saves the website design separately from the page draft.
+The font pair and site accent are shared with **Website settings**. Save
+any page edits you want to include, review the website and publish a checked
+release when ready.
+
+## Design the site header
+
+Open **Pages → Header & menu** or select a custom header on the canvas.
+Check the design against your current page in **Fit**, **Desktop** or **Phone**.
+
+- In **Design**, try Studio, Journal or Island. Set a brand name, use
+  initials or pick a logo from this site's images. For **Show logo only**,
+  the brand name provides the accessible description. Choose **Match page**
+  to copy this page's current accent to the shared header.
+- In **Menu links**, shorten labels without changing page titles. Clear a
+  label to use the title again. Use the arrows or **Alt + ↑** and **Alt + ↓**
+  to reorder links. A featured button stays last. New pages appear here once
+  they're saved, public and included in the site menu.
+- In **Notice**, add a short message above the header. You can link it to a
+  menu page. If that page leaves the menu, the linked notice disappears too.
+
+Use **Show saved** to compare before choosing **Save header**. Saving
+**Original** removes the custom header, menu overrides and notice.
+Header changes apply across the site. Save any edits to the current page
+separately, then review and publish a checked release to update the live site.
+
+## Design the site footer
+
+Choose **Pages → Site footer** or select a custom footer on the canvas.
+Try Columns for a directory, Spotlight for a prominent invitation or Card
+for a compact ending. Leave the headline blank to use your business name.
+
+- **Details** shares your business name, contact information and footer note
+  with Website settings. Turn off contact details to hide them and opening
+  hours in this footer without deleting the information.
+- **Links** lets you feature one saved public page as a button and choose
+  up to eight page links. Use the arrows or **Alt + ↑** and **Alt + ↓** to
+  reorder them. A featured page appears only once. Links follow page
+  renames and disappear when a page leaves the site menu. Add public
+  profiles here or hide them for this footer.
+
+Use **Show saved** to compare changes. **Save footer** saves the shared
+design separately from your page draft. Saving **Original** removes the
+custom layout while keeping saved business details and profiles. Review
+and publish a checked release to update the visitor site.
+
+## Choose where a button goes
+
+Choose **Content → Edit link** on a button, card or pricing package. Search
+for a saved page by name or address, or choose the contact form if one is
+enabled on this page. Use **Web** for a site path or web address, **Email**
+for a recipient or **Phone** for a number. Check the destination and choose
+**Apply link**. Each applied change can be undone separately.
+
+**Site links** and the direct link field are also available. Cancel or press
+Escape to leave the original link untouched. The chooser does not open the
+destination. A saved page may still need to be included in your release.
+
+## Design a contact form
+
+In **Add a block**, choose **Forms** or search for **Project enquiry studio**, **Private event request** or **Editorial correspondence**. A page can have one contact form. To change its layout without retyping the content, select the form and choose **Design**.
+
+Edit the heading and introduction on the canvas. Select the message area or submit button to jump to its setting. Under **Content → Form fields**, adjust the message label, add a short hint or include an optional phone field. Name, email and message are required.
+
+Open **After sending** and choose **Preview confirmation** to see the note visitors will receive. The preview sends nothing. Save the draft, review the page and publish the checked release when ready. After publication, use **Open inbox in a new tab** to check website messages. The visitor confirmation acknowledges a saved message even when email alerts are off.
+
+## Edit an item or photo
+
+For cards, questions, packages, steps, quotes and facts, use the selector in
+**Content** or the arrows beside it to switch items. Only the selected item's
+fields appear. Selecting an item brings its outline into view on the page.
+An incomplete item can still be edited in the panel while it has no public
+output. Duplicate, move or remove it using the controls above its fields.
+
+Under **Browse images**, search **Site images** by name or description, or
+choose **Illustrations**. Check the description for this placement, then
+choose **Use image**. For a gallery, choose several photos in display order.
+Select a thumbnail in the selection strip to remove it before adding the group.
+
+To bring in a file, choose **Upload** or drop it on a photo or its settings.
+The preview stays on your device until you confirm the upload. The file then
+belongs to the site's library, even if you cancel placement or undo the edit.
+Apply the selection and save the page to keep the change in your draft.
+
+Select a gallery photo on the page or use **←** and **→** on a thumbnail.
+Use **Alt + ←** or **Alt + →** to move the photo with its caption, description
+and focus point. **Replace** keeps its position and clears those settings.
+Captions are visible below the photo. Under **Accessibility**, keep the library
+description, write one for this placement or explicitly mark it decorative.
+
+For supported local images, open **Image focus** and choose the part of the
+photo to keep in view when a layout crops it. Click, drag, or use the arrow
+keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
+
+## Choose the page accent
+
+Open **Page setup** and pick a swatch, use the color picker or type a
+six-digit hex value. The sample shows the contrast of black or white text
+on the solid accent. Check the actual result in the preview. **Reset**
+restores the color the page had when you opened the editor.
+
+Under **Search listing**, a blank page description uses the website’s
+default description if one is set.
+
+## Adjust a section’s appearance
+
+Choose **Standard** to use the layout’s spacing or choose **Compact** or
+**Roomy** to override it. For finer control, use **Top** and **Bottom**.
+**Auto** follows the preset. The chain button links the sliders for the next
+adjustment. Each drag previews the spacing on the page and commits one
+undoable change when released.
+
+The displayed sizes are for a 1200 px canvas at the default text size. A
+custom 80 px edge scales to 40 px on a phone. Selecting any preset again
+clears both custom values. The full page form also has separate top and
+bottom controls under **Block settings**.
+
+To match two blocks, choose **Copy style**, select another block and choose
+**Paste style**. Only background, spacing and page-load animation transfer.
+The destination keeps its layout, copy, photos and text styles. The copied
+style lasts until the visual editor closes.
+
+## Try a different layout
+
+1. Select the block, then open **Design → Browse layouts**. The list contains
+   layouts for that kind of block. Search by task or title and use **Arrow
+   Down** to reach the results.
+2. Choose a layout to preview it with your current text, links and photos in
+   context. Check desktop, tablet and phone widths. Toggle **Original** to
+   compare with the current layout. This step leaves the draft untouched.
+3. Return to the candidate and choose **Use layout** to apply it. **Undo**
+   restores the previous design. **Cancel** or **Escape** closes the browser
+   without applying anything. Save the draft separately when ready.
+
+## Recover saved blocks
+
+Open **Pages → Page history** or **Page setup → Page history** on a saved page.
+Choose a version by date or use **Older version** and **Newer version**. Switch
+between the saved version and **In editor** to compare the same page with
+your current settings. The block list shows exact matches, including moves.
+Choose **Hide matches** to focus on changed or missing blocks. You can
+use Tab and Enter to select blocks from the list.
+
+Choose a block and where it belongs. If a single block is missing between
+two matching neighbors, the editor suggests that position. Your own choice
+takes precedence. **Preview placement** lets you try it
+alongside your edits. Choose **Insert block** to keep both copies, or select
+a block to replace and confirm. **Use all blocks** replaces the page’s block
+list after confirmation. The page name, address, access and site settings stay
+in place. Escape backs out of a confirmation or preview.
+
+Each recovery is one undoable edit. Save the draft when ready, then review
+and publish separately. If the draft changed in another tab, history offers
+to open the latest draft in a new tab so you can keep your current edits.
+Only unrestricted versions with supported blocks and available media can
+be used. For a full design restore, save your work and open the latest
+**Revision history** on the page form.
+
+## Preview, save and publish
+
+1. **Preview** opens a read-only page at the device width you chose. Try
+   other widths without changing the editing canvas. Use **Review to publish**
+   here or **Publish** in the editor to see the next steps.
+2. Check the page address and menu visibility. Expand the list of omitted
+   blocks to edit a draft-only or incomplete section. The list uses the
+   current canvas when available. Website review checks the saved site.
+3. Choose **Create page** for a new draft, or **Save draft** to keep your
+   changes. After creating a page, open **Publish** again. If a save fails,
+   correct the field or compare with the saved copy before continuing.
+4. Choose **Preview website** to try the saved site from this page. Use
+   **Continue review** when you're ready to check it. You can also go
+   straight to **Review website** if you need to fix a link or page choice.
+5. Check the saved pages and link report. Approval and **Publish checked
+   release** are separate actions on that screen. Members-only pages are
+   available for owner preview only.
+
+| Action | What you see | What changes |
+| --- | --- | --- |
+| Preview page | Current edits in the saved site theme with the page header and available navigation | No save. Forms and links are inactive. |
+| Create page or Save draft | The draft returned by the server | Creates a page or saves a revision. Check the save status before leaving. |
+| Saved preview | The saved revision | No save. Newer local edits stay in the editor. |
+| Preview website | Included public pages, internal links, redirects and local assets from the checked version | Page visits stay in the open preview. Nothing is selected or published. |
+| Publish checked release | The reviewed selection of saved pages and assets | Changes the visitor site only after approval. |
+
+The whole-page preview is an author view. It skips draft-only blocks and
+unrenderable sections. Other menu entries come from saved pages. Private
+pages are excluded from the surrounding menu. Test member access separately.
+The saved preview embedded in the editor also keeps linked external images
+from loading automatically. Open the standalone saved preview to check those
+images. Previewing never submits an inquiry.
+
+## Walk through the saved website
+
+Open **Preview website** after saving a public page or from the saved pages
+in the release review. The review starts at the homepage. Follow a menu item
+or button, use **Previous view** or **Forward**, and switch between Fit,
+Desktop, Tablet and Phone. Open **Pages** on small screens. With more than
+five pages, search by title or address. Use the arrow keys to browse results
+and Enter to open a page. Escape clears the search. **Next unviewed page** helps you
+reach a page even if it isn't in the menu.
+
+The preview loads the checked images and fonts from the saved version.
+External images, external links, forms and support widgets stay inactive.
+Press Escape to close the page list or return to the screen that opened
+the preview. You can continue the review at any time. Viewing every page
+is optional and never marks the approval box.
+
+If the site can't be previewed, open **Review website** and check **Saved
+link checks**. For an issue in a structured block, choose **Edit block**
+and use **Edit link** to pick a destination. A block with several actions
+may need you to select the named card or plan first. Save the draft and
+review the website again. If another editor has changed the page, reopen
+the review to get the current block position.
+
+## Local regression checks
+
+Run the saved-site walkthrough and repair cases with the same local browser
+setup as the editor suite.
+
+```sh
+node --test --test-name-pattern='Website preview' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+Use the repository’s PHP test environment, a local Chromium executable,
+Playwright Core and a local Bootstrap stylesheet. Set `CHROMIUM_BIN`,
+`PLAYWRIGHT_MODULE` and `FORMS_BOOTSTRAP_CSS` to their respective local paths.
+
+```sh
+php bin/test.php
+node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
+node --test tests/Browser/BuilderSectionLibraryTest.mjs
+```
+
+The regular browser suite includes a sample from every authored block family.
+Run the full catalog geometry check after changing section spacing or the
+on-page controls.
+
+```sh
+BUILDER_CANVAS_MATRIX=full node --test --test-name-pattern='Canvas geometry' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+It reads the picker’s real catalog and checks both non-default spacing presets
+at 320, 768 and 1200 px. It also checks the toolbar and insertion target with
+standard and zero edge padding, including a desktop canvas scaled to phone width.
+
+The browser fixtures handle requests locally. Check selection after undo,
+pending edits during save or drag, phone and tablet layouts, and the distinction
+between an unsaved preview, saved revision and checked visitor output. The page
+form owns serialization. The preview endpoint returns a private, non-cacheable
+document and never writes a revision.

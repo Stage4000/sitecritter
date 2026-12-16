@@ -12,7 +12,7 @@ const css = [readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),
     ...['app.css','panel-product.css'].map(name=>readFileSync(new URL('../../public/assets/'+name,import.meta.url),'utf8'))].join('\n');
 const fixture = fileURLToPath(new URL('./site-health-connection-evidence-fixture.php', import.meta.url));
 const origin = 'https://health.example.test';
-const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false]]);
+const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false],[48,false]]);
 
 for (const width of [390,1280]) {
     test(`Only recent DNS or HTTPS problems for this exact domain replace the public visit at ${width}px`, async t=>{
@@ -43,7 +43,32 @@ for (const width of [390,1280]) {
             const panel=page.locator('#site-health');
             await panel.waitFor({state:'visible'});
             const guide=panel.locator('details').filter({has:page.getByText('Check your site before sharing it',{exact:true})});
-            await guide.locator('summary').press('Enter');
+            if ([41,43].includes(id)) {
+                // Neither a prior hostname nor a replaced primary row may supply an action or a warning.
+                assert.equal(await panel.getByRole('region',{name:'Last saved connection check'}).count(),0);
+                assert.equal(await panel.locator('a[href*="review_check="]').count(),0);
+                assert.equal(await panel.getByRole('heading',{name:'Check public access'}).count(),1);
+            }
+            if ([31,41,43,44,46,47].includes(id)) {
+                const action=panel.getByRole('link',{name:'Open connection checks'});
+                assert.equal(await action.getAttribute('href'),'/services/'+id+'/connection');
+                assert.ok((await action.boundingBox()).height>=44);
+                const message=await panel.locator('.site-health-priority').innerText();
+                if (id===31) assert.match(message,/15 minutes/);
+                if (id===44) assert.match(message,/new verification file/);
+                if (id===47) assert.match(message,/certificate/);
+            }
+            if (id===48) {
+                const action=panel.getByRole('link',{name:'See manual checks'});
+                assert.equal(await guide.evaluate(el=>el.open),false);
+                await action.press('Enter');
+                const instructions=guide.locator('#site-health-manual-steps');
+                await instructions.waitFor({state:'visible'});
+                assert.equal(await instructions.evaluate(el=>el===document.activeElement),true);
+                assert.match(await instructions.innerText(),/does not run them or record the results/);
+            } else {
+                await guide.locator('summary').press('Enter');
+            }
             const visit=guide.getByRole('link',{name:'open in a new tab',exact:true});
             const review=guide.getByRole('link',{name:'Review the connection check',exact:true});
             if(blocked) {

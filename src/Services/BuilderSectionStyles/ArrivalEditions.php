@@ -67,6 +67,7 @@ final class ArrivalEditions
  [data-builder-block][data-layout="section-faq-venue-quiet-visit-sidebar"]>.shell:has(h2){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:2rem;align-items:start}
  [data-builder-block][data-layout="section-faq-venue-quiet-visit-sidebar"] h2{font-size:clamp(2rem,4.7cqi,3.7rem);margin:0}
  [data-builder-block][data-layout="section-facts-harbor-departure-board"] .builder-fact-list.row,[data-builder-block][data-layout="section-faq-climbing-centre-induction-dossier"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-facts-harbor-departure-board"] .builder-fact-list>li:last-child:nth-child(even){grid-column:1/-1}
  [data-builder-block][data-layout="section-facts-harbor-departure-board"] .builder-fact-list>li:nth-child(even),[data-builder-block][data-layout="section-faq-climbing-centre-induction-dossier"] .builder-faq-entries>details:nth-child(odd){border-inline-end:1px solid var(--av-line)}
  [data-builder-block][data-layout="section-features-venue-access-handoff-map"] .feature-list>li:nth-child(3n+2){margin-inline-start:10%}
  [data-builder-block][data-layout="section-features-venue-access-handoff-map"] .feature-list>li:nth-child(3n){margin-inline-start:20%}
@@ -76,6 +77,8 @@ final class ArrivalEditions
  [data-builder-block][data-layout="section-cards-dining-counter-dispatch"] .builder-structured-list>.builder-entry:has(.builder-entry-image) .builder-entry-image{grid-area:1/2;align-self:center}
  [data-builder-block][data-layout="section-cards-dining-counter-dispatch"] .builder-structured-list>.builder-entry:has(.builder-entry-image) .builder-entry-copy{grid-area:1/1}
  [data-builder-block][data-layout="section-facts-fitting-room-preparation-tags"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-facts-fitting-room-preparation-tags"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+ [data-builder-block][data-layout="section-facts-fitting-room-preparation-tags"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
  [data-builder-block][data-layout="section-faq-climbing-centre-induction-dossier"] .builder-faq-entries>details:nth-last-child(-n+2):nth-child(odd):not(:last-child){border-block-end:0}
 }
 CSS;

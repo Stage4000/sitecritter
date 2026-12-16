@@ -164,40 +164,56 @@ class BuilderController
 
         $design = $request->input('design');
         $preview = $request->input('design_preview');
-        $copyPageId = $request->input('copy_page_id');
+        $source = $request->only(['copy_page_id', 'template_page_id']);
+        $templatePageId = CustomerSupportGrants::id($source['template_page_id']);
         if ($design !== null || $preview !== null) {
             $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
                 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
                 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
                     . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"];
-            if (!is_string($design) || !isset(\App\Services\BuilderPageDesigns::directory()[$design])
-                || $copyPageId !== null || $request->input('template_page_id') !== null
+            $service = CustomerSupportGrants::id($request->route('id'));
+            $templatePreview = $design === null && $preview === '1' && $templatePageId !== null;
+            $standalone = is_string($design) && isset(\App\Services\BuilderPageDesigns::directory()[$design])
+                && $source['template_page_id'] === null;
+            if ($service === null || (!$standalone && !$templatePreview) || $source['copy_page_id'] !== null
                 || ($preview !== null && $preview !== '1')) {
                 return new Response('Page design unavailable.', 404, $headers);
             }
             if ($preview === '1') {
                 try {
-                    $html = $this->app->builder()->previewPageDesign(
-                        (int) $user['customer_id'], (int) $request->route('id'), $design
-                    );
+                    $customer = (int) $user['customer_id'];
+                    if ($templatePageId !== null) {
+                        $html = $this->app->builder()->previewTemplatePage($customer, $service, $templatePageId);
+                    } elseif (is_string($design)) {
+                        $html = $this->app->builder()->previewPageDesign($customer, $service, $design);
+                    } else {
+                        return new Response('Page design unavailable.', 404, $headers);
+                    }
                     return new Response($html, 200, $headers);
-                } catch (RuntimeException) {
+                } catch (RuntimeException | \DomainException | \JsonException) {
                     return new Response('Page design unavailable.', 404, $headers);
                 }
             }
         }
-        $templatePageId = (int) $request->input('template_page_id', 0);
+        $copySelected = $source['copy_page_id'] !== null;
+        $templateSelected = !in_array($source['template_page_id'], [null, '', '0', 0], true);
+        $copyPageId = CustomerSupportGrants::id($source['copy_page_id']);
+        if (($copySelected && $copyPageId === null) || ($templateSelected && $templatePageId === null)
+            || ($copySelected && $templateSelected)) {
+            FlashMessages::add('danger', 'Choose one available page or start with a blank page.');
+            return $this->app->redirect('/services/' . (int) $request->route('id') . '/builder');
+        }
 
         try {
-            if (is_string($copyPageId) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $copyPageId) === 1 && $templatePageId === 0) {
+            if ($copyPageId !== null) {
                 $context = $this->app->builder()->copyPageDraftForCustomerService(
-                    (int) $user['customer_id'], (int) $request->route('id'), (int) $copyPageId
+                    (int) $user['customer_id'], (int) $request->route('id'), $copyPageId
                 );
             } else {
                 $context = $this->app->builder()->createPageDraftForCustomerService(
                     (int) $user['customer_id'],
                     (int) $request->route('id'),
-                    $templatePageId > 0 ? $templatePageId : null,
+                    $templatePageId,
                     $design
                 );
             }
@@ -352,8 +368,18 @@ class BuilderController
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Saving could not be confirmed. Keep this copy open and compare the saved page before retrying.'], 503, $requestId);
             return $this->pageSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Your submitted edits are below. Check the saved page before trying again.'], 503);
         }
-        FlashMessages::add('success', $mode === 'create' ? 'Page created. Open it to start editing content.' : 'Draft saved.');
-        return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId);
+        // A new visual draft gets its permanent page ID here. Only a bounded
+        // block number can influence the fragment of the fixed local address.
+        $fragment = $mode === 'create' ? $this->canvasPositionFragment($request->input('canvas_position')) : '';
+        FlashMessages::add('success', $mode === 'create' ? 'Page created. Your changes are saved as a draft.' : 'Draft saved.');
+        return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId . $fragment);
+    }
+
+    private function canvasPositionFragment(mixed $position): string
+    {
+        return is_string($position) && preg_match('/\A(?:[1-9]|[12][0-9]|30)\z/', $position) === 1
+            ? '#design-' . $position
+            : '';
     }
 
     /** @param array<mixed> $body */
@@ -412,6 +438,13 @@ class BuilderController
 
         $previewHeaders = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex'];
+        $embedded = $request->input('embedded') === '1';
+        if ($embedded) {
+            // This iframe may load automatically behind the visual editor. Enforce
+            // the canvas resource policy before the browser starts fetching assets.
+            $previewHeaders['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
+                . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+        }
         if ($serviceId === null || $pageId === null) {
             return $font === null
                 ? new Response('The saved page preview is unavailable. Return to Builder and choose a saved page.', 404, $previewHeaders)
@@ -452,7 +485,26 @@ class BuilderController
             $bytes = $document['fonts/' . $font] ?? null;
             return $bytes === null ? new Response('', 404, $fontHeaders) : new Response($bytes, 200, $fontHeaders);
         }
-        return new Response($document['index.html'], 200, $previewHeaders);
+        $html = $document['index.html'];
+        return new Response($embedded ? $this->embeddedPreviewImages($html) : $html, 200, $previewHeaders);
+    }
+
+    /** Replace the renderer's linked images with a visible explanation. The CSP enforces isolation. */
+    private function embeddedPreviewImages(string $html): string
+    {
+        $platform = rtrim((string) $this->app->config('url'), '/') . '/';
+        return preg_replace_callback(
+            '~<img(?: class="[^"<>]*")? src="(https?://[^"<>]+)"[^>]*>~i',
+            static function (array $image) use ($platform): string {
+                if (str_starts_with($image[1], $platform)) {
+                    return $image[0];
+                }
+                return '<span style="display:grid;place-items:center;text-align:center;padding:1rem;min-height:7rem;'
+                    . 'background:#f1ecea;color:#372f31;border:1px dashed currentColor;border-radius:1rem;font:600 .95rem/1.4 system-ui">'
+                    . 'External image hidden in this preview</span>';
+            },
+            $html
+        ) ?? $html;
     }
 
     private function previewHistoricalRevision(Request $request, int $customerId, bool $isCustomer, ?int $serviceId, ?int $pageId): Response

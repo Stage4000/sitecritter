@@ -40,6 +40,28 @@ try{
     $pdo->exec(file_get_contents(dirname(__DIR__,2).'/migrations/083_operator_alert_triage.sql'));
     test_assert_true($before===$state());$pass('real083 is repeatable and direct owner/delegate reads make no writes or private projections');
 
+    $group = ['state'=>'open','severity'=>'error','source'=>'job:service.provision'];
+    $queue = $s->listing(2, $group);
+    $row = $s->detail(1, 104, $group);
+    test_assert_same(range(107,100), array_column($queue['alerts'], 'id'));
+    test_assert_same(8, $queue['patterns'][0]['count']);
+    test_assert_same('Service setup', $row['alert']['jobLabel']);
+    test_assert_same(['id'=>105, 'before'=>null], $row['navigation']['newer']);
+    test_assert_same(['id'=>103, 'before'=>null], $row['navigation']['older']);
+    $older = $s->detail(1, 104, $group, 105)['navigation'];
+    test_assert_same(['id'=>105, 'before'=>null], $older['newer']);
+    test_assert_same(['id'=>103, 'before'=>105], $older['older']);
+    $private($queue);
+    $private($row);
+    test_assert_same($before, $state());
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec("UPDATE jobs SET type='SERVICE.PROVISION' WHERE id=10");
+        test_assert_same([], $s->listing(1, $group)['alerts']);
+        test_assert_same(null, $s->detail(1, 104, $group)['navigation']['position']);
+    } finally { $pdo->rollBack(); }
+    $pass('group filters and detail neighbors agree on job types with byte-exact matching');
+
     $a=$s->detail(1,100)['alert'];$competing=$other->detail(2,100)['alert'];
     test_assert_same(0,$a['revision']);$first=$s->act(1,100,'acknowledge',0,$a['fingerprint'],null,true);
     test_assert_same(1,$first['revision']);$committed=$state();

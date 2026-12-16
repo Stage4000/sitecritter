@@ -1,0 +1,105 @@
+/* Keep the list controls in reach above a single entry, including long pricing forms. */
+.visual-fields .visual-item-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    min-width: 0;
+}
+.visual-item-picker { min-width: 0; }
+.visual-item-editor .studio-item-footer {
+    flex-direction: row-reverse;
+    align-items: center;
+    margin-block: 0 .55rem;
+    gap: .5rem;
+}
+.visual-fields .visual-item-editor .studio-item-footer .studio-button {
+    color: var(--studio-accent);
+    background: var(--studio-selected);
+    border-color: transparent;
+    padding-inline: .75rem;
+}
+.visual-fields .visual-item-editor .studio-item-footer .studio-button:enabled:hover { border-color: var(--studio-accent); }
+.visual-fields .visual-item-editor .studio-item-footer > span {
+    color: var(--studio-ink);
+    font-weight: 650;
+    font-size: .87rem;
+}
+.visual-item-choice {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    border-radius: .65rem;
+    border: var(--canvas-rule);
+    background: var(--studio-wash);
+    min-width: 0;
+}
+.visual-fields .visual-item-choice select {
+    min-width: 0;
+    width: 100%;
+    color: inherit;
+    background-color: transparent;
+    border: 0;
+    min-height: 44px;
+    font-size: .89rem;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    padding-inline: .3rem;
+    cursor: pointer;
+}
+.visual-item-choice option { background-color: var(--studio-surface); color: var(--studio-ink); }
+.visual-fields .visual-item-choice button.studio-button {
+    height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: inherit;
+    border: none;
+    background: transparent;
+}
+.visual-item-choice button::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-top: 2px solid;
+    border-inline-end: 2px solid;
+    transform: rotate(45deg);
+}
+.visual-item-choice button:first-child::before { transform: rotate(225deg); }
+.visual-fields .visual-item-choice button.studio-button:enabled:hover {
+    color: var(--studio-accent);
+    background: var(--studio-selected);
+}
+.visual-fields .visual-item-editor .studio-item-list [data-editor-entry] {
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+.visual-fields .visual-item-editor .studio-entry-fields { border: 0; padding: 0; }
+.visual-fields .visual-item-editor .studio-entry > summary,
+.visual-fields .visual-item-editor .studio-fact-row > legend { display: none; }
+.visual-fields .visual-item-editor .studio-item-actions {
+    margin: .25rem 0 .8rem;
+    padding: 0 0 .25rem;
+    border-top: none;
+    border-bottom: var(--canvas-rule);
+}
+.visual-fields .visual-item-editor .studio-item-actions > button.studio-button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: .86rem;
+}
+.visual-item-editor .visual-item-tips {
+    border-top: var(--canvas-rule);
+    margin-block: .5rem 0;
+    color: var(--studio-muted);
+    font-size: .85rem;
+    line-height: 1.5;
+}
+.visual-item-tips > summary {
+    padding-block: .75rem;
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.visual-item-tips > summary:hover { color: var(--studio-ink); }
+.visual-item-tips .studio-item-guidance { margin: 0; }

@@ -88,6 +88,9 @@ final class FocusWorkEditions
 [data-builder-block][data-layout="section-cards-coworking-seat-mode-index-cards"] .builder-structured-list>.builder-entry:last-child{grid-column:1/-1;width:85%;margin-inline:auto}
 [data-builder-block][data-layout="section-cards-coworking-seat-mode-index-cards"] .builder-structured-list>.builder-entry:last-child .builder-entry-copy{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr);align-items:center}
 [data-builder-block][data-layout="section-facts-focus-room-house-rules-compact-dials"] .builder-fact-list.row{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--fw-card)}
+[data-builder-block][data-layout="section-facts-focus-room-house-rules-compact-dials"] .builder-fact-list>li:last-child:nth-child(4n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-focus-room-house-rules-compact-dials"] .builder-fact-list>li:is(:nth-child(4n+1):nth-last-child(2),:nth-child(4n+2):last-child){grid-column:span 2}
+[data-builder-block][data-layout="section-facts-focus-room-house-rules-compact-dials"] .builder-fact-list>li:nth-child(4n+2):nth-last-child(2){grid-column:span 2}
 [data-builder-block][data-layout="section-facts-focus-room-house-rules-compact-dials"] .builder-fact-list>li:not(:first-child){border-inline-start:1px solid var(--fw-line)}
 [data-builder-block][data-layout="section-cta-writing-retreat-one-page-first-step"]>.shell{grid-template-columns:repeat(12,minmax(0,1fr));gap:0}
 [data-builder-block][data-layout="section-cta-writing-retreat-one-page-first-step"]>.shell>.builder-block-copy{grid-column:2/-1;padding-inline:clamp(1.2rem,5cqi,4rem)}
@@ -117,6 +120,8 @@ final class FocusWorkEditions
 [data-builder-block][data-layout="section-testimonials-peer-review-annotated-comment-ladder"] .builder-structured-list>.builder-entry:last-child{width:88%;margin-inline:auto;grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-testimonials-peer-review-annotated-comment-ladder"] .builder-structured-list>.builder-entry:last-child>figcaption{border-block-start:0;border-inline-start:1px solid var(--fw-line);padding-inline-start:.62rem}
 [data-builder-block][data-layout="section-facts-retreat-break-time-mini-balance"] .builder-fact-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr);align-items:end}
+[data-builder-block][data-layout="section-facts-retreat-break-time-mini-balance"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-retreat-break-time-mini-balance"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 [data-builder-block][data-layout="section-facts-retreat-break-time-mini-balance"] .builder-fact-list>li:nth-child(2){padding-block:clamp(1rem,5cqi,2.65rem)}
 [data-builder-block][data-layout="section-cards-study-group-quiet-options-slot-switch"] .builder-structured-list>.builder-entry:not(:nth-child(2)) .builder-entry-copy{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr);align-items:center}
 [data-builder-block][data-layout="section-cards-study-group-quiet-options-slot-switch"] .builder-structured-list>.builder-entry:nth-child(2) .builder-entry-copy{grid-template-columns:minmax(0,5fr) minmax(0,7fr);margin-inline:auto;max-width:55rem}

@@ -84,6 +84,8 @@ final class ProducerMarketEditions
 [data-builder-block][data-layout="section-cards-maker-market-stall-fit-bays"] .builder-structured-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-cards-maker-market-stall-fit-bays"] .builder-structured-list>.builder-entry:first-child{grid-column:1;grid-row:span 2;align-self:stretch;align-content:center}
 [data-builder-block][data-layout="section-facts-grower-market-daily-message-pockets"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+[data-builder-block][data-layout="section-facts-grower-market-daily-message-pockets"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-grower-market-daily-message-pockets"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 [data-builder-block][data-layout="section-facts-grower-market-daily-message-pockets"] .builder-fact-list>li{min-height:9rem}
 [data-builder-block][data-layout="section-facts-grower-market-daily-message-pockets"] .builder-fact-list>li:nth-child(2){min-height:12rem;border-block-start:.86rem solid var(--mk-ink)}
 [data-builder-block][data-layout="section-process-harvest-box-pickup-order-receipt"] .builder-structured-list>.builder-entry:not(:first-child) .builder-entry-copy{grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:baseline}

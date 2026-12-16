@@ -17,6 +17,23 @@ page summaries at once and inspects one revision at a time, up to 6 MiB per
 revision. A page above that limit is marked unavailable without blocking the
 other page choices; nothing is changed.
 
+Search matches the library name, original page title, block type and saved
+heading. The same literal search works across result pages. Card illustrations
+identify a block type. **Quick preview** opens the actual saved section in the
+current site theme. Move between results with **Previous** and **Next**. On larger
+screens **Phone width** switches the same preview to 390 pixels. **Close** or
+Escape returns focus to the last section inspected. The list loads no preview
+documents or authored images until requested. Sections with externally hosted
+images offer a separate preview link so the owner decides whether to contact
+another site.
+
+The detail view offers shortcuts to up to three other recent public block
+pages, considering the six most recent saved revisions on the site. It skips
+full stacks and pages that already have a form when reusing a contact form.
+These shortcuts only open the editor. Existing drafts keep their own contents
+until the owner chooses **Insert section into draft**. **Choose a page in
+Builder** still leads to all pages.
+
 Choose a library entry to insert an independent copy into the current stack.
 Normal **Save → Preview → Publish** remains necessary. Refused insertion retains
 the draft and choice, including the 30-block limit, one contact-form limit and

@@ -28,8 +28,7 @@ final class ScheduledSweepStatus
         WHERE $source = 'system-scheduler'
         ORDER BY id DESC LIMIT 1");
         $rows = [];
-        $types = array_filter((new AutomationSchedulePolicy())->jobTypes(), 'is_string');
-        foreach ($types as $type) {
+        foreach ((new AutomationSchedulePolicy())->jobTypes() as $type) {
             $statement->execute(['type'=>$type]);
             $job = $statement->fetch(PDO::FETCH_ASSOC);
             $statement->closeCursor();
@@ -50,26 +49,11 @@ final class ScheduledSweepStatus
                 $state === 'Not recorded' => 'No scheduled job found in the latest 50 records of this type.',
                 default => null,
             };
-            $rows[] = ['label'=>self::label($type), 'status'=>$state, 'id'=>CustomerSupportGrants::id($job['id'] ?? null),
+            $rows[] = ['label'=>JobPresentation::label($type) ?? 'Scheduled maintenance', 'status'=>$state, 'id'=>CustomerSupportGrants::id($job['id'] ?? null),
                 'updated'=>$updated !== null && $updated <= $now ? $updated->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ' UTC' : null,
                 'note'=>$note];
         }
 
         return $rows;
-    }
-
-    private static function label(string $type): string
-    {
-        return match ($type) {
-            'billing.renewal_sweep' => 'Billing renewals',
-            'billing.collections_sweep' => 'Billing collections',
-            'domain.delegation_sweep' => 'Domain delegation',
-            'domain.registrar_sync_sweep' => 'Registrar status',
-            'dns.reconcile_sweep' => 'DNS reconciliation',
-            'ssl.renewal_sweep' => 'Certificate renewal',
-            'email.mailbox_reconcile_sweep' => 'Mailbox reconciliation',
-            'backup.daily_sweep' => 'Daily backups',
-            default => 'Scheduled maintenance',
-        };
     }
 }

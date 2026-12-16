@@ -34,7 +34,7 @@ $signupPlanId = $signup_plan_id ?? null;
 $signupPlan = null;
 $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Business email', 'domain_service' => 'Domains'];
 $planSectionDescriptions = [
-    'website_hosting' => 'Compare storage and site creation options.',
+    'website_hosting' => 'Manage domains and HTTPS after setup.',
     'email_service' => 'Add inboxes to an active hosting service.',
     'domain_service' => 'Register or renew a domain from your website’s domain tools.',
 ];
@@ -63,6 +63,7 @@ foreach (array_keys($plansBySection) as $type) {
     }
 }
 $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
+$hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 ?>
 <style>
 .site-catalog { overflow-wrap: anywhere; container-type: inline-size; }
@@ -162,6 +163,7 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
     .site-catalog .site-catalog-sections { flex-direction: column; }
     .site-catalog :is(.site-catalog-hero, .site-billing-note, .catalog-summary, .catalog-checkout) { padding-inline: .5rem; }
 }
+<?php if ($hasWebsiteComparison) { readfile(dirname(__DIR__, 2) . '/public/assets/catalog-comparison.css'); } ?>
 </style>
 <div class="container site-catalog py-3">
     <div class="site-catalog-hero">
@@ -177,7 +179,7 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
                     <?php endif; ?>
                 </p>
             <?php elseif ($plans): ?>
-                <p class="site-catalog-lead">Review what’s included and how you’ll be billed.</p>
+                <p class="site-catalog-lead catalog-intro">Review what’s included and how you’ll be billed.</p>
             <?php endif; ?>
         </div>
         <img class="site-catalog-guide" src="/assets/scenes/sitecritter-guide-red-v2-1024.webp" width="320" height="213" alt="" decoding="async">
@@ -206,18 +208,21 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
         <p><a href="/trials/<?= e((string)$signup_trial_links['recorded']) ?>">View your recorded trial terms and dates</a></p>
     <?php endif; ?>
     <?php foreach ($displaySections as $sectionType): ?>
-        <?php if (!isset($plansBySection[$sectionType])) continue; ?>
+        <?php
+            if (!isset($plansBySection[$sectionType])) continue;
+            $compareWebsites = $sectionType === 'website_hosting' && $hasWebsiteComparison;
+        ?>
         <section class="site-catalog-group" aria-labelledby="<?= e('catalog-' . $sectionType) ?>">
             <div class="site-catalog-group-heading">
                 <div>
                     <h2 id="<?= e('catalog-' . $sectionType) ?>"><?= e($planSections[$sectionType] ?? 'More services') ?></h2>
-                    <?php if ($sectionType !== 'website_hosting' || count($plansBySection[$sectionType]) > 1): ?>
+                    <?php if ($sectionType !== 'website_hosting' || $compareWebsites): ?>
                         <p><?= e($planSectionDescriptions[$sectionType] ?? 'Review the available service options for your account.') ?></p>
                     <?php endif; ?>
                 </div>
                 <span><?= count($plansBySection[$sectionType]) ?> <?= count($plansBySection[$sectionType]) === 1 ? 'option' : 'options' ?></span>
             </div>
-            <div class="catalog-grid">
+            <div class="catalog-grid<?= $compareWebsites ? ' catalog-compare' : '' ?>">
         <?php foreach ($plansBySection[$sectionType] as $plan): ?>
             <?php
                 $isEmail = $plan['service_type'] === 'email_service';
@@ -248,11 +253,17 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
                 $freeWebsiteSignup = FreeWebsiteSignup::eligible($plan);
                 $enrollment = $freeWebsiteSignup ? ($free_website_enrollments[(int) $plan['id']] ?? null) : null;
                 $chosen = $signupPlan !== null && (string) $plan['id'] === $signupPlanId;
+                $displayPrice = $freeWebsiteSignup ? 'Free' : null;
+                $priceUnit = '';
+                if (!$freeWebsiteSignup && ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady))) {
+                    $displayPrice = format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']);
+                    $priceUnit = $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : ' / month');
+                }
             ?>
             <article class="site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1" aria-labelledby="<?= e($planFragment . '-name') ?>"<?= $chosen ? ' data-signup-choice' : '' ?>>
                 <div class="card h-100">
                     <div class="catalog-summary">
-                        <?php if ($chosen): ?><p class="site-catalog-choice-label catalog-selected">Your plan choice</p><?php endif; ?>
+                        <?php if ($chosen): ?><p class="site-catalog-choice-label catalog-selected"><?= $compareWebsites ? 'Your earlier choice' : 'Your plan choice' ?></p><?php endif; ?>
                         <?php if (strcasecmp(trim($plan['product_name']), $planSections[$sectionType] ?? '') !== 0
                             && strcasecmp(trim($plan['product_name']), trim($plan['name'])) !== 0): ?>
                             <p class="site-catalog-plan-product"><?= e($plan['product_name']) ?></p>
@@ -262,12 +273,10 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
                             <p class="site-catalog-choice-label">Private hosting pilot</p>
                             <p>Bring an existing website without converting it to Builder.</p>
                         <?php endif; ?>
-                        <?php if ($freeWebsiteSignup): ?>
-                            <div class="site-catalog-price fw-bold">Free</div>
-                        <?php elseif ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
-                            <div class="site-catalog-price fw-bold"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : ' / month') ?></span></div>
+                        <?php if (!$compareWebsites && $displayPrice !== null): ?>
+                            <div class="site-catalog-price fw-bold"><?= e($displayPrice) ?><?php if ($priceUnit !== ''): ?><span class="text-muted"><?= e($priceUnit) ?></span><?php endif; ?></div>
                         <?php endif; ?>
-                        <?php if (!$isDomain): ?>
+                        <?php if (!$compareWebsites && !$isDomain): ?>
                             <ul>
                                 <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
                                 <?php if ($isEmail): ?>
@@ -286,6 +295,28 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
                             <a href="/trials/<?= e((string)$plan['id']) ?>">Review trial terms</a>
                         <?php endif; ?>
                     </div>
+                    <?php if ($compareWebsites): ?>
+                        <?php // Keep reviews independent so opening a later plan cannot move a submit button under the pointer. ?>
+                        <details class="catalog-review"<?= $chosen ? ' open' : '' ?>>
+                            <summary aria-labelledby="<?= e($planFragment . '-review ' . $planFragment . '-name') ?>" aria-describedby="<?= e($planFragment . '-facts') ?>">
+                                <span class="catalog-facts" id="<?= e($planFragment . '-facts') ?>">
+                                    <span class="site-catalog-price fw-bold">
+                                        <?= e($displayPrice) ?>
+                                        <?php if ($freeWebsiteSignup): ?>
+                                            <span class="catalog-approval"><?= $enrollment === null ? 'Approval required' : ($enrollment['started'] ? 'Approval used' : 'Approved for your account') ?></span>
+                                        <?php else: ?>
+                                            <span><?= e($priceUnit) ?></span>
+                                        <?php endif; ?>
+                                    </span>
+                                    <span>Storage <strong><?= e((string) $plan['storage_gb']) ?> GB</strong></span>
+                                    <span>Visual Builder
+                                        <?php if ($plan['builder_enabled']): ?><strong class="catalog-included">Included</strong>
+                                        <?php else: ?><strong>Not included</strong><?php endif; ?>
+                                    </span>
+                                </span>
+                                <span class="catalog-review-toggle" id="<?= e($planFragment . '-review') ?>">Review</span>
+                            </summary>
+                    <?php endif; ?>
                     <div class="catalog-checkout">
                         <?php if ($isDomain): ?>
                             <p>Standalone checkout isn’t available here.</p>
@@ -383,11 +414,13 @@ $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
                             <?php endif; ?>
                             <button class="btn btn-primary w-100" type="submit"<?= !$freeWebsiteSignup ? ' aria-describedby="' . e($planFragment . '-order-help') . '"' : '' ?><?= $isEmail && !$canConfigureEmail ? ' disabled' : '' ?>>
                                 <?= $isRawPilot ? 'Create raw hosting invoice' : ($freeWebsiteSignup ? 'Start approved free website' : 'Create order') ?>
+                                <?php if ($compareWebsites && !$isRawPilot): ?><span class="visually-hidden"> for <?= e($plan['name']) ?></span><?php endif; ?>
                             </button>
                         </form>
                         <?php endif; ?>
                         <?php endif; ?>
                     </div>
+                    <?php if ($compareWebsites): ?></details><?php endif; ?>
                 </div>
             </article>
         <?php endforeach; ?>
