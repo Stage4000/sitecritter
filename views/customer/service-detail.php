@@ -576,15 +576,19 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                             <?= csrf_input() ?>
                                             <button class="btn btn-outline-secondary btn-sm" type="submit">Sync registrar</button>
                                         </form>
-                                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/renew" class="m-0 d-flex gap-2">
-                                            <?= csrf_input() ?>
-                                            <select class="form-select form-select-sm" name="years" aria-label="Years to renew <?= e($domain['domain_name']) ?>">
-                                                <option value="1">1y</option>
-                                                <option value="2">2y</option>
-                                                <option value="3">3y</option>
-                                            </select>
-                                            <button class="btn btn-outline-success btn-sm" type="submit">Renew</button>
-                                        </form>
+                                        <?php if (\App\Services\DomainRenewalNotice::hasUsableRenewalRecord($domain)): ?>
+                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/renew" class="m-0 d-flex gap-2">
+                                                <?= csrf_input() ?>
+                                                <select class="form-select form-select-sm" name="years" aria-label="Years to renew <?= e($domain['domain_name']) ?>">
+                                                    <option value="1">1y</option>
+                                                    <option value="2">2y</option>
+                                                    <option value="3">3y</option>
+                                                </select>
+                                                <button class="btn btn-outline-success btn-sm" type="submit">Renew</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <p class="small mb-0">Renewal requests are paused until the saved registrar status and expiry are confirmed.</p>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 </div>
                             </section>

@@ -63,6 +63,14 @@ final class DomainRenewalNotice
         return $review;
     }
 
+    /** @param array<mixed> $domain The already authorized current registrar record. */
+    public static function hasUsableRenewalRecord(array $domain): bool
+    {
+        return self::hasResolvedStatus($domain['registrar_status'] ?? null)
+            && self::savedDate($domain['expires_at'] ?? null) !== null
+            && empty($domain['registrar_last_error']);
+    }
+
     /** Matches the saved status scope used in the staff domain expiry queue. */
     public static function hasResolvedStatus(mixed $status): bool
     {

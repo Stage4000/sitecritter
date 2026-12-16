@@ -41,6 +41,33 @@ function registrar_provider_effects(RegistrarLedgerApplication $app, PDO $pdo): 
 }
 
 return [
+    'Unresolved registrar records cannot queue another renewal' => static function (): void {
+        foreach ([
+            ['active', '2099-01-01', 'PRIVATE_PROVIDER_FAILURE'],
+            ['pending', '2099-01-01', null],
+            ['active', '0000-00-00', null],
+        ] as [$status, $expiry, $error]) {
+            [$app, $pdo] = registrar_provider_fixture('renew');
+            $pdo->prepare('UPDATE domains SET registrar_status=?, expires_at=?, registrar_last_error=? WHERE id=1')
+                ->execute([$status, $expiry, $error]);
+            $calls = 0;
+            $registrar = new RegistrarService('namesilo', 'fixture-only', '', static function () use (&$calls): never {
+                $calls++;
+                throw new RuntimeException('Unexpected provider call.');
+            });
+            $service = new DomainService($app, $registrar);
+            $before = registrar_provider_effects($app, $pdo);
+            test_assert_throws(static fn () => $service->queueRenewal(3, 1, 1, 1, 11), RuntimeException::class, 'Service not found.');
+            test_assert_throws(static fn () => $service->queueRenewal(2, 1, 1, 1, 11), RuntimeException::class,
+                'Confirm the saved registrar status and expiry before requesting renewal.');
+            test_assert_same($before, registrar_provider_effects($app, $pdo));
+            test_assert_same(0, $calls);
+            $pdo->exec("UPDATE domains SET registrar_status='active', expires_at='2099-01-01', registrar_last_error=NULL WHERE id=1");
+            $id = $service->queueRenewal(2, 1, 1, 1, 11);
+            test_assert_true($id > 0);
+            test_assert_same(0, $calls);
+        }
+    },
     'Simulated registration and renewal failures record safe guidance without changing expiry' => static function (): void {
         foreach (['register' => 'handleDomainRegistration', 'renew' => 'handleDomainRenewal'] as $action => $method) {
             [$app, $pdo] = registrar_provider_fixture($action);
