@@ -36,9 +36,20 @@ class BrowserPlanTest(unittest.TestCase):
             b"views/customer/site-connection.php",
         )
         self.assertEqual(
-            ["compatibility/Browser C", "standard/Browser Appearance", "standard/Browser C"],
+            ["compatibility/Browser B 2", "compatibility/Browser B 3", "compatibility/Browser C",
+             "standard/Browser Appearance", "standard/Browser C"],
             mod.classify(b"".join(entry(path) for path in paths)),
         )
+
+    def test_builder_related_paths_keep_the_relocated_compatibility_tests(self):
+        for path in (
+            b"src/Services/BuilderPage.php",
+            b"views/customer/store-products.php",
+            b"src/Services/SiteHealthChecklist.php",
+            b"views/customer/blog-articles.php",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(mod.C.issubset(mod.classify(entry(path))))
 
     def test_statistics_ux_keeps_its_suite_in_both_profiles_and_appearance(self):
         paths = (
