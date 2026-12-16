@@ -371,6 +371,24 @@ test('catalog selection explains which products would change without publishing 
     assert.deepEqual(responses.at(-1).publications,before);
     assert.equal(posts.filter(v=>v==='publish').length,1);
     await capture(page,'owner-membership-change',width,theme);
+
+    const published = JSON.parse(before[0].snapshot_json);
+    const removedName = published.products.find(item=>item.id===100).name;
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    const reviewChanges = page.getByRole('region',{name:'Products added or removed',exact:true});
+    const added = reviewChanges.getByRole('list',{name:'Products to add',exact:true});
+    const removed = reviewChanges.getByRole('list',{name:'Products to remove',exact:true});
+    await removed.getByText(removedName,{exact:true}).waitFor({timeout:1500});
+    assert.equal(await removed.getByRole('listitem').count(),1);
+    const addedLink = added.getByRole('link');
+    assert.equal(await addedLink.getAttribute('href'),'#catalog-review-product-102');
+    assert.equal(await addedLink.innerText(),await page.locator('#catalog-review-product-102').innerText());
+    await activate(page,addedLink);
+    assert.equal(await page.locator('#catalog-review-product-102').evaluate(el=>el===document.activeElement),true);
+    assert.match(await reviewChanges.innerText(),/Nothing changes for visitors until you publish/);
+    assert.deepEqual(responses.at(-1).publications,before);
+    assert.equal(posts.filter(v=>v==='publish').length,1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
 
@@ -389,6 +407,7 @@ test('replacement review shows exact changed prices without changing the publish
     assert.notEqual(oldPrice,newPrice);
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
     assert.match(await page.getByRole('region',{name:'Price changes',exact:true}).innerText(),/No prices changed for products kept in both copies/);
+    assert.match(await page.getByRole('region',{name:'Products added or removed',exact:true}).innerText(),/No products are being added or removed/);
     await activate(page,page.getByRole('link',{name:'Back to selection',exact:true}));
     await fixture({privatePrice:newPrice});
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
