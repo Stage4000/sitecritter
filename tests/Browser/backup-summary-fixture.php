@@ -76,10 +76,12 @@ if ($scenario === 'manual-receipt') {
 if ($scenario === 'completion-order' || $scenario === 'completion-unrecorded') {
     $service['backups'] = [
         ['id'=>45, 'completed_at'=>'9999-01-01 00:00:00'] + $failed,
-        ['id'=>44, 'created_at'=>'2026-12-03 05:00:00', 'completed_at'=>'2026-02-30 05:16:00'] + $older,
+        ['id'=>44, 'created_at'=>'2026-12-03 05:00:00', 'completed_at'=>'2026-02-30 05:16:00',
+            'content_summary'=>$unknown['content_summary']] + $older,
         ['id'=>43, 'created_at'=>'2026-12-02 06:30:00', 'completed_at'=>'2026-12-02 06:20:00'] + $older,
         ['id'=>42, 'completed_at'=>$scenario === 'completion-order' ? '2026-12-02 05:16:00' : null] + $older,
-        ['id'=>41, 'created_at'=>'2026-12-01 04:30:00', 'completed_at'=>$scenario === 'completion-order' ? '2026-12-02 06:15:00' : null] + $older,
+        ['id'=>41, 'created_at'=>'2026-12-01 04:30:00', 'completed_at'=>$scenario === 'completion-order' ? '2026-12-02 06:15:00' : null,
+            'content_summary'=>$serviceOnly['content_summary']] + $older,
         ['id'=>40, 'created_at'=>'2026-12-01 03:00:00', 'completed_at'=>'9999-12-31 12:00:00'] + $older,
     ];
     $service['backup_restores'] = [];
