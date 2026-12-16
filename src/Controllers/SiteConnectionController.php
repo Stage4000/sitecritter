@@ -30,9 +30,16 @@ final class SiteConnectionController
             if ($reviewCheck !== null) {
                 $check = $this->number($reviewCheck, 1);
                 $observation = $this->service()->savedObservation(...[...$scope, $check]);
+                $historyUrl = null;
+                if ($request->input('history') === '1') {
+                    [$historyBefore, $historyCurrent] = $this->historySelection($request);
+                    $historyQuery = ($historyBefore !== null ? ['before'=>$historyBefore] : [])
+                        + ['history'=>1] + ($historyCurrent ? ['history_scope'=>'current'] : []);
+                    $historyUrl = '/services/' . $scope[1] . '/connection?' . http_build_query($historyQuery) . '#connection-history';
+                }
                 $document = $this->app->view()->render('customer/site-connection-record', [
                     'recordServiceId' => $scope[1], 'recordCheckId' => $check,
-                    'recordSummary' => SiteConnectionSummary::details($observation),
+                    'recordSummary' => SiteConnectionSummary::details($observation), 'recordHistoryUrl' => $historyUrl,
                 ]);
                 return new Response($document, 200, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
             }
@@ -59,18 +66,26 @@ final class SiteConnectionController
                     'comparison' => $comparison, 'comparisonSelected' => true,
                 ]), historyOpen: true);
             }
-            $before = $request->input('before');
-            $before = $before === null || $before === '' ? null : $this->number($before, 1);
-            $currentHistory = match ($request->input('history_scope')) {
-                null, '' => false,
-                'current' => true,
-                default => throw new InvalidArgumentException(),
-            };
+            [$before, $currentHistory] = $this->historySelection($request);
             return $this->screen($this->service()->workspace(...[...$scope, $before, $currentHistory]),
-                historyOpen: $before !== null || $currentHistory || $request->input('history') === '1');
+                historyOpen: $before !== null || $currentHistory || $request->input('history') === '1', historyBefore: $before);
         } catch (Throwable $error) {
             return $this->unavailable($this->status($error));
         }
+    }
+
+    /** @return array{?int,bool} */
+    private function historySelection(Request $request): array
+    {
+        $before = $request->input('before');
+        return [
+            $before === null || $before === '' ? null : $this->number($before, 1),
+            match ($request->input('history_scope')) {
+                null, '' => false,
+                'current' => true,
+                default => throw new InvalidArgumentException(),
+            },
+        ];
     }
 
     /** @param array<string,mixed> $observation */
@@ -166,9 +181,9 @@ final class SiteConnectionController
     private function service(): SiteConnectionService { return $this->connection ?? new SiteConnectionService($this->app); }
 
     /** @param array<array-key,mixed> $workspace */
-    private function screen(array $workspace, int $status = 200, ?string $notice = null, bool $paused = false, bool $historyOpen = false): Response
+    private function screen(array $workspace, int $status = 200, ?string $notice = null, bool $paused = false, bool $historyOpen = false, ?int $historyBefore = null): Response
     {
-        return new Response($this->app->view()->render('customer/site-connection', ['connectionWorkspace' => $workspace, 'connectionNotice' => $notice, 'connectionPaused' => $paused, 'connectionHistoryOpen' => $historyOpen]), $status, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
+        return new Response($this->app->view()->render('customer/site-connection', ['connectionWorkspace' => $workspace, 'connectionNotice' => $notice, 'connectionPaused' => $paused, 'connectionHistoryOpen' => $historyOpen, 'connectionHistoryBefore' => $historyBefore]), $status, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
     }
 
     private function unavailable(int $status, bool $head = false): Response
