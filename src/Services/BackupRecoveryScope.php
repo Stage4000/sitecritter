@@ -200,6 +200,26 @@ final class BackupRecoveryScope
         return implode(', ', $parts);
     }
 
+    /**
+     * @param array<mixed> $entry An already authorized saved restore record.
+     * @return array{requested:?string,outcome:?string,terminal:bool}
+     */
+    public static function savedRestoreTimes(array $entry, ?DateTimeImmutable $now = null): array
+    {
+        $now ??= new DateTimeImmutable('now');
+        $requested = self::recordedInstant($entry['created_at'] ?? null, $now);
+        $completed = self::recordedInstant($entry['completed_at'] ?? null, $now);
+        $started = self::recordedInstant($entry['started_at'] ?? null, $now);
+        $startRecorded = ($entry['started_at'] ?? null) !== null;
+        $terminal = in_array($entry['status'] ?? null, ['completed', 'failed', 'cancelled'], true);
+        $outcome = $terminal && $requested !== null && $completed !== null && $completed >= $requested
+            && (!$startRecorded || ($started !== null && $started >= $requested && $completed >= $started))
+            ? self::utc($completed) : null;
+
+        return ['requested'=>$requested === null ? null : self::utc($requested),
+            'outcome'=>$outcome, 'terminal'=>$terminal];
+    }
+
     /** @param array<mixed> $service The already authorized service record. */
     public static function savedRestoreNote(array $service, int $reference, ?DateTimeImmutable $now = null): ?string
     {
@@ -235,17 +255,12 @@ final class BackupRecoveryScope
             $lines = ['SiteCritter saved restore request summary', 'Restore request #' . $reference,
                 'Backup reference #' . $backup, 'Status: ' . $status];
             $now ??= new DateTimeImmutable('now');
-            $requested = self::recordedInstant($entry['created_at'] ?? null, $now);
-            if ($requested !== null) {
-                $lines[] = 'Requested: ' . self::utc($requested);
+            $times = self::savedRestoreTimes($entry, $now);
+            if ($times['requested'] !== null) {
+                $lines[] = 'Requested: ' . $times['requested'];
             }
-            $completed = self::recordedInstant($entry['completed_at'] ?? null, $now);
-            $started = self::recordedInstant($entry['started_at'] ?? null, $now);
-            $startRecorded = ($entry['started_at'] ?? null) !== null;
-            if (in_array($status, ['Completed on record', 'Failed', 'Withdrawn'], true)
-                && $requested !== null && $completed !== null && $completed >= $requested
-                && (!$startRecorded || ($started !== null && $started >= $requested && $completed >= $started))) {
-                $lines[] = 'Outcome recorded: ' . self::utc($completed);
+            if ($times['outcome'] !== null) {
+                $lines[] = 'Outcome recorded: ' . $times['outcome'];
             }
             $elapsed = self::savedExecutionTime($entry, $now);
             if ($elapsed !== null) {

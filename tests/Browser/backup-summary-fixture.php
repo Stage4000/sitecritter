@@ -36,7 +36,7 @@ $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
 $backupStatusInput = $argv[5] ?? null;
-if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'manual-receipt', 'completion-order', 'completion-unrecorded'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'manual-receipt', 'completion-order', 'completion-unrecorded', 'restore-chronology'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -85,6 +85,16 @@ if ($scenario === 'completion-order' || $scenario === 'completion-unrecorded') {
         ['id'=>40, 'created_at'=>'2026-12-01 03:00:00', 'completed_at'=>'9999-12-31 12:00:00'] + $older,
     ];
     $service['backup_restores'] = [];
+}
+if ($scenario === 'restore-chronology') {
+    $template = ['backup_id'=>41, 'status'=>'completed', 'created_at'=>'2026-12-11 05:16:00'];
+    $service['backup_restores'] = [
+        ['id'=>7, 'started_at'=>'2026-12-11 05:17:00', 'completed_at'=>'2026-12-11 05:15:59'] + $template,
+        ['id'=>6, 'started_at'=>'2026-12-11T08:17:00+03:00', 'completed_at'=>'2026-12-11T09:21:02+04:00'] + $template,
+        ['id'=>5, 'status'=>'queued', 'completed_at'=>'2026-12-11 05:27:00'] + $template,
+        ['id'=>4, 'status'=>'failed', 'completed_at'=>'2026-02-31 05:21:00'] + $template,
+        ['id'=>3, 'status'=>'cancelled', 'started_at'=>null, 'completed_at'=>'2099-12-11 05:21:00'] + $template,
+    ];
 }
 if ($scenario === 'counts') {
     $integrity = ['sha256'=>str_repeat('b',64),'size_bytes'=>21];
