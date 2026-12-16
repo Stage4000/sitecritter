@@ -22,6 +22,10 @@ on:
         description: Syntax and path-routing checks only need one lane per workflow.
         type: boolean
         default: true
+      run_support_2_suite:
+        description: Run shard 2 support tests when selected independently of PHP validation.
+        type: boolean
+        default: true
       repeat_compat_appearance:
         description: Repeat the shared layout audit on the compatibility PHP version.
         type: boolean
@@ -89,7 +93,7 @@ jobs:
         with:
           php-version: '8.2'
           extensions: pdo_mysql, pdo_sqlite, zip, dom
-          tools: ${{ inputs.lane == 'Backend' && 'phpstan:2.1.51' || '' }}
+          tools: ${{ inputs.lane == 'Browser Support 2' && 'phpstan:2.1.51' || '' }}
 
       - name: Set up PHP
         if: inputs.profile == 'compatibility'
@@ -129,7 +133,7 @@ jobs:
           exit 1
 
       - name: Run repository lint checks
-        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support 2') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: php bin/lint.php
 
       - name: Run unit tests
@@ -137,7 +141,7 @@ jobs:
         run: php bin/test.php
 
       - name: Run PHPStan level 7
-        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support 2') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run unprivileged native preparation broker acceptance
@@ -406,7 +410,7 @@ jobs:
           node --test tests/Browser/SiteHealthTest.mjs
 
       - name: Run SupportDesk browser suite
-        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2","Browser Support 3"]'), inputs.lane)) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser B 2","Browser B 3"]'), inputs.lane))
+        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2","Browser Support 3"]'), inputs.lane) && (inputs.lane != 'Browser Support 2' || inputs.run_support_2_suite)) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser B 2","Browser B 3"]'), inputs.lane))
         env:
           SUPPORT_BROWSER_SHARD: ${{ (endsWith(inputs.lane, ' 2') && '2') || (endsWith(inputs.lane, ' 3') && '3') || '1' }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
