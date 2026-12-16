@@ -12,7 +12,7 @@ function site_health_restore_fixture(): array
         'id' => 31, 'service_type' => 'website_hosting', 'status' => 'active',
         'website' => ['builder_enrolled' => 1, 'publish_status' => 'published'],
         'backups' => [
-            ['id' => 8, 'status' => 'completed', 'completed_at' => '2026-12-09 21:00:00',
+            ['id' => 8, 'status' => 'completed', 'created_at' => '2026-12-09 20:55:00', 'completed_at' => '2026-12-09 21:00:00',
                 'storage_path' => '/synthetic/backup', 'size_bytes'=>'123', 'content_summary' => [
                     'has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true),
                     'integrity' => ['sha256' => str_repeat('a', 64), 'size_bytes' => 123],

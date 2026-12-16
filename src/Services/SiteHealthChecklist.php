@@ -228,10 +228,11 @@ final class SiteHealthChecklist
         $lastUsableAt = null;
         $latestIsUsable = false;
         $latestCompletedAt = ($latest['status'] ?? null) === 'completed'
-            ? $this->time($latest['completed_at'] ?? null, $now) : null;
+            ? BackupRecoveryScope::savedBackupCompletion($latest['created_at'] ?? null, $latest['completed_at'] ?? null, $now)
+            : null;
         foreach ($backups as $index => $backup) {
             if (!is_array($backup) || ($backup['status'] ?? '') !== 'completed') { continue; }
-            $at = $this->time($backup['completed_at'] ?? null, $now);
+            $at = BackupRecoveryScope::savedBackupCompletion($backup['created_at'] ?? null, $backup['completed_at'] ?? null, $now);
             if ($at === null) { continue; }
             $id = CustomerSupportGrants::id($backup['id'] ?? null);
             /** @var mixed $path */

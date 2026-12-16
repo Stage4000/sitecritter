@@ -19,7 +19,7 @@ return [
                 'domains' => [['id' => 2, 'is_primary' => 1, 'delegation_checked_at' => $at]],
                 'certificates' => [['domain_id' => 2, 'provider' => 'acme-dns01-certbot', 'issued_at' => $at]],
                 'website' => ['publish_status' => 'published', 'published_at' => $at],
-                'backups' => [['status' => 'completed', 'completed_at' => $at]],
+                'backups' => [['status' => 'completed', 'created_at' => $at, 'completed_at' => $at]],
             ];
             $checks = $health->checks($service, $now);
             test_assert_same([$age, $age, $age, $age], array_column($checks, 'recorded_age'), 'Elapsed seconds: ' . $seconds);

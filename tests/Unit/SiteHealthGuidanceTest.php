@@ -82,7 +82,7 @@ return [
         test_assert_true(str_contains($checks[2]['description'], 'whether visitors see your selected release'));
         foreach (['failed' => 'failed', 'queued' => 'pending'] as $status => $state) {
             $service['backups'] = [['id' => 32, 'status' => $status],
-                ['id' => 31, 'status' => 'completed', 'completed_at' => '2026-12-13 23:00:00']];
+                ['id' => 31, 'status' => 'completed', 'created_at' => '2026-12-13 22:55:00', 'completed_at' => '2026-12-13 23:00:00']];
             $check = $policy->checks($service, $now)[3];
             test_assert_same('Earlier completion 1 hour ago', $check['summary']);
             test_assert_same($state, $check['state']);

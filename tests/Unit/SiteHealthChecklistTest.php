@@ -342,7 +342,7 @@ return [
     'A recent Builder backup cannot mark a custom site as covered' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
-        $backup = ['status' => 'completed', 'completed_at' => '2026-11-16 11:00:00', 'storage_path' => '/private/synthetic', 'size_bytes'=>100,
+        $backup = ['status' => 'completed', 'completed_at' => '2026-11-16 11:00:00', 'created_at'=>'2026-11-13 06:00:00', 'storage_path' => '/private/synthetic', 'size_bytes'=>100,
             'content_summary' => ['has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true),
                 'integrity' => ['sha256' => str_repeat('a', 64), 'size_bytes' => 100]]];
         $service = ['id' => 23, 'service_type' => 'website_hosting', 'status' => 'active',
@@ -366,7 +366,7 @@ return [
     'Website health links to the exact backup behind its status without leaking private error detail' => static function (): void {
         $health = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
-        $old = ['id'=>18, 'status'=>'completed', 'completed_at'=>'2026-11-16 10:00:00'];
+        $old = ['id'=>18, 'status'=>'completed', 'completed_at'=>'2026-11-16 10:00:00', 'created_at'=>'2026-11-13 06:00:00'];
         $old['storage_path'] = '/synthetic/earlier-backup';
         $old['size_bytes'] = 123;
         $old['content_summary'] = ['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
@@ -398,7 +398,7 @@ return [
     },
     'Site health exposes backup age and limited recorded coverage without claiming a verified restore' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
-        $backup=['status'=>'completed','completed_at'=>'2026-11-16 10:00:00','storage_path'=>'/private/synthetic','size_bytes'=>123,
+        $backup=['status'=>'completed','completed_at'=>'2026-11-16 10:00:00', 'created_at'=>'2026-11-13 06:00:00','storage_path'=>'/private/synthetic','size_bytes'=>123,
             'content_summary'=>['has_website'=>true,'coverage'=>BackupRecoveryScope::coverage(true),
                 'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]];
         $service=['id'=>10,'backups'=>[$backup]];
@@ -419,7 +419,7 @@ return [
     'Site health offers an earlier scoped copy only when its own completion and metadata are usable' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
-        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 10:00:00', 'storage_path'=>'/private/synthetic','size_bytes'=>123,
+        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 10:00:00', 'created_at'=>'2026-11-13 06:00:00', 'storage_path'=>'/private/synthetic','size_bytes'=>123,
             'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
                 'integrity'=>['sha256'=>str_repeat('a',64), 'size_bytes'=>123]]];
         $service = ['id'=>10, 'service_type'=>'website_hosting', 'status'=>'active', 'website'=>['builder_enrolled'=>1],
@@ -440,10 +440,32 @@ return [
         $service['backups'] = [['id'=>3, 'status'=>'failed'], $older];
         test_assert_true(!isset($policy->checks($service, $now)[3]['earlier_copy_url']));
     },
+    'Site health rejects a completion that predates its own backup request' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $older = ['id'=>1, 'status'=>'completed', 'created_at'=>'2026-11-16 07:00:00',
+            'completed_at'=>'2026-11-16 08:00:00', 'storage_path'=>'/private/old', 'size_bytes'=>123,
+            'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
+                'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]]];
+        $newer = array_replace($older, ['id'=>2, 'created_at'=>'2026-11-16 10:00:00',
+            'completed_at'=>'2026-11-16 09:00:00']);
+        $service = ['id'=>10, 'service_type'=>'website_hosting', 'status'=>'active', 'website'=>['builder_enrolled'=>1],
+            'backups'=>[$newer,$older]];
+        $check = $policy->checks($service, $now)[3];
+        test_assert_same('unknown', $check['state']);
+        test_assert_same('2026-11-16 08:00:00 UTC', $check['recorded_at']);
+        test_assert_same('/services/10?backup_reference=2#backup-record-2', $check['action_url']);
+        test_assert_same('/services/10?backup_reference=1#backup-record-1', $check['earlier_copy_url']);
+        test_assert_same('', $check['verified_at']);
+        $service['backups'][0]['completed_at'] = '2026-11-16 10:00:00';
+        test_assert_same('healthy', $policy->checks($service, $now)[3]['state']);
+        $service['backups'][0]['created_at'] = null;
+        test_assert_same('unknown', $policy->checks($service, $now)[3]['state']);
+    },
     'A completed backup with missing details cannot hide an earlier usable scoped copy' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
-        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 09:00:00', 'storage_path'=>'/private/earlier','size_bytes'=>123,
+        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 09:00:00', 'created_at'=>'2026-11-13 06:00:00', 'storage_path'=>'/private/earlier','size_bytes'=>123,
             'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
                 'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]]];
         $corrupt = array_replace($older, ['id'=>2, 'completed_at'=>'2026-11-16 10:00:00', 'last_error'=>'PRIVATE_NEWER_FAILURE']);
@@ -466,7 +488,7 @@ return [
     'Site health keeps each completed request tied to its own evidence when an older request finishes later' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
-        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 11:00:00', 'storage_path'=>'/private/earlier','size_bytes'=>123,
+        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 11:00:00', 'created_at'=>'2026-11-13 06:00:00', 'storage_path'=>'/private/earlier','size_bytes'=>123,
             'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
                 'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]]];
         $newer = array_replace($older, ['id'=>2, 'completed_at'=>'2026-11-16 10:00:00', 'content_summary'=>[]]);
@@ -490,7 +512,7 @@ return [
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $validIntegrity = ['sha256' => str_repeat('a', 64), 'size_bytes' => 123];
         $summary = ['has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true), 'integrity' => $validIntegrity];
-        $completed = ['status' => 'completed', 'completed_at' => '2026-11-16 10:00:00',
+        $completed = ['status' => 'completed', 'completed_at' => '2026-11-16 10:00:00', 'created_at'=>'2026-11-13 06:00:00',
             'storage_path' => '/private/synthetic', 'size_bytes'=>123, 'content_summary' => $summary];
         $earlier = array_replace($completed, ['completed_at' => '2026-11-16 09:00:00']);
         $invalidSummaries = [
@@ -525,7 +547,7 @@ return [
             'release_id' => str_repeat('a', 64), 'integrity' => ['sha256' => str_repeat('b', 64), 'size_bytes' => 123],
         ];
         $service = ['id' => 10, 'backups' => [[
-            'status' => 'completed', 'completed_at' => '2026-11-16 10:00:00', 'storage_path' => '/fixture/checked.json', 'size_bytes'=>'123',
+            'status' => 'completed', 'completed_at' => '2026-11-16 10:00:00', 'created_at'=>'2026-11-13 06:00:00', 'storage_path' => '/fixture/checked.json', 'size_bytes'=>'123',
             'content_summary' => $summary,
         ]]];
         $health = $policy->checks($service, $now)[3];
