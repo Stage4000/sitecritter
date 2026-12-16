@@ -21,9 +21,11 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
-        const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
+        const filtered = scenario.endsWith('-filtered');
+        const fixtureScenario = filtered ? scenario.slice(0, -'-filtered'.length) : scenario;
+        const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),fixtureScenario,...(filtered?['42']:[])],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
         const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:false});
         t.after(()=>context.close());
@@ -71,6 +73,27 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
             assert.doesNotMatch(await coverage.innerText(), /unverified|Builder content and settings only|\/private\//);
             await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
             await page.locator(`#backup-record-${reference}:focus`).waitFor();
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.deepEqual(unexpected,[]);
+            return;
+        }
+        if (filtered) {
+            const link=summary.getByRole('link',{name:'View restore request #7',exact:true});
+            await link.press('Enter');
+            const record=page.getByRole('region',{name:'Restore request #7',exact:true});
+            await record.waitFor({timeout:1500});
+            assert.equal(await record.evaluate(el=>el===document.activeElement),true);
+            assert.match(await record.innerText(),/on backup #41, outside the current filter/);
+            assert.equal(await page.locator('#backup-record-41').count(),0);
+            if (fixtureScenario==='completed') {
+                assert.match(await record.innerText(),/Outcome recorded: 2026-12-01 06:18:21 UTC/);
+                assert.match(await record.innerText(),/Recorded execution time: 3 minutes, 21 seconds/);
+            } else {
+                assert.match(await record.innerText(),/Outcome time unavailable/);
+                assert.doesNotMatch(await record.innerText(),/05:15:59|Recorded execution time/);
+            }
+            assert.equal(await record.getByRole('link',{name:'Download restore request #7 summary'}).getAttribute('href'),'/services/10?download_restore_note=7');
+            assert.equal(await page.getByRole('button',{name:/restore/i}).count(),0);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
             assert.deepEqual(unexpected,[]);
             return;
