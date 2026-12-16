@@ -15,7 +15,7 @@ return [
             'redirect_state' => ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]'],
         ];
         $empty = BuilderPublicationView::body($context, null, null, null, null);
-        test_assert_true(str_contains($empty, 'href="/services/73/builder/pages/create">Create your first page'));
+        test_assert_true(str_contains($empty, 'href="/services/73/builder/pages/create#design">Create your first page'));
         test_assert_true(!str_contains($empty, 'Checked release contents'));
         test_assert_true(!str_contains($empty, 'value="publish"'));
 

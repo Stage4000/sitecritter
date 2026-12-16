@@ -53,7 +53,7 @@ final class CompleteServiceCollections
 /* Qualitative facts: complete reference tiles and broad planning posters. */
 .builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;min-width:0;margin:2.5rem 0 0;padding:0;list-style:none}
 .builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list > li{display:flex;flex-direction:column;position:relative;width:100%;min-width:0;max-width:100%;margin:0;padding:24px;border:0;border-radius:0;background:var(--collection-paper);color:var(--collection-ink);box-sizing:border-box}
-.builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list strong{display:block;max-width:100%;min-width:0;margin:0 0 1.5rem;font-family:var(--sc-text-display-family,Georgia,serif);font-size:var(--sc-text-display-size,clamp(2.3rem,5vw,3.8rem));font-weight:500;line-height:1.05;letter-spacing:-.045em}
+.builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list strong{display:block;max-width:100%;min-width:0;margin:0 0 1.5rem;font-family:var(--sc-text-display-family,Georgia,serif);font-size:var(--sc-text-display-size,clamp(2.3rem,5vw,3.8rem));font-weight:500;line-height:1.14;letter-spacing:-.045em}
 .builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list span{display:block;max-width:100%;min-width:0;margin:0;font-family:var(--sc-text-body-family,system-ui,sans-serif);font-size:var(--sc-text-body-size,1.08rem);line-height:1.8}
 .builder-facts[data-layout="section-facts-enquiry-signal-tiles"] .builder-fact-list > li{padding-block-start:3.25rem;border-block-end:5px solid var(--accent)}
 .builder-facts[data-layout="section-facts-enquiry-signal-tiles"] .builder-fact-list > li::before{content:"";position:absolute;inset-inline-end:24px;inset-block-start:24px;width:16px;height:16px;background:var(--accent);border-radius:50%}
@@ -71,6 +71,7 @@ final class CompleteServiceCollections
  .builder-cards[data-layout="section-cards-scene-title-tiles"] .builder-entry:has(>img) .builder-entry-action{grid-column:1;grid-row:3;margin:0 24px 24px;justify-self:stretch;align-self:end}
  .builder-faq[data-layout="section-faq-question-card-grid"] .builder-faq-entries{grid-template-columns:repeat(2,minmax(0,1fr))}
  .builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list:has(>li:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .builder-facts:is([data-layout="section-facts-enquiry-signal-tiles"],[data-layout="section-facts-planning-diptych"]) .builder-fact-list > li:last-child:nth-child(odd){grid-column:1/-1}
 }
 @container service-collection (min-width:60em){
  .builder-cards:is([data-layout="section-cards-illustrated-service-deck"],[data-layout="section-cards-scene-title-tiles"]) .builder-structured-list{grid-template-columns:repeat(3,minmax(0,1fr))}

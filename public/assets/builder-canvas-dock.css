@@ -1,0 +1,94 @@
+.visual-dock-bar { display: none; }
+@media (max-width: 639px), (max-width: 735px) and (min-height: 476px) {
+    .visual-editor[open]:has(.visual-dock-bar) {
+        grid-template-rows: auto auto auto minmax(68px, var(--stage-space)) 32px minmax(68px, var(--dock-space));
+    }
+    .visual-dock-bar {
+        grid-area: 5 / 1 / 6 / -1;
+        display: flex;
+        justify-content: center;
+        background: var(--studio-surface);
+        user-select: none;
+    }
+    .visual-dock-bar :is(button, [data-canvas-dock]) {
+        background: transparent;
+        border: 0;
+        border-radius: 8px;
+        color: var(--studio-muted);
+        display: grid;
+        place-items: center;
+        width: 44px;
+        padding: 0;
+        touch-action: manipulation;
+    }
+    .visual-dock-bar [data-canvas-dock] {
+        cursor: row-resize;
+        width: 76px;
+        touch-action: none;
+    }
+    [data-canvas-dock]::before {
+        content: "";
+        width: 44px;
+        height: 5px;
+        border-radius: 4px;
+        background: currentColor;
+    }
+    .visual-dock-bar button::before {
+        content: "";
+        width: 9px;
+        height: 9px;
+        border-top: 2px solid;
+        border-left: 2px solid;
+        transform: translateY(2px) rotate(45deg);
+    }
+    .visual-dock-bar button:last-child::before { transform: translateY(-2px) rotate(225deg); }
+    .visual-editor .visual-dock-bar button[aria-disabled=true] { opacity: .42; cursor: default; }
+    .visual-dock-bar > :is(:hover, :active, :focus-visible):not([aria-disabled=true]) {
+        color: var(--studio-accent);
+        background: var(--canvas-glow);
+        outline-offset: -3px;
+    }
+
+    .visual-dock-bar + .visual-inspector { grid-area: 6 / 1 / 7 / -1; }
+    .visual-dock-bar + .visual-inspector[data-short-dock]:not([data-view=page]) {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .visual-inspector[data-short-dock] > div { flex: none; }
+    .visual-inspector[data-short-dock] .visual-fields { overflow: visible; }
+    .visual-dock-bar + .visual-inspector:not([data-view=page]) .visual-controls { padding-top: 0; }
+    @container visual (min-width: 29rem) and (max-height: 475px) {
+        .visual-dock-bar + .visual-inspector:not([data-view=page]) .visual-controls {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 12rem;
+            align-items: center;
+            gap: .5rem;
+        }
+        .visual-controls .visual-tabs { margin-top: 0; }
+    }
+    .visual-editor .visual-stage { container: dock-stage / size; }
+    @container dock-stage (height < 120px) {
+        .visual-editor .visual-stage .studio-field :is(input[type=search], select) {
+            padding-block: .125rem;
+            scroll-margin-block: 4px;
+        }
+        .visual-editor .visual-library { scroll-padding-block: 0; }
+    }
+    @container dock-stage (height < 220px) {
+        /* Keep instructions in the live region when space is tight. Error
+           messages and the retry action still have the full summary row. */
+        .visual-summary:has(+ .visual-preview iframe) {
+            position: absolute;
+            overflow: hidden;
+            width: 1px;
+            height: 1px;
+            clip-path: inset(50%);
+        }
+        .visual-stage > .visual-preview { grid-row: 2; }
+    }
+}
+@media (forced-colors: active) {
+    [data-canvas-dock]::before { background: ButtonText; }
+}

@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$counts, $cutoff, $folder, $historyThrough, $label] = $scope('counts', 'cutoff', 'folder', 'historyThrough', 'label');
-    [$notice, $query, $serviceId] = $scope('notice', 'query', 'serviceId');
+    [$notice, $query, $serviceId, $dateShortcuts] = $scope('notice', 'query', 'serviceId', 'dateShortcuts');
 }
 ?><div class="site-workspace site-messages">
     <header class="site-module-header">
@@ -20,8 +20,21 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
             <input class="form-control w-auto mw-100" style="min-height:44px" required type="date" id="retention-before" name="before" value="<?= e($cutoff ?? '') ?>" aria-describedby="retention-date-help">
             <button class="btn btn-primary" style="min-height:44px" type="submit">Preview message counts</button>
         </div>
-        <p id="retention-date-help" class="small text-muted mt-2 mb-0">Uses saved receipt dates, excluding the selected date. Nothing is deleted or scheduled.</p>
+        <p id="retention-date-help" class="small text-muted mt-2 mb-0">Uses saved receipt dates in UTC, excluding the selected date. Nothing is deleted or scheduled.</p>
     </form>
+    <?php if (!empty($dateShortcuts)): ?>
+        <nav aria-label="Quick cutoff dates" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span>Quick cutoff:</span>
+            <?php foreach ($dateShortcuts as $shortcut): ?>
+                <?php $selected = $cutoff === $shortcut['before']; ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center<?= $selected ? ' active' : '' ?>"
+                   style="min-height:44px"<?= $selected ? ' aria-current="true"' : '' ?>
+                   href="/services/<?= (int) $serviceId ?>/forms/retention-preview?before=<?= e(rawurlencode($shortcut['before'])) ?>">
+                    <?= (int) $shortcut['days'] ?> days ago
+                </a>
+            <?php endforeach; ?>
+        </nav>
+    <?php endif; ?>
     <?php if ($cutoff !== null): ?>
     <section class="card card-body" aria-labelledby="retention-counts">
         <h2 id="retention-counts" class="h5">Saved messages before <?= e($cutoff) ?></h2>

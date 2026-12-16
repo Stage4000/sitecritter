@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Services\BuilderFooterEdit;
+use App\Services\BuilderSiteDesignEditor;
+use App\Services\BuilderSiteHeader;
+use App\Services\BuilderSiteStyles;
 use App\Services\BuilderPageValidationException;
 use App\Services\BuilderSettingsTransaction;
 use App\Services\BuilderDraftTransaction;
@@ -64,15 +68,36 @@ if (($argv[1] ?? '') === '--settings-race-worker') {
     exit(0);
 }
 
+if (in_array($argv[1] ?? '', ['--header-race-worker', '--footer-race-worker', '--styles-race-worker'], true)) {
+    [$database, $version, $design] = array_slice($argv, 2);
+    test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
+    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    $result = (new BuilderSiteDesignEditor($app))->save(1, 1, 10, '1:1:10:20', $version,
+        match ($argv[1]) {
+            '--footer-race-worker' => BuilderFooterEdit::fromRequest($design),
+            '--styles-race-worker' => BuilderSiteStyles::fromRequest($design),
+            default => BuilderSiteHeader::fromRequest($design),
+        },
+        static function (): void {});
+    echo $result['conflict'] ? "conflict\n" : "saved\n";
+    exit(0);
+}
+
 /** @param list<list<string>> $requests */
-function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests, bool $settings = false): array
+function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests, string $mode = 'draft'): array
 {
+    $waitingFor = match ($mode) {
+        'draft' => 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE',
+        'settings' => 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE',
+        'header', 'footer', 'styles' => 'SELECT w.id, w.service_id, w.name, w.theme_json%FROM websites w JOIN services s%FOR UPDATE',
+    };
     $workers = [];
     $pdo->beginTransaction();
     try {
         $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
         foreach ($requests as $request) {
-            $process = proc_open([PHP_BINARY, __FILE__, $settings ? '--settings-race-worker' : '--draft-race-worker', $database, ...$request],
+            $process = proc_open([PHP_BINARY, __FILE__, '--' . $mode . '-race-worker', $database, ...$request],
                 [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
             test_assert_true(is_resource($process), 'Could not start builder race worker.');
             fclose($pipes[0]);
@@ -81,7 +106,7 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
         $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE ?");
         $deadline = microtime(true) + 8;
         do {
-            $check->execute([$database, $settings ? 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE' : 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE']);
+            $check->execute([$database, $waitingFor]);
             $waiting = (int) $check->fetchColumn();
             $check->closeCursor();
             if ($waiting === count($requests)) { break; }
@@ -154,6 +179,11 @@ try {
         $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs; UPDATE websites SET name='Initial',theme_json='{}' WHERE id=20");
         $pdo->exec('CREATE TRIGGER reject_settings BEFORE ' . $operation . ' ON ' . $table . " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic settings failure'");
         test_assert_throws(static fn () => $app->builder()->updateWebsiteSettings(1, 10, $input, null), PDOException::class);
+        $siteEditor = new BuilderSiteDesignEditor($app);
+        $styles = $siteEditor->read(1, 1, 10, '1:1:10:20', 'styles');
+        $look = BuilderSiteStyles::fromRequest(json_encode(['palette' => 'iris'] + $styles['design'], JSON_THROW_ON_ERROR));
+        test_assert_throws(static fn () => $siteEditor->save(1, 1, 10, '1:1:10:20', $styles['version'], $look,
+            static function (): void {}), PDOException::class);
         test_assert_same('Initial', $pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn());
         test_assert_same('{}', $pdo->query('SELECT theme_json FROM websites WHERE id=20')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
@@ -174,7 +204,7 @@ try {
     echo "[PASS] MariaDB ambient transaction remains owned by its caller\n"; $passed++;
 
     $snapshot = App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10);
-    $outcomes = run_builder_draft_race($pdo, $server, $database, [[$snapshot['version'],'First concurrent site'],[$snapshot['version'],'Second concurrent site']], settings:true);
+    $outcomes = run_builder_draft_race($pdo, $server, $database, [[$snapshot['version'],'First concurrent site'],[$snapshot['version'],'Second concurrent site']], 'settings');
     test_assert_same(1, count(array_filter($outcomes, static fn($s)=>str_starts_with($s,'saved:'))));
     test_assert_same(1, count(array_filter($outcomes, static fn($s)=>$s==='conflict')));
     test_assert_same(1, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='website_settings_updated'")->fetchColumn());
@@ -231,6 +261,54 @@ try {
     test_assert_same($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = ' . $older)->fetchColumn(),
         $pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id = p.current_revision_id WHERE p.id = ' . $page)->fetchColumn());
     echo "[PASS] Two simultaneous draft restores append exactly one new design revision and one audit record\n"; $passed++;
+
+    $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
+    $headers = new BuilderSiteDesignEditor($app);
+    $styles = $headers->read(1, 1, 10, '1:1:10:20', 'styles');
+    $initial = $headers->read(1, 1, 10, '1:1:10:20');
+    $design = $initial['design'];
+    $revisions = $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn();
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        [$initial['version'], json_encode(['layout' => 'studio'] + $design, JSON_THROW_ON_ERROR)],
+        [$initial['version'], json_encode(['layout' => 'journal'] + $design, JSON_THROW_ON_ERROR)],
+    ], 'header'));
+    $winner = $headers->read(1, 1, 10, '1:1:10:20');
+    test_assert_true(in_array($winner['design']['layout'], ['studio', 'journal'], true));
+    $retry = $headers->save(1, 1, 10, '1:1:10:20', $initial['version'],
+        BuilderSiteHeader::fromRequest(json_encode($winner['design'], JSON_THROW_ON_ERROR)), static function (): void {});
+    test_assert_same(['conflict' => false, 'snapshot' => $winner], $retry);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+    echo "[PASS] Concurrent site headers commit once and retry without changing a page revision\n"; $passed++;
+
+    $footer = $headers->read(1, 1, 10, '1:1:10:20', 'footer');
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        [$footer['version'], json_encode(['layout' => 'card'] + $footer['design'], JSON_THROW_ON_ERROR)],
+        [$footer['version'], json_encode(['layout' => 'columns'] + $footer['design'], JSON_THROW_ON_ERROR)],
+    ], 'footer'));
+    $latest = $headers->read(1, 1, 10, '1:1:10:20', 'footer');
+    test_assert_true(in_array($latest['design']['layout'], ['card', 'columns'], true));
+    test_assert_same($winner, $headers->read(1, 1, 10, '1:1:10:20'));
+    test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+    echo "[PASS] Concurrent site footers save once and preserve the header and page revisions\n"; $passed++;
+
+    // Both style editors opened before the header and footer changes.
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        [$styles['version'], json_encode(['palette' => 'clay'] + $styles['design'], JSON_THROW_ON_ERROR)],
+        [$styles['version'], json_encode(['palette' => 'coast'] + $styles['design'], JSON_THROW_ON_ERROR)],
+    ], 'styles'));
+    $look = $headers->read(1, 1, 10, '1:1:10:20', 'styles');
+    test_assert_true(in_array($look['design']['palette'], ['clay', 'coast'], true));
+    test_assert_same($winner, $headers->read(1, 1, 10, '1:1:10:20'));
+    test_assert_same($latest, $headers->read(1, 1, 10, '1:1:10:20', 'footer'));
+    test_assert_same(3, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    test_assert_same(3, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+    $pdo->exec("UPDATE websites SET theme_json='{}' WHERE id=20");
+    echo "[PASS] Concurrent site styles save once and preserve header, footer and page revisions\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
 

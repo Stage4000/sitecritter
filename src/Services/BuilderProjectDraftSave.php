@@ -240,9 +240,10 @@ final class BuilderProjectDraftSave
         if (!in_array($type,['hero','content','cards','faq','gallery'],true)) {
             throw new DomainException('This preview-valid package contains a block not yet supported by draft Save. Nothing was saved.');
         }
-        $fields = ['type','heading','body','style','image_asset','image_alt'];
+        $fields = ['type','heading','body','style','image_asset','image_alt','image_focus'];
         if ($type === 'hero') { $fields = array_merge($fields,['subheading','button']); }
         if ($type === 'cards' || $type === 'gallery') { $fields = ['type','heading','style','items']; }
+        if ($type === 'gallery') { $fields[] = 'photo_settings'; }
         if ($type === 'faq') { $fields = ['type','heading','style','entries']; }
         if (array_diff_key($block,array_fill_keys($fields,true)) !== []) {
             throw new DomainException('This preview-valid package has settings that draft Save cannot yet preserve. Nothing was saved.');
@@ -260,6 +261,9 @@ final class BuilderProjectDraftSave
                 if ($path === null) { throw new DomainException('A project Gallery picture could not be matched.'); }
                 $section['items'][] = $path;
             }
+            if (array_key_exists('photo_settings', $block)) {
+                $section['photo_settings'] = BuilderProjectDraftPage::photoSettings($block['photo_settings'], count($items));
+            }
             return $section;
         }
         if ($type === 'cards') {
@@ -269,7 +273,7 @@ final class BuilderProjectDraftSave
             }
             $section['items'] = [];
             foreach ($items as $item) {
-                if (!is_array($item) || array_diff_key($item,['heading'=>true,'body'=>true,'image_asset'=>true,'image_alt'=>true,'button'=>true]) !== []
+                if (!is_array($item) || array_diff_key($item,['heading'=>true,'body'=>true,'image_asset'=>true,'image_alt'=>true,'image_focus'=>true,'button'=>true]) !== []
                     || !is_string($item['heading'] ?? null) || !is_string($item['body'] ?? null)) {
                     throw new DomainException('A preview-valid card has settings that draft Save cannot preserve.');
                 }
@@ -297,6 +301,10 @@ final class BuilderProjectDraftSave
             if (!is_string($image) || !is_string($block['image_alt'] ?? null)) { throw new DomainException('A project picture could not be matched.'); }
             $section['image_url'] = $image;
             $section['image_alt'] = $block['image_alt'];
+        }
+        if (array_key_exists('image_focus', $block)) {
+            if (!isset($section['image_url'])) { throw new DomainException('A project focus point has no picture.'); }
+            $section['image_focus'] = BuilderImageSettings::focus($block['image_focus']);
         }
         if (isset($block['button']) && is_array($block['button'])) {
             $section['button'] = ['label'=>$block['button']['label'] ?? '', 'url'=>$block['button']['route'] ?? ''];

@@ -46,7 +46,16 @@ for (const width of [320, 390, 1280]) {
             assert.equal(await panel.isVisible(), true);
             assert.equal(requests, before, 'Expanding the checklist must not request another document.');
         };
+        const preview = checklist.locator('.health-preview');
+        assert.equal(await preview.isVisible(), true);
+        assert.equal(await preview.innerText(), 'Publish state · Failed');
+        assert.equal(await preview.getAttribute('data-health-tone'), 'danger');
         await openLaunchChecklist();
+        assert.equal(await preview.isVisible(), false);
+        const summaries = panel.locator('.health-check-index a');
+        assert.deepEqual(await summaries.evaluateAll(links => links.map(link =>
+            document.getElementById(link.getAttribute('aria-describedby'))?.textContent)),
+            ['Checked 2 days ago', 'Request in progress', 'Review the last attempt', 'Completed 1 hour ago']);
         const captureChecklist = async theme => {
             if (!process.env.HEALTH_SCREENSHOT_DIR) return;
             await panel.locator('h2').first().evaluate(el => el.scrollIntoView({block: 'start', behavior: 'instant'}));
@@ -220,6 +229,18 @@ for (const width of [320, 390, 1280]) {
         assert.equal(await failedBackup.getByRole('link',{name:'Review backup #2',exact:true}).count(),1);
         const earlierVerifiedRecord=failedBackup.getByRole('link',{name:'Review earlier completed backup #1',exact:true});
         await earlierVerifiedRecord.focus();
+        // The destination for an earlier copy must still allow an exact lookup with enlarged text.
+        if (width === 320) {
+            await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+            const inputs = page.locator('#lookup-backup-reference, #lookup-restore-reference');
+            assert.equal(await inputs.count(), 2);
+            assert.ok(await inputs.evaluateAll(items => items.every(input => {
+                const box = input.getBoundingClientRect();
+                return box.width > 0 && box.right <= innerWidth && box.height >= 44;
+            })));
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await page.locator('html').evaluate(el => el.style.removeProperty('font-size'));
+        }
         const beforeIncomplete = requests;
         await Promise.all([page.waitForURL('**/39?backup_reference=1#backup-record-1'),page.keyboard.press('Enter')]);
         await page.locator('#backup-record-1:focus').waitFor();
@@ -321,7 +342,16 @@ for (const width of [320, 390, 1280]) {
         assert.ok(await heldHistory.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
 
         await page.goto('https://health.example.test/services/21');
+        assert.equal(await preview.innerText(), 'Start with your website address');
+        assert.equal(await preview.getAttribute('data-health-tone'), 'neutral');
         await openLaunchChecklist();
+        const setupStep = panel.getByRole('region', {name:'Start with your website address'});
+        const setupAction = setupStep.getByRole('link', {name:'Open domain setup'});
+        assert.equal(await setupAction.getAttribute('href'), '/services/21#primary-domain');
+        await page.keyboard.press('Tab');
+        assert.ok(await setupAction.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+        assert.equal(await panel.locator('#health-summary-0').innerText(), 'No connected domain');
+        assert.equal(await panel.locator('#health-summary-3').innerText(), 'No backup on record');
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('aria-label'))), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
@@ -345,6 +375,9 @@ for (const width of [320, 390, 1280]) {
         await page.goto('https://health.example.test/services/23#site-health');
         assert.equal(await panel.isVisible(), true, 'A direct fragment opens the containing disclosure without JavaScript.');
         assert.equal(await panel.getByRole('heading', {name:/Review first/}).count(),0);
+        assert.match(await panel.innerText(), /Set one primary domain before checking/);
+        assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(), 0);
+        assert.equal(await panel.getByRole('link', {name:'Review connection history'}).getAttribute('href'), '/services/23/connection?history=1');
         const customCoverage = panel.getByRole('region', {name:'Also check before launch: custom-site backups'});
         assert.equal(await customCoverage.count(), 1);
         assert.match(await customCoverage.innerText(), /do not protect this custom website.*separate copy.*restore it before launch/s);
@@ -580,7 +613,7 @@ for (const width of [320, 1280]) {
         await Promise.all([page.waitForURL('https://health.example.test/services/10/builder#builder-pages'), reviewPages.press('Enter')]);
         const pages = page.getByRole('region', { name: 'Pages', exact: true });
         assert.equal(await pages.evaluate(el => el === document.activeElement), true);
-        assert.equal(await pages.getByRole('link', { name: 'Create your first page', exact: true }).getAttribute('href'), '/services/10/builder/pages/create');
+        assert.equal(await pages.getByRole('link', { name: 'Create your first page', exact: true }).getAttribute('href'), '/services/10/builder/pages/create#design');
         assert.deepEqual(documents, ['/services/10', '/services/10/builder']);
     });
 }
