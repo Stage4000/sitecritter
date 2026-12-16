@@ -174,6 +174,11 @@
                                         <?php else: ?>
                                             Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
                                         <?php endif; ?>
+                                        <?php if ($latestCompletedEntry !== null): ?>
+                                            <div class="mt-1" data-backup-completion-coverage><strong>Recorded coverage:</strong>
+                                                <?= e(\App\Services\BackupRecoveryScope::savedCoverageLabel($latestCompletedEntry['content_summary'] ?? null)) ?>
+                                            </div>
+                                        <?php endif; ?>
                                         <?php if ($completedReference !== false && $completedReference !== $recentReference): ?>
                                             <a class="site-link site-backup-jump" href="<?= e($backupLink($completedReference)) ?>">View last completed backup (#<?= $completedReference ?>)</a>
                                         <?php endif; ?>

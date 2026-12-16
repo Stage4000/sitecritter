@@ -64,6 +64,11 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
                 : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00; completion time not recorded/);
             assert.match(await summary.innerText(), /Latest entry\s+Failed/);
             assert.doesNotMatch(await summary.innerText(), /9999-01-01|9999-12-31|2026-02-30|2026-12-02 06:20:00/);
+            const coverage = summary.locator('[data-backup-completion-coverage]');
+            assert.match(await coverage.innerText(), ordered
+                ? /Recorded coverage:\s+Service information only.*custom website files, application databases, uploaded assets and mail are not included/
+                : /Recorded coverage:\s+Coverage for this backup is not recorded or cannot be confirmed/);
+            assert.doesNotMatch(await coverage.innerText(), /unverified|Builder content and settings only|\/private\//);
             await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
             await page.locator(`#backup-record-${reference}:focus`).waitFor();
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -82,6 +87,8 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
         if(scenario==='failure'){
             assert.match(await summary.innerText(),/Latest entry\s+Failed/);
             assert.match(await summary.innerText(),/Completed 2026-12-01 05:16:00/);
+            assert.match(await summary.locator('[data-backup-completion-coverage]').innerText(),
+                /Builder content and settings only.*Custom website files, application databases, uploaded assets and mail are not included/);
             assert.equal(await page.getByText('Backup reference #42',{exact:true}).isVisible(),true);
             assert.equal(await page.getByText('This backup failed. Contact support with its backup reference.',{exact:true}).isVisible(),true);
             assert.equal((await page.locator('#backups').innerText()).includes('/private/fixture'),false);
