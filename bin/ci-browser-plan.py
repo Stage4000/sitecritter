@@ -89,6 +89,9 @@ def classify(diff):
                 break
         else:
             return FULL
+    # Standard A's full authoring and release group runs in an existing shard.
+    if "standard/Browser A" in result:
+        result.add("standard/Browser Support 3")
     return sorted(result)
 
 

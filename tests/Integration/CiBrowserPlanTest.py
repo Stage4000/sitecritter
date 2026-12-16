@@ -24,6 +24,7 @@ class BrowserPlanTest(unittest.TestCase):
         self.assertIn("standard/Browser A", result)
         self.assertIn("compatibility/Browser C", result)
         self.assertNotIn("standard/Browser Support", result)
+        self.assertIn("standard/Browser Support 3", result)
         self.assertEqual(sorted(set(result)), result)
 
     def test_connection_ux_keeps_its_suite_in_both_profiles_and_appearance(self):
@@ -62,7 +63,8 @@ class BrowserPlanTest(unittest.TestCase):
             b"views/customer/statistics.php",
         )
         self.assertEqual(
-            ["compatibility/Browser A", "standard/Browser A", "standard/Browser Appearance"],
+            ["compatibility/Browser A", "standard/Browser A", "standard/Browser Appearance",
+             "standard/Browser Support 3"],
             mod.classify(b"".join(entry(path) for path in paths)),
         )
 
@@ -83,6 +85,7 @@ class BrowserPlanTest(unittest.TestCase):
     def test_support_keeps_both_browser_profiles(self):
         result = mod.classify(entry(b"src/Services/SupportDeskAuthorization.php"))
         self.assertTrue(mod.SUPPORT.issubset(result))
+        self.assertNotIn("standard/Browser A", result, "Support-only scope does not enable full authoring.")
 
     def test_shared_and_unknown_files_fail_safe(self):
         for path in (b".github/workflows/lint.yml", b"src/Application.php", b"public/assets/app.css",
