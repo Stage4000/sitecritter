@@ -60,6 +60,28 @@ final class BuilderPrivateProjectMedia
         return $parts[1];
     }
 
+    /**
+     * Only the current draft confers permission to reuse private pictures.
+     * @param list<array<string,mixed>> $blocks
+     * @return list<string>
+     */
+    public function verifiedPaths(int $website, int $service, array $blocks): array
+    {
+        $paths = [];
+        foreach ($blocks as $block) {
+            foreach (self::placements($block) as $path) {
+                if (isset($paths[$path])) continue;
+                try {
+                    $this->read($website, self::idAt($path, $service));
+                    $paths[$path] = true;
+                } catch (DomainException) {
+                    throw new BuilderPageValidationException(['block_stack_json' => 'A saved private project picture could not be verified.']);
+                }
+            }
+        }
+        return array_keys($paths);
+    }
+
     /** @return array{bytes:string,mime:string,extension:string,digest:string} */
     public function read(int $website, string $id, bool $lockedCapture = false): array
     {

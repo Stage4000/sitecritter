@@ -6,6 +6,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BlogCheckedPublication;
 use App\Services\BlogConflict;
+use App\Services\BlogDraftFilter;
 use App\Services\BlogService;
 use App\Services\BlogLayoutConflict;
 use App\Services\BlogLayoutSnapshot;
@@ -360,8 +361,18 @@ final class BlogController
             $titleSearch = $titleSearch ?? '';
             $topic = $mode === 'list' ? $this->requestedTopic($r) : null;
             $topic = $topic === '' ? null : $topic;
+            $releaseFilter = null;
+            $filterInvalid = false;
+            if ($mode === 'list' && !$titleSearchInvalid) {
+                try {
+                    $releaseFilter = BlogDraftFilter::requested($r->input('check_release'), $r->input('release_filter'));
+                } catch (\InvalidArgumentException) {
+                    $filterInvalid = true;
+                }
+            }
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
-                includeLayout: $mode === 'preview', topic: $topic, includeTopics: in_array($mode, ['list','new','edit','save','save-new'], true), titleSearch: $titleSearch);
+                includeLayout: $mode === 'preview', topic: $topic, includeTopics: in_array($mode, ['list','new','edit','save','save-new'], true),
+                titleSearch: $titleSearch, releaseFilter: $releaseFilter);
             if ($mode === 'new' && ($r->input('from_article') !== null || $r->input('from_version') !== null)) {
                 $sourceId = $this->number($r->input('from_article'), 1);
                 $sourceVersion = $this->number($r->input('from_version'), 1);
@@ -398,16 +409,6 @@ final class BlogController
             if ($mode === 'list') { $context['articlePlans'] = $this->app->blog()->publicationPlansForDrafts($customer, $service, array_column($context['articles'], 'id')); }
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
-        $verifyRelease = $mode === 'list' && !$titleSearchInvalid && $r->input('check_release') === '1';
-        if ($verifyRelease) {
-            try {
-                $versions = (new BlogCheckedPublication($this->app))->selectedArticleVersions($customer, $service);
-                $context['selectedBlogState'] = $versions === null ? 'none' : 'verified';
-                $context['selectedBlogVersions'] = $versions ?? [];
-            } catch (\Throwable) {
-                $context['selectedBlogState'] = 'unavailable';
-            }
-        }
         $draftListContext = '';
         if ($id !== null && in_array($mode, ['edit', 'preview', 'save'], true)) {
             $returnQuery = $this->articleListReturnQuery($r, $id);
@@ -424,6 +425,10 @@ final class BlogController
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
         }
         $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles or summaries. Showing drafts without the search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
+        if ($filterInvalid) {
+            $notice = 'That release filter is unavailable. Showing drafts without a release comparison.';
+            $status = 422;
+        }
         if(in_array($mode,['save','save-new'],true)){
             $raw=[];foreach(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text','body_mode','body_blocks','body_action','body_undo'] as $field)$raw[$field]=$r->bodyInput($field);
             $raw['body_mode']=$raw['body_mode']??'plain';$raw['body']=$raw['body']??'';
@@ -471,7 +476,7 @@ final class BlogController
         $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic,'titleSearch'=>$titleSearch,
             'draftIdentity'=>(int)$user['id'].':'.$customer.':'.$service.':'.(int)$context['website']['id'].':'.($id??0)]);
         $response = $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
-        return $verifyRelease || isset($context['draftCopySource'])
+        return $releaseFilter !== null || $filterInvalid || isset($context['draftCopySource'])
             ? $response->withHeaders(['Cache-Control'=>'private, no-store']) : $response;
     }
 
@@ -556,7 +561,11 @@ final class BlogController
                     return null;
                 }
             }
-        } catch (\DomainException) {
+            $filter = BlogDraftFilter::requested($query['check_release'] ?? null, $request->input('release_filter'));
+            if ($filter !== null) {
+                $query += $filter->query();
+            }
+        } catch (\DomainException|\InvalidArgumentException) {
             return null;
         }
 

@@ -1,0 +1,218 @@
+// This dialog is a handoff to the site's existing review. It never approves a
+// release or constructs a publication request. Only the form can save a draft.
+export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal}) {
+    const find = selector => dialog.querySelector(selector);
+    const start = find('[data-canvas-publish]');
+    const panel = find('[data-release-panel]');
+    const close = find('[data-release-close]');
+    const status = find('[data-release-state]');
+    const note = find('[data-release-note]');
+    const omitted = find('[data-release-omitted]');
+    const summary = omitted.querySelector('summary');
+    const preview = find('[data-release-preview]');
+    const website = find('[data-release-website]');
+    const action = find('[data-release-action]');
+    const review = find('[data-release-review]');
+    const source = form.querySelector('[data-preview-review]');
+    const setup = find('[data-canvas-setup]');
+    const field = name => form.elements.namedItem(name);
+    const isNew = form.dataset.pageId === '0';
+    const access = () => field('access_visibility')?.value === 'members';
+    const missing = () => !field('title').value.trim() || !field('slug').value.trim();
+
+    // Recheck the authoritative form synchronously even if a state change
+    // happened between keyboard focus and activation of the link.
+    function destination() {
+        const {kind} = saving.snapshot();
+        if (isNew || !['clean', 'saved'].includes(kind) || missing() || access()
+            || !source || source.hidden || !/^[1-9]\d*$/.test(field('access_revision')?.value || '')) return null;
+        const path = '/services/' + form.dataset.serviceId + '/builder/releases';
+        return source.getAttribute('href') === path ? path : null;
+    }
+
+    function back() {
+        panel.close();
+        if (!signal.aborted) start.focus({preventScroll: true});
+    }
+
+    function openSettings() {
+        back();
+        if (setup.getAttribute('aria-pressed') !== 'true') setup.click();
+        const invalid = ['title', 'slug'].find(name => field(name).getAttribute('aria-invalid') === 'true');
+        const key = invalid || (field('title').value.trim() && !field('slug').value.trim() ? 'slug' : 'title');
+        find('[data-page-field="' + key + '"]').focus();
+    }
+
+    function pageSummary() {
+        find('[data-release-title]').textContent = field('title').value.trim() || 'Untitled page';
+        find('[data-release-path]').textContent = field('slug').value.trim() || 'No address yet';
+        const home = field('is_homepage').checked || field('slug').value.trim() === '/';
+        const hidden = form.querySelector('#builder-page-hide-navigation').checked;
+        find('[data-release-menu]').textContent = access() ? 'Members only' : home ? 'Homepage'
+            : hidden ? 'Hidden from the site menu' : 'Shown in the site menu';
+    }
+
+    // Use the actual canvas positions. A block can be absent because it is
+    // draft-only or because its required content is incomplete.
+    function blockSummary() {
+        const {blocks, labels} = read();
+        const doc = frame();
+        const skipped = [];
+        blocks.forEach((block, index) => {
+            if (!block.draft && (!doc || doc.querySelector('[data-canvas-block="' + index + '"]'))) return;
+            const jump = document.createElement('button');
+            jump.type = 'button';
+            jump.textContent = labels[index] + (block.draft ? ' · Draft only' : ' · Check content');
+            jump.addEventListener('click', () => { back(); select(index); });
+            skipped.push(jump);
+        });
+        const count = blocks.length;
+        find('[data-release-blocks]').textContent = count + (count === 1 ? ' block' : ' blocks');
+        preview.textContent = count ? 'Preview page' : 'Add a block';
+        omitted.hidden = !skipped.length;
+        summary.textContent = skipped.length + (skipped.length === 1 ? ' block left out' : ' blocks left out');
+        omitted.querySelector('div').replaceChildren(...skipped);
+    }
+
+    function update() {
+        if (!panel.open) return;
+        pageSummary();
+        const {kind, label, disabled, paused, busy, rejected} = saving.snapshot();
+        const saved = !isNew && ['clean', 'saved'].includes(kind);
+        const path = destination();
+        const focused = [action, review, status].includes(document.activeElement);
+        status.toggleAttribute('data-confirmed', saved);
+        status.textContent = saved ? 'Draft saved' : label;
+        action.hidden = Boolean(path);
+        review.hidden = !path;
+        if (website) website.hidden = !path;
+        if (path) review.setAttribute('href', path);
+        else review.removeAttribute('href');
+
+        let command = 'save';
+        let text = isNew ? 'Create page' : 'Save draft';
+        let detail = isNew ? 'Create this page to include it in your website review.'
+            : 'Save your latest edits before reviewing the website. Saving leaves the public site unchanged.';
+        if (busy) {
+            text = 'Saving…';
+            detail = 'Wait for the save to finish before reviewing the website.';
+        } else if (rejected && ['title', 'slug'].some(name => field(name).getAttribute('aria-invalid') === 'true')) {
+            command = 'setup';
+            text = 'Fix page settings';
+            detail = find('[data-canvas-save-message]').textContent;
+        } else if (paused || rejected) {
+            command = 'issue';
+            text = paused ? 'Compare drafts' : 'Check edits';
+            detail = find('[data-canvas-save-message]').textContent;
+        } else if (missing()) {
+            command = 'setup';
+            text = 'Finish page setup';
+            detail = 'Give the page a title and an address before saving.';
+        } else if (access()) {
+            command = 'back';
+            text = 'Back to editing';
+            detail = 'Members-only pages are available for owner preview. They cannot be published here.';
+        } else if (path) {
+            detail = 'Next, check all saved pages and links together. You’ll approve the release separately.';
+        } else if (saved) {
+            command = 'back';
+            text = 'Back to editing';
+            detail = 'Website review is unavailable for this page. Return to Builder to check the saved site.';
+        }
+        action.dataset.command = command;
+        action.textContent = text;
+        // Keep keyboard focus in the dialog while the form disables its save
+        // control. Follow the receipt only if the owner hasn't moved elsewhere.
+        if (focused && busy) status.focus({preventScroll: true});
+        action.disabled = busy || (command === 'save' && disabled);
+        note.textContent = detail;
+        if (focused && path) review.focus();
+        else if (focused && !action.disabled) action.focus();
+    }
+
+    function open() {
+        prepare();
+        panel.showModal();
+        omitted.open = false;
+        blockSummary();
+        update();
+        panel.scrollTop = 0;
+        close.focus({preventScroll: true});
+    }
+
+    action.addEventListener('click', () => {
+        const command = action.dataset.command;
+        if (!panel.open || action.hidden || saving.snapshot().busy) return;
+        if (command === 'setup') return openSettings();
+        if (command === 'issue') {
+            back();
+            find('[data-canvas-review-save]').click();
+        } else if (command === 'back') back();
+        else if (command === 'save') {
+            // New pages, native validation and fallback saves need their original form.
+            const native = isNew || form.dataset.inlineActive !== 'true' || form.matches(':invalid');
+            if (native) back();
+            saving.save();
+        }
+    });
+    website?.addEventListener('click', async () => {
+        const base = destination();
+        if (!base || !panel.open) return update();
+        website.disabled = true;
+        try {
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=1');
+            if (!panel.open || signal.aborted || base !== destination()) return;
+            openWebsitePreview({
+                root: panel, trigger: website, base, signal,
+                pageId: form.dataset.pageId, revision: field('access_revision').value,
+                onReview(id) {
+                    if (panel.open && destination() === base) {
+                        location.assign(id ? base + '?from_preview=' + encodeURIComponent(id) : base);
+                    } else update();
+                },
+            });
+        } catch {
+            note.textContent = 'Website preview is unavailable. Choose Review website to check the pages individually.';
+        } finally {
+            website.disabled = false;
+        }
+    });
+    review.addEventListener('click', event => {
+        const path = destination();
+        if (!panel.open || !path || path !== review.getAttribute('href')) {
+            event.preventDefault();
+            update();
+        }
+    });
+    preview.addEventListener('click', () => {
+        back();
+        if (!read().blocks.length) {
+            find('[data-blank-add]').click();
+            return;
+        }
+        const controls = dialog.querySelectorAll('[data-canvas-review]');
+        Array.from(controls).find(button => button.getClientRects().length)?.click();
+    });
+    panel.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+    });
+    panel.addEventListener('cancel', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        back();
+    });
+    start.addEventListener('click', open);
+    close.addEventListener('click', back);
+    find('[data-release-setup]').addEventListener('click', openSettings);
+    const changes = new MutationObserver(update);
+    changes.observe(find('[data-canvas-save-state]'), {attributeFilter: ['data-state']});
+    const renders = new MutationObserver(() => { if (panel.open) blockSummary(); });
+    renders.observe(find('[data-canvas-preview]'), {attributeFilter: ['aria-busy']});
+    signal.addEventListener('abort', () => {
+        changes.disconnect();
+        renders.disconnect();
+        if (panel.open) panel.close();
+    }, {once: true});
+    return open;
+}

@@ -526,3 +526,76 @@ test('tool finder aliases respect customer, staff, owner and Builder availabilit
         }
     }
 });
+
+for (const [width, javascript] of [[320, false], [390, true], [1200, false]]) {
+    test(`first visit keeps native setup answers and all service destinations at ${width}px`, async t => {
+        const {page, menu} = await environment(t, {surface: 'dashboard', width, javascript});
+        const focus = page.locator('.site-dashboard-focus');
+        assert.equal(await focus.getByRole('link', {name: 'Browse plans'}).getAttribute('href'), '/catalog');
+        assert.ok((await focus.getByRole('link').boundingBox()).y < 600);
+        assert.equal(await page.locator('main form').count(), 0);
+        assert.equal(await page.locator('.dashboard-guide details[open]').count(), 0);
+        for (const [name, id] of [['Websites', 'websites'], ['Domains', 'domains'], ['Email', 'email']]) {
+            if (!await menu.evaluate(el => el.open)) await openPanelMenu(menu);
+            const link = menu.getByRole('navigation', {name: 'Customer management'}).getByRole('link', {name, exact: true});
+            await link.press('Enter');
+            await page.waitForURL(origin + '/dashboard#' + id);
+            const answer = page.locator('summary#' + id);
+            await page.locator('summary#' + id + ':focus').waitFor({timeout: 3000});
+            assert.ok((await answer.boundingBox()).height >= 44);
+            await page.keyboard.press('Enter');
+            assert.equal(await answer.evaluate(el => el.parentElement.open), true);
+            await page.keyboard.press('Space');
+            assert.equal(await answer.evaluate(el => el.parentElement.open), false);
+        }
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        for (const summary of await page.locator('.dashboard-guide summary').all()) await summary.press('Enter');
+        await widthCheck(page);
+    });
+}
+
+for (const [width, javascript] of [[320, false], [390, true], [1200, false], [1440, true]]) {
+    test(`owner can follow a matching alias to its website and return with filters at ${width}px`, async t => {
+        const {page} = await environment(t, {
+            surface: 'dashboard', width, javascript, websiteFixture: true, invoiceFixture: true, invoiceFilterJourney: true,
+        });
+        const search = page.getByRole('search', {name: 'Find a service'});
+        assert.ok((await search.boundingBox()).y < 810, 'Search is close to the first action');
+        await page.goto(origin + '/dashboard?invoice_search=Workshop&website_status=active');
+        const field = search.getByRole('searchbox');
+        await field.fill('STUDIO.example');
+        await field.press('Enter');
+        await page.waitForURL(url => url.searchParams.get('service_search') === 'STUDIO.example' && url.hash === '#services');
+        await page.locator('#services:focus').waitFor({timeout: 3000});
+        assert.equal(await page.locator('#dashboard-service-13').count(), 0);
+        const destination = page.getByRole('link', {name: /studio\.example\.test.*domain tools/});
+        assert.equal(await destination.getAttribute('href'), '#service-domains-10');
+        await destination.press('Enter');
+        await page.locator('#service-domains-10:focus').waitFor({timeout: 3000});
+        const record = page.locator('article:has(#service-domains-10)');
+        assert.equal(await record.getByRole('link', {name: 'Manage connected domains'}).getAttribute('href'), '/services/10#domains');
+        await record.getByRole('link', {name: /Back to website/}).press('Enter');
+        await page.locator('#dashboard-service-10:focus').waitFor({timeout: 3000});
+        assert.equal(await field.inputValue(), 'STUDIO.example');
+        const query = new URL(page.url()).searchParams;
+        assert.equal(query.get('invoice_search'), 'Workshop');
+        assert.equal(query.get('website_status'), 'active');
+        await field.fill('archive.example');
+        await field.press('Enter');
+        const reset = page.getByRole('link', {name: 'Clear search and show all websites'});
+        await reset.waitFor({timeout: 4000});
+        assert.equal(await reset.getAttribute('href'), '/dashboard?invoice_search=Workshop#websites');
+        await reset.press('Enter');
+        await page.waitForURL(origin + '/dashboard?invoice_search=Workshop#websites');
+        await page.locator('#dashboard-service-13').waitFor({timeout: 3000});
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await widthCheck(page);
+        const filter = page.getByRole('form', {name: 'Filter invoices', exact: true});
+        await filter.getByText('Filter by due date', {exact: true}).press('Enter');
+        await widthCheck(page);
+        for (const element of await filter.locator('input:visible,select,button').all()) {
+            const box = await element.boundingBox();
+            assert.ok(box.x >= -1 && box.x + box.width <= width + 1, 'Each invoice filter fits at 200% text');
+        }
+    });
+}

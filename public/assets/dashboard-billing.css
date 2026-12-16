@@ -20,6 +20,10 @@
     min-inline-size: 0;
 }
 
+.site-dashboard-billing {
+    container: dashboard-billing / inline-size;
+}
+
 .site-dashboard-is-new .site-dashboard-account-records > summary {
     margin-block-end: 1rem;
     padding: .75rem 1rem;
@@ -164,7 +168,8 @@
     min-block-size: 44px;
 }
 
-@media (min-width: 64rem) {
+/* Account for the sidebar and the reader’s actual text size. */
+@container dashboard-billing (min-width: 52em) {
     .site-dashboard-billing-owner > .card > .card-body {
         grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
     }
@@ -173,18 +178,9 @@
         border-inline-end: 1px solid var(--dash-edge);
         padding-inline-end: clamp(1.5rem, 3vw, 2.5rem);
     }
-
-    .site-dashboard-is-new .site-dashboard-billing-owner > .card > .card-body {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .site-dashboard-is-new .site-dashboard-billing-owner .site-billing-subscriptions {
-        border: 0;
-        padding: 0;
-    }
 }
 
-@media (max-width: 47.999rem) {
+@container dashboard-billing (max-width: 47.999em) {
     .site-dashboard-billing .site-billing-invoice .site-invoice-heading {
         flex-direction: column;
     }

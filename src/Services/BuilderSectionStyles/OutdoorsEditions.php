@@ -88,7 +88,7 @@ final class OutdoorsEditions
  [data-builder-block][data-layout="section-gallery-garden-stay-illustrated-plates"] .gallery-grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
  [data-builder-block][data-layout="section-gallery-garden-stay-illustrated-plates"] .gallery-grid>*:first-child{grid-column:1/-1}
  [data-builder-block][data-layout="section-gallery-garden-stay-illustrated-plates"] .gallery-grid>*:nth-child(3n){margin-block-start:1rem}
- [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form:has(>label:has(textarea)){grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:stretch}
+ [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form:has(>label>textarea){grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:stretch}
  [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label:not(:has(textarea)){grid-column:1}
  [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label:has(textarea){grid-area:1/2/span 3/3;display:flex;flex-direction:column}
  [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form textarea{flex:1}
