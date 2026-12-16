@@ -128,6 +128,8 @@
                 return $savedStatusFilter !== '' ? $backupHistoryPath . '?backup_reference=' . $id . '#backup-record-' . $id
                     : $pageUrl(1) . '#backup-history';
             };
+            $latestRestoreTimes = $latestRestore === null ? null
+                : \App\Services\BackupRecoveryScope::savedRestoreTimes($latestRestore, $clock);
             $latestRestoreBackup = $latestRestoreReference !== false ? $backupByRestore[$latestRestoreReference] : false;
             $restoreOutsideHistory = $latestRestoreBackup !== false && !in_array($latestRestoreBackup, $visibleHistoryIds, true);
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
@@ -186,8 +188,8 @@
                                         <dt>Latest restore request</dt>
                                         <dd class="mb-0">
                                             <span class="<?= e(status_class((string) ($latestRestore['status'] ?? ''))) ?>"><?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?></span>
-                                            <?php if (!empty($latestRestore['created_at'])): ?>
-                                                <div class="small site-backup-muted text-break">Requested <?= e((string) $latestRestore['created_at']) ?></div>
+                                            <?php if (($latestRestoreTimes['requested'] ?? null) !== null): ?>
+                                                <div class="small site-backup-muted text-break">Requested <?= e($latestRestoreTimes['requested']) ?></div>
                                             <?php endif; ?>
                                             <div class="small site-backup-muted">
                                                 <?= e(match ($latestRestore['status'] ?? null) {
@@ -286,7 +288,7 @@
                                 <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current <?= $historyFiltered || $savedStatusFilter !== '' ? 'filter' : 'page' ?>.</p>
                                 <p class="small mb-2">
                                     Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
-                                    <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>
+                                    <?php if (($latestRestoreTimes['requested'] ?? null) !== null): ?> · Requested <?= e($latestRestoreTimes['requested']) ?><?php endif; ?>
                                 </p>
                                 <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore)) !== null): ?>
                                     <p class="small site-backup-muted mb-2">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
@@ -345,7 +347,15 @@
                                                 <li<?= $restoreReference === false ? '' : ' class="site-backup-restore-target" id="restore-request-' . $restoreReference . '" tabindex="-1"' ?>>
                                                     <?= e($restoreStatusLabel($restore['status'] ?? null)) ?>
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
-                                                    <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
+                                                    <?php $restoreTimes = \App\Services\BackupRecoveryScope::savedRestoreTimes($restore, $clock); ?>
+                                                    <?php if ($restoreTimes['requested'] !== null): ?>
+                                                        <span class="d-block">Requested: <?= e($restoreTimes['requested']) ?></span>
+                                                    <?php endif; ?>
+                                                    <?php if ($restoreTimes['outcome'] !== null): ?>
+                                                        <span class="d-block">Outcome recorded: <?= e($restoreTimes['outcome']) ?></span>
+                                                    <?php elseif ($restoreTimes['terminal']): ?>
+                                                        <span class="d-block">Outcome time unavailable.</span>
+                                                    <?php endif; ?>
                                                     <?php if (($failure = \App\Services\BackupRecoveryScope::savedFailureExplanation($restore)) !== null): ?><?= e($failure) ?><?php endif; ?>
                                                     <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($restore)) !== null): ?>
                                                         <span class="d-block">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</span>

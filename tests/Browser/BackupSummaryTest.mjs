@@ -21,7 +21,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
@@ -71,6 +71,26 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
             assert.doesNotMatch(await coverage.innerText(), /unverified|Builder content and settings only|\/private\//);
             await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
             await page.locator(`#backup-record-${reference}:focus`).waitFor();
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.deepEqual(unexpected,[]);
+            return;
+        }
+        if(scenario==='restore-chronology'){
+            const unavailable = page.locator('#backup-record-41 #restore-request-7');
+            assert.match(await unavailable.innerText(), /Completed \(request #7\).*Requested: 2026-12-11 05:16:00 UTC.*Outcome time unavailable/s);
+            assert.doesNotMatch(await unavailable.innerText(), /05:15:59|Recorded execution time/);
+            assert.equal(await unavailable.getByRole('link',{name:'Download restore request #7 summary'}).getAttribute('href'), '/services/10?download_restore_note=7');
+            const valid = page.locator('#restore-request-6');
+            assert.match(await valid.innerText(), /Outcome recorded: 2026-12-11 05:21:02 UTC/);
+            assert.match(await valid.innerText(), /Recorded execution time: 4 minutes, 2 seconds/);
+            const queued = page.locator('#restore-request-5');
+            assert.match(await queued.innerText(), /Queued \(request #5\).*Requested: 2026-12-11 05:16:00 UTC/s);
+            assert.doesNotMatch(await queued.innerText(), /05:27:00|Outcome recorded|Outcome time unavailable/);
+            for (const [id,label,invalid] of [[4,'Failed',/2026-02-31/],[3,'Withdrawn',/2099-12-11/]]) {
+                const row = page.locator('#restore-request-'+id);
+                assert.match(await row.innerText(),new RegExp(label+' .*Outcome time unavailable','s'));
+                assert.doesNotMatch(await row.innerText(),invalid);
+            }
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
             assert.deepEqual(unexpected,[]);
             return;
