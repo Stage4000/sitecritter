@@ -601,12 +601,32 @@ jobs:
           node --test tests/Browser/StoreVariantBatchWorkflowTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
-          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
-          BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
           node --test tests/Browser/BuilderCompositionCatalogTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
+
+      - name: Run compatibility Builder authoring and release
+        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2'
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          CHROMIUM_BIN: /usr/bin/google-chrome
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+        run: |
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
+
+      - name: Run compatibility Builder section library
+        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          CHROMIUM_BIN: /usr/bin/google-chrome
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+        run: |
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'compatibility' && inputs.repeat_compat_appearance && (always() && inputs.lane == 'Browser A')
