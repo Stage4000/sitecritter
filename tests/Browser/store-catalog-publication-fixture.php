@@ -19,6 +19,11 @@ try {
             $fixture->pdo->prepare('UPDATE website_store_products SET price_usd=?,revision=revision+1 WHERE id=100')
                 ->execute([$input['privatePrice']]);
         }
+        if (($input['privateOptionChanges'] ?? false) === true) {
+            $fixture->pdo->exec("UPDATE website_store_variants SET name='Daylight <shade>',revision=revision+1 WHERE id=200;
+                UPDATE website_store_variants SET available=0,revision=revision+1 WHERE id=201;
+                UPDATE website_store_variants SET available=1,name='Soft glow',revision=revision+1 WHERE id=231");
+        }
         if(!empty($input['removeSourcePhoto'])) {@unlink($fixture->photoPath());}
         if(!empty($input['clearPhotoBinding'])) {$fixture->pdo->exec("UPDATE website_store_products SET image_asset_id=NULL,image_alt_text='',revision=revision+1 WHERE id=100");}
         if(isset($input['commitFault'])) {
