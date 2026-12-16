@@ -6,7 +6,7 @@ if (($template ?? null) === 'support/unavailable' && isset($scope) && $scope ins
 ?><section class="container py-4">
     <h1 class="h3">Unavailable during customer support</h1>
     <p>No action was taken. Return to the customer dashboard to see the tools available in this session.</p>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap align-items-start gap-2">
         <a class="btn btn-outline-primary" href="/dashboard">Back to customer dashboard</a>
         <?php if ($canEnd): ?>
             <form method="post" action="/admin/customer-support/end">

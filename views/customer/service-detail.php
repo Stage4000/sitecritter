@@ -299,10 +299,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
     <?php endif; ?>
 
     <?php if ($service['service_type'] === 'website_hosting'): ?>
-        <details class="site-service-guidance site-launch-checklist mb-4">
-            <summary>Review the launch checklist <span class="small text-muted fw-normal">Saved records for DNS, HTTPS, delivery and backups</span></summary>
-            <?php require __DIR__ . '/partials/site-health.php'; ?>
-        </details>
+        <?php require __DIR__ . '/partials/site-health.php'; ?>
     <?php else: ?>
     <details class="site-service-guidance mb-4">
         <summary>Review email setup <span class="d-block small text-muted fw-normal"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> required steps complete</span></summary>

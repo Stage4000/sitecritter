@@ -39,6 +39,7 @@ try {
     $router=$app->router();
     $router->get('/services/{id}/builder',[App\Controllers\BuilderController::class,'index']);
     $router->get('/services/{id}/builder/releases',[App\Controllers\BuilderPublicationController::class,'show']);
+    $router->get('/services/{id}/builder/releases/preview',[App\Controllers\BuilderSectionsController::class,'releasePreview']);
     $router->post('/services/{id}/builder/releases',[App\Controllers\BuilderPublicationController::class,'update']);
     $router->get('/services/{id}/builder/pages/{pageId}',[App\Controllers\BuilderController::class,'editPage']);
     $router->post('/services/{id}/builder/pages/{pageId}',[App\Controllers\BuilderController::class,'updatePage']);

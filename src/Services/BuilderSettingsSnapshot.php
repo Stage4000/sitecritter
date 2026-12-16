@@ -14,9 +14,7 @@ final class BuilderSettingsSnapshot
     {
         $settings = new BuilderSiteSettings();
         $theme = $settings->hydrateStored($website['theme'] ?? $website['theme_json'] ?? null);
-        $accent = BuilderSiteSettings::accentColor($theme['accent']) ?? '#0d6efd';
-        if (strlen($accent) === 4) $accent = '#' . $accent[1] . $accent[1] . $accent[2] . $accent[2] . $accent[3] . $accent[3];
-        $values = ['website_name' => (string) $website['name'], 'accent_color' => strtolower($accent), 'font_pair' => $theme['font_pair']];
+        $values = ['website_name' => (string) $website['name'], 'accent_color' => BuilderSiteSettings::fullAccent($theme['accent']), 'font_pair' => $theme['font_pair']];
         foreach (['content_language', 'footer_text', 'default_seo_title', 'default_seo_description', 'business_name', 'business_phone', 'business_email', 'business_address'] as $field) {
             $values[$field] = (string) $theme[$field];
         }

@@ -1,0 +1,334 @@
+import assert from 'node:assert/strict';
+
+export function registerCanvasMediaCases({test, open, origin, publicOrigin, base}) {
+    const endpoint = origin + '/services/10/media/picker';
+    const studio = '/assets/builder-demos/studio-hero.webp';
+    const cabin = '/assets/builder-demos/stay-hero.webp';
+    const desk = '/assets/builder-demos/advisory-detail.webp';
+    const sample = '/uploads/service-10/sample.png';
+    const hero = {type: 'hero', heading: 'Among the trees', image_url: studio, image_alt: 'Studio', image_focus: [39, 64]};
+    const asset = {id: 1, original_name: 'Synthetic sample.png', alt_text: 'Private library metadata', public_path: sample};
+    const button = (parent, name) => parent.getByRole('button', {name, exact: true});
+    const uploadFile = async (call, picker) => {
+        const {bytes} = await call({photo: true});
+        await picker.locator('input[type="file"]').setInputFiles({name: asset.original_name, mimeType: 'image/png', buffer: bytes});
+        await picker.getByLabel('Library description (optional)').fill(asset.alt_text);
+        return bytes;
+    };
+    async function setup(t, blocks = [hero], width = 1440) {
+        const ctx = await open(t, blocks, width);
+        const {editor, command} = ctx;
+        const picker = editor.locator('.visual-media[open]');
+        const search = picker.getByRole('searchbox', {name: 'Find images'});
+        const browse = async (entry = 'Replace image', upload = false) => {
+            await command(entry);
+            await command(upload ? 'Upload' : 'Browse images');
+            await picker.waitFor();
+        };
+        return {...ctx, picker, search, browse, choose: name => button(picker, name).press('Enter')};
+    }
+
+    test('Canvas image library keeps browsing separate from placement, undo and checked publication', async t => {
+        const {page, frame, stack, ready, writes, command, browse, choose, picker, search} = await setup(t);
+        const original = await stack();
+        await browse();
+        await search.fill('metadata');
+        await search.press('ArrowDown');
+        await button(picker, asset.original_name).waitFor();
+        assert.ok(await button(picker, asset.original_name).evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Enter');
+        const alt = picker.getByLabel('Description on this page');
+        assert.equal(await alt.inputValue(), asset.alt_text);
+        await page.keyboard.press('Control+s');
+        await page.keyboard.press('Control+z');
+        await choose('Cancel');
+        assert.ok(await button(page, 'Browse images').evaluate(el => el === document.activeElement));
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+
+        await command('Browse images');
+        await choose('Illustrations');
+        assert.equal(await button(picker, 'Design studio').getAttribute('aria-disabled'), 'true');
+        await search.fill('forest cabin');
+        await search.press('Enter');
+        await button(picker, 'Forest cabin').waitFor();
+        await page.keyboard.press('Space');
+        assert.match(await alt.inputValue(), /^Illustrated timber cabin/);
+        const description = 'A cabin facing the forest';
+        await alt.fill(description);
+        await choose('Use image');
+        await ready();
+        assert.equal(await picker.count(), 0);
+        assert.equal((await stack())[0].image_focus, undefined);
+        assert.equal((await stack())[0].image_url, cabin);
+        assert.equal(await frame.getByAltText(description).count(), 1);
+        await command('Undo block change');
+        await ready();
+        assert.deepEqual(await stack(), original);
+        await command('Redo block change');
+        await ready();
+        assert.equal((await stack())[0].image_alt, description);
+        assert.deepEqual(writes(), []);
+        await page.locator('[data-canvas-save]').click();
+        await page.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        await page.reload();
+        await ready();
+        assert.equal((await stack())[0].image_url, cabin);
+        assert.equal(writes().length, 1);
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await button(page, 'Publish checked release').click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        const visitor = page.getByAltText(description);
+        assert.match(await visitor.getAttribute('src'), /media\/[0-9a-f]{64}\.webp$/);
+        assert.ok(await visitor.evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+        assert.doesNotMatch(await page.content(), /Private library metadata|media\/picker|visual-media|authoring-release-token/);
+    });
+
+    test('Canvas image library adds an ordered mix of site photos and illustrations as one gallery edit', async t => {
+        const gallery = {type: 'gallery', heading: 'Rooms', items: [studio], photo_settings: [{caption: 'Original', focus: [35, 59]}]};
+        const {page, editor, stack, ready, writes, command, browse, choose, picker, photo} = await setup(t, [gallery], 390);
+        const before = await stack();
+        await browse('Add photos');
+        await choose(asset.original_name);
+        await choose('Illustrations');
+        await choose('Design studio');
+        await choose('Planning desk');
+        await choose('Forest cabin');
+        await choose('Remove selection 2, Planning desk');
+        await choose('Planning desk');
+        assert.deepEqual(await stack(), before);
+        await choose('Add 3 photos');
+        await ready();
+        assert.deepEqual((await stack())[0].items, [studio, sample, cabin, desk]);
+        assert.deepEqual((await stack())[0].photo_settings, [...before[0].photo_settings, null, null, null]);
+        assert.equal(await photo(2).getAttribute('aria-pressed'), 'true');
+        await command('Undo block change');
+        await ready();
+        assert.deepEqual(await stack(), before);
+        await command('Redo block change');
+        await ready();
+        await photo(1).press('Enter');
+        await browse('Replace image 1');
+        assert.equal(await button(picker, asset.original_name).getAttribute('aria-disabled'), 'true');
+        await choose('Illustrations');
+        await choose('Dining room');
+        await choose('Replace photo');
+        await ready();
+        assert.deepEqual((await stack())[0].items, ['/assets/builder-demos/table-hero.webp', sample, cabin, desk]);
+        assert.equal((await stack())[0].photo_settings, undefined);
+        assert.equal(await photo(1).getAttribute('aria-pressed'), 'true');
+        assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        assert.equal(await page.locator('.visual-media').count(), 0);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Canvas image library sends just the picked file, description and CSRF, then waits for a placement decision', async t => {
+        const cards = [{type: 'cards', heading: 'Visits', items: [
+            {heading: 'Workshop', body: 'One afternoon.', image_url: cabin, image_alt: 'Keep me'},
+            {heading: 'Studio', body: 'One evening.', image_url: studio, image_alt: 'Old description', image_focus: [71, 16]},
+        ]}];
+        const {call, page, editor, stack, ready, writes, frame, command, picker, choose} = await setup(t, cards);
+        const original = await stack();
+        const uploads = [];
+        let finish;
+        const held = new Promise(resolve => { finish = resolve; });
+        await page.route(endpoint, async route => {
+            const request = route.request();
+            if (request.method() !== 'POST') return route.fallback();
+            uploads.push(request);
+            await held;
+            return route.fulfill({json: {service: 10, asset, reused: true}});
+        });
+        await frame.locator('.builder-entry-image').nth(1).click();
+        await command('Upload');
+        const file = picker.locator('[type=file]');
+        const submit = button(picker, 'Upload image');
+        const notice = picker.locator('[data-media-message]');
+        await file.setInputFiles({name: 'file.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>')});
+        assert.match(await notice.textContent(), /WebP/);
+        assert.ok(await submit.isDisabled());
+        await file.setInputFiles({name: 'huge.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(2097153)});
+        assert.ok(await submit.isDisabled());
+        const bytes = await uploadFile(call, picker);
+        assert.ok(await picker.locator('.media-preview img').evaluate(async img => {
+            await img.decode();
+            return img.src.startsWith('blob:') && img.naturalWidth === 160
+                && !img.nextElementSibling.getClientRects().length;
+        }));
+        assert.equal(uploads.length, 0);
+        await choose('Upload image');
+        await button(picker, 'Uploading…').waitFor();
+        assert.ok(await button(picker, 'Upload').isDisabled());
+        assert.deepEqual(await stack(), original);
+        finish();
+        await button(picker, 'Use image').waitFor();
+        assert.equal(uploads.length, 1);
+        const request = uploads[0], body = request.postDataBuffer();
+        assert.equal(request.headers().accept, 'application/json');
+        assert.match(request.headers()['content-type'], /^multipart\/form-data; boundary=/);
+        assert.ok(body.includes(bytes));
+        const parts = body.toString('latin1');
+        assert.deepEqual([...parts.matchAll(/form-data; name="([^"]+)"/g)].map(m => m[1]), ['_csrf', 'asset', 'alt_text']);
+        assert.match(parts, /authoring-release-token/);
+        assert.match(parts, /Private library metadata/);
+        assert.match(await notice.textContent(), /No extra storage/);
+        assert.deepEqual(await stack(), original);
+        await picker.getByLabel('Description on this page').fill('Two trees in a clearing');
+        await choose('Use image');
+        await ready();
+        const updated = (await stack())[0].items;
+        assert.deepEqual(updated[0], original[0].items[0]);
+        assert.equal(updated[1].image_url, sample);
+        assert.equal(updated[1].image_alt, 'Two trees in a clearing');
+        assert.equal(updated[1].image_focus, undefined);
+        await command('Undo block change');
+        await ready();
+        assert.deepEqual(await stack(), original);
+        assert.equal(await editor.locator('.visual-media').count(), 0);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Canvas image library rejects wrong-site uploads and ignores a late receipt after dismissal', async t => {
+        const {page, stack, writes, call, browse, choose, command, picker} = await setup(t);
+        const original = await stack();
+        const foreign = '/uploads/service-100/secret.png';
+        const received = [];
+        let finish;
+        const held = new Promise(resolve => { finish = resolve; });
+        const responses = [
+            {status: 422, json: {error: 'File is unreadable.'}},
+            {json: {service: 10, asset: {...asset, public_path: foreign}, reused: false}},
+            {status: 200, contentType: 'text/html', body: 'Sign in to see private state.'},
+        ];
+        await page.route(endpoint, async route => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            received.push(route.request().method());
+            if (responses.length) return route.fulfill(responses.shift());
+            await held;
+            return route.fulfill({json: {service: 10, asset, reused: true}});
+        });
+        await browse('Replace image', true);
+        await uploadFile(call, picker);
+        const message = picker.locator('[data-media-message]');
+        for (const pattern of [/File is unreadable/, /not confirmed/, /not confirmed/]) {
+            await choose('Upload image');
+            await message.filter({hasText: pattern}).waitFor();
+            assert.equal(await picker.getByLabel('Library description (optional)').inputValue(), asset.alt_text);
+            assert.deepEqual(await stack(), original);
+        }
+        const uploading = page.waitForRequest(req => req.url() === endpoint && req.method() === 'POST');
+        await choose('Upload image');
+        await uploading;
+        await page.keyboard.press('Escape');
+        await command('Browse images');
+        finish();
+        await button(picker, asset.original_name).waitFor();
+        assert.ok(await button(picker, 'Use image').isDisabled());
+        await choose('Cancel');
+        assert.equal(received.length, 4);
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Canvas image library pages by cursor, drops stale searches and refuses untrusted or unavailable results', async t => {
+        const {page, stack, writes, browse, choose, picker, search} = await setup(t, [hero], 768);
+        const original = await stack();
+        const result = {...asset, available: true};
+        let finish;
+        const held = new Promise(resolve => { finish = resolve; });
+        const queries = [];
+        await page.route(endpoint + '**', async route => {
+            const params = new URL(route.request().url()).searchParams;
+            const q = params.get('q');
+            queries.push(params.toString());
+            if (q === 'first') await held;
+            if (q === 'next' && params.has('before')) return route.fulfill({json: {service: 10, assets: [result], nextBefore: null}});
+            const entry = {...result, id: 91, original_name: (q || 'Latest') + ' photo'};
+            if (q === 'other') entry.public_path = 'https://untrusted.invalid/image.webp';
+            if (q === 'absent') entry.available = false;
+            await route.fulfill({json: {service: q === 'wrong' ? 99 : 10, assets: [entry], nextBefore: q === 'next' ? 91 : null}});
+        });
+        await browse();
+        await button(picker, 'Latest photo').waitFor();
+        const waiting = page.waitForRequest(endpoint + '?q=first');
+        await search.fill('first');
+        await waiting;
+        await search.fill('next');
+        await search.press('Enter');
+        await button(picker, 'next photo').waitFor();
+        finish();
+        await page.keyboard.press('PageDown');
+        await button(picker, asset.original_name).waitFor();
+        assert.equal(queries.at(-1), 'q=next&before=91');
+        await page.keyboard.press('PageUp');
+        await button(picker, 'next photo').waitFor();
+        assert.equal(queries.at(-1), 'q=next');
+        for (const q of ['other', 'wrong', 'absent']) {
+            await search.fill(q);
+            await search.press('Enter');
+            await button(picker, q === 'absent' ? 'Clear search' : 'Try again').waitFor();
+            assert.equal(await picker.locator('.media-grid img').count(), 0);
+        }
+        await search.press('Escape');
+        assert.equal(await search.inputValue(), '');
+        await button(picker, 'Latest photo').waitFor();
+        await choose('Cancel');
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Canvas image library stages file drops on the exact card, gallery photo or inspector without automatic uploads', async t => {
+        const gallery = {type: 'gallery', heading: 'Places', items: [cabin, desk],
+            photo_settings: [{caption: 'First'}, {caption: 'Second', focus: [71, 53]}]};
+        const cards = {type: 'cards', heading: 'Tours', items: [
+            {heading: 'Incomplete', body: ''}, {heading: 'Visit our studio', body: 'Take a walk.', image_url: studio},
+        ]};
+        const {frame, page, picker, stack, editor, command, choose, ready, writes, call} = await setup(t, [hero, cards, gallery]);
+        const original = await stack();
+        const {bytes} = await call({photo: true});
+        const sent = [];
+        await page.route(endpoint, async route => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            sent.push(route.request().postDataBuffer().includes(bytes));
+            return route.fulfill({json: {service: 10, asset, reused: true}});
+        });
+        const drop = target => target.evaluate((el, data) => {
+            const view = el.ownerDocument.defaultView;
+            const transfer = new view.DataTransfer();
+            transfer.items.add(new view.File([Uint8Array.from(data)], 'Sunrise.png', {type: 'image/png'}));
+            const dispatch = type => !el.dispatchEvent(new view.DragEvent(type, {dataTransfer: transfer, bubbles: true, cancelable: true}));
+            const over = dispatch('dragover');
+            const indicated = !!el.closest('[data-image-drop]');
+            const dropped = dispatch('drop');
+            return over && dropped && indicated && !el.closest('[data-image-drop]');
+        }, Array.from(bytes));
+        assert.ok(await drop(editor.locator('.photo-change')));
+        await picker.getByText('Sunrise.png').waitFor();
+        await choose('Cancel');
+        assert.ok(await drop(frame.locator('.builder-entry-image')));
+        assert.equal(await editor.locator('#visual-section').inputValue(), '1');
+        assert.deepEqual(sent, []);
+        await choose('Upload image');
+        await choose('Use image');
+        await ready();
+        const after = await stack();
+        assert.equal(after[1].items[1].image_url, sample);
+        assert.deepEqual(after[1].items[0], original[1].items[0]);
+        assert.deepEqual(after[0], original[0]);
+        assert.ok(await drop(frame.locator('.gallery-card img').last()));
+        assert.deepEqual(sent, [true]);
+        await choose('Upload image');
+        await choose('Replace photo');
+        await ready();
+        assert.deepEqual(sent, [true, true]);
+        const changed = (await stack())[2];
+        assert.deepEqual(changed.items, [cabin, sample]);
+        assert.deepEqual(changed.photo_settings, [original[2].photo_settings[0], null]);
+        await command('Undo block change');
+        await ready();
+        assert.deepEqual(await stack(), after);
+        assert.deepEqual(writes(), []);
+    });
+}

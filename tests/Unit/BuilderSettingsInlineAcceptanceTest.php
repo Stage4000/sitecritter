@@ -39,6 +39,40 @@ return [
             $r=settings_inline_request($app,['website_name'=>'Stale draft','settings_version'=>$current['version']]);test_assert_same(200,$r['status']);
         });
     },
+    'Settings keep saved social links when a profile address is mistyped' => static function():void {
+        with_builder_draft_controller(static function($app):void {
+            $saved='Community | https://social.example.test/original';
+            $response=settings_inline_request($app,['website_name'=>'Saved Site','social_links'=>$saved]);
+            test_assert_same(200,$response['status']);
+            $pdo=$app->db()->pdo();
+            $before=$pdo->query('SELECT theme_json FROM websites WHERE id=20')->fetchColumn();
+            $input="Public | https://social.example.test/new\n\nCommunity | https://";
+            $response=settings_inline_request($app,['website_name'=>'Unsent Name','social_links'=>$input]);
+            test_assert_same(422,$response['status']);
+            $error=json_decode($response['body'],true,512,JSON_THROW_ON_ERROR)['errors']['social_links'];
+            test_assert_true(str_contains($error,'line 3'));
+            test_assert_same($before,$pdo->query('SELECT theme_json FROM websites WHERE id=20')->fetchColumn());
+            test_assert_same('Saved Site',$pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn());
+
+            $html=builder_draft_request($app,'/services/10/builder/settings',[
+                '_csrf'=>'synthetic-browser-token','website_name'=>'Unsent Name','social_links'=>$input,
+            ]);
+            test_assert_same(422,$html['status']);
+            test_assert_true(str_contains($html['body'],'Enter a valid public profile URL on line 3.'));
+            test_assert_true(str_contains($html['body'],$input));
+            test_assert_true(str_contains($html['body'],'aria-describedby="settings-social-links-help settings-social-links-error" aria-invalid="true"'));
+            test_assert_same($before,$pdo->query('SELECT theme_json FROM websites WHERE id=20')->fetchColumn());
+
+            $corrected=str_replace('Community | https://','Community | https://social.example.test/corrected',$input);
+            $response=settings_inline_request($app,['website_name'=>'Saved Site','social_links'=>$corrected]);
+            test_assert_same(200,$response['status']);
+            $receipt=json_decode($response['body'],true,512,JSON_THROW_ON_ERROR)['snapshot']['values']['social_links'];
+            test_assert_same("Public | https://social.example.test/new\nCommunity | https://social.example.test/corrected",$receipt);
+            $response=settings_inline_request($app,['website_name'=>'Saved Site','social_links'=>'']);
+            test_assert_same(200,$response['status']);
+            test_assert_same('',json_decode($response['body'],true,512,JSON_THROW_ON_ERROR)['snapshot']['values']['social_links']);
+        });
+    },
     'Settings JSON rejects malformed CSRF identity versions and noncustomer roles before mutating metadata' => static function():void {
         with_builder_draft_controller(static function($app):void {
             foreach ([['_csrf'=>['bad']],[ 'settings_identity'=>'8:2:10:20'],['settings_version'=>[]]] as $input) {

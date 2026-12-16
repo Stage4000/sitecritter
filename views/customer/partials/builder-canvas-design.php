@@ -1,0 +1,31 @@
+<div class="visual-style-tools" hidden>
+    <div role="group" aria-label="Reuse background, spacing and animation">
+        <button type="button" data-style-copy title="Copy background, spacing and animation" aria-describedby="visual-style-note">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h11a2 2 0 0 1 2 2v4H7V4a1 1 0 0 1 1-1Zm-1 3H3v8h11v3m-2 0h4v5h-4z"/></svg>
+            Copy style
+        </button>
+        <button type="button" data-style-paste aria-describedby="visual-style-note" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="1"/><path d="M8 5H5a1 1 0 0 0-1 1v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a1 1 0 0 0-1-1h-3M8 12h8m-8 5h5"/></svg>
+            Paste style
+        </button>
+    </div>
+    <small id="visual-style-note" role="status">Background, spacing and animation</small>
+</div>
+<div class="visual-spacing" role="group" aria-label="Adjust section spacing" hidden>
+    <div class="visual-spacing-inputs">
+        <?php foreach (['top' => 'Top', 'bottom' => 'Bottom'] as $edge => $label): ?>
+            <label>
+                <span><?= e($label) ?></span>
+                <input type="range" data-space="<?= e($edge) ?>" aria-label="<?= e($label) ?> spacing" aria-describedby="visual-spacing-note">
+                <span data-size aria-hidden="true"></span>
+            </label>
+        <?php endforeach; ?>
+    </div>
+    <button type="button" data-space-link aria-label="Link top and bottom spacing" title="Adjust both edges together" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="m14 4 1-1a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-7 0M10 20l-1 1a5 5 0 0 1-7-7l3-3a5 5 0 0 1 7 0"/>
+            <path class="visual-unlinked" d="M4 4 1 1m8 4V1M1 9h4m15 11 3 3m-8-4v4m8-8h-4"/>
+        </svg>
+    </button>
+    <small id="visual-spacing-note">Desktop sizes scale down on smaller screens.</small>
+</div>

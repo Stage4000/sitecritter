@@ -128,6 +128,15 @@
     .site-product-panel .site-sidebar .site-header-actions { margin-top: auto; padding-top: 1rem; }
 }
 @media (min-width: 80rem) {
+    /* Reserve space for both rails only when the editor still has room at the chosen text size. */
+    .site-product-panel .site-panel-shell:has(.site-navigation) { container: workspace-frame / inline-size; }
+}
+@container workspace-frame (width < 72em) {
+    .site-product-panel .site-navigation { padding-block: 0; border: 0; }
+    .site-product-panel .site-navigation .site-navigation-wide { display: none; }
+    .site-product-panel .site-navigation .site-navigation-compact { display: block; }
+}
+@container workspace-frame (min-width: 72em) {
     .site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-service-overview):has(> .site-navigation) { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); column-gap: 2rem; }
     .site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-service-overview):has(> .site-navigation) > * { grid-column: 2; min-width: 0; }
     .site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-service-overview) > .site-navigation { grid-column: 1; grid-row: 1 / span 100; align-self: start; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; border: 0; padding: 0 .5rem 0 0; margin-top: 0; }
@@ -702,6 +711,7 @@
 /* Signed-in wayfinding. Keep the workspace name, current screen and tool
    finder at the same level on customer and staff screens. */
 .site-product-panel .site-product-bar {
+    container: product-bar / inline-size;
     padding-block: .625rem;
     gap: .625rem;
     background: var(--dash-surface, var(--bs-body-bg));
@@ -837,9 +847,22 @@
     .panel-finder input { margin-bottom: .8rem; }
 }
 @media (max-width: 30rem) {
-    .panel-find-trigger:not([hidden]) { justify-content: center; width: 44px; padding-inline: 10px; }
-    .panel-find-trigger span { display: none; }
     .panel-finder a small { display: none; }
+}
+
+/* At larger text sizes the sidebar can leave a phone-sized work area on desktop. */
+@container product-bar (max-width: 33em) {
+    .panel-find-trigger kbd { display: none; }
+    .site-product-bar-caption { flex-shrink: 1; overflow-wrap: anywhere; text-align: end; }
+}
+@container product-bar (max-width: 27.5em) {
+    .site-product-bar nav > span, .panel-find-trigger span { display: none; }
+    .site-product-bar a { flex-shrink: 1; overflow-wrap: anywhere; }
+    .panel-find-trigger:not([hidden]) { justify-content: center; width: 44px; padding-inline: 10px; }
+}
+.site-product-panel .site-account { container: account-settings / inline-size; }
+@container account-settings (max-width: 44em) {
+    .site-account-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Keep scope controls separate from navigation results in the tool finder. */
@@ -901,18 +924,20 @@
 /* Keep page actions high in the workspace between the phone menu and the
    desktop rail. Both navigation layouts contain the same authorized links. */
 @media (min-width: 768px) and (max-width: 79.999rem) {
-    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview) > .site-navigation {
+    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview,.publication-workspace,.site-messages) > .site-navigation {
         padding: 0;
         border: none;
         margin-block: .75rem 1.25rem;
     }
-    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview) > .site-navigation .site-navigation-wide {
+    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview,.publication-workspace,.site-messages) > .site-navigation .site-navigation-wide {
         display: none;
     }
-    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview) > .site-navigation .site-navigation-compact {
+    .site-product-panel :is(.site-builder-overview,.site-builder-editor-page,.site-service-overview,.publication-workspace,.site-messages) > .site-navigation .site-navigation-compact {
         display: block;
         min-width: 0;
     }
+}
+@media (min-width: 768px) {
     .site-product-panel .site-navigation-compact .site-navigation-links {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));

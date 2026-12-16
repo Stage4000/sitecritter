@@ -124,6 +124,8 @@ final class MemberChapterEditions
 [data-builder-block][data-layout="section-content-chapter-welcome-short-reading-referral"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:2/2/span 2/3}
 [data-builder-block][data-layout="section-content-chapter-welcome-short-reading-referral"] .builder-reading-after{grid-area:3/1}
 [data-builder-block][data-layout="section-facts-member-workgroup-commitment-scale-notes"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+[data-builder-block][data-layout="section-facts-member-workgroup-commitment-scale-notes"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-member-workgroup-commitment-scale-notes"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
 [data-builder-block][data-layout="section-facts-member-workgroup-commitment-scale-notes"] .builder-fact-list>li:nth-child(2){padding-block-start:1.35rem}
 [data-builder-block][data-layout="section-facts-member-workgroup-commitment-scale-notes"] .builder-fact-list>li:nth-child(3){padding-block-start:2rem}
 [data-builder-block][data-layout="section-cards-volunteer-starter-pack-resource-catalog"] .builder-structured-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}

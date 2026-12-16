@@ -1,0 +1,101 @@
+// Keep each site design independent of the page form and its revision.
+// A receipt from another tab, site, account or operation cannot mark this edit saved.
+export function siteStore(form, identity, part) {
+    const service = form.dataset.serviceId;
+    const endpoint = '/services/' + service + '/builder/' + part;
+    const local = new RegExp('^/uploads/service-' + service + '/[A-Za-z0-9_-]{1,160}\\.(?:png|jpe?g|webp|gif)$');
+    const text = value => typeof value === 'string' && !/[\0-\x1f\x7f]/.test(value);
+    const id = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
+
+    function valid(snapshot) {
+        if (snapshot?.identity !== identity || !/^[a-f0-9]{64}$/.test(snapshot.version) ||
+            typeof snapshot.name !== 'string' || !Array.isArray(snapshot.pages)) return false;
+        const pages = new Set();
+        for (const page of snapshot.pages) {
+            if (!id(page?.id) || !text(page.path) || !page.path.startsWith('/') ||
+                typeof page.title !== 'string' || pages.has(page.id)) return false;
+            pages.add(page.id);
+        }
+        const design = snapshot.design;
+        if (part === 'styles') {
+            return pages.size === 0 && design && Object.keys(design).length === 6 &&
+                ['page','site'].includes(design.source) && typeof design.color === 'string' && /^#[\da-f]{6}$/.test(design.color) &&
+                ['original','linen','grove','coast','clay','iris','slate'].includes(design.palette) &&
+                ['original','modern','editorial','humanist'].includes(design.font) &&
+                ['original','square','soft','pill'].includes(design.buttons) &&
+                ['narrow','standard','wide'].includes(design.width);
+        }
+        if (!design || !['paper','ink','color'].includes(design.tone) || !/^#[\da-f]{6}$/.test(design.color) ||
+            (design.action !== '' && !pages.has(design.action)) || !Array.isArray(design.items)) return false;
+        for (const item of design.items) {
+            if (!text(item?.label) || !pages.delete(item.id)) return false;
+        }
+        if (part === 'footer') {
+            const fields = design.details;
+            if (!['original','columns','spotlight','card'].includes(design.layout) || design.items.length > 8 ||
+                (snapshot.headerColor !== '' && !/^#[\da-f]{6}$/.test(snapshot.headerColor)) ||
+                typeof design.showContact !== 'boolean' || typeof design.showSocial !== 'boolean' ||
+                !text(design.headline) || !text(design.actionLabel) || typeof design.hours !== 'string' ||
+                typeof design.summary !== 'string' || !fields || !['business_name','business_address','business_email',
+                    'business_phone','footer_text'].every(key => typeof fields[key] === 'string')) return false;
+            const links = fields.social_links;
+            return links === null || (Array.isArray(links) && links.length <= 10 &&
+                links.every(link => text(link?.label) && text(link.url) && /^https?:\/\//i.test(link.url)));
+        }
+        return typeof snapshot.logoUnavailable === 'boolean' && pages.size === 0 &&
+            ['original','studio','journal','island'].includes(design.layout) &&
+            ['text','initials','logo','logo-only'].includes(design.mark) && text(design.brand) &&
+            text(design.logo) && text(design.notice) && (design.mark.startsWith('logo') ? local.test(design.logo) : design.logo === '') &&
+            (design.noticePage === '' || (design.notice && design.items.some(item => item.id === design.noticePage)));
+    }
+
+    async function request(signal, snapshot, design) {
+        const operation = design ? 'save' : 'read';
+        const body = new URLSearchParams({_csrf: form.elements.namedItem('_csrf').value, identity, operation});
+        if (design) {
+            body.set('version', snapshot.version);
+            body.set('design', JSON.stringify(design));
+        }
+        const timeout = new AbortController();
+        const cancel = () => timeout.abort();
+        const timer = setTimeout(cancel, 20000);
+        signal.addEventListener('abort', cancel, {once: true});
+        const problem = design ? 'Save could not be confirmed. Your changes are still here. Try saving again.'
+            : 'Could not open the site ' + part + '. Try again.';
+        try {
+            const response = await fetch(endpoint, {method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+                redirect: 'error', cache: 'no-store', signal: timeout.signal, headers: {Accept: 'application/json'}, body});
+            if ([401,403,404,419].includes(response.status)) {
+                return {issue: 'Check your session and website access, then try again.'};
+            }
+            if (response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') return {issue: problem};
+            const data = await response.json();
+            if (response.status === 422 && text(data?.message) && data.message) return {issue: data.message};
+            if (!valid(data?.snapshot)) return {issue: problem};
+            if (design && response.status === 409 && data.conflict === true) return {conflict: true};
+            if (response.status !== 200 || (design && (data.conflict !== false || data.snapshot.logoUnavailable ||
+                data.snapshot.version === snapshot.version || !sameDesign(design, data.snapshot.design)))) {
+                return {issue: problem};
+            }
+            return {snapshot: data.snapshot};
+        } catch {
+            return {issue: problem};
+        } finally {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', cancel);
+        }
+    }
+    return {request, local};
+}
+
+export function sameDesign(a, b) {
+    if (a.layout === 'original' || b.layout === 'original') return a.layout === b.layout;
+    return sameValue(a, b);
+}
+
+function sameValue(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    return Object.keys(a).length === Object.keys(b).length &&
+        Object.keys(a).every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
+}
