@@ -274,6 +274,9 @@ test('a pending registrar state does not promote a prior expiry as an actionable
     assert.equal(await active.getAttribute('href'),'/services/17#connected-domain-22');
     const pending=page.locator('#connected-domain-21');
     assert.match(await pending.innerText(),/Previous saved registrar expiry.*registrar status doesn’t confirm this expiry date/s);
+    assert.equal(await pending.getByRole('button',{name:'Renew',exact:true}).count(),0);
+    assert.equal(await pending.getByRole('button',{name:'Sync registrar',exact:true}).count(),1);
+    assert.equal(await page.locator('#connected-domain-22').getByRole('button',{name:'Renew',exact:true}).count(),1);
     await fits(page);
     await follow(page,active,origin+'/services/17#connected-domain-22');
     assert.equal(await page.locator('#connected-domain-22').evaluate(el=>el===document.activeElement),true);
@@ -1906,7 +1909,11 @@ test('unverified registrar records lead to the exact owned domain without submit
     assert.match(await review.innerText(),/Last registrar update did not complete.*Previous saved expiry: 2026-11-01/s);
     assert.match(await review.innerText(),/second.example.invalid.*No usable expiry date on record/s);
     assert.doesNotMatch(await page.locator('#domains').innerText(),/PRIVATE_REGISTRAR_DIAGNOSTIC|0000-00-00/);
-    assert.match(await page.locator('#connected-domain-21').innerText(),/Previous saved registrar expiry: 2026-11-01/);
+    const unresolved=page.locator('#connected-domain-21');
+    assert.match(await unresolved.innerText(),/Previous saved registrar expiry: 2026-11-01/);
+    assert.match(await unresolved.innerText(),/Renewal requests are paused/);
+    assert.equal(await unresolved.getByRole('button',{name:'Renew',exact:true}).count(),0);
+    assert.equal(await unresolved.getByRole('button',{name:'Sync registrar',exact:true}).count(),1);
     assert.equal(await page.locator('#connected-domain-22').count(),0);
     const exact=review.getByRole('link',{name:'second.example.invalid',exact:true});
     assert.ok((await exact.boundingBox()).height>=44);

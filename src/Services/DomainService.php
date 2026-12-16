@@ -238,6 +238,9 @@ class DomainService
         if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
             throw new RuntimeException('Renewal is only available for domains managed by the integrated registrar.');
         }
+        if (!DomainRenewalNotice::hasUsableRenewalRecord($domain)) {
+            throw new RuntimeException('Confirm the saved registrar status and expiry before requesting renewal.');
+        }
 
         $years = $this->domainPolicy()->normalizeRegistrationYears($years);
 
