@@ -77,15 +77,19 @@ final class SiteConnectionController
     /** @return array{?int,bool} */
     private function historySelection(Request $request): array
     {
-        $before = $request->input('before');
         return [
-            $before === null || $before === '' ? null : $this->number($before, 1),
+            $this->historyCursor($request->input('before')),
             match ($request->input('history_scope')) {
                 null, '' => false,
                 'current' => true,
                 default => throw new InvalidArgumentException(),
             },
         ];
+    }
+
+    private function historyCursor(mixed $value): ?int
+    {
+        return $value === null || $value === '' ? null : $this->number($value, 1);
     }
 
     /** @param array<string,mixed> $observation */
