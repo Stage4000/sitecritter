@@ -4,7 +4,11 @@ The customer website overview (`/services/{id}`) replaces its old setup-progress
 score with evidence cards for the primary domain, HTTPS, saved publication and
 backup coverage. Email-service onboarding is unchanged. The overview refreshes
 the user's activation and roles and requires the customer role before the existing
-`ServiceQueryService::forCustomer` ownership query. There is no new endpoint.
+`ServiceQueryService::forCustomer` ownership query. There is no new endpoint. The launch checklist also offers copyable plain text
+with saved statuses, applicable UTC record times and a next step label. It
+omits addresses, links, identifiers and detailed observations so owners can
+share the summary without copying their private workspace. It works without
+JavaScript, sends nothing, and does not assess live delivery or restore ability.
 
 `SiteHealthChecklist` reads the same hydrated service detail as the existing
 overview. `OnboardingService` supplies the existing service-setup explanation;
