@@ -6,6 +6,7 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
     [$hasMessage, $ids, $isolatedSiteNavigationSection, $message, $option] = $scope('hasMessage', 'ids', 'isolatedSiteNavigationSection', 'message', 'option');
     [$previewUrl, $productsPath, $publicUrl, $publication, $publicationPath] = $scope('previewUrl', 'productsPath', 'publicUrl', 'publication', 'publicationPath');
     [$publicationPausedReason, $publishedPriceChanges, $quotesPath, $reviewPhotoUrl, $search] = $scope('publicationPausedReason', 'publishedPriceChanges', 'quotesPath', 'reviewPhotoUrl', 'search');
+    [$publishedMembershipChanges] = $scope('publishedMembershipChanges');
     [$selectedId, $selectionUrl, $service, $settingsPath, $siteNavCurrentAttribute] = $scope('selectedId', 'selectionUrl', 'service', 'settingsPath', 'siteNavCurrentAttribute');
     [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
     [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
@@ -52,6 +53,32 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
         </section>
     <?php endif; ?>
     <?php if ($publication['state'] === 'published'): ?>
+        <section class="card card-body mb-4" aria-labelledby="catalog-membership-changes-heading">
+            <h2 class="h5" id="catalog-membership-changes-heading">Products added or removed</h2>
+            <?php if (!isset($publishedMembershipChanges)): ?>
+                <p class="mb-0">The prior published copy could not be verified. Check the products in this review before publishing.</p>
+            <?php elseif ($publishedMembershipChanges['added'] === [] && $publishedMembershipChanges['removed'] === []): ?>
+                <p class="mb-0">No products are being added or removed.</p>
+            <?php else: ?>
+                <p>Nothing changes for visitors until you publish. Removing a product from this catalog keeps its private Store record.</p>
+                <?php if ($publishedMembershipChanges['added'] !== []): ?>
+                    <h3 class="h6">Products to add</h3>
+                    <ul class="text-break" aria-label="Products to add">
+                        <?php foreach ($publishedMembershipChanges['added'] as $membershipProduct): ?>
+                            <li><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="#catalog-review-product-<?= (int) $membershipProduct['id'] ?>"><?= e($membershipProduct['name']) ?></a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+                <?php if ($publishedMembershipChanges['removed'] !== []): ?>
+                    <h3 class="h6">Products to remove</h3>
+                    <ul class="mb-0 text-break" aria-label="Products to remove">
+                        <?php foreach ($publishedMembershipChanges['removed'] as $removedName): ?>
+                            <li><?= e($removedName) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
         <section class="card card-body mb-4" aria-labelledby="catalog-price-changes-heading">
             <h2 class="h5" id="catalog-price-changes-heading">Price changes</h2>
             <?php if (!isset($publishedPriceChanges)): ?>
