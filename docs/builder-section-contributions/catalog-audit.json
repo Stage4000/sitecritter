@@ -3,7 +3,7 @@
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
   "acceptedFloor": 1000,
   "remainingTo1000": 0,
-  "registryDefinitions": 997,
+  "registryDefinitions": 1000,
   "verifiedOriginalSectionDesigns": 905,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
@@ -17,7 +17,7 @@
     "facts": 114,
     "faq": 106,
     "features": 107,
-    "form": 63,
+    "form": 66,
     "gallery": 66,
     "hero": 38,
     "pricing": 70,
@@ -25,6 +25,13 @@
     "testimonials": 62
   },
   "families": {
+    "config/builder-section-contributions/writing-studio-forms.json": {
+      "entries": 3,
+      "types": {
+        "form": 3
+      },
+      "replacesExisting": false
+    },
     "config/builder-hero-contributions/campaign-heroes.json": {
       "entries": 4,
       "types": {
@@ -2525,5 +2532,14 @@
       "section-process-movement-studio-try-and-choose-next"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all eighteen designs."
+  },
+  "writingStudioForms": {
+    "source": "config/builder-section-contributions/writing-studio-forms.json",
+    "ids": [
+      "section-form-contact-studio",
+      "section-form-contact-ticket",
+      "section-form-contact-letter"
+    ],
+    "status": "Additional editable form designs. Kept separate from the accepted inventory."
   }
 }

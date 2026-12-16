@@ -143,7 +143,7 @@ final class PrecisionCareWorkshops
 [data-builder-block][data-layout="section-content-guitar-restoration-scope-edge-label"] .builder-reading-after{grid-area:3/1}
 [data-builder-block][data-layout="section-content-guitar-restoration-scope-edge-label"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/2/span 3/3;margin-block:auto}
 [data-builder-block][data-layout="section-facts-jewelry-collection-ticket-panes"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-facts-jewelry-collection-ticket-panes"] .builder-fact-list>li:nth-child(3){grid-column:1/-1}
+[data-builder-block][data-layout="section-facts-jewelry-collection-ticket-panes"] .builder-fact-list>li:is(:nth-child(3),:only-child,:last-child:nth-child(2n+4)){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-clock-workshop-return-guidance"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:clamp(.75rem,4cqi,3rem)}
 [data-builder-block][data-layout="section-faq-clock-workshop-return-guidance"]>.shell>h2{border-block-end:4px double var(--pc-line);padding-block-end:.6rem}
 [data-builder-block][data-layout="section-cards-ceramic-repair-object-record"] .builder-structured-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}

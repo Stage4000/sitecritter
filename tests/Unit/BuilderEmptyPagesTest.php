@@ -21,7 +21,7 @@ return [
         test_assert_true(!str_contains($empty, 'id="builder-page-filter"'));
         test_assert_true(str_contains($empty, 'Start with a homepage'));
         test_assert_true(str_contains($empty, 'Saving does not change the live site.'));
-        test_assert_true(str_contains($empty, 'href="/services/317/builder/pages/create">Create your first page</a>'));
+        test_assert_true(str_contains($empty, 'href="/services/317/builder/pages/create#design">Create your first page</a>'));
         test_assert_true(preg_match('~<details class="border rounded bg-body text-body px-3 mt-2">\s*<summary[^>]*>Help: plan your homepage</summary>~', $empty) === 1);
         [$essential, $guide] = explode('Help: plan your homepage', $empty, 2);
         test_assert_true(str_contains($essential, 'Create your first page'));

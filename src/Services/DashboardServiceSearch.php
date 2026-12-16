@@ -18,25 +18,46 @@ final class DashboardServiceSearch
         return preg_match('/\A[^\p{Cc}]{1,120}\z/u', $input) === 1 ? $input : '';
     }
 
-    /** @param array<mixed> $service */
+    /**
+     * @param array<mixed> $service
+     * @psalm-api Used by the service list in the customer dashboard view.
+     */
     public static function matches(array $service, string $query): bool
     {
         if ($query === '') {
             return true;
         }
 
+        /** @var mixed $name */
         $name = $service['name'] ?? $service['product_name'] ?? '';
-        $pattern = '~' . preg_quote($query, '~') . '~iu';
-        if (is_string($name) && preg_match($pattern, $name) === 1) {
-            return true;
-        }
+        return (is_string($name) && self::contains($name, $query))
+            || self::matchingDomain($service, $query) !== null;
+    }
 
-        foreach ($service['dashboard_domains'] ?? [] as $domain) {
-            if (is_string($domain) && preg_match($pattern, $domain) === 1) {
-                return true;
+    /**
+     * Use the same literal match for the result and its address link.
+     * An unfiltered card shows the first saved address, which may be an alias.
+     * @param array<mixed> $service
+     * @psalm-api Used by the address shortcut in the customer dashboard view.
+     */
+    public static function matchingDomain(array $service, string $query): ?string
+    {
+        $domains = $service['dashboard_domains'] ?? null;
+        if (!is_array($domains)) {
+            return null;
+        }
+        /** @var mixed $domain */
+        foreach ($domains as $domain) {
+            if (is_string($domain) && trim($domain) !== '' && ($query === '' || self::contains($domain, $query))) {
+                return $domain;
             }
         }
 
-        return false;
+        return null;
+    }
+
+    private static function contains(string $value, string $query): bool
+    {
+        return preg_match('~' . preg_quote($query, '~') . '~iu', $value) === 1;
     }
 }

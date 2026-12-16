@@ -8,12 +8,6 @@ $healthTone = static fn (string $state): string => match ($state) {
     default => 'neutral',
 };
 $uncoveredBackup = null;
-foreach ($healthChecks as $check) {
-    if ($check['title'] === 'Backup record and coverage' && $check['state'] === 'not covered') {
-        $uncoveredBackup = $check;
-        break;
-    }
-}
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 // An active provisioning record can coexist with a delivery hold.
 $deliveryHeld = $healthPolicy->deliveryHeld($service);
@@ -22,6 +16,9 @@ $reviewFirst = null;
 $reviewPriority = ['on hold' => 6, 'failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
 $highest = 0;
 foreach ($healthChecks as $check) {
+    if (isset($check['coverage_notice'])) {
+        $uncoveredBackup = $check;
+    }
     $rank = $reviewPriority[$check['state']] ?? 0;
     if ($rank > $highest) {
         $highest = $rank;
@@ -33,9 +30,10 @@ $canOpenConnection = ($service['connection_workspace_available'] ?? false) === t
 $checkEligible = !$deliveryHeld && \App\Services\SiteConnectionService::mayOfferCheck($service);
 $connectionHeld = !$checkEligible
     && in_array($service['status'] ?? null, ['active', 'suspending', 'suspended', 'on_hold', 'reactivating'], true);
-$canCheckConnection = $canOpenConnection && $checkEligible;
-if (!$canCheckConnection) {
-    // Do not carry an actionable result into a read-only or restricted view.
+$canCheckConnection = $canOpenConnection && $checkEligible && $healthPolicy->connectionTarget($service) !== null;
+if (!$canCheckConnection || !is_array($savedConnectionObservation ?? null)
+    || !$healthPolicy->matchesPrimaryDomain($service, $savedConnectionObservation)) {
+    // Never suggest a visit, follow-up or historical result for a different domain.
     $savedConnectionObservation = null;
 }
 
@@ -43,13 +41,13 @@ $connectionRecordId = \App\Services\CustomerSupportGrants::id($savedConnectionOb
 $connectionRecordUrl = $connectionRecordId !== null ? $connectionUrl . '?review_check=' . $connectionRecordId : null;
 $savedAddressBlocked = $savedPublicAddress !== null && $healthPolicy->savedAddressHasRecentFailure(
     $service,
-    is_array($savedConnectionObservation ?? null) ? $savedConnectionObservation : null
+    $savedConnectionObservation
 );
 $connectionChecks = ['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'];
 $failedConnectionChecks = [];
 $verificationExpired = ($savedConnectionObservation['verificationExpired'] ?? false) === true;
 $observedCertificateExpired = ($savedConnectionObservation['observedCertificateExpired'] ?? false) === true;
-if (($service['service_type'] ?? null) === 'website_hosting' && is_array($savedConnectionObservation ?? null)
+if ($savedConnectionObservation !== null
     && $savedConnectionObservation['stale'] === false && !$verificationExpired) {
     foreach ($connectionChecks as $kind => $label) {
         if ($savedConnectionObservation[$kind] === 'failed') {
@@ -61,7 +59,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
     $reviewFirst = [
         'title' => 'Website connection',
         'state' => 'failed',
-        'detail' => 'Needs attention in the saved check: ' . implode(', ', $failedConnectionChecks) . '.',
+        'description' => 'Needs attention in the saved check: ' . implode(', ', $failedConnectionChecks) . '.',
         'action_label' => 'Review website connection',
         'action_url' => $connectionRecordUrl ?? $connectionUrl,
     ];
@@ -71,30 +69,41 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     $reviewFirst = [
         'title' => 'HTTPS connection',
         'state' => 'recorded',
-        'detail' => 'The certificate seen by the saved check has expired. Recheck to see what visitors get now.',
+        'description' => 'The certificate seen by the saved check has expired. Recheck to see what visitors get now.',
         'action_label' => 'Check website connection again',
         'action_url' => $connectionUrl,
     ];
 }
+$nextReview = $reviewFirst ?? $healthPolicy->suggestedStep($service, $savedConnectionObservation);
+$reviewSummary = $reviewFirst !== null
+    ? $reviewFirst['title'] . ' · ' . ucfirst((string) $reviewFirst['state'])
+    : ($nextReview['title'] ?? 'Saved records for DNS, HTTPS, delivery and backups');
 ?>
+<?php if (!empty($isWebsiteService)): ?>
+<details class="site-service-guidance site-launch-checklist mb-4">
+    <summary>
+        Review the launch checklist
+        <span class="health-preview" data-health-tone="<?= $healthTone($reviewFirst['state'] ?? '') ?>"><?= e($reviewSummary) ?></span>
+    </summary>
+<?php endif; ?>
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
-        <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <?php if ($reviewFirst !== null): ?>
-            <section class="site-health-priority border rounded p-3 mb-3" aria-labelledby="site-health-review-first">
-                <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
-                <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
-                <?php if (isset($reviewFirst['detail'])): ?><p class="mb-1"><?= e($reviewFirst['detail']) ?></p><?php endif; ?>
-                <?php if (isset($reviewFirst['description'])): ?><p class="mb-1"><?= e($reviewFirst['description']) ?></p><?php endif; ?>
-                <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
-            </section>
-        <?php endif; ?>
-        <?php if ($uncoveredBackup !== null): ?>
-            <section class="site-health-coverage-notice border rounded p-3 mb-3" aria-labelledby="site-health-coverage-notice">
-                <h3 class="h6" id="site-health-coverage-notice">Also check before launch: custom-site backups</h3>
-                <p class="mb-1">SiteCritter backups do not protect this custom website’s files, uploads, or application database. Keep a separate copy and confirm you can restore it before launch.</p>
-                <a class="health-next" href="<?= e($uncoveredBackup['action_url']) ?>"><?= e($uncoveredBackup['action_label']) ?></a>
+        <p class="health-intro">This review uses saved records and does not test your live site.</p>
+        <?php if ($nextReview !== null): ?>
+            <section class="site-health-priority" aria-labelledby="site-health-review-first">
+                <div>
+                    <h3 class="h6" id="site-health-review-first"><?= $reviewFirst !== null ? 'Review first: ' : '' ?><?= e($nextReview['title']) ?></h3>
+                    <?php if ($reviewFirst !== null): ?>
+                        <p class="health-context">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
+                    <?php endif; ?>
+                    <p><?= e($nextReview['description']) ?></p>
+                </div>
+                <a class="health-next" href="<?= e($nextReview['action_url']) ?>">
+                    <span><?= e($nextReview['action_label']) ?></span>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                </a>
             </section>
         <?php endif; ?>
         <nav class="health-check-index mb-3" id="site-health-check-index" tabindex="-1" aria-label="Jump to a recorded check">
@@ -110,16 +119,27 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 ?>
                     <li>
                         <a class="health-next" href="#site-health-check-<?= (int) $healthCheckIndex ?>"
-                           aria-label="<?= e($check['title'] . ': ' . $healthLabel) ?>">
+                           aria-label="<?= e($check['title'] . ': ' . $healthLabel) ?>"
+                           aria-describedby="health-summary-<?= (int) $healthCheckIndex ?>">
                             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="<?= e($healthIcon) ?>"/></svg>
                             <span><?= e($check['title']) ?></span>
+                            <small id="health-summary-<?= (int) $healthCheckIndex ?>"><?= e($check['summary']) ?></small>
                             <strong data-health-tone="<?= $healthTone($check['state']) ?>"><?= e($healthLabel) ?></strong>
                         </a>
                     </li>
                 <?php endforeach; ?>
             </ul>
         </nav>
+        <?php if ($uncoveredBackup !== null): ?>
+            <section class="site-health-coverage-notice" aria-labelledby="site-health-coverage-notice">
+                <div>
+                    <h3 class="h6" id="site-health-coverage-notice">Also check before launch: custom-site backups</h3>
+                    <p><?= e($uncoveredBackup['coverage_notice']) ?></p>
+                </div>
+                <a class="health-next" href="<?= e($uncoveredBackup['action_url']) ?>"><?= e($uncoveredBackup['action_label']) ?></a>
+            </section>
+        <?php endif; ?>
         <details class="site-health-status-guide border rounded p-3 mb-3">
             <summary class="health-manual-summary">What do these statuses mean?</summary>
             <p class="small mt-2 mb-2">Status labels describe saved information. None confirms that your site is ready to launch.</p>
@@ -140,13 +160,17 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             <?php if ($canCheckConnection): ?>
                 <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
             <?php elseif ($canOpenConnection): ?>
-                <p class="small mb-1"><?= $connectionHeld ? 'New connection checks are paused while this hosting service is on hold.' : 'New connection checks are available after hosting is active.' ?></p>
+                <p class="small mb-1"><?= match (true) {
+                    $connectionHeld => 'New connection checks are paused while this hosting service is on hold.',
+                    !$checkEligible => 'New connection checks are available after hosting is active.',
+                    default => 'Set one primary domain before checking the website connection.',
+                } ?></p>
                 <p><a class="health-next" href="<?= e($connectionUrl . '?history=1') ?>">Review connection history</a></p>
             <?php else: ?>
                 <p class="small">Only the website owner can open connection checks. The saved launch checklist is still available here.</p>
             <?php endif; ?>
             <?php if (is_array($savedConnectionObservation ?? null)): ?>
-                <section class="border rounded p-3 mb-3" aria-labelledby="saved-connection-observation-heading">
+                <section class="health-observation border rounded p-3 mb-3" aria-labelledby="saved-connection-observation-heading">
                     <h3 class="h6" id="saved-connection-observation-heading">Last saved connection check</h3>
                     <p class="small mb-2">Recorded <time datetime="<?= e($savedConnectionObservation['completedAt']) ?>"><?= e(str_replace(['T','Z'], [' ',' UTC'], $savedConnectionObservation['completedAt'])) ?></time>.
                         This is a saved observation, not a new test of your website.</p>
@@ -186,7 +210,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
         <?php else: ?>
         <details class="border rounded p-3 mb-4">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
-            <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
+            <p class="mt-2" id="site-health-manual-steps" tabindex="-1">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
             <ol class="mb-0">
                 <li class="mb-2">
                     <?php if ($savedAddressBlocked): ?>
@@ -227,9 +251,9 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
             </ol>
         </details>
         <?php endif; ?>
-        <ul class="list-unstyled mb-0" aria-label="Recorded check details">
+        <ul class="health-records list-unstyled mb-0" aria-label="Recorded check details">
             <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
-                <li class="border rounded p-3 mb-3">
+                <li class="health-record">
                     <h3 class="h6 health-check-target" id="site-health-check-<?= (int) $healthCheckIndex ?>" tabindex="-1"><?= e($check['title']) ?> <span class="badge border" data-health-tone="<?= $healthTone($check['state']) ?>"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
                     <p><?= e($check['description']) ?></p>
                     <p class="small mb-1">Last verification: <?= e($check['verified_at'] ?: 'Not verified here') ?></p>
@@ -271,7 +295,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
                 </li>
             <?php endforeach; ?>
         </ul>
-        <?php if (is_array($healthSetup)): ?>
+        <?php if (is_array($healthSetup) && ($healthSetup['status'] ?? null) !== 'complete'): ?>
             <h3 class="h6">Service setup</h3>
             <p><?= e((string) $healthSetup['description']) ?> This is a saved setup record, not a live delivery check.</p>
             <p class="small">Last verification: Not verified here</p>
@@ -279,82 +303,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
         <?php endif; ?>
     </div>
 </section>
-<style>
-.site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
-.site-health :is(.site-health-priority,.site-health-coverage-notice) {
-    border-inline-start: 4px solid var(--dash-action, #b42332) !important;
-    background: var(--dash-next, var(--health-priority, #fff0f1));
-}
-.site-health .health-check-index { scroll-margin-top:5rem; }
-.site-health .health-check-index:focus-visible { outline:3px solid var(--health-focus,var(--dash-action,#b42332));outline-offset:4px }
-.site-health .health-check-index ul { display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
-.site-health .health-check-index .health-next {
-    display:grid; height:100%; grid-template-columns:auto minmax(0,1fr); gap:.55rem .75rem;
-    align-content:start; padding:1rem; border:1px solid var(--dash-edge,#d8d3da); border-radius:.85rem;
-    text-decoration:none; background:var(--dash-surface,var(--health-panel,#fff));
-}
-.site-health .health-check-index .health-next:is(:hover,:focus-visible) { border-color:currentColor; }
-.site-health .health-check-index .health-next>span { color:var(--dash-ink,var(--health-label,#242126)); font-weight:650; }
-.site-health .health-check-index .health-next:hover>span { text-decoration:underline; }
-.site-health .health-check-index strong { grid-column:2; justify-self:start; }
-.site-health [data-health-tone] {
-    color:var(--dash-muted,#635d66); background:var(--dash-subtle,#f5f3f6);
-    font-size:.85rem; line-height:1.4; padding:.2rem .6rem; border-radius:.5rem;
-}
-.site-health [data-health-tone="danger"] { color:var(--dash-danger,#b42338); background:var(--dash-danger-paper,#fff0f1); }
-.site-health [data-health-tone="warning"] { color:var(--dash-warning-ink,#6c4208); background:var(--dash-warning-paper,#fff3d5); }
-.site-health [data-health-tone="success"] { color:var(--dash-success-ink,#125950); background:var(--dash-success-paper,#def5ee); }
-.site-health .health-return { font-size:.875rem; }
-.site-health li:has(>.health-check-target:target) { border-color:var(--dash-action,#b42332) !important; }
-.site-health .health-check-target, #site-dns-nameservers { scroll-margin-top: 5rem; }
-#site-dns-nameservers:target:focus-visible { outline: 3px solid var(--dash-action, #b42332); outline-offset: 3px; }
-.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
-.site-health .badge { white-space: normal; }
-.site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
-.site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
-.site-health .health-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; }
-.site-health .health-status-grid > div { border: 1px solid var(--bs-border-color, #d0d5dd); border-inline-start: 3px solid var(--dash-action, #b42332); border-radius: .5rem; padding: .75rem; }
-.site-health .health-status-grid dt { margin-bottom: .25rem; }
-.site-health .health-status-grid dd { margin-bottom: 0; font-size: .875rem; }
-.site-health .health-next:focus-visible,
-.site-health .health-manual-next:focus-visible,
-.site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
-
-/* Keep this read-only checklist legible without changing other workspace panels. */
-@media (prefers-color-scheme: dark) {
-:root:not([data-bs-theme]) .site-health.card{
-        --health-priority: #35242a;
-        --health-panel: #302b33;
-        --health-label: #f6f3f5;
-        --bs-border-color: var(--dash-edge, #655c68);
-        --bs-card-border-color: var(--bs-border-color);
-        --health-focus: var(--dash-action, #ff9ba8);
-        color: var(--dash-ink, #f6f3f5);
-        background-color: var(--dash-surface, #242227);
-    }
-:root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next){
-        color: var(--dash-action, #ff9ba8);
-    }
-:root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next):hover{
-        color: var(--dash-action-hover, #ffbdc6);
-    }
-}
-
-:root[data-bs-theme="dark"] .site-health.card{
-        --health-priority: #35242a;
-        --health-panel: #302b33;
-        --health-label: #f6f3f5;
-        --bs-border-color: var(--dash-edge, #655c68);
-        --bs-card-border-color: var(--bs-border-color);
-        --health-focus: var(--dash-action, #ff9ba8);
-        color: var(--dash-ink, #f6f3f5);
-        background-color: var(--dash-surface, #242227);
-    }
-:root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next){
-        color: var(--dash-action, #ff9ba8);
-    }
-:root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next):hover{
-        color: var(--dash-action-hover, #ffbdc6);
-    }
-
-</style>
+<?php if (!empty($isWebsiteService)): ?>
+</details>
+<?php endif; ?>
+<?php require __DIR__ . '/site-health-style.php'; ?>

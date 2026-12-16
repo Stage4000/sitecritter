@@ -42,6 +42,17 @@ final class BuilderPageAccess
     /** @return array<mixed> */
     public static function publicSchema(mixed $raw): array
     {
+        return self::publicPage($raw)['schema'];
+    }
+
+    /**
+     * Keep the original editor indices for owners repairing saved links.
+     * Only the filtered schema is given to the page renderer.
+     *
+     * @return array{schema:array<mixed>,indices:list<int>}
+     */
+    public static function publicPage(mixed $raw): array
+    {
         $schema = is_string($raw) ? json_decode($raw, true) : null;
         if (!is_array($schema)) {
             throw new RuntimeException('A Builder page revision could not be verified.');
@@ -49,11 +60,13 @@ final class BuilderPageAccess
         self::assertPublic($schema);
 
         $blocks = BuilderBlockStack::stored($schema);
+        $included = [];
         if ($blocks !== null) {
-            $schema['sections'] = array_values(array_filter($blocks, static fn (array $block): bool => ($block['draft_only'] ?? null) !== true));
+            $included = array_filter($blocks, static fn (array $block): bool => ($block['draft_only'] ?? null) !== true);
+            $schema['sections'] = array_values($included);
         }
 
-        return $schema;
+        return ['schema' => $schema, 'indices' => array_keys($included)];
     }
 
     /** @return list<array{id:int,revision:int,name:string}> */
