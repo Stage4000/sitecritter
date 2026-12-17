@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,websiteHoldState=null}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -1546,7 +1546,7 @@ test('saved DKIM conflicts are visible without displaying keys or contacting DNS
 });
 
 test('saved email DNS conflict opens the owning website’s MX records without running a DNS check',async t=>{
-    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,mailDnsZones:true});
     await page.goto(origin+'/services/11?mail_dns_fixture=conflict#mail-connection');
     const guide=page.locator('#saved-mail-dns-checklist');
     await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
@@ -1554,13 +1554,15 @@ test('saved email DNS conflict opens the owning website’s MX records without r
     await warning.waitFor();
     await fits(page);
     const link=guide.getByRole('link',{name:'Review saved MX records',exact:true});
-    assert.equal(await link.getAttribute('href'),'/services/10?dns_type=MX#dns-records');
+    assert.equal(await link.getAttribute('href'),'/services/10?dns_type=MX&dns_zone=first.example.invalid#dns-records');
     assert.ok((await link.boundingBox()).height>=44);
-    await Promise.all([page.waitForURL('**/services/10?dns_type=MX#dns-records'),link.press('Enter')]);
+    await Promise.all([page.waitForURL('**/services/10?dns_type=MX&dns_zone=first.example.invalid#dns-records'),link.press('Enter')]);
     const section=page.locator('#dns-records');
     await section.waitFor();
     assert.ok((await section.innerText()).includes('mail.example.invalid'));
     assert.ok(!(await section.innerText()).includes('selector._domainkey'));
+    assert.ok(!(await section.innerText()).includes('other-mail.example.invalid'));
+    assert.equal(await section.locator('#saved-dns-zone').inputValue(),'first.example.invalid');
 });
 
 test('mail setup shows the configured TLS mode for each protocol and omits disabled POP',async t=>{

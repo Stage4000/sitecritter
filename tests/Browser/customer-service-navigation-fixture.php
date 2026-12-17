@@ -440,6 +440,11 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'SECOND-ZONE-TXT','ttl'=>3600];
             $data['service']=$service;
         }
+        if ($path === '/services/10' && ($input['mailDnsZones'] ?? false) === true) {
+            $service['dns_records'][] = ['zone_name'=>'second.example.invalid','type'=>'MX','host'=>'@',
+                'value'=>'other-mail.example.invalid','ttl'=>3600,'priority'=>10];
+            $data['service']=$service;
+        }
         $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null, $query['dns_zone'] ?? null);
         if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
             $service['domains'] = [

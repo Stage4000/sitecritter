@@ -748,7 +748,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                         <?php foreach ($mailZone['entries'] as $label=>$state): ?>
                                             <div class="col-12 col-sm-6">
                                                 <dt><?= e($label) ?></dt><dd class="mb-0"><span><?= e($state) ?></span><?php if ($label === 'MX' && str_starts_with($state, 'Review')): ?>
-                                                    <br><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>?dns_type=MX#dns-records">Review saved MX records</a>
+                                                    <br><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>?dns_type=MX&amp;dns_zone=<?= e(rawurlencode($mailZone['domain'])) ?>#dns-records">Review saved MX records</a>
                                                 <?php endif; ?></dd>
                                             </div>
                                         <?php endforeach; ?>
