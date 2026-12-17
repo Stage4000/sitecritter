@@ -63,7 +63,17 @@ for (const width of [390,1280]) {
                 if ([49,50,51].includes(id)) assert.doesNotMatch(message,/Recorded status: Failed/);
             }
             if (id===48) {
-                const action=panel.getByRole('link',{name:'See manual checks'});
+                const priority=panel.getByRole('region',{name:'Make a separate backup before sharing'});
+                assert.equal(await priority.count(),1);
+                assert.match(await priority.innerText(),/do not protect this custom website.*restore it before launch/s);
+                assert.equal(await priority.getByRole('link',{name:'Review backups',exact:true}).getAttribute('href'),'/services/48#backups');
+                assert.equal(await panel.getByRole('region',{name:'Also check before launch: custom-site backups'}).count(),0);
+                const share=panel.getByText('Copy a launch summary',{exact:true});
+                await share.press('Enter');
+                const summary=await panel.getByRole('textbox',{name:'Launch summary'}).inputValue();
+                assert.match(summary,/Next step in SiteCritter: Review backups and coverage[.]/);
+                assert.doesNotMatch(summary,/https?:\/\/|\/services\/|#948/i);
+                const action=priority.getByRole('link',{name:'See manual checks'});
                 assert.equal(await guide.evaluate(el=>el.open),false);
                 await action.press('Enter');
                 const instructions=guide.locator('#site-health-manual-steps');
