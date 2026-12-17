@@ -64,8 +64,10 @@ only each opaque reference, UTC time and predefined category, and the existing
 lookup opens one record. It does not read raw exception content, identify a
 tenant or prove collection coverage. If the journal rotates and an older-page
 cursor disappears, the page refuses to show a partial or misleading result;
-start again from the latest saved references. The aggregate JSON download
-continues to omit all references.
+start again from the latest saved references. Choose an error category to narrow the list before paging. Open a reference
+and return without losing that category or the page. An empty category means
+only that the current log has no saved matches. The aggregate JSON download
+continues to omit all references and is not filtered by this browse choice.
 
 ## Hosted-site status signal (disposable fixture only)
 

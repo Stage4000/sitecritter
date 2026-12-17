@@ -5,6 +5,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     [$nextBefore, $patterns, $requestCaptureCoverage] = $scope('nextBefore', 'patterns', 'requestCaptureCoverage');
     [$requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
+    [$requestFailureCategory] = $scope('requestFailureCategory');
     [$requestFailureReturnBefore, $requestReferenceReturnUrl] = $scope('requestFailureReturnBefore', 'requestReferenceReturnUrl');
 }
 ?><?php if (isset($requestReferenceLookup)): ?>
@@ -94,21 +95,36 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
         <section class="card card-body mt-3" aria-labelledby="saved-error-references">
             <h2 class="h5" id="saved-error-references">Saved error references</h2>
             <p>These are saved SiteCritter request errors in the current private log, newest saved first. They do not include worker jobs or customer websites. A missing record does not mean every request succeeded.</p>
+            <?php $category = $requestFailureCategory ?? ''; ?>
+            <form method="get" action="/admin/alerts" class="d-flex flex-wrap align-items-end gap-2 mb-3" aria-label="Saved error category">
+                <input type="hidden" name="request_ref" value="">
+                <input type="hidden" name="browse_error_refs" value="1">
+                <div><label class="form-label" for="saved-error-category">Error category</label>
+                    <select id="saved-error-category" name="error_category" class="form-select" style="min-height:44px">
+                        <option value="">All categories</option>
+                        <?php foreach (['application'=>'Application errors','database'=>'Database errors','type'=>'Application type errors'] as $key => $label): ?>
+                            <option value="<?= e($key) ?>"<?= $category === $key ? ' selected' : '' ?>><?= e($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Filter saved errors</button>
+            </form>
             <?php if ($requestFailurePage['status'] === 'available'): ?>
                 <?php if ($requestFailurePage['records'] === []): ?>
-                    <p><?= $requestFailurePageOlder ? 'No older saved references remain in this log.' : 'No errors are in the current saved log.' ?></p>
+                    <p><?= $category !== '' ? 'No saved references in this category on this page.'
+                        : ($requestFailurePageOlder ? 'No older saved references remain in this log.' : 'No errors are in the current saved log.') ?></p>
                 <?php else: ?>
                     <ol class="list-unstyled mb-2" aria-label="Saved request error references">
                         <?php foreach ($requestFailurePage['records'] as $saved): ?>
                             <li class="border-top py-3">
-                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>&amp;return_before=<?= e($requestFailureReturnBefore ?? '') ?>">Reference <?= e($saved['reference']) ?></a>
+                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>&amp;return_before=<?= e($requestFailureReturnBefore ?? '') ?><?= $category !== '' ? '&amp;return_category=' . e($category) : '' ?>">Reference <?= e($saved['reference']) ?></a>
                                 <span class="d-block small text-muted"><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time> · <?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></span>
                             </li>
                         <?php endforeach; ?>
                     </ol>
                 <?php endif; ?>
                 <?php if ($requestFailurePage['nextBefore'] !== null): ?>
-                    <nav aria-label="Saved error reference pages"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;before_ref=<?= e($requestFailurePage['nextBefore']) ?>">Older saved references</a></nav>
+                    <nav aria-label="Saved error reference pages"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;before_ref=<?= e($requestFailurePage['nextBefore']) ?><?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?>">Older saved references</a></nav>
                 <?php elseif ($requestFailurePageOlder): ?>
                     <p class="small mb-2">You have reached the oldest saved references in this log.</p>
                 <?php endif; ?>
@@ -119,7 +135,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
             <?php else: ?>
                 <p>The saved error log is unavailable. Try again shortly. No saved records were changed.</p>
             <?php endif; ?>
-            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1">Latest references</a><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=">Back to saved error counts</a></div>
+            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1<?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?>">Latest references</a><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=">Back to saved error counts</a></div>
         </section>
     <?php endif; ?>
     <?php if ($requestReferenceLookup['status'] === 'found' && $requestReferenceLookup['record'] !== null): ?>

@@ -62,6 +62,16 @@ return [
             $last=$journal->page($second['nextBefore']);
             test_assert_same([sprintf('%024x',2),sprintf('%024x',1)],array_column($last['records'],'reference'));
             test_assert_same(null,$last['nextBefore']);
+            $database=$journal->page(null,'database');
+            test_assert_same('available',$database['status']);
+            test_assert_same(array_fill(0,25,'database'),array_column($database['records'],'category'));
+            test_assert_same(sprintf('%024x',4),$database['nextBefore']);
+            $lastDatabase=$journal->page($database['nextBefore'],'database');
+            test_assert_same([sprintf('%024x',2)],array_column($lastDatabase['records'],'reference'));
+            test_assert_same(null,$lastDatabase['nextBefore']);
+            test_assert_same('stale',$journal->page(sprintf('%024x',3),'database')['status']);
+            test_assert_same('invalid',$journal->page(null,'unknown')['status']);
+            test_assert_same(['status'=>'available','records'=>[],'nextBefore'=>null],$journal->page(null,'type'));
             test_assert_same('invalid',$journal->page('../bad')['status']);
             test_assert_same('stale',$journal->page(str_repeat('f',24))['status']);
             test_assert_same([],$journal->page(str_repeat('f',24))['records']);

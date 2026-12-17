@@ -14,6 +14,7 @@ use Throwable;
  */
 final class PlatformFailureJournal
 {
+    public const CATEGORIES = ['application', 'database', 'type'];
     private const JOURNAL_BYTES = 65536;
     private const REGULAR_FILE = 0100000;
 
@@ -118,10 +119,11 @@ final class PlatformFailureJournal
      *
      * @return array{status:'available'|'unavailable'|'invalid'|'stale',records:list<array{reference:string,time:string,category:'application'|'database'|'type'}>,nextBefore:?string}
      */
-    public function page(?string $before = null): array
+    public function page(?string $before = null, ?string $category = null): array
     {
         $empty = ['records' => [], 'nextBefore' => null];
-        if ($before !== null && preg_match('/\A[a-f0-9]{24}\z/D', $before) !== 1) {
+        if (($before !== null && preg_match('/\A[a-f0-9]{24}\z/D', $before) !== 1)
+            || ($category !== null && !in_array($category, self::CATEGORIES, true))) {
             return ['status' => 'invalid'] + $empty;
         }
         $snapshot = $this->readSnapshot();
@@ -129,6 +131,9 @@ final class PlatformFailureJournal
             return ['status' => 'unavailable'] + $empty;
         }
         $records = array_reverse(array_values($snapshot['records']));
+        if ($category !== null) {
+            $records = array_values(array_filter($records, static fn (array $record): bool => $record['category'] === $category));
+        }
         $start = 0;
         if ($before !== null) {
             $found = false;
