@@ -99,6 +99,10 @@ def classify(diff):
     # Standard A's full authoring and release group runs in an existing shard.
     if "standard/Browser A" in result:
         result.add("standard/Browser Support 3")
+    # Both Browser B lanes are paired by the workflow. Compatibility's full
+    # SupportDesk shard 1 follows that selection onto its existing B 2 lane.
+    if result & B:
+        result.add("compatibility/Browser B 2")
     return sorted(result)
 
 
