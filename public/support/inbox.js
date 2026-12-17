@@ -414,11 +414,26 @@ $('workspace-form').onsubmit=async e=>{
  const restore=initialTicket;initialTicket=0;const generation=epoch;
  await poll();if(restore&&generation===epoch&&activeUser>0)await openTicket(restore);timer=setInterval(poll,5000);
 };
+let draftDepartureWarning=false;
+function warnAboutDraftDeparture(event){
+ if(!$('body').value.trim())return;
+ event.preventDefault();
+ event.returnValue=true;
+}
+function syncDraftDepartureWarning(){
+ const needed=$('body').value.trim()!=='';
+ if(needed===draftDepartureWarning)return;
+ draftDepartureWarning=needed;
+ if(needed)window.addEventListener('beforeunload',warnAboutDraftDeparture);
+ else window.removeEventListener('beforeunload',warnAboutDraftDeparture);
+}
 function updateReplyMode(){
+ syncDraftDepartureWarning();
  $('reply-mode-hint').textContent=$('internal').checked
   ?"Only agents in this workspace can read this internal note. Send saves the note without replying to the visitor."
   :'Send saves a reply visible to the visitor in this conversation.';
 }
+$('body').addEventListener('input',syncDraftDepartureWarning);
 $('internal').onchange=updateReplyMode;
 updateReplyMode();
 function updatePendingRestore(){
@@ -445,7 +460,7 @@ $('reply').onsubmit=async e=>{
  try{
   await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:operation.client_id},false,operation);
   if(pending!==operation)return; // A cleared or replaced operation no longer owns this view.
-  pending=null;if($('body').value===draft.body&&$('internal').checked===draft.internal)$('body').value='';state('Reply saved.');await poll();
+  pending=null;if($('body').value===draft.body&&$('internal').checked===draft.internal)$('body').value='';syncDraftDepartureWarning();state('Reply saved.');await poll();
  }catch(error){if(pending!==operation)return;if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
  finally{if(!pending||pending===operation){operation.sending=false;button.disabled=false;updatePendingRestore()}}
 };

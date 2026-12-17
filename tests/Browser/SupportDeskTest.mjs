@@ -891,6 +891,66 @@ test('a new Support reply alerts even when another tab kept the unread count unc
     assert.equal(JSON.parse(fixture('counts')).messages,2);
 });
 
+test('Support asks before refreshing an unsent draft but not after clear or confirmed send', {timeout:45000}, async t=>{
+    const {visitor,agent,origin,fixture}=await environment(t,390);
+    await create(visitor);
+    await open(agent,origin);
+    const draft=agent.getByLabel('Reply',{exact:true});
+    const internal=agent.getByLabel('Internal note (agents only)');
+    const send=agent.getByRole('button',{name:'Send',exact:true});
+    const count=()=>JSON.parse(fixture('counts')).messages;
+    const before=count();
+    const refresh=()=>agent.evaluate(()=>{window.setTimeout(()=>location.reload(),0)});
+    const expectWarning=async choice=>{
+        const warned=agent.waitForEvent('dialog',{timeout:2500});
+        await refresh();
+        const dialog=await warned;
+        assert.equal(dialog.type(),'beforeunload');
+        if(choice==='stay')await dialog.dismiss();
+        else await dialog.accept();
+    };
+    const cleanRefresh=async ()=>{
+        let warned=false;
+        const onDialog=async dialog=>{warned=true;await dialog.accept()};
+        agent.on('dialog',onDialog);
+        try{
+            await Promise.all([agent.waitForNavigation({waitUntil:'load'}),refresh()]);
+            assert.equal(warned,false);
+            await agent.getByRole('heading',{name:'Synthetic browser ticket',exact:true}).waitFor();
+        }finally{agent.off('dialog',onDialog)}
+    };
+    await internal.check();
+    await draft.pressSequentially('Unsaved private reply');
+    await draft.press('Enter');
+    await draft.pressSequentially('Keep this whole line');
+    await expectWarning('stay');
+    assert.equal(await draft.inputValue(),'Unsaved private reply\nKeep this whole line');
+    assert.equal(await internal.isChecked(),true);
+    assert.equal(count(),before);
+
+    await draft.press('Control+A');
+    await draft.press('Backspace');
+    await cleanRefresh();
+    assert.equal(await draft.inputValue(),'');
+    assert.equal(count(),before);
+
+    await draft.pressSequentially('Saved public reply');
+    await send.click();
+    await agent.getByText('Saved public reply',{exact:true}).waitFor();
+    assert.equal(await draft.inputValue(),'');
+    assert.equal(count(),before+1);
+    await cleanRefresh();
+
+    await draft.pressSequentially('Discarded draft');
+    const finished=agent.waitForNavigation({waitUntil:'load'});
+    await expectWarning('leave');
+    await finished;
+    await agent.getByRole('heading',{name:'Synthetic browser ticket',exact:true}).waitFor();
+    assert.equal(await draft.inputValue(),'');
+    assert.equal(await internal.isChecked(),false);
+    assert.equal(count(),before+1);
+});
+
 test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
     const { visitor, agent, origin } = await environment(t, 1280);
     await create(visitor);
