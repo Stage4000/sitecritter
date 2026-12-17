@@ -1738,7 +1738,7 @@ test('storage review opens only recent mailbox warnings by keyboard at 320px',as
     await fits(page);
 });
 
-test('mailbox storage review keeps existing search status and domain, or can show all warnings',async t=>{
+test('mailbox storage review keeps matching filters and offers a direct route when none match',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,mailboxStorageFixture:'near'});
     const kept='mailbox_search=billing&mailbox_state=suspended&mailbox_domain=first.example.invalid&forwarder_search=contact';
     const shown=origin+'/services/11?'+kept+'#saved-mailboxes';
@@ -1746,21 +1746,28 @@ test('mailbox storage review keeps existing search status and domain, or can sho
     await page.goto(shown);
     const review=page.getByRole('region',{name:'Mailbox storage to review',exact:true});
     const open=review.getByRole('link',{name:'Show storage warnings in these results',exact:true});
+    const all=review.getByRole('link',{name:'Show all storage warnings',exact:true});
     const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
     const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
     assert.equal(await suspended.count(),1);
     assert.equal(await active.count(),0);
-    await follow(page,open,filtered);
-    assert.match(await page.locator('main').innerText(),/No matching mailbox has a recent saved storage warning/);
-    await follow(page,review.getByRole('link',{name:'Clear storage review filter',exact:true}),shown);
-    assert.equal(await suspended.count(),1);
-    await follow(page,open,filtered);
-    const all=review.getByRole('link',{name:'Show all storage warnings',exact:true});
+    assert.equal(await open.count(),0,'Do not offer a shortcut to an empty filtered result');
+    assert.match(await review.innerText(),/No storage warnings match your mailbox filters/);
     assert.ok((await all.boundingBox()).height>=44);
     await follow(page,all,origin+'/services/11?mailbox_storage=review&forwarder_search=contact#saved-mailboxes');
     assert.equal(await active.count(),1);
     assert.equal(await suspended.count(),0);
     assert.equal(await all.count(),0);
+    await page.goto(filtered);
+    assert.match(await page.locator('main').innerText(),/No matching mailbox has a recent saved storage warning/);
+    await follow(page,review.getByRole('link',{name:'Clear storage review filter',exact:true}),shown);
+    assert.equal(await suspended.count(),1);
+    const matches=kept.replace('search=billing','search=info').replace('state=suspended','state=active');
+    await page.goto(origin+'/services/11?'+matches+'#saved-mailboxes');
+    assert.match(await review.innerText(),/1 warning matches your mailbox filters/);
+    await follow(page,open,origin+'/services/11?mailbox_storage=review&'+matches+'#saved-mailboxes');
+    assert.equal(await active.count(),1);
+    assert.equal(await suspended.count(),0);
     await fits(page);
 });
 
