@@ -121,6 +121,35 @@ class BrowserPlanTest(unittest.TestCase):
                 self.assertIn("compatibility/Browser B 2", plan)
                 self.assertIn("compatibility/Browser C", plan)
 
+    def test_compatibility_support_shard_one_follows_original_browser_b_scope(self):
+        root = path.parents[1]
+        lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
+        lint = (root / '.github/workflows/lint.yml').read_text()
+        workflow = (root / '.github/workflows/ubuntu26-compatibility.yml').read_text()
+        step = lane.split('      - name: Run compatibility SupportDesk shard 1\n', 1)
+        self.assertEqual(2, len(step), 'Run the original shard on the new lane.')
+        step_body = step[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2' && inputs.run_compat_support_1_suite", step_body)
+        self.assertIn('SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs', step_body)
+        self.assertEqual(1, lane.count('SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs'))
+        self.assertIn("default: true", lane.split('      run_compat_support_1_suite:', 1)[1].split('      repeat_compat_appearance:', 1)[0])
+        self.assertIn('Browser B 2', workflow)
+        selector = next(line for line in lint.splitlines() if line.startswith('      run_compat_support_1_suite:'))
+        for lane_name in ("'*'", "'standard/Browser B'", "'compatibility/Browser B'"):
+            self.assertIn(lane_name, selector)
+        for sample in (
+            b"src/Services/SupportDeskAuthorization.php",
+            b"views/customer/store-products.php",
+            b"src/Services/BuilderPage.php",
+            b"views/customer/blog-articles.php",
+            b"views/customer/partials/site-health.php",
+        ):
+            with self.subTest(path=sample):
+                plan = mod.classify(entry(sample))
+                self.assertIn("compatibility/Browser B", plan)
+                self.assertIn("compatibility/Browser B 2", plan)
+        self.assertNotIn("compatibility/Browser B", mod.classify(entry(b"views/customer/site-connection.php")))
+
     def test_shared_and_unknown_files_fail_safe(self):
         for path in (b".github/workflows/lint.yml", b"src/Application.php", b"public/assets/app.css",
                      b"tests/bootstrap.php", b"migrations/100_new.sql", b"tests/Browser/StoreWorkflowTest.mjs",

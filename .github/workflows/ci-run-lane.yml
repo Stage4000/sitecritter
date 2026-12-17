@@ -26,6 +26,10 @@ on:
         description: Run shard 2 support tests when selected independently of PHP validation.
         type: boolean
         default: true
+      run_compat_support_1_suite:
+        description: Keep compatibility SupportDesk shard 1 with the original Browser B scope.
+        type: boolean
+        default: true
       repeat_compat_appearance:
         description: Repeat the shared layout audit on the compatibility PHP version.
         type: boolean
@@ -579,7 +583,6 @@ jobs:
             tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
-          SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/ForumPublicationTest.mjs
           node --test tests/Browser/OperatorAlertTriageTest.mjs
           node --test tests/Browser/StoreCatalogPublicationTest.mjs
@@ -634,6 +637,15 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
+
+      - name: Run compatibility SupportDesk shard 1
+        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2' && inputs.run_compat_support_1_suite
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        # The preceding authoring suite installs these same browser dependencies.
+        run: SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
 
       - name: Run compatibility Builder section library
         if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'
