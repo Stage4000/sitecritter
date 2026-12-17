@@ -410,16 +410,19 @@ for (const width of [320, 1280]) {
         // Let that navigation finish before moving focus to the next link.
         await page.waitForLoadState('load');
         const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
-        assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
+        assert.equal(await completed.getAttribute('href'),'/services/10?backup_status=failed&backup_page=2&backup_reference=41#backup-record-41');
         await completed.waitFor({state:'visible'});
         await completed.focus();
         await completed.and(page.locator(':focus')).waitFor({state:'visible'});
         await Promise.all([
-            page.waitForURL('**/services/10?backup_reference=41#backup-record-41',{waitUntil:'commit'}),
+            page.waitForURL('**/services/10?backup_status=failed&backup_page=2&backup_reference=41#backup-record-41',{waitUntil:'commit'}),
             page.keyboard.press('Enter'),
         ]);
         await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
+        await followHistoryLink(page,page.getByRole('link',{name:'Back to filtered backup history'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
+        assert.equal(await status.textContent(),'Showing backups 11–19 of 19. Page 2 of 2.');
+        assert.equal(await records.count(),9);
         await page.goto(origin+'/services/10#backup-history');
         // The browser can apply the hash focus after the document begins
         // rendering. Wait for that focus before the next keyboard submission.
@@ -437,7 +440,7 @@ for (const width of [320, 1280]) {
         await page.getByText('2 of 23 saved backups have a saved restore request.').waitFor({state:'visible'});
         assert.deepEqual(await records.evaluateAll(rows => rows.map(row => row.id)), ['backup-record-41','backup-record-38']);
         assert.equal(await page.locator('#restore-request-8').count(), 0);
-        assert.equal(await page.getByRole('link',{name:'View latest backup (#65)'}).getAttribute('href'),'/services/10?backup_reference=65#backup-record-65');
+        assert.equal(await page.getByRole('link',{name:'View latest backup (#65)'}).getAttribute('href'),'/services/10?backup_status=restore-request&backup_reference=65#backup-record-65');
         await page.goto(origin+'/services/10?backup_status=restore-request&backup_reference=42');
         await page.locator('#backup-record-42').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
