@@ -94,6 +94,7 @@ for (const width of [320, 390, 1280]) {
             assert.ok(summary.includes(row), row);
         }
         assert.match(summary, /Last delegation check: .* UTC/);
+        assert.match(summary, /Backup coverage: Builder content and settings only.*application databases.*mail are not included.*excludes checked releases/);
         assert.doesNotMatch(summary, /https?:\/\/|\.(?:example|test)\b|\/services\/|\btoken\b|\bsecret\b/i);
         await shareText.focus();
         await page.keyboard.press('Control+a');
@@ -408,6 +409,12 @@ for (const width of [320, 390, 1280]) {
         assert.equal(await panel.getByRole('link', {name:'Review connection history'}).getAttribute('href'), '/services/23/connection?history=1');
         const customCoverage = panel.getByRole('region', {name:'Also check before launch: custom-site backups'});
         assert.equal(await customCoverage.count(), 1);
+        const customShare = panel.getByText('Copy a launch summary', {exact: true});
+        await customShare.press('Enter');
+        const customSummary = await panel.getByRole('textbox', {name: 'Launch summary'}).inputValue();
+        assert.match(customSummary, /Backup coverage: SiteCritter backups do not protect this custom website.*separate copy.*restore it before launch/);
+        assert.doesNotMatch(customSummary, /https?:|\/services\/|#\d|PRIVATE_/);
+        await customShare.press('Enter');
         assert.match(await customCoverage.innerText(), /do not protect this custom website.*separate copy.*restore it before launch/s);
         assert.equal(await customCoverage.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('.site-health-status-guide')) & Node.DOCUMENT_POSITION_FOLLOWING)),true,'backup safety is visible before optional help');
         assert.equal(await customCoverage.getByRole('link', {name:'Review backups'}).getAttribute('href'), '/services/23#backups');

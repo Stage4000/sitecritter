@@ -327,9 +327,12 @@ final class SiteHealthChecklist
         $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage,
             $backupSummary, $backupAction[0], $backupAction[1], $completed,
             $latestCompletedAt !== null ? 'Backup completion' : 'Latest completion');
+        // Share only fixed scope text, never backup references or failure details.
+        $backupCheck['share_coverage'] = $coverage;
         // A queued or failed backup request does not extend coverage to a custom site.
         if ($customHosting) {
             $backupCheck['coverage_notice'] = self::CUSTOM_COVERAGE . ' Keep a separate copy and confirm you can restore it before launch.';
+            $backupCheck['share_coverage'] = $backupCheck['coverage_notice'];
         }
         if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null && $lastUsableId !== $backupReference
             && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
