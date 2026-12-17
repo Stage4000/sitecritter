@@ -1,6 +1,6 @@
 <?php
 $certificateDomains = $isWebsiteService ? array_column($service['domains'], null, 'id') : [];
-$certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+$certificateNow ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
 ?>
 <div class="vstack gap-3" aria-label="Saved certificate records">
     <?php if (!$service['certificates']): ?>

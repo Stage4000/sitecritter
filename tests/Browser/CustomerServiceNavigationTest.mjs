@@ -886,6 +886,29 @@ test('linked email and recorded active certificates do not imply live HTTPS',asy
     await fits(page);
 });
 
+test('primary HTTPS heading does not treat expired or former-host certificates as current',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    for(const [kind,label,expected] of [
+        ['expired-primary','Saved certificate expired','Expired on record'],
+        ['former-primary','Certificate hostname changed','Different hostname'],
+        ['unknown-date','Certificate dates need review','Expiry unknown'],
+    ]){
+        await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
+        const ssl=page.locator('#ssl');
+        const labelNode=ssl.locator('..').locator(':scope > summary .site-task-evidence');
+        assert.equal(await labelNode.innerText(),label);
+        const review=ssl.getByRole('link',{name:'Review saved certificate',exact:true});
+        await review.press('Enter');
+        await page.waitForURL(origin+'/services/19?ssl_fixture='+kind+'#saved-certificate-41');
+        const record=page.locator('#saved-certificate-41');
+        await record.getByText(expected,{exact:true}).waitFor();
+        assert.ok(await record.evaluate(el=>el===document.activeElement));
+        assert.doesNotMatch(await ssl.innerText(),/A certificate is listed as active|Synthetic renewal worker diagnostic/);
+        assert.equal(await ssl.locator('form[action$="/ssl/request"]').count(),0);
+        await fits(page);
+    }
+});
+
 for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])test('saved DNS type filter keeps values and service context at '+width+'px',async t=>{
     const {page}=await environment(t,{width,theme,javascript});
     await page.goto(origin+'/services/10#dns-records');
