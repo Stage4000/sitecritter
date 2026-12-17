@@ -28,6 +28,20 @@ if (($template ?? null) === 'customer/builder-project-source-review' && isset($s
             <button type="submit" class="btn btn-primary" style="min-height:44px">Download SiteCritter project</button>
         </form>
     <?php else: ?>
-        <p>A download needs an eligible homepage, readable drafts, and no more than 32 eligible pages.</p>
+        <?php $eligibleCount = count($report['pages']); $unavailableCount = (int) $report['unavailable_pages']; ?>
+        <section class="alert alert-warning" aria-labelledby="project-download-blockers">
+            <h2 class="h5" id="project-download-blockers">Why the project can’t be downloaded yet</h2>
+            <ul class="mb-0">
+                <?php if (empty($report['eligible_homepage'])): ?>
+                    <li><strong>No eligible saved homepage was found.</strong> <span>A project needs a saved homepage it can include. Protected drafts stay excluded; keep their access settings as they are.</span></li>
+                <?php endif; ?>
+                <?php if ($unavailableCount > 0): ?>
+                    <li><strong><?= $unavailableCount ?> saved <?= $unavailableCount === 1 ? 'draft' : 'drafts' ?> could not be checked.</strong> Reopen Builder and check that your latest drafts were saved. If this persists, contact support.</li>
+                <?php endif; ?>
+                <?php if ($eligibleCount > \App\Services\BuilderProjectManifest::MAX_PAGES): ?>
+                    <li><strong><?= $eligibleCount ?> drafts are eligible, but one project can include at most <?= \App\Services\BuilderProjectManifest::MAX_PAGES ?>.</strong> The download won’t silently omit pages to fit.</li>
+                <?php endif; ?>
+            </ul>
+        </section>
     <?php endif; ?>
 </div>
