@@ -894,11 +894,17 @@ test('primary HTTPS heading does not treat expired or former-host certificates a
         ['missing-hostname','Certificate hostname unavailable','Hostname unavailable'],
         ['unknown-date','Certificate dates need review','Expiry unknown'],
     ]){
-        await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
+        // Open the disclosure by keyboard instead of starting a second
+        // fragment navigation which could still move focus after the load.
+        await page.goto(origin+'/services/19?ssl_fixture='+kind);
         const ssl=page.locator('#ssl');
-        const labelNode=ssl.locator('..').locator(':scope > summary .site-task-evidence');
-        assert.equal(await labelNode.innerText(),label);
+        const disclosure=ssl.locator('..');
+        const summary=disclosure.locator(':scope > summary');
+        assert.equal(await summary.locator('.site-task-evidence').innerText(),label);
+        await summary.press('Enter');
         const review=ssl.getByRole('link',{name:'Review saved certificate',exact:true});
+        await review.waitFor({state:'visible'});
+        assert.equal(await disclosure.getAttribute('open'),'');
         assert.equal(await review.getAttribute('href'),'#saved-certificate-41');
         await review.focus();
         assert.ok(await review.evaluate(el=>el===document.activeElement));
