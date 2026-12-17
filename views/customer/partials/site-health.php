@@ -181,6 +181,9 @@ $reviewSummary = $reviewFirst !== null
                             $shareLines[] = 'Backup coverage: ' . $shareCheck['share_coverage'];
                         }
                     }
+                    if ($observedCertificateExpired && ($savedConnectionObservation['tls'] ?? null) === 'passed') {
+                        $shareLines[] = 'Saved HTTPS check: A previously observed certificate has expired. This saved check does not confirm the current certificate.';
+                    }
                     if ($nextReview !== null) {
                         $shareLines[] = '';
                         // Private action labels can contain exact backup references.

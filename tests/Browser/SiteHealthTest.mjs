@@ -318,6 +318,11 @@ for (const width of [320, 390, 1280]) {
         await openLaunchChecklist();
         const pastCertificate = panel.getByRole('region', {name:'Last saved connection check'});
         assert.deepEqual(await pastCertificate.locator('dd').allTextContents(), ['Passed','Passed then; observed certificate expired','Passed']);
+        const sharedCertificate = panel.locator('.site-health-share-summary');
+        await sharedCertificate.getByText('Copy a launch summary', {exact:true}).press('Enter');
+        const certificateSummary = await sharedCertificate.getByRole('textbox', {name:'Launch summary'}).inputValue();
+        assert.match(certificateSummary, /A previously observed certificate has expired[.] This saved check does not confirm the current certificate[.]/);
+        assert.doesNotMatch(certificateSummary, /https?:\/\/|\.example|review_check|#941|2026-12-06T|verification file/i);
         const httpsPriority = panel.getByRole('region', {name:'Review first: HTTPS connection'});
         assert.match(await httpsPriority.innerText(), /Recheck to see what visitors get now/);
         assert.equal(await httpsPriority.getByRole('link', {name:'Check website connection again'}).getAttribute('href'), '/services/41/connection');
@@ -350,6 +355,10 @@ for (const width of [320, 390, 1280]) {
             assert.equal(await panel.getByRole('link', {name:'Check website connection', exact:true}).count(),0);
             assert.equal(await panel.getByRole('region',{name:'Last saved connection check'}).count(),0);
             assert.equal(await panel.getByRole('heading',{name:'Review first: Website connection'}).count(),0);
+            const privateSummary = panel.locator('.site-health-share-summary');
+            await privateSummary.getByText('Copy a launch summary', {exact:true}).press('Enter');
+            assert.doesNotMatch(await privateSummary.getByRole('textbox', {name:'Launch summary'}).inputValue(),
+                /A previously observed certificate has expired/);
             const history = panel.getByRole('link',{name:'Review connection history',exact:true});
             if (id === 40) {
                 assert.equal(await history.count(),0);
