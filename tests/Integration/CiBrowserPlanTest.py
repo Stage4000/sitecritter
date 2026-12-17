@@ -175,6 +175,23 @@ class BrowserPlanTest(unittest.TestCase):
             self.assertIn('standard/Browser Support 3', mod.classify(entry(sample)))
         self.assertNotIn('standard/Browser Support 3', mod.classify(entry(b"views/customer/site-connection.php")))
 
+    def test_paid_access_owner_and_index_suites_are_scheduled_on_both_php_profiles(self):
+        lane = (path.parents[1] / '.github/workflows/ci-run-lane.yml').read_text()
+        for profile in ('standard','compatibility'):
+            marker = "      - name: Run browser suites in shard A\n        if: inputs.profile == '" + profile + "'"
+            with self.subTest(profile=profile):
+                self.assertIn(marker, lane)
+                step = lane.split(marker,1)[1].split('\n      - name:',1)[0]
+                self.assertIn("inputs.lane == 'Browser A'", step)
+                self.assertIn('node --test tests/Browser/PaidAccessOfferTest.mjs', step)
+                self.assertIn('node --test tests/Browser/PaidAccessIndexFlowTest.mjs', step)
+                self.assertIn('PLAYWRIGHT_MODULE:', step)
+        for changed in (
+            b"views/customer/paid-access-index.php", b"views/customer/paid-access-review.php",
+            b"src/Controllers/PaidAccessController.php", b"tests/Browser/PaidAccessIndexFlowTest.mjs",
+        ):
+            self.assertEqual(mod.FULL, mod.classify(entry(changed)))
+
     def test_shared_and_unknown_files_fail_safe(self):
         for path in (b".github/workflows/lint.yml", b"src/Application.php", b"public/assets/app.css",
                      b"tests/bootstrap.php", b"migrations/100_new.sql", b"tests/Browser/StoreWorkflowTest.mjs",

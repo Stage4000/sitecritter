@@ -349,6 +349,7 @@ jobs:
           node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
           node --test tests/Browser/BuilderTemplatePreviewTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
+          node --test tests/Browser/PaidAccessIndexFlowTest.mjs
           node --test tests/Browser/PaidMemberWorkspaceTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
 
@@ -559,6 +560,8 @@ jobs:
           node --test tests/Browser/BlogEditorialPlannerTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
+          node --test tests/Browser/PaidAccessOfferTest.mjs
+          node --test tests/Browser/PaidAccessIndexFlowTest.mjs
           # AdminDashboardPolish always consumes the real-view HTML manifest.
           mkdir "$WORKSPACE_APPEARANCE_HTML_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
