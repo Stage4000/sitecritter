@@ -530,6 +530,8 @@ final class Desk
         if ($assignment === 'mine') { $assignmentFilter = ' AND c.assigned_user_id=?'; $parameters[]=$actor->userId; }
         elseif ($assignment === 'unassigned') { $assignmentFilter = ' AND c.assigned_user_id IS NULL'; }
         $sql = 'SELECT c.id,c.site_id,c.subject,c.status,c.assigned_user_id,c.version,c.updated_at,
+            COALESCE((SELECT v.id FROM support_messages v WHERE v.workspace_id=c.workspace_id
+             AND v.conversation_id=c.id AND v.author_kind=\'visitor\' ORDER BY v.id DESC LIMIT 1),0) AS last_visitor_message_id,
             (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id
              AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
