@@ -220,7 +220,41 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  assert.ok(second.files['reach/index.html']);assert.ok(!second.files['contact/index.html']);
  await liveRenameState('/reach','/contact',true);
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
- await openRedirects();await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();await openRedirects();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/earlier  ->  /\n/contact -> /reach');
+ await openRedirects();
+ const beforeRestore=results.at(-1);
+ const restoreRules=page.getByLabel('Same-site redirects',{exact:true});
+ const omittedContact=page.getByLabel('Leave out Contact (/reach)',{exact:true});
+ await restoreRules.fill('/unsaved-restore-example -> /');
+ await omittedContact.uncheck();
+ for(const confirmation of [undefined,'yes',['1']]){
+  const refused=await call({method:'POST',path:'/services/10/builder/releases',form:{
+   _csrf:'publication-fixture-token',revision:beforeRestore.revision,action:'revert',
+   redirects:'/unsaved-restore-example -> /',omitted:[],restore_confirm:confirmation,
+  }});
+  assert.equal(refused.status,409,'Restore must be refused without an explicit confirmation');
+  assert.equal(refused.revision,beforeRestore.revision);
+  assert.equal(refused.audits,beforeRestore.audits);
+  assert.equal(refused.selected.id,second.id);
+  assert.match(refused.body,/\/unsaved-restore-example/);
+ }
+ const openRestore=async()=>{
+   const disclosure=page.locator('#redirect-restore-options');
+   if(await disclosure.getAttribute('open')===null)await disclosure.locator('summary').press('Enter');
+ };
+ await openRestore();
+ const restoreButton=page.getByRole('button',{name:'Restore selected redirect draft',exact:true});
+ await submit(restoreButton,true);
+ assert.equal(results.at(-1).status,409);
+ assert.equal(results.at(-1).revision,beforeRestore.revision);
+ assert.equal(await restoreRules.inputValue(),'/unsaved-restore-example -> /');
+ assert.equal(await omittedContact.isChecked(),false);
+ assert.match(await page.getByRole('alert').innerText(),/Confirm that you want to replace/);
+ await openRestore();
+ await page.getByRole('checkbox',{name:'Replace my current redirect draft and page exclusions.'}).check();
+ await submit(restoreButton,true);await page.getByRole('status').waitFor();await openRedirects();
+ assert.equal(results.at(-1).revision,beforeRestore.revision+1);
+ assert.equal(results.at(-1).selected.id,second.id);
+ assert.equal(await restoreRules.inputValue(),'/earlier  ->  /\n/contact -> /reach');
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
  assert.match(await counts.innerText(),/0 added · 0 updated · 1 removed/);
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
@@ -291,7 +325,7 @@ test('no selected release preserves the redirect draft and the link checks remai
  const saved=await call({method:'POST',path:release,form:{_csrf:'publication-fixture-token',action:'save',revision:original.revision,redirects:rules}});
  assert.equal(saved.status,200);
  assert.equal(saved.revision,original.revision+1);
- const rejected=await call({method:'POST',path:release,form:{_csrf:'publication-fixture-token',action:'revert',revision:saved.revision}});
+ const rejected=await call({method:'POST',path:release,form:{_csrf:'publication-fixture-token',action:'revert',revision:saved.revision,redirects:rules,restore_confirm:'1'}});
  assert.equal(rejected.status,409);
  assert.equal(rejected.revision,saved.revision);
  assert.equal(rejected.audits,saved.audits);
