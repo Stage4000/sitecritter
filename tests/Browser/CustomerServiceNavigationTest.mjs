@@ -890,7 +890,8 @@ test('primary HTTPS heading does not treat expired or former-host certificates a
     const {page}=await environment(t,{width:320,javascript:false});
     for(const [kind,label,expected] of [
         ['expired-primary','Saved certificate expired','Expired on record'],
-        ['former-primary','Certificate hostname changed','Different hostname'],
+        ['former-primary','Certificate hostname differs','Different hostname'],
+        ['missing-hostname','Certificate hostname unavailable','Hostname unavailable'],
         ['unknown-date','Certificate dates need review','Expiry unknown'],
     ]){
         await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
@@ -898,11 +899,16 @@ test('primary HTTPS heading does not treat expired or former-host certificates a
         const labelNode=ssl.locator('..').locator(':scope > summary .site-task-evidence');
         assert.equal(await labelNode.innerText(),label);
         const review=ssl.getByRole('link',{name:'Review saved certificate',exact:true});
-        await review.press('Enter');
-        await page.waitForURL(origin+'/services/19?ssl_fixture='+kind+'#saved-certificate-41');
+        assert.equal(await review.getAttribute('href'),'#saved-certificate-41');
+        await review.focus();
+        assert.ok(await review.evaluate(el=>el===document.activeElement));
+        await Promise.all([
+            page.waitForURL(origin+'/services/19?ssl_fixture='+kind+'#saved-certificate-41',{waitUntil:'commit'}),
+            page.keyboard.press('Enter'),
+        ]);
         const record=page.locator('#saved-certificate-41');
         await record.getByText(expected,{exact:true}).waitFor();
-        assert.ok(await record.evaluate(el=>el===document.activeElement));
+        await page.waitForFunction(()=>document.activeElement?.id==='saved-certificate-41');
         assert.doesNotMatch(await ssl.innerText(),/A certificate is listed as active|Synthetic renewal worker diagnostic/);
         assert.equal(await ssl.locator('form[action$="/ssl/request"]').count(),0);
         await fits(page);

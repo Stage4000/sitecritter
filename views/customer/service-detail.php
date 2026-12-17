@@ -1019,10 +1019,13 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
             $primaryCertificateExpiry = \App\Support\SavedTimestamp::parse($primaryCertificateRecord['expires_at'] ?? null);
             $primaryCertificateDatesUsable = \App\Services\CertificateEvidence::hasUsableDateRange(
                 \App\Support\SavedTimestamp::parse($primaryCertificateRecord['issued_at'] ?? null), $primaryCertificateExpiry, $certificateNow);
+            $primaryCertificateHostname = $primaryCertificateRecord['common_name'] ?? null;
             $primaryCertificateNotice = match (true) {
                 $primaryCertificateRecord === null => null,
-                !\App\Services\CertificateEvidence::matchesHostname($primaryCertificateRecord['common_name'] ?? null, $primaryTlsDomain['domain_name'] ?? null)
-                    => ['Certificate hostname changed', 'The saved certificate does not match the current primary domain. It does not verify live HTTPS.'],
+                !is_string($primaryCertificateHostname) || $primaryCertificateHostname === ''
+                    => ['Certificate hostname unavailable', 'This certificate record has no saved hostname. It does not verify live HTTPS for the primary domain.'],
+                !\App\Services\CertificateEvidence::matchesHostname($primaryCertificateHostname, $primaryTlsDomain['domain_name'] ?? null)
+                    => ['Certificate hostname differs', 'The saved certificate does not match the current primary domain. It does not verify live HTTPS.'],
                 $primaryCertificateIssuer !== 'issued' => null,
                 !$primaryCertificateDatesUsable
                     => ['Certificate dates need review', 'The saved certificate dates are missing or inconsistent. This record does not verify live HTTPS.'],
