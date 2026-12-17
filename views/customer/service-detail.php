@@ -15,6 +15,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
     [$destinationReview, $directoryAnchor, $directoryFiltered, $directoryForwarder, $directoryKey] = $scope('destinationReview', 'directoryAnchor', 'directoryFiltered', 'directoryForwarder', 'directoryKey');
     [$directoryLabel, $directoryMailbox, $directoryParam, $directoryPath, $directoryQuery] = $scope('directoryLabel', 'directoryMailbox', 'directoryParam', 'directoryPath', 'directoryQuery');
     [$directoryTotal, $dnsExportQuery, $dnsRecordFilter, $dnsSummary, $domain] = $scope('directoryTotal', 'dnsExportQuery', 'dnsRecordFilter', 'dnsSummary', 'domain');
+    [$canRecheckDelegation, $domainDelegationFailed] = $scope('canRecheckDelegation', 'domainDelegationFailed');
     [$domainSearch, $domain_check_feedback, $duration, $emailActive, $emailDirectory] = $scope('domainSearch', 'domain_check_feedback', 'duration', 'emailActive', 'emailDirectory');
     [$emailDirectoryFilters, $emailDirectoryKind, $emailDomain, $emailDomainField, $emailHeld] = $scope('emailDirectoryFilters', 'emailDirectoryKind', 'emailDomain', 'emailDomainField', 'emailHeld');
     [$entry, $event, $expired, $expiry, $expiryUnknown] = $scope('entry', 'event', 'expired', 'expiry', 'expiryUnknown');
@@ -508,7 +509,12 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                         <?php elseif (!$connectedDomains): ?>
                             <p class="text-muted mb-0">No connected domains match this name. Try another name or show all.</p>
                         <?php endif; ?>
-                        <?php foreach ($connectedDomains as $domain): ?>
+                        <?php foreach ($connectedDomains as $domain):
+                            $domainDelegationFailed = \App\Services\DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null);
+                            // The previous DNS-ready status survives a failed recheck.
+                            $canRecheckDelegation = $isWebsiteService && ($domain['status'] === 'pending_dns'
+                                || ($domain['status'] === 'dns_ready' && $domainDelegationFailed));
+                        ?>
                             <section class="border rounded p-3 bg-white" id="connected-domain-<?= (int) $domain['id'] ?>" aria-labelledby="connected-domain-heading-<?= (int) $domain['id'] ?>" tabindex="-1">
                                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                     <div>
@@ -525,7 +531,10 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                     <?php if (($domain_check_feedback['domain_id'] ?? null) === (int) $domain['id']): ?>
                                         <p class="alert alert-<?= e($domain_check_feedback['type']) ?> mt-2 mb-2" role="status"><?= e($domain_check_feedback['message']) ?></p>
                                     <?php endif; ?>
-                                    <?php if ($domain['status'] === 'pending_dns'): ?>
+                                    <?php if ($canRecheckDelegation): ?>
+                                        <?php if ($domain['status'] === 'dns_ready' && $domainDelegationFailed): ?>
+                                            <p class="small mb-2">The last DNS check did not confirm the expected nameservers. Review them, then run another check before requesting a certificate.</p>
+                                        <?php endif; ?>
                                         <?php if (!empty($service['dns_nameservers'])): ?>
                                             <p class="small text-muted mb-2">Compare your registrar’s nameservers with the ones SiteCritter lists for this website. After correcting them, run another check. A queued check is not a result.</p>
                                             <a class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center mb-2" style="min-height:44px" href="#site-dns-nameservers">Compare expected nameservers</a>
@@ -557,14 +566,14 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                     <p class="small mb-1">Before repeating a registration or renewal, contact SiteCritter support with this domain name so they can confirm the outcome.</p>
                                 <?php endif; ?>
                                 <div class="d-flex flex-wrap gap-2 mt-3">
-                                    <?php if ($isWebsiteService && $domain['status'] === 'pending_dns'): ?>
+                                    <?php if ($canRecheckDelegation): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/verify" class="m-0">
                                             <?= csrf_input() ?>
                                             <button class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" style="min-height:44px" type="submit">Run delegation check</button>
                                         </form>
                                     <?php endif; ?>
                                     <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])
-                                        && !\App\Services\DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null)): ?>
+                                        && !$domainDelegationFailed): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                             <?= csrf_input() ?>
                                             <input type="hidden" name="domain_id" value="<?= e((string) $domain['id']) ?>">

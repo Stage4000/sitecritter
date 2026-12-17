@@ -667,6 +667,28 @@ test('SSL request controls stay off after a saved DNS failure at 390px',async t=
     await fits(page);
 });
 
+test('a failed DNS check can be retried without reopening certificate actions',async t=>{
+    const {page}=await environment(t,{width:320,theme:'light',javascript:false});
+    const service=origin+'/services/17';
+    await page.goto(service+'?ssl_fixture=failed-delegation#connected-domain-21');
+    const first=page.getByRole('region',{name:'first.example.invalid',exact:true});
+    const second=page.getByRole('region',{name:'second.example.invalid',exact:true});
+    const retry=first.getByRole('button',{name:'Run delegation check',exact:true});
+    assert.equal(await retry.count(),1);
+    assert.match(await first.innerText(),/The last DNS check did not confirm the expected nameservers/);
+    assert.equal(await retry.evaluate(el=>el.form.getAttribute('action')),'/services/17/domains/21/verify');
+    assert.equal(await retry.evaluate(el=>el.form.getAttribute('method')),'post');
+    assert.equal(await first.locator('form[action$="/verify"] input[name="_csrf"]').count(),1);
+    assert.equal(await first.getByRole('button',{name:'Request SSL',exact:true}).count(),0);
+    assert.equal(await second.getByRole('button',{name:'Run delegation check',exact:true}).count(),0);
+    await retry.focus();
+    assert.ok((await retry.boundingBox()).height>=44);
+    await fits(page);
+    await page.goto(service+'#connected-domain-21');
+    assert.equal(await retry.count(),0);
+    assert.equal(await first.getByRole('button',{name:'Request SSL',exact:true}).count(),1);
+});
+
 test('SSL forms bind the ready primary domain and do not duplicate a listed request',async t=>{
     const {page}=await environment(t,{width:390,theme:'light',javascript:false});
     for(const [id,message] of [
