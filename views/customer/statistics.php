@@ -407,9 +407,18 @@ require __DIR__ . '/partials/statistics-style.php';
                         <?php endif; ?>
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
                         <tbody>
-                        <?php foreach ($rows as $row): ?>
+                        <?php foreach ($rows as $index => $row):
+                            $singleDay = !$isPrevious && $savedPilot && $row['views'] !== null
+                                ? $period->singleDayQuery($index) : null; ?>
                             <tr>
-                                <th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th>
+                                <th scope="row">
+                                    <?php if ($singleDay !== null): ?>
+                                        <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($singleDay) ?>"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time><span class="visually-hidden">, open day report</span></a>
+                                    <?php else: ?>
+                                        <time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time>
+                                    <?php endif; ?>
+                                    <?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?>
+                                </th>
                                 <td data-metric="Estimated visitors"><?= $number($row['visitors']) ?></td>
                                 <td data-metric="Views"><?= $number($row['views']) ?></td>
                             </tr>

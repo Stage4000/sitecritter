@@ -181,6 +181,25 @@ export function registerStatisticsDayCases(chromium) {
         assert.equal(await page.locator('#statistics-custom-hosting').evaluate(el => el === document.activeElement), true);
     });
 
+    test('Open any verified saved day from the native traffic table without scripts', async t => {
+        const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
+        const table = page.locator('#statistics-traffic-table');
+        const partial = saved.replace('end=2026-10-02','end=2026-10-03');
+        await open('saved-compare', partial);
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        const zero = table.getByRole('link', {name:/^2026-10-01.*open day report/});
+        assert.equal(await table.getByRole('link').count(), 2, 'Link verified zero and nonzero dates only');
+        assert.equal(await table.getByRole('row', {name:/2026-10-03/}).getByRole('link').count(), 0);
+        assert.equal(await page.locator('#statistics-previous-daily').locator('a').count(), 0);
+        await fits(page);
+        await zero.press('Enter');
+        await page.waitForURL(saved.replace('end=2026-10-02','end=2026-10-01'));
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
+        assert.equal(await table.getByRole('link').count(), 0, 'No self-link in a one-day report');
+        await open('ready');
+        assert.equal(await table.getByRole('link').count(), 0, 'Synthetic chart rows are not saved reports');
+    });
+
     test('A saved peak and the exact table work without scripts, including doubled text', async t => {
         const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
         await open('saved-compare', saved);
@@ -189,7 +208,7 @@ export function registerStatisticsDayCases(chromium) {
         assert.equal(await page.locator('#statistics-filters').isVisible(), true);
         assert.equal(await page.locator('#statistics-traffic-table table').isVisible(), true);
         await fits(page);
-        await page.getByRole('link',{name:'Open day report'}).press('Enter');
+        await page.getByRole('link',{name:'Open day report', exact:true}).press('Enter');
         await page.waitForURL(url => url.searchParams.get('start') === '2026-10-02');
         assert.equal(page.url(), saved.replace('start=2026-10-01','start=2026-10-02'));
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['12','18']);
