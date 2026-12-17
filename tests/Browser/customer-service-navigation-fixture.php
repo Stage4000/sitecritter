@@ -435,6 +435,14 @@ while (($line = fgets(STDIN)) !== false) {
                 'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
             $data['service']=$service;
         }
+        if (($input['dmarcZones'] ?? false) === true && in_array($path, ['/services/10','/services/11'], true)) {
+            array_push($service['dns_records'],
+                ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'_dmarc','value'=>'v=DMARC1; p=none','ttl'=>600],
+                ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'_DMARC.first.example.invalid.','value'=>'v=DMARC1; p=reject','ttl'=>600],
+                ['zone_name'=>'first.example.invalid','type'=>'CNAME','host'=>'_dmarc','value'=>'not-txt.example.invalid','ttl'=>600],
+                ['zone_name'=>'second.example.invalid','type'=>'TXT','host'=>'_dmarc','value'=>'v=DMARC1; p=quarantine','ttl'=>600]);
+            $data['service']=$service;
+        }
         if ($path === '/services/10' && ($input['dnsZones'] ?? false) === true) {
             $service['dns_records'][] = ['zone_name'=>'second.example.invalid','type'=>'TXT','host'=>'selector._domainkey',
                 'value'=>'SECOND-ZONE-TXT','ttl'=>3600];
