@@ -53,6 +53,7 @@ final class SiteConnectionController
                 if ($latest === null) {
                     return $this->unavailable(404);
                 }
+                if (!is_string($latest['completedAt'] ?? null)) { return $this->unavailable(503); }
                 return $this->summaryResponse($latest);
             }
             $compareCheck = $request->input('compare_check');

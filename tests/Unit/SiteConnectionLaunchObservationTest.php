@@ -107,6 +107,37 @@ return [
             test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
         } finally { $fixture->close(); }
     },
+    'an impossible connection completion cannot become current or shareable passing evidence' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->check();
+            $old = $fixture->workspace()['latest']['id'];
+            $fixture->advance(61);
+            $fixture->check();
+            $id = $fixture->workspace()['latest']['id'];
+            test_assert_same($id, $fixture->service()->launchObservation(1, 10, 1)['id']);
+            test_assert_same('https://example.com/', $fixture->workspace()['openAddress']);
+            $count = (int)$fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn();
+            $alter = $fixture->pdo->prepare('UPDATE site_connection_operations SET completed_at=? WHERE id=?');
+            foreach (['2030-04-10 10:01:00', '2030-04-10 10:01:02'] as $invalid) {
+                $alter->execute([$invalid,$id]);
+                test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
+                $workspace = $fixture->workspace();
+                test_assert_same(null, $workspace['openAddress']);
+                test_assert_same(null, $workspace['comparison']);
+                test_assert_same($id, $workspace['history'][0]['id']);
+                test_assert_same('uncertain', $workspace['history'][0]['state']);
+                test_assert_same(null, $workspace['history'][0]['completedAt']);
+                test_assert_same('passed', $fixture->service()->savedObservation(1, 10, 1, $old)['state']);
+                test_assert_throws(static fn () => $fixture->service()->savedObservation(1, 10, 1, $id), SiteConnectionUnavailable::class);
+                test_assert_throws(static fn () => $fixture->service()->selectedComparison(1, 10, 1, $id, $old), SiteConnectionNotFound::class);
+            }
+            test_assert_same($count, (int)$fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn());
+            test_assert_same(2, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
     'launch overview does not show older success during an unsettled check and withholds bad data' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {

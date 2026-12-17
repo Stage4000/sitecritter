@@ -121,7 +121,9 @@ final class SiteConnectionService
             if ($row === null) { throw new SiteConnectionNotFound(); }
 
             $head = $this->head($service, $lock);
-            return $this->observation($row, $scope['binding'], $head !== null && $head['customer_id'] === $customer ? $head['challenge_id'] : null);
+            $result = $this->observation($row, $scope['binding'], $head !== null && $head['customer_id'] === $customer ? $head['challenge_id'] : null);
+            if (!is_string($result['completedAt'] ?? null)) { throw new SiteConnectionUnavailable(); }
+            return $result;
         });
     }
 
@@ -509,8 +511,18 @@ final class SiteConnectionService
             || !is_string($requestedAt) || !$this->storedTime($requestedAt)
             || ($completedAt !== null && (!is_string($completedAt) || !$this->storedTime($completedAt)))
             || ($savedObservation !== null && !is_string($savedObservation))) { throw new SiteConnectionUnavailable(); }
+        $invalidCompletion = $savedState === 'completed' && $completedAt !== null
+            && ($completedAt < $requestedAt || $completedAt > $this->now());
+        if ($invalidCompletion) {
+            // Keep the attempted check in history without presenting impossible evidence as a result.
+            $completedAt = null;
+            $savedObservation = null;
+        }
         $completed = $completedAt === null ? null : $this->utc($completedAt);
-        if($savedObservation!==null) {
+        if ($invalidCompletion) {
+            $observation = SiteConnectionObservation::unavailable();
+            $state = 'uncertain';
+        } elseif($savedObservation!==null) {
             if($savedState!=='completed' || $completed===null) {throw new SiteConnectionUnavailable();}
             $raw=json_decode($savedObservation,true,16,JSON_THROW_ON_ERROR);
             if(!is_array($raw)) {throw new SiteConnectionUnavailable();}
@@ -549,6 +561,7 @@ final class SiteConnectionService
 
         $before = $this->observation($previous, $binding, $head['challenge_id'] ?? null);
         $after = $this->observation($latest, $binding, $head['challenge_id'] ?? null);
+        if (!is_string($before['completedAt'] ?? null) || !is_string($after['completedAt'] ?? null)) { return null; }
         $changes = [];
         foreach (['dns','tls','content'] as $step) {
             $from = $before[$step]['state'] ?? null;
