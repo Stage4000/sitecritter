@@ -455,6 +455,46 @@ test('operators can open saved references straight from a retained category coun
     await fits(page);
 });
 
+test('daily retained error counts open the exact UTC day and keep it through paging', {timeout:30000}, async t=>{
+    const {page,fixture,posts}=await environment(t,320,false,'dark',true);
+    await fixture({utcDayFixture:true});
+    await page.goto(origin+queue+'?request_ref=');
+    const counts=page.getByRole('region',{name:'Saved platform errors',exact:true});
+    await counts.getByText('See saved errors by UTC day',{exact:true}).press('Enter');
+    const newest=counts.getByRole('table').locator('tbody tr').first();
+    const day=await newest.locator('time').getAttribute('datetime');
+    const original=origin+queue+'?request_ref=&browse_error_refs=1&error_day='+day;
+    const link=newest.getByRole('link',{name:'Browse saved errors for '+day+' UTC',exact:true});
+    await link.waitFor({timeout:4000});
+    await activate(page,link);
+    await page.waitForURL(original);
+    const refs=page.getByRole('region',{name:'Saved error references',exact:true});
+    await refs.getByText('Saved UTC day: '+day,{exact:true}).waitFor();
+    assert.equal(await refs.getByRole('listitem').count(),25);
+    assert.equal(await refs.getByRole('link',{name:'Reference '+'1c'.padStart(24,'0'),exact:true}).count(),0);
+    const older=refs.getByRole('link',{name:'Older saved references',exact:true});
+    await activate(page,older);
+    const cursor=page.url();
+    assert.equal(new URL(cursor).searchParams.get('error_day'),day);
+    assert.equal(await refs.getByRole('listitem').count(),2);
+    await activate(page,refs.getByRole('listitem').first().getByRole('link'));
+    await page.getByRole('region',{name:'Saved error reference',exact:true}).waitFor();
+    await activate(page,page.getByRole('link',{name:'Back to saved references',exact:true}));
+    await page.waitForURL(cursor);
+    await refs.getByLabel('Error category',{exact:true}).selectOption('type');
+    await activate(page,refs.getByRole('button',{name:'Filter saved errors',exact:true}));
+    assert.equal(new URL(page.url()).searchParams.get('error_day'),day);
+    assert.equal(await refs.getByRole('listitem').count(),1);
+    await activate(page,refs.getByRole('link',{name:'Show all saved dates',exact:true}));
+    assert.equal(new URL(page.url()).searchParams.get('error_day'),null);
+    assert.equal(new URL(page.url()).searchParams.get('error_category'),'type');
+    const malformed=await fixture({path:queue+'?request_ref=&browse_error_refs=1&error_day=2026-02-30'});
+    assert.equal(malformed.status,422);
+    assert.doesNotMatch(malformed.body,/Reference 0000/);
+    assert.equal(posts.length,0);
+    await fits(page);
+});
+
 test('saved error category prepaginates and survives an exact detail return without scripts', {timeout:30000}, async t=>{
     const {page,fixture,responses,posts}=await environment(t,320,false,'dark',true);
     await fixture({journalSize:'near'});

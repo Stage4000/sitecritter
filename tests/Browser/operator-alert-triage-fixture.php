@@ -18,6 +18,16 @@ try {
                 'source'=>'platform_request', 'category'=>'application',
             ], JSON_THROW_ON_ERROR)."\n");
         }
+        if (($input['utcDayFixture'] ?? false) === true && $journal !== null) {
+            $data = '';
+            $asOf = time();
+            for ($id=1; $id<=28; ++$id) {
+                $data .= json_encode(['version'=>1,'reference'=>sprintf('%024x',$id),
+                    'time'=>gmdate('Y-m-d\TH:i:s\Z',$asOf-($id===28?86400:0)),
+                    'source'=>'platform_request','category'=>$id===27?'type':'database'],JSON_THROW_ON_ERROR)."\n";
+            }
+            file_put_contents($journal['file'],$data);
+        }
         $journalSize = $input['journalSize'] ?? null;
         if (in_array($journalSize, ['near', 'limited', 'full'], true) && $journal !== null) {
             $shortestLine = strlen(json_encode(['version'=>1,'reference'=>str_repeat('0',24),

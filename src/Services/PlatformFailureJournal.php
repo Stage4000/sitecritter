@@ -119,11 +119,13 @@ final class PlatformFailureJournal
      *
      * @return array{status:'available'|'unavailable'|'invalid'|'stale',records:list<array{reference:string,time:string,category:'application'|'database'|'type'}>,nextBefore:?string}
      */
-    public function page(?string $before = null, ?string $category = null): array
+    public function page(?string $before = null, ?string $category = null, ?string $day = null, ?int $now = null): array
     {
         $empty = ['records' => [], 'nextBefore' => null];
+        $asOf = $now ?? time();
         if (($before !== null && preg_match('/\A[a-f0-9]{24}\z/D', $before) !== 1)
-            || ($category !== null && !in_array($category, self::CATEGORIES, true))) {
+            || ($category !== null && !in_array($category, self::CATEGORIES, true))
+            || ($day !== null && !self::isSavedUtcDay($day, $asOf))) {
             return ['status' => 'invalid'] + $empty;
         }
         $snapshot = $this->readSnapshot();
@@ -133,6 +135,12 @@ final class PlatformFailureJournal
         $records = array_reverse(array_values($snapshot['records']));
         if ($category !== null) {
             $records = array_values(array_filter($records, static fn (array $record): bool => $record['category'] === $category));
+        }
+        if ($day !== null) {
+            $windowEnd = gmdate('Y-m-d\TH:i:s\Z', $asOf);
+            // Match the daily counts: saved future times never count as an event on that day.
+            $records = array_values(array_filter($records, static fn (array $record): bool =>
+                str_starts_with($record['time'], $day . 'T') && strcmp($record['time'], $windowEnd) <= 0));
         }
         $start = 0;
         if ($before !== null) {
@@ -158,6 +166,13 @@ final class PlatformFailureJournal
         }
         return ['status' => 'available', 'records' => $page,
             'nextBefore' => $nextBefore];
+    }
+
+    public static function isSavedUtcDay(string $day, ?int $now = null): bool
+    {
+        return preg_match('/\A[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}\z/D', $day) === 1
+            && checkdate((int) substr($day, 5, 2), (int) substr($day, 8, 2), (int) substr($day, 0, 4))
+            && strcmp($day, gmdate('Y-m-d', $now ?? time())) <= 0;
     }
 
     /**
