@@ -427,9 +427,16 @@ $nextAction += [
                     </div>
                     <?php
                     $invoiceGroups = ['payment' => [], 'history' => []];
+                    $includesPaymentReview = false;
                     foreach ($invoiceFilter['rows'] as $invoice) {
                         $group = in_array($invoice['status'], ['unpaid', 'overdue'], true) ? 'payment' : 'history';
                         $invoiceGroups[$group][] = $invoice;
+                        if ($group === 'payment' && (!empty($checkoutReview[(int)$invoice['id']])
+                            || \App\Services\InvoicePaymentEvidence::needsReview(
+                                $invoice['status'] ?? null, $invoice['paid_at'] ?? null, $invoice['saved_payment'] ?? null
+                            ))) {
+                            $includesPaymentReview = true;
+                        }
                     }
                     $historyPage = $inCustomerSupport ? null : \App\Services\DashboardInvoiceFilter::historyPage(
                         $invoiceGroups['history'],
@@ -518,6 +525,9 @@ $nextAction += [
                                         <p class="small text-muted">A total is unavailable because a matching invoice is missing a usable saved amount or currency.</p>
                                     <?php elseif ($amountsDue !== []): ?>
                                         <p class="small">Total on matching unpaid and overdue invoices: <strong><?= e(implode(' · ', $amountsDue)) ?></strong></p>
+                                        <?php if ($includesPaymentReview): ?>
+                                            <p class="small text-muted">This saved total includes invoices that need payment review. Check the notices below before trying to pay again.</p>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 <?php endif; ?>
                                 <div class="vstack gap-3">
