@@ -150,6 +150,31 @@ class BrowserPlanTest(unittest.TestCase):
                 self.assertIn("compatibility/Browser B 2", plan)
         self.assertNotIn("compatibility/Browser B", mod.classify(entry(b"views/customer/site-connection.php")))
 
+    def test_standard_support_shard_three_keeps_its_selection_on_the_existing_second_lane(self):
+        root = path.parents[1]
+        lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
+        lint = (root / '.github/workflows/lint.yml').read_text()
+        step = lane.split('      - name: Run standard SupportDesk shard 3\n', 1)
+        self.assertEqual(2, len(step), 'Move only the existing standard SupportDesk shard.')
+        step_body = step[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Support 2' && inputs.run_standard_support_3_suite", step_body)
+        self.assertIn('SUPPORT_BROWSER_SHARD=3 node --test tests/Browser/SupportDeskTest.mjs', step_body)
+        self.assertIn('npm install --ignore-scripts', step_body, 'A narrow plan may skip shard 2 setup.')
+        old = lane.split('      - name: Run SupportDesk browser suite\n', 1)[1].split('      - name:', 1)[0]
+        self.assertNotIn('"Browser Support 3"', old, 'Do not run the standard shard twice.')
+        authoring = lane.split('      - name: Run standard Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.lane == 'Browser Support 3' && inputs.browser_full_a", authoring)
+        self.assertIn('npm install --ignore-scripts', authoring)
+        self.assertIn('BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs', authoring)
+        selector = next(line for line in lint.splitlines() if line.startswith('      run_standard_support_3_suite:'))
+        self.assertIn("'*'", selector)
+        self.assertIn("'standard/Browser Support 3'", selector)
+        run = next(line for line in lint.splitlines() if line.startswith('      run_lane:'))
+        self.assertIn("matrix.profile == 'standard' && matrix.lane == 'Browser Support 2'", run)
+        for sample in (b"src/Services/StatisticsAggregate.php", b"views/support/details.php"):
+            self.assertIn('standard/Browser Support 3', mod.classify(entry(sample)))
+        self.assertNotIn('standard/Browser Support 3', mod.classify(entry(b"views/customer/site-connection.php")))
+
     def test_shared_and_unknown_files_fail_safe(self):
         for path in (b".github/workflows/lint.yml", b"src/Application.php", b"public/assets/app.css",
                      b"tests/bootstrap.php", b"migrations/100_new.sql", b"tests/Browser/StoreWorkflowTest.mjs",
