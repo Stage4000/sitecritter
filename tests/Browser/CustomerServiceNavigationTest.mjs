@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,dkimDnsZones=false,websiteHoldState=null}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,dkimDnsZones=false,dmarcZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,dkimDnsZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,dkimDnsZones,dmarcZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -2081,6 +2081,32 @@ test('Customer hold notice links to the service and never exposes the staff note
         await Promise.all([page.waitForURL('**#service-hold'),link.press('Enter')]);
         assert.equal(await hold.isVisible(),true);
     }
+});
+
+test('saved DMARC warnings open only matching TXT records in the affected zone',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,dmarcZones:true});
+    await page.goto(origin+'/services/11#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Review multiple saved DMARC entries',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/v=DMARC1/i);
+    const review=guide.getByRole('link',{name:'Review saved DMARC records',exact:true});
+    const target='/services/10?dns_type=TXT&dns_host=_dmarc&dns_zone=first.example.invalid#dns-records';
+    assert.equal(await review.getAttribute('href',{timeout:2500}),target);
+    assert.ok((await review.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL(origin+target,{waitUntil:'commit'}),review.press('Enter')]);
+    const dns=page.locator('#dns-records');
+    const rows=dns.getByRole('list',{name:'Saved DNS records',exact:true}).getByRole('listitem');
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),2);
+    const entries=(await rows.allTextContents()).join(' ');
+    assert.match(entries,/v=DMARC1; p=none/);
+    assert.match(entries,/v=DMARC1; p=reject/);
+    assert.doesNotMatch(entries,/quarantine|not-txt|selector[.]_domainkey|mail[.]example[.]invalid/);
+    assert.equal(await dns.locator('#saved-dns-zone').inputValue(),'first.example.invalid');
+    assert.equal(await dns.locator('#saved-dns-type').inputValue(),'TXT');
+    assert.equal(await dns.locator('#saved-dns-host').inputValue(),'_dmarc');
+    await fits(page);
 });
 
 test('saved email DNS checklist labels DMARC policy and testing without exposing reports',async t=>{

@@ -751,6 +751,8 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                                     <br><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>?dns_type=MX&amp;dns_zone=<?= e(rawurlencode($mailZone['domain'])) ?>#dns-records">Review saved MX records</a>
                                                 <?php elseif ($label === 'DKIM' && str_starts_with($state, 'Review')): ?>
                                                     <br><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>?dns_host=._domainkey&amp;dns_zone=<?= e(rawurlencode($mailZone['domain'])) ?>#dns-records">Review saved DKIM records</a>
+                                                <?php elseif ($label === 'DMARC' && str_starts_with($state, 'Review')): ?>
+                                                    <br><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>?dns_type=TXT&amp;dns_host=_dmarc&amp;dns_zone=<?= e(rawurlencode($mailZone['domain'])) ?>#dns-records">Review saved DMARC records</a>
                                                 <?php endif; ?></dd>
                                             </div>
                                         <?php endforeach; ?>
