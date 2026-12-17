@@ -436,10 +436,12 @@ require __DIR__ . '/partials/statistics-style.php';
                         <tbody>
                         <?php foreach ($report['daily'] as $index => $day):
                             $prior = $previousDaily[$index] ?? null;
+                            $selectedDayQuery = $savedPilot && $day['views'] !== null ? $period->singleDayQuery($index) : null;
+                            $previousDayQuery = $savedPilot && ($prior['views'] ?? null) !== null ? $period->singleDayQuery($index, true) : null;
                             $difference = is_int($day['views']) && is_int($prior['views'] ?? null) ? $day['views'] - $prior['views'] : null; ?>
                             <tr>
-                                <th scope="row"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><br><?= $number($day['views']) ?> views</th>
-                                <td data-metric="Previous day"><?php if ($prior !== null): ?><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><br><?= $number($prior['views']) ?> views<?php else: ?>Unavailable<?php endif; ?></td>
+                                <th scope="row"><?php if ($selectedDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($selectedDayQuery) ?>"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><?php endif; ?><br><?= $number($day['views']) ?> views</th>
+                                <td data-metric="Previous day"><?php if ($prior !== null): ?><?php if ($previousDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($previousDayQuery) ?>"><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><?php endif; ?><br><?= $number($prior['views']) ?> views<?php else: ?>Unavailable<?php endif; ?></td>
                                 <td data-metric="Change"><?= $difference === null ? 'Unavailable' : ($difference === 0 ? 'No change' : $number(abs($difference)) . ($difference > 0 ? ' more' : ' fewer')) ?></td>
                             </tr>
                         <?php endforeach; ?>

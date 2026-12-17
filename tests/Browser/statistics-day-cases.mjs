@@ -213,6 +213,23 @@ export function registerStatisticsDayCases(chromium) {
         assert.equal(await table.getByRole('link').count(), 0, 'Synthetic chart rows are not saved reports');
     });
 
+    test('Open exact days from the saved page-view comparison without scripts', async t => {
+        const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
+        await open('saved-compare', saved);
+        const comparison = page.locator('#statistics-paired-days');
+        await comparison.getByText('Compare page views day by day', {exact:true}).press('Enter');
+        const links = comparison.getByRole('link');
+        assert.equal(await links.count(), 4, 'Both verified dates from each period are actionable');
+        await fits(page);
+        const previousZero = links.filter({hasText:'2026-09-30'});
+        await previousZero.press('Enter');
+        await page.waitForURL(report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
+        assert.equal(await comparison.getByRole('link').count(), 0, 'A one-day view does not chain links');
+        await open('ready');
+        assert.equal(await comparison.getByRole('link').count(), 0, 'Synthetic dates do not link to saved reports');
+    });
+
     test('A saved peak and the exact table work without scripts, including doubled text', async t => {
         const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
         await open('saved-compare', saved);
