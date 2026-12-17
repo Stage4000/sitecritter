@@ -4,15 +4,34 @@ This runbook keeps three results separate: source-contract tests, real isolated
 runtime components, and a protected platform-managed native pilot. A component
 PASS is useful evidence; it does not enable hosting or close the other gates.
 
-The reviewed current-main source pin is
-`ec6e876187b2ee67eaa997ba25f94bebdd8fb5f6`. It already contains the
-harnesses listed below and the collector. Reuse them rather than creating a
+The reviewed source baseline is
+`ec6e876187b2ee67eaa997ba25f94bebdd8fb5f6`. This is a historical
+baseline, not a promise that the current `main` checkout is reviewed.
+It contains the harnesses listed below. Reuse them rather than creating a
 second runtime, restore engine, or billing/enrollment workflow. This handoff
 does not change billing or enrollment.
 
 ## Safe local evidence collection
 
-Run the evidence collector from the reviewed checkout as the ordinary user:
+Run the evidence collector from a separate checkout of the exact reviewed
+baseline, as the ordinary user. From your SiteCritter checkout:
+
+```sh
+git worktree add --detach "$HOME/sitecritter-pilot-reviewed" \
+  ec6e876187b2ee67eaa997ba25f94bebdd8fb5f6
+cd "$HOME/sitecritter-pilot-reviewed"
+git restore --source=a490d08eae0d05ae69b86cb3d63a426f138ebfd6 --staged --worktree -- \
+  tests/Integration/NativePilotEvidence.py \
+  tests/Integration/NativePilotEvidenceTest.py \
+  docs/native-single-server-pilot-acceptance.md
+git commit -m "Apply the verified collector handoff to its reviewed baseline"
+```
+
+The three-file handoff is necessary: the historical collector in the
+baseline itself points to an earlier review pin. The handoff updates only
+the collector, its self-test and this runbook; it does not import newer
+application, fixture, dependency or configuration files. Run the collector
+in that checkout after committing the handoff:
 
 ```sh
 python3 -I -S -B tests/Integration/NativePilotEvidence.py \
@@ -23,8 +42,10 @@ Use a non-root account and a clean local commit. Every reviewed baseline Git
 blob must remain unchanged; only the existing collector, its self-test and this
 runbook may differ. The tracked file inventory must exactly match the reviewed
 baseline. Uncommitted/untracked files, altered fixtures, ignored extras or
-other additions are refused before execution. Commit the reviewed local patch
-before collecting its final evidence.
+other additions are refused before execution. If the collector refuses a
+clean current-main checkout for baseline drift, use the pinned checkout for
+historical evidence. Do not refresh the pin without a fresh review of the
+execution closure. A receipt from the pin does not verify the current main.
 
 The output must be a new absolute, canonical path outside the checkout. Its
 existing parent must be owned by your UID and not group/world writable; the
@@ -305,7 +326,7 @@ contracts. Keep their open gates explicit in every pilot handoff.
 
 ### Composition with the paid pilot
 
-The collector's exact source pin is the current main revision above, after the
+The collector's exact source pin is the reviewed baseline above, after the
 paid pilot changes were integrated. Its fixed invocation list remains the eight
 isolated fixture stages. The source pin and fixture receipt do not establish
 protected runtime acceptance or authorize customer activation.
