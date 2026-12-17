@@ -32,8 +32,8 @@ $cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id
     <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($hasMissing): ?><p class="alert alert-warning">A page in the saved offer is unavailable. Review the page choices before saving.</p><?php endif; ?>
     <?php if ($pages === []): ?>
-        <p id="paid-offer-empty-pages">Add a page to this website before saving an offer.</p>
-        <a class="site-link" id="paid-offer-pages" aria-describedby="paid-offer-empty-pages" href="<?= e('/services/' . $service['id'] . '/builder') ?>">Edit website</a>
+        <p id="paid-offer-pages" class="mb-0"><span id="paid-offer-empty-pages">Add a page to this website before saving an offer.</span></p>
+        <a class="site-link" id="paid-offer-add-page" aria-describedby="paid-offer-empty-pages" href="<?= e('/services/' . $service['id'] . '/builder') ?>">Edit website</a>
     <?php endif; ?>
     <?php if ($recovery): ?>
         <a class="site-link mb-3" href="<?= e($offer === null ? $offersPath : $offerPath . '/review') ?>" target="_blank" rel="noopener">Check saved offers (new tab)</a>
