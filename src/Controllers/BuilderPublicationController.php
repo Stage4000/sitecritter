@@ -39,7 +39,7 @@ final class BuilderPublicationController
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
                 // The moved-page submitter carries the owner's current unsaved text and page choices.
                 $action = self::releaseAction($request->bodyInput('action'), $request->bodyInput('stage_move') !== null);
-                if (in_array($action, ['save', 'stage_suggestion', 'recheck'], true)) {
+                if (in_array($action, ['save', 'stage_suggestion', 'recheck', 'revert'], true)) {
                     $rules = $request->bodyInput('redirects');
                     $omitted = $request->bodyInput('omitted') ?? [];
                     if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
@@ -51,7 +51,7 @@ final class BuilderPublicationController
                         throw new RuntimeException('Keep the redirect text within 8,192 characters.');
                     }
                     $submitted = ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
-                    if ($action !== 'recheck' && strlen($rules) > 8192) {
+                    if (in_array($action, ['save', 'stage_suggestion'], true) && strlen($rules) > 8192) {
                         throw new RuntimeException('Your edits are still below. Shorten the redirect text to 8 KiB before saving.');
                     }
                     if ($action === 'recheck') {
@@ -64,13 +64,16 @@ final class BuilderPublicationController
                         $submitted['rules']=$staged['rules'];
                         $notice=$staged['changed'] ? 'Suggestion added to the unsaved redirect text. Save the redirect draft to keep it. The selected release has not changed.'
                             : 'That redirect is already in the supplied text. No duplicate was added and no change was saved.';
+                    } elseif ($action === 'revert') {
+                        if ($request->bodyInput('restore_confirm') !== '1') {
+                            throw new RuntimeException('Confirm that you want to replace your current redirect draft and page exclusions. Nothing was restored.');
+                        }
+                        $publication->revert($customer, $service, (int) $user['id'], $revision);
+                        $notice = 'Redirect draft restored from the selected release. Published routes have not changed.';
                     } else {
                         $publication->save($customer, $service, (int) $user['id'], $revision, $rules, $ids);
                         $notice = 'Redirect draft saved. The selected release has not changed.';
                     }
-                } elseif ($action === 'revert') {
-                    $publication->revert($customer, $service, (int) $user['id'], $revision);
-                    $notice = 'Redirect draft restored from the selected release. Published routes have not changed.';
                 } elseif ($action === 'publish' && ($candidate = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('candidate'))) !== null) {
                     $publication->publish($customer, $service, (int) $user['id'], $revision, $candidate);
                     $notice = 'Checked release selected. Host activation and production deployment remain held.';

@@ -493,7 +493,12 @@ final class BuilderPublicationView
         <?php if (!$stale): ?>
         <button class="btn btn-primary" type="submit" name="action" value="save">Save redirect draft</button>
         <?php if (($selectedId ?? null) !== null && $selected_error === null): ?>
-            <button class="btn btn-outline-secondary" type="submit" name="action" value="revert">Restore selected redirect draft</button>
+            <details class="mt-2" id="redirect-restore-options">
+                <summary>Restore settings from the selected release</summary>
+                <p>This replaces your saved redirect draft, any unsaved edits, and your page exclusions with the settings from the selected release. It does not change what is published.</p>
+                <label class="d-block"><input type="checkbox" name="restore_confirm" value="1"> Replace my current redirect draft and page exclusions.</label>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="revert" formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">Restore selected redirect draft</button>
+            </details>
         <?php else: ?>
             <p class="text-muted small mb-0">There is no verified selected release to restore from. Your saved redirect draft is still editable.</p>
         <?php endif; ?>
