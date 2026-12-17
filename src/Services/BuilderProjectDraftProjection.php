@@ -101,7 +101,7 @@ final class BuilderProjectDraftProjection
                     continue;
                 }
                 if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','faq','gallery'], true)) {
-                    throw new DomainException('A saved page contains a block that this editable project format does not support yet.');
+                    throw new BuilderProjectUnsupportedBlock('A saved page contains a block that this editable project format does not support yet.');
                 }
                 $block = ['type'=>$section['type']];
                 $textFields = ['eyebrow','heading','subheading','body','caption'];

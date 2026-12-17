@@ -14,6 +14,7 @@ use App\Services\BuilderRedirectPublication;
 use App\Services\BuilderPrivateProjectMedia;
 use App\Services\BuilderProjectPreviewTarget;
 use App\Services\BuilderProjectSourcePreview;
+use App\Services\BuilderProjectUnsupportedBlock;
 use App\Services\PlatformSuperAdmin;
 use App\Support\CsrfToken;
 use DomainException;
@@ -79,6 +80,13 @@ final class BuilderProjectPreviewController
         }
         try {
             $bytes = $source->captureArchive($customer,$service,$actor);
+        } catch (BuilderProjectUnsupportedBlock) {
+            if (!PlatformSuperAdmin::isDirectSession() || !$source->downloadEnabledFor($service)) {
+                return new Response('Project download is not available for this website.',404,self::HEADERS);
+            }
+            return new Response($this->app->view()->render('customer/builder-project-download-blocked', [
+                'serviceId' => $service,
+            ]),422,self::HEADERS);
         } catch (DomainException) {
             return new Response('Project download is not available for this website.',404,self::HEADERS);
         } catch (\Throwable) {
