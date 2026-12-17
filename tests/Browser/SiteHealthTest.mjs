@@ -339,12 +339,19 @@ for (const width of [320, 390, 1280]) {
             } else {
                 assert.equal(await priorityHeading.innerText(), 'Review first: '+expectedPriority);
             }
+            const connectionShare = panel.locator('.site-health-share-summary');
+            await connectionShare.getByText('Copy a launch summary', {exact:true}).press('Enter');
+            const savedSummary = await connectionShare.getByRole('textbox', {name:'Launch summary'}).inputValue();
             if (id === 30) {
+                assert.match(savedSummary, /^Saved connection check needs review: Public DNS, Verification file[.]$/m);
+                assert.doesNotMatch(savedSummary, /https?:\/\/|[.]example|review_check|#930/i);
                 const region = panel.getByRole('region', {name:'Review first: Website connection'});
                 assert.match(await region.innerText(), /Public DNS, Verification file/);
                 assert.doesNotMatch(await region.innerText(), /HTTPS connection/);
                 assert.equal(await region.getByRole('link', {name:'Review website connection'}).getAttribute('href'), '/services/30/connection?review_check=930');
                 assert.match(await region.innerText(), /This is not a live test/);
+            } else {
+                assert.doesNotMatch(savedSummary, /^Saved connection check needs review:/m);
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
