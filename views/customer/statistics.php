@@ -408,8 +408,8 @@ require __DIR__ . '/partials/statistics-style.php';
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
                         <tbody>
                         <?php foreach ($rows as $index => $row):
-                            $singleDay = !$isPrevious && $savedPilot && $row['views'] !== null
-                                ? $period->singleDayQuery($index) : null; ?>
+                            $singleDay = $savedPilot && $row['views'] !== null
+                                ? $period->singleDayQuery($index, $isPrevious) : null; ?>
                             <tr>
                                 <th scope="row">
                                     <?php if ($singleDay !== null): ?>

@@ -131,12 +131,16 @@ final class StatisticsPeriod
      * Use the same local date label as the report, even across skipped civil days.
      * @psalm-api Used for links to individual days in the customer statistics view.
      */
-    public function singleDayQuery(int $index): ?string
+    public function singleDayQuery(int $index, bool $previous = false): ?string
     {
-        if ($this->days < 2 || !isset($this->selected[$index])) {
+        $dates = $previous ? $this->previous : $this->selected;
+        if ($this->days < 2 || !isset($dates[$index])) {
             return null;
         }
-        $label = $this->selected[$index]->format('Y-m-d');
+        $label = $dates[$index]->format('Y-m-d');
+        if ($label < '2000-01-01') {
+            return null;
+        }
         return http_build_query(['period'=>'custom', 'start'=>$label, 'end'=>$label, 'timezone'=>$this->timezone],
             '', '&', PHP_QUERY_RFC3986);
     }
