@@ -51,6 +51,14 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                             <dd class="mb-0 d-flex flex-wrap column-gap-3">
                                 <span>Last 24 hours: <strong><?= (int) $requestFailureSummary['recentCounts'][$category] ?></strong></span>
                                 <span>All retained: <strong><?= (int) $requestFailureSummary['counts'][$category] ?></strong></span>
+                                <?php if ($requestFailureSummary['counts'][$category] > 0): ?>
+                                    <a class="d-inline-flex align-items-center" style="min-height:44px"
+                                       href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;error_category=<?= e($category) ?>"><?= e(match ($category) {
+                                            'database' => 'Browse database error references',
+                                            'type' => 'Browse application type error references',
+                                            default => 'Browse application error references',
+                                        }) ?></a>
+                                <?php endif; ?>
                             </dd>
                         </div>
                     <?php endforeach; ?>
