@@ -219,7 +219,7 @@ final class SiteWorkspaceController
                     $settingsPath .= '?from_message=' . $sourceMessage;
                     $sourceMessagePath = '/services/' . $serviceId . '/forms/' . $sourceMessage;
                 }
-            } catch (Throwable) {
+            } catch (\Throwable) {
                 // Keep the same usable settings page and ordinary inbox link.
             }
         }
