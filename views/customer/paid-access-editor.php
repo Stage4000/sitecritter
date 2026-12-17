@@ -32,7 +32,7 @@ $cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id
     <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($hasMissing): ?><p class="alert alert-warning">A page in the saved offer is unavailable. Review the page choices before saving.</p><?php endif; ?>
     <?php if ($pages === []): ?>
-        <p>Add a page to this website before creating an offer.</p>
+        <p id="paid-offer-pages" tabindex="-1">Add a page to this website before saving an offer.</p>
         <a class="site-link" href="<?= e('/services/' . $service['id'] . '/builder') ?>">Edit website</a>
     <?php endif; ?>
     <?php if ($recovery): ?>
@@ -62,7 +62,7 @@ $cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id
             </div>
         </div>
         <?php if ($pages !== []): ?>
-            <fieldset class="mb-4" aria-describedby="paid-offer-pages-hint">
+            <fieldset class="mb-4" id="paid-offer-pages" tabindex="-1" aria-describedby="paid-offer-pages-hint">
                 <legend class="h5">Pages included</legend>
                 <p id="paid-offer-pages-hint">Choose at least one page, up to <?= PaidAccessOffers::MAX_PAGES ?>.</p>
                 <?php foreach ($pages as $row): ?>

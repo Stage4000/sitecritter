@@ -8,6 +8,12 @@ with_paid_access_fixture(static function(callable $send, PDO $db, object $fixtur
     while (($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,32,JSON_THROW_ON_ERROR);
         if (($input['actor']??'')==='revoke') { $db->exec('DELETE FROM user_roles WHERE user_id=1'); }
+        if (($input['removeFixtureContactPage']??false)===true) {
+            $db->prepare('DELETE FROM website_pages WHERE id = ?')->execute([$fixture->contactPageId]);
+        }
+        if (($input['removeFixtureHomePage']??false)===true) {
+            $db->prepare('DELETE FROM website_pages WHERE id = ?')->execute([$fixture->homePageId]);
+        }
         if (($input['failAudit']??false)===true) { $db->exec("CREATE TRIGGER reject_offer_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic offer audit failure'); END"); }
         try { $response=$send($input['method']??'GET',$input['path'],$input['form']??[],$input['customer']??1,$input['role']??'customer'); }
         finally { if (($input['failAudit']??false)===true) { $db->exec('DROP TRIGGER reject_offer_audit'); } }
