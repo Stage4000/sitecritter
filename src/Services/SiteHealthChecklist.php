@@ -574,8 +574,9 @@ final class SiteHealthChecklist
                 ($observation['verificationExpired'] ?? false) === true => 'Prepare a new verification file before checking this address again.',
                 ($observation['stale'] ?? null) !== false => 'The last check is over 15 minutes old. Get a fresh result before sharing the address.',
                 ($observation['tlsExpiryAttention'] ?? false) === true => 'The certificate seen in the saved check needs a new review.',
-                ($observation['dns'] ?? null) !== 'passed' || ($observation['tls'] ?? null) !== 'passed'
-                    || ($observation['content'] ?? null) !== 'passed' => 'Some checks have no passing result. Review the connection and check again when ready.',
+                ($observation['dns'] ?? null) !== 'passed' => 'Public DNS did not pass in the saved check. Review that result before checking HTTPS or the verification file.',
+                ($observation['tls'] ?? null) !== 'passed' => 'HTTPS did not pass in the saved check. Review the HTTPS result before checking the verification file.',
+                ($observation['content'] ?? null) !== 'passed' => 'The verification file did not pass in the saved check. Review the file address shown in connection checks and try again when ready.',
                 default => null,
             };
             if ($reason !== null) {
