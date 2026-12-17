@@ -389,3 +389,29 @@ test('Queue summaries, native filters and reader navigation reflow with long num
     assert.equal(await page.getByRole('link', {name:'View all recorded alerts'}).getAttribute('href'), queue + '?state=all');
     assert.deepEqual(posts, []);
 });
+
+test('saved request error detail returns to the same older page without JavaScript', {timeout:30000}, async t=>{
+    const {page,fixture,responses,posts}=await environment(t,390,false,'light',true);
+    await fixture({journalSize:'near'});
+    await page.goto(origin+queue+'?request_ref=&browse_error_refs=1');
+    await activate(page,page.getByRole('link',{name:'Older saved references',exact:true}));
+    const older=new URL(page.url());
+    const before=older.searchParams.get('before_ref');
+    assert.match(before,/^[a-f0-9]{24}$/);
+    const list=page.getByRole('list',{name:'Saved request error references'});
+    const references=await list.getByRole('link').allTextContents();
+    const first=list.getByRole('link').first();
+    const target=new URL(await first.getAttribute('href'),origin);
+    assert.equal(target.searchParams.get('return_before'),before);
+    await activate(page,first);
+    await page.getByRole('region',{name:'Saved error reference',exact:true}).waitFor();
+    const back=page.getByRole('link',{name:'Back to saved references',exact:true});
+    assert.equal(new URL(await back.getAttribute('href'),origin).href,older.href);
+    await activate(page,back);
+    assert.equal(page.url(),older.href);
+    assert.deepEqual(await list.getByRole('link').allTextContents(),references);
+    assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+    assert.deepEqual(responses.at(-1).events,[]);
+    assert.deepEqual(posts,[]);
+    await fits(page);
+});

@@ -106,6 +106,23 @@ return [
             test_assert_true(str_contains($older,sprintf('%024x',1)));
             test_assert_true(str_contains($older,$journal['reference']));
             test_assert_true(!str_contains($older,sprintf('%024x',26)));
+            $returnCursor=sprintf('%024x',2);
+            $selected=sprintf('%024x',1);
+            test_assert_true(str_contains($older,'request_ref='.$selected.'&amp;return_before='.$returnCursor));
+            [$detailStatus,$detailHeaders,$detail]=$f->dispatch('GET',$route,[],['request_ref'=>$selected,'return_before'=>$returnCursor]);
+            test_assert_same(200,$detailStatus);
+            test_assert_same('no-referrer',$detailHeaders['Referrer-Policy']);
+            test_assert_true(str_contains($detail,'request_ref=&amp;browse_error_refs=1&amp;before_ref='.$returnCursor));
+            [$status,,$firstPage]=$f->dispatch('GET',$route,[],['request_ref'=>$selected,'return_before'=>'']);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($firstPage,'href="/admin/alerts?request_ref=&amp;browse_error_refs=1"'));
+            foreach ([null, ['wrong'], '//external.invalid/', '"><private>'] as $invalidReturn) {
+                [$status,,$plain]=$f->dispatch('GET',$route,[],['request_ref'=>$selected,'return_before'=>$invalidReturn]);
+                test_assert_same(200,$status);
+                test_assert_true(!str_contains($plain,'Back to saved references'));
+                test_assert_true(!str_contains($plain,'external.invalid')&&!str_contains($plain,'&lt;private&gt;'));
+            }
+
             [$status,,$stale]=$f->dispatch('GET',$route,[],$browse+['before_ref'=>str_repeat('f',24)]);
             test_assert_same(409,$status);
             test_assert_true(str_contains($stale,'saved log changed'));
