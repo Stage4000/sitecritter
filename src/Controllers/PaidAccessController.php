@@ -115,6 +115,8 @@ final class PaidAccessController
         $response = $this->app->render('customer/paid-access-editor', $page + [
             'values' => $values, 'createKey' => $key, 'revision' => $revision, 'notice' => $notice,
             'copiedOffer' => $copiedOffer,
+            'setupOnly' => $action === 'create' && $request->method() === 'GET'
+                && $offer === null && $copiedOffer === null && $page['pages'] === [],
             'recovery' => $status === 409 || $status === 503,
         ], $status);
         return $copiedOffer === null ? $response : $response->withHeaders(['Cache-Control' => 'private, no-store']);

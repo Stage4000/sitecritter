@@ -8,6 +8,7 @@ if (($template ?? null) === 'customer/paid-access-editor' && isset($scope) && $s
     [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
     [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
     [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
+    [$setupOnly] = $scope('setupOnly');
     [$term, $values, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('term', 'values', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
@@ -25,6 +26,16 @@ $cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id
     <p class="text-muted mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $copiedOffer !== null ? 'Copy offer draft' : ($offer === null ? 'New offer' : 'Edit offer draft') ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php if (!empty($setupOnly)): ?>
+        <section class="card card-body p-3 p-md-4" aria-labelledby="paid-offer-setup-title">
+            <h2 class="h5" id="paid-offer-setup-title">Add a page before creating an offer</h2>
+            <p id="paid-offer-empty-pages">Add a page in Edit website, then return to Paid Access and choose New offer.</p>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" id="paid-offer-pages" aria-describedby="paid-offer-empty-pages" href="<?= e('/services/' . $service['id'] . '/builder') ?>">Edit website</a>
+                <a class="site-link" href="<?= e($offersPath) ?>">Back to offer drafts</a>
+            </div>
+        </section>
+    <?php else: ?>
     <p>Choose the price, how often members would pay, and the pages the offer would cover. A draft stays private.</p>
     <?php if ($copiedOffer !== null): ?>
         <p>Started from <strong class="text-break"><?= e((string) $copiedOffer['name']) ?></strong>. Saving creates a separate private draft and leaves the original unchanged.</p>
@@ -88,4 +99,5 @@ $cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id
     <p class="mt-3" id="paid-offer-save-status" role="status"><?= $notice !== '' ? 'Your offer edits are not confirmed saved. Keep this tab open while you review them.' : ($pages === [] ? 'Add a page to this website before saving an offer. Typed edits are not saved.' : 'Choose Save and review draft to keep changes. Nothing is published.') ?></p>
     <?php if ($offer !== null && !$recovery): ?><p>The saved preview excludes unsaved edits. Keep this tab open while you compare.</p><?php endif; ?>
     <script src="/assets/paid-offer-draft.js" defer></script>
+    <?php endif; ?>
 </div>

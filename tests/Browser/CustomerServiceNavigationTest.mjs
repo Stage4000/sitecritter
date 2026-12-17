@@ -1818,7 +1818,18 @@ test('mailbox storage review keeps matching filters and offers a direct route wh
     assert.equal(await all.count(),0);
     await page.goto(filtered);
     assert.match(await page.locator('main').innerText(),/No matching mailbox has a recent saved storage warning/);
-    await follow(page,review.getByRole('link',{name:'Clear storage review filter',exact:true}),shown);
+    const clear=review.getByRole('link',{name:'Clear storage review filter',exact:true});
+    assert.equal(await clear.getAttribute('href'),new URL(shown).pathname+new URL(shown).search+'#saved-mailboxes');
+    const beforeClear=page.url();
+    try {
+        await Promise.all([page.waitForURL(shown,{waitUntil:'commit'}),clear.press('Enter')]);
+        await suspended.waitFor({state:'visible'});
+        await page.getByRole('link',{name:'Clear storage review filter',exact:true}).waitFor({state:'detached'});
+    } catch (error) {
+        console.error('MAILBOX_STORAGE_CLEAR_NAV',{before:beforeClear, expected:shown, actual:page.url(),
+            mailboxes:await page.locator('#saved-mailboxes [aria-label]').count()});
+        throw error;
+    }
     assert.equal(await suspended.count(),1);
     const matches=kept.replace('search=billing','search=info').replace('state=suspended','state=active');
     await page.goto(origin+'/services/11?'+matches+'#saved-mailboxes');
