@@ -128,24 +128,28 @@ final readonly class BlogPlannerQuery
     }
 
     /** @return array<string,string> */
-    public function handoff(): array
+    public function handoff(bool $includePaging = false): array
     {
         $values = ['planner_month'=>$this->month, 'planner_timezone'=>$this->timezone, 'planner_view'=>$this->view,
             'planner_q'=>$this->title, 'planner_day'=>$this->day, 'planner_cancelled'=>$this->includeCancelled ? '1' : '0'];
         if ($this->topic !== null) $values['planner_topic'] = $this->topic;
         if ($this->timing !== '') $values['planner_timing'] = $this->timing;
+        if ($includePaging && $this->after !== null) $values['planner_after'] = $this->after;
+        if ($includePaging && $this->draftBefore !== null) $values['planner_draft_before'] = (string) $this->draftBefore;
         return $values;
     }
 
     /** @param array<mixed> $input */
-    public static function returnContext(array $input, DateTimeImmutable $now): ?self
+    public static function returnContext(array $input, DateTimeImmutable $now, bool $includePaging = false): ?self
     {
         if (!isset($input['planner_month'])) return null;
         try {
             return self::fromInput(['month'=>$input['planner_month'], 'timezone'=>$input['planner_timezone'] ?? '',
                 'view'=>$input['planner_view'] ?? 'agenda', 'q'=>$input['planner_q'] ?? '', 'topic'=>$input['planner_topic'] ?? null,
                 'day'=>$input['planner_day'] ?? null, 'cancelled'=>$input['planner_cancelled'] ?? null,
-                'timing'=>$input['planner_timing'] ?? ''], $now);
+                'timing'=>$input['planner_timing'] ?? ''] + ($includePaging ? [
+                    'after'=>$input['planner_after'] ?? null, 'draft_before'=>$input['planner_draft_before'] ?? null,
+                ] : []), $now);
         } catch (DomainException) {
             return null;
         }

@@ -6,6 +6,7 @@ if (($template ?? null) === 'customer/article-planner' && isset($scope) && $scop
     [$direction, $draft, $drafts, $entry, $hasDraftFilters] = $scope('direction', 'draft', 'drafts', 'entry', 'hasDraftFilters');
     [$hasMovablePlans, $isToday, $label, $local, $message] = $scope('hasMovablePlans', 'isToday', 'label', 'local', 'message');
     [$name, $nextAfter, $nextDraftBefore, $notice, $plannerActionsAllowed] = $scope('name', 'nextAfter', 'nextDraftBefore', 'notice', 'plannerActionsAllowed');
+    [$plannerArticlePath] = $scope('plannerArticlePath');
     [$plannerBase, $plannerGroups, $plannerHidden, $plannerMonthName, $plannerState] = $scope('plannerBase', 'plannerGroups', 'plannerHidden', 'plannerMonthName', 'plannerState');
     [$plannerTimePath, $plans, $query, $review, $selectedId] = $scope('plannerTimePath', 'plans', 'query', 'review', 'selectedId');
     [$selection, $service, $shiftDays, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selection', 'service', 'shiftDays', 'siteNavCurrentAttribute', 'siteNavDescendant');
@@ -29,6 +30,10 @@ $plannerHidden = static function(array $values): void {
 $plannerTimePath = static function(int $article, string $local, string $zone) use ($articleBase, $query): string {
     return $articleBase . '/time-preview?' . http_build_query(['article'=>$article, 'local_time'=>$local, 'timezone'=>$zone]
         + $query->handoff(), '', '&', PHP_QUERY_RFC3986);
+};
+$plannerArticlePath = static function(int $article, string $section) use ($articleBase, $query): string {
+    return $articleBase . '/' . $article . '/preview?' . http_build_query(
+        ['planner_from'=>$section] + $query->handoff(includePaging: true), '', '&', PHP_QUERY_RFC3986);
 };
 $plannerGroups = [];
 $hasMovablePlans = false;
@@ -151,7 +156,7 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <?php if ($entry['approvalNeedsReview']): ?><p>A recorded release approval needs a fresh review from the saved article preview.</p><?php endif; ?>
 <?php if ($entry['recordedApproval']): ?><p><?= $entry['approvalMatches'] ? 'A pending release approval is recorded. Check its release review for current eligibility.' : 'An older release approval does not match this plan and needs review.' ?></p><?php endif; ?>
 <label class="planner-check"><input type="checkbox" name="articles[]" value="<?= (int)$entry['id'] ?>"<?= in_array($entry['id'], $selection, true) ? ' checked' : '' ?><?= !$entry['movable'] ? ' disabled' : '' ?>> Select <?= e($entry['title']) ?> to move</label>
-<div class="planner-plan-links"><a class="site-link" href="<?= e($articleBase . '/'.(int)$entry['id'].'/preview') ?>">Review saved article</a>
+<div class="planner-plan-links"><a class="site-link" href="<?= e($plannerArticlePath((int)$entry['id'], 'plans')) ?>">Review saved article</a>
 <a class="site-link" href="<?= e($plannerTimePath($entry['id'], $entry['localTime'], $entry['timezone'])) ?>">Review this time plan</a></div>
 </article>
 <?php endforeach; ?>
@@ -191,7 +196,7 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <div class="planner-draft-choices">
 <?php foreach ($drafts as $draft): ?><article class="planner-draft-choice"><h3><?= e($draft['title']) ?></h3><p>Saved version <?= (int)$draft['revision'] ?><?= $draft['topic'] !== '' ? ' · '.e($draft['topic']) : '' ?></p>
 <a class="site-link" href="<?= e($plannerTimePath($draft['id'], $query->day . 'T09:00', $query->timezone)) ?>">Plan this saved draft</a>
-<a class="site-link" href="<?= e($articleBase . '/'.(int)$draft['id'].'/preview') ?>">Preview saved text first</a></article><?php endforeach; ?>
+<a class="site-link" href="<?= e($plannerArticlePath((int)$draft['id'], 'drafts')) ?>">Preview saved text first</a></article><?php endforeach; ?>
 </div>
 <?php if ($nextDraftBefore !== null): ?><p><a class="site-link" href="<?= e($query->url((int)$service['id'], ['draft_before'=>$nextDraftBefore])) ?>#planner-drafts">Older drafts without an active plan</a></p><?php endif; ?>
 <?php if ($query->draftBefore !== null): ?><p><a class="site-link" href="<?= e($query->url((int)$service['id'], ['draft_before'=>null])) ?>#planner-drafts">Newest drafts without an active plan</a></p><?php endif; ?>

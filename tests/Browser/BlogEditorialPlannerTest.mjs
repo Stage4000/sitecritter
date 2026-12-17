@@ -341,3 +341,36 @@ test('empty planner results recover by keyboard without changing the selected di
     assert.deepEqual(posts,[]);
     assert.deepEqual(state(),initial.state);
 });
+
+test('saved article preview returns to the same planner page and section without JavaScript',async t=>{
+    const {page,posts,state,initial}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const sectionPaths=[
+        {params:{q:'Garden',topic:'Garden',timing:'upcoming',after:Buffer.from('2030-04-09 09:00:00|1').toString('base64url')}, link:'Review saved article', heading:'Garden & Guide', section:'planner-plans'},
+        {params:{q:'Unplanned',topic:'Garden',cancelled:'1',draft_before:'88'}, link:'Preview saved text first', heading:'Unplanned & notes', section:'planner-drafts'},
+    ];
+    const display={month:'2030-04',timezone:'America/Los_Angeles',view:'calendar',day:'2030-04-15'};
+    for(const check of sectionPaths){
+        const params={...display,...check.params};
+        const list='/services/10/articles/planner?'+new URLSearchParams(params);
+        await page.goto(origin+list);
+        const panel=page.locator('#'+check.section);
+        await panel.getByRole('heading',{name:check.heading,exact:true}).waitFor();
+        await panel.getByRole('link',{name:check.link,exact:true}).press('Enter');
+        await page.getByRole('heading',{name:'Preview saved draft',exact:true}).waitFor();
+        const back=page.getByRole('link',{name:'Back to editorial planner',exact:true});
+        assert.equal(await back.count(),1,'Provide a planner return from the private preview');
+        const target=new URL(await back.getAttribute('href'),origin);
+        assert.equal(target.pathname,'/services/10/articles/planner');
+        assert.equal(target.hash,'#'+check.section);
+        for(const [key,value] of Object.entries(params)) assert.equal(target.searchParams.get(key),value);
+        await back.press('Enter');
+        await page.waitForURL(target.href);
+        await panel.getByRole('heading',{name:check.heading,exact:true}).waitFor();
+    }
+    const preview=origin+'/services/10/articles/'+initial.ids.garden+'/preview';
+    await page.goto(preview+'?planner_from=plans&planner_month=bad&planner_timezone=UTC');
+    await page.getByRole('heading',{name:'Preview saved draft',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Back to editorial planner',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Back to saved drafts',exact:true}).count(),1);
+    assert.deepEqual(posts,[]);assert.deepEqual(state(),initial.state);
+});

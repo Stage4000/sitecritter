@@ -423,6 +423,16 @@ final class BlogController
         }
         if ($mode === 'preview' && $id !== null) {
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
+            $plannerSection = $r->input('planner_from');
+            if (is_string($plannerSection) && in_array($plannerSection, ['plans', 'drafts'], true)) {
+                $return = \App\Services\BlogPlannerQuery::returnContext($r->only([
+                    'planner_month','planner_timezone','planner_view','planner_q','planner_topic','planner_day',
+                    'planner_cancelled','planner_timing','planner_after','planner_draft_before',
+                ]), $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')), includePaging: true);
+                if ($return !== null) {
+                    $context['articlePlannerReturnPath'] = $return->url($service) . '#planner-' . $plannerSection;
+                }
+            }
         }
         $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles or summaries. Showing drafts without the search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
         if ($filterInvalid) {
