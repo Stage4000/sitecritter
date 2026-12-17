@@ -440,6 +440,11 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'SECOND-ZONE-TXT','ttl'=>3600];
             $data['service']=$service;
         }
+        if ($path === '/services/10' && ($input['dkimDnsZones'] ?? false) === true) {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'CNAME',
+                'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
+            $data['service']=$service;
+        }
         if ($path === '/services/10' && ($input['mailDnsZones'] ?? false) === true) {
             $service['dns_records'][] = ['zone_name'=>'second.example.invalid','type'=>'MX','host'=>'@',
                 'value'=>'other-mail.example.invalid','ttl'=>3600,'priority'=>10];
