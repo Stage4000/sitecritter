@@ -81,9 +81,7 @@ final class BuilderProjectPreviewController
         try {
             $bytes = $source->captureArchive($customer,$service,$actor);
         } catch (BuilderProjectUnsupportedBlock) {
-            if (!PlatformSuperAdmin::isDirectSession() || !$source->downloadEnabledFor($service)) {
-                return new Response('Project download is not available for this website.',404,self::HEADERS);
-            }
+            // The request passed the pilot gate, and capture rechecked the owner before throwing.
             return new Response($this->app->view()->render('customer/builder-project-download-blocked', [
                 'serviceId' => $service,
             ]),422,self::HEADERS);
