@@ -170,6 +170,47 @@ try {
     foreach (['orders', 'invoices', 'payments', 'websites', 'domains'] as $table) { test_assert_same(0, $counts()[$table]); }
     test_assert_same([], array_values(array_diff(scandir($sites), ['.', '..'])));
     echo "Exact expiry closes setup; cancellation stays available, without billing or website effects.\n";
+    $pdo->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
+    $_SESSION['auth_user_id']=3;
+    $secondService=(new SignupTrialEnrollment($app))->start(2,1,3,'1',$hash);
+    $pdo->prepare("UPDATE services SET status='active' WHERE id=?")->execute([$secondService]);
+    $pdo->exec("UPDATE signup_trial_enrollments SET status='active' WHERE customer_id=2");
+    $pdo->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-15 12:00:00')");
+    $invoice=$app->billing()->convertExpiredSignupTrial(2);
+    test_assert_true(is_int($invoice) && $invoice>0);
+    $snapshot=$counts();
+    $converted=$dispatch();
+    test_assert_same(200,$converted[0]);
+    test_assert_true(str_contains($converted[1],'href="/billing/invoices/'.$invoice.'"'),'Exact owned conversion invoice link missing');
+    test_assert_true(!str_contains($converted[1],'Your trial ended and was paid'));
+    test_assert_true(!str_contains($converted[1],'action="/trials/1/cancel"'));
+    test_assert_same($snapshot,$counts());
+    test_assert_same(0,$counts()['payments']);
+    $save('converted',$converted[1]);
+
+    foreach (['foreign invoice','foreign order','wrong service','missing invoice reference'] as $case) {
+        $order=(int)$pdo->query('SELECT order_id FROM invoices WHERE id='.(int)$invoice)->fetchColumn();
+        $pdo->beginTransaction();
+        try {
+            match($case) {
+                'foreign invoice'=>$pdo->prepare('UPDATE invoices SET customer_id=1 WHERE id=?')->execute([$invoice]),
+                'foreign order'=>$pdo->prepare('UPDATE orders SET customer_id=1 WHERE id=?')->execute([$order]),
+                'wrong service'=>$pdo->prepare('UPDATE order_items SET service_id=? WHERE order_id=?')->execute([$service,$order]),
+                default=>$pdo->exec('UPDATE signup_trial_enrollments SET converted_invoice_id=NULL WHERE customer_id=2'),
+            };
+            $unverified=$dispatch();
+            test_assert_same(200,$unverified[0]);
+            test_assert_true(str_contains($unverified[1],'The linked invoice could not be verified.'),$case);
+            test_assert_true(!str_contains($unverified[1],'/billing/invoices/'),$case);
+            test_assert_true(!str_contains($unverified[1],'an invoice was created'),$case);
+            test_assert_same($snapshot,$counts());
+            if ($case==='missing invoice reference') { $save('unverified',$unverified[1]); }
+        } finally {
+            $pdo->rollBack();
+        }
+    }
+    echo "Converted trials link only to the exact owned service invoice; altered bindings and unavailable records fail closed without billing changes.\n";
+
 } finally {
     $server->exec('DROP DATABASE `'.$database.'`'); rmdir($sites);
 }

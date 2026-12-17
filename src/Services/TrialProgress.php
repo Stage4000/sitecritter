@@ -41,12 +41,17 @@ final class TrialProgress
             s.parent_hold_service_id, s.suspension_reason,
             sub.status AS subscription_status, j.id AS recorded_job_id,
             j.type AS recorded_job_type, j.status AS recorded_job_status,
-            j.payload_json AS recorded_job_payload, UTC_TIMESTAMP() AS database_now
+            j.payload_json AS recorded_job_payload, i.id AS owned_conversion_invoice_id, UTC_TIMESTAMP() AS database_now
             FROM signup_trial_enrollments e
             LEFT JOIN services s ON s.id=e.service_id AND s.customer_id=e.customer_id
                 AND s.plan_id=e.plan_id AND s.service_type=\'website_hosting\'
             LEFT JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=e.customer_id
             LEFT JOIN jobs j ON j.id=e.provisioning_job_id
+            LEFT JOIN invoices i ON i.id=e.converted_invoice_id AND i.customer_id=e.customer_id
+                AND e.status=\'converted\' AND EXISTS (
+                    SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id=o.id AND oi.service_id=s.id
+                    WHERE o.id=i.order_id AND o.customer_id=e.customer_id AND o.order_type=\'renewal\'
+                )
             WHERE e.customer_id=?');
         $query->execute([$customerId]);
         $record = $query->fetch(PDO::FETCH_ASSOC);
@@ -74,7 +79,8 @@ final class TrialProgress
         // A trusted readiness verifier may have yielded. Revoke even a read view
         // when the actor/account changed during that observation.
         TrialCustomerActor::require($this->app, $customerId, $actorId, false);
-        return ['record' => $record, 'accepted' => $terms, 'progress' => $progress, 'history' => $history];
+        return ['record' => $record, 'accepted' => $terms, 'progress' => $progress, 'history' => $history,
+            'trialInvoiceId' => PlatformSuperAdmin::id($record['owned_conversion_invoice_id'] ?? null)];
     }
 
     /**
@@ -94,8 +100,8 @@ final class TrialProgress
                 'detail' => 'Automatic paid conversion is stopped. Website cleanup, if needed, is tracked separately.']);
         }
         if (($record['status'] ?? null) === 'converted') {
-            return array_replace($base, ['state' => 'converted', 'label' => 'Paid billing recorded',
-                'detail' => 'Check your dashboard for the invoice and payment status. This record does not confirm payment or website availability.']);
+            return array_replace($base, ['state' => 'converted', 'label' => 'Trial conversion recorded',
+                'detail' => 'Review the invoice separately. This conversion record does not confirm payment or website availability.']);
         }
         if (!in_array($record['status'] ?? null, ['pending', 'active'], true)
             || !is_string($record['database_now'] ?? null)
