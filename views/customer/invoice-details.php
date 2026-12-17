@@ -4,6 +4,7 @@ if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scop
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
     [$initialService, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
+    [$paymentNeedsReview] = $scope('paymentNeedsReview');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
 }
 ?><?php
@@ -37,6 +38,8 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
                 <h1>Invoice #<?= (int) $invoiceNumber ?></h1>
                 <?php if ($invoiceStatus === 'waived'): ?>
                     <p>No payment was collected for this invoice.</p>
+                <?php elseif (!empty($paymentNeedsReview)): ?>
+                    <p class="site-invoice-help">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
                     <p class="site-invoice-help">Check this invoice on the dashboard for available payment options. Viewing this page does not take a payment.</p>
                 <?php endif; ?>

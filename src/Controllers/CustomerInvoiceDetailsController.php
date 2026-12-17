@@ -46,6 +46,7 @@ final class CustomerInvoiceDetailsController
             // Keep ownership, invoice metadata, and recorded invoice lines in one
             // statement. Do not infer charges from current plans or service names.
             $query = $this->app->db()->pdo()->prepare('SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, o.order_type,
+                    EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment,
                     item.id AS item_id, item.description, item.amount
                 FROM invoices i
                 INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
@@ -55,7 +56,7 @@ final class CustomerInvoiceDetailsController
             $query->bindValue('invoice', $invoice, PDO::PARAM_INT);
             $query->bindValue('customer', $customer, PDO::PARAM_INT);
             $query->execute();
-            /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,order_type:string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
+            /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,order_type:string,saved_payment:int|string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
             $records = $query->fetchAll(PDO::FETCH_ASSOC);
             if ($records === []) {
                 return new Response('Invoice not found.', 404, self::HEADERS);
@@ -71,7 +72,9 @@ final class CustomerInvoiceDetailsController
                 }
             }
             $header = $records[0];
-            $linkedRenewal = $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
+            $open = in_array($header['status'], ['unpaid','overdue'], true);
+            $paymentNeedsReview = $open && ($header['paid_at'] !== null || in_array($header['saved_payment'], [1, '1'], true));
+            $linkedRenewal = !$paymentNeedsReview && $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
                 ? $this->latestRenewalService($invoice, $customer, $header['status']) : null;
             return $this->app->render('customer/invoice-details', [
                 'hostingCoverage'=>$header['status'] === 'paid'
@@ -84,6 +87,7 @@ final class CustomerInvoiceDetailsController
                 'currency'=>$header['currency'],
                 'dueAt'=>$header['due_at'],
                 'paidAt'=>$header['paid_at'] ?? '',
+                'paymentNeedsReview'=>$paymentNeedsReview,
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),
@@ -172,6 +176,7 @@ final class CustomerInvoiceDetailsController
             $settlement = $status === 'paid'
                 ? ' AND sub.last_invoice_id=i.id'
                 : " AND i.paid_at IS NULL AND o.status='pending'
+                    AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id)
                     AND (sub.last_invoice_id IS NULL OR i.id>=sub.last_invoice_id)
                     AND NOT EXISTS(SELECT 1 FROM invoices other
                         JOIN orders other_order ON other_order.id=other.order_id AND other_order.customer_id=other.customer_id
