@@ -60,6 +60,12 @@ try {
             })(),
             'target' => (static function () use ($fixture, $input): bool { $q = $fixture->pdo->prepare('UPDATE domains SET domain_name=? WHERE service_id=10 AND is_primary=1'); $q->execute([$input['hostname']]); return true; })(),
             'hold' => (static function () use ($fixture, $input): bool { $fixture->pdo->exec('UPDATE services SET parent_hold_service_id=' . ($input['enabled'] ? '10' : 'NULL') . ' WHERE id=10'); return true; })(),
+            'skew-completion' => (static function () use ($fixture): int {
+                $id = (int)$fixture->pdo->query("SELECT MAX(id) FROM site_connection_operations WHERE operation='check'")->fetchColumn();
+                $q = $fixture->pdo->prepare('UPDATE site_connection_operations SET completed_at=? WHERE id=?');
+                $q->execute([$fixture->now->modify('-1 second')->format('Y-m-d H:i:s'), $id]);
+                return $id;
+            })(),
             'remove-domain' => (static function () use ($fixture): bool { $fixture->pdo->exec('UPDATE domains SET is_primary=0 WHERE service_id=10'); return true; })(),
             default => throw new RuntimeException('Unknown fixture operation.'),
         };

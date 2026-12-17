@@ -21,7 +21,7 @@
                 <p class="connection-host"><?= e($connectionTarget['hostname']) ?></p>
             <?php endif; ?>
         </div>
-        <?php if ($connectionGuide !== null): ?>
+        <?php if ($connectionGuide !== null && $connectionLatest['completedAt'] !== null): ?>
             <p class="connection-time">Checked <time datetime="<?= e($connectionLatest['completedAt']) ?>"><?= e($connectionTime($connectionLatest['completedAt'])) ?></time></p>
         <?php endif; ?>
     </div>

@@ -281,6 +281,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <summary>Check #<?= (int) $historyEntry['id'] ?> · <?= e($connectionAttemptStates[$historyEntry['state']] ?? 'Outcome unavailable') ?> · <?= e($historyEntry['hostname']) ?> · <?= e($connectionTime($historyEntry['requestedAt'])) ?></summary>
                 <?php $connectionShowObservation($historyEntry); ?>
                 <?php if ($connectionWorkspace['canPrepare'] && $connectionActive === null && $connectionLatest !== null
+                    && $connectionLatest['completedAt'] !== null
                     && $historyEntry['matchesCurrentTarget'] && $historyEntry['completedAt'] !== null
                     && (int) $historyEntry['id'] < (int) $connectionLatest['id']
                     && in_array($historyEntry['state'], ['passed', 'failed', 'unavailable'], true)): ?>

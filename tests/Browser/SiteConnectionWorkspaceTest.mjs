@@ -112,6 +112,35 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     reports.push({width,theme,javascript:false,downloadSha256:createHash('sha256').update(bytes).digest('hex'),requests,observations:calls});
     if(process.env.SITE_CONNECTION_REPORT)writeFileSync(resolve(process.env.SITE_CONNECTION_REPORT),JSON.stringify({scope:'Actual loopback HTTP owner routes, disposable SQL and typed synthetic observer; real DNS/TLS transport is tested separately',reports},null,2)+'\n');
 });
+test('an impossible saved check stays visible without claiming a successful result or offering its report', {timeout:45000}, async t=>{
+    const {page,call,origin,capture,requests}=await environment(t,320,'dark');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    const latest=page.getByRole('region',{name:'Latest recorded check'});
+    await latest.getByRole('link',{name:'Open checked website (new tab)',exact:true}).waitFor();
+    const before=requests.filter(r=>r.method==='POST').length;
+    const id=await call({op:'skew-completion'});
+    await call({op:'advance',seconds:61});
+    assert.equal((await page.goto(origin+path)).status(),200);
+    assert.equal(await latest.getByText('No confirmed result',{exact:true}).count(),3);
+    assert.equal(await latest.getByRole('link',{name:/Open checked website|Download connection summary|Read saved report/}).count(),0);
+    const history=page.locator('#connection-history');
+    await activate(page,history.locator(':scope > summary'));
+    await activate(page,history.getByText(new RegExp('Check #'+id+' · Outcome not confirmed')));
+    assert.equal(await history.getByText('No confirmed result',{exact:true}).count(),3);
+    assert.equal(await history.getByRole('link',{name:/summary for check|Read saved check/}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Run check',exact:true}).isEnabled(),true);
+    await capture('unconfirmed-check-at-phone-width');
+    for(const query of ['review_check='+id,'summary_check='+id,'summary=1']){
+        const denied=await page.goto(origin+path+'?'+query);
+        assert.equal(denied.status(),503);
+        assert.equal(await page.getByText('Passed',{exact:true}).count(),0);
+    }
+    assert.equal(requests.filter(r=>r.method==='POST').length,before);
+    assert.equal((await call({op:'state'})).calls,1);
+});
 test('exact stored failure stays readable without JavaScript after a later check passes', {timeout:60000}, async t=>{
     const {page,call,origin,capture,requests}=await environment(t,320,'dark');
     await page.goto(origin+path);
