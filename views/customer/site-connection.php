@@ -203,7 +203,8 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
                 <p class="connection-muted">Need help? Share a summary of the saved results with someone you trust. It does not include your verification file.</p>
                 <div class="connection-actions">
                     <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $connectionLatest['id']) ?>">Download connection summary</a>
-                    <a href="<?= e($connectionPath . '?review_check=' . (int) $connectionLatest['id']) ?>">Read saved report</a>
+                    <a href="<?= e($connectionPath . '?' . http_build_query(['review_check'=>(int) $connectionLatest['id']]
+                        + (!empty($connectionHistoryOpen) ? $historyContext : []))) ?>">Read saved report</a>
                 </div>
             <?php endif; ?>
         </section>
