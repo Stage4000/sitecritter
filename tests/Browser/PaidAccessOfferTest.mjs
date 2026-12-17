@@ -208,6 +208,38 @@ test('private previous offer comparison is keyboard readable without changing sa
     assert.deepEqual(after.state,before.state);
 });
 
+test('new offers without pages give setup guidance and reopen normally once a page exists', {timeout:30000}, async t=>{
+    const {page,fixture,ready,responses}=await environment(t,320,false);
+    const empty=await fixture({path:base+'/new',removeFixtureHomePage:true,removeFixtureContactPage:true});
+    assert.equal(empty.status,200);
+    await page.goto(origin+base+'/new');
+    const setup=page.getByRole('region',{name:'Add a page before creating an offer'});
+    assert.equal(await setup.count(),1);
+    assert.match(await setup.innerText(),/return to Paid Access and choose New offer/);
+    const edit=setup.getByRole('link',{name:'Edit website',exact:true});
+    assert.equal(await edit.getAttribute('href'),'/services/10/builder');
+    assert.ok((await edit.boundingBox()).height>=44);
+    assert.equal(await page.locator('form[action$="/paid-access/new"][method="post"]').count(),0);
+    assert.equal(await page.getByLabel('Offer name',{exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,empty.state);
+    await fits(page);
+    const refused=await fixture({method:'POST',path:base+'/new',form:{
+        _csrf:'paid-access-fixture',revision:'0',create_key:'d'.repeat(32),
+        name:'Keep these edits',price:'6.00',term:'monthly',pages:[],
+    }});
+    assert.equal(refused.status,422);
+    assert.match(refused.body,/value="Keep these edits"/);
+    assert.deepEqual(refused.state,empty.state);
+    await fixture({path:base+'/new',restoreFixtureHomePage:true});
+    await page.goto(origin+base+'/new');
+    assert.equal(await setup.count(),0);
+    assert.equal(await page.getByLabel('Offer name',{exact:true}).inputValue(),'');
+    assert.equal(await page.locator(`input[name="pages[]"][value="${ready.home}"]`).count(),1);
+    assert.equal(await page.getByRole('button',{name:'Save and review draft',exact:true}).count(),1);
+    assert.deepEqual(responses.at(-1).state,empty.state);
+    await fits(page);
+});
+
 test('a draft with a removed page leads directly to its page choices without saving', {timeout:30000}, async t=>{
     const {page,fixture,ready,responses}=await environment(t,320,false);
     const waitForEntryFocus=async id=>{

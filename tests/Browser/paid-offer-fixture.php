@@ -14,6 +14,10 @@ with_paid_access_fixture(static function(callable $send, PDO $db, object $fixtur
         if (($input['removeFixtureHomePage']??false)===true) {
             $db->prepare('DELETE FROM website_pages WHERE id = ?')->execute([$fixture->homePageId]);
         }
+        if (($input['restoreFixtureHomePage']??false)===true) {
+            $db->prepare('INSERT INTO website_pages (id,website_id,title,slug) VALUES (?,(SELECT id FROM websites WHERE service_id=10),?,?)')
+                ->execute([$fixture->homePageId,'Home','/']);
+        }
         if (($input['failAudit']??false)===true) { $db->exec("CREATE TRIGGER reject_offer_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic offer audit failure'); END"); }
         try { $response=$send($input['method']??'GET',$input['path'],$input['form']??[],$input['customer']??1,$input['role']??'customer'); }
         finally { if (($input['failAudit']??false)===true) { $db->exec('DROP TRIGGER reject_offer_audit'); } }
