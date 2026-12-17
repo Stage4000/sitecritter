@@ -322,6 +322,21 @@ try {
                 if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project download fixture pin.');
                 file_put_contents($fixture->root.'/project-export-pin',(string)$pin); break;
 
+            case 'project-download-fixture-home':
+                $page = $pdo->query("SELECT current_revision_id FROM website_pages WHERE website_id=23 AND is_homepage=1")->fetchColumn();
+                if (!(int)$page) { throw new RuntimeException('Synthetic download fixture homepage missing.'); }
+                if (($command['addForm'] ?? false) === true) {
+                    $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute([
+                        json_encode(['version'=>2,'sections'=>[['type'=>'form','enabled'=>true,
+                            'heading'=>'Synthetic form text must not appear in download recovery']]],JSON_THROW_ON_ERROR),
+                        (int)$page,
+                    ]);
+                }
+                $draft = $pdo->prepare('SELECT content_json FROM website_page_revisions WHERE id=?');
+                $draft->execute([(int)$page]);
+                $result = $draft->fetchColumn();
+                break;
+
             case 'project-save-pin':
                 $pin = $command['service'] ?? 0;
                 if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project Save fixture pin.');

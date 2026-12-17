@@ -47,23 +47,31 @@ final class BuilderProjectSourcePreview
     {
         $media = new WebsiteMedia($this->app);
         $privateMedia = new BuilderPrivateProjectMedia($this->app);
-        $package = $this->withCurrent($customer, $service, $actor, static function (array $snapshot) use ($media, $privateMedia, $customer, $service, $actor): array {
-            return BuilderProjectDraftProjection::project(
-                $snapshot,
-                static function (string $path) use ($media, $privateMedia, $customer, $service, $actor, $snapshot): array {
-                    if (!BuilderPrivateProjectMedia::privatePath($path)) {
-                        return $media->captureProjectImage($customer, $service, $actor, $snapshot['website'], $path);
-                    }
-                    try {
-                        $id = BuilderPrivateProjectMedia::idAt($path, $service);
-                        $image = $privateMedia->read($snapshot['website'], $id, true);
-                        return ['status'=>'available','bytes'=>$image['bytes'],'mime'=>$image['mime'],'alt'=>''];
-                    } catch (DomainException) {
-                        return ['status'=>'unavailable'];
-                    }
-                },
-            );
+        $package = $this->withCurrent($customer, $service, $actor, static function (array $snapshot) use ($media, $privateMedia, $customer, $service, $actor): array|BuilderProjectUnsupportedBlock {
+            try {
+                return BuilderProjectDraftProjection::project(
+                    $snapshot,
+                    static function (string $path) use ($media, $privateMedia, $customer, $service, $actor, $snapshot): array {
+                        if (!BuilderPrivateProjectMedia::privatePath($path)) {
+                            return $media->captureProjectImage($customer, $service, $actor, $snapshot['website'], $path);
+                        }
+                        try {
+                            $id = BuilderPrivateProjectMedia::idAt($path, $service);
+                            $image = $privateMedia->read($snapshot['website'], $id, true);
+                            return ['status'=>'available','bytes'=>$image['bytes'],'mime'=>$image['mime'],'alt'=>''];
+                        } catch (DomainException) {
+                            return ['status'=>'unavailable'];
+                        }
+                    },
+                );
+            } catch (BuilderProjectUnsupportedBlock $blocker) {
+                // Finish the same current-owner transaction before reporting a content refusal.
+                return $blocker;
+            }
         }, true);
+        if ($package instanceof BuilderProjectUnsupportedBlock) {
+            throw $package;
+        }
         // Only captured, verified bytes survive the owner snapshot; the ZIP
         // stage never reopens site/media files or consults current metadata.
         return BuilderProjectDraftPackageWriter::write($package['manifest'], $package['members']);
