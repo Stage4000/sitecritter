@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$activeCertificateIssuers, $activity, $activityBase, $activityCategoryInput, $activityLink] = $scope('activeCertificateIssuers', 'activity', 'activityBase', 'activityCategoryInput', 'activityLink');
+    [$activeCertificateRecords, $activity, $activityBase, $activityCategoryInput, $activityLink] = $scope('activeCertificateRecords', 'activity', 'activityBase', 'activityCategoryInput', 'activityLink');
     [$activityPageInput, $amount, $authUser, $backLabel, $backPath] = $scope('activityPageInput', 'amount', 'authUser', 'backLabel', 'backPath');
     [$backup, $backupByRestore, $backupCount, $backupHistory, $backupHistoryPath] = $scope('backup', 'backupByRestore', 'backupCount', 'backupHistory', 'backupHistoryPath');
     [$backupId, $backupLink, $backupLookup, $backupPageInput, $backupReference] = $scope('backupId', 'backupLink', 'backupLookup', 'backupPageInput', 'backupReference');
@@ -79,13 +79,13 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
         $primaryTlsDomain = $tlsTarget['domain'];
         $primaryDelegationFailed = \App\Services\DomainDelegationPolicy::savedCheckFailed($primaryTlsDomain['delegation_error'] ?? null);
         $certificateRequests = [];
-        $activeCertificateIssuers = [];
+        $activeCertificateRecords = [];
         if ($isWebsiteService) {
             foreach ($service['certificates'] as $certificate) {
                 $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
                 if ($certificateDomainId > 0 && $certificate['status'] === 'active') {
                     $certificateRequests[$certificateDomainId] = 'active';
-                    $activeCertificateIssuers[$certificateDomainId] ??= \App\Services\CertificateEvidence::issuer($certificate['provider'] ?? null);
+                    $activeCertificateRecords[$certificateDomainId] ??= $certificate;
                 } elseif ($certificateDomainId > 0 && $certificate['status'] === 'pending') {
                     $certificateRequests[$certificateDomainId] ??= 'pending';
                 }
@@ -1013,12 +1013,33 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
         <details class="site-service-guidance site-service-task">
             <?php
             $primaryCertificateState = $primaryTlsDomain === null ? null : ($certificateRequests[(int) $primaryTlsDomain['id']] ?? null);
-            $primaryCertificateIssuer = $primaryTlsDomain === null ? 'unknown' : ($activeCertificateIssuers[(int) $primaryTlsDomain['id']] ?? 'unknown');
+            $primaryCertificateRecord = $primaryTlsDomain === null ? null : ($activeCertificateRecords[(int) $primaryTlsDomain['id']] ?? null);
+            $primaryCertificateIssuer = \App\Services\CertificateEvidence::issuer($primaryCertificateRecord['provider'] ?? null);
+            $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $primaryCertificateExpiry = \App\Support\SavedTimestamp::parse($primaryCertificateRecord['expires_at'] ?? null);
+            $primaryCertificateDatesUsable = \App\Services\CertificateEvidence::hasUsableDateRange(
+                \App\Support\SavedTimestamp::parse($primaryCertificateRecord['issued_at'] ?? null), $primaryCertificateExpiry, $certificateNow);
+            $primaryCertificateHostname = $primaryCertificateRecord['common_name'] ?? null;
+            $primaryCertificateNotice = match (true) {
+                $primaryCertificateRecord === null => null,
+                !is_string($primaryCertificateHostname) || $primaryCertificateHostname === ''
+                    => ['Certificate hostname unavailable', 'This certificate record has no saved hostname. It does not verify live HTTPS for the primary domain.'],
+                !\App\Services\CertificateEvidence::matchesHostname($primaryCertificateHostname, $primaryTlsDomain['domain_name'] ?? null)
+                    => ['Certificate hostname differs', 'The saved certificate does not match the current primary domain. It does not verify live HTTPS.'],
+                $primaryCertificateIssuer !== 'issued' => null,
+                !$primaryCertificateDatesUsable
+                    => ['Certificate dates need review', 'The saved certificate dates are missing or inconsistent. This record does not verify live HTTPS.'],
+                $primaryCertificateExpiry !== null && $primaryCertificateExpiry <= $certificateNow
+                    => ['Saved certificate expired', 'The saved certificate has expired. This does not tell you which certificate visitors receive now.'],
+                default => null,
+            };
+            $primaryCertificateReference = \App\Services\CustomerSupportGrants::id($primaryCertificateRecord['id'] ?? null);
             $httpsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
                 : match (true) {
                     $tlsTarget['ambiguous'] => 'Primary domains need review',
                     $primaryTlsDomain === null => 'Primary domain needed',
                     $primaryDelegationFailed => 'DNS verification needed',
+                    $primaryCertificateNotice !== null => $primaryCertificateNotice[0],
                     $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'simulated' => 'Simulation only',
                     $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'unknown' => 'Issuer unverified',
                     $primaryCertificateState === 'active' => 'Certificate on record',
@@ -1047,6 +1068,11 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 <?php if ($primaryDelegationFailed): ?>
                                     <p class="small text-muted mb-2">The latest check did not confirm the expected nameservers. Check DNS before requesting a certificate.</p>
                                     <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                <?php elseif ($primaryCertificateNotice !== null): ?>
+                                    <p class="small text-muted mb-2"><?= e($primaryCertificateNotice[1]) ?></p>
+                                    <?php if ($primaryCertificateReference !== null): ?>
+                                        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#saved-certificate-<?= $primaryCertificateReference ?>">Review saved certificate</a>
+                                    <?php endif; ?>
                                 <?php elseif ($primaryCertificateState === 'active' && $primaryCertificateIssuer !== 'issued'): ?>
                                     <p class="small text-muted mb-2"><?= $primaryCertificateIssuer === 'simulated'
                                         ? 'Only a simulated certificate is on record. It does not secure this site.'
