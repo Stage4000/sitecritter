@@ -75,6 +75,16 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     ];
 }
 $nextReview = $reviewFirst ?? $healthPolicy->suggestedStep($service, $savedConnectionObservation);
+$backupBeforeVisit = false;
+if ($uncoveredBackup !== null && ($nextReview['title'] ?? null) === 'See what visitors see') {
+    $backupBeforeVisit = true;
+    $nextReview = [
+        'title' => 'Make a separate backup before sharing',
+        'description' => $uncoveredBackup['coverage_notice'],
+        'action_label' => $uncoveredBackup['action_label'],
+        'action_url' => $uncoveredBackup['action_url'],
+    ];
+}
 $reviewSummary = $reviewFirst !== null
     ? $reviewFirst['title'] . ' · ' . ucfirst((string) $reviewFirst['state'])
     : ($nextReview['title'] ?? 'Saved records for DNS, HTTPS, delivery and backups');
@@ -98,6 +108,7 @@ $reviewSummary = $reviewFirst !== null
                         <p class="health-context">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
                     <?php endif; ?>
                     <p><?= e($nextReview['description']) ?></p>
+                    <?php if ($backupBeforeVisit): ?><a class="health-next" href="#site-health-manual-steps">See manual checks</a><?php endif; ?>
                 </div>
                 <a class="health-next" href="<?= e($nextReview['action_url']) ?>">
                     <span><?= e($nextReview['action_label']) ?></span>
@@ -131,7 +142,7 @@ $reviewSummary = $reviewFirst !== null
                 <?php endforeach; ?>
             </ul>
         </nav>
-        <?php if ($uncoveredBackup !== null): ?>
+        <?php if ($uncoveredBackup !== null && !$backupBeforeVisit): ?>
             <section class="site-health-coverage-notice" aria-labelledby="site-health-coverage-notice">
                 <div>
                     <h3 class="h6" id="site-health-coverage-notice">Also check before launch: custom-site backups</h3>
@@ -197,7 +208,7 @@ $reviewSummary = $reviewFirst !== null
                             'HTTPS', 'HTTPS connection', 'Review the saved HTTPS details' => 'Review the saved HTTPS details.',
                             'Website connection', 'Refresh the connection check', 'Check public access' => 'Review the website connection.',
                             'Publish state' => 'Review the saved publication status.',
-                            'Backup record and coverage' => 'Review backups and coverage.',
+                            'Backup record and coverage', 'Make a separate backup before sharing' => 'Review backups and coverage.',
                             'Start with your hosting setup', 'Your hosting is prepared' => 'Review the hosting setup.',
                             'See what visitors see' => 'Follow the manual website checks.',
                             default => 'Review the next step in your private launch checklist.',
