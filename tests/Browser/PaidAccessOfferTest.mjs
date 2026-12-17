@@ -245,10 +245,13 @@ test('a draft with a removed page leads directly to its page choices without sav
     await page.waitForURL(origin+base+'/1#paid-offer-pages');
     // The native fragment may receive focus after the new URL becomes observable.
     await page.waitForFunction(()=>document.activeElement?.id==='paid-offer-pages');
-    const emptyCue=page.locator('#paid-offer-pages');
-    assert.equal(await emptyCue.evaluate(el=>el===document.activeElement),true);
-    assert.match(await emptyCue.innerText(),/Add a page to this website/);
-    assert.equal(await page.getByRole('link',{name:'Edit website',exact:true}).getAttribute('href'),'/services/10/builder');
+    const addPage=page.getByRole('link',{name:'Edit website',exact:true});
+    assert.equal(await addPage.evaluate(el=>el.id==='paid-offer-pages'&&el===document.activeElement),true,
+        'Focus the actionable link when there are no pages to choose');
+    const description=await addPage.getAttribute('aria-describedby');
+    assert.equal(description,'paid-offer-empty-pages');
+    assert.match(await page.locator('#paid-offer-empty-pages').innerText(),/Add a page to this website/);
+    assert.equal(await addPage.getAttribute('href'),'/services/10/builder');
     assert.equal(await page.getByRole('button',{name:'Save and review draft',exact:true}).count(),0);
     assert.deepEqual(responses.at(-1).state,empty.state);
 });
