@@ -87,6 +87,20 @@ class BrowserPlanTest(unittest.TestCase):
         self.assertTrue(mod.SUPPORT.issubset(result))
         self.assertNotIn("standard/Browser A", result, "Support-only scope does not enable full authoring.")
 
+    def test_rebalanced_compatibility_support_lane_runs_in_every_relevant_scope(self):
+        self.assertIn("compatibility/Browser C", mod.SUPPORT)
+        for path in (
+            b"src/Services/SupportDeskAuthorization.php",
+            b"public/assets/support-inbox.js",
+            b"views/customer/site-connection.php",
+            b"src/Services/BuilderPage.php",
+            b"views/customer/partials/site-health.php",
+        ):
+            with self.subTest(path=path):
+                plan = mod.classify(entry(path))
+                self.assertIn("compatibility/Browser B 2", plan)
+                self.assertIn("compatibility/Browser C", plan)
+
     def test_shared_and_unknown_files_fail_safe(self):
         for path in (b".github/workflows/lint.yml", b"src/Application.php", b"public/assets/app.css",
                      b"tests/bootstrap.php", b"migrations/100_new.sql", b"tests/Browser/StoreWorkflowTest.mjs",

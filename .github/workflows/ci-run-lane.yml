@@ -410,9 +410,9 @@ jobs:
           node --test tests/Browser/SiteHealthTest.mjs
 
       - name: Run SupportDesk browser suite
-        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2","Browser Support 3"]'), inputs.lane) && (inputs.lane != 'Browser Support 2' || inputs.run_support_2_suite)) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser B 2","Browser B 3"]'), inputs.lane))
+        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2","Browser Support 3"]'), inputs.lane) && (inputs.lane != 'Browser Support 2' || inputs.run_support_2_suite)) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser C","Browser B 3"]'), inputs.lane))
         env:
-          SUPPORT_BROWSER_SHARD: ${{ (endsWith(inputs.lane, ' 2') && '2') || (endsWith(inputs.lane, ' 3') && '3') || '1' }}
+          SUPPORT_BROWSER_SHARD: ${{ ((endsWith(inputs.lane, ' 2') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser C')) && '2') || (endsWith(inputs.lane, ' 3') && '3') || '1' }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
@@ -435,7 +435,7 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Run existing-ticket Support recovery browsers
-        if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2')
+        if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser C')
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
@@ -606,7 +606,10 @@ jobs:
           STAFF_APPEARANCE_REPORT: ${{ runner.temp }}/staff-appearance-report.json
           WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
         run: |
-          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          # Compatibility Support shard 2 normally installed these already.
+          if [[ ! -f "$PLAYWRIGHT_MODULE" || ! -f "$FORMS_BOOTSTRAP_CSS" ]]; then
+            npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          fi
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs tests/Browser/BlogCopyStartTest.mjs
           node --test tests/Browser/BuilderFormAttemptTest.mjs
@@ -628,6 +631,7 @@ jobs:
           CHROMIUM_BIN: /usr/bin/google-chrome
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
         run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
 

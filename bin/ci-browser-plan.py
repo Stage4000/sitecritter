@@ -16,7 +16,7 @@ C = {
 APPEARANCE = {"standard/Browser Appearance"}
 SUPPORT = {
     "standard/Browser Support", "standard/Browser Support 2", "standard/Browser Support 3",
-    "compatibility/Browser B 2", "compatibility/Browser B 3",
+    "compatibility/Browser B 2", "compatibility/Browser B 3", "compatibility/Browser C",
 }
 # These files have a named feature suite in both profiles. Keep the standard
 # appearance lane too: its shared label and viewport suites render these views.
