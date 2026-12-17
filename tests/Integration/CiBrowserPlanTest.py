@@ -68,6 +68,26 @@ class BrowserPlanTest(unittest.TestCase):
             mod.classify(b"".join(entry(path) for path in paths)),
         )
 
+    def test_mailbox_directory_keeps_full_customer_navigation_in_both_profiles(self):
+        paths = (
+            b"src/Services/EmailDirectorySearch.php",
+            b"tests/Browser/CustomerServiceNavigationTest.mjs",
+            b"tests/Unit/EmailDirectorySearchTest.php",
+            b"tests/Unit/MailboxStorageReviewTest.php",
+            b"views/customer/partials/mailbox-directory.php",
+        )
+        expected = ["compatibility/Browser A", "standard/Browser A", "standard/Browser Appearance",
+                    "standard/Browser Support 3"]
+        self.assertEqual(expected, mod.classify(b"".join(entry(path) for path in paths)))
+        for owned in (paths[0], paths[1], paths[4]):
+            self.assertEqual(expected, mod.classify(entry(owned)))
+            self.assertEqual(mod.FULL, mod.classify(entry(owned, operation=b"D")))
+            self.assertEqual(mod.FULL, mod.classify(entry(owned) + entry(b"views/customer/service-detail.php")))
+        for shared in (b"src/Controllers/CustomerController.php", b"src/Services/SavedMailboxStorage.php",
+                       b"tests/Browser/customer-service-navigation-fixture.php",
+                       b"views/customer/partials/mailbox-actions.php"):
+            self.assertEqual(mod.FULL, mod.classify(entry(shared)))
+
     def test_only_explicit_owned_paths_receive_reduced_browser_coverage(self):
         for path in (
             b"views/customer/partials/site-connection-provider.php",
