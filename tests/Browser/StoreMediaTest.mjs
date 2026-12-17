@@ -68,6 +68,12 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
         assert.equal(await thumbnail.getAttribute('src'), `/services/10/media/${asset.id}/image`);
         assert.equal(await thumbnail.getAttribute('alt'), '', 'Product name beside the photo supplies its accessible label.');
         await thumbnail.scrollIntoViewIfNeeded();
+        // This lazy image can start loading after the row comes into view.
+        await draftList.waitForFunction(
+            image => image.complete && image.naturalWidth > 0,
+            await thumbnail.elementHandle(),
+            {timeout: 7000},
+        );
         assert.ok(await thumbnail.evaluate(image => image.complete && image.naturalWidth > 0));
         assert.equal(await draftList.locator('.store-draft-list li').filter({has: draftList.getByRole('link', {name: 'Synthetic mug', exact: true})}).locator('img').count(), 0);
         assert.equal(await row.evaluate(element => getComputedStyle(element.querySelector('.store-draft-row')).display), 'grid');
