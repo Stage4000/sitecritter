@@ -14,6 +14,7 @@ if (($template ?? null) === 'customer/forum-report' && isset($scope) && $scope i
     [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
     [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
     [$siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $submittedAction] = $scope('siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'submittedAction');
+    [$reportedOpeningVersion] = $scope('reportedOpeningVersion');
     [$submittedDecision, $thread, $threadPath, $values, $website] = $scope('submittedDecision', 'thread', 'threadPath', 'values', 'website');
     [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
     [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
@@ -76,7 +77,17 @@ $submittedDecision = match ($submittedAction) {
             <p><?= $currentStatus ? 'Current saved status' : 'Last known saved status' ?> <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span></p>
             <p class="text-body-secondary">Report #<?= (int) $report['id'] ?> · Reported <?= e($report['created_at']) ?></p>
             <p class="forum-description mb-0"><?= e($report['reason']) ?></p>
-            <?php if ((int) $report['reported_revision'] !== (int) $report['thread_revision']): ?><p class="mt-3 mb-0">The thread has changed since this report was saved.</p><?php endif; ?>
+            <?php if ((int) $report['reported_revision'] !== (int) $report['thread_revision']): ?>
+                <p class="mt-3 mb-1">The thread has changed since this report was saved.</p>
+                <?php if (isset($reportedOpeningVersion)): ?>
+                    <a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+                       href="<?= e($threadPath . '?view=versions&version=' . $reportedOpeningVersion) ?>"
+                       target="_blank" rel="noopener">Read saved opening from reported version<span class="visually-hidden"> (new tab)</span></a>
+                    <p class="small text-body-secondary mb-0">This saved version includes the title and opening message, not replies.</p>
+                <?php else: ?>
+                    <p class="small text-body-secondary mb-0">No verified saved opening is available for the reported version.</p>
+                <?php endif; ?>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
 
