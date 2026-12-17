@@ -43,7 +43,7 @@ final class AdminOperatorAlertsController
                 return $browse === '1' && $reference === ''
                     ? $this->browseReferences($request->input('before_ref')) : $this->unavailable(422);
             }
-            if ($reference !== null) { return $this->requestReference($reference); }
+            if ($reference !== null) { return $this->requestReference($reference, $request->input('return_before')); }
             $filters=$this->filters($request);
             $before=$this->cursor($request->input('before'));
             $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
@@ -112,7 +112,7 @@ final class AdminOperatorAlertsController
         ]);
     }
 
-    private function requestReference(mixed $raw): Response
+    private function requestReference(mixed $raw, mixed $rawReturnBefore): Response
     {
         if ($this->app->config('platform_failure_capture', false) !== true) {
             return $this->unavailable(404);
@@ -137,8 +137,15 @@ final class AdminOperatorAlertsController
                 };
             }
         }
+        $returnUrl = null;
+        if ($lookup['status'] !== 'start' && is_string($rawReturnBefore)
+            && ($rawReturnBefore === '' || preg_match('/\A[a-f0-9]{24}\z/D', $rawReturnBefore) === 1)) {
+            $returnUrl = '/admin/alerts?request_ref=&browse_error_refs=1'
+                . ($rawReturnBefore === '' ? '' : '&before_ref=' . $rawReturnBefore);
+        }
         return $this->app->render('admin/operator-alerts', [
             'requestReferenceLookup' => $lookup,
+            'requestReferenceReturnUrl' => $returnUrl,
             'requestReferenceValue' => $value,
             'requestFailureSummary' => $summary,
         ], $status)->withHeaders(self::HEADERS);
@@ -162,6 +169,7 @@ final class AdminOperatorAlertsController
             'requestReferenceValue' => '',
             'requestFailurePage' => $page,
             'requestFailurePageOlder' => $before !== null,
+            'requestFailureReturnBefore' => $page['status'] === 'available' ? ($before ?? '') : '',
         ], $status)->withHeaders(self::HEADERS);
     }
 

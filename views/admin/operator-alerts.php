@@ -5,6 +5,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     [$nextBefore, $patterns, $requestCaptureCoverage] = $scope('nextBefore', 'patterns', 'requestCaptureCoverage');
     [$requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
+    [$requestFailureReturnBefore, $requestReferenceReturnUrl] = $scope('requestFailureReturnBefore', 'requestReferenceReturnUrl');
 }
 ?><?php if (isset($requestReferenceLookup)): ?>
 <div class="container py-4 site-admin operator-alerts">
@@ -12,7 +13,11 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     <header class="site-module-header">
         <div><p class="site-module-eyebrow">Operations</p><h1>Look up an error reference</h1>
         <p class="site-module-description">Find the time and category saved for a SiteCritter error. This does not show what the person entered or repair the error.</p></div>
-        <a class="btn btn-outline-secondary" href="/admin/alerts">Back to operator alerts</a>
+        <?php if (isset($requestReferenceReturnUrl)): ?>
+            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($requestReferenceReturnUrl) ?>">Back to saved references</a>
+        <?php else: ?>
+            <a class="btn btn-outline-secondary" href="/admin/alerts">Back to operator alerts</a>
+        <?php endif; ?>
     </header>
     <form method="get" action="/admin/alerts" class="site-filter-toolbar">
         <div class="site-filter-field">
@@ -96,7 +101,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                     <ol class="list-unstyled mb-2" aria-label="Saved request error references">
                         <?php foreach ($requestFailurePage['records'] as $saved): ?>
                             <li class="border-top py-3">
-                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>">Reference <?= e($saved['reference']) ?></a>
+                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>&amp;return_before=<?= e($requestFailureReturnBefore ?? '') ?>">Reference <?= e($saved['reference']) ?></a>
                                 <span class="d-block small text-muted"><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time> · <?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></span>
                             </li>
                         <?php endforeach; ?>
