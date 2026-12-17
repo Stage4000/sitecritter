@@ -7,6 +7,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\CustomerSupportGrants;
+use App\Services\InvoicePaymentEvidence;
 use App\Services\PlatformSuperAdmin;
 use App\Services\RawHostingCoverageSummary;
 use PDO;
@@ -72,8 +73,7 @@ final class CustomerInvoiceDetailsController
                 }
             }
             $header = $records[0];
-            $open = in_array($header['status'], ['unpaid','overdue'], true);
-            $paymentNeedsReview = $open && ($header['paid_at'] !== null || in_array($header['saved_payment'], [1, '1'], true));
+            $paymentNeedsReview = InvoicePaymentEvidence::needsReview($header['status'], $header['paid_at'], $header['saved_payment']);
             $linkedRenewal = !$paymentNeedsReview && $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
                 ? $this->latestRenewalService($invoice, $customer, $header['status']) : null;
             return $this->app->render('customer/invoice-details', [

@@ -32,6 +32,31 @@ function currency_deliver(BillingService $billing, int $amount = 9000, string $c
 }
 
 return [
+    'Saved payment evidence refuses checkout without attempting provider contact' => static function (): void {
+        foreach ([
+            "UPDATE invoices SET paid_at='2026-12-16 12:30:00' WHERE id=1",
+            "INSERT INTO payments (invoice_id, amount, gateway, reference) VALUES (1,90,'stripe','saved_fixture')",
+        ] as $evidence) {
+            $app = new BillingRenewalApplication(); $requests = []; $fail = false;
+            $billing = currency_billing($app, $requests, $fail); $pdo = $app->db()->pdo();
+            $pdo->exec('CREATE TABLE invoice_stripe_checkout_attempts (
+                invoice_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, attempt_key TEXT NOT NULL UNIQUE,
+                fingerprint TEXT NOT NULL, started_epoch INTEGER NOT NULL, session_id TEXT UNIQUE
+            )');
+            $pdo->exec($evidence);
+            $invoiceBefore = $pdo->query('SELECT * FROM invoices')->fetchAll(PDO::FETCH_ASSOC);
+            $paymentsBefore = $pdo->query('SELECT * FROM payments')->fetchAll(PDO::FETCH_ASSOC);
+            test_assert_throws(static fn () => $billing->startStripeCheckoutForCustomer(1, 1, null),
+                RuntimeException::class, 'Check with support before paying again.');
+            test_assert_same([], $requests);
+            test_assert_same([], $app->auditLog->logs);
+            test_assert_same([], $app->jobs->dispatches);
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM invoice_stripe_checkout_attempts')->fetchColumn());
+            test_assert_same($invoiceBefore, $pdo->query('SELECT * FROM invoices')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($paymentsBefore, $pdo->query('SELECT * FROM payments')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same(false, $pdo->inTransaction());
+        }
+    },
     'Checkout and settlement reject inconsistent unsupported or malformed invoice money before effects' => static function(): void {
         foreach (["UPDATE invoices SET currency='JPY'", "UPDATE orders SET currency='EUR'", "UPDATE invoices SET currency='eur'; UPDATE orders SET currency='eur'",
             "UPDATE invoices SET total_amount='ninety'", 'UPDATE invoices SET total_amount=90.001', 'UPDATE invoices SET total_amount=89.99',

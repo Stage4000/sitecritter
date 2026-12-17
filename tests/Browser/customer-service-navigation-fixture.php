@@ -235,10 +235,14 @@ while (($line = fgets(STDIN)) !== false) {
             $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
             $data['stripe_checkout_enabled'] = true;
         }
+        if (($query['checkout_saved_payment_fixture'] ?? null) === '1') {
+            $data['invoices'][] = ['id'=>47,'status'=>'unpaid','paid_at'=>'2026-12-16 12:30:00'] + $invoice;
+            $data['invoices'][] = ['id'=>48,'status'=>'overdue','saved_payment'=>1] + $invoice;
+        }
         if (($input['invoiceHistory'] ?? false) === true) {
             $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'currency'=>'USD','paid_at'=>'2026-12-01',
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
-            $data['invoices'] = [['id'=>130,'status'=>'unpaid'] + $invoice, ['id'=>129,'status'=>'overdue'] + $invoice];
+            $data['invoices'] = [['id'=>130,'status'=>'unpaid','paid_at'=>null] + $invoice, ['id'=>129,'status'=>'overdue','paid_at'=>null] + $invoice];
             for ($id=125;$id>=101;--$id) {
                 $setupStatus = $id === 101 ? ($query['checkout_setup_fixture'] ?? null) : null;
                 $setup = in_array($setupStatus,['queued','runtime_ready','failed'],true)
