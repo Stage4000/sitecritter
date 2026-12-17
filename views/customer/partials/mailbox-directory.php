@@ -12,15 +12,26 @@
     $storageAll = ['mailbox_storage'=>'review'] + array_intersect_key($storageClear, ['forwarder_search'=>true]);
     $storageOpen = ['mailbox_storage'=>'review'] + $storageClear;
     $hasMailboxFilters = $storageOpen !== $storageAll;
+    $matchingWarnings = (int) ($emailDirectory['storageWarningsInResults'] ?? 0);
     $storageUrl = static fn (array $params): string => $storagePath
         . ($params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986)) . '#saved-mailboxes';
     ?>
     <section class="border rounded p-3 mb-3" aria-labelledby="mailbox-storage-review-heading">
         <h3 class="h6" id="mailbox-storage-review-heading">Mailbox storage to review</h3>
         <p class="small mb-1"><?= (int) $emailDirectory['storageWarnings'] ?> <?= (int) $emailDirectory['storageWarnings'] === 1 ? 'mailbox has' : 'mailboxes have' ?> a recent saved storage warning. Unmeasured and older readings are not counted. This is not a live delivery check.</p>
+        <?php if ($hasMailboxFilters): ?>
+            <p class="small mb-2"><?= $matchingWarnings === 0 ? 'No storage warnings match your mailbox filters.'
+                : $matchingWarnings . ($matchingWarnings === 1 ? ' warning matches' : ' warnings match') . ' your mailbox filters.' ?></p>
+        <?php endif; ?>
         <?php if (empty($emailDirectory['storageReview'])): ?>
-            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
-               href="<?= e($storageUrl($storageOpen)) ?>"><?= $hasMailboxFilters ? 'Show storage warnings in these results' : 'Show mailboxes with storage warnings' ?></a>
+            <?php if (!$hasMailboxFilters || $matchingWarnings > 0): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                   href="<?= e($storageUrl($storageOpen)) ?>"><?= $hasMailboxFilters ? 'Show storage warnings in these results' : 'Show mailboxes with storage warnings' ?></a>
+            <?php endif; ?>
+            <?php if ($hasMailboxFilters && $matchingWarnings < $emailDirectory['storageWarnings']): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                   href="<?= e($storageUrl($storageAll)) ?>">Show all storage warnings</a>
+            <?php endif; ?>
         <?php else: ?>
             <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
                href="<?= e($storageUrl($storageClear)) ?>">Clear storage review filter</a>

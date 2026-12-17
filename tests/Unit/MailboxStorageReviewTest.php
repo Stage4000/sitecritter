@@ -17,6 +17,12 @@ return [
         test_assert_same([27,28],array_column($review['mailboxes'],'id'));
         $combined=EmailDirectorySearch::apply($service,'team18',null,'active','example.invalid',storageInput:'review',storage:$samples);
         test_assert_same([18],array_column($combined['mailboxes'],'id'));
+        test_assert_same(1,$combined['storageWarningsInResults'] ?? null);
+        $emptyScope=EmailDirectorySearch::apply($service,'team2',null,'suspended','example.invalid',storage:$samples);
+        test_assert_same(14,$emptyScope['storageWarnings']);
+        test_assert_same(0,$emptyScope['storageWarningsInResults'] ?? null);
+        $allScope=EmailDirectorySearch::apply($service,'team',null,'active','example.invalid','2',storage:$samples);
+        test_assert_same(14,$allScope['storageWarningsInResults'] ?? null,'Count matching warnings across pages');
         $exact=EmailDirectorySearch::apply($service,null,null,mailboxReference:'6',storageInput:'review',storage:$samples);
         test_assert_same([6],array_column($exact['mailboxes'],'id'));
         test_assert_same(false,$exact['storageReview']);
