@@ -383,6 +383,16 @@ test('connection history can show only the current verification file without run
     assert.equal(await history.getAttribute('open'),'');
     assert.equal(await history.getByRole('link',{name:'Current verification file',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await history.locator('.connection-history-entry').count(),1);
+    const latestReport=page.getByRole('region',{name:'Latest recorded check'}).getByRole('link',{name:'Read saved report',exact:true});
+    assert.equal(await latestReport.getAttribute('href'),path+'?review_check='+id+'&before='+(id+1)+'&history=1&history_scope=current');
+    await activate(page,latestReport);
+    await page.getByRole('heading',{name:'Saved connection check #'+id,exact:true}).waitFor();
+    assert.equal(await back.getAttribute('href'),historyPage);
+    await activate(page,back);
+    await page.waitForURL(origin+historyPage);
+    await history.locator('.connection-history-entry').first().waitFor();
+    assert.equal(await history.getByRole('link',{name:'Current verification file',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await history.locator('.connection-history-entry').count(),1);
     await history.getByRole('link',{name:'All saved checks',exact:true}).press('Enter');
     await page.waitForURL(u=>!u.searchParams.has('history_scope'));
     assert.equal(await history.locator('.connection-history-entry').count(),2);
