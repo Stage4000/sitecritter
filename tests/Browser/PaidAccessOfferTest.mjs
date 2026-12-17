@@ -212,7 +212,8 @@ test('a draft with a removed page leads directly to its page choices without sav
     const {page,fixture,ready,responses}=await environment(t,320,false);
     const waitForEntryFocus=async id=>{
         try {
-            await page.waitForFunction(target=>document.activeElement?.id===target,id);
+            // The browser can focus the fragment before a new animation frame is delivered.
+            await page.locator(`#${id}:focus`).waitFor({state:'attached'});
         } catch (error) {
             console.error('PAID_OFFER_ENTRY_FOCUS',await page.evaluate(target=>({
                 hash:location.hash, active:document.activeElement?.tagName, activeId:document.activeElement?.id,
