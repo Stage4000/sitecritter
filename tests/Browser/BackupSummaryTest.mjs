@@ -313,7 +313,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const exactRestore=page.getByRole('region',{name:'Restore request #7',exact:true});
     assert.match(await exactRestore.innerText(),/on backup #41, outside the current filter/);
     assert.equal(await exactRestore.getByRole('link',{name:'Show backup #41',exact:true}).getAttribute('href'),
-        '/services/10?backup_reference=41#backup-history');
+        '/services/10?backup_reference=41#backup-record-41');
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('#backup-record-42').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
@@ -333,6 +333,18 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     // Assert the native navigation actually loaded the unfiltered record list.
     await page.locator('#backup-record-41').waitFor({state:'attached'});
     assert.equal(await page.locator('[id^="backup-record-"]').count(),5);
+    await page.goto(origin+'/services/10?backup_reference=42#backup-history');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
+    const summaryShortcut=page.getByRole('link',{name:'View latest backup (#42)',exact:true});
+    assert.equal(await summaryShortcut.getAttribute('href'),'#backup-record-42');
+    await summaryShortcut.press('Enter');
+    await page.locator('#backup-record-42:focus').waitFor({state:'visible'});
+    assert.equal(new URL(page.url()).searchParams.get('backup_reference'),'42');
+    const savedBackup=page.getByRole('link',{name:'Show backup #41',exact:true});
+    await followHistoryLink(page,savedBackup,'/services/10?backup_reference=41#backup-record-41');
+    await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+    assert.equal(await page.locator('#backup-record-41 #restore-request-7').count(),1);
+    assert.equal(await page.locator('#backup-record-42').count(),0);
     assert.deepEqual(unexpected,[]);
 });
 
