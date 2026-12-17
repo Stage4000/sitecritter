@@ -16,6 +16,7 @@ return [
             }
             $intents = $pdo->query('SELECT id, submission_id, job_id FROM form_delivery_intents ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
             [$stopped,$archive,$wrongType,$wrongPayload,$unproven,$waiting] = $intents;
+            $pdo->prepare('UPDATE jobs SET available_at=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s'),$waiting['job_id']]);
             $mark=$pdo->prepare("UPDATE jobs SET status='failed', last_error='fixture-private-worker-detail' WHERE id=?");
             foreach ([$stopped,$archive,$wrongType,$wrongPayload,$unproven] as $intent) {
                 $mark->execute([$intent['job_id']]);
@@ -65,6 +66,7 @@ return [
                 $reserve->execute(['2000-01-01 00:00:00',$intent['job_id']]);
             }
             $reserve->execute([gmdate('Y-m-d H:i:s'),$fresh['job_id']]);
+            $pdo->prepare('UPDATE jobs SET available_at=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s'),$waiting['job_id']]);
             $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=?')->execute([
                 json_encode(['intent_id'=>(int)$old['id']], JSON_THROW_ON_ERROR),$bad['job_id'],
             ]);
@@ -87,6 +89,50 @@ return [
             $export = $app->forms()->exportMessages(1,10,false,true,'',null,$dates,'');
             test_assert_same([(int)$old['submission_id']],array_column($export,'id'));
             test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+        } finally {
+            unset($pdo,$app);
+            $fixture->cleanup();
+        }
+    },
+    'An overdue eligible queued alert needs read-only review, not a fresh or scheduled alert' => static function (): void {
+        [$fixture,$app,$pdo,$request] = forms_delivery_fixture();
+        try {
+            $app->formDelivery()->saveSettings(1,10,'recipient@example.test',true,0);
+            for ($i=0; $i<7; ++$i) {
+                $app->forms()->submit(20,$fixture->contactPageId,$request);
+            }
+            [$old,$fresh,$future,$wrong,$claimed,$exhausted,$archived]=$pdo->query(
+                'SELECT id,submission_id,job_id FROM form_delivery_intents ORDER BY id'
+            )->fetchAll(PDO::FETCH_ASSOC);
+            $setDue=$pdo->prepare('UPDATE jobs SET available_at=? WHERE id=?');
+            foreach ([$old,$wrong,$claimed,$exhausted,$archived] as $intent) {
+                $setDue->execute(['2000-01-01 00:00:00',$intent['job_id']]);
+            }
+            $setDue->execute([gmdate('Y-m-d H:i:s'),$fresh['job_id']]);
+            $setDue->execute(['2099-01-01 00:00:00',$future['job_id']]);
+            $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=?')->execute([
+                json_encode(['intent_id'=>(int)$old['id']],JSON_THROW_ON_ERROR),$wrong['job_id'],
+            ]);
+            $pdo->prepare("UPDATE jobs SET reserved_by='private-queue-fixture' WHERE id=?")->execute([$claimed['job_id']]);
+            $pdo->prepare('UPDATE jobs SET attempts=max_attempts WHERE id=?')->execute([$exhausted['job_id']]);
+            $pdo->prepare('UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=?')->execute([$archived['submission_id']]);
+            $writes=$pdo->query('SELECT total_changes()')->fetchColumn();
+            $pdo->exec('PRAGMA query_only=ON');
+            $read=static fn (array $intent): array => $app->forms()->workspace(1,10,submissionId:(int)$intent['submission_id'])['message'];
+            $detail=$read($old);
+            test_assert_same('queue_waiting',$detail['email_state']);
+            test_assert_true(!(bool)$detail['email_can_retry']);
+            foreach ([$fresh,$future,$wrong,$claimed,$exhausted] as $intent) {
+                test_assert_same('queued',$read($intent)['email_state']);
+            }
+            $workspace=$app->forms()->workspace(1,10,alertAttention:true);
+            test_assert_same(['inbox'=>1,'archive'=>1],$workspace['alertAttentionCounts']);
+            test_assert_same([(int)$old['submission_id']],array_column($workspace['messages'],'id'));
+            $dates=FormInboxDateRange::fromInput(null,null);
+            test_assert_true($dates!==null);
+            $export=$app->forms()->exportMessages(1,10,false,true,'',null,$dates,'');
+            test_assert_same([(int)$old['submission_id']],array_column($export,'id'));
+            test_assert_same($writes,$pdo->query('SELECT total_changes()')->fetchColumn());
         } finally {
             unset($pdo,$app);
             $fixture->cleanup();

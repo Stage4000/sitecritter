@@ -194,8 +194,8 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         <?php endif; ?>
     </div>
     </article>
-    <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
-        <summary>Email alert details <span class="site-message-alert-label"><?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed'], true) || !empty($message['email_can_retry']) ? 'Review needed' : 'View status' ?></span></summary>
+    <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed','queue_waiting'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
+        <summary>Email alert details <span class="site-message-alert-label"><?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed','queue_waiting'], true) || !empty($message['email_can_retry']) ? 'Review needed' : 'View status' ?></span></summary>
         <div>
     <h2>Email alert status</h2>
     <?php if (!empty($canExportMessages) && !empty($message['email_saved_recipient'])): ?>
@@ -220,6 +220,8 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         <p>This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.</p>
     <?php elseif ($messageEmailState === 'queue_stopped'): ?>
         <p>The task for this alert stopped while the alert was still marked as queued. The visitor’s message is saved here. Review the message or ask support about the alert; automatic resend is not available.</p>
+    <?php elseif ($messageEmailState === 'queue_waiting'): ?>
+        <p>This alert has been ready to send for at least 15 minutes and is still waiting in the saved queue. The visitor’s message is saved here. You can read it and reply directly if needed.</p>
     <?php elseif ($messageEmailState === 'queue_delayed'): ?>
         <p>This alert has been waiting for at least 15 minutes after a worker picked it up. Sending has not started in the saved record. The visitor’s message is saved here. You can read it and reply directly if needed.</p>
     <?php endif; ?>

@@ -1567,6 +1567,25 @@ test('a delayed unstarted Forms alert opens the saved visitor message without a 
     assert.deepEqual(unexpected,[]);
 });
 
+test('an overdue unclaimed Forms alert opens the saved visitor message without a resend at 320px', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedWaitingAlert:true});
+    await page.goto(inbox);
+    const attention=page.getByRole('link',{name:'Failed or unconfirmed alerts',exact:true});
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(),'(1)');
+    await attention.press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.waitForURL(inbox+'/27?alerts=attention');
+    await page.getByText(/This alert has been ready to send for at least 15 minutes/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Try this email alert'}).count(),0);
+    assert.doesNotMatch(await page.locator('body').innerText(), /2000-01-01/);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention#website-message-27');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
+});
+
 test('the native owner Forms list keeps messages and filtered search URLs private', async t => {
     const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
     const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedOneReviewed:true});
