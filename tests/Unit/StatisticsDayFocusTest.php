@@ -44,6 +44,18 @@ return [
             test_assert_same(null, $range->singleDayQuery(-1));
         }
     },
+    'Comparison day links use their own civil dates and reject unsupported years' => static function (): void {
+        $now = new DateTimeImmutable('2026-11-10T12:00:00Z');
+        $range = new StatisticsPeriod(['period'=>'custom','start'=>'2012-01-01','end'=>'2012-01-02',
+            'timezone'=>'Pacific/Apia'], $now);
+        parse_str((string) $range->singleDayQuery(0, true), $query);
+        test_assert_same(['period'=>'custom','start'=>'2011-12-29','end'=>'2011-12-29','timezone'=>'Pacific/Apia'], $query);
+        parse_str((string) $range->singleDayQuery(1, true), $query);
+        test_assert_same(['period'=>'custom','start'=>'2011-12-31','end'=>'2011-12-31','timezone'=>'Pacific/Apia'], $query);
+        $earliest = new StatisticsPeriod(['period'=>'custom','start'=>'2000-01-01','end'=>'2000-01-02'], $now);
+        test_assert_same(null, $earliest->singleDayQuery(0, true));
+        test_assert_same(null, $range->singleDayQuery(2, true));
+    },
     'Partial ranges recover verified page views even when a source does not estimate visitors' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $db = $fixture->pdo;
