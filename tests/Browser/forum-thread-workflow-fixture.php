@@ -31,6 +31,9 @@ while (($line = fgets(STDIN)) !== false) {
     }
     if (($input['actor'] ?? '') === 'revoke') { $pdo->exec('DELETE FROM user_roles WHERE user_id=1'); }
     if (($input['actor'] ?? '') === 'restore') { $pdo->exec('INSERT OR IGNORE INTO user_roles VALUES (1,1)'); }
+    if (($input['corruptReportedOpeningVersion'] ?? false) === true) {
+        $pdo->exec("UPDATE forum_thread_versions SET snapshot_sha256='" . str_repeat('0', 64) . "' WHERE thread_id=1 AND revision=1");
+    }
     $url = parse_url($input['path']);
     parse_str($url['query'] ?? '', $query);
     [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query, $input['headers'] ?? []);

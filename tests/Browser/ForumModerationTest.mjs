@@ -388,3 +388,40 @@ test('Review adjacent reports without leaving the filtered owner queue page', {t
     assert.equal((await fixture({path:base+'/3?queue_state=open',customer:2})).status,404);
     await fits(page);
 });
+
+test('a changed reported thread links only to its verified saved opening',async t=>{
+    const {page,context,fixture}=await environment(t,320,false);
+    const form={_csrf:'forum-browser-token'};
+    const thread=root+'/threads/1', report=root+'/reports/1';
+    assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        ...form,action:'save',category_revision:'1',create_key:'1'.repeat(32),title:'Original opening title',body:'Original reported opening text',
+    }})).status,303);
+    assert.equal((await fixture({method:'POST',path:thread+'/report',form:{
+        ...form,thread_revision:'1',category_revision:'1',create_key:'2'.repeat(32),reason:'Owner report reason',
+    }})).status,303);
+    assert.equal((await fixture({method:'POST',path:thread,form:{
+        ...form,action:'save',thread_revision:'1',category_revision:'1',title:'Current thread title',body:'Edited opening text',
+    }})).status,303);
+    const before=await fixture({path:report});
+    await page.goto(origin+report);
+    const opening=page.getByRole('link',{name:'Read saved opening from reported version (new tab)',exact:true});
+    assert.equal(await opening.count(),1);
+    const href=thread+'?view=versions&version=1';
+    assert.equal(await opening.getAttribute('href'),href);
+    const [history]=await Promise.all([context.waitForEvent('page'),keyboard(page,opening)]);
+    await history.getByRole('heading',{name:'Saved opening message · version 1',exact:true}).waitFor();
+    await history.locator('[data-saved-opening-body]').getByText('Original reported opening text',{exact:true}).waitFor();
+    assert.equal(await history.locator('[data-saved-opening-body]').getByText('Edited opening text',{exact:true}).count(),0);
+    assert.equal(await history.evaluate(()=>window.opener),null);
+    assert.equal((await fixture({path:href,customer:2})).status,404);
+    const readOnly=await fixture({path:report});
+    for(const key of ['threads','versions','reports','reportDecisions','replies','audits']){
+        assert.deepEqual(readOnly[key],before[key]);
+    }
+    const corrupt=await fixture({path:report,corruptReportedOpeningVersion:true});
+    assert.equal(corrupt.status,200);
+    await page.reload();
+    assert.equal(await opening.count(),0);
+    assert.match(await page.locator('main').innerText(),/No verified saved opening is available for the reported version/);
+    await fits(page);
+});

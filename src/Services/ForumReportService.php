@@ -9,6 +9,7 @@ use DomainException;
 use PDO;
 use PDOException;
 use PDOStatement;
+use RuntimeException;
 
 final class ForumReportService
 {
@@ -83,7 +84,7 @@ final class ForumReportService
         $scope = ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION;
         $where = ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND r.id = :report';
         $report = $this->query(
-            'SELECT r.id, r.reason, r.created_at, r.thread_revision AS reported_revision, w.name AS website_name,
+            'SELECT r.id, r.reason, r.created_at, r.thread_revision AS reported_revision, w.name AS website_name, w.id AS website_id,
                  t.id AS thread_id, t.title AS thread_title, t.revision AS thread_revision, c.revision AS category_revision,
                  COALESCE(d.is_resolved, 0) AS is_resolved, COALESCE(d.revision, 0) AS revision'
             . $scope . $where,
@@ -91,6 +92,21 @@ final class ForumReportService
         )->fetch(PDO::FETCH_ASSOC);
         if (!$report) {
             throw new DomainException('Forum report unavailable.');
+        }
+
+        $reportedOpeningVersion = null;
+        $reportedRevision = CustomerSupportGrants::id($report['reported_revision'] ?? null);
+        $threadRevision = CustomerSupportGrants::id($report['thread_revision'] ?? null);
+        if ($reportedRevision !== null && $threadRevision !== null && $reportedRevision < $threadRevision) {
+            try {
+                $version = (new ForumThreadHistory($this->app))->find([
+                    'website_id'=>$report['website_id'], 'customer_id'=>$customerId,
+                    'service_id'=>$serviceId, 'thread_id'=>$report['thread_id'],
+                ], $reportedRevision);
+                if ($version !== null) { $reportedOpeningVersion = $reportedRevision; }
+            } catch (RuntimeException) {
+                // The report remains readable even when its historical evidence cannot be verified.
+            }
         }
 
         if ($before !== null) {
@@ -109,6 +125,7 @@ final class ForumReportService
         return [
             'service' => ['id' => $serviceId], 'website' => ['name' => $report['website_name']], 'canEdit' => true,
             'report' => $report, 'decisions' => array_slice($decisions, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next,
+            'reportedOpeningVersion' => $reportedOpeningVersion,
         ];
     }
 
