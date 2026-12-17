@@ -387,6 +387,19 @@ test('connection history can show only the current verification file without run
     await page.waitForURL(u=>!u.searchParams.has('history_scope'));
     assert.equal(await history.locator('.connection-history-entry').count(),2);
     assert.equal((await call({op:'state'})).calls,2);
+    for (const suffix of ['', '&history_scope=current']) {
+        await page.goto(origin+path+'?before=1&history=1'+suffix+'#connection-history');
+        assert.match(await history.innerText(),/No older checks are on this page/);
+        assert.doesNotMatch(await history.innerText(),/No check history is recorded/);
+        assert.equal(await history.locator('.connection-history-entry').count(),0);
+        const newest=history.getByRole('link',{name:'Newest checks',exact:true});
+        const newestPath=path+'?history=1'+suffix+'#connection-history';
+        assert.equal(await newest.getAttribute('href'),newestPath);
+        await Promise.all([page.waitForURL(origin+newestPath,{waitUntil:'commit'}),newest.press('Enter')]);
+        await history.locator('.connection-history-entry').first().waitFor();
+        assert.equal(await history.locator('.connection-history-entry').count(),suffix===''?2:1);
+    }
+    assert.equal((await call({op:'state'})).calls,2,'Reading another history page never reruns checks');
     assert.equal((await page.request.get(origin+path+'?history_scope=invalid')).status(),422);
 });
 
