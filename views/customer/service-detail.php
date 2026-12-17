@@ -252,6 +252,10 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                 </dl>
                 <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                     href="/billing/invoices/<?= (int) $rawCurrentCoverage['invoiceId'] ?>">View current-period invoice #<?= (int) $rawCurrentCoverage['invoiceId'] ?></a></div>
+            <?php elseif (($rawPaidPosition ?? null) === 'upcoming'): ?>
+                <p class="small mt-3 mb-2">No paid period covering today could be verified from the saved invoices. This doesn’t mean a payment is due.</p>
+                <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+                    href="/dashboard#invoices">Review invoice history</a></div>
             <?php endif; ?>
         </section>
     <?php endif; ?>
