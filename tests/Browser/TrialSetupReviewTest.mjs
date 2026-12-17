@@ -39,6 +39,9 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                     body: html,
                 });
             }
+            if (url.pathname === '/billing/invoices/1') {
+                return route.fulfill({contentType:'text/html',body:'<h1>Saved trial invoice 1</h1>'});
+            }
             if (url.pathname === '/assets/panel-product.css') {
                 return route.fulfill({ contentType: 'text/css', body: panel });
             }
@@ -93,6 +96,19 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
             }
             assert.equal(posts.length, 1);
         }
+        state = 'converted'; await page.goto('https://trial.example.test/trials/1');
+        const exactInvoice=page.getByRole('link',{name:'Review trial invoice #1',exact:true});
+        assert.equal(await exactInvoice.getAttribute('href'),'/billing/invoices/1');
+        assert.equal(await page.locator('form[action^="/trials/"]').count(),0);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+        await exactInvoice.press('Enter');
+        await page.waitForURL('https://trial.example.test/billing/invoices/1');
+        await page.getByRole('heading',{name:'Saved trial invoice 1'}).waitFor();
+        state = 'unverified'; await page.goto('https://trial.example.test/trials/1');
+        assert.match(await page.getByRole('status').innerText(),/The linked invoice could not be verified/);
+        assert.equal(await page.locator('a[href^="/billing/invoices/"]').count(),0);
+        assert.equal(await page.getByRole('link',{name:'Review invoices and payment status',exact:true}).getAttribute('href'),'/dashboard#invoices');
+        assert.equal(posts.length,1);
         state = 'history'; await page.goto('https://trial.example.test/trials/1');
         const history = page.getByRole('region', { name: 'Recorded trial activity' });
         assert.equal(await history.locator('li').count(), 25);

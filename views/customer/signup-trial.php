@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$accepted, $event, $history, $identity, $planId] = $scope('accepted', 'event', 'history', 'identity', 'planId');
-    [$progress, $record, $terms] = $scope('progress', 'record', 'terms');
+    [$progress, $record, $terms, $trialInvoiceId] = $scope('progress', 'record', 'terms', 'trialInvoiceId');
 }
 ?><div class="container py-3 text-break site-trial-page site-workspace" style="max-width:52rem">
     <?php require __DIR__ . '/partials/trial-terms-style.php'; ?>
@@ -13,7 +13,8 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
         // The recorded period can end before cancellation or conversion is recorded.
         $trialEnded = $showCancellation && ($progress['state'] ?? null) === 'ended';
         $trialStatus = $trialEnded ? 'Ended' : ([
-            'pending' => 'Requested', 'active' => 'Active', 'canceled' => 'Canceled', 'converted' => 'Invoiced',
+            'pending' => 'Requested', 'active' => 'Active', 'canceled' => 'Canceled',
+            'converted' => isset($trialInvoiceId) ? 'Invoiced' : 'Conversion recorded',
         ][$record['status']] ?? 'Check status');
         ?>
         <header class="site-trial-heading">
@@ -52,8 +53,13 @@ if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope i
             <p role="status">This trial was canceled. No invoice will be created from this trial.</p>
             <?php if ($record['canceled_at'] !== null): ?><p>Canceled <time datetime="<?= e(str_replace(' ','T',$record['canceled_at']).'Z') ?>"><?= e($record['canceled_at']) ?> UTC</time>.</p><?php endif; ?>
         <?php elseif ($record['status'] === 'converted'): ?>
-            <p role="status">Your trial ended and an invoice was created. Check your dashboard for payment status. The paid service period starts only after payment.</p>
-            <p><a class="btn btn-primary" href="/dashboard#invoices">Review invoices and payment status</a></p>
+            <?php if (isset($trialInvoiceId)): ?>
+                <p role="status">Your trial ended and an invoice was created. The paid service period starts only after payment.</p>
+                <p><a class="btn btn-primary" href="/billing/invoices/<?= (int)$trialInvoiceId ?>">Review trial invoice #<?= (int)$trialInvoiceId ?></a></p>
+            <?php else: ?>
+                <p role="status">Your trial conversion is recorded. The linked invoice could not be verified. Check your dashboard or contact support before trying to pay.</p>
+                <p><a class="btn btn-primary" href="/dashboard#invoices">Review invoices and payment status</a></p>
+            <?php endif; ?>
         <?php elseif ($record['status'] === 'active'): ?>
             <p role="status">Your trial is active. If it is still active when it ends, an unpaid invoice will be created automatically. The paid service period starts only after payment. You will not be charged automatically.</p>
         <?php else: ?>

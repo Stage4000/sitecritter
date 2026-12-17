@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 use App\Services\TrialProgress;
 
-$renderTrialBilling = static function (string $state, ?string $databaseNow = null): string {
+$renderTrialBilling = static function (string $state, ?string $databaseNow = null, ?int $trialInvoiceId = null): string {
     $accepted = [
         'product_name' => 'Website hosting', 'plan_name' => 'Starter', 'paid_amount' => '12.70',
         'trial_starts_at' => '2026-12-01 12:00:00', 'trial_ends_at' => '2026-12-15 12:00:00',
@@ -37,18 +37,26 @@ return [
         }
     },
     'Converted trial links directly to recorded invoices without starting checkout or claiming payment' => static function () use ($renderTrialBilling): void {
-        $html = $renderTrialBilling('converted');
+        $html = $renderTrialBilling('converted', null, 42);
         $document = new DOMDocument();
         $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
         $xpath = new DOMXPath($document);
-        $links = $xpath->query('//a[@href="/dashboard#invoices"]');
+        $links = $xpath->query('//a[@href="/billing/invoices/42"]');
         if ($links === false) { throw new RuntimeException('Invoice link query failed.'); }
         test_assert_same(1, $links->length);
-        test_assert_same('Review invoices and payment status', (string) $xpath->evaluate('normalize-space(//a[@href="/dashboard#invoices"])'));
+        test_assert_same('Review trial invoice #42', (string) $xpath->evaluate('normalize-space(//a[@href="/billing/invoices/42"])'));
         test_assert_true(str_contains($html, 'The paid service period starts only after payment.'));
         test_assert_true(str_contains($html, '$12.70 USD per month'));
         test_assert_same(2, (int) $xpath->evaluate('count(//dl//time[@datetime])'));
         test_assert_same(0, (int) $xpath->evaluate('count(//form)'));
+    },
+    'A converted trial with unverified invoice evidence shows the dashboard fallback without inferring payment' => static function () use ($renderTrialBilling): void {
+        $html = $renderTrialBilling('converted');
+        test_assert_true(str_contains($html, 'The linked invoice could not be verified.'));
+        test_assert_true(str_contains($html, 'href="/dashboard#invoices"'));
+        test_assert_true(!str_contains($html, 'an invoice was created'));
+        test_assert_true(!str_contains($html, '/billing/invoices/'));
+        test_assert_true(!str_contains($html, '<form'));
     },
     'Unconverted trials keep explicit native cancellation and do not imply an invoice exists' => static function () use ($renderTrialBilling): void {
         foreach (['pending', 'active', 'canceled'] as $state) {
