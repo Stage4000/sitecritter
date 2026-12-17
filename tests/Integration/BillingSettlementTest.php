@@ -588,6 +588,31 @@ try {
     }
     echo "[PASS] Foreign service or subscription and duplicate order links cannot publish payment or reactivation\n";
 
+    $paymentEvidenceCheckout = new \App\Services\BillingService($app,
+        new \App\Services\StripeService('synthetic-key', 'whsec_disposable_settlement', static function (): never {
+            throw new LogicException('Checkout unexpectedly contacted its synthetic transport.');
+        }));
+    foreach (['date', 'row'] as $evidence) {
+        $service = settlement_suspended_service($pdo);
+        $conflictingInvoice = settlement_renewal($pdo, $service, 1);
+        if ($evidence === 'date') {
+            $pdo->exec("UPDATE invoices SET paid_at=NOW() WHERE id=$conflictingInvoice");
+        } else {
+            $pdo->exec("INSERT INTO payments(invoice_id,amount,gateway,reference,paid_at,created_at)
+                VALUES ($conflictingInvoice,90,'stripe','cs_saved_payment_evidence',NOW(),NOW())");
+        }
+        $invoiceBefore = $pdo->query("SELECT * FROM invoices WHERE id=$conflictingInvoice")->fetch(PDO::FETCH_ASSOC);
+        $paymentsBefore = $pdo->query("SELECT * FROM payments WHERE invoice_id=$conflictingInvoice")->fetchAll(PDO::FETCH_ASSOC);
+        test_assert_throws(static fn () => $paymentEvidenceCheckout->startStripeCheckoutForCustomer(1,$conflictingInvoice,null),
+            RuntimeException::class, 'Check with support before paying again.');
+        test_assert_same($invoiceBefore, $pdo->query("SELECT * FROM invoices WHERE id=$conflictingInvoice")->fetch(PDO::FETCH_ASSOC));
+        test_assert_same($paymentsBefore, $pdo->query("SELECT * FROM payments WHERE invoice_id=$conflictingInvoice")->fetchAll(PDO::FETCH_ASSOC));
+        test_assert_same(0,(int) $pdo->query("SELECT COUNT(*) FROM invoice_stripe_checkout_attempts WHERE invoice_id=$conflictingInvoice")->fetchColumn());
+        test_assert_same([],settlement_reactivation_jobs($pdo,$service));
+        test_assert_same(false,$pdo->inTransaction());
+    }
+    echo "[PASS] Local payment evidence blocks Checkout before any reservation or provider activity\n";
+
     $service = settlement_suspended_service($pdo);
     $guardedInvoice = settlement_renewal($pdo, $service, 1);
     $noSigning = new \App\Services\BillingService($app,

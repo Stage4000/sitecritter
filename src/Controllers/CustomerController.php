@@ -495,7 +495,8 @@ class CustomerController
         $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name, s.status AS billed_service_status' : '';
         $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT i.*, o.order_type' . $serviceColumns . '
+            'SELECT i.*, o.order_type,
+                    EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment' . $serviceColumns . '
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . $serviceJoin . '
              WHERE i.customer_id = :customer_id

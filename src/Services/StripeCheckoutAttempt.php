@@ -33,12 +33,20 @@ final class StripeCheckoutAttempt
                 $reserve = $pdo->prepare('UPDATE invoices SET id=id WHERE id=? AND customer_id=?');
                 $reserve->execute([$invoice,$customer]);
             }
-            $locked = $pdo->prepare('SELECT status,stripe_checkout_exposure FROM invoices WHERE id=? AND customer_id=?'
+            $locked = $pdo->prepare('SELECT status,paid_at,stripe_checkout_exposure FROM invoices WHERE id=? AND customer_id=?'
                 . ($mysql ? ' FOR UPDATE' : ''));
             $locked->execute([$invoice,$customer]);
             $row = $locked->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
             if ($row === null || !in_array($row['status'] ?? null,['unpaid','overdue'],true)) {
                 throw new RuntimeException('Invoice is not awaiting payment.');
+            }
+            // Settlement also takes the invoice lock before it writes a payment.
+            // Read payment evidence after the lock, not in a consistent-read
+            // subquery that could see a snapshot taken while waiting for it.
+            $payment = $pdo->prepare('SELECT EXISTS(SELECT 1 FROM payments WHERE invoice_id=?)');
+            $payment->execute([$invoice]);
+            if (InvoicePaymentEvidence::needsReview($row['status'], $row['paid_at'], $payment->fetchColumn())) {
+                throw new RuntimeException('Payment information is already recorded. Check with support before paying again.');
             }
             $current = self::find($pdo,$invoice,$customer,$fingerprint);
             if ($current === null) {

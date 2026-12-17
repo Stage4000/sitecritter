@@ -203,6 +203,23 @@ for(const [width,theme,columns] of [[320,'dark',1],[768,'light',1],[1200,'light'
     await fits(page);
 });
 
+test('saved payment evidence replaces checkout on only its own open dashboard invoices',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1&checkout_saved_payment_fixture=1&checkout_invoice=47&payment=cancelled#invoice-47');
+    for (const id of [47,48]) {
+        const row=page.locator('#invoice-'+id);
+        const notice=row.getByRole('status');
+        assert.equal(await notice.count(),1);
+        assert.match(await notice.innerText(),new RegExp('Payment information is already recorded[\\s\\S]*invoice #'+id));
+        assert.equal(await row.locator('form[action="/billing/checkout"]').count(),0);
+        assert.doesNotMatch(await row.innerText(),/12:30:00|still awaiting payment/);
+    }
+    assert.equal(await page.locator('#invoice-41').getByRole('button',{name:'Pay with Stripe'}).count(),1);
+    assert.match(await page.locator('#invoice-42').getByRole('status').innerText(),/Checkout needs review/);
+    assert.equal(await page.locator('#invoice-43').getByText('Payment information is already recorded.',{exact:true}).count(),0);
+    await fits(page);
+});
+
 test('checkout review stays on the exact overdue invoice and leaves other payment options alone',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1#invoice-42');
