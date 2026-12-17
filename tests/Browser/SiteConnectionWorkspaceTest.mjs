@@ -263,12 +263,17 @@ test('Compare an older saved check with the latest result without running anothe
     assert.match(await expiry.innerText(),/dates alone do not confirm renewal/);
     assert.doesNotMatch(await regular.innerText(),/No result changed[.]/);
     const history=page.locator('#connection-history');
-    await activate(page,history.locator(':scope > summary'));
+    const latestId=Number(new URL(previousPath,origin).searchParams.get('summary_check'));
+    const historyPage=path+'?before='+latestId+'&history=1&history_scope=current#connection-history';
+    await page.goto(origin+historyPage);
+    assert.equal(await history.getAttribute('open'),'');
+    assert.equal(await history.getByRole('link',{name:'Current verification file'}).getAttribute('aria-current'),'page');
+    assert.equal(await history.locator('.connection-history-entry').count(),2);
     const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
     await activate(page,earlier.locator('summary'));
     const compare=earlier.getByRole('link',{name:/Compare saved check #[0-9]+ with the latest result/});
     const target=await compare.getAttribute('href');
-    assert.match(target,/compare_check=[0-9]+#connection-comparison$/);
+    assert.match(target,/compare_check=[0-9]+&before=[0-9]+&history=1&history_scope=current#connection-comparison$/);
     const prior=await call({op:'state'});
     const posts=requests.filter(x=>x.method==='POST').length;
     await Promise.all([page.waitForURL(origin+target),activate(page,compare)]);
@@ -283,6 +288,13 @@ test('Compare an older saved check with the latest result without running anothe
     assert.equal(rejected.status(),404);
     assert.doesNotMatch(await rejected.text(),/example[.]com|verification file bytes/);
     await capture('selected-check-comparison');
+    const back=selected.getByRole('link',{name:'Back to these saved checks'});
+    assert.equal(await back.getAttribute('href'),historyPage);
+    await Promise.all([page.waitForURL(origin+historyPage),activate(page,back)]);
+    assert.equal(await history.getAttribute('open'),'');
+    assert.equal(await history.locator('.connection-history-entry').count(),2);
+    assert.deepEqual(await call({op:'state'}),prior);
+    assert.equal(requests.filter(x=>x.method==='POST').length,posts);
 });
 
 test('Previous check keeps its own downloadable result after a newer check', {timeout:60000}, async t=>{
