@@ -211,7 +211,10 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
             <p>If the settings look right, contact SiteCritter support.</p>
         <?php endif; ?>
     <?php endif; ?>
-    <?php if ($messageEmailState === 'disabled'): ?>
+    <?php if ($messageEmailState === 'not_recorded'): ?>
+        <p>The visitor’s message is saved here. There’s no saved record that tells us whether an email alert was sent.</p>
+        <p>If you expected an alert, check the receiving inbox.<?php if ($messageCanReplyByEmail): ?> You can still reply to the visitor directly.<?php endif; ?></p>
+    <?php elseif ($messageEmailState === 'disabled'): ?>
         <p>No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.</p>
         <?php if ($canChangeInbox ?? false): ?>
             <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings?from_message=' . (int)$message['id']) ?>">Set up email alerts for future messages</a>

@@ -1541,6 +1541,28 @@ test('a Forms owner reviews a message and resets it without archiving, sending o
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('a saved Forms message with no alert record does not imply it was never sent', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    const base={method:'GET',path:'/services/10/forms',customer:1};
+    await fixture({...base,siteAlerts:true,seedInbox:true,seedAlertAttention:true});
+    await page.goto(inbox);
+    await page.getByRole('link',{name:/Sample visitor 26/}).press('Enter');
+    await page.waitForURL(inbox+'/26');
+    const status=page.locator('.site-message-delivery');
+    await status.locator('summary').press('Enter');
+    await status.getByText('No email status recorded',{exact:true}).waitFor();
+    await status.getByText(/The visitor’s message is saved here. There’s no saved record that tells us whether an email alert was sent/).waitFor({timeout:4000});
+    await status.getByText(/If you expected an alert, check the receiving inbox. You can still reply to the visitor directly/).waitFor();
+    assert.equal(await status.getByText(/sample-recipient@example[.]test/).count(),0);
+    assert.equal(await status.getByRole('button',{name:'Try this email alert'}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Reply by email',exact:true}).count(),1);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'#website-message-26');
+    assert.equal(await page.getByRole('link',{name:'Failed or unconfirmed alerts',exact:true}).locator('[aria-hidden=true]').innerText(),'(1)');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
+});
+
 test('a long-unconfirmed Forms alert appears for review without a resend at 320px', async t => {
     const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
     const input={method:'GET',path:'/services/10/forms',customer:1};
