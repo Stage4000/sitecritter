@@ -115,8 +115,8 @@
                 return $backupHistoryPath . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
             };
             $visibleHistoryIds = array_map(static fn (array $entry): int|false => $backupReference($entry['id'] ?? null), $backupHistory);
-            $backupLink = static function (int $id) use ($historyFiltered, $visibleHistoryIds, $statusRows, $backupReference, $perPage, $pageUrl, $savedStatusFilter, $backupHistoryPath): string {
-                if (!$historyFiltered && in_array($id, $visibleHistoryIds, true)) {
+            $backupLink = static function (int $id) use ($visibleHistoryIds, $statusRows, $backupReference, $perPage, $pageUrl, $savedStatusFilter, $backupHistoryPath): string {
+                if (in_array($id, $visibleHistoryIds, true)) {
                     return '#backup-record-' . $id;
                 }
                 foreach (array_values($statusRows) as $position => $entry) {
@@ -304,7 +304,7 @@
                                 <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
                                     <p class="small mb-2"><?= e($note) ?></p>
                                 <?php endif; ?>
-                                <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>?backup_reference=<?= $latestRestoreBackup ?>#backup-history">Show backup #<?= $latestRestoreBackup ?></a>
+                                <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>?backup_reference=<?= $latestRestoreBackup ?>#backup-record-<?= $latestRestoreBackup ?>">Show backup #<?= $latestRestoreBackup ?></a>
                                 <?php if (!empty($showSavedBackupDownloads)): ?>
                                     <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
                                 <?php endif; ?>
