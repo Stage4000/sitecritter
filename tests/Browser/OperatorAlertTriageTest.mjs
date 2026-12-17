@@ -416,6 +416,30 @@ test('saved request error detail returns to the same older page without JavaScri
     await fits(page);
 });
 
+test('operators can open saved references straight from a retained category count', {timeout:30000}, async t=>{
+    const {page,fixture,responses,posts}=await environment(t,320,false,'dark',true);
+    await page.goto(origin+queue+'?request_ref=');
+    const summary=page.getByRole('region',{name:'Saved platform errors'});
+    const direct=summary.getByRole('link',{name:'Browse database error references',exact:true});
+    await direct.waitFor({timeout:4000});
+    const ref='1a2b3c4d5e6f101112131415';
+    assert.doesNotMatch(await summary.innerHTML(),new RegExp(ref));
+    assert.equal(await summary.getByRole('link',{name:'Browse application type error references',exact:true}).count(),0);
+    const href=queue+'?request_ref=&browse_error_refs=1&error_category=database';
+    assert.equal(await direct.getAttribute('href'),href);
+    assert.ok((await direct.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL(origin+href),activate(page,direct)]);
+    const results=page.getByRole('region',{name:'Saved error references'});
+    assert.equal(await results.getByLabel('Error category',{exact:true}).inputValue(),'database');
+    assert.deepEqual(await results.getByRole('list',{name:'Saved request error references'}).getByRole('link').allTextContents(),['Reference '+ref]);
+    assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+    assert.equal(posts.length,0);
+    const denied=await fixture({path:href,actor:3});
+    assert.equal(denied.status,403);
+    assert.doesNotMatch(denied.body,new RegExp(ref));
+    await fits(page);
+});
+
 test('saved error category prepaginates and survives an exact detail return without scripts', {timeout:30000}, async t=>{
     const {page,fixture,responses,posts}=await environment(t,320,false,'dark',true);
     await fixture({journalSize:'near'});
