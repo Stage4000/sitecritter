@@ -15,6 +15,14 @@ try {
         if(isset($input['privateEdit'])) {
             $fixture->pdo->prepare('UPDATE website_store_products SET name=?,description=?,revision=revision+1 WHERE id=100')->execute([$input['privateEdit']['name'],$input['privateEdit']['description']]);
         }
+        if (isset($input['privateName'])) {
+            $fixture->pdo->prepare('UPDATE website_store_products SET name=?,revision=revision+1 WHERE id=100')
+                ->execute([$input['privateName']]);
+        }
+        if (($input['invalidatePriorCatalog'] ?? false) === true) {
+            $fixture->pdo->prepare('UPDATE store_catalog_publications SET snapshot_sha256=? WHERE website_id=20')
+                ->execute([str_repeat('0', 64)]);
+        }
         if (isset($input['privatePrice'])) {
             $fixture->pdo->prepare('UPDATE website_store_products SET price_usd=?,revision=revision+1 WHERE id=100')
                 ->execute([$input['privatePrice']]);

@@ -85,6 +85,7 @@ final class StoreCatalogPublicationService
                 $dto['publishedPriceChanges'] = $changes['prices'] ?? null;
                 $dto['publishedMembershipChanges'] = $changes['membership'] ?? null;
                 $dto['publishedOptionChanges'] = $changes['options'] ?? null;
+                $dto['publishedNameChanges'] = $changes['names'] ?? null;
             }
             return $dto;
         });
@@ -592,6 +593,7 @@ final class StoreCatalogPublicationService
      * @return array{
      *     prices:list<array{id:int,name:string,published:string,proposed:string}>,
      *     membership:array{added:list<array{id:int,name:string}>,removed:list<string>},
+     *     names:list<array{id:int,previous:string,current:string}>,
      *     options:list<array{id:int,name:string,renamed:list<array{previous:string,current:string}>,added:list<string>,removed:list<string>}>
      * }|null
      */
@@ -607,12 +609,15 @@ final class StoreCatalogPublicationService
         $newProducts = $proposed['products'];
         $previous = array_column($oldProducts, null, 'id');
         $proposedIds = array_fill_keys(array_column($newProducts, 'id'), true);
-        $prices = $added = $removed = $options = [];
+        $prices = $added = $removed = $options = $names = [];
         foreach ($newProducts as $product) {
             $old = $previous[$product['id']] ?? null;
             if ($old === null) {
                 $added[] = ['id'=>$product['id'], 'name'=>$product['name']];
                 continue;
+            }
+            if ($old['name'] !== $product['name']) {
+                $names[] = ['id'=>$product['id'], 'previous'=>$old['name'], 'current'=>$product['name']];
             }
             if ($old['price'] !== $product['price']) {
                 $prices[] = ['id'=>$product['id'], 'name'=>$product['name'], 'published'=>$old['price'], 'proposed'=>$product['price']];
@@ -627,7 +632,7 @@ final class StoreCatalogPublicationService
                 $removed[] = $product['name'];
             }
         }
-        return ['prices'=>$prices, 'membership'=>['added'=>$added, 'removed'=>$removed], 'options'=>$options];
+        return ['prices'=>$prices, 'membership'=>['added'=>$added, 'removed'=>$removed], 'options'=>$options, 'names'=>$names];
     }
 
     /**
