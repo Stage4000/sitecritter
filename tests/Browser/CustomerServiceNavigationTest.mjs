@@ -1058,6 +1058,7 @@ test('scheduled paid hosting and current billing coverage keep their own invoice
     assert.match(await coverage.innerText(),/This paid period has not started yet/);
     assert.equal(await coverage.getByRole('link',{name:'View invoice #125',exact:true}).getAttribute('href'),'/billing/invoices/125');
     assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),1);
+    assert.equal(await coverage.getByText(/No paid period covering today could be verified/).count(),0);
     assert.equal(await coverage.locator('form,button').count(),0);
     await fits(page);
     await follow(page,coverage.getByRole('link',{name:'View current-period invoice #101',exact:true}),origin+'/billing/invoices/101');
@@ -1065,6 +1066,14 @@ test('scheduled paid hosting and current billing coverage keep their own invoice
     await page.goto(service+'?coverage_fixture=upcoming-uncertain');
     assert.equal(await coverage.getByRole('heading',{name:'Current recorded paid period',exact:true}).count(),0);
     assert.equal(await coverage.getByRole('link',{name:/current-period invoice/}).count(),0);
+    await coverage.getByText('No paid period covering today could be verified from the saved invoices. This doesn’t mean a payment is due.',{exact:true}).waitFor({timeout:4000});
+    const history=coverage.getByRole('link',{name:'Review invoice history',exact:true});
+    assert.equal(await history.getAttribute('href'),'/dashboard#invoices');
+    assert.equal(await coverage.locator('form,button').count(),0);
+    await follow(page,history,origin+'/dashboard#invoices');
+    const invoiceHeading=page.getByRole('heading',{name:'Invoices',exact:true});
+    await invoiceHeading.waitFor();
+    assert.equal(await invoiceHeading.getAttribute('id'),'invoices');
     await page.goto(service+'?coverage_fixture=upcoming-support');
     assert.equal(await coverage.count(),0);
 });
