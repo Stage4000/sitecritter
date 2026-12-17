@@ -9,6 +9,8 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     [$requestFailureReturnBefore, $requestReferenceReturnUrl] = $scope('requestFailureReturnBefore', 'requestReferenceReturnUrl');
 }
 ?><?php if (isset($requestReferenceLookup)): ?>
+<?php // The private journal has already validated the canonical UTC format. ?>
+<?php $referenceViewNowUtc = gmdate('Y-m-d\TH:i:s\Z'); ?>
 <div class="container py-4 site-admin operator-alerts">
     <link rel="stylesheet" href="/assets/operator-alerts.css">
     <header class="site-module-header">
@@ -127,6 +129,9 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                             <li class="border-top py-3">
                                 <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>&amp;return_before=<?= e($requestFailureReturnBefore ?? '') ?><?= $category !== '' ? '&amp;return_category=' . e($category) : '' ?>">Reference <?= e($saved['reference']) ?></a>
                                 <span class="d-block small text-muted"><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time> · <?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></span>
+                                <?php if (strcmp($saved['time'], $referenceViewNowUtc) > 0): ?>
+                                    <span class="d-block small fw-semibold">Future timestamp</span>
+                                <?php endif; ?>
                             </li>
                         <?php endforeach; ?>
                     </ol>
@@ -155,6 +160,9 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                 <dt>Recorded in UTC</dt><dd><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time></dd>
                 <dt>Category</dt><dd><?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></dd>
             </dl>
+            <?php if (strcmp($saved['time'], $referenceViewNowUtc) > 0): ?>
+                <p class="mt-2 mb-0">This timestamp is ahead of the server clock. The record is retained but excluded from recent counts.</p>
+            <?php endif; ?>
         </section>
     <?php elseif ($requestReferenceLookup['status'] !== 'start'): ?>
         <section class="site-empty-state mt-3" aria-live="polite">
