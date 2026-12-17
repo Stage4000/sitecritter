@@ -206,6 +206,10 @@ for(const [width,theme,columns] of [[320,'dark',1],[768,'light',1],[1200,'light'
 test('saved payment evidence replaces checkout on only its own open dashboard invoices',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1&checkout_review_fixture=1&checkout_saved_payment_fixture=1&checkout_invoice=47&payment=cancelled#invoice-47');
+    const totals=page.locator('section[aria-labelledby="invoices-payment-heading"]');
+    const totalNote=totals.getByText('This saved total includes invoices that need payment review. Check the notices below before trying to pay again.',{exact:true});
+    assert.equal(await totalNote.count(),1);
+    assert.match(await totals.innerText(),/Total on matching unpaid and overdue invoices:/);
     for (const id of [47,48]) {
         const row=page.locator('#invoice-'+id);
         const notice=row.getByRole('status');
@@ -218,6 +222,8 @@ test('saved payment evidence replaces checkout on only its own open dashboard in
     assert.match(await page.locator('#invoice-42').getByRole('status').innerText(),/Checkout needs review/);
     assert.equal(await page.locator('#invoice-43').getByText('Payment information is already recorded.',{exact:true}).count(),0);
     await fits(page);
+    await page.goto(origin+'/dashboard?invoice_fixture=1');
+    assert.equal(await totalNote.count(),0,'Ordinary unpaid invoices do not show a review warning');
 });
 
 test('checkout review stays on the exact overdue invoice and leaves other payment options alone',async t=>{
