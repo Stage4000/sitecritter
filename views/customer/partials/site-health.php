@@ -160,7 +160,7 @@ $reviewSummary = $reviewFirst !== null
             <details class="site-health-share-summary border rounded p-3 mb-3">
                 <summary class="health-manual-summary">Copy a launch summary</summary>
                 <?php
-                    // Only copy the reviewed status labels and saved times. Keep
+                    // Copy reviewed status labels, saved times and fixed coverage guidance. Keep
                     // addresses, IDs, URLs, verification details and hold reasons
                     // in the private workspace, not in text meant to be shared.
                     $shareLines = [
@@ -177,6 +177,9 @@ $reviewSummary = $reviewFirst !== null
                             $shareLine .= ' | ' . $shareCheck['record_label'] . ': ' . $shareCheck['recorded_at'];
                         }
                         $shareLines[] = $shareLine;
+                        if (isset($shareCheck['share_coverage'])) {
+                            $shareLines[] = 'Backup coverage: ' . $shareCheck['share_coverage'];
+                        }
                     }
                     if ($nextReview !== null) {
                         $shareLines[] = '';
