@@ -48,9 +48,14 @@ class FormService
         . " AND HEX(j.status)=HEX('running') AND j.attempts > 0 AND j.reserved_by <> ''
           AND j.reserved_at <= alert_window.stale_before))";
     /** @var string */
+    private const WAITING_QUEUED_ALERT = "(EXISTS (SELECT 1 FROM jobs j WHERE " . self::EXACT_UNCLAIMED_ALERT
+        . " AND HEX(j.status)=HEX('queued') AND j.reserved_at IS NULL AND j.reserved_by IS NULL
+          AND j.attempts < j.max_attempts AND j.available_at <= alert_window.stale_before))";
+    /** @var string */
     private const ATTENTION_STATE = "(d.state IN ('failed_preflight', 'unknown')
         OR (d.state = 'sending' AND d.updated_at <= alert_window.stale_before)
-        OR " . self::STOPPED_QUEUED_ALERT . " OR " . self::DELAYED_QUEUED_ALERT . ")";
+        OR " . self::STOPPED_QUEUED_ALERT . " OR " . self::DELAYED_QUEUED_ALERT
+        . " OR " . self::WAITING_QUEUED_ALERT . ")";
     /** @var string */
     private const ATTENTION_WINDOW_JOIN = ' CROSS JOIN (SELECT :email_stale_before AS stale_before) alert_window ';
 
@@ -191,7 +196,8 @@ class FormService
                        m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,CASE WHEN " . self::STOPPED_QUEUED_ALERT . " THEN 'queue_stopped'
-                       WHEN " . self::DELAYED_QUEUED_ALERT . " THEN 'queue_delayed' ELSE d.state END AS email_state,
+                       WHEN " . self::DELAYED_QUEUED_ALERT . " THEN 'queue_delayed'
+                       WHEN " . self::WAITING_QUEUED_ALERT . " THEN 'queue_waiting' ELSE d.state END AS email_state,
                        d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient, CASE WHEN " . self::ATTENTION_STATE . " THEN 1 ELSE 0 END AS email_needs_attention";
         $scopeSql = "

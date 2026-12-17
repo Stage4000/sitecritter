@@ -52,7 +52,33 @@ try {
     test_assert_same([],$mismatch['messages']);
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     echo "[PASS] MariaDB alert attention totals stay bound to the saved receipt and current account without enqueuing mail\n";$passed++;
+    $pdo->beginTransaction();
+    try {
+        $intent=(int)$pdo->query('SELECT id FROM form_delivery_intents')->fetchColumn();
+        $job=$app->queue()->dispatch('forms.deliver',['intent_id'=>$intent]);
+        $pdo->prepare("UPDATE form_delivery_intents SET customer_id=1,state='queued',job_id=? WHERE id=?")->execute([$job,$intent]);
+        $due=$pdo->prepare('UPDATE jobs SET available_at=? WHERE id=?');
+        foreach (['2099-01-01 00:00:00'=>false,'2000-01-01 00:00:00'=>true] as $when=>$isOverdue) {
+            $due->execute([$when,$job]);
+            $beforeJobs=$pdo->query('SELECT * FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+            $beforeIntents=$pdo->query('SELECT * FROM form_delivery_intents')->fetchAll(PDO::FETCH_ASSOC);
+            $beforeReceipts=$pdo->query('SELECT * FROM website_form_submissions')->fetchAll(PDO::FETCH_ASSOC);
+            $workspace=$app->forms()->workspace(1,10,alertAttention:true);
+            test_assert_same(['inbox'=>$isOverdue?1:0,'archive'=>0],$workspace['alertAttentionCounts']);
+            test_assert_same($isOverdue?1:0,count($workspace['messages']));
+            if ($isOverdue) {
+                test_assert_same('queue_waiting',$workspace['messages'][0]['email_state']);
+                test_assert_true(!(bool)$workspace['messages'][0]['email_can_retry']);
+            }
+            test_assert_same($beforeJobs,$pdo->query('SELECT * FROM jobs')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($beforeIntents,$pdo->query('SELECT * FROM form_delivery_intents')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($beforeReceipts,$pdo->query('SELECT * FROM website_form_submissions')->fetchAll(PDO::FETCH_ASSOC));
+        }
+    } finally {
+        $pdo->rollBack();
+    }
     $pdo->exec("UPDATE form_delivery_intents SET customer_id=1,state='disabled'");
+    echo "[PASS] MariaDB overdue unclaimed alert is visible without changing its queue job or saved receipt\n";$passed++;
     $otherConnection = new PDO($dsn . ';dbname=' . $database, $user, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false,
     ]);
