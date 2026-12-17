@@ -423,6 +423,7 @@ final class BlogController
         }
         if ($mode === 'preview' && $id !== null) {
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
+            /** @var mixed $plannerSection */
             $plannerSection = $r->input('planner_from');
             if (is_string($plannerSection) && in_array($plannerSection, ['plans', 'drafts'], true)) {
                 $return = \App\Services\BlogPlannerQuery::returnContext($r->only([
