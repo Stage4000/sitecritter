@@ -67,6 +67,16 @@ function clearUnreadActivity(){
  $('unread-activity-more').hidden=true;
  $('unread-activity-empty').hidden=false;
 }
+function reconcileActivityRows(panel,list,rows){
+ const focused=list.contains(document.activeElement)?document.activeElement:null;
+ const retained=new Set(rows);
+ // Remove old rows first so the links below them stay in place.
+ for(const old of [...list.children])if(!retained.has(old))old.remove();
+ for(let index=0;index<rows.length;index++)if(list.children[index]!==rows[index])list.insertBefore(rows[index],list.children[index]||null);
+ if(!focused)return;
+ if(!list.contains(focused))panel.querySelector('summary').focus({preventScroll:true});
+ else if(document.activeElement!==focused)focused.focus({preventScroll:true});
+}
 function showUnreadActivity(activity){
  if(!activity||!Array.isArray(activity.items)){clearUnreadActivity();return}
  const panel=$('unread-activity'),list=$('unread-activity-list');
@@ -87,10 +97,7 @@ function showUnreadActivity(activity){
   }
   rows.push(row);
  }
- const focused=document.activeElement;
- for(let index=0;index<rows.length;index++)if(list.children[index]!==rows[index])list.insertBefore(rows[index],list.children[index]||null);
- for(const old of [...list.children])if(!rows.includes(old))old.remove();
- if(!focused.isConnected)panel.querySelector('summary').focus({preventScroll:true});
+ reconcileActivityRows(panel,list,rows);
  $('unread-activity-empty').hidden=rows.length>0;
  $('unread-activity-more').hidden=activity.has_more!==true;
  const summary=panel.querySelector('summary');
@@ -126,10 +133,7 @@ function showAssignmentActivity(activity){
   if(link.textContent!==label)link.textContent=label;
   rows.push(row);
  }
- const focused=document.activeElement;
- for(let index=0;index<rows.length;index++)if(list.children[index]!==rows[index])list.insertBefore(rows[index],list.children[index]||null);
- for(const old of [...list.children])if(!rows.includes(old))old.remove();
- if(!focused.isConnected)panel.querySelector('summary').focus({preventScroll:true});
+ reconcileActivityRows(panel,list,rows);
  $('assignment-activity-empty').hidden=rows.length>0;
  $('assignment-activity-more').hidden=activity.has_more!==true;
  const summary=panel.querySelector('summary');
