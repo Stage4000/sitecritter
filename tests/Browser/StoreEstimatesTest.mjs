@@ -200,13 +200,32 @@ test('price changes are compared and accepted explicitly before a new copy while
     await review.getByRole('heading',{name:'Review current item terms'}).waitFor();
     await review.getByRole('region',{name:'Saved working terms',exact:true}).getByText('19.90 USD',{exact:true}).waitFor();
     await review.getByRole('region',{name:'Current catalog terms',exact:true}).getByText('25.00 USD',{exact:true}).waitFor();
+    const impact=review.getByRole('region',{name:'Compare item totals for the saved quantity',exact:true});
+    assert.equal(await impact.count(),1,'Show what the price change means for the units already saved');
+    assert.match(await impact.innerText(),/2 units[\s\S]*39\.80 USD[\s\S]*50\.00 USD[\s\S]*10\.20 USD more/);
     await review.getByLabel('Quantity with current terms',{exact:true}).fill('3');
+    assert.match(await impact.innerText(),/2 units[\s\S]*50\.00 USD/,'A same-quantity comparison must not be presented as the new form total');
     await keyboard(review,review.getByRole('button',{name:'Accept current terms for this item',exact:true}));await review.getByRole('heading',{name:'Working estimate 1'}).waitFor();
     await keyboard(review,review.getByRole('button',{name:'Save fixed copy',exact:true}));await review.getByRole('heading',{name:'Fixed estimate copy 2'}).waitFor();
     await review.getByRole('region',{name:'Saved item total',exact:true}).getByText('75.00 USD',{exact:true}).waitFor();
     await page.goto(origin+estimates+'/1/copies/1');await page.getByRole('region',{name:'Saved item total',exact:true}).getByText('39.80 USD',{exact:true}).waitFor();
     assert.deepEqual(responses.at(-1).state.website_store_estimate_copy_lines.filter(line=>Number(line.copy_id)===1),original);
     noCommerce(responses.at(-1).state);await fits(review);
+});
+
+test('terms review does not compare an item total for more units than recorded stock',async t=>{
+    const {page,context,fixture}=await environment(t,320,false);
+    await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');
+    assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/1',form:{...option,revision:'1',stock_quantity:'1'}})).status,302);
+    const before=(await fixture({method:'GET',path:estimates+'/1'})).state;
+    await page.goto(origin+estimates+'/1');
+    const [review]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:/^Review current terms/}))]);
+    await review.getByRole('heading',{name:'Review current item terms'}).waitFor();
+    await review.getByRole('alert').filter({hasText:/saved quantity exceeds recorded stock/}).waitFor();
+    assert.equal(await review.getByRole('region',{name:'Compare item totals for the saved quantity',exact:true}).count(),0);
+    assert.equal(await review.getByLabel('Quantity with current terms',{exact:true}).inputValue(),'2');
+    assert.deepEqual((await fixture({method:'GET',path:estimates+'/1'})).state,before);
+    await fits(review);
 });
 
 test('a real commit with a lost acknowledgement pauses and a matching replay cannot duplicate it',async t=>{

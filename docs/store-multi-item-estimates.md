@@ -16,8 +16,9 @@ existing checkout drafts and their snapshots are unchanged.
    estimate** saves all entered quantities together. **Save fixed copy** includes
    all entered values and freezes the result in the same transaction.
 5. If catalog terms changed, open **Review current terms**. Compare the saved and
-   current item, SKU, unit price and recorded stock. Explicitly accept the current
-   terms and quantity. Missing items/options must be removed or selected again;
+   current item, SKU, unit price and recorded stock. When available, compare the
+   item totals for the same saved quantity, without treating edits to the form
+   as saved or reserving any stock. Explicitly accept the current terms and quantity. Missing items/options must be removed or selected again;
    the workspace never substitutes another option automatically.
 6. Review the fixed copy and its item total. Later working edits, removals and
    catalog changes do not alter that copy. The fixed-copy history has cursor

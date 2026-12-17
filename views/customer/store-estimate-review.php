@@ -2,6 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/store-estimate-review' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $canEdit, $current, $entry, $estimate] = $scope('authUser', 'canEdit', 'current', 'entry', 'estimate');
+    [$currentSubtotalMinor, $savedQuantityExceedsStock] = $scope('currentSubtotalMinor', 'savedQuantityExceedsStock');
     [$estimateCopyView, $estimateHeading, $estimatePath, $estimatesPath, $formKey] = $scope('estimateCopyView', 'estimateHeading', 'estimatePath', 'estimatesPath', 'formKey');
     [$hasMessage, $isolatedSiteNavigationSection, $line, $message, $notice] = $scope('hasMessage', 'isolatedSiteNavigationSection', 'line', 'message', 'notice');
     [$paused, $productsPath, $quotesPath, $service, $settingsPath] = $scope('paused', 'productsPath', 'quotesPath', 'service', 'settingsPath');
@@ -31,6 +32,23 @@ if (($template ?? null) === 'customer/store-estimate-review' && isset($scope) &&
             <?php endif; ?>
         </section>
     </div>
+    <?php if (($currentSubtotalMinor ?? null) !== null): ?>
+        <?php
+        $savedSubtotal = \App\Services\StoreEstimateMath::minor($line['subtotal_minor']);
+        $difference = $currentSubtotalMinor - $savedSubtotal;
+        ?>
+        <section class="card card-body mt-3" aria-labelledby="estimate-review-impact">
+            <h2 class="h4" id="estimate-review-impact">Compare item totals for the saved quantity</h2>
+            <p>For <?= (int)$line['quantity'] ?> <?= (int)$line['quantity'] === 1 ? 'unit' : 'units' ?> already saved. This comparison does not use new entries below.</p>
+            <dl class="mb-2">
+                <dt>Saved item total</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($savedSubtotal)) ?> USD</dd>
+                <dt>Item total at the current price</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($currentSubtotalMinor)) ?> USD</dd>
+            </dl>
+            <p class="mb-0"><?= $difference === 0 ? 'No change at the saved quantity.' : e(\App\Services\StoreCheckoutDrafts::formatAmount(abs($difference))) . ' USD ' . ($difference > 0 ? 'more' : 'less') . ' at the saved quantity.' ?></p>
+        </section>
+    <?php elseif (!empty($savedQuantityExceedsStock)): ?>
+        <p class="alert alert-warning mt-3" role="alert">The saved quantity exceeds recorded stock. Enter a lower quantity before accepting the current terms.</p>
+    <?php endif; ?>
     <?php if ($current !== null && $current['eligibility'] === ''): ?>
         <form method="post" class="card card-body mt-3" action="<?= e($estimatePath . '/items/' . (int) $line['id'] . '/review') ?>"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
             <?php require __DIR__ . '/partials/store-estimate-fields.php'; ?>

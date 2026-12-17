@@ -159,7 +159,23 @@ final class StoreEstimates
         $selected = null;
         foreach (($context['lines'] ?? []) as $candidate) { if ((int) $candidate['id'] === $line) { $selected = $candidate; break; } }
         if ($selected === null) { throw new StoreEstimateNotFound('Estimate item unavailable.'); }
-        return $context + ['line' => $selected, 'current' => $this->current($customer, $service, $selected)];
+        $current = $this->current($customer, $service, $selected);
+        $currentSubtotal = null;
+        $savedQuantityExceedsStock = false;
+        if ($current !== null && $current['eligibility'] === '') {
+            $quantity = StoreEstimateMath::quantity((string) $selected['quantity']);
+            $stock = $current['source']['stock_quantity'];
+            $savedQuantityExceedsStock = $stock !== null && $quantity > $stock;
+            if (!$savedQuantityExceedsStock) {
+                try {
+                    $currentSubtotal = StoreEstimateMath::subtotal(StoreEstimateMath::unitPrice($current['source']['price']), $quantity);
+                } catch (DomainException) {
+                    // Keep the review usable when the new price cannot be totaled for the saved quantity.
+                }
+            }
+        }
+        return $context + ['line' => $selected, 'current' => $current, 'currentSubtotalMinor' => $currentSubtotal,
+            'savedQuantityExceedsStock' => $savedQuantityExceedsStock];
     }
 
     /** @return array{estimate_id:int,revision:int,copy_id:?int} */
