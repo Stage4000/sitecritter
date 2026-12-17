@@ -7,6 +7,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
     [$requestFailureCategory, $requestFailureDay] = $scope('requestFailureCategory', 'requestFailureDay');
     [$requestFailureReturnBefore, $requestReferenceReturnUrl] = $scope('requestFailureReturnBefore', 'requestReferenceReturnUrl');
+    [$referenceReturnFields] = $scope('referenceReturnFields');
 }
 ?><?php if (isset($requestReferenceLookup)): ?>
 <?php // The private journal has already validated the canonical UTC format. ?>
@@ -23,6 +24,15 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
         <?php endif; ?>
     </header>
     <form method="get" action="/admin/alerts" class="site-filter-toolbar">
+        <?php if (($requestFailurePage['status'] ?? '') === 'available'): ?>
+            <input type="hidden" name="return_before" value="<?= e($requestFailureReturnBefore ?? '') ?>">
+            <?php if (!empty($requestFailureCategory)): ?><input type="hidden" name="return_category" value="<?= e($requestFailureCategory) ?>"><?php endif; ?>
+            <?php if (!empty($requestFailureDay)): ?><input type="hidden" name="return_day" value="<?= e($requestFailureDay) ?>"><?php endif; ?>
+        <?php else: ?>
+            <?php foreach (($referenceReturnFields ?? []) as $name => $value): ?>
+                <input type="hidden" name="<?= e($name) ?>" value="<?= e($value) ?>">
+            <?php endforeach; ?>
+        <?php endif; ?>
         <div class="site-filter-field">
             <label for="request-error-reference">Error reference</label>
             <input id="request-error-reference" class="form-control font-monospace" name="request_ref" type="text" maxlength="24" pattern="[A-Fa-f0-9]{24}" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="reference-help" value="<?= e($requestReferenceValue) ?>">

@@ -138,20 +138,25 @@ final class AdminOperatorAlertsController
             }
         }
         $returnUrl = null;
+        $referenceReturnFields = [];
         if ($lookup['status'] !== 'start' && is_string($rawReturnBefore)
             && ($rawReturnBefore === '' || preg_match('/\A[a-f0-9]{24}\z/D', $rawReturnBefore) === 1)) {
+            $referenceReturnFields['return_before'] = $rawReturnBefore;
             $returnUrl = '/admin/alerts?request_ref=&browse_error_refs=1'
                 . ($rawReturnBefore === '' ? '' : '&before_ref=' . $rawReturnBefore);
             if (is_string($rawReturnCategory) && in_array($rawReturnCategory, PlatformFailureJournal::CATEGORIES, true)) {
+                $referenceReturnFields['return_category'] = $rawReturnCategory;
                 $returnUrl .= '&error_category=' . $rawReturnCategory;
             }
             if (is_string($rawReturnDay) && PlatformFailureJournal::isSavedUtcDay($rawReturnDay)) {
+                $referenceReturnFields['return_day'] = $rawReturnDay;
                 $returnUrl .= '&error_day=' . $rawReturnDay;
             }
         }
         return $this->app->render('admin/operator-alerts', [
             'requestReferenceLookup' => $lookup,
             'requestReferenceReturnUrl' => $returnUrl,
+            'referenceReturnFields' => $referenceReturnFields,
             'requestReferenceValue' => $value,
             'requestFailureSummary' => $summary,
         ], $status)->withHeaders(self::HEADERS);
