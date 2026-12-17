@@ -12,7 +12,7 @@ const css = [readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),
     ...['app.css','panel-product.css'].map(name=>readFileSync(new URL('../../public/assets/'+name,import.meta.url),'utf8'))].join('\n');
 const fixture = fileURLToPath(new URL('./site-health-connection-evidence-fixture.php', import.meta.url));
 const origin = 'https://health.example.test';
-const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false],[48,false]]);
+const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false],[48,false],[49,false],[50,false],[51,false]]);
 
 for (const width of [390,1280]) {
     test(`Only recent DNS or HTTPS problems for this exact domain replace the public visit at ${width}px`, async t=>{
@@ -49,7 +49,7 @@ for (const width of [390,1280]) {
                 assert.equal(await panel.locator('a[href*="review_check="]').count(),0);
                 assert.equal(await panel.getByRole('heading',{name:'Check public access'}).count(),1);
             }
-            if ([31,41,43,44,46,47].includes(id)) {
+            if ([31,41,43,44,46,47,49,50,51].includes(id)) {
                 const action=panel.getByRole('link',{name:'Open connection checks'});
                 assert.equal(await action.getAttribute('href'),'/services/'+id+'/connection');
                 assert.ok((await action.boundingBox()).height>=44);
@@ -57,6 +57,10 @@ for (const width of [390,1280]) {
                 if (id===31) assert.match(message,/15 minutes/);
                 if (id===44) assert.match(message,/new verification file/);
                 if (id===47) assert.match(message,/certificate/);
+                if (id===49) assert.match(message,/Public DNS did not pass/);
+                if (id===50) assert.match(message,/HTTPS did not pass/);
+                if (id===51) assert.match(message,/verification file did not pass/);
+                if ([49,50,51].includes(id)) assert.doesNotMatch(message,/Recorded status: Failed/);
             }
             if (id===48) {
                 const action=panel.getByRole('link',{name:'See manual checks'});
