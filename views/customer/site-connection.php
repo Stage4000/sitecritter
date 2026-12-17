@@ -277,7 +277,13 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
             <a href="<?= e($connectionPath . '?history=1#connection-history') ?>"<?= !$currentHistory ? ' aria-current="page"' : '' ?>>All saved checks</a>
             <a href="<?= e($connectionPath . '?history=1&history_scope=current#connection-history') ?>"<?= $currentHistory ? ' aria-current="page"' : '' ?>>Current verification file</a>
         </nav>
-        <?php if ($connectionWorkspace['history'] === []): ?><p><?= $currentHistory ? 'No checks are on this page for the current verification file and website address. Older files and website addresses are listed under All saved checks.' : 'No check history is recorded.' ?></p><?php endif; ?>
+        <?php if ($connectionWorkspace['history'] === []): ?>
+            <?php if (isset($historyContext['before'])): ?>
+                <p>No older checks are on this page. Use Newest checks to return to the start of this list.</p>
+            <?php else: ?>
+                <p><?= $currentHistory ? 'No checks are on this page for the current verification file and website address. Older files and website addresses are listed under All saved checks.' : 'No check history is recorded.' ?></p>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php foreach ($connectionWorkspace['history'] as $historyEntry): ?>
             <details class="connection-history-entry">
                 <summary>Check #<?= (int) $historyEntry['id'] ?> · <?= e($connectionAttemptStates[$historyEntry['state']] ?? 'Outcome unavailable') ?> · <?= e($historyEntry['hostname']) ?> · <?= e($connectionTime($historyEntry['requestedAt'])) ?></summary>
