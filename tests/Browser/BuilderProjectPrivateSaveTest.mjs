@@ -181,3 +181,24 @@ test('checking a replacement project revokes the previous save confirmation for 
     assert.equal(resumed.status(),303);
     assert.deepEqual(await control({op:'project-assets'}),{pictures:1,receipts:1});
 });
+
+test('a project download review explains the missing homepage without changing the draft',{timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t,{viewport:{width:320,height:900},javaScriptEnabled:false});
+    await control({op:'project-setup'});
+    await control({op:'project-checked'});
+    await control({op:'project-export-pin',service:13});
+    const root=origin+'/services/13/builder';
+    const before=await control({op:'project-target-state'});
+    assert.equal(before.pages,0);
+    const response=await page.goto(root+'/project-source-review');
+    assert.equal(response.status(),200);
+    const reasons=page.getByRole('region',{name:'Why the project can’t be downloaded yet',exact:true});
+    await reasons.getByText('No eligible saved homepage was found.',{exact:true}).waitFor({timeout:4000});
+    assert.equal(await reasons.getByText(/Protected drafts stay excluded/).count(),1);
+    assert.equal(await reasons.locator('li').count(),1);
+    assert.equal(await page.getByRole('button',{name:'Download SiteCritter project',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Back to Builder',exact:true}).getAttribute('href'),'/services/13/builder');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await context.request.get(root.replace('/13/','/10/')+'/project-source-review').then(r=>r.status()),404);
+    assert.deepEqual(await control({op:'project-target-state'}),before);
+});

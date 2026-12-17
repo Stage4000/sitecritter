@@ -26,6 +26,25 @@ function builder_project_source_protected_fixture(): string
 }
 
 return [
+    'source review explains safe recovery reasons without naming excluded drafts' => static function (): void {
+        $pages = [];
+        for ($i = 0; $i <= App\Services\BuilderProjectManifest::MAX_PAGES; ++$i) {
+            $pages[] = ['route'=>'/fixture-' . $i,'title'=>'Eligible draft ' . $i];
+        }
+        $report = ['pages'=>$pages,'protected_pages'=>2,'unavailable_pages'=>1,'eligible_homepage'=>false];
+        $canAttemptDownload = false;
+        $serviceId = 10;
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/builder-project-source-review.php';
+            $html = (string)ob_get_contents();
+        } finally { ob_end_clean(); }
+        test_assert_true(str_contains($html, 'No eligible saved homepage was found.'));
+        test_assert_true(str_contains($html, '1 saved draft could not be checked.'));
+        test_assert_true(str_contains($html, '33 drafts are eligible, but one project can include at most 32.'));
+        test_assert_true(!str_contains($html, '<form'));
+        test_assert_true(!str_contains($html, 'Make a protected draft public'));
+    },
     'Builder project source preview omits protected and malformed current metadata, not old published fallback' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         try {
