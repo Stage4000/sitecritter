@@ -226,6 +226,8 @@ test('a draft with a removed page leads directly to its page choices without sav
     assert.equal(await next.getAttribute('href'),base+'/1#paid-offer-pages');
     await keyboard(page,next);
     await page.waitForURL(origin+base+'/1#paid-offer-pages');
+    // The native fragment may receive focus after the new URL becomes observable.
+    await page.waitForFunction(()=>document.activeElement?.id==='paid-offer-pages');
     assert.equal(await page.locator('#paid-offer-pages').evaluate(el=>el===document.activeElement),true);
     assert.equal(await page.locator(`input[name="pages[]"][value="${ready.contact}"]`).count(),0);
     assert.ok(await page.locator(`input[name="pages[]"][value="${ready.home}"]`).isChecked());
@@ -241,6 +243,8 @@ test('a draft with a removed page leads directly to its page choices without sav
     await page.getByRole('heading',{name:'Some saved pages are unavailable',exact:true}).waitFor();
     await keyboard(page,next);
     await page.waitForURL(origin+base+'/1#paid-offer-pages');
+    // The native fragment may receive focus after the new URL becomes observable.
+    await page.waitForFunction(()=>document.activeElement?.id==='paid-offer-pages');
     const emptyCue=page.locator('#paid-offer-pages');
     assert.equal(await emptyCue.evaluate(el=>el===document.activeElement),true);
     assert.match(await emptyCue.innerText(),/Add a page to this website/);
