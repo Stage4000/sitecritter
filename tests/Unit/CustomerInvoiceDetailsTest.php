@@ -34,6 +34,7 @@ return [
             $pdo->exec("CREATE TABLE orders (id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT);
                 CREATE TABLE invoices (id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
                 CREATE TABLE invoice_items (id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
+                CREATE TABLE payments (invoice_id INTEGER);
                 CREATE TABLE order_items (id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER);
                 CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT,
                     parent_hold_service_id INTEGER,suspension_reason TEXT);
@@ -210,7 +211,6 @@ return [
                 CREATE TABLE raw_hosting_invoice_coverage (id INTEGER PRIMARY KEY,subscription_id INTEGER,invoice_id INTEGER,
                     period_kind TEXT,starts_at_utc TEXT,ends_at_utc TEXT,amount_cents INTEGER,currency TEXT);
                 CREATE TABLE service_events (service_id INTEGER,event_type TEXT);
-                CREATE TABLE payments (invoice_id INTEGER);
                 INSERT INTO service_events VALUES (20,'raw_hosting_prepaid');
                 INSERT INTO raw_hosting_invoice_coverage VALUES
                     (1,4,210,'bridge','2026-12-20 15:00:00.000000','2027-01-01 00:00:00.000000',3900,'USD');
@@ -226,6 +226,38 @@ return [
             }
             test_assert_true(!str_contains($quoted,'Paid hosting period')&&!str_contains($quoted,'<form'));
             test_assert_same($coverageBefore, $pdo->query('SELECT * FROM raw_hosting_invoice_coverage')->fetchAll(PDO::FETCH_ASSOC));
+            foreach ([
+                ["INSERT INTO payments VALUES(210)", "DELETE FROM payments WHERE invoice_id=210", 'payment row'],
+                ["UPDATE invoices SET paid_at='2026-12-11 12:30:00' WHERE id=210",
+                    "UPDATE invoices SET paid_at=NULL WHERE id=210", 'recorded payment date'],
+            ] as [$conflict,$restore,$label]) {
+                $pdo->exec($conflict);
+                $savedPayments=$pdo->query('SELECT * FROM payments')->fetchAll(PDO::FETCH_ASSOC);
+                foreach (['unpaid','overdue'] as $statusText) {
+                    $change=$pdo->prepare('UPDATE invoices SET status=? WHERE id=210');
+                    $change->execute([$statusText]);
+                    [$status,$headers,$uncertain]=$send('/billing/invoices/210');
+                    test_assert_same(200,$status);
+                    test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+                    test_assert_true(str_contains($uncertain,'Check with support before paying again.'),$label);
+                    test_assert_true(str_contains($uncertain,'39.00 USD'),$label);
+                    foreach (['Payment has not been recorded','available payment options','Proposed hosting period',
+                        'Paid hosting period','Service on this invoice','12:30:00','<form'] as $notShown) {
+                        test_assert_true(!str_contains($uncertain,$notShown),$notShown);
+                    }
+                }
+                $pdo->exec($restore);
+                $pdo->exec("UPDATE invoices SET status='unpaid' WHERE id=210");
+                if ($label === 'payment row') {
+                    test_assert_same([['invoice_id'=>210]],$savedPayments);
+                }
+            }
+            $pdo->exec("INSERT INTO payments VALUES(210)");
+            [,,$ordinary]=$send('/billing/invoices/201');
+            test_assert_true(str_contains($ordinary,'available payment options'));
+            test_assert_true(!str_contains($ordinary,'before paying again'));
+            $pdo->exec("DELETE FROM payments WHERE invoice_id=210");
+
             foreach ([
                 ["UPDATE raw_hosting_invoice_coverage SET amount_cents=3899", "UPDATE raw_hosting_invoice_coverage SET amount_cents=3900"],
                 ["UPDATE raw_hosting_invoice_coverage SET ends_at_utc='2027-02-30 00:00:00'", "UPDATE raw_hosting_invoice_coverage SET ends_at_utc='2027-01-01 00:00:00.000000'"],
