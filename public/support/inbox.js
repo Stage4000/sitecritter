@@ -61,8 +61,21 @@ function unreadCount(ticket){
  const unread=Number(ticket.unread);
  return Number.isSafeInteger(unread)&&unread>0?unread:0;
 }
+function showUnreadFallback(available){
+ const fallback=$('notification-unread-fallback');
+ if(fallback)fallback.hidden=!available;
+}
+$('notification-unread-fallback')?.querySelector('a')?.addEventListener('click',event=>{
+ event.preventDefault();
+ const panel=$('unread-activity');
+ if(panel.hidden)return;
+ // Reveal saved activity without opening a ticket or acknowledging a message.
+ panel.open=true;
+ panel.querySelector('summary').focus();
+});
 function clearUnreadActivity(){
  $('unread-activity').hidden=true;
+ showUnreadFallback(false);
  $('unread-activity-list').replaceChildren();
  $('unread-activity-more').hidden=true;
  $('unread-activity-empty').hidden=false;
@@ -81,6 +94,7 @@ function showUnreadActivity(activity){
  if(!activity||!Array.isArray(activity.items)){clearUnreadActivity();return}
  const panel=$('unread-activity'),list=$('unread-activity-list');
  panel.hidden=false;
+ showUnreadFallback(true);
  const previous=new Map([...list.children].map(row=>[row.dataset.eventId,row]));
  const rows=[];
  for(const item of activity.items){

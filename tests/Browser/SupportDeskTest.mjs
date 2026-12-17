@@ -283,9 +283,21 @@ for (const width of [320,1280]) test(`durable unread activity spans queue filter
     await create(visitor);
     await agent.goto(origin+'/support/?workspace=1');
     const activity=agent.locator('#unread-activity');
+    const summary=activity.locator('summary');
     await activity.waitFor({state:'visible'});
-    await activity.locator('summary').press('Enter');
+    await agent.evaluate(()=>{
+        class DeniedNotification { static permission='denied'; }
+        Object.defineProperty(window,'Notification',{value:DeniedNotification,configurable:true});
+    });
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    await agent.locator('#notification-status').filter({hasText:'Browser permission is blocked.'}).waitFor();
     if(width===320)await agent.evaluate(()=>document.documentElement.style.fontSize='200%');
+    const beforeFallback=fixture('counts');
+    await agent.getByRole('link',{name:'Open unread messages',exact:true}).press('Enter',{timeout:4000});
+    assert.equal(await activity.evaluate(panel=>panel.open),true);
+    assert.equal(await summary.evaluate(element=>element===document.activeElement),true);
+    assert.equal(agent.url(),origin+'/support/?workspace=1','The shortcut does not navigate or select a ticket');
+    assert.equal(fixture('counts'),beforeFallback,'Opening the fallback does not acknowledge a message');
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     if(process.env.SUPPORT_UNREAD_SCREENSHOTS){
         mkdirSync(process.env.SUPPORT_UNREAD_SCREENSHOTS,{recursive:true});
