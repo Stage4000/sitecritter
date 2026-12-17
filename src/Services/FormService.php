@@ -63,6 +63,19 @@ class FormService
     {
     }
 
+    /** Verify only the existence of a receipt that the exact site can open. */
+    public function hasOwnedReceipt(int $customer, int $service, int $website, int $submission): bool
+    {
+        if (min($customer, $service, $website, $submission) < 1) { return false; }
+        $query = $this->app->db()->pdo()->prepare('SELECT m.id FROM website_form_submissions m'
+            . self::RECEIPT_PAGE_JOIN . ' INNER JOIN websites w ON w.id=m.website_id
+                INNER JOIN services s ON s.id=w.service_id
+                WHERE s.id=? AND s.customer_id=? AND w.id=? AND m.id=?
+                AND s.service_type=\'website_hosting\' AND ' . self::RECEIPT_SCOPE);
+        $query->execute([$service, $customer, $website, $submission]);
+        return CustomerSupportGrants::id($query->fetchColumn()) === $submission;
+    }
+
     public function changeReviewStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $reviewed): string
     {
         $pdo = $this->app->db()->pdo();

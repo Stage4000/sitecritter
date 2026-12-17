@@ -598,15 +598,19 @@ test('failed email alerts explain the saved message and link to settings without
     assert.ok(await settings.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44
         && getComputedStyle(el).outlineStyle === 'solid'));
     await page.keyboard.press('Enter');
-    await page.waitForURL(inbox + '/email-settings');
     await page.getByRole('heading', { name: 'Email alerts', exact: true }).waitFor();
+    const settingUrl = new URL(page.url());
+    assert.equal(settingUrl.search, '?from_message=28', 'Settings navigation should carry only the exact source message');
     await checkWidth(page);
+    await page.getByRole('link', { name: 'Back to this message', exact: true }).press('Enter');
+    await page.waitForURL(inbox + '/28');
+    await page.getByText('Email alert wasn’t sent', { exact: true }).waitFor();
 
     await page.goto(inbox + '/26?alerts=attention');
     await page.getByText('Email alert wasn’t sent', { exact: true }).waitFor();
     await page.getByText('This alert can’t be retried from this message.', { exact: true }).waitFor();
     assert.equal(await retry.count(), 0);
-    assert.equal(await settings.getAttribute('href'), '/services/10/forms/email-settings');
+    assert.equal(await settings.getAttribute('href'), '/services/10/forms/email-settings?from_message=26');
     const privateOwner = await fixture({ method:'GET', path:'/services/10/forms/27', customer:1 });
     assert.match(privateOwner.headers['Cache-Control'], /\bno-store\b/);
     assert.equal(privateOwner.headers['Referrer-Policy'], 'no-referrer');
@@ -637,6 +641,33 @@ test('failed email alerts explain the saved message and link to settings without
     assert.deepEqual(final.settings, seeded.settings);
     assert.deepEqual(redirects, []);
     assert.deepEqual(unexpected, []);
+});
+
+test('native email settings saves keep only a verified same-site message return link', {timeout:30000}, async t=>{
+    const {page,fixture,redirects,unexpected}=await environment(t,{width:320,javascript:false});
+    const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true});
+    await page.goto(inbox+'/email-settings?from_message=999999');
+    assert.equal(await page.getByRole('link',{name:'Back to messages',exact:true}).getAttribute('href'),'/services/10/forms');
+    assert.equal(await page.locator('.email-settings-form').getAttribute('action'),'/services/10/forms/email-settings');
+    await page.goto(inbox+'/email-settings?from_message=28');
+    const back=page.getByRole('link',{name:'Back to this message',exact:true});
+    assert.equal(await back.getAttribute('href'),'/services/10/forms/28');
+    assert.equal(await page.locator('.email-settings-form').getAttribute('action'),'/services/10/forms/email-settings?from_message=28');
+    await page.getByRole('textbox',{name:'Where should email alerts go?'}).fill('only-fixture@example.test');
+    await Promise.all([
+        page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes('/forms/email-settings')),
+        page.waitForResponse(response=>response.request().method()==='GET'&&response.url()===inbox+'/email-settings?from_message=28'),
+        page.getByRole('button',{name:'Save email settings',exact:true}).press('Enter'),
+    ]);
+    assert.deepEqual(redirects.at(-1),{status:302,path:'/services/10/forms/email-settings?from_message=28'});
+    await page.getByRole('heading',{name:'Email alerts',exact:true}).waitFor();
+    assert.equal(await page.getByRole('textbox',{name:'Where should email alerts go?'}).inputValue(),'only-fixture@example.test');
+    assert.equal(new URL(page.url()).search,'?from_message=28');
+    await back.press('Enter');
+    await page.waitForURL(inbox+'/28');
+    const after=await fixture({method:'GET',path:'/services/10/forms',customer:1});
+    assert.equal(after.state.jobs,initial.state.jobs);
+    assert.deepEqual(unexpected,[]);
 });
 
 test('an owner can archive and restore a saved message by keyboard on a phone without JavaScript', { timeout: 30000 }, async t => {
@@ -880,12 +911,13 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
     await owner.getByText('No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.', { exact: true }).waitFor();
     const setup = owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true });
-    assert.equal(await setup.getAttribute('href'), '/services/10/forms/email-settings');
+    assert.equal(await setup.getAttribute('href'), '/services/10/forms/email-settings?from_message=1');
     assert.equal(await owner.getByRole('button', { name: 'Try this email alert', exact: true }).count(), 0);
     await setup.press('Enter');
-    await owner.waitForURL(inbox + '/email-settings');
+    await owner.waitForURL(inbox + '/email-settings?from_message=1');
     await owner.getByRole('heading', { name: 'Email alerts', exact: true }).waitFor();
-    await owner.goto(inbox + '/1');
+    await owner.getByRole('link', { name: 'Back to this message', exact: true }).press('Enter');
+    await owner.waitForURL(inbox + '/1');
     await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
     await owner.waitForURL(inbox + '#website-message-1');
     assert.equal(await owner.getByText('Another sample sender').count(), 0);

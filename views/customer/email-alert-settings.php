@@ -3,6 +3,7 @@
 if (($template ?? null) === 'customer/email-alert-settings' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $canEdit, $enabled, $message, $notice] = $scope('authUser', 'canEdit', 'enabled', 'message', 'notice');
     [$platform_enabled, $recipient, $recipientInvalid, $revision, $savePaused] = $scope('platform_enabled', 'recipient', 'recipientInvalid', 'revision', 'savePaused');
+    [$settingsPath, $sourceMessagePath] = $scope('settingsPath', 'sourceMessagePath');
     [$service, $settingsSnapshot, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup] = $scope('service', 'settingsSnapshot', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup');
     [$siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath] = $scope('siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath');
     [$siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks] = $scope('siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks');
@@ -13,6 +14,8 @@ if (($template ?? null) === 'customer/email-alert-settings' && isset($scope) && 
 ?><?php
 $savePaused = $savePaused ?? false;
 $recipientInvalid = $recipientInvalid ?? false;
+$settingsPath = $settingsPath ?? '/services/' . (int)$service['id'] . '/forms/email-settings';
+$sourceMessagePath = $sourceMessagePath ?? null;
 ?>
 <div class="site-workspace site-alert-settings" data-forms-settings data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-save-paused="<?= $savePaused ? 'true' : 'false' ?>">
     <header class="site-module-header">
@@ -21,7 +24,7 @@ $recipientInvalid = $recipientInvalid ?? false;
             <h1>Email alerts</h1>
             <p class="site-module-description">Choose whether new website messages also request an email alert. The messages always stay in your website inbox.</p>
         </div>
-        <a class="btn btn-outline-secondary" href="/services/<?= (int)$service['id'] ?>/forms">Back to messages</a>
+        <a class="btn btn-outline-secondary" href="<?= e($sourceMessagePath ?? '/services/' . (int)$service['id'] . '/forms') ?>"><?= $sourceMessagePath !== null ? 'Back to this message' : 'Back to messages' ?></a>
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <section class="email-alert-summary" aria-label="Saved alert state">
@@ -41,13 +44,13 @@ $recipientInvalid = $recipientInvalid ?? false;
     <section data-settings-recovery aria-labelledby="email-settings-recovery"<?= !$savePaused ? ' hidden' : '' ?>>
         <h2 id="email-settings-recovery">How to finish saving</h2>
         <ol>
-            <li>Keep this tab open. <a class="site-link" href="/services/<?= (int)$service['id'] ?>/forms/email-settings" target="_blank" rel="noopener noreferrer">Open a fresh copy in a new tab</a>.</li>
+            <li>Keep this tab open. <a class="site-link" href="<?= e($settingsPath) ?>" target="_blank" rel="noopener noreferrer">Open a fresh copy in a new tab</a>.</li>
             <li>Compare the current settings in the new tab with your edits below. If the new tab already shows what you wanted, you do not need to save again.</li>
             <li>If you still want to make a change, enter only that change in the new tab and choose Save email settings there. Keep this tab open until the new tab confirms the save.</li>
         </ol>
     </section>
     <div class="email-alert-layout">
-    <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/email-settings" class="email-settings-form" aria-labelledby="email-alert-form-heading">
+    <form method="post" action="<?= e($settingsPath) ?>" class="email-settings-form" aria-labelledby="email-alert-form-heading">
         <div>
             <p class="site-module-eyebrow">Delivery preference</p>
             <h2 id="email-alert-form-heading">Set up email alerts</h2>

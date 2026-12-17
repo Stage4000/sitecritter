@@ -207,14 +207,14 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         <p>The visitor’s message is still saved here. The alert stopped before it was handed to the mail system.</p>
         <?php if (empty($message['email_can_retry'])): ?><p>This alert can’t be retried from this message.</p><?php endif; ?>
         <?php if ($canChangeInbox ?? false): ?>
-            <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Review email alert settings</a>
+            <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings?from_message=' . (int)$message['id']) ?>">Review email alert settings</a>
             <p>If the settings look right, contact SiteCritter support.</p>
         <?php endif; ?>
     <?php endif; ?>
     <?php if ($messageEmailState === 'disabled'): ?>
         <p>No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.</p>
         <?php if ($canChangeInbox ?? false): ?>
-            <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Set up email alerts for future messages</a>
+            <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings?from_message=' . (int)$message['id']) ?>">Set up email alerts for future messages</a>
         <?php endif; ?>
     <?php elseif ($messageEmailState === 'held'): ?>
         <p>This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.</p>
