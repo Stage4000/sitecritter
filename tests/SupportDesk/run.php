@@ -50,6 +50,7 @@ $h=$desk->history(1,$id,$visitor);support_check(count($h['messages'])===2,'visit
 support_check(!str_contains(json_encode($h),'Private note'),'no private text');
 support_check(!isset($h['ticket']['assigned_user_id']),'no agent identity');
 support_check(count($desk->history(1,$id,$agent)['messages'])===3,'agent notes');
+support_check((int)$desk->inbox(1,$agent)[0]['last_visitor_message_id']===(int)$activity['items'][0]['message_id'],'inbox visitor position excludes newer agent replies and notes');
 $beforeTranscript=$desk->history(1,$id,$agent);
 $beforeReads=$db->query('SELECT COUNT(*) FROM support_reads')->fetchColumn();
 $doc=$desk->publicTranscript(1,$id,$agent);
@@ -95,6 +96,7 @@ support_check(count($desk->unreadActivity(1,$agent)['items'])===2,'visitor reply
 $inbox=$desk->inbox(1,$agent);support_check((int)$inbox[0]['unread']===2,'unread visitor messages');
 $h=$desk->history(1,$id,$agent);$desk->markRead(1,$id,$agent,$h['cursor']);
 support_check((int)$desk->inbox(1,$agent)[0]['unread']===0,'read state');
+support_check((int)$desk->inbox(1,$agent)[0]['last_visitor_message_id']===$h['cursor'],'a read leaves the latest visitor position available to the agent');
 support_check($desk->unreadActivity(1,$agent)['items']===[],'opening and reading a ticket clears its activity without another acknowledgement');
 $desk->markRead(1,$id,$agent,1);
 support_check((int)$desk->inbox(1,$agent)[0]['unread']===0,'read cursor monotonic');

@@ -170,8 +170,13 @@ async function loadInbox(){
   if(button.textContent!==label)button.textContent=label;
   button.dataset.ticketId=key;button.type='button';button.onclick=()=>openTicket(ticket.id);buttons.push(button);
   const previous=known.get(ticket.id),unread=unreadCount(ticket);
-  const isUnread=unread>0;
-  const arrived=booted&&isUnread&&unread>Number(previous??0);
+  const isUnread=unread>0, candidate=Number(ticket.last_visitor_message_id);
+  const lastVisitor=Number.isSafeInteger(candidate)&&candidate>=0?candidate:null;
+  // Another tab can mark older messages read before a new reply, leaving the
+  // count unchanged. Compare durable message order when both polls support it.
+  const advanced=lastVisitor!==null&&previous?.lastVisitor!=null
+   ?lastVisitor>previous.lastVisitor:unread>(previous?.unread??0);
+  const arrived=booted&&isUnread&&advanced;
   if(isUnread)unreadTickets++;
   if(arrived)newUnreadTickets++;
   if(arrived&&mayAlertFor(ticket)&&!notificationsQuiet()&&notify&&Notification.permission==='granted'){
@@ -188,7 +193,7 @@ async function loadInbox(){
     };
    }catch{stopNotifications('Browser notifications are unavailable. Use the inbox.');notificationProblem=true}
   }
-  known.set(ticket.id,ticket.unread);
+  known.set(ticket.id,{unread,lastVisitor:lastVisitor===null?null:Math.max(lastVisitor,previous?.lastVisitor??0)});
  }
  showUnreadState(unreadTickets,newUnreadTickets);
  showUnreadActivity(result.unread_activity);

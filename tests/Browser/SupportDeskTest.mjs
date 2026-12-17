@@ -840,6 +840,57 @@ test('foreground alerts clear once the exact ticket is read or leaves the curren
     assert.equal(JSON.parse(fixture('counts')).messages,2);
 });
 
+test('a new Support reply alerts even when another tab kept the unread count unchanged', {timeout:30000}, async t=>{
+    const {agent,origin,fixture}=await environment(t,320);
+    fixture('alert-audience-tickets');
+    fixture('alert-audience-reply','mine','first');
+    await agent.addInitScript(()=>{
+        window.sameCountAlerts=[];
+        const realAdd=document.addEventListener.bind(document);
+        document.addEventListener=(type,handler,options)=>realAdd(type,type==='visibilitychange'
+            ? event=>{if(!event.isTrusted)handler.call(document,event)}:handler,options);
+        const realSetInterval=window.setInterval.bind(window);
+        window.setInterval=(handler,delay,...args)=>delay===5000 ? 0 : realSetInterval(handler,delay,...args);
+        class FixtureNotification {
+            static permission='granted';
+            constructor(title,options){window.sameCountAlerts.push({title,body:options.body})}
+            close(){}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await agent.goto(origin+'/support/?workspace=1');
+    const count=agent.getByRole('button',{name:/Mine alert ticket .*1 unread/});
+    await count.waitFor();
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    assert.deepEqual(await agent.evaluate(()=>window.sameCountAlerts),[]);
+
+    const reader=await agent.context().newPage();
+    await reader.bringToFront();
+    await reader.goto(origin+'/support/?workspace=1');
+    const markedRead=reader.waitForResponse(result=>result.ok()&&result.request().method()==='POST'
+        && result.request().url().includes('/support-api.php')&&result.request().postDataJSON()?.action==='read');
+    await keyboard(reader,reader.getByRole('button',{name:/Mine alert ticket/}));
+    await markedRead;
+    await reader.close();
+    fixture('alert-audience-reply','mine','second');
+
+    // Keep the alerting tab's poll paused during the read and reply, then load it once.
+    const refresh=async ()=>{
+        const inbox=agent.waitForResponse(result=>result.ok()&&result.request().url().includes('action=inbox'));
+        await agent.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+        return (await inbox).json();
+    };
+    await agent.bringToFront();
+    await refresh();
+    await count.waitFor();
+    await agent.waitForFunction(()=>window.sameCountAlerts.length===1, undefined, {timeout:1800});
+    await refresh();
+    assert.deepEqual(await agent.evaluate(()=>window.sameCountAlerts),[
+        {title:'SiteCritter support',body:'Your support inbox has new activity.'},
+    ]);
+    assert.equal(JSON.parse(fixture('counts')).messages,2);
+});
+
 test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
     const { visitor, agent, origin } = await environment(t, 1280);
     await create(visitor);
