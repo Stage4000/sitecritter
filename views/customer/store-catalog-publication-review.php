@@ -6,7 +6,7 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
     [$hasMessage, $ids, $isolatedSiteNavigationSection, $message, $option] = $scope('hasMessage', 'ids', 'isolatedSiteNavigationSection', 'message', 'option');
     [$previewUrl, $productsPath, $publicUrl, $publication, $publicationPath] = $scope('previewUrl', 'productsPath', 'publicUrl', 'publication', 'publicationPath');
     [$publicationPausedReason, $publishedPriceChanges, $quotesPath, $reviewPhotoUrl, $search] = $scope('publicationPausedReason', 'publishedPriceChanges', 'quotesPath', 'reviewPhotoUrl', 'search');
-    [$publishedMembershipChanges, $publishedOptionChanges] = $scope('publishedMembershipChanges', 'publishedOptionChanges');
+    [$publishedMembershipChanges, $publishedNameChanges, $publishedOptionChanges] = $scope('publishedMembershipChanges', 'publishedNameChanges', 'publishedOptionChanges');
     [$selectedId, $selectionUrl, $service, $settingsPath, $siteNavCurrentAttribute] = $scope('selectedId', 'selectionUrl', 'service', 'settingsPath', 'siteNavCurrentAttribute');
     [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
     [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
@@ -92,6 +92,24 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
                         <li class="border-top py-2">
                             <a class="site-link d-inline-flex align-items-center text-break" style="min-height:44px" href="#catalog-review-product-<?= (int) $change['id'] ?>"><?= e($change['name']) ?></a>
                             <p class="mb-0">Published price: <strong><?= e($change['published']) ?> USD</strong>. Reviewed price: <strong><?= e($change['proposed']) ?> USD</strong>.</p>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
+        <section class="card card-body mb-4" aria-labelledby="catalog-product-name-changes-heading">
+            <h2 class="h5" id="catalog-product-name-changes-heading">Product name changes</h2>
+            <?php if (!isset($publishedNameChanges)): ?>
+                <p class="mb-0">The prior published copy could not be verified for product name comparison. Review the proposed names before publishing.</p>
+            <?php elseif ($publishedNameChanges === []): ?>
+                <p class="mb-0">No product names changed for products kept in both copies.</p>
+            <?php else: ?>
+                <p>Old names may stop matching searches after you publish. The current public copy is unchanged during review.</p>
+                <ul class="list-unstyled mb-0">
+                    <?php foreach ($publishedNameChanges as $nameChange): ?>
+                        <li class="border-top py-2 text-break">
+                            <p class="mb-0">Published name: <strong><?= e($nameChange['previous']) ?></strong></p>
+                            <span>Reviewed name: </span><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="#catalog-review-product-<?= (int) $nameChange['id'] ?>"><?= e($nameChange['current']) ?></a>
                         </li>
                     <?php endforeach; ?>
                 </ul>
