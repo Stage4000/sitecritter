@@ -2,6 +2,20 @@
 declare(strict_types=1);
 require_once dirname(__DIR__).'/Support/FormsDeliveryFixture.php';
 return [
+    'Forms settings can only offer return navigation to the exact owned receipt' => static function (): void {
+        [$fixture,$real,$pdo,$request]=forms_delivery_fixture();
+        try {
+            $real->forms()->submit(20,$fixture->contactPageId,$request);
+            $id=(int)$pdo->query('SELECT id FROM website_form_submissions')->fetchColumn();
+            $before=$pdo->query('SELECT total_changes()')->fetchColumn();
+            $pdo->exec('PRAGMA query_only=ON');
+            test_assert_same(true,$real->forms()->hasOwnedReceipt(1,10,20,$id));
+            foreach ([[2,10,20,$id],[1,11,20,$id],[1,10,21,$id],[1,10,20,$id+1]] as $scope) {
+                test_assert_same(false,$real->forms()->hasOwnedReceipt(...$scope));
+            }
+            test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Actual email settings controller enforces refreshed identity CSRF optimistic revision and preserves invalid edits' => static function():void {
         [$fixture,$real,$pdo,$request]=forms_delivery_fixture();try {
             forms_settings_actors($pdo);

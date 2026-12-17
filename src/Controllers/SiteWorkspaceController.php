@@ -209,6 +209,20 @@ final class SiteWorkspaceController
             $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId);
         } catch (\DomainException) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'These email settings are unavailable. Reopen this website.'],404) : $this->app->render('customer/messages-unavailable', [], 404); }
         catch (\Throwable) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'Email settings could not be opened. Keep your edits and review a fresh copy.'],503) : $this->app->render('customer/messages-unavailable', [], 503); }
+        // This optional navigation hint never participates in saving settings.
+        $settingsPath = '/services/' . $serviceId . '/forms/email-settings';
+        $sourceMessagePath = null;
+        $sourceMessage = \App\Services\CustomerSupportGrants::id($request->input('from_message'));
+        if (!$json && $sourceMessage !== null) {
+            try {
+                if ($this->app->forms()->hasOwnedReceipt($customerId, $serviceId, (int)$saved['website_id'], $sourceMessage)) {
+                    $settingsPath .= '?from_message=' . $sourceMessage;
+                    $sourceMessagePath = '/services/' . $serviceId . '/forms/' . $sourceMessage;
+                }
+            } catch (\Throwable) {
+                // Keep the same usable settings page and ordinary inbox link.
+            }
+        }
         $snapshot = FormsSettingsSnapshot::forSettings($saved, $actor);
         $identity = $snapshot['identity'];
         $values = ['recipient'=>(string)$saved['recipient'], 'enabled'=>(bool)$saved['enabled']];
@@ -239,7 +253,7 @@ final class SiteWorkspaceController
                     $receipt = $this->app->formDelivery()->saveSettings($customerId, $serviceId, $raw, $values['enabled'], $revision, $actor, (int)$saved['website_id'], $authorize);
                     if ($json) return $this->settingsJson(['ok'=>true,'snapshot'=>FormsSettingsSnapshot::forReceipt($receipt,$identity)]);
                     \App\Support\FlashMessages::add('success', 'Email alert settings saved.');
-                    return $this->app->redirect('/services/' . $serviceId . '/forms/email-settings');
+                    return $this->app->redirect($settingsPath);
                 } catch (FormsSettingsAccessDenied) {
                     return $json ? $this->settingsJson(['ok'=>false,'message'=>'Email settings access changed. Keep your edits and reopen this website.'],403)
                         : new Response('Email settings access changed. Keep your edits and reopen this website.',403);
@@ -263,7 +277,7 @@ final class SiteWorkspaceController
                 }
             }
         }
-        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'settingsSnapshot'=>$snapshot, 'notice'=>$notice, 'recipientInvalid'=>$recipientInvalid, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null]);
+        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'settingsSnapshot'=>$snapshot, 'notice'=>$notice, 'recipientInvalid'=>$recipientInvalid, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null, 'settingsPath'=>$settingsPath, 'sourceMessagePath'=>$sourceMessagePath]);
         return $this->app->render('customer/email-alert-settings', $context, $status);
     }
 

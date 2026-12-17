@@ -78,7 +78,7 @@ return [
             $html=form_delivery_view('message-detail', $context+['canChangeInbox'=>$mayReview]);
             test_assert_true(str_contains($html,'Email alert wasn’t sent') && str_contains($html,'The visitor’s message is still saved here.'));
             test_assert_true(str_contains($html,'This alert can’t be retried from this message.') && !str_contains($html,'/retry-email'));
-            test_assert_same($mayReview, str_contains($html,'href="/services/10/forms/email-settings">Review email alert settings'));
+            test_assert_same($mayReview, str_contains($html,'href="/services/10/forms/email-settings?from_message=3">Review email alert settings'));
             test_assert_same($mayReview, str_contains($html,'If the settings look right, contact SiteCritter support.'));
         }
         test_assert_same('Not sent', App\Services\FormsDeliveryService::statusLabel('failed_preflight'));
