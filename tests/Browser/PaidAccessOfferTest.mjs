@@ -210,6 +210,18 @@ test('private previous offer comparison is keyboard readable without changing sa
 
 test('a draft with a removed page leads directly to its page choices without saving', {timeout:30000}, async t=>{
     const {page,fixture,ready,responses}=await environment(t,320,false);
+    const waitForEntryFocus=async id=>{
+        try {
+            // The browser can focus the fragment before a new animation frame is delivered.
+            await page.locator(`#${id}:focus`).waitFor({state:'attached'});
+        } catch (error) {
+            console.error('PAID_OFFER_ENTRY_FOCUS',await page.evaluate(target=>({
+                hash:location.hash, active:document.activeElement?.tagName, activeId:document.activeElement?.id,
+                target:!!document.getElementById(target), ready:document.readyState,
+            }),id));
+            throw error;
+        }
+    };
     const original=await fixture({method:'POST',path:base+'/new',form:{
         _csrf:'paid-access-fixture',revision:'0',create_key:'b'.repeat(32),
         name:'Two-page offer',price:'6.00',term:'once',pages:[String(ready.home),String(ready.contact)],
@@ -227,7 +239,7 @@ test('a draft with a removed page leads directly to its page choices without sav
     await keyboard(page,next);
     await page.waitForURL(origin+base+'/1#paid-offer-pages');
     // The native fragment may receive focus after the new URL becomes observable.
-    await page.waitForFunction(()=>document.activeElement?.id==='paid-offer-pages');
+    await waitForEntryFocus('paid-offer-pages');
     assert.equal(await page.locator('#paid-offer-pages').evaluate(el=>el===document.activeElement),true);
     assert.equal(await page.locator(`input[name="pages[]"][value="${ready.contact}"]`).count(),0);
     assert.ok(await page.locator(`input[name="pages[]"][value="${ready.home}"]`).isChecked());
@@ -241,12 +253,13 @@ test('a draft with a removed page leads directly to its page choices without sav
     assert.equal(empty.status,200);
     await page.goto(origin+base+'/1/review');
     await page.getByRole('heading',{name:'Some saved pages are unavailable',exact:true}).waitFor();
+    assert.equal(await next.getAttribute('href'),base+'/1#paid-offer-add-page');
     await keyboard(page,next);
-    await page.waitForURL(origin+base+'/1#paid-offer-pages');
+    await page.waitForURL(origin+base+'/1#paid-offer-add-page');
     // The native fragment may receive focus after the new URL becomes observable.
-    await page.waitForFunction(()=>document.activeElement?.id==='paid-offer-pages');
+    await waitForEntryFocus('paid-offer-add-page');
     const addPage=page.getByRole('link',{name:'Edit website',exact:true});
-    assert.equal(await addPage.evaluate(el=>el.id==='paid-offer-pages'&&el===document.activeElement),true,
+    assert.equal(await addPage.evaluate(el=>el.id==='paid-offer-add-page'&&el===document.activeElement),true,
         'Focus the actionable link when there are no pages to choose');
     const description=await addPage.getAttribute('aria-describedby');
     assert.equal(description,'paid-offer-empty-pages');

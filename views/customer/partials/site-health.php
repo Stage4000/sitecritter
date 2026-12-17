@@ -170,6 +170,9 @@ $reviewSummary = $reviewFirst !== null
                     ];
                     if ($reviewFirst !== null) {
                         $shareLines[] = 'Review first: ' . $reviewFirst['title'] . ' (' . ucfirst((string) $reviewFirst['state']) . ')';
+                        if ($reviewFirst['title'] === 'Website connection' && $failedConnectionChecks !== []) {
+                            $shareLines[] = 'Saved connection check needs review: ' . implode(', ', $failedConnectionChecks) . '.';
+                        }
                     }
                     foreach ($healthChecks as $shareCheck) {
                         $shareLine = $shareCheck['title'] . ': ' . ucfirst((string) $shareCheck['state']);
