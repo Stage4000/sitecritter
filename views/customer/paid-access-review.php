@@ -15,6 +15,7 @@ if (($template ?? null) === 'customer/paid-access-review' && isset($scope) && $s
 use App\Services\PaidAccessOffers;
 
 $pageTitles = array_column($pages, 'title', 'id');
+$missingPageCount = count(array_diff($offer['pages'], array_keys($pageTitles)));
 $previousOffer = $previousOffer ?? null;
 $addedPages = $previousOffer === null ? [] : array_diff($offer['pages'], $previousOffer['pages']);
 $removedPages = $previousOffer === null ? [] : array_diff($previousOffer['pages'], $offer['pages']);
@@ -45,6 +46,13 @@ if ($previousOffer !== null) {
             <?php endforeach; ?>
         </ul>
     </article>
+    <?php if ($missingPageCount > 0): ?>
+        <section class="alert alert-warning mt-3" aria-labelledby="paid-offer-missing-pages">
+            <h2 class="h5" id="paid-offer-missing-pages"><?= $missingPageCount === 1 ? 'A saved page is unavailable' : 'Some saved pages are unavailable' ?></h2>
+            <p>This draft still includes <?= $missingPageCount === 1 ? 'a page that is' : 'pages that are' ?> no longer available on this site. Check which pages the offer should include before saving it again.</p>
+            <a class="btn btn-outline-primary" style="min-height:44px" href="<?= e($offersPath . '/' . (int)$offer['id'] . '#paid-offer-pages') ?>">Review page choices</a>
+        </section>
+    <?php endif; ?>
     <?php if ($previousOffer !== null): ?>
         <details class="card card-body my-3 text-break">
             <summary class="fw-semibold py-2" style="min-height:44px">Compare with saved version <?= (int)$previousOffer['revision'] ?></summary>

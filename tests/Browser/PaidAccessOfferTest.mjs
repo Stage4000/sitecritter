@@ -207,3 +207,44 @@ test('private previous offer comparison is keyboard readable without changing sa
     const after=await fixture({path:base+'/1/review'});
     assert.deepEqual(after.state,before.state);
 });
+
+test('a draft with a removed page leads directly to its page choices without saving', {timeout:30000}, async t=>{
+    const {page,fixture,ready,responses}=await environment(t,320,false);
+    const original=await fixture({method:'POST',path:base+'/new',form:{
+        _csrf:'paid-access-fixture',revision:'0',create_key:'b'.repeat(32),
+        name:'Two-page offer',price:'6.00',term:'once',pages:[String(ready.home),String(ready.contact)],
+    }});
+    assert.equal(original.status,302);
+    await page.goto(origin+base+'/1/review');
+    assert.equal(await page.getByRole('link',{name:'Review page choices',exact:true}).count(),0);
+    const removed=await fixture({path:base+'/1/review',removeFixtureContactPage:true});
+    assert.equal(removed.status,200);
+    await page.goto(origin+base+'/1/review');
+    await page.getByText('Unavailable page',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'A saved page is unavailable',exact:true}).waitFor({timeout:4000});
+    const next=page.getByRole('link',{name:'Review page choices',exact:true});
+    assert.equal(await next.getAttribute('href'),base+'/1#paid-offer-pages');
+    await keyboard(page,next);
+    await page.waitForURL(origin+base+'/1#paid-offer-pages');
+    assert.equal(await page.locator('#paid-offer-pages').evaluate(el=>el===document.activeElement),true);
+    assert.equal(await page.locator(`input[name="pages[]"][value="${ready.contact}"]`).count(),0);
+    assert.ok(await page.locator(`input[name="pages[]"][value="${ready.home}"]`).isChecked());
+    assert.deepEqual(responses.at(-1).state,removed.state);
+    const denied=await fixture({path:base+'/1/review',customer:2});
+    assert.equal(denied.status,404);
+    assert.doesNotMatch(denied.body,/Two-page offer|Review page choices/);
+    await fits(page);
+
+    const empty=await fixture({path:base+'/1/review',removeFixtureHomePage:true});
+    assert.equal(empty.status,200);
+    await page.goto(origin+base+'/1/review');
+    await page.getByRole('heading',{name:'Some saved pages are unavailable',exact:true}).waitFor();
+    await keyboard(page,next);
+    await page.waitForURL(origin+base+'/1#paid-offer-pages');
+    const emptyCue=page.locator('#paid-offer-pages');
+    assert.equal(await emptyCue.evaluate(el=>el===document.activeElement),true);
+    assert.match(await emptyCue.innerText(),/Add a page to this website/);
+    assert.equal(await page.getByRole('link',{name:'Edit website',exact:true}).getAttribute('href'),'/services/10/builder');
+    assert.equal(await page.getByRole('button',{name:'Save and review draft',exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,empty.state);
+});
