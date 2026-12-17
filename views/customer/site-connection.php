@@ -135,6 +135,10 @@ $connectionShowObservation = static function (array $observation, bool $detail =
         <?php endforeach; ?>
     </div>
 <?php };
+
+$currentHistory = !empty($connectionWorkspace['currentHistory']);
+$historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$connectionHistoryBefore] : [])
+    + ['history'=>1] + ($currentHistory ? ['history_scope'=>'current'] : []);
 ?>
 <link rel="stylesheet" href="/assets/site-connection.css">
 <div class="site-workspace site-connection">
@@ -168,7 +172,10 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <section class="connection-notice" id="connection-comparison" tabindex="-1" aria-labelledby="connection-comparison-heading">
                     <h3 id="connection-comparison-heading"><?= $comparisonSelected ? 'Compare these saved checks' : 'What changed since the previous check?' ?></h3>
                     <p><?php if ($comparisonSelected): ?>Saved check #<?= (int) $connectionLatest['id'] ?> is compared with check #<?php else: ?>Compared with saved check #<?php endif; ?><?= (int) $comparison['previousId'] ?> at <?= e($connectionTime($comparison['previousAt'])) ?> for the same website and verification file. These are saved observations, not a live status.</p>
-                    <?php if ($comparisonSelected): ?><p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '#connection-comparison') ?>">Return to the previous-check comparison</a></p><?php endif; ?>
+                    <?php if ($comparisonSelected): ?>
+                        <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?' . http_build_query($historyContext) . '#connection-history') ?>">Back to these saved checks</a></p>
+                        <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '#connection-comparison') ?>">Return to the previous-check comparison</a></p>
+                    <?php endif; ?>
                     <?php $expiryChange = $comparison['certificateExpiryChange'] ?? null; $addressChange = $comparison['addressCountChange'] ?? null; ?>
                     <?php if ($comparison['changes'] === [] && $expiryChange === null && $addressChange === null): ?>
                         <p>No result changed.</p>
@@ -266,11 +273,6 @@ $connectionShowObservation = static function (array $observation, bool $detail =
     </section>
     <?php endif; ?>
     <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
-        <?php
-        $currentHistory = !empty($connectionWorkspace['currentHistory']);
-        $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$connectionHistoryBefore] : [])
-            + ['history'=>1] + ($currentHistory ? ['history_scope'=>'current'] : []);
-        ?>
         <nav class="connection-secondary-links" aria-label="Connection history scope">
             <a href="<?= e($connectionPath . '?history=1#connection-history') ?>"<?= !$currentHistory ? ' aria-current="page"' : '' ?>>All saved checks</a>
             <a href="<?= e($connectionPath . '?history=1&history_scope=current#connection-history') ?>"<?= $currentHistory ? ' aria-current="page"' : '' ?>>Current verification file</a>
@@ -285,7 +287,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                     && $historyEntry['matchesCurrentTarget'] && $historyEntry['completedAt'] !== null
                     && (int) $historyEntry['id'] < (int) $connectionLatest['id']
                     && in_array($historyEntry['state'], ['passed', 'failed', 'unavailable'], true)): ?>
-                    <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?compare_check=' . (int) $historyEntry['id'] . '#connection-comparison') ?>"
+                    <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?' . http_build_query(['compare_check'=>(int) $historyEntry['id']] + $historyContext) . '#connection-comparison') ?>"
                         aria-label="Compare saved check #<?= (int) $historyEntry['id'] ?> with the latest result">Compare with latest result</a></p>
                 <?php endif; ?>
                 <?php if ($historyEntry['completedAt'] !== null && in_array($historyEntry['state'], ['passed', 'failed', 'unavailable'], true)): ?>
