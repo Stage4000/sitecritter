@@ -35,6 +35,13 @@ OWNED_PATHS = {
         "tests/Browser/statistics-day-cases.mjs",
         "views/customer/partials/statistics-style.php",
     ), A | APPEARANCE),
+    # CustomerServiceNavigation runs in Standard Appearance and Compatibility A.
+    # Keep surrounding shared controllers, views, and fixtures on the full plan.
+    **dict.fromkeys((
+        "src/Services/EmailDirectorySearch.php",
+        "tests/Browser/CustomerServiceNavigationTest.mjs",
+        "views/customer/partials/mailbox-directory.php",
+    ), A | APPEARANCE),
 }
 # Cross-module Builder/Store content and site appearance deliberately fan out.
 MODULES = [
