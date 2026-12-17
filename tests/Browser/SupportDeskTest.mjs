@@ -309,6 +309,53 @@ for (const width of [320,1280]) test(`durable unread activity spans queue filter
     assert.equal(api.status(),200);
     assert.deepEqual((await api.json()).unread_activity.items,[]);
 });
+test('activity feeds keep keyboard focus when an earlier row disappears during polling',{timeout:30000},async t=>{
+    const {context,visitor,agent,origin}=await environment(t,320);
+    agent.setDefaultTimeout(5000);
+    await create(visitor);
+    await agent.addInitScript(()=>{
+        const normal=window.setInterval.bind(window);
+        window.setInterval=(callback,delay,...args)=>{
+            if(delay===5000){window.fixtureActivityPoll=callback;return 0}
+            return normal(callback,delay,...args);
+        };
+    });
+    const phases={unread_activity:0,assignment_activity:0};
+    const rows=[
+        {event_id:102,conversation_id:2,subject:'Earlier fixture row',created_at:1730611800,status:'open'},
+        {event_id:101,conversation_id:1,subject:'Focused fixture row',created_at:1730611700,status:'open'},
+    ];
+    await context.route('**/support-api.php?**',async route=>{
+        if(new URL(route.request().url()).searchParams.get('action')!=='inbox')return route.continue();
+        const response=await route.fetch(), body=await response.json();
+        for(const [key,phase] of Object.entries(phases))body[key]={items:rows.slice(phase),has_more:false};
+        await route.fulfill({response,json:body});
+    });
+    await agent.goto(origin+'/support/?workspace=1');
+    await agent.getByRole('button',{name:/Synthetic browser ticket/}).waitFor();
+    await agent.waitForFunction(()=>typeof window.fixtureActivityPoll==='function');
+    const poll=()=>agent.evaluate(()=>window.fixtureActivityPoll());
+    for(const [field,panelId] of [['unread_activity','unread-activity'],['assignment_activity','assignment-activity']]){
+        const panel=agent.locator('#'+panelId),summary=panel.locator('summary');
+        await summary.press('Enter');
+        const link=panel.getByRole('link',{name:/Focused fixture row/});
+        await link.focus();
+        assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+        phases[field]=1;
+        await poll();
+        assert.equal(await panel.getByRole('link',{name:/Earlier fixture row/}).count(),0);
+        assert.equal(await link.evaluate(el=>el===document.activeElement),true,'The retained activity link keeps keyboard focus');
+        phases[field]=2;
+        await poll();
+        assert.equal(await panel.getByRole('link').count(),0);
+        assert.equal(await summary.evaluate(el=>el===document.activeElement),true,'A removed focused link returns focus to its own activity summary');
+    }
+    const outside=agent.getByLabel('Ticket assignment',{exact:true});
+    await outside.focus();
+    phases.unread_activity=0;phases.assignment_activity=0;
+    await poll();
+    assert.equal(await outside.evaluate(el=>el===document.activeElement),true,'Background activity does not steal focus from queue controls');
+});
 registerSupportBatchCases({test,assert,environment});
 
 test('older support tickets remain reachable and newest navigation returns to the first page', {timeout:30000}, async t=>{
