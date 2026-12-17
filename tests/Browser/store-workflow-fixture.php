@@ -9,6 +9,7 @@ require dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 with_store_products_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app, App\Services\AuthService $auth): void {
     // Empty read-only dashboard dependencies; no provider or financial operation.
     $db->exec('CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
+        CREATE TABLE payments (invoice_id INTEGER NOT NULL);
         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
         CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, last_invoice_id INTEGER);
