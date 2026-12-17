@@ -40,6 +40,27 @@ function platform_journal_cleanup(string $root, string $file): void
 }
 
 return [
+    'day filtering excludes future timestamps and paginates before returning references' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            $day='2026-12-07'; $now=(new DateTimeImmutable($day.'T12:00:00Z'))->getTimestamp();
+            $lines='';
+            for ($i=1; $i<=30; ++$i) {
+                $time=match ($i) {28=>'2026-12-06T11:00:00Z',29=>'2026-12-07T13:00:00Z',default=>'2026-12-07T11:00:00Z'};
+                $lines.=json_encode(['version'=>1,'reference'=>sprintf('%024x',$i),'time'=>$time,'source'=>'platform_request','category'=>$i===30?'type':'database'],JSON_THROW_ON_ERROR)."\n";
+            }
+            file_put_contents($file,$lines);
+            $first=$journal->page(null,'database',$day,$now);
+            test_assert_same(sprintf('%024x',27),$first['records'][0]['reference']);
+            test_assert_same(sprintf('%024x',3),$first['nextBefore']);
+            test_assert_same([sprintf('%024x',2),sprintf('%024x',1)],array_column($journal->page($first['nextBefore'],'database',$day,$now)['records'],'reference'));
+            test_assert_same('stale',$journal->page(sprintf('%024x',28),null,$day,$now)['status']);
+            test_assert_same('stale',$journal->page(sprintf('%024x',29),null,$day,$now)['status']);
+            test_assert_same('invalid',$journal->page(null,null,'2026-02-30',$now)['status']);
+            test_assert_same('invalid',$journal->page(null,null,'2026-12-08',$now)['status']);
+            test_assert_same($lines,file_get_contents($file));
+        } finally {platform_journal_cleanup($root,$file);}
+    },
     'saved reference pages follow journal order and reject stale or unreadable cursors' => static function (): void {
         [$root,$file,$journal]=platform_journal_fixture();
         try {

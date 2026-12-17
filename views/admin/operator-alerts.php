@@ -5,7 +5,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     [$nextBefore, $patterns, $requestCaptureCoverage] = $scope('nextBefore', 'patterns', 'requestCaptureCoverage');
     [$requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
-    [$requestFailureCategory] = $scope('requestFailureCategory');
+    [$requestFailureCategory, $requestFailureDay] = $scope('requestFailureCategory', 'requestFailureDay');
     [$requestFailureReturnBefore, $requestReferenceReturnUrl] = $scope('requestFailureReturnBefore', 'requestReferenceReturnUrl');
 }
 ?><?php if (isset($requestReferenceLookup)): ?>
@@ -83,7 +83,11 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                                 <thead><tr><th scope="col">UTC date</th><th scope="col">Application</th><th scope="col">Database</th><th scope="col">Type</th></tr></thead>
                                 <tbody>
                                 <?php foreach ($requestFailureSummary['dailyCounts'] as $row): ?>
-                                    <tr><th scope="row"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time></th>
+                                    <tr><th scope="row">
+                                        <?php if ($row['application'] + $row['database'] + $row['type'] > 0): ?>
+                                            <a class="d-inline-flex align-items-center" style="min-height:44px" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;error_day=<?= e($row['date']) ?>" aria-label="<?= e('Browse saved errors for ' . $row['date'] . ' UTC') ?>"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time></a>
+                                        <?php else: ?><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time><?php endif; ?>
+                                    </th>
                                         <td><?= (int) $row['application'] ?></td><td><?= (int) $row['database'] ?></td><td><?= (int) $row['type'] ?></td></tr>
                                 <?php endforeach; ?>
                                 </tbody>
@@ -105,10 +109,12 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
         <section class="card card-body mt-3" aria-labelledby="saved-error-references">
             <h2 class="h5" id="saved-error-references">Saved error references</h2>
             <p>These are saved SiteCritter request errors in the current private log, newest saved first. They do not include worker jobs or customer websites. A missing record does not mean every request succeeded.</p>
-            <?php $category = $requestFailureCategory ?? ''; ?>
+            <?php $category = $requestFailureCategory ?? ''; $errorDay = $requestFailureDay ?? ''; ?>
+            <?php if ($errorDay !== ''): ?><p>Saved UTC day: <?= e($errorDay) ?></p><?php endif; ?>
             <form method="get" action="/admin/alerts" class="d-flex flex-wrap align-items-end gap-2 mb-3" aria-label="Saved error category">
                 <input type="hidden" name="request_ref" value="">
                 <input type="hidden" name="browse_error_refs" value="1">
+                <?php if ($errorDay !== ''): ?><input type="hidden" name="error_day" value="<?= e($errorDay) ?>"><?php endif; ?>
                 <div><label class="form-label" for="saved-error-category">Error category</label>
                     <select id="saved-error-category" name="error_category" class="form-select" style="min-height:44px">
                         <option value="">All categories</option>
@@ -121,13 +127,14 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
             </form>
             <?php if ($requestFailurePage['status'] === 'available'): ?>
                 <?php if ($requestFailurePage['records'] === []): ?>
-                    <p><?= $category !== '' ? 'No saved references in this category on this page.'
-                        : ($requestFailurePageOlder ? 'No older saved references remain in this log.' : 'No errors are in the current saved log.') ?></p>
+                    <p><?= $errorDay !== '' ? 'No saved references match this UTC day and category on this page.'
+                        : ($category !== '' ? 'No saved references in this category on this page.'
+                        : ($requestFailurePageOlder ? 'No older saved references remain in this log.' : 'No errors are in the current saved log.')) ?></p>
                 <?php else: ?>
                     <ol class="list-unstyled mb-2" aria-label="Saved request error references">
                         <?php foreach ($requestFailurePage['records'] as $saved): ?>
                             <li class="border-top py-3">
-                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>&amp;return_before=<?= e($requestFailureReturnBefore ?? '') ?><?= $category !== '' ? '&amp;return_category=' . e($category) : '' ?>">Reference <?= e($saved['reference']) ?></a>
+                                <a class="d-inline-block py-2 font-monospace text-break" style="min-height:44px" href="/admin/alerts?request_ref=<?= e($saved['reference']) ?>&amp;return_before=<?= e($requestFailureReturnBefore ?? '') ?><?= $category !== '' ? '&amp;return_category=' . e($category) : '' ?><?= $errorDay !== '' ? '&amp;return_day=' . e($errorDay) : '' ?>">Reference <?= e($saved['reference']) ?></a>
                                 <span class="d-block small text-muted"><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time> · <?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></span>
                                 <?php if (strcmp($saved['time'], $referenceViewNowUtc) > 0): ?>
                                     <span class="d-block small fw-semibold">Future timestamp</span>
@@ -137,7 +144,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                     </ol>
                 <?php endif; ?>
                 <?php if ($requestFailurePage['nextBefore'] !== null): ?>
-                    <nav aria-label="Saved error reference pages"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;before_ref=<?= e($requestFailurePage['nextBefore']) ?><?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?>">Older saved references</a></nav>
+                    <nav aria-label="Saved error reference pages"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;before_ref=<?= e($requestFailurePage['nextBefore']) ?><?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?><?= $errorDay !== '' ? '&amp;error_day=' . e($errorDay) : '' ?>">Older saved references</a></nav>
                 <?php elseif ($requestFailurePageOlder): ?>
                     <p class="small mb-2">You have reached the oldest saved references in this log.</p>
                 <?php endif; ?>
@@ -148,7 +155,9 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
             <?php else: ?>
                 <p>The saved error log is unavailable. Try again shortly. No saved records were changed.</p>
             <?php endif; ?>
-            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1<?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?>">Latest references</a><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=">Back to saved error counts</a></div>
+            <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1<?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?><?= $errorDay !== '' ? '&amp;error_day=' . e($errorDay) : '' ?>">Latest references</a>
+                <?php if ($errorDay !== ''): ?><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1<?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?>">Show all saved dates</a><?php endif; ?>
+                <a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=">Back to saved error counts</a></div>
         </section>
     <?php endif; ?>
     <?php if ($requestReferenceLookup['status'] === 'found' && $requestReferenceLookup['record'] !== null): ?>

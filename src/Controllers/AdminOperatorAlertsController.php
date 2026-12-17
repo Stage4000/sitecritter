@@ -41,9 +41,9 @@ final class AdminOperatorAlertsController
             }
             if ($browse !== null) {
                 return $browse === '1' && $reference === ''
-                    ? $this->browseReferences($request->input('before_ref'), $request->input('error_category')) : $this->unavailable(422);
+                    ? $this->browseReferences($request->input('before_ref'), $request->input('error_category'), $request->input('error_day')) : $this->unavailable(422);
             }
-            if ($reference !== null) { return $this->requestReference($reference, $request->input('return_before'), $request->input('return_category')); }
+            if ($reference !== null) { return $this->requestReference($reference, $request->input('return_before'), $request->input('return_category'), $request->input('return_day')); }
             $filters=$this->filters($request);
             $before=$this->cursor($request->input('before'));
             $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
@@ -112,7 +112,7 @@ final class AdminOperatorAlertsController
         ]);
     }
 
-    private function requestReference(mixed $raw, mixed $rawReturnBefore, mixed $rawReturnCategory): Response
+    private function requestReference(mixed $raw, mixed $rawReturnBefore, mixed $rawReturnCategory, mixed $rawReturnDay): Response
     {
         if ($this->app->config('platform_failure_capture', false) !== true) {
             return $this->unavailable(404);
@@ -145,6 +145,9 @@ final class AdminOperatorAlertsController
             if (is_string($rawReturnCategory) && in_array($rawReturnCategory, PlatformFailureJournal::CATEGORIES, true)) {
                 $returnUrl .= '&error_category=' . $rawReturnCategory;
             }
+            if (is_string($rawReturnDay) && PlatformFailureJournal::isSavedUtcDay($rawReturnDay)) {
+                $returnUrl .= '&error_day=' . $rawReturnDay;
+            }
         }
         return $this->app->render('admin/operator-alerts', [
             'requestReferenceLookup' => $lookup,
@@ -154,14 +157,16 @@ final class AdminOperatorAlertsController
         ], $status)->withHeaders(self::HEADERS);
     }
 
-    private function browseReferences(mixed $rawBefore, mixed $rawCategory): Response
+    private function browseReferences(mixed $rawBefore, mixed $rawCategory, mixed $rawDay): Response
     {
         if ($this->app->config('platform_failure_capture', false) !== true) {
             return $this->unavailable(404);
         }
         $before = $rawBefore === null ? null : (is_string($rawBefore) ? strtolower(trim($rawBefore)) : '');
         $category = $rawCategory === null || $rawCategory === '' ? null : (is_string($rawCategory) ? $rawCategory : '');
-        $page = (new PlatformFailureJournal($this->app->config('paths.root', '')))->page($before, $category);
+        $day = $rawDay === null || $rawDay === '' ? null : (is_string($rawDay) ? $rawDay : '');
+        $asOf = time();
+        $page = (new PlatformFailureJournal($this->app->config('paths.root', '')))->page($before, $category, $day, $asOf);
         if ($category !== null && !in_array($category, PlatformFailureJournal::CATEGORIES, true)) {
             $category = null;
         }
@@ -177,6 +182,7 @@ final class AdminOperatorAlertsController
             'requestFailurePage' => $page,
             'requestFailurePageOlder' => $before !== null,
             'requestFailureCategory' => $category ?? '',
+            'requestFailureDay' => $day !== null && PlatformFailureJournal::isSavedUtcDay($day, $asOf) ? $day : '',
             'requestFailureReturnBefore' => $page['status'] === 'available' ? ($before ?? '') : '',
         ], $status)->withHeaders(self::HEADERS);
     }
