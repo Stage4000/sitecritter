@@ -579,8 +579,9 @@ final class SiteConnectionService
             && $oldCount !== $newCount ? ['from'=>$oldCount,'to'=>$newCount] : null;
         $oldStatus = is_int($before['httpStatus'] ?? null) ? $before['httpStatus'] : null;
         $newStatus = is_int($after['httpStatus'] ?? null) ? $after['httpStatus'] : null;
-        $verificationHttpStatusChange = ($before['content']['reason'] ?? null) === 'http_status'
-            && ($after['content']['reason'] ?? null) === 'http_status'
+        // A successful HTTP response can still return the wrong verification file.
+        $verificationHttpStatusChange = ($before['content']['state'] ?? null) === 'failed'
+            && ($after['content']['state'] ?? null) === 'failed'
             && $oldStatus !== null && $newStatus !== null && $oldStatus !== $newStatus
             ? ['from'=>$oldStatus,'to'=>$newStatus] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
