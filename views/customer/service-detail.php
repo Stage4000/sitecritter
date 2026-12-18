@@ -518,8 +518,10 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                             $delegationCheckedAt = \App\Support\SavedTimestamp::parse($domain['delegation_checked_at'] ?? null)?->setTimezone(new DateTimeZone('UTC'));
                             $domainDelegationFailed = \App\Services\DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null);
                             // The previous DNS-ready status survives a failed recheck.
-                            $canRecheckDelegation = $isWebsiteService && ($domain['status'] === 'pending_dns'
-                                || ($domain['status'] === 'dns_ready' && $domainDelegationFailed));
+                            $needsDelegationReview = $isWebsiteService && $domain['status'] === 'dns_ready' && $domainDelegationFailed;
+                            $canRecheckDelegation = $isWebsiteService && ($domain['status'] === 'pending_dns' || $needsDelegationReview);
+                            $domainStatusLabel = $needsDelegationReview ? 'DNS needs review'
+                                : ($domain['status'] === 'dns_ready' ? 'DNS ready on record' : $domain['status']);
                         ?>
                             <section class="border rounded p-3 bg-white" id="connected-domain-<?= (int) $domain['id'] ?>" aria-labelledby="connected-domain-heading-<?= (int) $domain['id'] ?>" tabindex="-1">
                                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
@@ -527,7 +529,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                         <h3 class="h6 fw-semibold text-break mb-1" id="connected-domain-heading-<?= (int) $domain['id'] ?>"><?= e($domain['domain_name']) ?></h3>
                                         <div class="small text-muted"><?= (int) $domain['is_primary'] === 1 ? 'Primary domain' : 'Additional domain' ?></div>
                                     </div>
-                                    <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
+                                    <span class="<?= e(status_class($needsDelegationReview ? 'pending' : $domain['status'])) ?>"><?= e($domainStatusLabel) ?></span>
                                 </div>
                                 <div class="small text-muted">DNS target: <code><?= e((string) $domain['dns_target']) ?></code></div>
                                 <?php if ($isWebsiteService): ?>
