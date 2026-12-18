@@ -1810,13 +1810,13 @@ test('saved mailbox storage distinguishes measured zero, stale samples and missi
     await page.goto(origin+'/services/11?storage_fixture=fresh#saved-mailboxes');
     const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
     const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
-    assert.match(await active.innerText(),/Recorded storage use: 0 MiB/);
+    assert.match(await active.innerText(),/Recorded storage use: 0 MiB of 1,024 MiB/);
     assert.match(await active.innerText(),/not a live reading/);
     assert.equal(await active.locator('time').getAttribute('datetime'),'2026-12-08T07:00:00Z');
     assert.match(await suspended.innerText(),/no verified measurement saved/);
     assert.doesNotMatch(await suspended.innerText(),/Recorded storage use/);
     await page.goto(origin+'/services/11?storage_fixture=stale#saved-mailboxes');
-    assert.match(await active.innerText(),/less than 0.1 MiB/);
+    assert.match(await active.innerText(),/less than 0.1 MiB of 1,024 MiB/);
     assert.match(await active.innerText(),/more than 24 hours old/);
     await fits(page);
     await page.goto(origin+'/services/11#saved-mailboxes');
@@ -1834,6 +1834,10 @@ test('mailbox capacity warns only from recent verified samples at 320px',async t
         assert.equal(await suspended.getByText(/mailbox limit when measured/).count(),0);
         await fits(page);
     }
+    await page.goto(origin+'/services/11?storage_fixture=just-under#saved-mailboxes');
+    assert.match(await active.innerText(),/Recorded storage use: just under the 1,024 MiB limit/);
+    assert.ok(await active.getByText('Near the mailbox limit when measured',{exact:true}).isVisible());
+    assert.equal(await active.getByText('At or above the mailbox limit when measured',{exact:true}).count(),0);
     await page.goto(origin+'/services/11?storage_fixture=old-reached#saved-mailboxes');
     assert.match(await active.innerText(),/more than 24 hours old/);
     assert.equal(await active.getByText(/mailbox limit when measured/).count(),0);

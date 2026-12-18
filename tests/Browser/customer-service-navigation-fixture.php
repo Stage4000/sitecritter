@@ -154,9 +154,9 @@ while (($line = fgets(STDIN)) !== false) {
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
     $storageFixture = $query['storage_fixture'] ?? $input['mailboxStorageFixture'] ?? null;
-    if (in_array($storageFixture, ['fresh','stale','near','reached','old-reached'], true)) {
+    if (in_array($storageFixture, ['fresh','stale','near','reached','old-reached','just-under'], true)) {
         $sample = $storageFixture;
-        $used = match ($sample) { 'near'=>1006632960, 'reached','old-reached'=>1073741824, 'stale'=>4096, default=>0 };
+        $used = match ($sample) { 'near'=>1006632960, 'just-under'=>1073740800, 'reached','old-reached'=>1073741824, 'stale'=>4096, default=>0 };
         $storage = ['usedBytes'=>$used,'limitBytes'=>1073741824,
             'observedAt'=>'2026-12-08T07:00:00Z','stale'=>in_array($sample, ['stale','old-reached'], true)];
         $data['savedMailboxStorage'] = [31=>$storage + [
