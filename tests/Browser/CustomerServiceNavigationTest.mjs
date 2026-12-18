@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,dkimDnsZones=false,dmarcZones=false,websiteHoldState=null}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,dkimDnsZones,dmarcZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,dkimDnsZones,dmarcZones,spfZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -2169,5 +2169,31 @@ test('saved email DNS checklist labels DMARC policy and testing without exposing
     assert.doesNotMatch(await guide.innerText(),/PRIVATE_REPORT/);
     assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
     assert.equal(await guide.locator('form').count(),0);
+    await fits(page);
+});
+
+
+test('multiple saved SPF records open saved TXT in the affected zone without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,spfZones:true});
+    await page.goto(origin+'/services/11#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Review multiple saved SPF entries',{exact:true}).waitFor();
+    assert.doesNotMatch(await guide.innerText(),/v=spf1/i);
+    const review=guide.getByRole('link',{name:'Review saved TXT records for SPF',exact:true});
+    const target='/services/10?dns_type=TXT&dns_zone=first.example.invalid#dns-records';
+    assert.equal(await review.count(),1);
+    assert.equal(await review.getAttribute('href'),target);
+    assert.ok((await review.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL(origin+target,{waitUntil:'commit'}),review.press('Enter')]);
+    const dns=page.locator('#dns-records');
+    const rows=dns.getByRole('list',{name:'Saved DNS records',exact:true}).getByRole('listitem');
+    await rows.first().waitFor();
+    const entries=(await rows.allTextContents()).join(' ');
+    assert.match(entries,/v=spf1 -all/);
+    assert.match(entries,/v=spf1 ~all/);
+    assert.doesNotMatch(entries,/v=spf1 \?all/);
+    assert.equal(await dns.locator('#saved-dns-zone').inputValue(),'first.example.invalid');
+    assert.equal(await dns.locator('#saved-dns-type').inputValue(),'TXT');
     await fits(page);
 });

@@ -442,6 +442,13 @@ while (($line = fgets(STDIN)) !== false) {
                 'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
             $data['service']=$service;
         }
+        if (($input['spfZones'] ?? false) === true && in_array($path, ['/services/10','/services/11'], true)) {
+            array_push($service['dns_records'],
+                ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'@','value'=>'v=spf1 -all','ttl'=>600],
+                ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'FIRST.example.invalid.','value'=>'v=spf1 ~all','ttl'=>600],
+                ['zone_name'=>'second.example.invalid','type'=>'TXT','host'=>'@','value'=>'v=spf1 ?all','ttl'=>600]);
+            $data['service']=$service;
+        }
         if (($input['dmarcZones'] ?? false) === true && in_array($path, ['/services/10','/services/11'], true)) {
             array_push($service['dns_records'],
                 ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'_dmarc','value'=>'v=DMARC1; p=none','ttl'=>600],
