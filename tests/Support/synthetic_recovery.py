@@ -197,7 +197,7 @@ def restore(package, attempts, attempt, expected_tenant, receipt, expected, chec
         result = {"state": "verified_synthetic_fixture", "automatic_retry": False,
                   "restore_seconds": elapsed, "mailboxes": "unsupported",
                   "checkpoint_sequence": 1,
-                  "data_loss_window": "0 committed fixture writes; source stopped",
+                  "recovery_boundary": "Captured checkpoint only; post-capture commits are not included.",
                   "captured_unix_ns": manifest["captured_unix_ns"],
                   "checkpoint_unix_ns": manifest["checkpoint_unix_ns"]}
         temporary = run / "state.tmp"
