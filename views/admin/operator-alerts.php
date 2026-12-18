@@ -98,7 +98,16 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                                             <a class="d-inline-flex align-items-center" style="min-height:44px" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;error_day=<?= e($row['date']) ?>" aria-label="<?= e('Browse saved errors for ' . $row['date'] . ' UTC') ?>"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time></a>
                                         <?php else: ?><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time><?php endif; ?>
                                     </th>
-                                        <td><?= (int) $row['application'] ?></td><td><?= (int) $row['database'] ?></td><td><?= (int) $row['type'] ?></td></tr>
+                                        <?php foreach (['application' => 'application errors', 'database' => 'database errors', 'type' => 'application type errors'] as $dayCategory => $dayCategoryLabel): ?>
+                                            <?php $dayCategoryCount = (int) $row[$dayCategory]; ?>
+                                            <td>
+                                                <?php if ($dayCategoryCount > 0): ?>
+                                                    <a class="d-inline-flex align-items-center justify-content-center" style="min-height:44px;min-width:44px"
+                                                       href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;error_day=<?= e($row['date']) ?>&amp;error_category=<?= e($dayCategory) ?>"
+                                                       aria-label="<?= e('Browse saved ' . $dayCategoryLabel . ' for ' . $row['date'] . ' UTC (' . $dayCategoryCount . ')') ?>"><?= $dayCategoryCount ?></a>
+                                                <?php else: ?>0<?php endif; ?>
+                                            </td>
+                                        <?php endforeach; ?></tr>
                                 <?php endforeach; ?>
                                 </tbody>
                             </table>
