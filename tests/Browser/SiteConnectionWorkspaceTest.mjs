@@ -598,3 +598,41 @@ test('A saved missing-file response does not tell the owner to act on a replacem
     assert.equal(requests.filter(r=>r.method==='POST').length,postCount);
     assert.equal((await call({op:'state'})).calls,1);
 });
+
+test('saved verification comparison shows a changed HTTP response even when both checks failed', {timeout:30000}, async t=>{
+    const {page,call,origin,requests,capture}=await environment(t,320,'light');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    const latest=page.getByRole('region',{name:'Latest recorded check',exact:true});
+    const comparison=latest.getByRole('region',{name:'What changed since the previous check?',exact:true});
+    let previous=null, first=null;
+    for (const mode of ['redirect','missing','missing']) {
+        if (previous!==null) { await call({op:'advance',seconds:61}); await page.goto(origin+path); }
+        await call({op:'observer',mode});
+        await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+        await waitNotice(page,'Connection check recorded.');
+        if (previous!==null) await page.waitForFunction(href=>{
+            const current=document.querySelector('a[href*="summary_check="]')?.getAttribute('href');
+            return !!current && current!==href;
+        },previous);
+        const current=await latest.getByRole('link',{name:'Download connection summary',exact:true}).getAttribute('href');
+        assert.notEqual(current,previous);
+        if (mode==='missing' && previous!==null) {
+            if (previous===first) {
+                assert.match(await comparison.innerText(),/Verification file HTTP response:\s+302 to 404/);
+                assert.doesNotMatch(await comparison.innerText(),/No result changed/);
+                assert.match(await comparison.innerText(),/saved observations, not a live status/);
+            } else {
+                assert.match(await comparison.innerText(),/No result changed/);
+                assert.doesNotMatch(await comparison.innerText(),/Verification file HTTP response/);
+            }
+        }
+        if (mode==='redirect') first=current;
+        previous=current;
+    }
+    const postCount=requests.filter(x=>x.method==='POST').length;
+    await page.reload();
+    assert.equal(requests.filter(x=>x.method==='POST').length,postCount);
+    await capture('saved-verification-http-response');
+});

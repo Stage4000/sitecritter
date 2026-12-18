@@ -194,7 +194,8 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
                         <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?' . http_build_query($historyContext) . '#connection-comparison') ?>">Return to the previous-check comparison</a></p>
                     <?php endif; ?>
                     <?php $expiryChange = $comparison['certificateExpiryChange'] ?? null; $addressChange = $comparison['addressCountChange'] ?? null; ?>
-                    <?php if ($comparison['changes'] === [] && $expiryChange === null && $addressChange === null): ?>
+                    <?php $verificationResponseChange = $comparison['verificationHttpStatusChange'] ?? null; ?>
+                    <?php if ($comparison['changes'] === [] && $expiryChange === null && $addressChange === null && $verificationResponseChange === null): ?>
                         <p>No result changed.</p>
                     <?php else: ?>
                         <ul>
@@ -205,6 +206,9 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
                             <?php endforeach; ?>
                             <?php if ($addressChange !== null): ?>
                                 <li><strong>Public DNS address count:</strong> <?= (int) $addressChange['from'] ?> to <?= (int) $addressChange['to'] ?></li>
+                            <?php endif; ?>
+                            <?php if ($verificationResponseChange !== null): ?>
+                                <li><strong>Verification file HTTP response:</strong> <?= (int) $verificationResponseChange['from'] ?> to <?= (int) $verificationResponseChange['to'] ?>. Both checks still need attention.</li>
                             <?php endif; ?>
                             <?php if ($expiryChange !== null): ?>
                                 <li><strong>Observed HTTPS certificate expiry:</strong>
