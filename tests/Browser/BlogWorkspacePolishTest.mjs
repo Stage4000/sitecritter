@@ -92,9 +92,15 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
+        const clear=form.getByRole('link',{name:'Clear filters',exact:true});
+        assert.equal(await clear.getAttribute('href'),list);
+        // Check native focus before activating the link after the filter navigation.
+        await clear.waitFor({state:'visible'});
+        await clear.focus();
+        assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
         await Promise.all([
             page.waitForURL(origin+list, {waitUntil:'domcontentloaded'}),
-            form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter'),
+            page.keyboard.press('Enter'),
         ]);
         const filterSummary=page.locator('summary').getByText('Filter articles',{exact:true});
         assert.equal(await filterSummary.count(),1,'Only one named disclosure controls the article filters.');
