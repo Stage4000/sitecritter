@@ -104,6 +104,8 @@
             $requestedPage = is_string($pageInput) && preg_match('/^[1-9][0-9]{0,8}$/D', $pageInput) === 1 ? (int) $pageInput : 1;
             $page = min($pageCount, $requestedPage);
             $offset = ($page - 1) * $perPage;
+            $lookupScope = $savedStatusFilter === '' ? []
+                : ['backup_status' => $savedStatusFilter] + ($page > 1 ? ['backup_page' => (string) $page] : []);
             $backupHistory = $historyFiltered
                 ? array_values(array_filter($service['backups'], static fn (array $entry): bool =>
                     $selectedBackup !== false && $backupReference($entry['id'] ?? null) === $selectedBackup))
@@ -240,6 +242,9 @@
                         <?php endif; ?>
                         <?php if (count($service['backups']) > 1 || $backupSearchActive): ?>
                             <form method="get" role="search" aria-label="Find a saved backup" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                <?php foreach ($lookupScope as $key => $value): ?>
+                                    <input type="hidden" name="<?= e($key) ?>" value="<?= e($value) ?>">
+                                <?php endforeach; ?>
                                 <label for="lookup-backup-reference" class="form-label">Find by backup reference</label>
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
                                     <input type="search" name="backup_reference" id="lookup-backup-reference" class="form-control flex-grow-1" style="width:auto;min-width:min(9rem,100%);max-width:100%;min-height:44px"
@@ -251,6 +256,9 @@
                         <?php endif; ?>
                         <?php if ($backupByRestore !== [] || $restoreSearchActive): ?>
                             <form method="get" role="search" aria-label="Find a restore request" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                <?php foreach ($lookupScope as $key => $value): ?>
+                                    <input type="hidden" name="<?= e($key) ?>" value="<?= e($value) ?>">
+                                <?php endforeach; ?>
                                 <label for="lookup-restore-reference" class="form-label">Find by restore request number</label>
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
                                     <input type="search" name="restore_reference" id="lookup-restore-reference" class="form-control flex-grow-1" style="width:auto;min-width:min(9rem,100%);max-width:100%;min-height:44px"
