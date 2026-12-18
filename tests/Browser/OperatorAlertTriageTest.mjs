@@ -497,6 +497,14 @@ test('daily retained error counts open the exact UTC day and keep it through pag
     const cursor=page.url();
     assert.equal(new URL(cursor).searchParams.get('error_day'),day);
     assert.equal(await refs.getByRole('listitem').count(),2);
+    assert.equal(await refs.getByText('There are no older saved references matching these filters.',{exact:true}).count(),1);
+    assert.equal(await refs.getByText('You have reached the oldest saved references in this log.',{exact:true}).count(),0);
+    const allReferences=refs.getByRole('link',{name:'Show all saved references',exact:true});
+    assert.equal(new URL(await allReferences.getAttribute('href'),origin).href,origin+queue+'?request_ref=&browse_error_refs=1');
+    await activate(page,allReferences);
+    await page.waitForURL(origin+queue+'?request_ref=&browse_error_refs=1');
+    assert.equal(await refs.getByText('Saved UTC day: '+day,{exact:true}).count(),0);
+    await page.goto(cursor);
     await activate(page,refs.getByRole('listitem').first().getByRole('link'));
     await page.getByRole('region',{name:'Saved error reference',exact:true}).waitFor();
     await activate(page,page.getByRole('link',{name:'Back to saved references',exact:true}));

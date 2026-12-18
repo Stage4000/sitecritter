@@ -165,7 +165,12 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                 <?php if ($requestFailurePage['nextBefore'] !== null): ?>
                     <nav aria-label="Saved error reference pages"><a class="btn btn-outline-secondary" href="/admin/alerts?request_ref=&amp;browse_error_refs=1&amp;before_ref=<?= e($requestFailurePage['nextBefore']) ?><?= $category !== '' ? '&amp;error_category=' . e($category) : '' ?><?= $errorDay !== '' ? '&amp;error_day=' . e($errorDay) : '' ?>">Older saved references</a></nav>
                 <?php elseif ($requestFailurePageOlder): ?>
-                    <p class="small mb-2">You have reached the oldest saved references in this log.</p>
+                    <?php if ($category !== '' || $errorDay !== ''): ?>
+                        <p class="small mb-2">There are no older saved references matching these filters.</p>
+                        <p><a class="btn btn-outline-secondary" style="min-height:44px" href="/admin/alerts?request_ref=&amp;browse_error_refs=1">Show all saved references</a></p>
+                    <?php else: ?>
+                        <p class="small mb-2">You have reached the oldest saved references in this log.</p>
+                    <?php endif; ?>
                 <?php endif; ?>
             <?php elseif ($requestFailurePage['status'] === 'stale'): ?>
                 <p>The saved log changed, so that older page is no longer available. Start again from the latest references.</p>
