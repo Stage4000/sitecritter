@@ -195,6 +195,12 @@ $reviewSummary = $reviewFirst !== null
                             $shareLines[] = 'Backup coverage: ' . $shareCheck['share_coverage'];
                         }
                     }
+                    if (($savedConnectionObservation['stale'] ?? false) === true) {
+                        $shareLines[] = 'Saved website check: It was already more than 15 minutes old when this checklist loaded. Run a fresh check before relying on it.';
+                    }
+                    if ($verificationExpired) {
+                        $shareLines[] = 'Saved verification file: The file used for the saved check has expired. Prepare a new file and check again.';
+                    }
                     if ($observedCertificateExpired && ($savedConnectionObservation['tls'] ?? null) === 'passed') {
                         $shareLines[] = 'Saved HTTPS check: A previously observed certificate has expired. This saved check does not confirm the current certificate.';
                     }

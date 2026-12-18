@@ -62,6 +62,19 @@ for (const width of [390,1280]) {
                 if (id===51) assert.match(message,/verification file did not pass/);
                 if ([49,50,51].includes(id)) assert.doesNotMatch(message,/Recorded status: Failed/);
             }
+            if ([30,31,41,44].includes(id)) {
+                const share=panel.getByText('Copy a launch summary',{exact:true});
+                await share.press('Enter');
+                const summary=await panel.getByRole('textbox',{name:'Launch summary'}).inputValue();
+                const stale=/Saved website check: It was already more than 15 minutes old when this checklist loaded[.]/;
+                const expired=/Saved verification file: The file used for the saved check has expired[.]/;
+                if (id===31) assert.match(summary,stale);
+                else assert.doesNotMatch(summary,stale);
+                if (id===44) assert.match(summary,expired);
+                else assert.doesNotMatch(summary,expired);
+                assert.doesNotMatch(summary,/https?:\/\/|custom[.]example[.]test|\/services\/|review_check|#[0-9]+/i);
+                await share.press('Enter');
+            }
             if (id===48) {
                 const priority=panel.getByRole('region',{name:'Make a separate backup before sharing'});
                 assert.equal(await priority.count(),1);
