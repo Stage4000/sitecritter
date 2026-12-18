@@ -213,9 +213,13 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
 async function followHistoryLink(page, link, target) {
     assert.equal(await link.getAttribute('href'),target);
     await Promise.all([
-        page.waitForURL(origin+target,{waitUntil:'commit'}),
+        page.waitForURL(origin+target,{waitUntil:'load'}),
         link.evaluate(anchor=>anchor.click()),
     ]);
+    // Native fragment focus can land after commit. Wait for the intended target
+    // before a following keyboard lookup can race it for focus.
+    const fragment = new URL(target, origin).hash;
+    await page.locator(fragment + ':focus').waitFor({state:'attached'});
 }
 
 test('backup reference lookup by keyboard keeps exact recovery shortcuts and cannot find another service’s records',async t=>{
