@@ -221,6 +221,16 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(await page.locator('input[name=received_through]').first().inputValue(),'2026-12-05');
     assert.match(await page.locator('main').innerText(),/Archived sample visitor/);
     assert.doesNotMatch(await page.locator('main').innerText(),/Sample visitor 26/);
+    await page.locator('summary[aria-label="Message tools"]').press('Enter');
+    const returnLink=page.getByRole('link',{name:'Preview older messages',exact:true});
+    assert.equal(await returnLink.getAttribute('href'),'/services/10/forms/retention-preview?before=2026-12-06');
+    await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-12-06'),returnLink.press('Enter')]);
+    await counts.waitFor();
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26']);
+
+    await page.goto(inbox+'?received_from=2026-12-02&received_through=2026-12-05');
+    await page.locator('summary[aria-label="Message tools"]').press('Enter');
+    assert.equal(await returnLink.getAttribute('href'),'/services/10/forms/retention-preview');
     assert.deepEqual(unexpected,[]);
 });
 
