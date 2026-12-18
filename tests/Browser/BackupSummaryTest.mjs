@@ -516,7 +516,8 @@ test('completed backup records show comparable page counts without claiming file
         assert.equal(url.origin,origin);
         assert.equal(request.method(),'GET');
         if(url.pathname==='/services/10'){
-            const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),'counts'],{encoding:'utf8'});
+            const scenario=url.searchParams.get('fixture')==='counts-order'?'counts-order':'counts';
+            const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
             assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
             return route.fulfill({contentType:'text/html',body:php.stdout});
         }
@@ -527,7 +528,7 @@ test('completed backup records show comparable page counts without claiming file
     await page.goto(origin+'/services/10');
     const older=page.locator('#backup-record-39');
     assert.match(await older.innerText(),/Recorded Builder pages: 0/);
-    assert.match(await older.innerText(),/Newest comparable recorded count: 4/);
+    assert.match(await older.innerText(),/Latest dated comparable count: 4/);
     assert.match(await older.innerText(),/counts don.t identify individual pages or verify the backup files/);
     assert.match(await page.locator('#backup-record-38').innerText(),/Recorded published page revisions: 6/);
     assert.equal(await page.locator('#backup-record-38').getByRole('link',{name:'backup #41',exact:true}).count(),0);
@@ -537,6 +538,18 @@ test('completed backup records show comparable page counts without claiming file
     await link.focus();await page.keyboard.press('Enter');
     await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+    await page.goto(origin+'/services/10?fixture=counts-order');
+    const earlierCompletion=page.locator('#backup-record-41');
+    assert.match(await earlierCompletion.innerText(),/Recorded Builder pages: 4/);
+    assert.match(await earlierCompletion.innerText(),/Latest dated comparable count: 0/);
+    const newest=earlierCompletion.getByRole('link',{name:'backup #39',exact:true});
+    assert.equal(await newest.getAttribute('href'),'#backup-record-39');
+    assert.equal(await earlierCompletion.getByRole('link',{name:/backup #(44|45)/}).count(),0);
+    assert.match(await page.locator('#backup-record-45').innerText(),/Recorded Builder pages: 99/);
+    assert.doesNotMatch(await page.locator('#backup-record-38').innerText(),/Latest dated comparable count/);
+    await newest.press('Enter');
+    await page.locator('#backup-record-39:focus').waitFor({state:'visible'});
 });
 
 for (const width of [320,1280]) {

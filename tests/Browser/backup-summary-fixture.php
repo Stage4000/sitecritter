@@ -36,7 +36,7 @@ $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
 $backupStatusInput = $argv[5] ?? null;
-if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'manual-receipt', 'completion-order', 'completion-unrecorded', 'restore-chronology'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'counts-order', 'manual-receipt', 'completion-order', 'completion-unrecorded', 'restore-chronology'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -96,7 +96,7 @@ if ($scenario === 'restore-chronology') {
         ['id'=>3, 'status'=>'cancelled', 'started_at'=>null, 'completed_at'=>'2099-12-11 05:21:00'] + $template,
     ];
 }
-if ($scenario === 'counts') {
+if (in_array($scenario, ['counts', 'counts-order'], true)) {
     $integrity = ['sha256'=>str_repeat('b',64),'size_bytes'=>21];
     $withCount = ['version'=>1,'has_website'=>true,'coverage'=>\App\Services\BackupRecoveryScope::coverage(true),'integrity'=>$integrity];
     $service['backups'][1]['content_summary'] = $withCount + ['page_count'=>4];
@@ -104,6 +104,16 @@ if ($scenario === 'counts') {
     $service['backups'][4]['content_summary'] = ['version'=>2,'has_website'=>true,'page_count'=>6,
         'release_id'=>str_repeat('c',64),'integrity'=>$integrity,
         'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true]];
+    if ($scenario === 'counts-order') {
+        $service['backups'][1]['created_at'] = '2026-12-01 05:10:00';
+        $service['backups'][3]['completed_at'] = '2026-12-01 05:20:00';
+        $service['backups'] = [
+            ['id'=>45,'completed_at'=>'9999-12-30 00:00:00','content_summary'=>$withCount + ['page_count'=>99]] + $older,
+            ['id'=>44,'created_at'=>'2026-12-02 06:00:00','completed_at'=>'2026-12-02 05:00:00',
+                'content_summary'=>$withCount + ['page_count'=>98]] + $older,
+            ...$service['backups'],
+        ];
+    }
 }
 if ($scenario === 'paged') {
     $recentFailures = [];

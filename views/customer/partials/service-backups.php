@@ -11,6 +11,8 @@
                 ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
             $latestRecordedCompletion = null;
             $newestCompletedWithoutTime = null;
+            $recordedPageCounts = [];
+            $newestCountByKind = [];
             $clock = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
             foreach ($service['backups'] as $entry) {
                 if (($entry['status'] ?? null) !== 'completed') {
@@ -20,26 +22,23 @@
                 $date = \App\Services\BackupRecoveryScope::savedBackupCompletion(
                     $entry['created_at'] ?? null, $entry['completed_at'] ?? null, $clock
                 );
-                if ($date === null) {
-                    continue;
-                }
-                $value = $date->format('Y-m-d H:i:s');
-                if ($latestRecordedCompletion === null || strcmp($value, $latestRecordedCompletion) > 0) {
+                $value = $date?->format('Y-m-d H:i:s');
+                if ($value !== null && ($latestRecordedCompletion === null || strcmp($value, $latestRecordedCompletion) > 0)) {
                     $latestRecordedCompletion = $value;
                     $latestCompletedEntry = $entry;
                 }
-            }
-            $latestCompletedEntry ??= $newestCompletedWithoutTime;
-            $recordedPageCounts = [];
-            $newestCountByKind = [];
-            foreach ($service['backups'] as $entry) {
                 $recordId = $backupReference($entry['id'] ?? null);
-                if ($recordId === false || ($entry['status'] ?? null) !== 'completed') { continue; }
+                if ($recordId === false) { continue; }
                 $pages = \App\Services\BackupRecoveryScope::savedBuilderPageCount($entry['content_summary'] ?? null);
                 if ($pages === null) { continue; }
                 $recordedPageCounts[$recordId] = $pages;
-                $newestCountByKind[$pages['kind']] ??= ['id'=>$recordId,'count'=>$pages['count']];
+                $kind = $pages['kind'];
+                // Keep undated counts visible on their own record, but do not rank them by request order.
+                if ($value !== null && (!isset($newestCountByKind[$kind]) || strcmp($value, $newestCountByKind[$kind]['completed']) > 0)) {
+                    $newestCountByKind[$kind] = ['id'=>$recordId,'count'=>$pages['count'],'completed'=>$value];
+                }
             }
+            $latestCompletedEntry ??= $newestCompletedWithoutTime;
             $visibleBackupReferences = [];
             foreach ($service['backups'] as $entry) {
                 $id = $backupReference($entry['id'] ?? null);
@@ -344,11 +343,11 @@
                                 <?php if (($backup['status'] ?? '') === 'completed'): ?>
                                     <div class="small site-backup-muted">Recorded coverage: <?= e(\App\Services\BackupRecoveryScope::savedCoverageLabel($backup['content_summary'] ?? null)) ?></div>
                                     <?php if ($reference !== false && isset($recordedPageCounts[$reference])): ?>
-                                        <?php $pages = $recordedPageCounts[$reference]; $newest = $newestCountByKind[$pages['kind']]; ?>
+                                        <?php $pages = $recordedPageCounts[$reference]; $newest = $newestCountByKind[$pages['kind']] ?? null; ?>
                                         <p class="small site-backup-muted mb-1">
                                             <?= $pages['kind'] === 'checked' ? 'Recorded published page revisions:' : 'Recorded Builder pages:' ?> <?= $pages['count'] ?>.
-                                            <?php if ($newest['id'] !== $reference): ?>
-                                                Newest comparable recorded count: <?= $newest['count'] ?> (<a class="site-link site-backup-jump" href="<?= e($backupLink($newest['id'])) ?>">backup #<?= $newest['id'] ?></a>).
+                                            <?php if ($newest !== null && $newest['id'] !== $reference): ?>
+                                                Latest dated comparable count: <?= $newest['count'] ?> (<a class="site-link site-backup-jump" href="<?= e($backupLink($newest['id'])) ?>">backup #<?= $newest['id'] ?></a>).
                                             <?php endif; ?>
                                         </p>
                                         <p class="small site-backup-muted mb-1">These counts don’t identify individual pages or verify the backup files.</p>
