@@ -40,7 +40,11 @@ final class FormsRetentionPreview
         return FormInboxDateRange::fromInput(null,$through)?->through;
     }
 
-    /** Return to an equivalent cutoff only from an inclusive upper-only date range. */
+    /**
+     * Return to an equivalent cutoff only from an inclusive upper-only date range.
+     *
+     * @psalm-api Called by the website messages template.
+     */
     public static function cutoffForHistory(?FormInboxDateRange $history, DateTimeImmutable $now): ?string
     {
         if ($history === null || $history->from !== null || $history->through === null) { return null; }
