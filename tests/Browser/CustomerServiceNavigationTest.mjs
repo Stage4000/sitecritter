@@ -32,6 +32,15 @@ async function environment(t,{width=390,theme='light',javascript=true,websiteSta
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+async function clearFromFocusedFragment(page, fragment, link, expectedUrl) {
+    // The same document section can acquire fragment focus after navigation begins.
+    // Verify that native focus landed before the keyboard takes over the link.
+    await page.waitForLoadState('load');
+    await fragment.and(page.locator(':focus')).waitFor({state:'attached'});
+    await link.focus();
+    await link.and(page.locator(':focus')).waitFor({state:'visible'});
+    await Promise.all([page.waitForURL(expectedUrl,{waitUntil:'commit'}),page.keyboard.press('Enter')]);
+}
 for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1440, 'dark', true]]) {
     test(`Website switcher keeps the tool and changes only the website ${width}px`, async t => {
         const {page} = await environment(t, {width, theme, javascript});
@@ -1023,10 +1032,7 @@ test('saved DNS zone selection keeps same-host records and both downloads scoped
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=not-there&dns_zone=second.example.invalid#dns-records');
     const clearHost=dns.getByRole('link',{name:'Clear host search'});
     assert.equal(await clearHost.getAttribute('href'),'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records');
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records',{waitUntil:'commit'}),
-        clearHost.press('Enter'),
-    ]);
+    await clearFromFocusedFragment(page,dns,clearHost,origin+'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records');
     assert.equal(await records.getByRole('listitem').count(),1);
     assert.match(await records.textContent(),/SECOND-ZONE-TXT/);
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=not-there&dns_zone=removed.example.invalid#dns-records');
@@ -1866,7 +1872,7 @@ test('mailbox storage review keeps matching filters and offers a direct route wh
     assert.equal(await clear.getAttribute('href'),new URL(shown).pathname+new URL(shown).search+'#saved-mailboxes');
     const beforeClear=page.url();
     try {
-        await Promise.all([page.waitForURL(shown,{waitUntil:'commit'}),clear.press('Enter')]);
+        await clearFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,shown);
         await suspended.waitFor({state:'visible'});
         await page.getByRole('link',{name:'Clear storage review filter',exact:true}).waitFor({state:'detached'});
     } catch (error) {
