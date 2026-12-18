@@ -16,6 +16,7 @@ if (($template ?? null) === 'customer/statistics' && isset($scope) && $scope ins
     [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
     [$siteNavigationSection, $state, $stateText, $stateTitle, $statisticsComparisonExportQuery] = $scope('siteNavigationSection', 'state', 'stateText', 'stateTitle', 'statisticsComparisonExportQuery');
     [$statisticsCompleteSubrange, $statisticsDailyExportQuery, $statisticsPreviousSubrange, $statisticsSourceRecovery, $statisticsSourceZone] = $scope('statisticsCompleteSubrange', 'statisticsDailyExportQuery', 'statisticsPreviousSubrange', 'statisticsSourceRecovery', 'statisticsSourceZone');
+    [$statisticsSourceRangeQuery] = $scope('statisticsSourceRangeQuery');
     [$syntheticPreview, $value, $visitorScale, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('syntheticPreview', 'value', 'visitorScale', 'workspaceArticleIndex', 'workspaceBuilderEditor');
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
     [$zone] = $scope('zone');
@@ -191,6 +192,9 @@ require __DIR__ . '/partials/statistics-style.php';
             <span>Last update: <?= $lastUpdate === null ? 'Not available' : e($lastUpdate->setTimezone(new \DateTimeZone('UTC'))->format('j M Y, H:i')) . ' UTC' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></span>
         </p>
         <nav class="stats-periods" aria-label="Report periods">
+            <?php if (($statisticsSourceRangeQuery ?? null) !== null): ?>
+                <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsSourceRangeQuery) ?>#statistics-traffic-table">Back to the original date range</a>
+            <?php endif; ?>
             <?php if (($previousQuery = $period->adjacentQuery(false)) !== null): ?>
                 <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($previousQuery) ?>">Previous period</a>
             <?php endif; ?>
@@ -250,7 +254,7 @@ require __DIR__ . '/partials/statistics-style.php';
                 <strong><?= e($peak['label']) ?></strong>
                 <small><?= $number($peak['views']) ?> <?= $peak['views'] === 1 ? 'page view' : 'page views' ?><?php if ($peak['ties'] > 1): ?> · Latest of <?= (int) $peak['ties'] ?> tied days<?php endif; ?></small>
                 <?php if ($savedPilot): ?>
-                    <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($period->singleDayQuery($peak['index'])) ?>">Open day report</a>
+                    <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($period->singleDayWithRangeQuery($peak['index'])) ?>">Open day report</a>
                 <?php endif; ?>
             </article>
         <?php endif; ?>
@@ -278,7 +282,7 @@ require __DIR__ . '/partials/statistics-style.php';
                         <select aria-label="Inspect traffic by day" aria-describedby="statistics-inspect-hint">
                             <?php foreach ($report['daily'] as $index => $row):
                                 $prior = $canPairDays ? $previousDaily[$index] : null;
-                                $singleDay = $savedPilot && $row['views'] !== null ? $period->singleDayQuery($index) : null; ?>
+                                $singleDay = $savedPilot && $row['views'] !== null ? $period->singleDayWithRangeQuery($index) : null; ?>
                                 <option value="<?= (int) $index ?>"
                                     data-views="<?= $row['views'] === null ? 'Unavailable' : e($number($row['views'])) ?>"
                                     data-visitors="<?= $row['visitors'] === null ? 'Unavailable' : e($number($row['visitors'])) ?>"
@@ -409,7 +413,7 @@ require __DIR__ . '/partials/statistics-style.php';
                         <tbody>
                         <?php foreach ($rows as $index => $row):
                             $singleDay = $savedPilot && $row['views'] !== null
-                                ? $period->singleDayQuery($index, $isPrevious) : null; ?>
+                                ? $period->singleDayWithRangeQuery($index, $isPrevious) : null; ?>
                             <tr>
                                 <th scope="row">
                                     <?php if ($singleDay !== null): ?>
@@ -436,8 +440,8 @@ require __DIR__ . '/partials/statistics-style.php';
                         <tbody>
                         <?php foreach ($report['daily'] as $index => $day):
                             $prior = $previousDaily[$index] ?? null;
-                            $selectedDayQuery = $savedPilot && $day['views'] !== null ? $period->singleDayQuery($index) : null;
-                            $previousDayQuery = $savedPilot && ($prior['views'] ?? null) !== null ? $period->singleDayQuery($index, true) : null;
+                            $selectedDayQuery = $savedPilot && $day['views'] !== null ? $period->singleDayWithRangeQuery($index) : null;
+                            $previousDayQuery = $savedPilot && ($prior['views'] ?? null) !== null ? $period->singleDayWithRangeQuery($index, true) : null;
                             $difference = is_int($day['views']) && is_int($prior['views'] ?? null) ? $day['views'] - $prior['views'] : null; ?>
                             <tr>
                                 <th scope="row"><?php if ($selectedDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($selectedDayQuery) ?>"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><?php endif; ?><br><?= $number($day['views']) ?> views</th>

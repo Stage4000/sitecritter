@@ -145,6 +145,35 @@ final class StatisticsPeriod
             '', '&', PHP_QUERY_RFC3986);
     }
 
+    /** Open a day while retaining only the fixed local dates of this report. */
+    public function singleDayWithRangeQuery(int $index, bool $previous = false): ?string
+    {
+        $day = $this->singleDayQuery($index, $previous);
+        return $day === null ? null : $day . '&' . http_build_query([
+            'range_start'=>$this->start->format('Y-m-d'), 'range_end'=>$this->end->format('Y-m-d'),
+        ], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /** The origin must be a completed multi-day range containing this sample or its comparator. */
+    public function sourceRangeQuery(mixed $first, mixed $last): ?string
+    {
+        if ($this->days !== 1 || !is_string($first) || !is_string($last)
+            || strlen($first) !== 10 || strlen($last) !== 10) {
+            return null;
+        }
+        $query = ['period'=>'custom', 'start'=>$first, 'end'=>$last, 'timezone'=>$this->timezone];
+        try {
+            $range = new self($query, $this->today);
+        } catch (DomainException) {
+            return null;
+        }
+        $day = $this->start->format('Y-m-d');
+        if ($range->days < 2 || !(in_array($day, $range->dates(), true) || in_array($day, $range->dates(true), true))) {
+            return null;
+        }
+        return http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+
     /**
      * Pick the longest complete run inside this selection; on ties prefer the newer run.
      * A zero total is complete. Never combine runs across a missing day.
