@@ -50,6 +50,8 @@ $inboxFilterCount = (int) $messageAttention + (int) ($messageReview !== '') + (i
     + (int) ($messageSourcePage !== null) + (int) $filterDatesActive;
 $messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, clearPage: true, clearDates: true, review: '');
 $messageListQuery = $messageQuery($messageFolder, $messageAttention, $before);
+$retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
+    ? \App\Services\FormsRetentionPreview::cutoffForHistory($messageDates, new DateTimeImmutable('now')) : null;
 ?>
 <div class="site-workspace site-messages">
     <style>
@@ -104,7 +106,7 @@ $messageListQuery = $messageQuery($messageFolder, $messageAttention, $before);
             <div>
                 <?php if (!empty($canChangeInbox)): ?>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a>
-                    <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview') ?>">Preview older messages</a>
+                    <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview' . ($retentionCutoff === null ? '' : '?before=' . rawurlencode($retentionCutoff))) ?>">Preview older messages</a>
                 <?php endif; ?>
                 <?php if (!empty($canExportMessages) && empty($messageNotice) && $messages !== []): ?>
                 <form method="post" action="<?= e($messageWorkspacePath . '/export') ?>" class="mb-2">

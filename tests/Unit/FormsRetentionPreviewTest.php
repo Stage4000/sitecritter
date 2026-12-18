@@ -24,6 +24,10 @@ return [
         test_assert_same('2025-12-31',FormsRetentionPreview::historyThrough('2026-01-01'));
         test_assert_same(null,FormsRetentionPreview::historyThrough('1000-01-01'));
         test_assert_same(null,FormsRetentionPreview::historyThrough('2026-02-31'));
+        test_assert_same('2024-03-01',FormsRetentionPreview::cutoffForHistory(App\Services\FormInboxDateRange::fromInput(null,'2024-02-29'),$now));
+        test_assert_same(null,FormsRetentionPreview::cutoffForHistory(App\Services\FormInboxDateRange::fromInput('2024-02-01','2024-02-29'),$now));
+        test_assert_same(null,FormsRetentionPreview::cutoffForHistory(App\Services\FormInboxDateRange::fromInput(null,'9998-12-31'),$now));
+        test_assert_same(null,FormsRetentionPreview::cutoffForHistory(null,$now));
         foreach (['2026-12-09','2026-02-30','2026-1-01',['2026-12-01']] as $bad) {
             test_assert_throws(fn () => FormsRetentionPreview::cutoff($bad,$now),DomainException::class);
         }
