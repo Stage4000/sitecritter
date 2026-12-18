@@ -203,6 +203,9 @@ $reviewSummary = $reviewFirst !== null
                     }
                     if ($observedCertificateExpired && ($savedConnectionObservation['tls'] ?? null) === 'passed') {
                         $shareLines[] = 'Saved HTTPS check: A previously observed certificate has expired. This saved check does not confirm the current certificate.';
+                    } elseif (($savedConnectionObservation['tls'] ?? null) === 'passed'
+                        && ($savedConnectionObservation['tlsExpiryAttention'] ?? false) === true) {
+                        $shareLines[] = 'Saved HTTPS check: The observed certificate was within a day of expiry when this checklist loaded. Run a fresh check before relying on it.';
                     }
                     if ($nextReview !== null) {
                         $shareLines[] = '';

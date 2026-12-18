@@ -297,13 +297,19 @@ for (const width of [320, 390, 1280]) {
             assert.equal(await observation.locator('time').last().getAttribute('datetime'),'2026-12-07T12:00:00Z');
             assert.match(await observation.innerText(),/does not confirm which certificate visitors get now/);
             assert.equal(await observation.getByText('Review HTTPS now.',{exact:true}).count(), id===35 ? 1 : 0);
+            const nearExpiryShare = panel.locator('.site-health-share-summary');
+            await nearExpiryShare.getByText('Copy a launch summary', {exact:true}).press('Enter');
+            const nearExpirySummary = await nearExpiryShare.getByRole('textbox', {name:'Launch summary'}).inputValue();
             if(id===35) {
+                assert.match(nearExpirySummary, /^Saved HTTPS check: The observed certificate was within a day of expiry when this checklist loaded[.] Run a fresh check before relying on it[.]$/m);
+                assert.doesNotMatch(nearExpirySummary, /https?:\/\/|[.]example|review_check|#935|2026-12-07T/i);
                 const check=observation.getByRole('link',{name:'Check website connection again'});
                 await check.focus();
                 assert.ok((await check.boundingBox()).height>=44);
                 assert.equal(await check.getAttribute('href'),'/services/35/connection');
             } else {
                 assert.match(await observation.innerText(),/over 15 minutes old/);
+                assert.doesNotMatch(nearExpirySummary, /within a day of expiry/);
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
