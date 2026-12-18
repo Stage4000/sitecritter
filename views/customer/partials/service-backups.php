@@ -104,8 +104,8 @@
             $requestedPage = is_string($pageInput) && preg_match('/^[1-9][0-9]{0,8}$/D', $pageInput) === 1 ? (int) $pageInput : 1;
             $page = min($pageCount, $requestedPage);
             $offset = ($page - 1) * $perPage;
-            $lookupScope = $savedStatusFilter === '' ? []
-                : ['backup_status' => $savedStatusFilter] + ($page > 1 ? ['backup_page' => (string) $page] : []);
+            $lookupScope = ($savedStatusFilter === '' ? [] : ['backup_status' => $savedStatusFilter])
+                + ($page > 1 ? ['backup_page' => (string) $page] : []);
             $backupHistory = $historyFiltered
                 ? array_values(array_filter($service['backups'], static fn (array $entry): bool =>
                     $selectedBackup !== false && $backupReference($entry['id'] ?? null) === $selectedBackup))
@@ -288,8 +288,8 @@
                         <?php elseif ($backupHistory === []): ?>
                             <p class="site-backup-muted mb-0"><?= $savedStatusFilter === 'restore-request' ? 'No saved backups have a restore request.' : 'No saved backups match this status.' ?></p>
                         <?php endif; ?>
-                        <?php if ($historyFiltered && $savedStatusFilter !== ''): ?>
-                            <p class="mb-0"><a class="site-link site-backup-jump" href="<?= e($pageUrl($page)) ?>#backup-history">Back to filtered backup history</a></p>
+                        <?php if ($historyFiltered && $lookupScope !== []): ?>
+                            <p class="mb-0"><a class="site-link site-backup-jump" href="<?= e($pageUrl($page)) ?>#backup-history"><?= $savedStatusFilter !== '' ? 'Back to filtered backup history' : 'Back to backup history' ?></a></p>
                         <?php endif; ?>
                         <?php if ($restoreOutsideHistory): ?>
                             <section class="site-backup-record site-backup-restore-target rounded p-3"

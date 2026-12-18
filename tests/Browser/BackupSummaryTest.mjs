@@ -387,10 +387,25 @@ for (const width of [320, 1280]) {
         assert.equal(await page.locator('#restore-request-7').count(), 1);
         const restore = page.getByRole('searchbox', {name: 'Find by restore request number'});
         await restore.fill('6');
-        await Promise.all([page.waitForURL('**/services/10?restore_reference=6#backup-history'), restore.press('Enter')]);
+        await Promise.all([
+            page.waitForURL(url=>url.searchParams.get('restore_reference')==='6',{waitUntil:'commit'}),
+            restore.press('Enter'),
+        ]);
+        assert.equal(page.url(),origin+'/services/10?backup_page=2&restore_reference=6#backup-history');
         assert.equal(await nav.count(), 0);
         assert.equal(await records.count(), 1);
         assert.equal(await page.locator('#backup-record-38 #restore-request-6').count(), 1);
+        const lookup=page.getByRole('searchbox',{name:'Find by backup reference'});
+        await lookup.fill('999');
+        await Promise.all([
+            page.waitForURL(url=>url.searchParams.get('backup_reference')==='999',{waitUntil:'commit'}),
+            lookup.press('Enter'),
+        ]);
+        assert.equal(page.url(),origin+'/services/10?backup_page=2&backup_reference=999#backup-history');
+        await page.getByText('No saved backup with that reference on this service.',{exact:true}).waitFor({state:'visible'});
+        await followHistoryLink(page,page.getByRole('link',{name:'Back to backup history',exact:true}),'/services/10?backup_page=2#backup-history');
+        assert.equal(await status.textContent(),'Showing backups 11–20 of 23. Page 2 of 3.');
+        assert.equal(await records.count(),10);
         await page.goto(origin + '/services/10?backup_page=999999999');
         assert.equal(await status.textContent(), 'Showing backups 21–23 of 23. Page 3 of 3.');
         assert.equal(await records.count(), 3);
