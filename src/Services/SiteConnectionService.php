@@ -577,11 +577,11 @@ final class SiteConnectionService
         $newCount = is_int($after['addressCount'] ?? null) ? $after['addressCount'] : null;
         $addressCountChange = is_int($oldCount) && is_int($newCount) && $oldCount > 0 && $newCount > 0
             && $oldCount !== $newCount ? ['from'=>$oldCount,'to'=>$newCount] : null;
-        $oldStatus = $before['httpStatus'] ?? null;
-        $newStatus = $after['httpStatus'] ?? null;
+        $oldStatus = is_int($before['httpStatus'] ?? null) ? $before['httpStatus'] : null;
+        $newStatus = is_int($after['httpStatus'] ?? null) ? $after['httpStatus'] : null;
         $verificationHttpStatusChange = ($before['content']['reason'] ?? null) === 'http_status'
             && ($after['content']['reason'] ?? null) === 'http_status'
-            && is_int($oldStatus) && is_int($newStatus) && $oldStatus !== $newStatus
+            && $oldStatus !== null && $newStatus !== null && $oldStatus !== $newStatus
             ? ['from'=>$oldStatus,'to'=>$newStatus] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
             'certificateExpiryChange'=>$expiryChange,'addressCountChange'=>$addressCountChange,
