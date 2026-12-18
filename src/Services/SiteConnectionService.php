@@ -208,7 +208,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int}} */
+    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int},verificationHttpStatusChange:?array{from:int,to:int}} */
     public function selectedComparison(int $customer,int $service,int $actor,int $latest,int $earlier):array
     {
         if ($earlier < 1 || $latest <= $earlier) { throw new SiteConnectionNotFound(); }
@@ -547,7 +547,7 @@ final class SiteConnectionService
      * @param array<mixed> $latest
      * @param array<mixed> $previous
      * @param ConnectionHead|null $head
-     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int}}|null
+     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string},addressCountChange:?array{from:int,to:int},verificationHttpStatusChange:?array{from:int,to:int}}|null
      */
     private function compareFinishedChecks(array $latest, array $previous, string $binding, ?array $head, string $now): ?array
     {
@@ -577,8 +577,15 @@ final class SiteConnectionService
         $newCount = is_int($after['addressCount'] ?? null) ? $after['addressCount'] : null;
         $addressCountChange = is_int($oldCount) && is_int($newCount) && $oldCount > 0 && $newCount > 0
             && $oldCount !== $newCount ? ['from'=>$oldCount,'to'=>$newCount] : null;
+        $oldStatus = $before['httpStatus'] ?? null;
+        $newStatus = $after['httpStatus'] ?? null;
+        $verificationHttpStatusChange = ($before['content']['reason'] ?? null) === 'http_status'
+            && ($after['content']['reason'] ?? null) === 'http_status'
+            && is_int($oldStatus) && is_int($newStatus) && $oldStatus !== $newStatus
+            ? ['from'=>$oldStatus,'to'=>$newStatus] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
-            'certificateExpiryChange'=>$expiryChange,'addressCountChange'=>$addressCountChange];
+            'certificateExpiryChange'=>$expiryChange,'addressCountChange'=>$addressCountChange,
+            'verificationHttpStatusChange'=>$verificationHttpStatusChange];
     }
 
     /** @param array{dns:array{state:string,...},tls:array{state:string,...},content:array{state:string,...},...} $value */
