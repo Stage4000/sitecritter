@@ -1011,7 +1011,17 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                     <h2 class="h5 mb-3">DNS records</h2>
                     <?php if ($parentId > 0): ?>
                         <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
-                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
+                        <?php
+                        $linkedDnsQuery = '';
+                        if (is_array($dnsRecordFilter ?? null) && ($dnsRecordFilter['notice'] ?? null) === '') {
+                            $linkedDnsQuery = http_build_query(array_filter([
+                                'dns_type' => $dnsRecordFilter['type'] ?? null,
+                                'dns_host' => $dnsRecordFilter['host'] ?? null,
+                                'dns_zone' => $dnsRecordFilter['zone'] ?? null,
+                            ], static fn (mixed $value): bool => is_string($value) && $value !== ''), '', '&', PHP_QUERY_RFC3986);
+                        }
+                        ?>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="<?= e('/services/' . $parentId . ($linkedDnsQuery !== '' ? '?' . $linkedDnsQuery : '') . '#dns-records') ?>">View DNS records on the hosting service</a>
                     <?php endif; ?>
                     <?php if ($isWebsiteService): ?>
                         <details class="site-service-advanced site-dns-help mb-3">

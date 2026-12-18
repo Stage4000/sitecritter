@@ -377,7 +377,19 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
 
     await page.goto(origin+'/services/11#dns-records');
     assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),2);
-    assert.equal(await dns.getByRole('link',{name:'View DNS records on the hosting service',exact:true}).getAttribute('href'),'/services/10#dns-records');
+    const parent=()=>dns.getByRole('link',{name:'View DNS records on the hosting service',exact:true});
+    assert.equal(await parent().getAttribute('href'),'/services/10#dns-records');
+
+    const scope='?dns_type=TXT&dns_host=selector._domainkey&dns_zone=first.example.invalid#dns-records';
+    await page.goto(origin+'/services/11'+scope);
+    assert.equal(await parent().getAttribute('href'),'/services/10'+scope);
+    await Promise.all([page.waitForURL(origin+'/services/10'+scope,{waitUntil:'commit'}),parent().press('Enter')]);
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),1);
+    assert.equal(await dns.locator('#saved-dns-host').inputValue(),'selector._domainkey');
+    assert.equal(await dns.locator('#saved-dns-zone').inputValue(),'first.example.invalid');
+    assert.equal(await dns.locator('#saved-dns-type').inputValue(),'TXT');
+    await fits(page);
 });
 async function assertContrast(page,selector,minimum){
     await page.mouse.move(0,0);
