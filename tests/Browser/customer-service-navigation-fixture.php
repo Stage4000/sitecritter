@@ -370,6 +370,11 @@ while (($line = fgets(STDIN)) !== false) {
                         $service['certificates'][0]['common_name'] = '';
                     } elseif (($query['ssl_fixture'] ?? null) === 'unknown-date') {
                         $service['certificates'][0]['expires_at'] = null;
+                    } elseif (($query['ssl_fixture'] ?? null) === 'failed-with-dates') {
+                        $service['certificates'][0]['status'] = 'failed';
+                    } elseif (($query['ssl_fixture'] ?? null) === 'pending-with-dates') {
+                        $service['certificates'][0]['status'] = 'pending';
+                        $service['certificates'][0]['last_error'] = null;
                     }
                 }
             }
