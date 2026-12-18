@@ -85,10 +85,12 @@ working. There is no overall launch-ready score.
 
 The **Review first** cue now appears directly below the checklist introduction,
 with the selected saved check's explanation and direct site-scoped action. A
-custom website's backup marked **Not covered** gets a separate, brief **Also
-check before launch** notice so the owner sees that its files and application
-database require a separate backup and restore plan. This does not compete
-with the site's next setup step or turn an unknown status into a failure.
+custom website's files and application database need a separate backup and
+restore plan when the recorded backup is **Not covered**. When the next step
+would otherwise be **See what visitors see**, the checklist instead leads with
+**Make a separate backup before sharing** and still links to the manual checks.
+When another setup or review step takes priority, the backup guidance appears
+separately under **Also check before launch**.
 Missing verification remains **Unknown** in the checklist; neither notice is
 a launch-ready claim.
 
