@@ -120,11 +120,21 @@ availability. Only the same authorized customer who can read the workspace can
 request the summary; SiteCritter does not send or share it automatically.
 
 
+## Compare saved checks
+
 When two checks have completed against the same saved target and verification
 file, the latest result lists any steps that changed status since the previous
-saved check. The comparison is hidden while an attempt is unsettled or the
-service is held. Replacing the file starts a new comparison history for that
-file. These are stored observations only; opening the page runs no new check.
+saved check. You can also select an eligible earlier result from history and
+return to the same history page and filter. The comparison is hidden while an
+attempt is unsettled or the service is held. Replacing the file starts a new
+comparison history for that file.
+
+If both verification checks failed, the comparison also shows a change when
+both checks have a saved HTTP response code and the codes differ. For example,
+404 to 200 can mean the file is now reachable but its contents still do not
+match. Follow the latest result's explanation; a successful HTTP response by
+itself is not proof of verification. These are saved observations only;
+opening the comparison runs no new check.
 
 When supported by the current TLS library, a successful HTTPS step saves the
 expiration timestamp of the leaf certificate actually presented during that
