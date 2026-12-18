@@ -606,8 +606,8 @@ test('saved verification comparison shows a changed HTTP response even when both
     await waitNotice(page,'Verification file prepared.');
     const latest=page.getByRole('region',{name:'Latest recorded check',exact:true});
     const comparison=latest.getByRole('region',{name:'What changed since the previous check?',exact:true});
-    let previous=null, first=null;
-    for (const mode of ['redirect','missing','missing']) {
+    let previous=null;
+    for (const [mode,changed] of [['redirect',null],['missing','302 to 404'],['missing',null],['mismatch','404 to 200']]) {
         if (previous!==null) { await call({op:'advance',seconds:61}); await page.goto(origin+path); }
         await call({op:'observer',mode});
         await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
@@ -618,17 +618,20 @@ test('saved verification comparison shows a changed HTTP response even when both
         },previous);
         const current=await latest.getByRole('link',{name:'Download connection summary',exact:true}).getAttribute('href');
         assert.notEqual(current,previous);
-        if (mode==='missing' && previous!==null) {
-            if (previous===first) {
-                assert.match(await comparison.innerText(),/Verification file HTTP response:\s+302 to 404/);
-                assert.doesNotMatch(await comparison.innerText(),/No result changed/);
-                assert.match(await comparison.innerText(),/saved observations, not a live status/);
-            } else {
-                assert.match(await comparison.innerText(),/No result changed/);
-                assert.doesNotMatch(await comparison.innerText(),/Verification file HTTP response/);
-            }
+        if (changed!==null) {
+            const response=comparison.getByRole('listitem').filter({hasText:'Verification file HTTP response'});
+            assert.equal(await response.count(),1);
+            assert.ok((await response.innerText()).includes(changed));
+            assert.match(await response.innerText(),/Both checks still need attention/);
+            assert.doesNotMatch(await comparison.innerText(),/No result changed/);
+            assert.match(await comparison.innerText(),/saved observations, not a live status/);
+        } else if (previous!==null) {
+            assert.match(await comparison.innerText(),/No result changed/);
+            assert.doesNotMatch(await comparison.innerText(),/Verification file HTTP response/);
         }
-        if (mode==='redirect') first=current;
+        if (mode==='mismatch') {
+            assert.match(await latest.innerText(),/response did not match the current verification file/i);
+        }
         previous=current;
     }
     const postCount=requests.filter(x=>x.method==='POST').length;
