@@ -38,7 +38,17 @@
         </p>
     <?php endif; ?>
     <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
-    <?php if (!$savedDnsFilter['records']): ?><p class="small text-muted" role="status">No saved DNS records match these filters. Clear filters to review all saved records.</p><?php endif; ?>
+    <?php if (!$savedDnsFilter['records']): ?>
+        <p class="small text-muted" role="status">No saved DNS records match these filters.</p>
+        <?php if ($savedDnsFilter['host'] !== '' && $savedDnsFilter['notice'] === ''
+            && ($savedDnsFilter['type'] !== '' || $savedDnsFilter['zone'] !== '')): ?>
+            <?php $dnsWithoutHost = http_build_query(array_filter([
+                'dns_type' => $savedDnsFilter['type'], 'dns_zone' => $savedDnsFilter['zone'],
+            ], static fn (string $value): bool => $value !== ''), '', '&', PHP_QUERY_RFC3986); ?>
+            <p class="small"><a class="site-link" href="<?= e('/services/' . (int) $service['id'] . '?' . $dnsWithoutHost . '#dns-records') ?>">Clear host search</a>
+                to keep your other filters.</p>
+        <?php endif; ?>
+    <?php endif; ?>
     <p class="small text-muted" role="status" data-dns-copy-status hidden></p>
     <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list" data-dns-copy-list>
         <?php foreach ($savedDnsFilter['records'] as $record): ?>

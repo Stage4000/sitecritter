@@ -999,7 +999,17 @@ test('saved DNS zone selection keeps same-host records and both downloads scoped
     assert.equal(await dns.getByRole('link',{name:'Download shown DNS records (.json)'}).getAttribute('href'),
         '/services/10?download_dns=1&dns_type=TXT&dns_host=selector&dns_zone=second.example.invalid&dns_format=json');
     await fits(page);
-    await page.goto(origin+'/services/10?dns_zone=removed.example.invalid#dns-records');
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=not-there&dns_zone=second.example.invalid#dns-records');
+    const clearHost=dns.getByRole('link',{name:'Clear host search'});
+    assert.equal(await clearHost.getAttribute('href'),'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records',{waitUntil:'commit'}),
+        clearHost.press('Enter'),
+    ]);
+    assert.equal(await records.getByRole('listitem').count(),1);
+    assert.match(await records.textContent(),/SECOND-ZONE-TXT/);
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=not-there&dns_zone=removed.example.invalid#dns-records');
+    assert.equal(await clearHost.count(),0);
     assert.equal(await records.getByRole('listitem').count(),0);
     assert.match(await dns.getByRole('alert').textContent(),/zone is not available/);
     assert.equal(await dns.getByRole('link',{name:/Download shown DNS/}).count(),0);
@@ -1020,6 +1030,13 @@ test('saved DNS host search combines with type and keeps raw record values priva
     await dns.getByRole('button',{name:'Filter records'}).press('Enter');
     await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=not-there#dns-records');
     assert.match(await dns.getByRole('status').textContent(),/No saved DNS records match/);
+    const clearHost=dns.getByRole('link',{name:'Clear host search'});
+    assert.equal(await clearHost.count(),1);
+    assert.equal(await clearHost.getAttribute('href'),'/services/10?dns_type=TXT#dns-records');
+    await Promise.all([page.waitForURL(origin+'/services/10?dns_type=TXT#dns-records',{waitUntil:'commit'}),clearHost.press('Enter')]);
+    assert.equal(await host.inputValue(),'');
+    assert.equal(await dns.getByLabel('DNS record type',{exact:true}).inputValue(),'TXT');
+    assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
     // Native fragment focus can settle after the filtered document first becomes observable.
     await page.waitForFunction(()=>document.activeElement?.id==='dns-records');
     const clear=dns.getByRole('link',{name:'Show all saved records'});
