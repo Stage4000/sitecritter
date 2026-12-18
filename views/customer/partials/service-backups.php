@@ -86,8 +86,8 @@
             $statusOptions = [''=>'All statuses','completed'=>'Completed','failed'=>'Failed','pending'=>'Queued or running','restore-request'=>'Has a saved restore request'];
             $statusInput = $backupStatusInput ?? '';
             $validBackupStatus = is_string($statusInput) && array_key_exists($statusInput, $statusOptions);
-            // Exact reference lookups always search across all statuses.
-            $savedStatusFilter = !$historyFiltered && $validBackupStatus ? $statusInput : '';
+            // Exact lookups still use all records; retain a valid status for navigation.
+            $savedStatusFilter = $validBackupStatus ? $statusInput : '';
             $backupsWithRestoreRequests = array_fill_keys(array_values($backupByRestore), true);
             $statusRows = $savedStatusFilter === '' ? $service['backups'] : array_values(array_filter(
                 $service['backups'],
@@ -115,7 +115,7 @@
                 return $backupHistoryPath . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
             };
             $visibleHistoryIds = array_map(static fn (array $entry): int|false => $backupReference($entry['id'] ?? null), $backupHistory);
-            $backupLink = static function (int $id) use ($visibleHistoryIds, $statusRows, $backupReference, $perPage, $pageUrl, $savedStatusFilter, $backupHistoryPath): string {
+            $backupLink = static function (int $id) use ($visibleHistoryIds, $statusRows, $backupReference, $perPage, $pageUrl, $savedStatusFilter, $page): string {
                 if (in_array($id, $visibleHistoryIds, true)) {
                     return '#backup-record-' . $id;
                 }
@@ -125,7 +125,7 @@
                     }
                 }
 
-                return $savedStatusFilter !== '' ? $backupHistoryPath . '?backup_reference=' . $id . '#backup-record-' . $id
+                return $savedStatusFilter !== '' ? $pageUrl($page) . '&backup_reference=' . $id . '#backup-record-' . $id
                     : $pageUrl(1) . '#backup-history';
             };
             $latestRestoreTimes = $latestRestore === null ? null
@@ -279,6 +279,9 @@
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php elseif ($backupHistory === []): ?>
                             <p class="site-backup-muted mb-0"><?= $savedStatusFilter === 'restore-request' ? 'No saved backups have a restore request.' : 'No saved backups match this status.' ?></p>
+                        <?php endif; ?>
+                        <?php if ($historyFiltered && $savedStatusFilter !== ''): ?>
+                            <p class="mb-0"><a class="site-link site-backup-jump" href="<?= e($pageUrl($page)) ?>#backup-history">Back to filtered backup history</a></p>
                         <?php endif; ?>
                         <?php if ($restoreOutsideHistory): ?>
                             <section class="site-backup-record site-backup-restore-target rounded p-3"
