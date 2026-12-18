@@ -16,6 +16,7 @@ final class SiteConnectionSummary
     public static function details(array $observation): array
     {
         $hostname = is_string($observation['hostname'] ?? null) ? $observation['hostname'] : '';
+        $prior = ($observation['matchesCurrentTarget'] ?? false) !== true;
         $certificateExpiry = self::certificateExpiry($observation);
         $certificateExpired = $certificateExpiry !== null && ($observation['observedCertificateExpired'] ?? false) === true;
         $steps = [];
@@ -36,15 +37,16 @@ final class SiteConnectionSummary
                     'not_checked' => 'Not checked',
                     default => 'Unavailable',
                 },
-                'next' => $kind === 'tls' && $certificateExpired ? 'Review HTTPS details for this website.'
-                    : ($state !== 'passed' ? $next : null),
+                // Saved facts still belong to the old target or file; its repair links do not.
+                'next' => $prior ? null : ($kind === 'tls' && $certificateExpired ? 'Review HTTPS details for this website.'
+                    : ($state !== 'passed' ? $next : null)),
                 'anchor' => $anchor,
             ];
         }
         return [
             'hostname' => preg_match('/\A[a-z0-9.-]{1,253}\z/D', $hostname) === 1 ? $hostname : 'Unavailable',
             'recorded' => self::time($observation['completedAt'] ?? null),
-            'prior' => ($observation['matchesCurrentTarget'] ?? false) !== true,
+            'prior' => $prior,
             'stale' => ($observation['isStale'] ?? false) === true,
             'addressCoverage' => self::addressCoverage($observation),
             'certificateExpiry' => $certificateExpiry,
@@ -80,10 +82,11 @@ final class SiteConnectionSummary
             'Saved observation only; this does not confirm current availability or launch readiness.',
         ];
         if ($summary['prior']) {
-            $lines[] = 'This check belongs to an earlier target or verification file.';
+            $lines[] = 'This check belongs to an earlier target or verification file. Open the current website connection before changing anything.';
         }
         if ($summary['stale']) {
-            $lines[] = 'This observation is over 15 minutes old. Check again when ready.';
+            $lines[] = $summary['prior'] ? 'This observation is over 15 minutes old.'
+                : 'This observation is over 15 minutes old. Check again when ready.';
         }
         if ($summary['addressCoverage'] !== null) {
             $lines[] = $summary['addressCoverage'];

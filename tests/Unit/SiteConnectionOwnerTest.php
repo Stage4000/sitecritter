@@ -170,6 +170,7 @@ return [
         $summary = App\Services\SiteConnectionSummary::class;
         $source = [
             'hostname'=>'example.com',
+            'matchesCurrentTarget'=>true,
             'dns'=>['state'=>'failed','reason'=>'no_addresses'],
             'tls'=>['state'=>'not_checked','reason'=>'dns_not_passed'],
             'content'=>['state'=>'not_checked','reason'=>'dns_not_passed'],
@@ -196,6 +197,31 @@ return [
         test_assert_true(str_contains($summary::text($source), 'Review the current file instructions'));
         $source['content'] = ['state'=>'unavailable','reason'=>'challenge_mismatch'];
         test_assert_true(!str_contains($summary::text($source), 'replace the uploaded copy'));
+    },
+    'Earlier verification reports preserve what failed without telling owners to replace the current file' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path = '/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('mismatch');
+            $id = (string) $fixture->check()['id'];
+            foreach (['review_check', 'summary_check'] as $kind) {
+                [$status, , $body] = $fixture->dispatch('GET', $path, [], [$kind => $id]);
+                test_assert_same(200, $status);
+                test_assert_true(str_contains($body, 'replace the uploaded copy'));
+            }
+            $fixture->pdo->exec("UPDATE domains SET domain_name='example.edu' WHERE service_id=10 AND is_primary=1");
+            foreach (['review_check', 'summary_check'] as $kind) {
+                [$status, , $body] = $fixture->dispatch('GET', $path, [], [$kind => $id]);
+                test_assert_same(200, $status);
+                test_assert_true(str_contains($body, 'Needs attention'));
+                test_assert_true(str_contains($body, 'earlier target or verification file'));
+                test_assert_true(!str_contains($body, 'replace the uploaded copy'));
+                test_assert_true(str_contains($body, 'Open the current website connection before changing anything.'));
+                test_assert_true(!str_contains($body, 'example.edu'));
+            }
+            test_assert_same(1, $fixture->observer->calls);
+        } finally { $fixture->close(); }
     },
     'connection report omits inconsistent, missing or noncanonical certificate expiry' => static function (): void {
         $source = ['completedAt'=>'2026-12-08T02:00:00Z','tls'=>['state'=>'passed']];
