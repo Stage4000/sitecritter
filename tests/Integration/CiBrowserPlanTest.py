@@ -175,6 +175,38 @@ class BrowserPlanTest(unittest.TestCase):
             self.assertIn('standard/Browser Support 3', mod.classify(entry(sample)))
         self.assertNotIn('standard/Browser Support 3', mod.classify(entry(b"views/customer/site-connection.php")))
 
+    def test_builder_section_library_keeps_appearance_selection_on_the_standard_support_lane(self):
+        root = path.parents[1]
+        lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
+        lint = (root / '.github/workflows/lint.yml').read_text()
+        step = lane.split('      - name: Run standard Builder section library\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Support' && inputs.run_standard_builder_library", step)
+        self.assertIn("inputs.exhaustive_builder_interactions && 'full' || 'representative'", step)
+        self.assertIn('php tests/Browser/render-editor-fixtures.php', step)
+        self.assertIn('npm install --ignore-scripts', step, 'Builder-only scope must have its own fixture setup.')
+        appearance = lane.split('      - name: Run appearance and customer navigation browser suites\n', 1)[1].split('      - name:', 1)[0]
+        self.assertNotIn('tests/Browser/BuilderSectionLibraryTest.mjs', appearance)
+        self.assertEqual(2, lane.count('tests/Browser/BuilderSectionLibraryTest.mjs'),
+                         'Preserve one standard and one compatibility invocation.')
+        def selector(name):
+            return next(line for line in lint.splitlines() if line.startswith('      ' + name + ':'))
+
+        builder = selector('run_standard_builder_library')
+        run_lane = selector('run_lane')
+        support = selector('run_standard_support_1_suite')
+        for name in ('*', 'standard/Browser Appearance', 'compatibility/Browser A'):
+            self.assertIn(repr(name), builder)
+        self.assertIn("matrix.lane == 'Browser Support' && (" + builder.split("'*') || ", 1)[1].rsplit(' }}', 1)[0] + ")", run_lane)
+        self.assertIn("needs.scope.outputs.docs_only != 'true'", run_lane)
+        self.assertIn("'standard/Browser Support'", support)
+        self.assertIn("'*'", support)
+        for name in ('standard/Browser Appearance', 'compatibility/Browser A'):
+            self.assertNotIn(repr(name), support)
+        for name in ('Run SupportDesk browser suite', 'Run existing-ticket Support recovery browsers'):
+            body = lane.split('      - name: ' + name + '\n', 1)[1].split('      - name:', 1)[0]
+            self.assertIn("inputs.lane == 'Browser Support' && inputs.run_standard_support_1_suite", body)
+            self.assertIn("inputs.profile == 'compatibility'", body)
+
     def test_paid_access_owner_and_index_suites_are_scheduled_on_both_php_profiles(self):
         lane = (path.parents[1] / '.github/workflows/ci-run-lane.yml').read_text()
         for profile in ('standard','compatibility'):

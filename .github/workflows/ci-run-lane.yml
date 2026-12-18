@@ -22,6 +22,14 @@ on:
         description: Syntax and path-routing checks only need one lane per workflow.
         type: boolean
         default: true
+      run_standard_support_1_suite:
+        description: Run standard SupportDesk shard 1 only when its original scope was selected.
+        type: boolean
+        default: true
+      run_standard_builder_library:
+        description: Run the Builder section library on the former standard Appearance scope.
+        type: boolean
+        default: false
       run_support_2_suite:
         description: Run shard 2 support tests when selected independently of PHP validation.
         type: boolean
@@ -380,8 +388,6 @@ jobs:
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
           node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
-          # Independent Builder keyboard workflow, moved from Standard Browser A.
-          BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser B')
@@ -419,7 +425,7 @@ jobs:
           node --test tests/Browser/SiteHealthTest.mjs
 
       - name: Run SupportDesk browser suite
-        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2"]'), inputs.lane) && (inputs.lane != 'Browser Support 2' || inputs.run_support_2_suite)) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser C","Browser B 3"]'), inputs.lane))
+        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2"]'), inputs.lane) && ((inputs.lane == 'Browser Support' && inputs.run_standard_support_1_suite) || (inputs.lane == 'Browser Support 2' && inputs.run_support_2_suite))) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser C","Browser B 3"]'), inputs.lane))
         env:
           SUPPORT_BROWSER_SHARD: ${{ ((endsWith(inputs.lane, ' 2') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser C')) && '2') || (endsWith(inputs.lane, ' 3') && '3') || '1' }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
@@ -457,11 +463,25 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Run existing-ticket Support recovery browsers
-        if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser C')
+        if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support' && inputs.run_standard_support_1_suite) || (inputs.profile == 'compatibility' && inputs.lane == 'Browser C')
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: node --test tests/Browser/SupportRecoveryEnrollmentTest.mjs
+
+      - name: Run standard Builder section library
+        if: inputs.profile == 'standard' && inputs.lane == 'Browser Support' && inputs.run_standard_builder_library
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          if [[ ! -s "$PLAYWRIGHT_MODULE" || ! -s "$FORMS_BOOTSTRAP_CSS" ]]; then
+            npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          fi
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser C')
