@@ -20,8 +20,8 @@ $certificateNow ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $provider = $certificate['provider'] ?? null;
         $issuer = \App\Services\CertificateEvidence::issuer($provider);
         $unverifiedActive = $certificateStatus === 'active' && $issuer !== 'issued';
-        $rawExpiry = $unverifiedActive ? null : ($certificate['expires_at'] ?? null);
-        $expiry = $certificateStatus === 'active' ? \App\Support\SavedTimestamp::parse($rawExpiry) : null;
+        $rawExpiry = $certificateStatus === 'active' && !$unverifiedActive ? ($certificate['expires_at'] ?? null) : null;
+        $expiry = \App\Support\SavedTimestamp::parse($rawExpiry);
         $issued = \App\Support\SavedTimestamp::parse($certificate['issued_at'] ?? null);
         $usableDates = \App\Services\CertificateEvidence::hasUsableDateRange($issued, $expiry, $certificateNow);
         $expired = $usableDates && $expiry !== null && $expiry <= $certificateNow;
@@ -49,7 +49,7 @@ $certificateNow ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
                 </div>
                 <span class="<?= e(status_class($statusStyle)) ?>"><?= e($statusLabel) ?></span>
             </div>
-            <?php if (!$hostnameMismatch && !$unverifiedActive && !$datesNeedReview && $issued !== null && $issued <= $certificateNow): ?>
+            <?php if ($certificateStatus === 'active' && !$hostnameMismatch && !$unverifiedActive && !$datesNeedReview && $issued !== null && $issued <= $certificateNow): ?>
                 <div class="small text-muted">Issued: <?= e((string) $certificate['issued_at']) ?></div>
             <?php endif; ?>
             <?php if ($hostnameMismatch): ?>

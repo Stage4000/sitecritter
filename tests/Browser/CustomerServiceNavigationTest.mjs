@@ -2209,3 +2209,16 @@ test('multiple saved SPF records open saved TXT in the affected zone without Jav
     assert.equal(await dns.locator('#saved-dns-type').inputValue(),'TXT');
     await fits(page);
 });
+
+
+test('failed or pending certificate requests do not present saved dates as issuance',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    for (const [fixture,label] of [['failed-with-dates','Failed'],['pending-with-dates','Pending']]) {
+        await page.goto(origin+'/services/19?ssl_fixture='+fixture+'#ssl');
+        const record=page.locator('#saved-certificate-41');
+        await record.getByText(label,{exact:true}).waitFor();
+        assert.doesNotMatch(await record.innerText(),/Issued:|Expires:|Recorded expiry:|2000-01-01|2099-01-01/);
+        if (label==='Failed') assert.match(await record.innerText(),/This certificate request did not complete/);
+        await fits(page);
+    }
+});
