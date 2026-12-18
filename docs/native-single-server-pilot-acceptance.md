@@ -229,6 +229,29 @@ For DNS, the [isolated cutover lab and evidence checklist](native-dns-cutover-ev
 separate the direct parent referral, each authority, and application HTTPS.
 The lab is standalone and is not a stage in the collector above.
 
+## Later component evidence: the restored MariaDB catalog
+
+This is separate evidence from the reviewed baseline and pinned collector
+above. It does not update that pin, the collector registry, or any protected
+acceptance flags.
+
+On December 18, 2026 UTC, commit
+`e3c89c9782bac799d6430b6ca981be31f8245859` ran the same post-capture checkpoint
+case in two hosted synthetic suites:
+
+| Receipt | What passed |
+| --- | --- |
+| [MariaDB recovery](https://github.com/Stage4000/sitecritter/actions/runs/50234975519/job/154933684722) | All seven recovery cases passed. The fresh SQL target and loopback PHP catalog showed the captured title while the original database and catalog retained the later title. |
+| [Loopback native components](https://github.com/Stage4000/sitecritter/actions/runs/50234975521/job/154933683861) | All seven inherited MariaDB cases passed through disposable Apache/PHP-FPM. The same catalog comparison ran on separate source/target fixtures, and the unrelated Host could not read either catalog. |
+
+The source was quiescent **during capture**. Two synthetic commits made afterward
+were intentionally absent from the restored target, which served checkpoint 1;
+the source retained checkpoint 3. This is a bounded checkpoint comparison, not
+a production RPO, a concurrent-capture test, or a general recovery guarantee.
+
+No proof of protected activation, customer mail, a real hostname/certificate,
+or a production restore is claimed. The gates below remain open.
+
 ## Synthetic non-Builder acceptance matrix
 
 Use an existing fixed custom-site fixture; do not enroll it in Builder or infer
