@@ -560,3 +560,29 @@ test('the tablet website menu keeps the first connection action and all domain l
     await reach(page,prepare);
     assert.equal((await call({op:'state'})).calls,0);
 });
+
+test('A saved missing-file response does not tell the owner to act on a replacement file', {timeout:60000}, async t=>{
+    const {page,call,origin,requests}=await environment(t,320,'dark');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    await call({op:'observer',mode:'missing'});
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    await waitNotice(page,'Connection check recorded.');
+    const current=page.getByRole('region',{name:'Latest recorded check'}).getByRole('region',{name:'Verification file',exact:true});
+    assert.match(await current.innerText(),/Upload the current file at the website’s top level/);
+    await page.getByText('Replace file',{exact:true}).press('Enter');
+    await page.getByRole('checkbox',{name:'I will upload the new file before checking again.'}).press('Space');
+    await page.getByRole('button',{name:'Create new file',exact:true}).press('Enter');
+    await waitNotice(page,'A new verification file is prepared.');
+    const postCount=requests.filter(r=>r.method==='POST').length;
+    await page.goto(origin+path+'?history=1#connection-history');
+    const olderCheck=page.locator('#connection-history .connection-history-entry').first();
+    await activate(page,olderCheck.locator('summary'));
+    const past=olderCheck.getByRole('region',{name:'Verification file',exact:true});
+    const copy=await past.innerText();
+    assert.match(copy,/was not found at the time of this check/);
+    assert.doesNotMatch(copy,/Upload the current file/);
+    assert.equal(requests.filter(r=>r.method==='POST').length,postCount);
+    assert.equal((await call({op:'state'})).calls,1);
+});

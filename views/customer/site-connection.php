@@ -114,14 +114,24 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 };
             }
             $httpStatus = $observation['httpStatus'];
-            if ($kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus)) {
-                $partDescription = match (true) {
-                    $httpStatus >= 300 && $httpStatus < 400 => 'The website redirected the verification file request. Redirects are not followed. Serve the file directly at the exact saved primary-domain address, or review which domain should be primary.',
-                    in_array($httpStatus, [404, 410], true) => 'The verification file was not found. Upload the current file at the website’s top level with its exact downloaded name.',
-                    in_array($httpStatus, [401, 403], true) => 'The website denied public access to the verification file. Make this file publicly readable without exposing private website content.',
-                    $httpStatus >= 500 => 'The website returned a server error for the verification file. Review the website’s hosting setup before checking again.',
-                    default => $partDescription,
-                };
+            if (!$unfinished && $kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus)) {
+                if (!$observation['matchesCurrentTarget']) {
+                    $partDescription = match (true) {
+                        $httpStatus >= 300 && $httpStatus < 400 => 'The website redirected the verification file request at the time of this check. Redirects were not followed.',
+                        in_array($httpStatus, [404, 410], true) => 'The verification file used for this check was not found at the time of this check.',
+                        in_array($httpStatus, [401, 403], true) => 'The website denied public access to the verification file at the time of this check.',
+                        $httpStatus >= 500 => 'The website returned a server error for the verification file at the time of this check.',
+                        default => $partDescription,
+                    };
+                } else {
+                    $partDescription = match (true) {
+                        $httpStatus >= 300 && $httpStatus < 400 => 'The website redirected the verification file request. Redirects are not followed. Serve the file directly at the exact saved primary-domain address, or review which domain should be primary.',
+                        in_array($httpStatus, [404, 410], true) => 'The verification file was not found. Upload the current file at the website’s top level with its exact downloaded name.',
+                        in_array($httpStatus, [401, 403], true) => 'The website denied public access to the verification file. Make this file publicly readable without exposing private website content.',
+                        $httpStatus >= 500 => 'The website returned a server error for the verification file. Review the website’s hosting setup before checking again.',
+                        default => $partDescription,
+                    };
+                }
             }
         ?>
             <section class="connection-result" aria-label="<?= e($title) ?>">
@@ -137,7 +147,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <?php endif; ?>
                 <p class="connection-time"><?= $part['observedAt'] !== null ? 'Observed ' . e($connectionTime($part['observedAt'])) : 'No observation time recorded' ?></p>
                 <?php if ($detail): ?><a href="<?= e($kind === 'dns' ? $connectionBase . '#domains' : ($kind === 'tls' ? $connectionBase . '#ssl' : ($connectionTarget !== null ? '#connection-file-instructions' : $connectionBase . '#primary-domain'))) ?>"><?= e($kind === 'dns' ? 'Review this domain’s setup' : ($kind === 'tls' ? 'Review this website’s HTTPS details' : 'Review verification file instructions')) ?></a><?php endif; ?>
-                <?php if ($detail && $kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus) && $httpStatus >= 300 && $httpStatus < 400): ?><a href="<?= e($connectionBase . '#domains') ?>">Review the primary domain</a><?php endif; ?>
+                <?php if ($detail && !$unfinished && $observation['matchesCurrentTarget'] && $kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus) && $httpStatus >= 300 && $httpStatus < 400): ?><a href="<?= e($connectionBase . '#domains') ?>">Review the primary domain</a><?php endif; ?>
             </section>
         <?php endforeach; ?>
     </div>
