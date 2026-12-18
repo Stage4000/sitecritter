@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $id = filter_var($argv[1] ?? null, FILTER_VALIDATE_INT);
-if (!in_array($id,[30,31,40,41,42,43,44,45,46,47,48,49,50,51],true)) { exit(1); }
+if (!in_array($id,[30,31,40,41,42,43,44,45,46,47,48,49,50,51,52],true)) { exit(1); }
 $host = 'custom.example.test';
 $service = [
     'id'=>$id,'service_type'=>'website_hosting','product_name'=>'Hosting','name'=>'Synthetic connection website',
@@ -21,11 +21,15 @@ $service = [
         'provider'=>'acme-dns01-certbot','issued_at'=>gmdate('Y-m-d H:i:s',time()-3600),
         'expires_at'=>gmdate('Y-m-d H:i:s',time()+60*86400),'last_error'=>null]],
 ];
+if ($id === 52) {
+    $service['backups'] = [['id'=>952,'status'=>'failed','last_error'=>'synthetic private backup error',
+        'created_at'=>gmdate('Y-m-d H:i:s',time()-1800),'backup_type'=>'manual','size_bytes'=>null]];
+}
 $savedConnectionObservation = [
     'id'=>900+$id,'domainId'=>$id === 43 ? 3 : 2,'hostname'=>$id === 41 ? 'former.example.test' : $host,
     'completedAt'=>gmdate('Y-m-d\TH:i:s\Z',time()-(in_array($id,[31,46],true) ? 1200 : 60)), 'stale'=>in_array($id,[31,46],true),
-    'dns'=>match($id) { 30,31 => 'failed', 49 => 'unavailable', default => 'passed' },
-    'tls'=>match($id) { 30,31,49 => 'not_checked', 42,45,46,47,48,51 => 'passed', 50 => 'unavailable', default => 'failed' },
+    'dns'=>match($id) { 30,31,52 => 'failed', 49 => 'unavailable', default => 'passed' },
+    'tls'=>match($id) { 30,31,49,52 => 'not_checked', 42,45,46,47,48,51 => 'passed', 50 => 'unavailable', default => 'failed' },
     'content'=>match($id) { 42 => 'failed', 48 => 'passed', default => 'not_checked' },
     'verificationExpired'=>$id === 44,
     'observedCertificateExpired'=>in_array($id,[45,46],true),

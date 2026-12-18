@@ -12,7 +12,7 @@ const css = [readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),
     ...['app.css','panel-product.css'].map(name=>readFileSync(new URL('../../public/assets/'+name,import.meta.url),'utf8'))].join('\n');
 const fixture = fileURLToPath(new URL('./site-health-connection-evidence-fixture.php', import.meta.url));
 const origin = 'https://health.example.test';
-const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false],[48,false],[49,false],[50,false],[51,false]]);
+const cases = new Map([[30,true],[31,false],[40,true],[41,false],[42,false],[43,false],[44,false],[45,true],[46,false],[47,false],[48,false],[49,false],[50,false],[51,false],[52,true]]);
 
 for (const width of [390,1280]) {
     test(`Only recent DNS or HTTPS problems for this exact domain replace the public visit at ${width}px`, async t=>{
@@ -73,6 +73,16 @@ for (const width of [390,1280]) {
                 if (id===44) assert.match(summary,expired);
                 else assert.doesNotMatch(summary,expired);
                 assert.doesNotMatch(summary,/https?:\/\/|custom[.]example[.]test|\/services\/|review_check|#[0-9]+/i);
+                await share.press('Enter');
+            }
+            if (id===52) {
+                assert.match(await panel.locator('.site-health-priority').innerText(), /Backup record and coverage/);
+                const share=panel.getByText('Copy a launch summary',{exact:true});
+                await share.press('Enter');
+                const summary=await panel.getByRole('textbox',{name:'Launch summary'}).inputValue();
+                assert.match(summary,/Review first: Backup record and coverage \(Failed\)/);
+                assert.match(summary,/Saved connection check needs review: Public DNS[.]/);
+                assert.doesNotMatch(summary,/https?:\/\/|custom[.]example[.]test|\/services\/|review_check|#952|synthetic private backup error/i);
                 await share.press('Enter');
             }
             if (id===48) {
