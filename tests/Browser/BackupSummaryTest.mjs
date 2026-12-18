@@ -395,6 +395,13 @@ for (const width of [320, 1280]) {
         assert.equal(await nav.count(), 0);
         assert.equal(await records.count(), 1);
         assert.equal(await page.locator('#backup-record-38 #restore-request-6').count(), 1);
+        const sourceBackup10=page.getByRole('region',{name:'Restore request #7',exact:true})
+            .getByRole('link',{name:'Show backup #41',exact:true});
+        await followHistoryLink(page,sourceBackup10,'/services/10?backup_page=2&backup_reference=41#backup-record-41');
+        await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+        assert.equal(await page.locator('#backup-record-41 #restore-request-7').count(),1);
+        await followHistoryLink(page,page.getByRole('link',{name:'Back to backup history',exact:true}),'/services/10?backup_page=2#backup-history');
+        assert.equal(await records.count(),10);
         const lookup=page.getByRole('searchbox',{name:'Find by backup reference'});
         await lookup.fill('999');
         await Promise.all([
@@ -446,6 +453,13 @@ for (const width of [320, 1280]) {
         ]);
         assert.equal(page.url(),origin+'/services/10?backup_status=failed&backup_page=2&restore_reference=6#backup-history');
         await page.locator('#backup-record-38 #restore-request-6').waitFor({state:'visible'});
+        const sourceBackup9=page.getByRole('region',{name:'Restore request #7',exact:true})
+            .getByRole('link',{name:'Show backup #41',exact:true});
+        await followHistoryLink(page,sourceBackup9,'/services/10?backup_status=failed&backup_page=2&backup_reference=41#backup-record-41');
+        await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+        assert.equal(await page.locator('#backup-record-41 #restore-request-7').count(),1);
+        await followHistoryLink(page,page.getByRole('link',{name:'Back to filtered backup history',exact:true}),'/services/10?backup_status=failed&backup_page=2#backup-history');
+        assert.equal(await records.count(),9);
         const findBackup=page.getByRole('searchbox',{name:'Find by backup reference'});
         await findBackup.fill('999');
         await Promise.all([
