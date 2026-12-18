@@ -348,6 +348,8 @@ test('connection history can show only the current verification file without run
     const history=page.locator('#connection-history');
     await history.locator('.connection-history-entry').first().waitFor();
     const first=await history.locator('.connection-history-entry > summary').first().innerText();
+    const currentFileResult=page.getByRole('region',{name:'Latest recorded check'}).getByRole('region',{name:'Verification file'});
+    assert.match(await currentFileResult.innerText(),/exact current verification file/);
     await page.getByText('Replace file',{exact:true}).press('Enter');
     await page.getByRole('checkbox',{name:'I will upload the new file before checking again.'}).press('Space');
     await page.getByRole('button',{name:'Create new file',exact:true}).press('Enter');
@@ -357,6 +359,13 @@ test('connection history can show only the current verification file without run
     await page.waitForURL(u=>u.searchParams.get('history_scope')==='current');
     await history.getByText(/No checks are on this page for the current verification file/).waitFor();
     assert.equal(await history.locator('.connection-history-entry').count(),0);
+    assert.equal((await call({op:'state'})).calls,1);
+    await page.goto(origin+path+'?history=1#connection-history');
+    const olderCheck=history.locator('.connection-history-entry').first();
+    await activate(page,olderCheck.locator('summary'));
+    const pastFileResult=olderCheck.getByRole('region',{name:'Verification file',exact:true});
+    assert.match(await pastFileResult.innerText(),/matched the verification file used at the time/);
+    assert.doesNotMatch(await pastFileResult.innerText(),/current verification file/);
     assert.equal((await call({op:'state'})).calls,1);
     await call({op:'advance',seconds:61});
     await page.goto(origin+path);
