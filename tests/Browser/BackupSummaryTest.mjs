@@ -423,6 +423,25 @@ for (const width of [320, 1280]) {
         await followHistoryLink(page,page.getByRole('link',{name:'Back to filtered backup history'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
         assert.equal(await status.textContent(),'Showing backups 11–19 of 19. Page 2 of 2.');
         assert.equal(await records.count(),9);
+
+        await restore.fill('6');
+        await Promise.all([
+            page.waitForURL(url=>url.searchParams.get('restore_reference')==='6',{waitUntil:'commit'}),
+            restore.press('Enter'),
+        ]);
+        assert.equal(page.url(),origin+'/services/10?backup_status=failed&backup_page=2&restore_reference=6#backup-history');
+        await page.locator('#backup-record-38 #restore-request-6').waitFor({state:'visible'});
+        const findBackup=page.getByRole('searchbox',{name:'Find by backup reference'});
+        await findBackup.fill('999');
+        await Promise.all([
+            page.waitForURL(url=>url.searchParams.get('backup_reference')==='999',{waitUntil:'commit'}),
+            findBackup.press('Enter'),
+        ]);
+        assert.equal(page.url(),origin+'/services/10?backup_status=failed&backup_page=2&backup_reference=999#backup-history');
+        await page.getByText('No saved backup with that reference on this service.',{exact:true}).waitFor({state:'visible'});
+        await followHistoryLink(page,page.getByRole('link',{name:'Back to filtered backup history'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
+        assert.equal(await status.textContent(),'Showing backups 11–19 of 19. Page 2 of 2.');
+        assert.equal(await records.count(),9);
         await page.goto(origin+'/services/10#backup-history');
         // The browser can apply the hash focus after the document begins
         // rendering. Wait for that focus before the next keyboard submission.
