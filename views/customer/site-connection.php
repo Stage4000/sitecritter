@@ -106,6 +106,13 @@ $connectionShowObservation = static function (array $observation, bool $detail =
         <?php foreach (['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'] as $kind => $title):
             $part = $observation[$kind];
             $partDescription = $unfinished ? 'No confirmed observation is recorded for this step.' : ($connectionReasons[$part['reason']] ?? 'No usable observation is available for this step.');
+            if (!$unfinished && !$observation['matchesCurrentTarget'] && $kind === 'content') {
+                $partDescription = match ($part['reason']) {
+                    'matched' => 'The response matched the verification file used at the time of this HTTPS check.',
+                    'challenge_mismatch' => 'The response did not match the verification file used at the time of this HTTPS check.',
+                    default => $partDescription,
+                };
+            }
             $httpStatus = $observation['httpStatus'];
             if ($kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus)) {
                 $partDescription = match (true) {
