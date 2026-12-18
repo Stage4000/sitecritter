@@ -345,6 +345,13 @@ while (($line = fgets(STDIN)) !== false) {
             if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'failed-delegation') {
                 $service['domains'][0]['delegation_error'] = 'Synthetic saved delegation mismatch';
             }
+            if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'offset-delegation-time') {
+                $service['domains'][0]['delegation_checked_at'] = '2026-12-01T10:25:00-05:00';
+            }
+            if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'unusable-delegation-times') {
+                $service['domains'][0]['delegation_checked_at'] = '2099-12-01 15:25:00';
+                $service['domains'][1]['delegation_checked_at'] = '2026-02-31 15:25:00';
+            }
             if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'ambiguous') {
                 $service['domains'][1]['is_primary'] = 1;
             }

@@ -623,7 +623,7 @@ test('domain card distinguishes the previous DNS check from the next action',asy
     await page.goto(origin+'/services/10#ssl');
     await follow(page,page.locator('#ssl').getByRole('link',{name:'Review this domain’s DNS'}),origin+'/services/10#connected-domain-21');
     const domain=page.getByRole('region',{name:'first.example.invalid',exact:true});
-    assert.equal(await domain.getByText('2026-12-01 15:25:00',{exact:true}).count(),1);
+    assert.equal(await domain.locator('time[datetime="2026-12-01T15:25:00Z"]').textContent(), '2026-12-01 15:25:00 UTC');
     assert.equal(await domain.getByText('Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',{exact:true}).count(),1);
     assert.match(await domain.getByRole('status').innerText(),/^DNS check queued/);
     const button=domain.getByRole('button',{name:'Run delegation check'});
@@ -634,7 +634,7 @@ test('domain card distinguishes the previous DNS check from the next action',asy
     await fits(page);
     await page.goto(origin+'/services/17#connected-domain-22');
     const additional=page.getByRole('region',{name:'second.example.invalid',exact:true});
-    assert.equal(await additional.getByText('No result yet',{exact:true}).count(),1);
+    assert.equal(await additional.getByText('No usable check time recorded',{exact:true}).count(),1);
     assert.equal(await additional.getByRole('button',{name:'Run delegation check'}).count(),0);
     await page.goto(origin+'/services/11#domains');
     assert.equal(await page.getByText('Last recorded DNS check:',{exact:false}).count(),0);
@@ -710,6 +710,27 @@ test('a failed DNS check can be retried without reopening certificate actions',a
     await page.goto(service+'#connected-domain-21');
     assert.equal(await retry.count(),0);
     assert.equal(await first.getByRole('button',{name:'Request SSL',exact:true}).count(),1);
+});
+
+test('connected domains show only usable saved DNS check times',async t=>{
+    const {page}=await environment(t,{width:320,theme:'light',javascript:false});
+    const service=origin+'/services/17';
+    const first=page.getByRole('region',{name:'first.example.invalid',exact:true});
+    const second=page.getByRole('region',{name:'second.example.invalid',exact:true});
+    await page.goto(service+'#connected-domain-21');
+    const recorded=first.locator('time[datetime="2026-12-01T15:25:00Z"]');
+    assert.equal(await recorded.textContent({timeout:5000}),'2026-12-01 15:25:00 UTC');
+    assert.match(await second.innerText(),/No usable check time recorded/);
+    await page.goto(service+'?ssl_fixture=offset-delegation-time#connected-domain-21');
+    assert.equal(await recorded.textContent({timeout:5000}),'2026-12-01 15:25:00 UTC');
+    await page.goto(service+'?ssl_fixture=unusable-delegation-times#connected-domain-21');
+    for (const domain of [first,second]) {
+        assert.match(await domain.innerText(),/No usable check time recorded/);
+        assert.doesNotMatch(await domain.innerText(),/2099-12-01|2026-02-31/);
+    }
+    assert.equal(await first.getByRole('button',{name:'Run delegation check',exact:true}).count(),0);
+    assert.equal(await first.getByRole('button',{name:'Request SSL',exact:true}).count(),1);
+    await fits(page);
 });
 
 test('SSL forms bind the ready primary domain and do not duplicate a listed request',async t=>{

@@ -15,7 +15,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
     [$destinationReview, $directoryAnchor, $directoryFiltered, $directoryForwarder, $directoryKey] = $scope('destinationReview', 'directoryAnchor', 'directoryFiltered', 'directoryForwarder', 'directoryKey');
     [$directoryLabel, $directoryMailbox, $directoryParam, $directoryPath, $directoryQuery] = $scope('directoryLabel', 'directoryMailbox', 'directoryParam', 'directoryPath', 'directoryQuery');
     [$directoryTotal, $dnsExportQuery, $dnsRecordFilter, $dnsSummary, $domain] = $scope('directoryTotal', 'dnsExportQuery', 'dnsRecordFilter', 'dnsSummary', 'domain');
-    [$canRecheckDelegation, $domainDelegationFailed] = $scope('canRecheckDelegation', 'domainDelegationFailed');
+    [$canRecheckDelegation, $domainDelegationFailed, $delegationCheckedAt, $delegationNow] = $scope('canRecheckDelegation', 'domainDelegationFailed', 'delegationCheckedAt', 'delegationNow');
     [$domainSearch, $domain_check_feedback, $duration, $emailActive, $emailDirectory] = $scope('domainSearch', 'domain_check_feedback', 'duration', 'emailActive', 'emailDirectory');
     [$emailDirectoryFilters, $emailDirectoryKind, $emailDomain, $emailDomainField, $emailHeld] = $scope('emailDirectoryFilters', 'emailDirectoryKind', 'emailDomain', 'emailDomainField', 'emailHeld');
     [$entry, $event, $expired, $expiry, $expiryUnknown] = $scope('entry', 'event', 'expired', 'expiry', 'expiryUnknown');
@@ -513,7 +513,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                         <?php elseif (!$connectedDomains): ?>
                             <p class="text-muted mb-0">No connected domains match this name. Try another name or show all.</p>
                         <?php endif; ?>
+                        <?php $delegationNow = new DateTimeImmutable('now', new DateTimeZone('UTC')); ?>
                         <?php foreach ($connectedDomains as $domain):
+                            $delegationCheckedAt = \App\Support\SavedTimestamp::parse($domain['delegation_checked_at'] ?? null)?->setTimezone(new DateTimeZone('UTC'));
                             $domainDelegationFailed = \App\Services\DomainDelegationPolicy::savedCheckFailed($domain['delegation_error'] ?? null);
                             // The previous DNS-ready status survives a failed recheck.
                             $canRecheckDelegation = $isWebsiteService && ($domain['status'] === 'pending_dns'
@@ -530,7 +532,11 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 <div class="small text-muted">DNS target: <code><?= e((string) $domain['dns_target']) ?></code></div>
                                 <?php if ($isWebsiteService): ?>
                                     <div class="small mt-2">Last recorded DNS check:
-                                        <strong><?= e((string) ($domain['delegation_checked_at'] ?? 'No result yet')) ?></strong>
+                                        <?php if ($delegationCheckedAt !== null && $delegationCheckedAt <= $delegationNow): ?>
+                                            <time datetime="<?= e($delegationCheckedAt->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($delegationCheckedAt->format('Y-m-d H:i:s')) ?> UTC</time>
+                                        <?php else: ?>
+                                            <strong>No usable check time recorded</strong>
+                                        <?php endif; ?>
                                     </div>
                                     <?php if (($domain_check_feedback['domain_id'] ?? null) === (int) $domain['id']): ?>
                                         <p class="alert alert-<?= e($domain_check_feedback['type']) ?> mt-2 mb-2" role="status"><?= e($domain_check_feedback['message']) ?></p>
