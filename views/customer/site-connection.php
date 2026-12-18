@@ -191,7 +191,7 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
                     <p><?php if ($comparisonSelected): ?>Saved check #<?= (int) $connectionLatest['id'] ?> is compared with check #<?php else: ?>Compared with saved check #<?php endif; ?><?= (int) $comparison['previousId'] ?> at <?= e($connectionTime($comparison['previousAt'])) ?> for the same website and verification file. These are saved observations, not a live status.</p>
                     <?php if ($comparisonSelected): ?>
                         <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?' . http_build_query($historyContext) . '#connection-history') ?>">Back to these saved checks</a></p>
-                        <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '#connection-comparison') ?>">Return to the previous-check comparison</a></p>
+                        <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?' . http_build_query($historyContext) . '#connection-comparison') ?>">Return to the previous-check comparison</a></p>
                     <?php endif; ?>
                     <?php $expiryChange = $comparison['certificateExpiryChange'] ?? null; $addressChange = $comparison['addressCountChange'] ?? null; ?>
                     <?php if ($comparison['changes'] === [] && $expiryChange === null && $addressChange === null): ?>
