@@ -463,6 +463,7 @@ final class SiteWorkspaceController
                 includeSavedAlertRecipient: $detail && $directOwner);
             $context['canChangeInbox'] = $canChangeInbox;
             $context['canExportMessages'] = $directOwner;
+            $context['canPreviewRetention'] = $directOwner && \App\Services\PlatformSuperAdmin::isDirectSession();
             $context['batchInbox'] = $canChangeInbox && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);

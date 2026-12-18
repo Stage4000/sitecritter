@@ -206,6 +206,10 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
     const later=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-12-06'});
     assert.deepEqual(later.state,seeded.state);
+    const supportList=await fixture({method:'GET',path:'/services/10/forms',customer:1,supportSession:true});
+    assert.equal(supportList.status,200);
+    assert.match(supportList.body,/Website messages/);
+    assert.doesNotMatch(supportList.body,/Preview older messages|\/forms\/retention-preview/);
     for(const [authority,status] of [[{customer:2},404],[{customer:1,supportSession:true},404],
         [{customer:null},302],[{customer:1,administrator:true},302]]) {
         const denied=await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',...authority});
