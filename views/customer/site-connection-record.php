@@ -13,7 +13,7 @@ if (($template ?? null) === 'customer/site-connection-record' && isset($scope) &
     <p class="text-break"><strong>Website:</strong> <?= e($recordSummary['hostname']) ?></p>
     <p><strong>Recorded:</strong> <?= e($recordSummary['recorded']) ?></p>
     <p>This saved observation does not confirm current availability or launch readiness.</p>
-    <?php if ($recordSummary['prior']): ?><p>This check belongs to an earlier target or verification file.</p><?php endif; ?>
+    <?php if ($recordSummary['prior']): ?><p>This check belongs to an earlier target or verification file. Open the current website connection before changing anything.</p><?php endif; ?>
     <?php if ($recordSummary['stale']): ?><p>This observation is over 15 minutes old.</p><?php endif; ?>
     <?php if (($recordSummary['addressCoverage'] ?? null) !== null): ?>
         <p><?= e($recordSummary['addressCoverage']) ?></p>
