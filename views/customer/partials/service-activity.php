@@ -1,6 +1,8 @@
 <?php
 $activity = $serviceActivity ?? \App\Services\ServiceActivity::browse((array) ($service['events'] ?? []), $activityCategoryInput ?? null, $activityPageInput ?? null);
 $activityBase = '/services/' . (int) $service['id'];
+$activityUtc = new \DateTimeZone('UTC');
+$activityNow = new \DateTimeImmutable('now', $activityUtc);
 $activityLink = static function (int $page) use ($activity, $activityBase): string {
     $query = $activity['category'] !== '' ? ['activity_category'=>$activity['category']] : [];
     if ($page > 1) { $query['activity_page'] = $page; }
@@ -33,9 +35,13 @@ $activityLink = static function (int $page) use ($activity, $activityBase): stri
         <?php elseif ($activity['count'] === 0): ?>
             <p class="text-muted mb-0"><?= $activity['category'] === '' ? 'No service updates recorded yet.' : 'No service updates match this activity type.' ?></p>
         <?php else: ?>
-            <p class="small text-muted"><?= $activity['count'] ?> saved <?= $activity['count'] === 1 ? 'update' : 'updates' ?>. Showing newest first.</p>
+            <p class="small text-muted"><?= $activity['count'] ?> saved <?= $activity['count'] === 1 ? 'update' : 'updates' ?>. Showing latest recorded updates first.</p>
             <div class="vstack gap-3">
-                <?php foreach ($activity['rows'] as $event): ?>
+                <?php foreach ($activity['rows'] as $event):
+                    $isDateOnly = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $event['at']) === 1;
+                    $recordedAt = \App\Support\SavedTimestamp::parse($isDateOnly ? $event['at'] . ' 00:00:00' : $event['at'])
+                        ?->setTimezone($activityUtc);
+                    ?>
                     <article class="border rounded p-3 bg-white">
                         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
                             <div class="text-break">
@@ -43,7 +49,15 @@ $activityLink = static function (int $page) use ($activity, $activityBase): stri
                                 <p class="text-muted small mb-0"><?= e($event['type'] === 'Backup completed'
                                     ? \App\Services\BackupActivityCopy::display('backup_completed', $event['message']) : $event['message']) ?></p>
                             </div>
-                            <div class="small text-muted"><?= e($event['at']) ?></div>
+                            <div class="small text-muted">
+                                <?php if ($recordedAt === null || $recordedAt > $activityNow): ?>
+                                    Recorded time unavailable
+                                <?php elseif ($isDateOnly): ?>
+                                    <time datetime="<?= e($recordedAt->format('Y-m-d')) ?>"><?= e($recordedAt->format('Y-m-d')) ?></time>
+                                <?php else: ?>
+                                    <time datetime="<?= e($recordedAt->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($recordedAt->format('Y-m-d H:i:s')) ?> UTC</time>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </article>
                 <?php endforeach; ?>

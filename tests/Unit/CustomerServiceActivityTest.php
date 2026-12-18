@@ -124,4 +124,21 @@ return [
         test_assert_true(str_contains($html,'Backup #32 queued.'));
         test_assert_true(!str_contains($html,'SYNTHETIC_BACKUP_PATH'));
     },
+    'Activity keeps updates with unusable dates but labels the time unavailable' => static function (): void {
+        $service = ['id'=>17,'events'=>[
+            ['event_type'=>'dns_ready','message'=>'Saved date only','created_at'=>'2026-12-06'],
+            ['event_type'=>'dns_ready','message'=>'Saved offset time','created_at'=>'2026-12-05T19:25:00-05:00'],
+            ['event_type'=>'dns_ready','message'=>'Unusable future date','created_at'=>'2099-12-06'],
+            ['event_type'=>'dns_ready','message'=>'Unusable invalid date','created_at'=>'2026-02-31 15:25:00'],
+        ]];
+        ob_start();
+        require dirname(__DIR__,2) . '/views/customer/partials/service-activity.php';
+        $html = (string)ob_get_clean();
+        test_assert_true(str_contains($html, '<time datetime="2026-12-06">2026-12-06</time>'));
+        test_assert_true(str_contains($html, '<time datetime="2026-12-06T00:25:00Z">2026-12-06 00:25:00 UTC</time>'));
+        test_assert_same(2, substr_count($html, 'Recorded time unavailable'));
+        test_assert_true(!str_contains($html, '2099-12-06') && !str_contains($html, '2026-02-31'));
+        test_assert_true(str_contains($html, 'Unusable future date') && str_contains($html, 'Unusable invalid date'));
+        test_assert_true(strpos($html, 'Saved date only') < strpos($html, 'Saved offset time'));
+    },
 ];
