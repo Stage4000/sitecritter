@@ -315,7 +315,7 @@
                                 <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
                                     <p class="small mb-2"><?= e($note) ?></p>
                                 <?php endif; ?>
-                                <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>?backup_reference=<?= $latestRestoreBackup ?>#backup-record-<?= $latestRestoreBackup ?>">Show backup #<?= $latestRestoreBackup ?></a>
+                                <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath . '?' . http_build_query($lookupScope + ['backup_reference' => $latestRestoreBackup], '', '&', PHP_QUERY_RFC3986) . '#backup-record-' . $latestRestoreBackup) ?>">Show backup #<?= $latestRestoreBackup ?></a>
                                 <?php if (!empty($showSavedBackupDownloads)): ?>
                                     <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
                                 <?php endif; ?>
