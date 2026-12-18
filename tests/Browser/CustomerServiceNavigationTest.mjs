@@ -720,6 +720,8 @@ test('a failed DNS check can be retried without reopening certificate actions',a
     const retry=first.getByRole('button',{name:'Run delegation check',exact:true});
     assert.equal(await retry.count(),1);
     assert.match(await first.innerText(),/The last DNS check did not confirm the expected nameservers/);
+    assert.equal(await first.locator('.status-pill').textContent(),'DNS needs review');
+    assert.equal(await second.locator('.status-pill').textContent(),'DNS ready on record');
     assert.equal(await retry.evaluate(el=>el.form.getAttribute('action')),'/services/17/domains/21/verify');
     assert.equal(await retry.evaluate(el=>el.form.getAttribute('method')),'post');
     assert.equal(await first.locator('form[action$="/verify"] input[name="_csrf"]').count(),1);
@@ -730,6 +732,7 @@ test('a failed DNS check can be retried without reopening certificate actions',a
     await fits(page);
     await page.goto(service+'#connected-domain-21');
     assert.equal(await retry.count(),0);
+    assert.equal(await first.locator('.status-pill').textContent(),'DNS ready on record');
     assert.equal(await first.getByRole('button',{name:'Request SSL',exact:true}).count(),1);
 });
 
