@@ -115,6 +115,40 @@ try {
         fclose($lock);
     }
     echo "[PASS] HEAD sends no body, and journal contention neither changes stored data nor breaks healthy HTTP.\n";
+
+    // Fill only this disposable fixture with valid retained records, keeping
+    // the opaque reference created by the first actual HTTP request.
+    $capacity = 65536;
+    $full = $snapshot;
+    for ($i = 1; strlen($full) < $capacity - 160; ++$i) {
+        $full .= json_encode(['version'=>1,'reference'=>sprintf('%024x', $i),
+            'time'=>'2026-12-07T08:00:00Z','source'=>'platform_request','category'=>'application'],
+            JSON_THROW_ON_ERROR) . "\n";
+    }
+    $full = substr($full, 0, -1) . str_repeat(' ', $capacity - strlen($full)) . "\n";
+    test_assert_same($capacity, file_put_contents($file, $full));
+    [$code,$headers,$body] = $request('POST','/fixture/failure?query=SYNTHETIC_PRIVATE_QUERY');
+    test_assert_same(500,$code);
+    test_assert_same('no-store',$headers['cache-control']??null);
+    test_assert_true(!isset($headers['location']) && !isset($headers['x-sitecritter-error-ref']));
+    test_assert_same("SiteCritter could not complete this request.\n",$body);
+    [$code,,$body] = $request('GET','/fixture/healthy');
+    test_assert_same(200,$code);
+    test_assert_same('ordinary response',$body);
+    [$code,$headers,$body] = $request('GET','/admin/alerts?request_ref=');
+    test_assert_same(200,$code);
+    test_assert_same('private, no-store, max-age=0',$headers['cache-control']??null);
+    test_assert_true(str_contains($body,'No new error records fit.') && str_contains($body,'All retained'));
+    test_assert_true(!str_contains($body,'SYNTHETIC_PRIVATE') && !str_contains($body,$reference));
+    [$code,$headers,$body] = $request('GET','/admin/alerts?request_ref='.$reference);
+    test_assert_same(200,$code);
+    test_assert_same('private, no-store, max-age=0',$headers['cache-control']??null);
+    test_assert_true(str_contains($body,'Saved error reference') && str_contains($body,$reference));
+    [$code,$headers,$body] = $request('GET','/admin/alerts?request_ref='.$reference,['X-SC-Fixture-Role: ordinary']);
+    test_assert_same(403,$code);
+    test_assert_true(!str_contains($body,$reference));
+    test_assert_same($full,file_get_contents($file));
+    echo "[PASS] A full private log cannot claim a new reference; old evidence, healthy HTTP and access boundaries stay intact.\n";
 } finally {
     if (is_resource($child)) {
         proc_terminate($child);
