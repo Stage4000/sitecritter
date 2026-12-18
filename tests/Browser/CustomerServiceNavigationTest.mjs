@@ -1491,6 +1491,7 @@ test('mailbox shortcuts guide a first setup and bypass setup for experienced cus
     await follow(page,page.getByRole('link',{name:'Manage saved mailboxes'}),origin+'/services/11#saved-mailboxes');
     assert.equal(await page.locator(':focus').getAttribute('id'),'saved-mailboxes');
     assert.equal(await page.getByRole('region',{name:'billing@first.example.invalid'}).count(),1);
+    assert.equal(await page.getByText('Active is a saved mailbox status. It does not confirm sign-in or mail delivery.',{exact:true}).count(),1);
     await follow(page,page.getByRole('link',{name:'Mail app settings',exact:true}),origin+'/services/11#mail-connection');
     assert.match(await page.locator('#mail-connection').innerText(),/do not verify sign-in or delivery/);
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');

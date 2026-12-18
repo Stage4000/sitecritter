@@ -771,6 +771,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
 
                         <div class="vstack gap-3">
                             <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
+                            <?php if ($emailDirectory['mailboxes'] !== []): ?>
+                                <p class="small text-muted mb-0">Active is a saved mailbox status. It does not confirm sign-in or mail delivery.</p>
+                            <?php endif; ?>
                             <?php if (!empty($emailDirectory['exactMailbox']) && !$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
                             <?php elseif (!$service['mailboxes']): ?>
