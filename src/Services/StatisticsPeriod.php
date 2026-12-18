@@ -145,7 +145,10 @@ final class StatisticsPeriod
             '', '&', PHP_QUERY_RFC3986);
     }
 
-    /** Open a day while retaining only the fixed local dates of this report. */
+    /**
+     * Open a day while retaining only the fixed local dates of this report.
+     * @psalm-api Called by the customer statistics view's day links.
+     */
     public function singleDayWithRangeQuery(int $index, bool $previous = false): ?string
     {
         $day = $this->singleDayQuery($index, $previous);
