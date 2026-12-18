@@ -129,7 +129,7 @@ def restore(package, receipt, tenant, attempt_root, credentials, database, verif
                   "restore_seconds": (time.perf_counter_ns() - started) / 1e9,
                   "checkpoint_sequence": manifest["checkpoint_sequence"],
                   "mailboxes": "unsupported",
-                  "data_loss_window": "0 committed fixture writes; source stopped"}
+                  "recovery_boundary": "Captured checkpoint only; post-capture commits are not included."}
         temporary = attempt_root / "state.tmp"
         temporary.write_bytes(integrity.encoded(result))
         temporary.replace(state_path)

@@ -90,8 +90,12 @@ automatically repaired or replayed.
 Each successful native recovery emits actual elapsed capture and
 restore/database/file verification durations, manifest, trusted receipt and
 versions in the CI log. HTTP comparison is a separate acceptance phase.
-Checkpoint 1 and zero committed writes lost describe the stopped synthetic
-source; they are not a production RPO, recovery SLA or power-loss guarantee.
+The capture uses a stopped source. A separate case commits two later changes
+to a disposable source database. SQL and the served PHP catalog show the later
+title on the source and the captured title on the isolated target; a different
+Host cannot read either catalog. This verifies the captured
+checkpoint boundary, not a production RPO, recovery SLA or power-loss
+guarantee.
 
 This demonstrates MariaDB logical recovery for this synthetic schema and native
 PHP execution. It does not demonstrate arbitrary customer schemas, routines,

@@ -225,6 +225,54 @@ class MariaDbRecoveryTest(unittest.TestCase):
     def expected_http_denial(self, host, path):
         return 404, b""
 
+    def test_isolated_restore_omits_post_capture_mariadb_commits(self):
+        # Use a private extra source database so shared fixture rows stay immutable.
+        source_db, source_user = self.create_database("checkpoint" + self.case, "SELECT, SHOW VIEW")
+        self.schema(source_db)
+        captured = rows(source_user, source_db)
+        namespace_package = self.root / ("checkpointpackage" + self.case)
+        receipt, _ = recovery.capture(self.source, namespace_package, source_user, source_db,
+                                      self.versions, time.time_ns())
+        manifest_before_restore = (namespace_package / "manifest.json").read_bytes()
+        # Each statement commits one catalog revision and its checkpoint together.
+        for sequence in (2, 3):
+            sql(self.admin,
+                "UPDATE products JOIN checkpoint ON checkpoint.sequence=? "
+                "SET products.title=?, checkpoint.sequence=? WHERE products.sku=?",
+                source_db, [sequence - 1, f"Synthetic catalog revision {sequence}", sequence, "SYNTH-1"])
+        advanced = rows(source_user, source_db)
+        self.assertEqual([{"sequence": 3}], advanced["checkpoint"])
+        self.assertEqual("Synthetic catalog revision 3", advanced["products"][0]["title"])
+        self.assertEqual([], sql(self.target_user, "SHOW TABLES", self.target_db))
+        report = recovery.restore(namespace_package, receipt, recovery.TENANT, self.attempt,
+                                  self.target_user, self.target_db,
+                                  lambda: assert_rows(self.target_user, self.target_db, captured))
+        restored = rows(self.target_user, self.target_db)
+        self.assertEqual(restored, captured)
+        self.assertEqual(advanced, rows(source_user, source_db))
+        for site, user, database, title in (
+            (self.source, source_user, source_db, "Synthetic catalog revision 3"),
+            (self.attempt / "published", self.target_user, self.target_db, "Synthetic 雪"),
+        ):
+            observations = self.http_observe(site, user, database)
+            status, catalog = observations["recovery-a.test", "/catalog"]
+            self.assertEqual(200, status)
+            self.assertEqual(title, json.loads(catalog)[0]["title"])
+            self.assertEqual(self.expected_http_denial("recovery-b.test", "/catalog"),
+                             observations["recovery-b.test", "/catalog"])
+        self.assertEqual(advanced, rows(source_user, source_db))
+        self.assertEqual(manifest_before_restore, (namespace_package / "manifest.json").read_bytes())
+        restored_sequence = restored["checkpoint"][0]["sequence"]
+        self.assertEqual(restored_sequence, report["checkpoint_sequence"])
+        excluded_commits = advanced["checkpoint"][0]["sequence"] - restored_sequence
+        self.assertEqual(2, excluded_commits)
+        self.assertNotIn("data_loss_window", report)
+        self.assertEqual("Captured checkpoint only; post-capture commits are not included.",
+                         report["recovery_boundary"])
+        print(json.dumps({"mariadb_fixture_post_capture_commits_not_restored": excluded_commits,
+                          "restored_checkpoint": restored_sequence,
+                          "production_rpo_measured": False}), flush=True)
+
     def test_dump_import_native_php_routes_assets_and_sql_boundaries(self):
         before = self.http_observe(self.source, self.source_user, self.source_db)
         result = self.restore()
