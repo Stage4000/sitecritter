@@ -125,7 +125,7 @@ export function registerStatisticsDayCases(chromium) {
             assert.equal(requests.length, before, 'Inspecting dates never transmits a request');
             await reader.getByRole('link', {name:'View this day only'}).press('Enter');
             await page.waitForURL(url => url.searchParams.get('end') === '2026-10-01');
-            assert.equal(page.url(), saved.replace('end=2026-10-02','end=2026-10-01'));
+            assert.equal(page.url(), saved.replace('end=2026-10-02','end=2026-10-01') + '&range_start=2026-10-01&range_end=2026-10-02');
             assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
             assert.equal(await day.count(), 0, 'Single days do not offer previous and next samples within the chart');
             assert.equal(await page.locator('.stats-peak').count(), 0);
@@ -196,17 +196,20 @@ export function registerStatisticsDayCases(chromium) {
         assert.equal(await previous.getByRole('link').count(), 2, 'Only verified comparison days, including zero');
         assert.equal(await previous.getByRole('row', {name:/2026-09-28/}).getByRole('link').count(), 0);
         const previousZero = previous.getByRole('link', {name:/^2026-09-30.*open day report/});
-        const priorReport = report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC';
+        const priorReport = report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC&range_start=2026-10-01&range_end=2026-10-03';
         assert.equal(await previousZero.getAttribute('href'), new URL(priorReport).pathname + new URL(priorReport).search);
         await fits(page);
         await previousZero.press('Enter');
         await page.waitForURL(priorReport);
+        const back = page.getByRole('link', {name:'Back to the original date range',exact:true});
+        const returnTo = new URL(partial);
+        assert.equal(await back.getAttribute('href'), returnTo.pathname + returnTo.search + '#statistics-traffic-table');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
         assert.equal(await page.locator('#statistics-previous-daily a').count(), 0, 'Do not chain single-day reports');
         await open('saved-compare', partial);
         await fits(page);
         await zero.press('Enter');
-        await page.waitForURL(saved.replace('end=2026-10-02','end=2026-10-01'));
+        await page.waitForURL(saved.replace('end=2026-10-02','end=2026-10-01') + '&range_start=2026-10-01&range_end=2026-10-03');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
         assert.equal(await table.getByRole('link').count(), 0, 'No self-link in a one-day report');
         await open('ready');
@@ -223,7 +226,7 @@ export function registerStatisticsDayCases(chromium) {
         await fits(page);
         const previousZero = links.filter({hasText:'2026-09-30'});
         await previousZero.press('Enter');
-        await page.waitForURL(report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC');
+        await page.waitForURL(report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC&range_start=2026-10-01&range_end=2026-10-02');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
         assert.equal(await comparison.getByRole('link').count(), 0, 'A one-day view does not chain links');
         await open('ready');
@@ -240,7 +243,7 @@ export function registerStatisticsDayCases(chromium) {
         await fits(page);
         await page.getByRole('link',{name:'Open day report', exact:true}).press('Enter');
         await page.waitForURL(url => url.searchParams.get('start') === '2026-10-02');
-        assert.equal(page.url(), saved.replace('start=2026-10-01','start=2026-10-02'));
+        assert.equal(page.url(), saved.replace('start=2026-10-01','start=2026-10-02') + '&range_start=2026-10-01&range_end=2026-10-02');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['12','18']);
     });
 }

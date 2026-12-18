@@ -145,7 +145,8 @@ final class StatisticsController
             'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone,
             'statisticsSourceRecovery'=>$sourceRecovery, 'statisticsDailyExportQuery'=>$dailyExportQuery,
             'statisticsComparisonExportQuery'=>$comparisonExportQuery, 'statisticsCompleteSubrange'=>$completeSubrange,
-            'statisticsPreviousSubrange'=>$previousSubrange], $status)
+            'statisticsPreviousSubrange'=>$previousSubrange,
+            'statisticsSourceRangeQuery'=>$period->sourceRangeQuery($params['range_start'] ?? null, $params['range_end'] ?? null)], $status)
             ->withHeaders(self::PRIVATE_REPORT);
     }
     /** @return array{query:string,label:string} */

@@ -81,18 +81,40 @@ return [
             test_assert_true(!str_contains($complete['body'], 'Compare visitor estimates day by day'));
             [$doc, $xpath] = statistics_custom_hosting_dom($complete['body']);
             $peak = $xpath->query('//a[text()="Open day report"]/@href')->item(0)?->nodeValue;
-            test_assert_same('/services/10/statistics?period=custom&start=2026-10-03&end=2026-10-03&timezone=America%2FNew_York', $peak);
+            test_assert_same('/services/10/statistics?period=custom&start=2026-10-03&end=2026-10-03&timezone=America%2FNew_York&range_start=2026-10-01&range_end=2026-10-03', $peak);
             parse_str((string) parse_url($peak, PHP_URL_QUERY), $day);
             $detail = $send(query:$day);
             test_assert_same(200, $detail['status']);
             test_assert_same('private, no-store', $detail['headers']['Cache-Control']);
             test_assert_true(!str_contains($detail['body'], 'Open day report'));
             test_assert_true(!str_contains($detail['body'], 'data-day-controls'));
+            [$doc, $xpath] = statistics_custom_hosting_dom($detail['body']);
+            $back = $xpath->query('//a[text()="Back to the original date range"]/@href')->item(0)?->nodeValue;
+            test_assert_same($range . '#statistics-traffic-table', $back);
             test_assert_true(str_contains($detail['body'], 'class="stats-value">17<'));
             $fixture->actor = 2;
             test_assert_same(404, $send(query:$day)['status']);
             test_assert_same($before, $db->query('SELECT total_changes()')->fetchColumn());
             test_assert_same(0, $fixture->observer->calls);
         }, ['statistics_pilot_service'=>10, 'statistics_pilot_timezone'=>'America/New_York']);
+    },
+    'A statistics day returns only to its valid completed selected or comparative range' => static function (): void {
+        $now = new DateTimeImmutable('2026-11-16T12:00:00Z');
+        $selected = ['period'=>'custom', 'start'=>'2026-11-01', 'end'=>'2026-11-03', 'timezone'=>'America/New_York'];
+        $range = new StatisticsPeriod($selected, $now);
+        foreach ([false, true] as $previous) {
+            parse_str((string) $range->singleDayWithRangeQuery(0, $previous), $query);
+            test_assert_same($selected['start'], $query['range_start']);
+            test_assert_same($selected['end'], $query['range_end']);
+            $day = new StatisticsPeriod($query, $now);
+            parse_str((string) $day->sourceRangeQuery($query['range_start'], $query['range_end']), $back);
+            test_assert_same($selected, $back);
+            foreach ([[null, null], ['//bad.tld/', $selected['end']], [[$selected['start']], $selected['end']],
+                ['2025-11-01', '2025-11-02'], ['2026-11-01', '2026-11-16'], ['2026-11-03', '2026-11-01'],
+                ['2026-11-01', '2026-11-01']] as [$start, $end]) {
+                test_assert_same(null, $day->sourceRangeQuery($start, $end));
+            }
+        }
+        test_assert_same(null, $range->sourceRangeQuery($selected['start'], $selected['end']));
     },
 ];

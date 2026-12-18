@@ -267,6 +267,23 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         const [comparisonDownload]=await Promise.all([page.waitForEvent('download'),compareCsv.press('Enter')]);
         assert.equal(comparisonDownload.suggestedFilename(),'sitecritter-daily-statistics-comparison.csv');
         assert.match(readFileSync(await comparisonDownload.path(),'utf8'),/Selected,2026-10-01,UTC,0,0\r\nSelected,2026-10-02,UTC,12,18\r\nPrevious,2026-09-29,UTC,4,6\r\nPrevious,2026-09-30,UTC,0,0/);
+        // Start from the same focused report table after the download's browser focus path.
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC#statistics-traffic-table');
+        const originalReport = page.locator('#statistics-traffic-table');
+        await originalReport.and(page.locator(':focus')).waitFor({state:'attached'});
+        await activate(originalReport.getByRole('link',{name:/2026-10-02.*open day report/}), url =>
+            url.searchParams.get('start')==='2026-10-02' && url.searchParams.get('end')==='2026-10-02'
+            && url.searchParams.get('range_start')==='2026-10-01' && url.searchParams.get('range_end')==='2026-10-02');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        await activate(page.getByRole('link',{name:'Back to the original date range',exact:true}), url =>
+            url.searchParams.get('start')==='2026-10-01' && url.searchParams.get('end')==='2026-10-02'
+            && url.searchParams.get('timezone')==='UTC' && !url.searchParams.has('range_start')
+            && url.hash==='#statistics-traffic-table');
+        assert.equal(await originalReport.evaluate(node=>node===document.activeElement),true);
+        assert.equal(await originalReport.locator('tbody tr').count(),2);
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-02&end=2026-10-02&range_start=%2F%2Fexample.net&range_end=2026-10-02');
+        assert.equal(await page.getByRole('link',{name:'Back to the original date range',exact:true}).count(),0);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
         fixture='saved-pacific';
         const plain=await page.goto('https://statistics.example.test/services/10/statistics');
         assert.equal(plain.status(),200);
