@@ -837,9 +837,14 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                         <?php else:
                                             $storageWarning = $storageSample['capacityWarning'] ?? null;
                                             $usedMiB = $storageSample['usedBytes'] / 1048576;
+                                            $limitMiB = intdiv($storageSample['limitBytes'], 1048576);
+                                            $limitLabel = number_format($limitMiB) . ' MiB';
                                             $amount = $storageSample['usedBytes'] === 0 ? '0 MiB' : ($usedMiB < 0.1 ? 'less than 0.1 MiB' : number_format($usedMiB, 1) . ' MiB');
+                                            $roundedUpToLimit = $storageSample['usedBytes'] < $storageSample['limitBytes']
+                                                && round($usedMiB, 1) >= $limitMiB;
+                                            $usageLabel = $roundedUpToLimit ? 'just under the ' . $limitLabel . ' limit' : $amount . ' of ' . $limitLabel;
                                         ?>
-                                            <p class="small">Recorded storage use: <strong><?= e($amount) ?></strong>
+                                            <p class="small">Recorded storage use: <strong><?= e($usageLabel) ?></strong>
                                                 · <time datetime="<?= e($storageSample['observedAt']) ?>"><?= e($storageSample['observedAt']) ?></time>.
                                                 <?= $storageSample['stale'] ? 'This measurement is more than 24 hours old.' : 'This is not a live reading.' ?>
                                             </p>
