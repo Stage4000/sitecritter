@@ -293,6 +293,18 @@ test('Compare an older saved check with the latest result without running anothe
     await Promise.all([page.waitForURL(origin+historyPage),activate(page,back)]);
     assert.equal(await history.getAttribute('open'),'');
     assert.equal(await history.locator('.connection-history-entry').count(),2);
+    await activate(page,earlier.locator('summary'));
+    await Promise.all([page.waitForURL(origin+target),activate(page,compare)]);
+    const defaultComparison=selected.getByRole('link',{name:'Return to the previous-check comparison'});
+    const contextualDefault=historyPage.replace('#connection-history','#connection-comparison');
+    assert.equal(await defaultComparison.getAttribute('href'),contextualDefault);
+    const beforeReturn=requests.length;
+    await Promise.all([page.waitForURL(origin+contextualDefault),activate(page,defaultComparison)]);
+    assert.equal(await regular.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await history.getAttribute('open'),'');
+    assert.equal(await history.getByRole('link',{name:'Current verification file'}).getAttribute('aria-current'),'page');
+    assert.equal(await history.locator('.connection-history-entry').count(),2);
+    assert.equal(requests.length,beforeReturn+1);
     assert.deepEqual(await call({op:'state'}),prior);
     assert.equal(requests.filter(x=>x.method==='POST').length,posts);
 });
