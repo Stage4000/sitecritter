@@ -4,6 +4,7 @@ if (($template ?? null) === 'customer/messages-index' && isset($scope) && $scope
     [$alertAttention, $alertAttentionCounts, $archiveView, $attention, $attentionCount] = $scope('alertAttention', 'alertAttentionCounts', 'archiveView', 'attention', 'attentionCount');
     [$authUser, $batchInbox, $before, $canBatch, $canChangeInbox] = $scope('authUser', 'batchInbox', 'before', 'canBatch', 'canChangeInbox');
     [$canEdit, $canExportMessages, $clearDates, $clearPage, $clearSearch] = $scope('canEdit', 'canExportMessages', 'clearDates', 'clearPage', 'clearSearch');
+    [$canPreviewRetention] = $scope('canPreviewRetention');
     [$cursor, $filterDatesActive, $folder, $folderCounts, $inboxFilterCount] = $scope('cursor', 'filterDatesActive', 'folder', 'folderCounts', 'inboxFilterCount');
     [$item, $message, $messageArchiveView, $messageAttention, $messageDates] = $scope('item', 'message', 'messageArchiveView', 'messageAttention', 'messageDates');
     [$messageFolder, $messageFolderStart, $messageListQuery, $messageListUrl, $messageNotice] = $scope('messageFolder', 'messageFolderStart', 'messageListQuery', 'messageListUrl', 'messageNotice');
@@ -106,6 +107,8 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
             <div>
                 <?php if (!empty($canChangeInbox)): ?>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a>
+                <?php endif; ?>
+                <?php if (!empty($canPreviewRetention)): ?>
                     <a class="site-link" href="<?= e($messageWorkspacePath . '/retention-preview' . ($retentionCutoff === null ? '' : '?before=' . rawurlencode($retentionCutoff))) ?>">Preview older messages</a>
                 <?php endif; ?>
                 <?php if (!empty($canExportMessages) && empty($messageNotice) && $messages !== []): ?>
