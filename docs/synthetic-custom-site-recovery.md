@@ -96,11 +96,14 @@ the separate HTTP acceptance test and cold appliance provisioning. The manifest
 and exact timings are emitted afresh each run; ZIP timestamps and runtime details
 can change checksums between runs.
 
-Checkpoint sequence 1 was fully recovered. The data-loss window is **zero
-committed fixture writes**, because the source was stopped and no later writes
-were attempted. Checkpoint-to-capture timestamps are recorded, not presented as
-a production RPO. These tiny warm local measurements are not an SLA, production
-RTO/RPO, durable-storage benchmark or full-site recovery claim.
+Checkpoint sequence 1 was fully recovered. A separate test resumes only the
+disposable source after capture and commits checkpoints 2 and 3. The isolated
+target serves checkpoint 1, omitting the two post-capture commits, while the
+source still serves checkpoint 3 and the other tenant remains unchanged.
+The restore receipt describes the captured checkpoint boundary, not a
+zero-data-loss guarantee. Checkpoint-to-capture timestamps and the number of
+excluded commits are fixture observations, not an SLA, production RTO/RPO,
+durable-storage benchmark or full-site recovery claim.
 
 The dedicated workflow runs all fixture failures and HTTP acceptance. The normal
 repository CI remains responsible for PHP and MariaDB regressions. Local PHP

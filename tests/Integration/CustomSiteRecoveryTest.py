@@ -113,6 +113,46 @@ class CustomSiteRecoveryTest(unittest.TestCase):
         self.assert_originals()
 
 
+    def test_restore_excludes_two_post_capture_commits_without_touching_source(self):
+        # Capture has already completed while stopped; resume only our private fixture.
+        with recovery.sqlite3.connect(self.source / "site.sqlite3") as db:
+            for sequence in (2, 3):
+                updated = db.execute("UPDATE pages SET body=? WHERE tenant=? AND route=?",
+                                     (f"Synthetic catalog at checkpoint {sequence}",
+                                      recovery.TENANT, "/catalog"))
+                self.assertEqual(1, updated.rowcount)
+                db.execute("UPDATE checkpoint SET sequence=?", (sequence,))
+                db.commit()
+
+        source_after_writes = recovery.observe(self.source)
+        source_db_after_writes = (self.source / "site.sqlite3").read_bytes()
+        self.assertEqual([(3,)], source_after_writes["database_rows"]["checkpoint"])
+        manifest_before_restore = (self.package / "manifest.json").read_bytes()
+        result = recovery.restore(self.package, self.attempts, "oldercheckpoint",
+                                  recovery.TENANT, self.receipt, self.expected)
+        restored = self.attempts / "oldercheckpoint" / "published"
+        restored_state = recovery.observe(restored)
+        self.assertEqual(self.expected, restored_state)
+        self.assertEqual((200, b"Synthetic catalog at checkpoint 1"),
+                         recovery.route(restored, recovery.TENANT, "/catalog"))
+        self.assertEqual((200, b"Synthetic catalog at checkpoint 3"),
+                         recovery.route(self.source, recovery.TENANT, "/catalog"))
+        restored_sequence = restored_state["database_rows"]["checkpoint"][0][0]
+        self.assertEqual(restored_sequence, result["checkpoint_sequence"])
+        source_sequence = source_after_writes["database_rows"]["checkpoint"][0][0]
+        excluded_commits = source_sequence - restored_sequence
+        self.assertEqual(2, excluded_commits)
+        self.assertEqual(source_after_writes, recovery.observe(self.source))
+        self.assertEqual(source_db_after_writes, (self.source / "site.sqlite3").read_bytes())
+        self.assertEqual(manifest_before_restore, (self.package / "manifest.json").read_bytes())
+        self.assertEqual(b"untouched tenant", (self.other / "sentinel").read_bytes())
+        self.assertNotIn("data_loss_window", result)
+        self.assertEqual("Captured checkpoint only; post-capture commits are not included.",
+                         result["recovery_boundary"])
+        print(json.dumps({"fixture_post_capture_commits_not_restored": excluded_commits,
+                          "source_checkpoint": source_sequence, "restored_checkpoint": restored_sequence,
+                          "production_rpo_measured": False}), flush=True)
+
     def test_restored_routes_over_loopback_http(self):
         recovery.restore(self.package, self.attempts, "http", recovery.TENANT,
                          self.receipt, self.expected)
