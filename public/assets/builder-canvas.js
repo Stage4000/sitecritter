@@ -7,14 +7,15 @@ import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
 import {createPageSettings} from './builder-canvas-page.js?v=6';
-import {connectPageFind} from './builder-canvas-find.js?v=1';
+import {connectOrganizer} from './builder-canvas-organize.js?v=1';
+import {connectPageFind} from './builder-canvas-find.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
 import {connectSiteDesign} from './builder-canvas-site.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
-import {sectionLinks} from './builder-canvas-section-links.js?v=1';
+import {sectionLinks} from './builder-canvas-section-links.js?v=2';
 import {connectReleasePanel} from './builder-canvas-release.js?v=2';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
@@ -191,6 +192,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     };
     connectPageHistory(draftTools);
     connectPageFind(draftTools);
+    connectOrganizer(draftTools, library.blockLimit);
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
         frame: () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
