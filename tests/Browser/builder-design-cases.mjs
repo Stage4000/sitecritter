@@ -6,6 +6,138 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
     const create = base + '/pages/create';
     const widths = [320, 390, 768, 1200, 1440];
 
+    async function dashboard(t, call, width) {
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: true});
+        await context.route(origin + '/dashboard', async route => {
+            assert.equal(route.request().method(), 'GET');
+            const result = await call({path: '/dashboard'});
+            await route.fulfill({status: result.status, headers: result.headers, body: result.bytes});
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(10000);
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        return {page, requests, unexpected, errors};
+    }
+
+    test('Dashboard previews an installed homepage without a domain and recovers from an unavailable preview', async t => {
+        const call = fixture(t);
+        await call({path: base, control: 'installed_page_sets'});
+        await call({path: base, control: 'empty_pages'});
+        const before = await call({path: '/dashboard', control: 'remove_domain'});
+        const {page, requests, unexpected, errors} = await dashboard(t, call, 320);
+        await page.goto(origin + '/dashboard');
+        const home = page.getByRole('region', {name: 'Design your homepage'});
+        const picker = home.getByRole('combobox', {name: 'Starting design'});
+        const inspect = home.getByRole('button', {name: 'Preview template'});
+        assert.equal(await inspect.count(), 0, 'blank pages do not send template requests');
+        await picker.selectOption({label: 'Pottery Workshop'});
+        const template = await picker.inputValue();
+        const target = origin + create + '?template_page_id=' + template;
+        assert.deepEqual(requests, []);
+
+        // A session redirect or error document must not be mistaken for a preview.
+        await page.route(target + '&design_preview=1', route => route.fulfill({
+            contentType: 'text/html', body: '<main><form>Sign in</form></main>',
+        }), {times: 1});
+        await inspect.press('Enter');
+        const dialog = page.getByRole('dialog', {name: 'Design preview'});
+        const use = dialog.getByRole('link', {name: 'Use design'});
+        const retry = dialog.getByRole('button', {name: 'Try again'});
+        await retry.waitFor();
+        assert.equal(await use.count(), 0);
+        assert.equal(await dialog.locator('[data-edit-preview][href]').count(), 0);
+        assert.equal(await dialog.locator('iframe').count(), 0);
+        await retry.press('Enter');
+        const frame = dialog.frameLocator('iframe:visible');
+        const heading = await frame.locator('main h1').first().textContent();
+        assert.equal(await use.getAttribute('href'), target + '#design');
+        assert.match(await dialog.locator('#builder-preview-note').innerText(), /Only this page/);
+        const choices = dialog.getByRole('combobox', {name: 'Design to preview'});
+        assert.equal(await choices.locator('option').count(), await picker.locator('option').count() - 1);
+        await choices.selectOption({label: 'Seasonal Florist'});
+        await frame.locator('main [data-builder-block]').first().waitFor();
+        assert.notEqual(await use.getAttribute('href'), target + '#design');
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state: 'hidden'});
+        assert.equal(await picker.inputValue(), template);
+        assert.ok(await inspect.evaluate(el => el === document.activeElement));
+        await inspect.press('Enter');
+        await use.press('Enter');
+        await page.waitForURL(target + '#design');
+        const canvas = page.frameLocator('dialog.visual-editor[open] [data-canvas-preview] iframe:visible');
+        assert.equal(await canvas.locator('main h1').first().textContent(), heading);
+        assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
+        assert.equal(await page.locator('#is_homepage').isChecked(), true);
+        const after = await call({path: '/dashboard'});
+        assert.deepEqual(after.pages, before.pages);
+        assert.equal(after.audits, before.audits);
+        assert.equal(after.releaseCount, before.releaseCount);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET').map(r => r.path), [base + '/canvas']);
+        assert.deepEqual(unexpected, []);
+        assert.deepEqual(errors, []);
+    });
+
+    test('Dashboard previews the full catalog and edits a private homepage while SSL is pending', {timeout: 90000}, async t => {
+        const call = fixture(t);
+        const before = await call({path: '/dashboard', control: 'empty_pages'});
+        const {page, requests, unexpected, errors} = await dashboard(t, call, 1200);
+        const stills = new Set();
+        page.on('request', request => {
+            if (request.url().startsWith(origin + '/assets/builder-demos/start-')) stills.add(request.url());
+        });
+        await page.goto(origin + '/dashboard');
+        const region = page.getByRole('region', {name: 'Start your homepage'});
+        assert.match(await region.textContent(), /Synthetic Site/);
+        const setup = page.getByRole('region', {name: 'Secure your site with SSL'});
+        assert.equal(await setup.getByRole('link', {name: 'Request SSL'}).getAttribute('href'), '/services/10#ssl');
+        assert.equal(await region.getByRole('link', {name: 'Start blank'}).getAttribute('href'), create + '#design');
+        assert.equal(await region.getByRole('link', {name: /Browse .* one-page designs/}).getAttribute('href'), base + '#builder-designs');
+        assert.equal(stills.size, 3);
+        assert.deepEqual(requests, []);
+
+        const open = region.getByRole('link', {name: 'Preview Flowers in season', exact: true});
+        const dialog = page.getByRole('dialog', {name: 'Design preview'});
+        const frame = dialog.frameLocator('iframe:visible');
+        await open.press('Enter');
+        await frame.getByRole('heading', {name: 'Let it grow wild.'}).waitFor();
+        const select = dialog.getByRole('combobox', {name: 'Design to preview'});
+        assert.equal(await select.locator('option').count(), 13);
+        await dialog.getByRole('button', {name: 'Next page'}).press('Enter');
+        await frame.getByRole('heading', {name: 'Side A, then side B.'}).waitFor();
+        await dialog.getByRole('button', {name: 'Phone width'}).press('Enter');
+        assert.equal((await dialog.locator('iframe').boundingBox()).width, 390);
+        await page.keyboard.press('Escape');
+        await region.locator('iframe').waitFor({state: 'detached'});
+        assert.ok(await open.evaluate(el => document.activeElement === el));
+
+        await open.press('Enter');
+        await select.selectOption({label: 'Inside the studio'});
+        await frame.getByRole('heading', {name: 'Rooms with a point of view.'}).waitFor();
+        assert.equal(await dialog.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await frame.locator('form,script').count(), 0);
+        assert.match(await frame.locator('body').textContent(), /Synthetic Site/);
+        const use = dialog.getByRole('link', {name: 'Use design'});
+        assert.equal(await use.getAttribute('href'), origin + create + '?design=studio#design');
+        for (const width of widths) {
+            await page.setViewportSize({width, height: 850});
+            assert.ok(await region.evaluate(el => el.scrollWidth <= el.clientWidth));
+            assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+        }
+        const viewed = await call({path: '/dashboard'});
+        assert.deepEqual(viewed.pages, before.pages);
+        assert.equal(viewed.audits, before.audits);
+        assert.equal(viewed.releaseCount, before.releaseCount);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
+        await use.press('Enter');
+        await page.waitForURL(origin + create + '?design=studio#design');
+        await editAndPublish({page, call, before, requests, unexpected, errors}, 'A studio by the river', '#315842', 'studio');
+        await page.goto(origin + '/dashboard');
+        assert.equal(await region.count(), 0);
+        assert.equal(await page.locator('.dashboard-recent').count(), 1);
+        assert.equal(stills.size, 3);
+    });
+
     test('One-page designs reject invalid and competing sources without writes', async t => {
         const call = fixture(t);
         const before = await call({path: base});

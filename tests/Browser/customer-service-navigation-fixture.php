@@ -305,6 +305,10 @@ while (($line = fgets(STDIN)) !== false) {
             $service = array_replace($website, ['id' => (int) basename($path), 'status' => $path === '/services/23' ? 'active' : 'awaiting_payment',
                 'billing_status' => $path === '/services/23' ? 'paid' : 'unpaid', 'domains' => [], 'certificates' => [], 'child_services' => []]);
         }
+        if ($path === '/services/10' && ($query['setup_fixture'] ?? '') === 'free') {
+            $service['status'] = 'queued';
+            $service['billing_status'] = 'not_required';
+        }
         if ($path === '/services/10' && ($query['setup_fixture'] ?? '') === 'preparing') {
             $service['status'] = 'provisioning';
         }
