@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$builderSelection] = $scope('builderSelection');
     [$activeCertificateRecords, $activity, $activityBase, $activityCategoryInput, $activityLink] = $scope('activeCertificateRecords', 'activity', 'activityBase', 'activityCategoryInput', 'activityLink');
     [$activityPageInput, $amount, $authUser, $backLabel, $backPath] = $scope('activityPageInput', 'amount', 'authUser', 'backLabel', 'backPath');
     [$backup, $backupByRestore, $backupCount, $backupHistory, $backupHistoryPath] = $scope('backup', 'backupByRestore', 'backupCount', 'backupHistory', 'backupHistoryPath');

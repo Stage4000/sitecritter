@@ -51,6 +51,14 @@
 .site-launch-panel .site-service-advanced summary { font-weight: 600; }
 .site-launch-panel .site-service-advanced summary::marker { color: var(--dash-action); }
 .site-launch-panel .site-service-advanced summary span { color: var(--dash-muted); }
+.site-launch-links .site-compare-drafts { flex-wrap: wrap; padding-block: .35rem; }
+.site-launch-links .site-compare-drafts span {
+    background: var(--dash-warning-paper, #fff3d5);
+    color: var(--dash-warning-ink, #6c4208);
+    padding: .16rem .5rem;
+    font-size: .825rem;
+    border-radius: .4rem;
+}
 .site-launch-panel .first-homepage { margin: 0; padding: 0; border: 0; background: transparent; }
 .site-launch-setup { display: grid; align-items: center; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 .site-launch-progress {
