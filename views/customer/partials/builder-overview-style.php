@@ -130,7 +130,7 @@
     .site-builder-overview #builder-pages > .card-body {
         padding: clamp(.8rem, 2.4cqi, 1.35rem);
     }
-    #builder-pages [hidden], .builder-desk [hidden], .builder-quick-preview [hidden] { display: none !important; }
+    #builder-pages [hidden], .builder-desk [hidden] { display: none !important; }
     .builder-filter-fields, .builder-filter-actions, .builder-row-actions {
         display: flex;
         align-items: end;
@@ -479,92 +479,5 @@
         .page-designs .design-content > span { text-transform: none; letter-spacing: normal; }
         .page-designs .design-content h3 { font-size: 1rem; }
         .page-designs .design-content a { padding-inline: 6px; }
-    }
-
-    /* One sandboxed visitor preview at a time, with controls outside the frame. */
-    html:has(dialog.builder-quick-preview[open]) { overflow: hidden; }
-    .builder-quick-preview {
-        color-scheme: inherit;
-        color: var(--dash-ink);
-        background: var(--dash-surface);
-        padding: 0;
-        margin: auto;
-        width: min(84rem, calc(100% - 2rem));
-        height: min(60rem, calc(100dvh - 2rem));
-        max-width: none;
-        max-height: none;
-        border: 1px solid var(--dash-edge);
-        border-radius: 1rem;
-        overflow: auto;
-        overscroll-behavior: contain;
-        box-shadow: 0 20px 70px #14091f40;
-    }
-    .builder-quick-preview::backdrop { background: rgb(17 13 18 / .66); }
-    .builder-quick-preview[open] {
-        display: grid;
-        grid-template-rows: auto minmax(15rem,1fr) auto;
-    }
-    .builder-quick-preview > * { min-width: 0; }
-    .builder-quick-preview :is(.quick-toolbar, footer) {
-        display: flex;
-        flex-wrap: wrap;
-        gap: .55rem .9rem;
-        align-items: center;
-        justify-content: space-between;
-        padding: .9rem 1.2rem;
-    }
-    .builder-quick-preview .quick-toolbar h2 { font-size: 1.1rem; font-weight: 700; margin: 0; }
-    .builder-quick-preview .quick-close { order: 1; }
-    .builder-quick-preview .quick-page-choice {
-        display: flex;
-        flex: 1 1 19rem;
-        gap: .4rem;
-        min-width: 0;
-        max-width: 35rem;
-    }
-    .builder-quick-preview .quick-page-choice .btn { flex: 0 0 44px; padding: 0; }
-    .quick-page-choice select { min-width: 0; text-overflow: ellipsis; min-height: 44px; }
-    .builder-quick-preview .quick-phone[aria-pressed="true"] {
-        background: var(--dash-next);
-        border-color: var(--dash-action);
-        color: var(--dash-action);
-    }
-    .builder-quick-preview .quick-canvas {
-        display: grid;
-        place-items: center;
-        background: radial-gradient(var(--dash-edge) .9px, transparent 1px) 0 0/14px 14px, var(--dash-canvas);
-        border-block: 1px solid var(--dash-edge);
-        overflow: hidden;
-    }
-    .builder-quick-preview .quick-placeholder {
-        padding: 1.25rem;
-        max-width: 33rem;
-        background: var(--dash-surface);
-        text-align: center;
-        max-height: 100%;
-        overflow: auto;
-        border-radius: .75rem;
-    }
-    .builder-quick-preview iframe {
-        border: 0;
-        display: block;
-        background: white;
-        width: 100%;
-        min-width: 0;
-        height: 100%;
-        box-shadow: 0 0 0 1px var(--dash-edge);
-    }
-    .builder-quick-preview:has(.quick-phone[aria-pressed="true"]) iframe { max-width: 390px; }
-    .builder-quick-preview footer > div { min-width: 0; flex: 1 1 13rem; }
-    .builder-quick-preview footer p { font-size: .85rem; color: var(--dash-muted); margin: 0; }
-    .builder-quick-preview footer strong { font-size: .9rem; }
-    @media (max-width: 52rem) {
-        .builder-quick-preview .quick-page-choice { order: 2; max-width: none; flex-basis: 100%; }
-        .builder-quick-preview :is(.quick-toolbar, footer) { padding: .6rem .8rem; gap: .5rem; }
-    }
-    @media (max-width: 36rem) {
-        .builder-quick-preview { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
-        .site-builder-overview .builder-quick-preview .quick-phone { display: none; }
-        .builder-quick-preview footer > .btn { flex-grow: 1; }
     }
 </style>

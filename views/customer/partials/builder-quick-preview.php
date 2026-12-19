@@ -1,3 +1,92 @@
+<style>
+    .builder-quick-preview [hidden] { display: none !important; }
+    /* One sandboxed visitor preview at a time, with controls outside the frame. */
+    html:has(dialog.builder-quick-preview[open]) { overflow: hidden; }
+    .builder-quick-preview {
+        color-scheme: inherit;
+        color: var(--dash-ink);
+        background: var(--dash-surface);
+        padding: 0;
+        margin: auto;
+        width: min(84rem, calc(100% - 2rem));
+        height: min(60rem, calc(100dvh - 2rem));
+        max-width: none;
+        max-height: none;
+        border: 1px solid var(--dash-edge);
+        border-radius: 1rem;
+        overflow: auto;
+        overscroll-behavior: contain;
+        box-shadow: 0 20px 70px #14091f40;
+    }
+    .builder-quick-preview::backdrop { background: rgb(17 13 18 / .66); }
+    .builder-quick-preview[open] {
+        display: grid;
+        grid-template-rows: auto minmax(15rem,1fr) auto;
+    }
+    .builder-quick-preview > * { min-width: 0; }
+    .builder-quick-preview :is(.quick-toolbar, footer) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .55rem .9rem;
+        align-items: center;
+        justify-content: space-between;
+        padding: .9rem 1.2rem;
+    }
+    .builder-quick-preview .quick-toolbar h2 { font-size: 1.1rem; font-weight: 700; margin: 0; }
+    .builder-quick-preview .quick-close { order: 1; }
+    .builder-quick-preview .quick-page-choice {
+        display: flex;
+        flex: 1 1 19rem;
+        gap: .4rem;
+        min-width: 0;
+        max-width: 35rem;
+    }
+    .builder-quick-preview .quick-page-choice .btn { flex: 0 0 44px; padding: 0; }
+    .quick-page-choice select { min-width: 0; text-overflow: ellipsis; min-height: 44px; }
+    .builder-quick-preview .quick-phone[aria-pressed="true"] {
+        background: var(--dash-next);
+        border-color: var(--dash-action);
+        color: var(--dash-action);
+    }
+    .builder-quick-preview .quick-canvas {
+        display: grid;
+        place-items: center;
+        background: radial-gradient(var(--dash-edge) .9px, transparent 1px) 0 0/14px 14px, var(--dash-canvas);
+        border-block: 1px solid var(--dash-edge);
+        overflow: hidden;
+    }
+    .builder-quick-preview .quick-placeholder {
+        padding: 1.25rem;
+        max-width: 33rem;
+        background: var(--dash-surface);
+        text-align: center;
+        max-height: 100%;
+        overflow: auto;
+        border-radius: .75rem;
+    }
+    .builder-quick-preview iframe {
+        border: 0;
+        display: block;
+        background: white;
+        width: 100%;
+        min-width: 0;
+        height: 100%;
+        box-shadow: 0 0 0 1px var(--dash-edge);
+    }
+    .builder-quick-preview:has(.quick-phone[aria-pressed="true"]) iframe { max-width: 390px; }
+    .builder-quick-preview footer > div { min-width: 0; flex: 1 1 13rem; }
+    .builder-quick-preview footer p { font-size: .85rem; color: var(--dash-muted); margin: 0; }
+    .builder-quick-preview footer strong { font-size: .9rem; }
+    @media (max-width: 52rem) {
+        .builder-quick-preview .quick-page-choice { order: 2; max-width: none; flex-basis: 100%; }
+        .builder-quick-preview :is(.quick-toolbar, footer) { padding: .6rem .8rem; gap: .5rem; }
+    }
+    @media (max-width: 36rem) {
+        .builder-quick-preview { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+        .builder-quick-preview .quick-toolbar .quick-phone { display: none; }
+        .builder-quick-preview footer > .btn { flex-grow: 1; }
+    }
+</style>
 <dialog class="builder-quick-preview" aria-labelledby="builder-preview-title" aria-describedby="builder-preview-note">
     <div class="quick-toolbar">
         <h2 id="builder-preview-title">Saved preview</h2>
@@ -66,22 +155,20 @@
     function render(index) {
         if (!pages[index]) return;
         discardFrame();
-        const row = pages[index];
+        const page = pages[index];
         select.selectedIndex = index;
         const label = select.options[index].text;
         position.textContent = (index + 1) + ' of ' + pages.length + ' · ' + label;
-        edit.href = row.querySelector(designMode ? '[data-use-design]' : '[data-edit-page]').href;
+        // Do not leave a previous design actionable while the next one loads.
+        edit.hidden = designMode;
+        if (designMode) edit.removeAttribute('href');
+        else edit.href = page.edit;
         for (const step of steps) {
             step.disabled = !pages[index + Number(step.dataset.step)];
             if (step.disabled && document.activeElement === step) select.focus();
         }
 
-        // Pin the request to the revision the owner chose. The existing visitor
-        // endpoint rechecks access and rejects stale revisions before rendering.
-        const source = new URL(row.querySelector(designMode ? '.design-preview' : '[data-preview-page]').href);
-        if (!designMode) {
-            source.searchParams.set('reviewed_revision', row.querySelector('[data-preview-revision]').dataset.previewRevision);
-        }
+        const source = new URL(page.preview, location.href);
         placeholder.hidden = false;
         retry.hidden = true;
         message.textContent = designMode ? 'Opening design…' : 'Opening saved preview…';
@@ -101,7 +188,11 @@
             if (!frame.isConnected) return;
             clearTimeout(timeout);
             const doc = frame.contentDocument;
-            if (!doc?.querySelector('body > .preview-banner') || !doc.querySelector('body > main')) {
+            // Installed templates use the whole-page canvas renderer. It marks
+            // each structured block and deliberately omits the saved preview banner.
+            const marker = page.template ? 'body > main [data-builder-block]' : 'body > .preview-banner';
+            if (doc?.URL !== source.href || !doc.querySelector(marker) || !doc.querySelector('body > main')
+                || (designMode && doc.querySelector('form, script'))) {
                 unavailable();
                 return;
             }
@@ -113,28 +204,25 @@
             });
             placeholder.hidden = true;
             frame.hidden = false;
+            edit.href = page.edit;
+            edit.hidden = false;
         }, {once: true});
         timeout = setTimeout(unavailable, 15000);
         frame.src = source.href;
         canvas.append(frame);
     }
 
-    function open(button, design = null) {
-        // Only navigate the matching pages. Nothing loads until the owner asks.
-        designMode = design !== null;
-        pages = (designMode ? designs : triggers.map(trigger => trigger.closest('tr')))
-            .filter(row => !row.hidden);
-        const index = button === browse ? 0 : pages.indexOf(design || button.closest('tr'));
-        if (!pages[index]) return;
+    function open(button, choices, index, isDesign) {
+        if (!choices[index]) return;
+        pages = choices;
+        designMode = isDesign;
         title.textContent = designMode ? 'Design preview' : 'Saved preview';
         edit.textContent = designMode ? 'Use design' : 'Edit page';
         note.textContent = designMode ? 'Edit a new page before saving. Other pages stay in place.'
             : 'Visitor view of saved drafts. Links and forms are inactive.';
+        if (pages[index].template) note.textContent = 'Only this page will open. Check links to other pages before publishing.';
         select.setAttribute('aria-label', designMode ? 'Design to preview' : 'Page to preview');
-        select.replaceChildren(...pages.map(row => new Option(designMode
-            ? row.querySelector('h3').textContent
-            : row.querySelector('[data-page-title]').textContent + ' · ' + row.querySelector('[data-page-slug] code').textContent
-        )));
+        select.replaceChildren(...pages.map(page => new Option(page.title)));
         opener = button;
         phone.setAttribute('aria-pressed', 'false');
         dialog.showModal();
@@ -167,12 +255,57 @@
         link.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
-            open(link, design);
+            const visible = designs.filter(row => !row.hidden);
+            const choices = visible.map(row => ({
+                title: row.querySelector('h3').textContent,
+                preview: row.querySelector('.design-preview').href,
+                edit: row.querySelector('[data-use-design]').href,
+            }));
+            // Only the three featured dashboard designs need images and interactive cards.
+            const extra = document.querySelector('template[data-more-designs]')?.content;
+            for (const entry of extra?.querySelectorAll('[data-preview]') ?? []) {
+                choices.push({title: entry.textContent, preview: entry.dataset.preview,
+                    edit: new URL(entry.getAttribute('href'), location.href).href});
+            }
+            open(link, choices, visible.indexOf(design), true);
+        });
+    }
+    const starters = document.querySelector('#first-homepage-choice');
+    const previewTemplate = document.querySelector('.first-homepage-preview');
+    if (starters && previewTemplate) {
+        const refresh = () => { previewTemplate.hidden = !starters.value; };
+        starters.addEventListener('change', refresh);
+        window.addEventListener('pageshow', refresh);
+        refresh();
+        previewTemplate.addEventListener('click', () => {
+            const options = Array.from(starters.options).filter(option => /^[1-9]\d*$/.test(option.value));
+            const choices = options.map(option => {
+                const url = new URL(starters.form.action);
+                url.searchParams.set('template_page_id', option.value);
+                const edit = url.href;
+                url.hash = '';
+                url.searchParams.set('design_preview', '1');
+                return {title: option.text, preview: url.href, edit, template: true};
+            });
+            open(previewTemplate, choices, options.indexOf(starters.selectedOptions[0]), true);
         });
     }
     if (!browse || !triggers.length) return;
     for (const button of [browse, ...triggers]) {
-        button.addEventListener('click', () => open(button));
+        button.addEventListener('click', () => {
+            const visible = triggers.filter(trigger => !trigger.closest('tr').hidden);
+            const choices = visible.map(trigger => {
+                const row = trigger.closest('tr');
+                // The visitor endpoint rechecks access and rejects stale revisions.
+                const source = new URL(row.querySelector('[data-preview-page]').href);
+                source.searchParams.set('reviewed_revision', trigger.dataset.previewRevision);
+                return {
+                    title: row.querySelector('[data-page-title]').textContent + ' · ' + row.querySelector('[data-page-slug] code').textContent,
+                    preview: source.href, edit: row.querySelector('[data-edit-page]').href,
+                };
+            });
+            open(button, choices, button === browse ? 0 : visible.indexOf(button), false);
+        });
         button.hidden = false;
     }
 })();

@@ -40,14 +40,18 @@ return [
     'website setup leads with one actionable status before the service facts and saved checklist' => static function () use ($renderLaunch): void {
         foreach ([
             'awaiting_payment' => ['Payment is needed', '/dashboard?invoice_service=71#invoices'],
-            'queued' => ['Your website is being prepared', '#service-activity'],
-            'provisioning' => ['Your website is being prepared', '#service-activity'],
+            'queued' => ['Your website is being prepared', '/services/71'],
+            'provisioning' => ['Your website is being prepared', '/services/71'],
             'runtime_ready' => ['Your website is not public yet', '#site-health'],
             'activation_failed' => ['Website setup needs attention', '#service-activity'],
         ] as $status => [$title, $href]) {
             $view = $renderLaunch(['status' => $status, 'billing_status' => $status === 'awaiting_payment' ? 'unpaid' : 'paid']);
             test_assert_same($title, $view->evaluate('string((//h2)[1])'));
             test_assert_same($href, $view->evaluate('string((//*[@id="website"]//a)[1]/@href)'));
+            if (in_array($status, ['queued', 'provisioning'], true)) {
+                test_assert_same('Check progress', $view->evaluate('string((//*[@id="website"]//a)[1])'));
+                test_assert_same('#service-activity', $view->evaluate('string((//*[@id="website"]//a)[2]/@href)'));
+            }
             test_assert_same(1, $view->query('//*[@id="website"]/following::dl[@aria-label="Service summary"]')->length);
             test_assert_same(1, $view->query('//*[@id="website"]/following::*[@id="site-health"]/ancestor::details[not(@open)]')->length);
             test_assert_same(0, $view->query('//*[@id="website"]//form | //*[@id="service-next-step-heading"]')->length);

@@ -10,7 +10,7 @@ $firstPageService = (int) $homepageStep['homepage_service_id'];
         <p class="site-dashboard-kicker"><?= e((string) ($homepageStep['service_name'] ?? 'Website Builder')) ?></p>
         <h2 id="first-homepage-title">Design your homepage</h2>
         <p id="first-homepage-hint">Start in the editor before connecting a domain. Your draft stays private until you publish.</p>
-        <form action="/services/<?= $firstPageService ?>/builder/pages/create" method="get">
+        <form action="/services/<?= $firstPageService ?>/builder/pages/create#design" method="get">
             <?php if ($homepageStep['homepages'] !== []): ?>
                 <label for="first-homepage-choice">Starting design</label>
                 <select class="form-select" id="first-homepage-choice" name="template_page_id" aria-describedby="first-homepage-hint">
@@ -21,6 +21,9 @@ $firstPageService = (int) $homepageStep['homepage_service_id'];
                 </select>
             <?php endif; ?>
             <button class="btn btn-primary" type="submit">Open editor <span aria-hidden="true">→</span></button>
+            <?php if ($homepageStep['homepages'] !== []): ?>
+                <button class="first-homepage-preview" type="button" aria-haspopup="dialog" hidden>Preview template</button>
+            <?php endif; ?>
         </form>
         <a class="first-homepage-domain" href="<?= e((string) $homepageStep['action_url']) ?>">Connect your domain first</a>
     </div>
@@ -30,3 +33,9 @@ $firstPageService = (int) $homepageStep['homepage_service_id'];
              sizes="(min-width: 64rem) 20rem, 8rem" alt="" width="1536" height="1024" decoding="async">
     </div>
 </section>
+<?php
+// The dashboard includes this viewer alongside its one-page designs.
+if (!empty($isWebsiteService) && $homepageStep['homepages'] !== []) {
+    require __DIR__ . '/builder-quick-preview.php';
+}
+?>

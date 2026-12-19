@@ -74,8 +74,8 @@ $matchesService = static fn (array $service): bool => DashboardServiceSearch::ma
     && ($websiteStatus === '' || ($service['service_type'] ?? '') !== 'website_hosting'
         || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
 $visibleWebsites = array_filter($websiteServices, $matchesService);
-$recentPages = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()
-    ? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites) : [];
+$directOwner = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
+$recentPages = $directOwner ? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites) : [];
 $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
 $websiteCounts = ['active'=>0, 'setup'=>0, 'attention'=>0];
@@ -117,6 +117,12 @@ $nextAction += [
     'action_label' => $fallbackStep['action_label'] ?? ($services ? 'Open service' : 'Add a service'),
     'optional' => !empty($fallbackStep['optional']),
 ];
+$homepageStep = $directOwner && is_array($nextAction['homepages'] ?? null) ? $nextAction : null;
+$designTarget = null;
+if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkoutReturn['payment'])
+    && $invoiceParams === [] && $invoiceFilter['notice'] === '' && $invoicesNeedingPayment === 0) {
+    $designTarget = \App\Services\DashboardDesignTarget::connected($visibleWebsites, (string) $nextAction['action_url']);
+}
 ?>
 <div class="container site-dashboard py-3<?= $inCustomerSupport ? '' : ' dashboard-home' ?>">
     <header class="site-dashboard-intro site-page-header">
@@ -138,13 +144,15 @@ $nextAction += [
             <a href="#updates">Updates</a>
         </nav>
         <div class="dashboard-priorities">
-            <?php if (isset($nextAction['homepages'])): ?>
-                <?php
-                    $homepageStep = $nextAction;
-                    require __DIR__ . '/partials/first-homepage.php';
-                    require __DIR__ . '/partials/dashboard-design-link.php';
-                ?>
-            <?php else: ?>
+            <?php
+            if ($homepageStep !== null) {
+                require __DIR__ . '/partials/first-homepage.php';
+            }
+            if ($homepageStep !== null || $designTarget !== null) {
+                require __DIR__ . '/partials/dashboard-design-link.php';
+            }
+            ?>
+            <?php if ($homepageStep === null): ?>
                 <section class="site-dashboard-focus" aria-labelledby="dashboard-next-heading">
                     <span class="site-dashboard-focus-mark" aria-hidden="true">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false">

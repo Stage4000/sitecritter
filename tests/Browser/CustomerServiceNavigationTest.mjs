@@ -132,26 +132,61 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', t
         const region = page.getByRole('region', {name: 'Design your homepage'});
         const menu = region.getByRole('combobox', {name: 'Starting design'});
         assert.equal(await menu.inputValue(), '');
+        const inspect = region.getByRole('button', {name: 'Preview template'});
+        assert.equal(await inspect.count(), 0);
         await menu.press('ArrowDown');
         assert.equal(await menu.inputValue(), '75');
+        assert.equal(await inspect.count(), javascript ? 1 : 0);
         assert.equal(await menu.locator('option:checked').innerText(), 'Summer studio & workshop');
         const form = region.locator('form');
-        assert.equal(await form.getAttribute('action'), '/services/22/builder/pages/create');
+        const create = '/services/22/builder/pages/create';
+        assert.equal(await form.getAttribute('action'), create + '#design');
         assert.equal(await form.getAttribute('method'), 'get');
         assert.equal(await form.evaluate(el => new URLSearchParams(new FormData(el)).toString()), 'template_page_id=75');
         assert.equal(await region.getByRole('link').getAttribute('href'), '/services/22#primary-domain');
+        const shelf = page.getByRole('region', {name: 'Preview a design'});
+        const first = shelf.getByRole('link', {name: /^Preview Flowers in season/});
+        assert.equal(await first.getAttribute('href'), create + '?design=flowers&design_preview=1');
+        assert.equal(await first.getAttribute('target'), '_blank');
+        assert.equal(await first.getAttribute('rel'), 'noopener');
+        assert.equal(await first.getAttribute('aria-haspopup'), javascript ? 'dialog' : null);
+        assert.equal(await shelf.locator('img').count(), 3);
+        assert.equal(await shelf.locator('iframe').count(), 0);
+        assert.equal(await shelf.getByRole('link', {name: /Browse .* one-page designs/}).getAttribute('href'),
+            '/services/22/builder#builder-designs');
+        await assertContrast(page, '.dashboard-design-intro h2,.dashboard-design-intro p,.dashboard-design-stills h3,.dashboard-design-actions a', 6);
         await fits(page);
         if (process.env.CUSTOMER_FLOW_SCREENSHOTS) {
             await region.screenshot({path: resolve(process.env.CUSTOMER_FLOW_SCREENSHOTS, `homepage-${width}.png`)});
         }
         await page.locator('html').evaluate(el => el.style.fontSize = '200%');
         await fits(page);
+        await page.route(origin + create + '*', async route => {
+            assert.equal(route.request().method(), 'GET');
+            await route.fulfill({contentType: 'text/html', body: '<main>Editor destination</main>'});
+        });
+        await form.getByRole('button', {name: 'Open editor'}).press('Enter');
+        await page.waitForURL(origin + create + '?template_page_id=75#design');
         await page.goto(origin + '/dashboard?first_homepage=blank');
         assert.equal(await region.getByRole('combobox').count(), 0);
         assert.ok(await region.getByRole('button',{name:'Open editor'}).isVisible());
+        await region.getByRole('button', {name: 'Open editor'}).press('Enter');
+        await page.waitForURL(url => url.pathname === create && !url.search && url.hash === '#design');
         await page.goto(origin + '/services/22?first_homepage=designs');
-        assert.equal(await region.locator('form').getAttribute('action'), '/services/22/builder/pages/create');
+        assert.equal(await region.locator('form').getAttribute('action'), create + '#design');
         assert.equal(await menu.locator('option').count(), 2);
+        await menu.press('ArrowDown');
+        assert.equal(await inspect.count(), javascript ? 1 : 0);
+        if (javascript) {
+            await inspect.press('Enter');
+            const viewer = page.getByRole('dialog', {name: 'Design preview'});
+            await viewer.getByRole('button', {name: 'Try again'}).waitFor();
+            assert.equal(await viewer.locator('iframe').count(), 0);
+            assert.equal(await viewer.locator('[data-edit-preview][href]').count(), 0);
+            await page.keyboard.press('Escape');
+            await viewer.waitFor({state: 'hidden'});
+            assert.ok(await inspect.evaluate(el => document.activeElement === el));
+        }
         await fits(page);
         await page.goto(origin + '/dashboard?builder_fixture=1');
         assert.equal(await region.count(), 0);
@@ -1572,7 +1607,12 @@ test('owned website setup progress distinguishes payment, preparation, and publi
     assert.equal(await website.getByRole('link',{name:'View invoices for this service',exact:true}).count(),0);
     await page.goto(origin+'/services/10?setup_fixture=preparing#website');
     assert.match(await progress.locator('[aria-current=step]').innerText(),/Hosting preparation: In progress/);
-    await page.goto(origin+'/services/10#website');
+    await page.goto(origin+'/services/10?setup_fixture=free#website');
+    assert.match(await progress.locator('.recorded').innerText(),/Payment: Not required/);
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Hosting preparation: In progress/);
+    assert.equal(await website.locator('a[href="#service-activity"]').count(),1);
+    await fits(page);
+    await follow(page,website.getByRole('link',{name:'Check progress'}),origin+'/services/10');
     assert.match(await progress.locator('[aria-current=step]').innerText(),/Public access: Still needs verification/);
     assert.match(await progress.innerText(),/Payment: Confirmed on record/);
     assert.equal(await website.getByRole('link',{name:'Review the launch checklist',exact:true}).getAttribute('href'),'#site-health');

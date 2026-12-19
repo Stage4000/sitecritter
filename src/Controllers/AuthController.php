@@ -171,7 +171,7 @@ class AuthController
 
         $this->app->rateLimiter()->clear('auth.register', $scope);
         clear_old_input();
-        FlashMessages::add('success', 'Account created. You can now purchase your first website plan.');
+        FlashMessages::add('success', 'Account created. Explore plans for your website.');
 
         return $this->forgetSupportCookie($this->app->redirect($this->signupPath('/catalog', $request, true)));
     }

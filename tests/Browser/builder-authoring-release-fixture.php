@@ -82,6 +82,7 @@ try {
                     $app->templates()->seedDefaults();
                     break;
                 case 'empty_pages':$pdo->exec('DELETE FROM website_page_revisions;DELETE FROM website_pages');break;
+                case 'remove_domain':$pdo->exec('DELETE FROM domains WHERE service_id=10');break;
                 case 'restore_photo':file_put_contents($photo,$png);break;
                 case 'delete_photo':if(is_file($photo))unlink($photo);break;
                 case 'replace_photo':file_put_contents($photo,$png.'changed bounded image bytes');break;
@@ -94,6 +95,22 @@ try {
         }
         if(isset($input['public'])){
             $response=$delivery->respond(1,10,'site.customer-1.invalid',$input['method']??'GET',$input['path']??'/');
+        } elseif (($input['path'] ?? null) === '/dashboard' && ($input['method'] ?? 'GET') === 'GET' && $auth->actor === 1) {
+            $_SERVER['REQUEST_URI'] = '/dashboard';
+            $service = $app->services()->forCustomer(1, 10);
+            $service['dashboard_domains'] = array_column($service['domains'], 'domain_name');
+            $service['onboarding'] = $app->onboarding()->serviceChecklist($service);
+            $step = $app->onboarding()->dashboardSummary([$service]);
+            if (isset($step['homepage_service_id'])) {
+                $step['homepages'] = $pdo->query(
+                    'SELECT tp.id, t.name FROM template_pages tp JOIN templates t ON t.id = tp.template_id
+                     WHERE t.is_active = 1 AND tp.is_homepage = 1 ORDER BY t.name, tp.id'
+                )->fetchAll(PDO::FETCH_ASSOC);
+            }
+            $response = $app->render('customer/dashboard', [
+                'services' => [$service], 'invoices' => [], 'subscriptions' => [], 'notifications' => [],
+                'dashboard_onboarding' => $step,
+            ]);
         }elseif(isset($input['photo'])){
             $response=is_file($photo)?new Response((string)file_get_contents($photo),200,['Content-Type'=>'image/png']):new Response('',404);
         }else{
