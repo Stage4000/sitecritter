@@ -19,6 +19,20 @@ Migration048 is **code only** here. It adds isolated InnoDB draft/release tables
 
 ## Binding and release scope
 
+Stripe settlement writes `paid` on the invoice and `current` on the service.
+For a standard Builder subscription in that state, the active period must
+point to a single paid initial or renewal invoice for that customer and
+service. The payment, saved Checkout session, amounts, order and settlement
+audit must agree. Missing or ambiguous records, expired periods, holds and raw
+hosting plans do not qualify through this path. A successful browser return
+alone cannot authorize publication. Free websites, documented waivers and
+existing services with the legacy `paid` marker retain their separate checks.
+
+If a settled invoice has no matching saved Checkout session, reconcile the
+records before retrying. Do not change the billing marker to force a release.
+The same policy applies when reviewing, selecting or serving a checked
+release and when validating a backup destination.
+
 The destination comes from trusted operator application configuration `builder.release_bindings[serviceId] = ['website_id'=>..., 'customer_id'=>..., 'origin'=>'https://...']`, never Host or form input. The service/customer/website and one owned `dns_ready` primary domain must still match. A missing binding fails closed; the fixture supplies only `.invalid` synthetic identities. This database/configuration binding is not evidence of installed TLS, real domain control or production host activation. Those existing holds remain.
 
 Bound checked-release sites cannot use legacy Builder publish/unpublish. Their Builder controls point to the new workspace. Unbound sites retain existing behavior. The selected release, published revision authority and audit commit together. Hash/read-back errors leave the prior selection and metadata intact. A corrupt current artifact is denied but recovery controls stay available for an intact prior release. Rollback rechecks current ownership, origin and managed paths rather than regenerating old bytes from new drafts.
