@@ -347,6 +347,17 @@ try {
         test_assert_same('queued',$pdo->query('SELECT state FROM form_delivery_intents WHERE job_id='.$jobId)->fetchColumn());
     } finally { $pdo->rollBack(); }
     echo "[PASS] MariaDB stopped queued alert appears in private review with no write or resend\n";$passed++;
+    $queue = new App\Services\FormReviewQueue(false, true, $receiptId + 1, 30,
+        App\Services\FormInboxDateRange::fromInput(null, null), 'Synthetic visitor');
+    $intentsBeforeReview = $pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll();
+    $jobsBeforeReview = $pdo->query('SELECT * FROM jobs ORDER BY id')->fetchAll();
+    test_assert_same(['status'=>'outside'], $app->forms()->reviewAndContinue(1, 10, 1, 1, 4, $queue));
+    test_assert_same(['status'=>'saved', 'next'=>$submission], $app->forms()->reviewAndContinue(1, 10, $receiptId, 1, 0, $queue));
+    test_assert_same(['status'=>'stale'], $reviewWorker->forms()->reviewAndContinue(1, 10, $receiptId, 1, 0, $queue));
+    test_assert_same(null, $reviewWorker->forms()->workspace(1, 10, submissionId:$submission)['message']['inbox_reviewed_at']);
+    test_assert_same($intentsBeforeReview, $pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll());
+    test_assert_same($jobsBeforeReview, $pdo->query('SELECT * FROM jobs ORDER BY id')->fetchAll());
+    echo "[PASS] MariaDB review stays within matching alert receipts without changing any intent or delivery job\n";$passed++;
     $app->forms()->submit(20,30,$request);
     $reservation = $app->queue()->claimNext('fixture-unstarted-worker');
     test_assert_true(is_array($reservation));
