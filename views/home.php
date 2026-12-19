@@ -5,13 +5,13 @@ if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\Vi
 }
 $websitePlans = $comparison['websites'];
 $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
-$startingDesigns = $hasBuilder ? \App\Services\BuilderPageDesigns::directory() : [];
+$startingDesigns = $hasBuilder ? \App\Services\BuilderPageDesigns::directory(includeSections: true) : [];
 $mixedHosting = $hasBuilder && in_array(false, array_column($websitePlans, 'builder'), true);
 $capacities = array_unique(array_column($websitePlans, 'storage'));
 sort($capacities, SORT_NUMERIC);
 ?>
-<link rel="stylesheet" href="/assets/public-showcase.css">
-<script defer src="/assets/public-showcase.js"></script>
+<link rel="stylesheet" href="/assets/public-showcase.css?v=2">
+<script defer src="/assets/public-showcase.js?v=2"></script>
 <div class="site-home">
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">

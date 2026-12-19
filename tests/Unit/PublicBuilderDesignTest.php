@@ -21,7 +21,9 @@ $preview = static function (mixed $key, array $query = []) use ($controller): ar
 
 return [
     'public design samples render every built-in section without tenant or database context' => static function () use ($preview): void {
-        $catalog = BuilderPageDesigns::directory();
+        $catalog = BuilderPageDesigns::directory(includeSections: true);
+        $summaries = BuilderPageDesigns::directory();
+        test_assert_same(array_keys($summaries), array_keys($catalog));
         test_assert_true(count($catalog) >= 13);
         foreach ($catalog as $key => $design) {
             [$status, $headers, $html] = $preview($key);
@@ -33,6 +35,9 @@ return [
                 test_assert_true(str_contains($headers['Content-Security-Policy'], $rule));
             }
             $sections = BuilderPageDesigns::page($key)['content']['sections'];
+            test_assert_same(array_column($sections, 'type'), $design['sections']);
+            unset($design['sections']);
+            test_assert_same($summaries[$key], $design);
             preg_match_all('/<section data-builder-block data-layout="([^"]+)"/', $html, $layouts);
             test_assert_same(array_column(array_column($sections, 'style'), 'layout'), $layouts[1]);
             test_assert_same(1, substr_count($html, '<h1'));
