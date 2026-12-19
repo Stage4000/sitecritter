@@ -212,7 +212,8 @@ final class WebsiteDirectory
 
     /**
      * @param array{status:string,parent_hold_service_id:int|string|null,service_type:string,builder_enabled:int|string|null,
-     *     website_id:int|string|null,builder_enrolled:int|string|null} $row
+     *     website_id:int|string|null,builder_enrolled:int|string|null,id?:int|string,service_name?:string,
+     *     website_name?:string|null,domain_name?:string|null} $row
      * @return array{bool,bool,bool}
      */
     private static function access(array $row): array
