@@ -45,62 +45,6 @@
     border-inline-start: 1px solid var(--dash-edge);
 }
 .dashboard-home .site-dashboard-payment-reminder strong { color: var(--dash-action); }
-.dashboard-home .dashboard-design-link {
-    display: grid;
-    align-items: center;
-    gap: 1rem;
-    grid-template-columns: minmax(4.5rem, 30%) minmax(0, 1fr);
-    border-radius: 1rem;
-    padding: 1rem;
-    background: var(--dash-surface);
-    border: 1px solid var(--dash-edge);
-    color: var(--dash-ink);
-    text-decoration: none;
-}
-.dashboard-home .dashboard-design-link:hover { border-color: var(--dash-action); }
-.dashboard-design-stills {
-    display: grid;
-    justify-items: center;
-    isolation: isolate;
-    padding: 5% 0;
-    background: radial-gradient(circle, var(--dash-edge) 1px, transparent 1.5px) 0 0 / 13px 13px;
-}
-.dashboard-design-stills img {
-    grid-area: 1 / 1;
-    inline-size: 69%;
-    block-size: auto;
-    border-radius: .35rem;
-    border: 1px solid var(--dash-edge);
-    box-shadow: 0 .4rem 1rem rgb(20 18 24 / 14%);
-}
-.dashboard-design-stills img:nth-child(2) { transform: translateX(-19%) rotate(-8deg); }
-.dashboard-design-stills img:nth-child(3) { transform: translateX(19%) rotate(8deg); }
-.dashboard-design-stills img:first-child { z-index: 1; transform: translateY(4%); }
-.dashboard-design-copy strong {
-    display: block;
-    font-size: 1rem;
-    text-decoration: underline;
-    text-underline-offset: .2em;
-    color: var(--dash-action);
-}
-.dashboard-design-copy > span { display: block; font-size: .9rem; color: var(--dash-muted); margin-top: .45rem; }
-@container dashboard-home (min-width: 53em) {
-    .dashboard-home .dashboard-priorities:has(.dashboard-design-link) {
-        grid-template-columns: minmax(0, 1.8fr) minmax(16rem, 1fr);
-    }
-    .dashboard-home .dashboard-priorities:has(.dashboard-design-link) .site-dashboard-payment-reminder { grid-column: 1 / -1; }
-    .dashboard-home .dashboard-design-link {
-        grid-template-columns: minmax(0, 1fr);
-        align-content: center;
-        text-align: center;
-        padding: 1.25rem;
-    }
-    .dashboard-design-stills { max-inline-size: 23rem; justify-self: center; }
-}
-@container dashboard-home (max-width: 18em) {
-    .dashboard-home .dashboard-design-link { grid-template-columns: minmax(0, 1fr); }
-    .dashboard-design-stills { display: none; }
-}
 .dashboard-home .site-dashboard-payment-reminder a::after,
 .dashboard-home .dashboard-address::after {
     content: "";

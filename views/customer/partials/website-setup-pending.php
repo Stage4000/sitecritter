@@ -16,13 +16,17 @@ $setupStage = match ($setupStatus) {
     'runtime_ready' => 'verification',
     default => null,
 };
-$paymentRecorded = $setupStage !== 'payment' && ($service['billing_status'] ?? null) === 'paid';
+$setupServiceId = \App\Services\PlatformSuperAdmin::id($service['id'] ?? null);
+$canRefreshSetup = $setupStage === 'hosting' && ($service['service_type'] ?? null) === 'website_hosting'
+    && $setupServiceId !== null && empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession();
+$setupBilling = $setupStage === 'payment' ? null : ($service['billing_status'] ?? null);
 $setupSteps = [
     'payment' => ['Payment', match (true) {
         $setupStage === 'payment' => 'Needed',
-        $paymentRecorded => 'Confirmed on record',
+        $setupBilling === 'paid' => 'Confirmed on record',
+        $setupBilling === 'not_required' => 'Not required',
         default => 'Not confirmed here',
-    }, $paymentRecorded],
+    }, in_array($setupBilling, ['paid', 'not_required'], true)],
     'hosting' => ['Hosting preparation', match ($setupStage) {
         'payment' => 'Not started',
         'hosting' => 'In progress',
@@ -36,6 +40,9 @@ $setupSteps = [
         <h2><?= e($setupTitle) ?></h2>
         <p><?= e($setupCopy) ?></p>
         <div class="site-launch-links">
+            <?php if ($canRefreshSetup): ?>
+                <a class="btn btn-primary" href="/services/<?= $setupServiceId ?>">Check progress</a>
+            <?php endif; ?>
             <?php if ($setupUrl !== null && $setupAction !== null): ?>
                 <a class="btn btn-primary" href="<?= e($setupUrl) ?>"><?= e($setupAction) ?></a>
             <?php endif; ?>

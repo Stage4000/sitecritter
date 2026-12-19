@@ -2,6 +2,31 @@
 declare(strict_types=1);
 
 return [
+    'website setup only confirms recorded billing states and refreshes the owner’s service' => static function (): void {
+        foreach ([
+            ['queued', 'not_required', 'Not required', true, true],
+            ['provisioning', 'paid', 'Confirmed on record', true, true],
+            ['runtime_ready', 'not_required', 'Not required', true, false],
+            ['queued', 'unknown', 'Not confirmed here', false, true],
+            ['provisioning', null, 'Not confirmed here', false, true],
+            ['awaiting_payment', 'not_required', 'Needed', false, false],
+            ['awaiting_payment', 'paid', 'Needed', false, false],
+        ] as [$status, $billing, $message, $done, $refresh]) {
+            foreach ([false, true] as $inCustomerSupport) {
+                $service = ['id' => 71, 'status' => $status, 'billing_status' => $billing, 'service_type' => 'website_hosting'];
+                ob_start();
+                try {
+                    require dirname(__DIR__, 2) . '/views/customer/partials/website-setup-pending.php';
+                    $html = (string) ob_get_contents();
+                } finally {
+                    ob_end_clean();
+                }
+                test_assert_true(str_contains($html, '<strong>Payment:</strong> ' . $message));
+                test_assert_same($done, (bool) preg_match('~<li class="recorded">\s*<strong>Payment:~', $html));
+                test_assert_same($refresh && !$inCustomerSupport, str_contains($html, 'href="/services/71">Check progress'));
+            }
+        }
+    },
     'website setup tells customers what they can do before their site is available' => static function (): void {
         foreach ([
             ['awaiting_payment', null, 'Payment is needed', '/dashboard?invoice_service=71#invoices'],

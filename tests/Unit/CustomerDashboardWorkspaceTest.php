@@ -23,7 +23,7 @@ return [
         $step = ['homepage_service_id' => 17, 'homepages' => [], 'action_url' => '/services/17#primary-domain'];
         $html = $render($step);
         test_assert_same(1, substr_count($html, 'href="/services/17/builder#builder-designs"'));
-        test_assert_true(str_contains($html, 'action="/services/17/builder/pages/create" method="get"'));
+        test_assert_true(str_contains($html, 'action="/services/17/builder/pages/create#design" method="get"'));
         test_assert_true(str_contains($html, 'href="/services/17#primary-domain"'));
         $catalog = \App\Services\BuilderPageDesigns::directory();
         test_assert_true(str_contains($html, 'Browse ' . count($catalog) . ' one-page designs'));
