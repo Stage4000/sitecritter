@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Services\BuilderLinkReview;
+use App\Services\BuilderReleaseImpact;
 use App\Support\CsrfToken;
 use RuntimeException;
 
@@ -73,6 +74,10 @@ final class BuilderPublicationView
         $redirectCount = count($nextRedirects);
         // Compare only verified manifests. An unchecked draft is not an empty replacement.
         $comparePages = $checked && $selected_error === null && $selected_page_bindings !== null;
+        $impact = $comparePages && !$alreadySelected && $submitted === null && ($context['impact'] ?? null) instanceof BuilderReleaseImpact
+            ? $context['impact'] : null;
+        $changedAreas = $impact->pages ?? [];
+        $outputOnly = 0;
         $originChanged = $comparePages && $selectedOrigin !== null && $reviewOrigin !== $selectedOrigin;
         $affected = $moves = [];
         $uncovered = 0;
@@ -84,6 +89,8 @@ final class BuilderPublicationView
                     ++$added;
                 } elseif ($selected_page_bindings[$pageId] !== $binding) {
                     ++$updated;
+                } elseif (isset($changedAreas[$pageId])) {
+                    ++$outputOnly;
                 }
             }
             // Compare actual routes, independently of the page counts. A new revision at
@@ -213,7 +220,12 @@ final class BuilderPublicationView
                 <li><strong><?= $pageCount ?></strong> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</li>
                 <li><strong><?= $redirectCount ?></strong> <?= $redirectCount === 1 ? 'redirect' : 'redirects' ?></li>
                 <?php if ($comparePages && !$alreadySelected): ?>
-                    <li class="release-changes"><span>Page changes vs. selection</span> · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
+                    <?php if (!$outputOnly || $added + $updated + $removed > 0): ?>
+                        <li class="release-changes"><span>Page edits vs. selection</span> · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
+                    <?php endif; ?>
+                    <?php if ($outputOnly > 0): ?>
+                        <li><a href="#release-output">See changes on <?= count($changedAreas) ?> <?= count($changedAreas) === 1 ? 'page' : 'pages' ?></a></li>
+                    <?php endif; ?>
                 <?php endif; ?>
             </ul>
         <?php endif; ?>
@@ -272,6 +284,7 @@ final class BuilderPublicationView
             </div>
             <?php if ($canPreviewWebsite): ?>
                 <button type="button" data-preview-candidate="<?= self::escape($candidateId) ?>"
+                        data-comparison="<?= self::escape($impact?->comparison) ?>"
                         data-service="<?= $serviceId ?>" aria-haspopup="dialog" hidden>
                     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
                         <path d="M21 12V4H3v16h9M3 9h18M13 13l8 3-3 1.5L16.5 21z"/><circle cx="6.5" cy="6.5" r=".5"/>
@@ -280,11 +293,14 @@ final class BuilderPublicationView
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
                 <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
-                <link rel="stylesheet" href="/assets/builder-release-pages.css?v=1">
-                <script type="module" src="/assets/builder-release-pages.js?v=1"></script>
+                <link rel="stylesheet" href="/assets/builder-release-pages.css?v=2">
+                <script type="module" src="/assets/builder-release-pages.js?v=2"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
+        <?php if ($changedAreas !== []): ?>
+            <?php require __DIR__ . '/../../views/customer/partials/builder-release-impact.php'; ?>
+        <?php endif; ?>
         <div class="release-page-tools">
             <?php if ($canPreviewWebsite): ?>
                 <div data-release-views role="group" aria-label="Saved page view" hidden>
@@ -309,7 +325,7 @@ final class BuilderPublicationView
                 <?php endif; ?>
             <?php endif; ?>
             <?php if ($comparePages && $changedRows > 0 && count($savedPages) > $changedRows): ?>
-                <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only</label>
+                <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only<?= $outputOnly ? ' (direct edits)' : '' ?></label>
             <?php endif; ?>
         </div>
         <?php if ($canPreviewWebsite): ?>
@@ -329,6 +345,11 @@ final class BuilderPublicationView
                 $savedMatches = $selectedPage !== null && $selectedPage['revision'] === $page['current_revision_id']
                     && $selectedPage['path'] === $page['slug'];
                 $changed = $comparePages && $selectedPage !== $pageBinding;
+                $areas = $changedAreas[$id] ?? [];
+                $labels = array_column($impact?->steps($id) ?? [], 'label');
+                $areaText = count($labels) > 4
+                    ? implode(' · ', array_map(static fn (string $area): string => BuilderReleaseImpact::AREAS[$area], $areas))
+                    : implode(' · ', $labels);
                 $badge = match (true) {
                     $changed && $pageBinding === null => 'Removed',
                     $leftOut => 'Excluded',
@@ -338,10 +359,12 @@ final class BuilderPublicationView
                     $selectedPage === null => 'Added',
                     $selectedPage['path'] !== $pageBinding['path'] => 'Moved',
                     $changed => 'Updated',
+                    $submitted !== null => 'Saved revision',
+                    $areas !== [] => 'Output changed',
                     default => 'Unchanged',
                 };
             ?>
-            <li<?= $changed ? ' data-page-change' : '' ?> id="release-page-<?= $id ?>" tabindex="-1">
+            <li<?= $changed ? ' data-page-change' : '' ?><?= $areas !== [] ? ' data-output-change' : '' ?> id="release-page-<?= $id ?>" tabindex="-1">
                 <?php if ($canPreviewWebsite && $pageBinding !== null): ?>
                     <div class="release-tile" data-release-page="<?= $id ?>" data-path="<?= self::escape($pageBinding['path']) ?>" hidden>
                         <div class="release-screen" inert aria-hidden="true"></div>
@@ -385,9 +408,24 @@ final class BuilderPublicationView
                         <?php if ($pageBinding !== null): ?> · Saved revision <?= $pageBinding['revision'] ?><?php endif; ?>
                     </p>
                     <?php endif; ?>
+                    <?php if ($areas !== [] && $areas !== ['new']): ?>
+                        <p class="release-area-list">
+                            <?php if ($canPreviewWebsite): ?>
+                                <button type="button" data-review-page="<?= $id ?>" aria-haspopup="dialog" hidden>
+                                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <span>Inspect <?= lcfirst($areaText) ?><span class="visually-hidden"> on <?= self::escape($page['title']) ?></span></span>
+                                </button>
+                            <?php endif; ?>
+                            <span>Changed · <?= $areaText ?></span>
+                        </p>
+                    <?php endif; ?>
                     <?php if ($selected_page_bindings !== null): ?>
-                        <p class="<?= !$changed && $selectedPage !== null && !$savedMatches ? 'release-page-prior' : 'visually-hidden' ?>" data-release-page-state="<?= $selectedPage === null ? 'absent' : ($savedMatches ? 'matches' : 'different') ?>">
+                        <p class="<?= !$changed && $selectedPage !== null && !$savedMatches ? 'release-page-prior' : 'visually-hidden' ?>" data-release-page-state="<?= $selectedPage === null ? 'absent' : (!$savedMatches ? 'different' : ($areas !== [] ? 'output' : 'matches')) ?>">
                             <?php if ($selectedPage === null): ?>Not in the selected release.
+                            <?php elseif ($savedMatches && $areas !== []): ?>The same saved revision produces a different page.
+                            <?php elseif ($savedMatches && (!$checked || $submitted !== null)): ?>The selected release uses this saved revision.
                             <?php elseif ($savedMatches): ?>This saved draft matches the selected release.
                             <?php else: ?>The selected release uses a different saved version at <code><?= self::escape($selectedPage['path']) ?></code>.
                             <?php endif; ?>
@@ -484,6 +522,9 @@ final class BuilderPublicationView
         <?php endif; ?>
         <nav class="release-inventory" aria-label="Review before selecting">
             <a href="#release-saved-pages"><?= $pageCount ?> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</a>
+            <?php if ($changedAreas !== []): ?>
+                <a href="#release-output">Review page changes</a>
+            <?php endif; ?>
             <?php if ($addressChanges !== [] || $selectedOnlyPaths !== [] || $originChanged): ?>
                 <a href="#release-addresses">Address changes</a>
             <?php endif; ?>

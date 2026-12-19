@@ -3,7 +3,7 @@ import {websiteSnapshot} from './builder-website-document.js?v=1';
 
 // The editor pins a saved revision. The release gallery and its full-screen
 // reader each recheck the exact candidate, including when a page is reopened.
-export async function fetchWebsitePreview({base, pageId, revision, candidate, paths}, request) {
+export async function fetchWebsitePreview({base, pageId, revision, candidate, paths, comparison}, request) {
     const query = new URLSearchParams(candidate ? {candidate} : {page_id: pageId, revision});
     const timeout = setTimeout(() => request.abort(), 20000);
     try {
@@ -13,8 +13,10 @@ export async function fetchWebsitePreview({base, pageId, revision, candidate, pa
         });
         if (!response.ok) throw Object.assign(new Error('Website unavailable'), {status: response.status});
         const data = await response.json();
-        if ((candidate && candidate !== data.id) || (paths && (data.pages.length !== paths.size
-            || data.pages.some(page => paths.get(page.id) !== page.path)))) {
+        // The selected release can change independently of the next version.
+        if ((candidate && candidate !== data.id)
+            || (comparison !== undefined && comparison !== (data.comparison ?? null))
+            || (paths && (data.pages.length !== paths.size || data.pages.some(page => paths.get(page.id) !== page.path)))) {
             throw Object.assign(new Error('Website changed'), {status: 409});
         }
         return websiteSnapshot(data);
@@ -55,7 +57,7 @@ export function openWebsitePreview(options) {
     let position = -1;
     let width = startWidth;
     let returnTo = trigger;
-    let site, request, frame, timer;
+    let site, request, frame, timer, tour;
 
     function resize() {
         if (!dialog.open || workspace.hidden) return;
@@ -75,6 +77,8 @@ export function openWebsitePreview(options) {
         showPages(false);
         edit.removeAttribute('href');
         edit.hidden = true;
+        tour?.controls.remove();
+        tour = null;
         viewport.replaceChildren();
         frame = null;
         site?.dispose();
@@ -208,14 +212,17 @@ export function openWebsitePreview(options) {
                 finish.hidden = false;
                 update(page);
                 const anchor = fragment && doc.getElementById(fragment);
-                const target = anchor || main;
+                const change = tour?.show(entry, doc);
+                const target = change?.target || anchor || main;
                 if (focus) {
                     target.tabIndex = -1;
                     target.focus({preventScroll: true});
                 }
                 if (top !== undefined) doc.defaultView.scrollTo(0, top);
+                else if (change) change.reveal();
                 else if (anchor) anchor.scrollIntoView({block: 'start'});
-                note.textContent = fragment && !anchor ? 'This section could not be found on ' + page.title + '.'
+                note.textContent = change ? change.description
+                    : fragment && !anchor ? 'This section could not be found on ' + page.title + '.'
                     : redirected ? 'Redirected to ' + page.title : page.title;
             }, {once: true});
             timer = setTimeout(() => fail(), 12000);
@@ -285,12 +292,14 @@ export function openWebsitePreview(options) {
             site = result;
             const start = startId ? site.pages.find(page => page.id === startId) : site.home;
             if (!start) return fail(409);
+            tour = options.createTour?.(site.pages, visit);
+            if (tour) viewport.before(tour.controls);
             drawPages();
             find('[data-website-host]').textContent = site.host;
             message.hidden = true;
             workspace.hidden = false;
             observer.observe(viewport);
-            visit({page: start});
+            visit(tour?.first ?? {page: start});
         } catch (error) {
             if (dialog.open && pending === request) fail(error.status);
         }
@@ -341,6 +350,7 @@ export function openWebsitePreview(options) {
         width = size;
         for (const item of sizes) item.setAttribute('aria-pressed', String(width === item.dataset.websiteSize));
         resize();
+        if (tour && viewport.getAttribute('aria-busy') === 'false') tour.show(history[position], frame.contentDocument)?.reveal();
     }
     for (const button of sizes) button.addEventListener('click', () => chooseWidth(button.dataset.websiteSize));
     chooseWidth(startWidth);

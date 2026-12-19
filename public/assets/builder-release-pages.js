@@ -1,5 +1,78 @@
 import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=5';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=2';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=3';
+
+// Read only fixed area names and current page IDs. Keep this walk-through
+// local to the checked release. The editor uses the same viewer without it.
+function changeTour(template, pages, visit, startId) {
+    const controls = template.content.firstElementChild.cloneNode(true);
+    const menu = controls.querySelector('select');
+    const metadata = controls.querySelector('.wpv-metadata');
+    const back = controls.querySelector('[data-change-back]');
+    const next = controls.querySelector('[data-change-next]');
+    const steps = [];
+    const count = pages.reduce((sum, page) => sum + page.steps.length, 0);
+    if (!count) throw Object.assign(new Error('Changes unavailable'), {status: 409});
+    for (const page of pages) {
+        if (!page.steps.length) continue;
+        const group = document.createElement('optgroup');
+        group.label = page.title + ' · ' + page.path;
+        for (const {area, section, label} of page.steps) {
+            const step = steps.length + 1;
+            steps.push({page, area, section, step});
+            group.append(new Option(step + ' of ' + count + ' · ' + label, String(step)));
+        }
+        menu.append(group);
+    }
+    // The first option lets reviewers return to the tour after following a link.
+    menu.addEventListener('change', () => visit(steps[menu.selectedIndex - 1]));
+    back.hidden = next.hidden = steps.length === 1;
+    back.addEventListener('click', () => visit(steps[menu.selectedIndex > 1 ? menu.selectedIndex - 2 : steps.length - 1]));
+    next.addEventListener('click', () => visit(steps[menu.selectedIndex % steps.length]));
+
+    function show({page, area, section, step}, doc) {
+        menu.selectedIndex = step || 0;
+        metadata.hidden = area !== 'details';
+        if (!step) return;
+        const selector = {header: 'body > header', content: 'body > main', footer: 'body > footer'}[area];
+        let target = selector ? doc.querySelector(selector) : null;
+        let detail = page.title;
+        if (area === 'content' && section) {
+            target = target.querySelectorAll(':scope > section[data-builder-block]')[section - 1] || target;
+            const heading = target.querySelector('h1,h2')?.textContent.trim();
+            if (heading) detail = heading + ' · ' + page.title;
+        }
+        if (area === 'details') {
+            // This information is normally invisible. Use the checked document,
+            // without contacting a search provider.
+            const robots = doc.querySelector('meta[name="robots"]')?.content;
+            const indexing = robots === 'noindex' ? 'Indexing discouraged' : 'Indexing allowed';
+            metadata.querySelector('small').textContent = indexing + ' · ' + doc.documentElement.lang;
+            metadata.querySelector('h3').textContent = doc.title || page.title;
+            metadata.querySelector('p').textContent = doc.querySelector('meta[name="description"]')?.content
+                || 'No search description set.';
+            metadata.scrollTop = 0;
+        }
+        if (area === 'extras') detail = 'Interactive tools are off in preview.';
+        if (area === 'footer' && !target) detail = 'No footer on this page.';
+        if (target) {
+            // An inset outline keeps the original geometry and never crosses into the release.
+            target.style.outline = '3px dashed #b41e33';
+            target.style.outlineOffset = '-4px';
+        }
+        return {
+            target,
+            description: menu.options[step].textContent + ' · ' + detail,
+            reveal() {
+                if (target) target.scrollIntoView({block: 'start'});
+                else if (area === 'footer') doc.defaultView.scrollTo(0, doc.body.scrollHeight);
+                else doc.defaultView.scrollTo(0, 0);
+            },
+        };
+    }
+    const first = startId ? steps.find(step => step.page.id === startId) : steps[0];
+    if (!first) throw Object.assign(new Error('Page changed'), {status: 409});
+    return {controls, first, show};
+}
 
 function setupReview(launch) {
     const root = launch.closest('.release-pages');
@@ -16,6 +89,7 @@ function setupReview(launch) {
     const source = {
         base: '/services/' + launch.dataset.service + '/builder/releases',
         candidate: launch.dataset.previewCandidate,
+        comparison: launch.dataset.comparison || null,
         paths: new Map(tiles.filter(tile => tile.dataset.releasePage).map(({dataset}) => [dataset.releasePage, dataset.path])),
     };
     const count = find('.release-view-count');
@@ -30,10 +104,10 @@ function setupReview(launch) {
         for (const mark of root.querySelectorAll('.release-viewed')) mark.hidden = true;
     }
 
-    function preview(trigger, page) {
+    function preview(trigger, page, createTour) {
         viewer = new AbortController();
         openWebsitePreview({
-            root, trigger, ...source, visited, signal: viewer.signal, startId: page, startWidth: page ? size : 'fit',
+            root, trigger, ...source, createTour, visited, signal: viewer.signal, startId: page, startWidth: page && size !== 'list' ? size : 'fit',
             onView(id) {
                 find('#release-page-' + id + ' .release-viewed').hidden = false;
                 count.hidden = false;
@@ -47,12 +121,21 @@ function setupReview(launch) {
             onUnavailable(code) {
                 if (size === 'list') return clearVisits();
                 unavailable(code);
-                return page ? find('[data-release-view=list]') : trigger;
+                return page && !createTour ? find('[data-release-view=list]') : trigger;
             },
         });
     }
     launch.hidden = false;
     launch.addEventListener('click', () => preview(launch));
+    const changes = find('[data-review-changes]');
+    if (changes) {
+        const template = find('[data-review-tour]');
+        for (const trigger of [changes, ...list.querySelectorAll('[data-review-page]')]) {
+            const id = trigger.dataset.reviewPage;
+            trigger.hidden = false;
+            trigger.addEventListener('click', () => preview(trigger, id, (pages, visit) => changeTour(template, pages, visit, id)));
+        }
+    }
     window.addEventListener('pagehide', () => {
         viewer?.abort();
         clearVisits();

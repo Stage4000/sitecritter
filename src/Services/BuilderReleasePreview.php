@@ -17,7 +17,7 @@ final class BuilderReleasePreview
     public function __construct(private readonly Application $app) {}
 
     /**
-     * @return array{id:string,origin:string,pages:list<array{id:string,title:string,path:string,change:string,html:string}>,redirects:list<array{from:string,to:string}>,assets:array<string,string>}|null
+     * @return array{id:string,comparison:?string,origin:string,pages:list<array{id:string,title:string,path:string,change:string,steps:list<array{area:string,label:string,section:?int}>,html:string}>,redirects:list<array{from:string,to:string}>,assets:array<string,string>}|null
      */
     public function read(int $customer, int $service, ?string $candidate, ?int $page, ?int $revision): ?array
     {
@@ -47,6 +47,7 @@ final class BuilderReleasePreview
         $saved = array_column($website['pages'], null, 'id');
         /** @var array<int,array{path:string,revision:int}>|null $prior */
         $prior = $review['selected_page_bindings'] ?? null;
+        $impact = ($review['impact'] ?? null) instanceof BuilderReleaseImpact ? $review['impact'] : null;
         $pages = [];
         $matched = $candidate !== null;
         foreach ($manifest['pages'] as $binding) {
@@ -61,11 +62,13 @@ final class BuilderReleasePreview
             }
             if ($id === $page && $binding['revision_id'] === $revision) $matched = true;
             $file = $path === '/' ? 'index.html' : ltrim($path, '/') . '/index.html';
+            $steps = $impact?->steps($id) ?? [];
             $change = match (true) {
                 $prior === null => '',
                 !isset($prior[$id]) => 'Added',
                 $prior[$id]['path'] !== $path => 'Moved',
                 $prior[$id]['revision'] !== $binding['revision_id'] => 'Updated',
+                $steps !== [] => 'Output changed',
                 default => '',
             };
             $pages[] = [
@@ -73,6 +76,7 @@ final class BuilderReleasePreview
                 'title' => (string) $row['title'],
                 'path' => $path,
                 'change' => $change,
+                'steps' => $steps,
                 'html' => $artifact['files'][$file],
             ];
         }
@@ -87,7 +91,7 @@ final class BuilderReleasePreview
                 $assets['/' . $file] = base64_encode($bytes);
             }
         }
-        return ['id' => $artifact['id'], 'origin' => $site['origin'], 'pages' => $pages,
+        return ['id' => $artifact['id'], 'comparison' => $impact?->comparison, 'origin' => $site['origin'], 'pages' => $pages,
             'redirects' => $manifest['redirects'], 'assets' => $assets];
     }
 }

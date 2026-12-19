@@ -189,3 +189,71 @@
     .release-page-tools [aria-pressed=true] { border-color: Highlight; border-width: 3px; }
     .release-tile button svg { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
 }
+
+/* The release comparison sits outside the read-only, site-themed frame. */
+.wpv-stage:has(.wpv-changes) {
+    grid-template-rows: auto minmax(0,1fr);
+    row-gap: var(--view-gap);
+}
+.wpv-changes {
+    display: flex;
+    gap: .25rem;
+    align-items: center;
+    margin-inline: auto;
+    width: min(100%, 29rem);
+    padding: .2rem;
+    border-radius: .85rem;
+    background: var(--view-panel);
+    border: 1px solid var(--view-rule);
+    box-shadow: 0 .2rem .5rem #180c220c;
+    font-size: .89rem;
+    color: var(--view-action);
+    font-weight: 620;
+}
+.wpv-changes > span { padding-inline: .6rem; }
+.wpv-metadata {
+    max-height: 20dvh;
+    max-width: 41rem;
+    margin: .6rem auto 0;
+    padding: .75rem 1rem;
+    border-radius: .75rem;
+    border: 1px solid var(--view-rule);
+    background: var(--view-panel);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    font-size: .88rem;
+    color: var(--view-muted);
+    line-height: 1.4;
+}
+.website-preview .wpv-metadata h3 { margin-block: .2rem; color: var(--view-ink); }
+.wpv-metadata:focus-visible { outline: 3px solid var(--view-focus); outline-offset: -3px; }
+.wpv-changes select {
+    min-width: 0;
+    width: 0;
+    flex: 1;
+    min-height: 44px;
+    padding-inline: .65rem;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    border: 1px solid var(--view-rule);
+    border-radius: .6rem;
+    color: var(--view-ink);
+    background: var(--view-tint);
+    cursor: pointer;
+}
+.wpv-changes select:focus-visible { outline: 3px solid var(--view-focus); outline-offset: -3px; }
+.website-preview .wpv-changes [data-change-next] {
+    background: var(--view-highlight);
+    color: var(--view-action);
+}
+@container website (max-width: 44em) or (max-height: 30em) {
+    .wpv-stage:has(.wpv-changes) { row-gap: 0; padding-top: 0; }
+    .wpv-changes { width: 100%; border-width: 0 0 1px; border-radius: 0; }
+    .wpv-metadata { margin: 0 auto; border-width: 0 0 1px; border-radius: 0; padding: .5rem .75rem; }
+}
+@container website (max-width: 28em) {
+    .wpv-changes { font-size: .82rem; }
+    .wpv-changes > span { display: none; }
+    .wpv-changes select { padding-inline: .35rem; }
+}
