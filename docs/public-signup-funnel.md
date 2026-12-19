@@ -24,6 +24,24 @@ explicit POST with its existing CSRF, authorization and server-side price checks
 The existing email website hint and tenant-scoped parent service choices are
 independent and retained.
 
+## From an order to a working service
+
+After **Create order**, the dashboard opens the saved invoice. For an initial
+website or email order linked to one service, **Order progress** shows the amount,
+the payment status and the next setup step. Use **Review charges** for line
+items. To come back later, open **Invoices** and choose **Track order**.
+
+Returning from checkout does not confirm payment. **Check for updates** reads
+the latest saved status without starting another checkout. When a payment
+needs review, keep your confirmation and use **Get a message for support**
+to copy a question with the invoice number. You decide when and where to send
+it. A waived invoice shows that no payment was collected.
+
+Once an enrolled website is active, **Open Builder** opens that website. A
+custom site links to website setup, and active email links to mailbox tools.
+Publication and public access have their own checks. Renewals, assisted
+sessions and invoices without a single matching service keep the invoice list.
+
 Existing authenticated customer sessions go to the dashboard or selected plan
 review; admins go to their admin area. This also applies to a stale login/signup
 POST after valid CSRF, avoiding accidental replacement of an existing identity.

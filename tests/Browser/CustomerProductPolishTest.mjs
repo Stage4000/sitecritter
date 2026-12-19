@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerOrderProgressCases } from './customer-order-progress-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -22,8 +23,8 @@ after(async () => {
     }, null, 2) + '\n');
 });
 
-async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false }) {
-    const fixtureFile = catalog ? 'signup-funnel-fixture.php'
+async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false, order = false }) {
+    const fixtureFile = order ? 'customer-order-progress-fixture.php' : catalog ? 'signup-funnel-fixture.php'
         : (empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php');
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./' + fixtureFile, import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
@@ -84,6 +85,8 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
     page.on('pageerror', error => errors.push(error.message));
     return { page, requests, fixture };
 }
+
+registerOrderProgressCases({ test, environment, origin, fit });
 
 test('dashboard directs a site without a domain to connection and an attached domain to review', async t => {
     const { page } = await environment(t, { width: 390, javascript: false, websiteStates: true });

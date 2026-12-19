@@ -103,6 +103,14 @@ if ($isNewWorkspace) {
     return;
 }
 
+$directOrder = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
+$orderServices = $directOrder ? \App\View\DashboardOrderProgress::serviceIndex($services) : [];
+$orderProgress = $directOrder && $serviceParams === [] && $invoiceFilter['notice'] === ''
+    && ($invoiceHistoryPageInput ?? null) === null
+    ? \App\View\DashboardOrderProgress::select(
+        $invoiceFilter['rows'], $orderServices, $invoiceParams, $checkoutReturn ?? [], $checkoutReview ?? [], !empty($stripe_checkout_enabled)
+    ) : null;
+
 $fallbackService = null;
 foreach ($services as $candidateService) {
     if ($fallbackService === null || !empty($candidateService['onboarding']['next_step'])) $fallbackService = $candidateService;
@@ -132,7 +140,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                 <p>You’re acting in this customer’s workspace. Actions are recorded under your admin account.</p>
             <?php endif; ?>
         </div>
-        <?php if ($canOrder && ($services || $inCustomerSupport)): ?>
+        <?php if ($orderProgress !== null): ?>
+            <a class="site-link" href="/dashboard#invoices">View all invoices</a>
+        <?php elseif ($canOrder && ($services || $inCustomerSupport)): ?>
             <a class="btn btn-outline-secondary" href="/catalog">Add a service</a>
         <?php endif; ?>
     </header>
@@ -143,6 +153,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
             <a href="#invoices">Invoices</a>
             <a href="#updates">Updates</a>
         </nav>
+        <?php if ($orderProgress !== null): ?>
+            <?php require __DIR__ . '/partials/dashboard-order-progress.php'; ?>
+        <?php else: ?>
         <div class="dashboard-priorities">
             <?php
             if ($homepageStep !== null) {
@@ -175,6 +188,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                 </section>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if ($recentPages !== []): ?>
         <?php require __DIR__ . '/partials/dashboard-recent-pages.php'; ?>
@@ -540,12 +554,13 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                 <?php endif; ?>
                                 <div class="vstack gap-3">
                                     <?php foreach ($group === 'history' && $historyPage !== null ? $historyPage['rows'] : $groupInvoices as $invoice): ?>
-                                        <?php
-                                        $checkoutNeedsReview = $group === 'payment' && !empty($checkoutReview[(int)$invoice['id']]);
-                                        $savedPaymentNeedsReview = $group === 'payment' && \App\Services\InvoicePaymentEvidence::needsReview(
-                                            $invoice['status'] ?? null, $invoice['paid_at'] ?? null, $invoice['saved_payment'] ?? null
-                                        );
-                                        ?>
+                                        <?php if ($orderProgress !== null && $orderProgress->number === (int) $invoice['id']): ?>
+                                            <a class="order-jump" href="#invoice-<?= $orderProgress->number ?>">
+                                                View order for invoice #<?= $orderProgress->number ?>
+                                                <span><?= e($orderProgress->amount) ?> ↑</span>
+                                            </a>
+                                            <?php continue; ?>
+                                        <?php endif; ?>
                                         <div class="border rounded p-3 site-dashboard-record site-billing-invoice" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
                                             <div class="site-invoice-heading">
                                                 <div>
@@ -561,83 +576,10 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                                     <div class="fw-bold"><?= e(\App\Services\DashboardInvoiceFilter::invoiceAmount($invoice['total_amount'] ?? null, $invoice['currency'] ?? null) ?? 'Saved amount unavailable') ?></div>
                                                 </div>
                                             </div>
-                                            <?php
-                                            // A return URL is navigation, never proof of payment.
-                                            $returnState = $checkoutReturn['payment'] ?? null;
-                                            $checkoutNotice = null;
-                                            if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
-                                                && in_array($returnState, ['success', 'cancelled', 'pending'], true)) {
-                                                $checkoutNotice = match ($invoice['status']) {
-                                                    'paid' => 'Payment confirmed. This invoice is paid.',
-                                                    'unpaid', 'overdue' => match ($returnState) {
-                                                        'success' => 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.',
-                                                        'pending' => 'This invoice is still awaiting payment confirmation. Check its status or contact support before starting another checkout.',
-                                                        default => 'You left Stripe checkout. This invoice is still awaiting payment.',
-                                                    },
-                                                    default => null,
-                                                };
-                                            }
-                                            ?>
-                                            <?php if ($checkoutNotice !== null && !$checkoutNeedsReview && !$savedPaymentNeedsReview): ?>
-                                                <?php
-                                                $savedSetup = null;
-                                                if (!$inCustomerSupport && $invoice['status'] === 'paid' && $invoice['order_type'] === 'initial'
-                                                    && (int) ($invoice['billed_service_id'] ?? 0) > 0) {
-                                                    $savedSetup = match ($invoice['billed_service_status'] ?? null) {
-                                                        'queued' => 'Service setup is queued. There is no need to pay this invoice again.',
-                                                        'provisioning' => 'Service setup is in progress.',
-                                                        'runtime_ready' => 'Setup is prepared, but public access is still on hold.',
-                                                        'active' => 'The service is marked active. Open the service to see its current access details.',
-                                                        'suspending', 'suspended', 'reactivating' => 'Service access is on hold. Open the service to review its status.',
-                                                        'failed' => 'Setup needs attention. Contact support with this invoice number before placing another order.',
-                                                        default => 'The saved service status does not confirm that setup has started yet.',
-                                                    };
-                                                }
-                                                ?>
-                                                <p class="small bg-body-tertiary border rounded p-2 mb-0" role="status"><?= e($checkoutNotice) ?></p>
-                                                <?php if ($savedSetup !== null): ?><p class="small mb-0"><?= e($savedSetup) ?></p><?php endif; ?>
-                                            <?php endif; ?>
-                                            <?php if ($invoice['status'] === 'waived'): ?>
-                                                <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
-                                            <?php elseif ($group === 'payment'): ?>
-                                                <?php if ($savedPaymentNeedsReview): ?>
-                                                    <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2" role="status">
-                                                        <strong>Payment information is already recorded.</strong>
-                                                        Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
-                                                    </div>
-                                                <?php elseif ($checkoutNeedsReview): ?>
-                                                    <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2" role="status">
-                                                        <strong>Checkout needs review.</strong>
-                                                        <?php if (($checkoutReturn['checkout_invoice'] ?? null) === (string)$invoice['id'] && $returnState === 'success'): ?>
-                                                            Payment has not been confirmed yet. Keep any payment confirmation for support.
-                                                        <?php else: ?>
-                                                            An earlier payment link hasn’t been confirmed.
-                                                        <?php endif; ?>
-                                                        Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
-                                                    </div>
-                                                <?php elseif (!empty($stripe_checkout_enabled)): ?>
-                                                    <form method="post" action="/billing/checkout" class="m-0">
-                                                        <?= csrf_input() ?>
-                                                        <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
-                                                        <button class="btn btn-primary btn-sm w-100" type="submit">Pay with Stripe</button>
-                                                    </form>
-                                                <?php else: ?>
-                                                    <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2">
-                                                        Stripe checkout is temporarily unavailable. Contact support to complete payment setup.
-                                                    </div>
-                                                <?php endif; ?>
-                                            <?php elseif ($invoice['status'] === 'paid'): ?>
-                                                <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
-                                            <?php endif; ?>
-                                            <?php if (!$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
-                                                <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start" style="min-height:44px"
-                                                   href="/billing/invoices/<?= (int) $invoice['id'] ?>"
-                                                   aria-label="Review charges for invoice #<?= (int) $invoice['id'] ?>">Review charges</a>
-                                            <?php endif; ?>
-                                            <?php if (!$inCustomerSupport && in_array($invoice['status'], ['paid', 'waived'], true)): ?>
-                                                <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start"
-                                                   href="/billing/invoices/<?= (int) $invoice['id'] ?>/summary"
-                                                   aria-label="Download summary for invoice #<?= (int) $invoice['id'] ?>">Download invoice summary</a>
+                                            <?php require __DIR__ . '/partials/dashboard-invoice-actions.php'; ?>
+                                            <?php if (\App\View\DashboardOrderProgress::canTrack($invoice, $orderServices)): ?>
+                                                <a class="site-link" href="/dashboard?invoice_search=%23<?= (int) $invoice['id'] ?>#invoice-<?= (int) $invoice['id'] ?>"
+                                                   aria-label="Track order for invoice #<?= (int) $invoice['id'] ?>">Track order</a>
                                             <?php endif; ?>
                                         </div>
                                     <?php endforeach; ?>
