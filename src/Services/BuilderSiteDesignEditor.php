@@ -14,7 +14,8 @@ use RuntimeException;
  * each editor owns. They never update a page revision.
  *
  * @phpstan-import-type MenuLink from BuilderSiteHeader
- * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,design:array<string,mixed>,logoUnavailable?:bool,headerColor?:string}
+ * @phpstan-type Target array{id:string,revision:string,title:string,path:string,hidden:bool}
+ * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,design:array<string,mixed>,logoUnavailable?:bool,headerColor?:string,previews?:list<Target>}
  */
 final class BuilderSiteDesignEditor
 {
@@ -23,45 +24,130 @@ final class BuilderSiteDesignEditor
     /** @param 'header'|'footer'|'styles' $part
      *  @return Snapshot
      */
-    public function read(int $actor, int $customer, int $service, string $identity, string $part = 'header'): array
+    public function read(int $actor, int $customer, int $service, string $identity, string $part = 'header', bool $includePreviews = false): array
     {
-        $site = $this->site($actor, $customer, $service, $identity, '', $part !== 'styles');
-        return $this->snapshot($site, $identity, $part, '');
+        $site = $this->site($actor, $customer, $service, $identity, '', $part !== 'styles' || $includePreviews);
+        $snapshot = $this->snapshot($site, $identity, $part, '');
+        if ($includePreviews) {
+            // A page revision is checked independently. Styles must not
+            // acquire a menu version dependency.
+            $snapshot['previews'] = [];
+            foreach ($site['rows'] as $row) {
+                if (($choice = self::target($row)) !== null) {
+                    $snapshot['previews'][] = $choice;
+                }
+            }
+        }
+        return $snapshot;
+    }
+
+    /** @param array<mixed> $row
+     *  @return Target|null
+     */
+    private static function target(array $row): ?array
+    {
+        $path = BuilderPageNavigation::href($row['slug'] ?? null);
+        if ($path === null || !is_string($row['title'] ?? null)) return null;
+        try {
+            // Includes legacy and structured pages. A members-only or unreadable
+            // revision must never contribute a title, path or preview document.
+            BuilderPageHistory::schema($row['current_content_json']);
+        } catch (BuilderPageValidationException) {
+            return null;
+        }
+        return [
+            'id' => (string) $row['id'], 'revision' => (string) $row['revision_id'],
+            'title' => $row['title'], 'path' => $path, 'hidden' => !BuilderPageNavigation::visible($row),
+        ];
+    }
+
+    /**
+     * Read the same site, menu and current revision for both the access checks
+     * and the document. Never fall back to an earlier or newer saved page.
+     * @return array{site:array<mixed>,page:array<mixed>,schema:array<mixed>,navigation:list<array<mixed>>}|null
+     */
+    public function preview(
+        int $actor, int $customer, int $service, string $identity, string $version,
+        BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit, int $pageId, int $revision
+    ): ?array {
+        $site = $this->site($actor, $customer, $service, $identity, '', true);
+        $snapshot = $this->snapshot($site, $identity, self::part($edit), '');
+        if (!hash_equals($snapshot['version'], $version)) return null;
+
+        $page = null;
+        $navigation = [];
+        foreach ($site['rows'] as $row) {
+            $choice = self::target($row);
+            if ($choice === null) continue;
+            if (!$choice['hidden']) $navigation[] = $row;
+            if ($choice['id'] === (string) $pageId && $choice['revision'] === (string) $revision) $page = $row;
+        }
+        if ($page === null) return null;
+        $schema = BuilderPageHistory::schema($page['current_content_json']);
+        unset($site['rows'], $site['pages']);
+        $site['theme_json'] = $this->editedTheme($site, $edit);
+        return compact('site', 'page', 'schema', 'navigation');
+    }
+
+    /** @return 'header'|'footer'|'styles' */
+    private static function part(BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit): string
+    {
+        return match (true) {
+            $edit instanceof BuilderSiteStyles => 'styles',
+            $edit instanceof BuilderFooterEdit => 'footer',
+            default => 'header',
+        };
+    }
+
+    /** @param array<mixed> $site */
+    private function editedTheme(array $site, BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit): string
+    {
+        $theme = $this->theme($site);
+        if (!$edit instanceof BuilderSiteHeader) {
+            $edit->apply($theme);
+        } elseif ($edit->layout === 'original') {
+            unset($theme->site_header);
+        } else {
+            $theme->site_header = $edit->values();
+        }
+        return json_encode($theme, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**
      * @param callable():void $authorize
-     * @return array{conflict:bool,snapshot:Snapshot}
+     * @param array{id:int,revision:int}|null $review
+     * @return array{conflict:bool,snapshot:Snapshot,pageChanged?:true}
      */
     public function save(
         int $actor, int $customer, int $service, string $identity, string $version,
-        BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit, callable $authorize
+        BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit, callable $authorize, ?array $review = null
     ): array {
         $db = $this->app->db()->pdo();
-        return BuilderSettingsTransaction::run($db, function () use ($db, $actor, $customer, $service, $identity, $version, $edit, $authorize): array {
+        return BuilderSettingsTransaction::run($db, function () use ($db, $actor, $customer, $service, $identity, $version, $edit, $authorize, $review): array {
             $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $part = match (true) {
-                $edit instanceof BuilderSiteStyles => 'styles',
-                $edit instanceof BuilderFooterEdit => 'footer',
-                default => 'header',
-            };
+            $part = self::part($edit);
             $site = $this->site($actor, $customer, $service, $identity, $lock, $part !== 'styles');
             $authorize();
             $before = $this->snapshot($site, $identity, $part, $lock);
             $id = (int) $site['id'];
-            $theme = $this->theme($site);
-            if (!$edit instanceof BuilderSiteHeader) {
-                $edit->apply($theme);
-            } elseif ($edit->layout === 'original') {
-                unset($theme->site_header);
-            } else {
-                $theme->site_header = $edit->values();
-            }
-            $site['theme_json'] = json_encode($theme, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $site['theme_json'] = $this->editedTheme($site, $edit);
             $after = $this->snapshot($site, $identity, $part, $lock);
             $unchanged = hash_equals($before['version'], $after['version']);
             if (!hash_equals($before['version'], $version) && !$unchanged) {
                 return ['conflict' => true, 'snapshot' => $before];
+            }
+            // Checking under the same transaction closes the gap between a
+            // successful preview and Save. Retrying a committed save is safe.
+            if ($review !== null && !$unchanged) {
+                $check = $db->prepare('SELECT r.content_json FROM website_pages p
+                    JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
+                    WHERE p.website_id=? AND p.id=? AND r.id=?' . $lock);
+                $check->execute([$id, $review['id'], $review['revision']]);
+                try {
+                    BuilderPageHistory::schema($check->fetchColumn());
+                } catch (BuilderPageValidationException) {
+                    return ['conflict' => true, 'snapshot' => $before, 'pageChanged' => true];
+                }
             }
             if ($edit instanceof BuilderFooterEdit) {
                 $edit->design->checkDestinations($before['pages']);
@@ -96,7 +182,7 @@ final class BuilderSiteDesignEditor
         });
     }
 
-    /** @return array<mixed> */
+    /** @return array{id:int|string,service_id:int,name:string,theme_json:mixed,rows:list<array<mixed>>,pages:list<MenuLink>} */
     private function site(int $actor, int $customer, int $service, string $identity, string $lock, bool $withMenu): array
     {
         $db = $this->app->db()->pdo();
@@ -117,16 +203,23 @@ final class BuilderSiteDesignEditor
             || $identity !== $actor . ':' . $customer . ':' . $service . ':' . $siteId) {
             throw new BuilderSettingsAccessChanged('Reopen the website to edit the design.');
         }
+        $site = [
+            'id' => $siteId, 'service_id' => $service, 'name' => (string) $site['name'],
+            'theme_json' => $site['theme_json'] ?? null, 'rows' => [], 'pages' => [],
+        ];
         if (!$withMenu) {
             return $site;
         }
         $pages = $db->prepare(<<<'SQL'
-            SELECT p.id,p.title,p.slug,p.is_homepage,r.content_json AS current_content_json
+            SELECT p.id,p.title,p.slug,p.is_homepage,r.id AS revision_id,r.content_json AS current_content_json
             FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
             WHERE p.website_id=? ORDER BY p.is_homepage DESC,p.id ASC
             SQL . $lock);
         $pages->execute([$siteId]);
-        $site['pages'] = BuilderSiteHeader::links($pages->fetchAll(PDO::FETCH_ASSOC));
+        /** @var list<array<mixed>> $rows */
+        $rows = $pages->fetchAll(PDO::FETCH_ASSOC);
+        $site['rows'] = $rows;
+        $site['pages'] = BuilderSiteHeader::links($rows);
         return $site;
     }
 

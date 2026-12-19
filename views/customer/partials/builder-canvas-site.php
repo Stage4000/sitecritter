@@ -3,7 +3,7 @@ $siteDesignIdentity = (int) ($authUser['id'] ?? 0) . ':' . (int) ($service['cust
     . ':' . (int) $service['id'] . ':' . (int) ($website['id'] ?? 0);
 foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'Site styles'] as $sitePart => $partTitle): ?>
 <template data-site-design="<?= $sitePart ?>">
-    <dialog class="site-design-editor site-<?= $sitePart ?>-editor" aria-labelledby="site-design-title" data-identity="<?= e($siteDesignIdentity) ?>">
+    <dialog class="site-design-editor site-<?= $sitePart ?>-editor shared-design" aria-labelledby="site-design-title" data-identity="<?= e($siteDesignIdentity) ?>">
         <div class="site-design-bar">
             <button type="button" class="studio-button" data-design-close aria-label="Back to page" title="Back to page" autofocus>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
@@ -18,15 +18,38 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'S
         </div>
         <div class="site-design-canvas">
             <div class="site-design-caption">
+                <div class="design-page-controls" hidden>
+                    <button type="button" data-design-page aria-haspopup="dialog" aria-label="Choose a page to preview">
+                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/>
+                        </svg>
+                        <span data-design-page-name></span>
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <button type="button" data-design-previous aria-label="Preview previous page" title="Preview previous page">
+                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+                    </button>
+                    <button type="button" data-design-next aria-label="Preview next page" title="Preview next page">
+                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                </div>
                 <span data-design-width></span>
                 <?php if ($sitePart === 'styles'): ?><span data-style-example hidden>Sample page</span><?php endif; ?>
                 <button type="button" data-design-compare aria-pressed="false" hidden>Show saved</button>
+                <button type="button" data-design-expand aria-pressed="false" aria-label="Expand preview" title="Expand preview" hidden>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+                        <path d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6"/>
+                    </svg>
+                </button>
+                <span class="visually-hidden" role="status" data-design-page-status></span>
             </div>
             <div class="visual-preview" data-design-preview aria-label="<?= ucfirst($sitePart) ?> preview" aria-busy="true"></div>
             <span class="site-design-empty" role="status" data-design-empty hidden>No footer yet. Choose a layout to start.</span>
             <div class="site-design-loading">
                 <span role="status" data-design-loading>Opening site <?= $sitePart ?>…</span>
                 <button type="button" data-design-retry class="studio-button" hidden>Try again</button>
+                <button type="button" data-design-return class="studio-button" hidden>Back to this draft</button>
             </div>
         </div>
         <aside class="site-design-controls" aria-label="Site <?= $sitePart ?> settings">
@@ -51,6 +74,21 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'S
                 <?php endif; ?>
             </fieldset>
         </aside>
+        <dialog class="design-page-browser" aria-labelledby="design-browser-title">
+            <header>
+                <h3 id="design-browser-title">Preview on a page</h3>
+                <button type="button" data-design-page-close aria-label="Close page chooser">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                </button>
+            </header>
+            <p>Try the design on a saved page. Your open draft stays here.</p>
+            <label class="studio-field">
+                <span class="visually-hidden">Find a page to preview</span>
+                <input type="search" data-design-page-search placeholder="Search names or addresses" maxlength="255" autocomplete="off" spellcheck="false" autofocus>
+            </label>
+            <div data-design-page-list></div>
+            <p data-design-page-total role="status"></p>
+        </dialog>
     </dialog>
 </template>
 <?php endforeach; ?>

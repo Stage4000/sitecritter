@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {siteDesignHarness} from './builder-site-design-harness.mjs';
+import {registerDesignPageCases} from './builder-canvas-preview-pages-cases.mjs';
 
 export function registerCanvasStyleCases(options) {
+    registerDesignPageCases(options);
     const {test, fixture, origin, publicOrigin, base} = options;
     const {open, endpoint, original, send} = siteDesignHarness(options, 'styles');
     const accent = frame => frame.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--accent').trim());
@@ -265,6 +267,10 @@ export function registerCanvasStyleCases(options) {
         await launch();
         await panel.locator('[data-style-look=linen]').press('Enter');
         await ready();
+        await panel.locator('[data-design-next]').press('Enter');
+        await ready();
+        assert.equal(await frame.locator('main h1').textContent(), 'Contact');
+        assert.equal(await accent(frame), '#815329');
         await save();
         await panel.locator('[data-design-close]').press('Enter');
         await page.goto(origin + base + '/releases');
@@ -282,7 +288,7 @@ export function registerCanvasStyleCases(options) {
             await page.goto(publicOrigin + path);
             assert.equal(await accent(page), '#815329');
             assert.equal(await page.locator('body').getAttribute('data-builder-typography'), 'editorial');
-            assert.equal(await page.locator('script,[data-style-look]').count(), 0);
+            assert.equal(await page.locator('script,[data-style-look],[data-design-page],[data-preview-page]').count(), 0);
         }
     });
 }

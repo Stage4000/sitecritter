@@ -1,5 +1,6 @@
-import {sitePreview} from './builder-canvas-site-preview.js?v=2';
-import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=2';
+import {sitePreview} from './builder-canvas-site-preview.js?v=3';
+import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=3';
+import {designPages} from './builder-canvas-preview-pages.js?v=1';
 import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=1';
 import {headerFields} from './builder-canvas-header.js?v=2';
 import {footerFields} from './builder-canvas-footer.js?v=1';
@@ -44,14 +45,18 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         find, all, choose, edit, message, active: () => panel.open && !pending,
     });
     const sample = styles && read().blocks.every(block => block.draft);
-    if (sample) {
-        find('[data-style-example]').hidden = false;
-        find('[data-design-preview]').setAttribute('aria-label', 'Sample page for site styles');
-    }
-    const preview = sitePreview({panel, part, render, blocks: sample ? exampleBlocks : undefined, signal: lifetime.signal, shortcuts, ready(value) {
-        rendered = value;
-        controls();
-    }});
+    const pages = designPages({panel, form, sample, signal: lifetime.signal, change: () => update(true)});
+    const preview = sitePreview({
+        panel, part, pages, signal: lifetime.signal, shortcuts,
+        render(request, design, target) {
+            return target ? store.request(request, current, design, {target})
+                : render(request, {view: 'page', blocks: sample ? exampleBlocks : undefined, [part]: design});
+        },
+        ready(value) {
+            rendered = value;
+            controls();
+        },
+    });
     let current;
     let draft;
     let pending = false;
@@ -71,6 +76,8 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         const changed = dirty();
         save.disabled = !rendered || !!invalid || (!changed && !current?.logoUnavailable) || pending || comparing || blocked;
         settings.disabled = pending || !current;
+        pages.disable(pending || !current);
+        find('[data-design-retry]').disabled = pending;
         compare.hidden = !changed || current?.logoUnavailable;
         compare.disabled = pending;
         compare.textContent = comparing ? 'Show changes' : 'Show saved';
@@ -89,6 +96,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
 
     function back() {
         if (pending && current) return;
+        pages.collapse();
         if (!dirty()) return close();
         if (!confirmation.hidden) return keep();
         confirmation.hidden = false;
@@ -107,6 +115,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         if (event.isComposing || event.defaultPrevented) return;
         if (event.key === 'Escape') {
             event.preventDefault();
+            if (pages.expanded) return pages.collapse();
             back();
         } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
             event.preventDefault();
@@ -117,10 +126,10 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     function describe() {
         if (blocked) message('The saved site changed. Load the latest ' + part + ' to replace your edits.', true);
         else if (uncertain) message('Save not confirmed. Check the preview and retry.', true);
-        else if (comparing) message('Showing the saved ' + part + (sample ? ' on the sample page.' : ' on this page.'));
+        else if (comparing) message('Showing the saved ' + part + (sample && !pages.target ? ' on the sample page.' : ' on this page.'));
         else if (invalid) message(invalid, true);
         else if (styles && dirty()) message('Save styles to use this look across your site. Publishing is separate.');
-        else if (sample) message('This sample shows your styles on a blank page. Its content won’t be saved.');
+        else if (sample && !pages.target) message('This sample shows your styles on a blank page. Its content won’t be saved.');
         else if (dirty() && draft.layout === 'original') message(footer
             ? 'Saving Original removes the custom footer. Saved business details and profiles will remain.'
             : 'Saving Original removes custom branding, menu labels and announcements across the site.', true);
@@ -161,6 +170,10 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     }
 
     function install(snapshot) {
+        // A design save returns only the design receipt. Keep the original
+        // page revision pins until an explicit refresh or a new read.
+        if (!snapshot.previews) snapshot.previews = current?.previews ?? [];
+        pages.install(snapshot.previews);
         current = snapshot;
         draft = structuredClone(current.design);
         if (draft.layout === 'original') draft.color = current.headerColor || pageColor;
@@ -188,13 +201,37 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         message(result.issue, true);
     }
 
+    async function refreshPages() {
+        if (pending) return;
+        pending = true;
+        controls();
+        const result = await store.request(lifetime.signal);
+        if (lifetime.signal.aborted) return;
+        pending = false;
+        if (!result.snapshot) return preview.failed(result.issue, true);
+        if (result.snapshot.version !== current.version) {
+            blocked = true;
+            pages.collapse();
+            preview.failed('The saved design changed. Check your settings before continuing.');
+            describe();
+            find('[data-design-reload]').focus();
+            return;
+        }
+        current.previews = result.snapshot.previews ?? [];
+        pages.install(current.previews);
+        update(true);
+        const button = pages.target ? find('[data-design-page]') : find('[data-design-close]');
+        button.focus({preventScroll: true});
+    }
+
     async function submit() {
         if (save.disabled) return;
+        pages.collapse();
         pending = true;
         confirmation.hidden = true;
         controls();
         message('Saving the site ' + part + '…');
-        const result = await store.request(lifetime.signal, current, draft);
+        const result = await store.request(lifetime.signal, current, draft, {reviewed: pages.target});
         if (lifetime.signal.aborted) return;
         pending = false;
         if (result.snapshot) {
@@ -203,6 +240,12 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
             const label = styles ? 'Site styles' : footer ? 'Footer' : 'Header';
             message(label + ' saved. Publish a checked release to update the visitor site.');
             find('[data-design-close]').focus();
+            return;
+        }
+        if (result.stale) {
+            preview.failed(result.issue, true);
+            message('Your design is still here. Review the updated page before saving.', true);
+            find('[data-design-retry]').focus();
             return;
         }
         blocked = !!result.conflict;
@@ -243,6 +286,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     find('[data-design-reload]').addEventListener('click', load);
     find('[data-design-retry]').addEventListener('click', () => {
         if (!current) load();
+        else if (preview.stale) refreshPages();
         else update(true);
     });
     compare.addEventListener('click', () => {
