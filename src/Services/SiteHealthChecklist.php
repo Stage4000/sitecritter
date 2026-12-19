@@ -19,8 +19,12 @@ final class SiteHealthChecklist
     /** @param array<mixed> $service
      * @return list<array<string, string|null>>
      */
-    public function checks(array $service, ?DateTimeImmutable $now = null, string|int|null $managedRenewalWindow = null): array
-    {
+    public function checks(
+        array $service,
+        ?DateTimeImmutable $now = null,
+        string|int|null $managedRenewalWindow = null,
+        ?BuilderLaunchSelection $builderSelection = null,
+    ): array {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $base = '/services/' . (int) $service['id'];
         $savedDomains = (array) ($service['domains'] ?? []);
@@ -212,8 +216,18 @@ final class SiteHealthChecklist
                 'published' => $published === null ? 'Saved publication' : 'Saved ' . $this->age($published, $now),
                 default => 'No publication details',
             };
-            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, $publicationSummary,
-                $action, $destination, $published, $publicationTimeLabel);
+            if ($published !== null && $builderSelection?->matches($service)) {
+                $count = $builderSelection->selected;
+                $selectionCheck = $this->check($now, 'Builder selection', $publishState === 'stale' ? 'stale' : 'recorded',
+                    'Builder recorded your selection. Saving a draft won’t replace it. Check public access separately to see what visitors can reach.',
+                    $count . ($count === 1 ? ' page selected' : ' pages selected'),
+                    'Review saved pages', $base . '/builder/releases#release-saved-pages', $published, 'Selected');
+                $selectionCheck['draft_differences'] = $builderSelection->differences();
+                $checks[] = $selectionCheck;
+            } else {
+                $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, $publicationSummary,
+                    $action, $destination, $published, $publicationTimeLabel);
+            }
         }
 
         $backups = (array) ($service['backups'] ?? []);

@@ -7,6 +7,99 @@
 .site-product-panel .site-launch-checklist .site-health > .card-body { padding: .85rem .25rem 0; }
 .site-health #site-health-heading { font-weight: 730; letter-spacing: -.025em; margin: 0 0 .32rem; }
 .site-health .health-intro { font-size: .94rem; color: var(--dash-muted, #635d66); }
+.site-health .health-launch-pair {
+    --selection-paper: var(--dash-surface, var(--health-panel, #fff));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    margin-bottom: 1rem;
+    background: var(--selection-paper);
+    border: 1px solid var(--dash-edge, #d8d3da);
+    border-radius: .85rem;
+}
+.site-health .health-launch-pair .site-health-priority,
+.site-health .health-selection {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    gap: .6rem;
+    margin: 0;
+    padding: 1rem 1.15rem;
+}
+.site-health .health-launch-pair .site-health-priority {
+    border: 0;
+    border-radius: 0;
+    border-top: 1px solid var(--dash-edge, #d8d3da);
+}
+.site-health .health-selection-lead {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: .85rem;
+}
+.site-health .health-selection-lead svg { color: var(--dash-action, #b42332); width: 100%; height: auto; }
+.site-health .health-selection h3 { font-size: 1.15rem; font-weight: 720; line-height: 1.3; margin: 0; text-wrap: balance; }
+.site-health .health-selection .health-next { justify-self: start; font-size: .925rem; font-weight: 650; gap: .5rem; min-width: 0; }
+.site-health .health-launch-pair a svg { flex: none; }
+.site-health .health-launch-pair :is(.health-selection p, .health-drafts p, .health-page-label span) {
+    display: block;
+    font-size: .875rem;
+    margin: .2rem 0 0;
+    color: var(--dash-muted, #635d66);
+}
+.site-health .health-drafts {
+    grid-column: 1 / -1;
+    padding: .25rem 1.15rem;
+    border-top: 1px solid var(--dash-edge, #d8d3da);
+}
+.site-health .health-drafts summary { font-size: .925rem; display: list-item; border-radius: .35rem; }
+.site-health .health-drafts summary span {
+    display: inline-block;
+    margin-inline-start: .5rem;
+    padding: .12rem .5rem;
+    font-size: .85rem;
+    background: var(--dash-warning-paper, #fff3d5);
+    border-radius: .4rem;
+}
+.site-health .health-launch-pair .health-drafts :is(summary span, .health-selection-diff) {
+    color: var(--dash-warning-ink, #6c4208);
+    font-weight: 600;
+}
+.site-health #site-health-drafts { margin: .6rem 0 .8rem; max-width: 78ch; scroll-margin-top: 9rem; }
+.site-health #site-health-drafts:focus-visible { outline: 2px solid var(--dash-action, #b42332); outline-offset: 3px; }
+.site-health .health-drafts li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    padding: .6rem 0;
+    border-top: 1px solid var(--dash-edge, #d8d3da);
+}
+.site-health .health-page-actions { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: .925rem; }
+.site-health .health-page-actions a { min-width: 0; gap: .3rem; }
+@container launch-checks (min-width: 34rem) {
+    .site-health .health-drafts li { grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; }
+}
+@container launch-checks (min-width: 42rem) {
+    .site-health .health-launch-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .site-health .health-launch-pair .site-health-priority {
+        border-top: 0;
+        border-inline-start: 1px solid var(--dash-edge, #d8d3da);
+        border-start-end-radius: .8rem;
+    }
+    .site-health .health-page-label { display: grid; grid-template-columns: minmax(0, 1fr) 10rem; align-items: center; gap: 1rem; }
+}
+@container launch-checks (max-width: 20rem) {
+    .site-health .health-launch-pair :is(.health-selection, .site-health-priority) { padding: .85rem; }
+    .site-health .health-selection-lead { grid-template-columns: 3rem minmax(0, 1fr); gap: .5rem; }
+    .site-health .health-selection h3 { font-size: 1rem; }
+    .site-health .health-drafts { padding-inline: .85rem; }
+    .site-health .health-drafts summary span { display: block; margin: .35rem 0 0; width: fit-content; }
+    .site-health .health-page-actions { column-gap: .65rem; }
+}
+@container launch-checks (max-width: 14rem) {
+    .site-health .health-selection-lead { grid-template-columns: minmax(0, 1fr); }
+    .site-health .health-selection-lead svg { display: none; }
+}
 .site-health :is(.site-health-priority,.site-health-coverage-notice) {
     display: grid;
     gap: .75rem 1.25rem;
