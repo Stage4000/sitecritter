@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\FormReviewQueue;
 use App\Services\InvalidFormAlertRecipient;
 use App\Services\FormsSettingsAccessDenied;
 use App\Services\FormsSettingsConflict;
@@ -58,15 +59,50 @@ final class SiteWorkspaceController
         }
         try {
             $action = $request->bodyInput('action');
-            if (!in_array($action, ['reviewed', 'needs'], true)) { throw new \DomainException(); }
-            $result = $this->app->forms()->changeReviewStatus($customer, $service, $submission, $actor,
-                $this->revision($request->bodyInput('revision')), $action === 'reviewed');
+            $revision = $this->revision($request->bodyInput('revision'));
+            $next = null;
+            if (in_array($action, ['review_next', 'review_return'], true)) {
+                $queue = $this->reviewQueue($request);
+                $saved = $this->app->forms()->reviewAndContinue($customer, $service, $submission, $actor, $revision, $queue);
+                $result = $saved['status'];
+                if ($result === 'saved') {
+                    $next = $action === 'review_next' ? ($saved['next'] ?? null) : null;
+                    $path = $this->messagePath($request, $service, $next) . ($next !== null ? '#website-message-heading' : '');
+                }
+            } else {
+                if (!in_array($action, ['reviewed', 'needs'], true)) { throw new \DomainException(); }
+                $result = $this->app->forms()->changeReviewStatus($customer, $service, $submission, $actor, $revision, $action === 'reviewed');
+            }
             if ($result === 'unavailable') { return $this->app->render('customer/messages-unavailable', [], 404); }
-            if ($result === 'saved') { \App\Support\FlashMessages::add('success', $action === 'reviewed' ? 'Message marked as reviewed.' : 'Message marked as needing review.'); }
-            else { \App\Support\FlashMessages::add('warning', 'This message changed in another tab. Check its current review status below.'); }
+            if ($result === 'saved') {
+                \App\Support\FlashMessages::add('success', match (true) {
+                    $action === 'needs' => 'Message marked as needing review.',
+                    $next !== null => 'Previous message marked as reviewed.',
+                    default => 'Message marked as reviewed.',
+                });
+            } elseif ($result === 'outside') {
+                \App\Support\FlashMessages::add('warning', 'This message no longer matches your filters. Its review status has not changed.');
+            } else {
+                \App\Support\FlashMessages::add('warning', 'This message changed in another tab. Check its current review status below.');
+            }
         } catch (\DomainException) { \App\Support\FlashMessages::add('warning', 'Open the current message before changing its review status.'); }
         catch (\Throwable) { \App\Support\FlashMessages::add('warning', 'The review change could not be confirmed. Check the saved message before trying again.'); }
         return $this->app->redirect($path);
+    }
+
+    private function reviewQueue(Request $request): FormReviewQueue
+    {
+        $search = \App\Services\FormService::messageSearch($request->input('q', ''));
+        $dates = $this->messageDates($request);
+        if ($this->app->auth()->inCustomerSupport() || !\App\Services\PlatformSuperAdmin::isDirectSession()
+            || $request->input('review') !== 'needs' || $search === null || $dates === null
+            || !in_array($request->input('view', ''), ['', 'archived'], true)
+            || !in_array($request->input('alerts', ''), ['', 'attention'], true)
+            || !in_array($request->input('organize', ''), ['', '1'], true)) {
+            throw new \DomainException();
+        }
+        return new FormReviewQueue($request->input('view') === 'archived', $request->input('alerts') === 'attention',
+            $this->inboxCursor($request), $this->sourcePage($request), $dates, $search);
     }
 
     public function downloadMessage(Request $request): Response
@@ -463,7 +499,8 @@ final class SiteWorkspaceController
                 includeSavedAlertRecipient: $detail && $directOwner);
             $context['canChangeInbox'] = $canChangeInbox;
             $context['canExportMessages'] = $directOwner;
-            $context['canPreviewRetention'] = $directOwner && \App\Services\PlatformSuperAdmin::isDirectSession();
+            $context['directMessageOwner'] = $directOwner && \App\Services\PlatformSuperAdmin::isDirectSession();
+            $context['canPreviewRetention'] = $context['directMessageOwner'];
             $context['batchInbox'] = $canChangeInbox && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);

@@ -29,12 +29,13 @@ class FormService
     private const RECEIPT_PAGE_JOIN = ' LEFT JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id ';
     private const RECEIPT_TITLE = 'COALESCE(m.source_page_title, p.title) AS page_title';
     /** @var string */
-    private const FOLDER_COUNT_JOIN = ' INNER JOIN websites w ON w.id=m.website_id
+    private const INBOX_FROM = ' FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . '
+        INNER JOIN websites w ON w.id=m.website_id
         INNER JOIN services s ON s.id=w.service_id
         LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id
             AND d.service_id=s.id AND d.customer_id=s.customer_id ';
     /** @var string */
-    private const FOLDER_COUNT_SCOPE = "s.id=:service AND s.customer_id=:customer AND w.id=:website
+    private const INBOX_SCOPE = " WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
         AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
     /** @var string */
     private const EXACT_UNCLAIMED_ALERT = "HEX(d.state)=HEX('queued') AND d.claim_token IS NULL
@@ -78,34 +79,63 @@ class FormService
 
     public function changeReviewStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $reviewed): string
     {
+        return $this->saveReview($customer, $service, $submission, $actor, $revision, $reviewed, null)['status'];
+    }
+
+    /** @return array{status:string,next?:?int} */
+    public function reviewAndContinue(int $customer, int $service, int $submission, int $actor, int $revision, FormReviewQueue $queue): array
+    {
+        return $this->saveReview($customer, $service, $submission, $actor, $revision, true, $queue);
+    }
+
+    /** @return array{status:string,next?:?int} */
+    private function saveReview(int $customer, int $service, int $submission, int $actor, int $revision, bool $reviewed, ?FormReviewQueue $queue): array
+    {
         $pdo = $this->app->db()->pdo();
-        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $reviewed): string {
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $reviewed, $queue): array {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             try { PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock); }
-            catch (DomainException) { return 'unavailable'; }
+            catch (DomainException) { return ['status'=>'unavailable']; }
             $site = $pdo->prepare("SELECT w.id FROM services s JOIN websites w ON w.service_id=s.id
                 WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'" . $lock);
             $site->execute(['service'=>$service,'customer'=>$customer]);
             $websiteRow = $site->fetch(PDO::FETCH_ASSOC);
-            if ($websiteRow === false || (int)($websiteRow['id'] ?? 0) < 1) { return 'unavailable'; }
+            if ($websiteRow === false || (int)($websiteRow['id'] ?? 0) < 1) { return ['status'=>'unavailable']; }
             $website = (int)$websiteRow['id'];
             $identity = ['submission'=>$submission,'website'=>$website];
             $message = $pdo->prepare('SELECT m.inbox_revision,m.inbox_reviewed_at FROM website_form_submissions m'
                 . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
             $message->execute($identity);
             $current = $message->fetch(PDO::FETCH_ASSOC);
-            if ($current === false) { return 'unavailable'; }
+            if ($current === false) { return ['status'=>'unavailable']; }
             if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_reviewed_at'] !== null) === $reviewed) {
-                return 'stale';
+                return ['status'=>'stale'];
+            }
+            $next = null;
+            if ($queue !== null) {
+                // Recheck membership before the write removes this row from Needs review.
+                // The same bounded read identifies the next match, even across a page boundary.
+                [$filters, $bindings] = $this->inboxFilters($queue->archive, $queue->attention, 'needs',
+                    $queue->before, $queue->sourcePage, $queue->dates, $queue->search);
+                $from = self::INBOX_FROM;
+                if ($queue->attention) {
+                    $from .= self::ATTENTION_WINDOW_JOIN;
+                    $bindings['email_stale_before'] = $this->alertCutoff($pdo);
+                }
+                $ids = $this->executeInboxQuery($pdo, 'SELECT m.id' . $from . self::INBOX_SCOPE . $filters
+                    . ' AND m.id<=:submission ORDER BY m.id DESC LIMIT 2',
+                    $identity + ['service'=>$service, 'customer'=>$customer] + $bindings)->fetchAll(PDO::FETCH_COLUMN);
+                if (CustomerSupportGrants::id($ids[0] ?? null) !== $submission) { return ['status'=>'outside']; }
+                $next = CustomerSupportGrants::id($ids[1] ?? null);
             }
             $stamp = $reviewed ? 'NOW()' : 'NULL';
             $update = $pdo->prepare('UPDATE website_form_submissions SET inbox_reviewed_at=' . $stamp . ', inbox_revision=inbox_revision+1
                 WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
             $update->execute($identity + ['revision'=>$revision]);
-            if ($update->rowCount() !== 1) { return 'stale'; }
+            if ($update->rowCount() !== 1) { return ['status'=>'stale']; }
             $this->app->audit()->log($actor, $reviewed ? 'forms.message_reviewed' : 'forms.message_review_reopened',
                 'website_form_submission', $submission, ['website_id'=>$website, 'service_id'=>$service, 'revision'=>$revision+1]);
-            return 'saved';
+            return ['status'=>'saved', 'next'=>$next];
         }, inboxChange: true);
     }
 
@@ -134,8 +164,20 @@ class FormService
         return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, true)['export'];
     }
 
-    /** @return ($export is true ? array{export:list<array<string,mixed>>} : ($olderOnly is true ? array{olderMessageId:?int} : array<mixed>)) */
-    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false, bool $includeSavedAlertRecipient = false): array
+    private function alertCutoff(PDO $pdo): string
+    {
+        $clock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? 'SELECT DATE_SUB(NOW(), INTERVAL 15 MINUTE)' : "SELECT DATETIME('now', '-15 minutes')";
+        $statement = $pdo->query($clock);
+        $cutoff = $statement === false ? false : $statement->fetchColumn();
+        if (!is_string($cutoff) || $cutoff === '') {
+            throw new RuntimeException('The email alert time window is unavailable.');
+        }
+        return $cutoff;
+    }
+
+    /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>) */
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -155,23 +197,13 @@ class FormService
         // Use the database's clock (also used for the saved handoff time) and
         // share the cutoff across the list, detail, export, and folder counts.
         $includeAttentionWindow = !$export || $alertAttention;
-        $staleBefore = '';
-        if ($includeAttentionWindow) {
-            $clock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
-                ? 'SELECT DATE_SUB(NOW(), INTERVAL 15 MINUTE)' : "SELECT DATETIME('now', '-15 minutes')";
-            $statement = $pdo->query($clock);
-            $cutoff = $statement === false ? false : $statement->fetchColumn();
-            if (!is_string($cutoff) || $cutoff === '') {
-                throw new RuntimeException('The email alert time window is unavailable.');
-            }
-            $staleBefore = $cutoff;
-        }
+        $staleBefore = $includeAttentionWindow ? $this->alertCutoff($pdo) : '';
         $alertAttentionCounts = ['inbox'=>0, 'archive'=>0];
         // Folder totals are independent of paging and filters, but retain the same
         // website and valid-receipt boundary as the message list.
         // The unique intent is optional; alert counts use the filter's saved states.
         $folderCounts = ['inbox'=>0, 'archive'=>0];
-        if ($submissionId === null && !$export && !$olderOnly) {
+        if ($submissionId === null && !$export) {
             $countQuery = $this->app->db()->pdo()->prepare('SELECT
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count,
@@ -187,8 +219,7 @@ class FormService
                     THEN 1 ELSE 0 END), 0) AS inbox_attention,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND ' . self::ATTENTION_STATE . '
                     THEN 1 ELSE 0 END), 0) AS archive_attention
-                FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . self::FOLDER_COUNT_JOIN . self::ATTENTION_WINDOW_JOIN
-                . ' WHERE ' . self::FOLDER_COUNT_SCOPE);
+                ' . self::INBOX_FROM . self::ATTENTION_WINDOW_JOIN . self::INBOX_SCOPE);
             $countQuery->execute($scope + ['email_stale_before'=>$staleBefore]);
             $counts = $countQuery->fetch(PDO::FETCH_ASSOC);
             $folderCounts = ['inbox'=>(int)($counts['inbox_count'] ?? 0), 'archive'=>(int)($counts['archive_count'] ?? 0)];
@@ -213,23 +244,13 @@ class FormService
                        WHEN " . self::WAITING_QUEUED_ALERT . " THEN 'queue_waiting' ELSE d.state END AS email_state,
                        d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient, CASE WHEN " . self::ATTENTION_STATE . " THEN 1 ELSE 0 END AS email_needs_attention";
-        $scopeSql = "
-                FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "
-                INNER JOIN websites w ON w.id=m.website_id
-                INNER JOIN services s ON s.id=w.service_id
-                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id"
-                . ($includeAttentionWindow ? self::ATTENTION_WINDOW_JOIN : '') . "
-                WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
-                  AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
+        $scopeSql = self::INBOX_FROM . ($includeAttentionWindow ? self::ATTENTION_WINDOW_JOIN : '') . self::INBOX_SCOPE;
         [$inboxSql, $inboxBindings] = $this->inboxFilters($archiveView, $alertAttention, $review, $before, $sourcePage, $dates, $messageSearch);
-        $limit = $export ? FormsInboxCsv::MAX_MESSAGES + 1 : (($submissionId !== null || $olderOnly) ? 1 : self::INBOX_PAGE_SIZE + 1);
-        $sql = 'SELECT ' . ($olderOnly ? 'm.id' : $projection) . $scopeSql
+        $limit = $export ? FormsInboxCsv::MAX_MESSAGES + 1 : ($submissionId !== null ? 1 : self::INBOX_PAGE_SIZE + 1);
+        $sql = 'SELECT ' . $projection . $scopeSql
             . ($submissionId !== null ? ' AND m.id=:submission' : $inboxSql) . ' ORDER BY m.id DESC LIMIT ' . $limit;
         $baseBindings = $includeAttentionWindow ? $scope + ['email_stale_before'=>$staleBefore] : $scope;
         $query = $this->executeInboxQuery($pdo, $sql, $baseBindings + ($submissionId !== null ? ['submission'=>$submissionId] : $inboxBindings));
-        if ($olderOnly) {
-            return ['olderMessageId'=>CustomerSupportGrants::id($query->fetchColumn())];
-        }
         $messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }

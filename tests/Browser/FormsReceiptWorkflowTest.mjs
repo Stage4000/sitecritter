@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerReviewQueueCases } from './forms-review-queue-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -100,10 +101,10 @@ async function environment(t, { width, javascript }) {
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const exporting = url.origin === platformOrigin && url.pathname === '/services/10/forms/export' && request.method() === 'POST';
-        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms(?:\/\d+)?\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
+        const inboxChange = url.origin === platformOrigin && /^\/services\/10\/forms\/(?:(?:\d+\/)?inbox-status|\d+\/review-status)$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
             || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings|retention-preview))?)?$/.test(url.pathname)));
-        if (!submitting && !visiting && !saving && !archiving && !settingsSave && !exporting) {
+        if (!submitting && !visiting && !saving && !inboxChange && !settingsSave && !exporting) {
             unexpected.push(url.href);
             return route.abort();
         }
@@ -114,14 +115,14 @@ async function environment(t, { width, javascript }) {
             delete form['selection[]'];
         }
         const result = await fixture({
-            method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave || exporting ? controls.customer : null,
+            method: request.method(), path: url.pathname, customer: visiting || saving || inboxChange || settingsSave || exporting ? controls.customer : null,
             queryString: url.search.slice(1),
             form,
-            failAudit: (submitting || settingsSave) && controls.failAudit,
+            failAudit: (submitting || settingsSave || inboxChange) && controls.failAudit,
             showTestRetryEligibility: visiting && controls.showTestRetryEligibility === true,
         });
         if (submitting) submissions.push({ status: result.status, state: result.state });
-        if (result.location && (saving || archiving || settingsSave)) {
+        if (result.location && (saving || inboxChange || settingsSave)) {
             const destination = new URL(result.location, url);
             assert.equal(destination.origin, platformOrigin);
             redirects.push({ status: result.status, path: destination.pathname + destination.search });
@@ -251,6 +252,8 @@ async function openMessageNavigation(page) {
     const menu = page.getByRole('navigation', {name:'Website navigation', exact:true}).locator('.site-navigation-compact');
     if (await menu.isVisible() && !await menu.evaluate(el=>el.open)) await menu.locator('summary').press('Enter');
 }
+
+registerReviewQueueCases({test, environment, startFixture, checkWidth, checkMessageReturn, inbox, platformOrigin});
 
 async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -701,7 +704,9 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
         '/services/10/forms', 'A message moved out of this folder has no row fragment');
     await checkWidth(owner);
     await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
-    await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    await owner.getByRole('heading', { name: 'Your inbox is clear' }).waitFor();
+    assert.equal(await owner.getByRole('link', {name:'View archived messages'}).getAttribute('href'), '/services/10/forms?view=archived');
+    assert.equal(await owner.locator('.site-inbox-welcome').count(), 0);
     await owner.getByRole('link', { name: /^Archive \(\d+\)$/ }).press('Enter');
     await owner.getByRole('heading', { name: 'Archived messages' }).waitFor();
     await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
@@ -843,12 +848,12 @@ test('organize mode marks several saved messages reviewed without moving them or
     await page.getByText('Success: Marked 2 selected messages as reviewed.',{exact:true}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'),'Sample visitor');
     assert.equal(new URL(page.url()).searchParams.get('view'),null);
-    for (const id of [26,27]) await page.locator('#website-message-'+id).getByText('Review: Reviewed',{exact:true}).waitFor();
+    for (const id of [26,27]) assert.equal(await page.locator('#website-message-'+id+' .site-inbox-review').innerText(),'Reviewed');
     await checkWidth(page);
     for (const name of names) await page.getByRole('checkbox',{name,exact:true}).press('Space');
     await page.getByRole('button',{name:'Mark selected as needing review',exact:true}).press('Enter');
     await page.getByText('Success: Marked 2 selected messages as needing review.',{exact:true}).waitFor();
-    for (const id of [26,27]) await page.locator('#website-message-'+id).getByText('Review: Needs review',{exact:true}).waitFor();
+    for (const id of [26,27]) assert.equal(await page.locator('#website-message-'+id+' .site-inbox-review').innerText(),'Needs review');
     const result=await fixture({method:'GET',path:'/services/10/forms',customer:1});
     assert.deepEqual(result.state,{messages:28,events:0,audits:0,alerts:['unknown','failed_preflight'],jobs:0});
     assert.deepEqual(unexpected,[]);

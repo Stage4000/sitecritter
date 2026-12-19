@@ -4,7 +4,7 @@ if (($template ?? null) === 'customer/messages-index' && isset($scope) && $scope
     [$alertAttention, $alertAttentionCounts, $archiveView, $attention, $attentionCount] = $scope('alertAttention', 'alertAttentionCounts', 'archiveView', 'attention', 'attentionCount');
     [$authUser, $batchInbox, $before, $canBatch, $canChangeInbox] = $scope('authUser', 'batchInbox', 'before', 'canBatch', 'canChangeInbox');
     [$canEdit, $canExportMessages, $clearDates, $clearPage, $clearSearch] = $scope('canEdit', 'canExportMessages', 'clearDates', 'clearPage', 'clearSearch');
-    [$canPreviewRetention] = $scope('canPreviewRetention');
+    [$canPreviewRetention, $directMessageOwner] = $scope('canPreviewRetention', 'directMessageOwner');
     [$cursor, $filterDatesActive, $folder, $folderCounts, $inboxFilterCount] = $scope('cursor', 'filterDatesActive', 'folder', 'folderCounts', 'inboxFilterCount');
     [$item, $message, $messageArchiveView, $messageAttention, $messageDates] = $scope('item', 'message', 'messageArchiveView', 'messageAttention', 'messageDates');
     [$messageFolder, $messageFolderStart, $messageListQuery, $messageListUrl, $messageNotice] = $scope('messageFolder', 'messageFolderStart', 'messageListQuery', 'messageListUrl', 'messageNotice');
@@ -51,10 +51,25 @@ $inboxFilterCount = (int) $messageAttention + (int) ($messageReview !== '') + (i
     + (int) ($messageSourcePage !== null) + (int) $filterDatesActive;
 $messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, clearPage: true, clearDates: true, review: '');
 $messageListQuery = $messageQuery($messageFolder, $messageAttention, $before);
+$startReview = null;
+$folderReviewed = $messageReview === 'needs' && $before === null && $inboxFilterCount === 1
+    && empty($messageNotice) && ($reviewCounts['needs'] ?? null) === 0 && ($reviewCounts['reviewed'] ?? 0) > 0;
+$emptyInbox = $messages === [] && !$messageArchiveView && $before === null && $inboxFilterCount === 0
+    && empty($messageNotice) && ($folderCounts['inbox'] ?? null) === 0;
+$newInbox = $emptyInbox && ($folderCounts['archive'] ?? null) === 0;
+if (!empty($directMessageOwner) && !$messageOrganize && empty($messageNotice) && $messageReview !== 'reviewed') {
+    foreach ($messages as $candidate) {
+        if (empty($candidate['inbox_reviewed_at']) && isset($candidate['inbox_revision'])) {
+            $startReview = $messageWorkspacePath . '/' . (int)$candidate['id'] . '?'
+                . $messageQuery($messageFolder, $messageAttention, $before, review: 'needs') . '#website-message-heading';
+            break;
+        }
+    }
+}
 $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
     ? \App\Services\FormsRetentionPreview::cutoffForHistory($messageDates, new DateTimeImmutable('now')) : null;
 ?>
-<div class="site-workspace site-messages">
+<div class="site-workspace site-messages site-inbox">
     <style>
         .site-messages .site-message-tools-dialog {
             inline-size: min(32rem, calc(100vw - 2rem));
@@ -96,10 +111,12 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
     </style>
     <header class="site-module-header">
         <div>
-            <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
-            <a class="site-inbox-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading">Back to website tools</a>
+            <div class="site-inbox-context">
+                <a class="site-inbox-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading" aria-label="Back to website tools"><span aria-hidden="true">←</span> Website tools</a>
+                <span class="site-module-eyebrow"><?= e($website['name']) ?></span>
+            </div>
             <h1>Website messages</h1>
-            <p class="site-module-description">Read and organize saved form submissions. Email alerts are separate from this inbox.</p>
+            <p class="site-module-description">Form submissions are saved here even when email alerts are off.</p>
         </div>
         <?php if (!empty($canChangeInbox) || !empty($canEdit)): ?>
         <details class="site-module-tools">
@@ -131,25 +148,32 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
         <?php endif; ?>
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php require __DIR__ . '/partials/message-inbox-style.php'; ?>
     <div class="site-inbox-toolbar">
     <nav class="site-module-tabs" aria-label="Message folders" id="message-folders" tabindex="-1">
         <a class="site-link" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox (<?= (int)($folderCounts['inbox'] ?? 0) ?>)</a>
         <a class="site-link" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive (<?= (int)($folderCounts['archive'] ?? 0) ?>)</a>
         <a class="site-inbox-jump" aria-label="Jump to results" href="<?= $messages === [] ? '#messages-empty-heading' : '#messages-list-heading' ?>">Results <span aria-hidden="true">↓</span></a>
     </nav>
+    <?php if ($newInbox): ?>
+    <details class="site-inbox-filter-options">
+        <summary>Search and filters</summary>
+    <?php endif; ?>
+    <div class="site-inbox-filters">
     <nav class="site-inbox-alert-filter" aria-label="Email alert filter">
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?> aria-describedby="message-alert-attention-total">Failed or unconfirmed alerts <span aria-hidden="true">(<?= $attentionCount ?>)</span></a>
         <span id="message-alert-attention-total" hidden><?= $attentionCount ?> <?= $attentionCount === 1 ? 'message' : 'messages' ?> in this entire folder.</span>
     </nav>
     <nav class="site-inbox-alert-filter" aria-label="Review status filter"<?= isset($reviewCounts) ? ' aria-describedby="message-review-scope"' : '' ?>>
-        <?php foreach ([''=>'Any review status', 'needs'=>'Needs review', 'reviewed'=>'Reviewed'] as $reviewValue=>$reviewLabel): ?>
+        <?php foreach ([''=>'Any status', 'needs'=>'Needs review', 'reviewed'=>'Reviewed'] as $reviewValue=>$reviewLabel): ?>
             <?php $reviewCount = $reviewCounts[$reviewValue] ?? null; ?>
             <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:$reviewValue)) ?>"
-               <?= $messageReview === $reviewValue ? ' aria-current="true"' : '' ?><?= $reviewCount !== null ? ' aria-describedby="message-review-' . e($reviewValue) . '-total"' : '' ?>><?= e($reviewLabel) ?><?php if ($reviewCount !== null): ?> <span aria-hidden="true">(<?= (int) $reviewCount ?>)</span><?php endif; ?></a>
+               <?= $reviewValue === '' ? 'aria-label="Any review status"' : '' ?><?= $messageReview === $reviewValue ? ' aria-current="true"' : '' ?><?= $reviewCount !== null ? ' aria-describedby="message-review-' . e($reviewValue) . '-total"' : '' ?>><?= e($reviewLabel) ?><?php if ($reviewCount !== null): ?> <span aria-hidden="true">(<?= (int) $reviewCount ?>)</span><?php endif; ?></a>
             <?php if ($reviewCount !== null): ?><span id="message-review-<?= e($reviewValue) ?>-total" hidden><?= (int) $reviewCount ?> <?= $reviewCount === 1 ? 'message' : 'messages' ?> with this status before search, page, or date filters.</span><?php endif; ?>
         <?php endforeach; ?>
     </nav>
+    </div>
     <?php if (isset($reviewCounts)): ?><p class="visually-hidden" id="message-review-scope">Review totals cover <?= $messageAttention ? 'failed or unconfirmed alerts in this folder' : 'this entire folder' ?>, before search, source page or date filters.</p><?php endif; ?>
     <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts. Viewing this list does not resend.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
@@ -163,10 +187,13 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
         <?php if ($messageAttention): ?><input type="hidden" name="alerts" value="attention"><?php endif; ?>
         <?php if ($messageSourcePage !== null): ?><input type="hidden" name="source_page" value="<?= (int) $messageSourcePage ?>"><?php endif; ?>
         <?php if ($messageOrganize): ?><input type="hidden" name="organize" value="1"><?php endif; ?>
-        <label for="message-search" class="form-label">Search sender or message</label>
+        <label for="message-search" class="visually-hidden">Search sender or message</label>
         <div class="site-inbox-search-row">
             <input class="form-control" id="message-search" type="search" name="q" maxlength="120" placeholder="Name, email, phone, or message" value="<?= e($messageSearch) ?>" aria-describedby="message-search-help">
-            <button class="btn btn-outline-primary" type="submit">Search messages</button>
+            <button class="btn btn-outline-secondary" type="submit" aria-label="Search messages">
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <span>Search</span>
+            </button>
         </div>
         <span class="visually-hidden" id="message-search-help">Search names, email addresses, complete phone numbers, or message text.</span>
         <?php if ($messageSearch !== '' || ($inboxFilterCount > 1 && $messages !== [])): ?>
@@ -192,18 +219,51 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
             <?php if ($filterDatesActive): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Clear date filter</a><?php endif; ?>
         </details>
     </form>
+    <?php if ($newInbox): ?></details><?php endif; ?>
     </div>
     <?php if ($messages === []): ?>
         <?php if ($messageOrganize): ?><p><a class="btn btn-outline-secondary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a></p><?php endif; ?>
-        <section class="site-empty-state" aria-labelledby="messages-empty-heading">
+        <section class="site-empty-state<?= $newInbox ? ' site-inbox-welcome' : '' ?>" aria-labelledby="messages-empty-heading">
+            <?php if ($newInbox): ?>
+                <img src="/assets/scenes/sitecritter-workshop-red-v2-512.webp" width="512" height="341" alt="" decoding="async">
+            <?php endif; ?>
+            <div>
+            <?php if ($folderReviewed): ?>
+                <svg class="site-inbox-complete" aria-hidden="true" viewBox="0 0 40 40" width="48" height="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                    <path d="M5 17 20 6l15 11v15a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z" />
+                    <path d="m5 17 7 4m23-4-7 4M5 33l9-7m21 7-9-7m-11-6 4 4 7-8"/>
+                </svg>
+            <?php endif; ?>
             <h2 id="messages-empty-heading" tabindex="-1"><?= match (true) {
+                $folderReviewed => 'All messages reviewed',
+                $emptyInbox && !$newInbox => 'Your inbox is clear',
                 $before !== null => $inboxFilterCount > 0 ? 'No older matching messages' : 'No older messages',
                 $inboxFilterCount > (int)$messageAttention => 'No matching messages',
                 $messageAttention => 'No failed or unconfirmed alerts in this folder',
                 $messageArchiveView => 'No archived messages',
                 default => 'No messages yet',
             } ?></h2>
-            <?php if ($before !== null && $inboxFilterCount > 0): ?>
+            <?php if ($newInbox): ?>
+                <p>When someone submits a form on this website, you’ll see their message here.</p>
+                <?php if (!empty($canEdit) && !empty($directMessageOwner)): ?>
+                    <p>To collect messages, publish a page with a <strong>Contact form</strong> block. You can try the form in preview without sending anything.</p>
+                <?php endif; ?>
+                <div class="site-inbox-get-started">
+                    <?php if (!empty($canEdit) && !empty($directMessageOwner)): ?>
+                        <a class="btn btn-primary" href="/services/<?= (int)$service['id'] ?>/builder">Open Builder</a>
+                    <?php endif; ?>
+                    <?php if (!empty($directMessageOwner)): ?>
+                        <a class="btn btn-outline-secondary" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Manage email alerts</a>
+                    <?php endif; ?>
+                    <a class="site-inbox-home" href="/services/<?= (int)$service['id'] ?>">Website overview</a>
+                </div>
+            <?php elseif ($emptyInbox): ?>
+                <p>Archived messages are still available, and you can move them back here at any time.</p>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl('archived', false)) ?>">View archived messages</a>
+            <?php elseif ($folderReviewed): ?>
+                <p>Everything in this <?= $messageArchiveView ? 'archive' : 'inbox' ?> has been reviewed. Clear the filter to read these messages again.</p>
+                <a class="btn btn-outline-primary" href="<?= e($messageResetUrl) ?>">Clear review filter</a>
+            <?php elseif ($before !== null && $inboxFilterCount > 0): ?>
                 <p>Check the newest messages in this folder with the same filters.</p>
                 <a class="btn btn-outline-primary" href="<?= e($messageFolderStart) ?>">Newest matching messages</a>
             <?php elseif ($messageReview !== ''): ?>
@@ -231,6 +291,7 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
             <?php if ($inboxFilterCount > 1): ?>
                 <p class="mt-3 mb-0"><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a></p>
             <?php endif; ?>
+            </div>
         </section>
     <?php else: ?>
         <div class="site-inbox-list-heading">
@@ -238,10 +299,18 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 <h2 id="messages-list-heading" tabindex="-1"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
                 <small><?= count($messages) ?> on this page</small>
             </div>
-            <?php if ($messageOrganize): ?>
-                <a class="btn btn-outline-secondary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a>
-            <?php elseif (!empty($canChangeInbox)): ?>
-                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize messages</a>
+            <?php if (!empty($canChangeInbox)): ?>
+            <div class="site-inbox-list-actions">
+                <?php if ($messageOrganize): ?>
+                    <a class="btn btn-outline-secondary" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a>
+                <?php else: ?>
+                    <a class="btn btn-outline-secondary" aria-label="Organize messages" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: true)) ?>">Organize</a>
+                    <?php if ($startReview !== null): ?>
+                        <a class="btn btn-primary" href="<?= e($startReview) ?>" aria-describedby="start-review-help">Start review <span aria-hidden="true">→</span></a>
+                        <span id="start-review-help" hidden>Open the first message on this page that needs review. Nothing changes until you mark a message as reviewed.</span>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
             <?php endif; ?>
         </div>
         <?php if ($before !== null || $nextBefore !== null): ?>
@@ -281,13 +350,21 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 </label>
             <?php endif; ?>
             <a class="message-card" id="website-message-<?= e((string)$item['id']) ?>" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
+                <svg class="site-inbox-envelope" aria-hidden="true" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7">
+                    <?php if (empty($item['inbox_reviewed_at'])): ?>
+                        <rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>
+                    <?php else: ?>
+                        <path d="M3 9v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9l-9-6-9 6Zm0 0 9 6 9-6"/>
+                    <?php endif; ?>
+                </svg>
                 <span class="site-inbox-row-head"><strong><?= e($item['submitted_name']) ?></strong><span class="site-inbox-recorded-time"><?= e($item['created_at']) ?></span></span>
                 <span class="site-inbox-source"><?= e($item['page_title']) ?></span>
                 <?php if (!empty($item['message_preview'])): ?>
                     <span class="text-break site-inbox-preview"><?= e($item['message_preview']) ?></span>
                 <?php endif; ?>
-                <span class="site-inbox-row-foot"><span class="site-inbox-delivery">Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
-                <span class="site-inbox-delivery<?= empty($item['inbox_reviewed_at']) ? ' site-inbox-needs-review' : '' ?>">Review: <?= empty($item['inbox_reviewed_at']) ? 'Needs review' : 'Reviewed' ?></span>
+                <span class="site-inbox-row-foot">
+                <span class="site-inbox-review<?= empty($item['inbox_reviewed_at']) ? ' site-inbox-needs-review' : '' ?>"><?= empty($item['inbox_reviewed_at']) ? 'Needs review' : 'Reviewed' ?></span>
+                <span class="site-inbox-delivery">Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
                 <span class="site-inbox-open">Read message <span aria-hidden="true">→</span></span></span>
             </a></li>
         <?php endforeach; ?>
