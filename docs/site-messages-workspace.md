@@ -72,3 +72,26 @@ filter combines with the existing date, source page, search and email alert
 filters before pagination. Folder totals remain unfiltered. A stale open tab
 can never silently overwrite an intervening review or folder change: both use
 the same inbox revision, and the change and its audit record commit together.
+
+## Work through a review queue
+
+An empty inbox links to Builder when the website has it, and to email alert
+settings for the owner. A previously used inbox with everything archived
+links to the archive instead.
+
+In either folder, choose **Start review** to open the first visible message
+that needs review. This keeps the current search, source page, dates, email
+alert filter and page cursor. The shortcut is available to owners viewing
+their own account, including on websites without Builder.
+
+* **Mark as reviewed** keeps the current message open.
+* **Mark reviewed & open next** saves the current review and opens the next
+  older match. If another tab already reviewed it, the server finds the next
+  remaining match. With no older match, the owner returns to the results.
+* **Read next message** skips ahead without saving. **Back to messages**
+  returns keyboard focus to the row while it still matches the filters.
+
+The server checks the current receipt and looks up the next matching ID in
+the review transaction. A stale revision, a receipt outside the selected
+results or a failed audit leaves the owner on the original message. Reviewing
+never replies to a visitor, retries email delivery or changes folders.

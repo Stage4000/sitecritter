@@ -19,6 +19,19 @@ function site_messages_fixture(): array
     return [$fixture,$app,$pdo];
 }
 
+function site_messages_review_actors(PDO $db): void
+{
+    $db->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+        ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+        CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id,role_id));
+        INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Other customer',2);
+        INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+        INSERT INTO user_roles VALUES (1,1),(2,1);
+        INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+            VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+}
+
 return [
     'Inbox actions preserve submitted text and alert state through archive, stale attempts and restore' => static function (): void {
         [$fixture, $app, $pdo] = site_messages_fixture();
@@ -425,18 +438,53 @@ return [
             test_assert_throws(fn()=>$forms->workspace(1,10,null,null,false,false,'',0),RuntimeException::class);
         } finally {$fixture->cleanup();}
     },
+    'Review queues bind the current receipt, tenant, filters and next match to the saved revision' => static function (): void {
+        [$fixture, $app, $db] = site_messages_fixture();
+        try {
+            site_messages_review_actors($db);
+            $db->exec("UPDATE website_form_submissions SET submitted_name = 'Group 100%' WHERE id IN (57,56,55,54,53,52,51,50,49,48);
+                UPDATE website_form_submissions SET submitted_name = 'Group 1000' WHERE id=56;
+                UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id=55;
+                UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=54;
+                UPDATE website_form_submissions SET website_id=21 WHERE id=53;
+                UPDATE website_form_submissions SET created_at='2026-11-01 00:00:00' WHERE id=52;
+                UPDATE website_form_submissions SET page_id=NULL,source_page_id=999,source_page_title='Other' WHERE id=51;
+                UPDATE website_form_submissions SET source_page_id=page_id,page_id=NULL,source_page_title='Original' WHERE id=49;
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    SELECT id,website_id,10,1,'fixture@example.test',1,'unknown',NOW(),NOW()
+                    FROM website_form_submissions WHERE id BETWEEN 49 AND 56 AND id<>50");
+            $dates = App\Services\FormInboxDateRange::fromInput('2026-10-31', '2026-10-31');
+            $queue = new App\Services\FormReviewQueue(false, true, 58, $fixture->contactPageId, $dates, '100%');
+            $forms = $app->forms();
+            $result = $forms->workspace(1, 10, 58, null, false, true, '100%', $fixture->contactPageId, $dates, 'needs');
+            test_assert_same([57,49], array_map('intval', array_column($result['messages'], 'id')));
+            test_assert_same(['status'=>'unavailable'], $forms->reviewAndContinue(2, 10, 57, 2, 0, $queue));
+            test_assert_same(['status'=>'unavailable'], $forms->reviewAndContinue(1, 10, 57, 2, 0, $queue));
+            test_assert_same(['status'=>'unavailable'], $forms->reviewAndContinue(1, 10, 53, 1, 0, $queue));
+            foreach ([56,54,52,51,50] as $outside) {
+                test_assert_same(['status'=>'outside'], $forms->reviewAndContinue(1, 10, $outside, 1, 0, $queue));
+            }
+            $olderPage = new App\Services\FormReviewQueue(false, true, 57, null, $dates, '');
+            test_assert_same(['status'=>'outside'], $forms->reviewAndContinue(1, 10, 57, 1, 0, $olderPage));
+            test_assert_same(0, (int)$db->query('SELECT SUM(inbox_revision) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(['status'=>'saved','next'=>49], $forms->reviewAndContinue(1, 10, 57, 1, 0, $queue));
+            test_assert_same(['status'=>'stale'], $forms->reviewAndContinue(1, 10, 57, 1, 0, $queue));
+            test_assert_same(null, $forms->workspace(1, 10, submissionId:49)['message']['inbox_reviewed_at']);
+            $db->exec("CREATE TRIGGER reject_queue_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'fixture'); END");
+            test_assert_throws(fn() => $forms->reviewAndContinue(1, 10, 49, 1, 0, $queue), RuntimeException::class);
+            $db->exec('DROP TRIGGER reject_queue_audit');
+            test_assert_same(['status'=>'saved','next'=>null], $forms->reviewAndContinue(1, 10, 49, 1, 0, $queue));
+            $archive = new App\Services\FormReviewQueue(true, true, null, null, $dates, '');
+            test_assert_same(['status'=>'saved','next'=>null], $forms->reviewAndContinue(1, 10, 54, 1, 0, $archive));
+            test_assert_same(54, (int)$forms->workspace(1, 10, archiveView:true, review:'reviewed')['messages'][0]['id']);
+            test_assert_same(3, (int)$db->query("SELECT COUNT(*) FROM audit_logs WHERE action='forms.message_reviewed'")->fetchColumn());
+            test_assert_same(0, (int)$db->query("SELECT COUNT(*) FROM jobs")->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Review is explicit, filterable before paging, and separate from archive and delivery' => static function (): void {
         [$fixture,$app,$db]=site_messages_fixture();
         try {
-            $db->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
-                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
-                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
-                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id,role_id));
-                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Other customer',2);
-                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
-                INSERT INTO user_roles VALUES (1,1),(2,1);
-                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
-                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            site_messages_review_actors($db);
             $forms=$app->forms();
             $detail=$forms->workspace(1,10,submissionId:57);
             test_assert_same(null,$detail['message']['inbox_reviewed_at'],'GET does not mark anything reviewed.');

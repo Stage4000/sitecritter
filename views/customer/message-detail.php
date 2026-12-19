@@ -6,7 +6,7 @@ if (($template ?? null) === 'customer/message-detail' && isset($scope) && $scope
     [$messageArchiveView, $messageCanCall, $messageCanReplyByEmail, $messageDates, $messageDialNumber] = $scope('messageArchiveView', 'messageCanCall', 'messageCanReplyByEmail', 'messageDates', 'messageDialNumber');
     [$messageEmailState, $messageIsArchived, $messageIsReviewed, $messageListQuery, $messageListSuffix] = $scope('messageEmailState', 'messageIsArchived', 'messageIsReviewed', 'messageListQuery', 'messageListSuffix');
     [$messageMatchesList, $messageNotice, $messagePhone, $messageReplyAddress] = $scope('messageMatchesList', 'messageNotice', 'messagePhone', 'messageReplyAddress');
-    [$batchInbox, $messagePagePosition, $messageReturnBefore] = $scope('batchInbox', 'messagePagePosition', 'messageReturnBefore');
+    [$batchInbox, $messagePagePosition, $messageReturnBefore, $directMessageOwner] = $scope('batchInbox', 'messagePagePosition', 'messageReturnBefore', 'directMessageOwner');
     [$messageReview, $messageSearch, $messageSourcePage, $messageWorkspacePath, $newerMessageId] = $scope('messageReview', 'messageSearch', 'messageSourcePage', 'messageWorkspacePath', 'newerMessageId');
     [$olderMessageId, $samePageQuery, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('olderMessageId', 'samePageQuery', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
     [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
@@ -23,6 +23,7 @@ $messageDates = $messageDates ?? null;
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageIsReviewed = !empty($message['inbox_reviewed_at']);
 $messageReview = $messageReview ?? '';
+$inReviewQueue = !empty($directMessageOwner) && !empty($messageMatchesList) && $messageReview === 'needs' && !$messageIsReviewed;
 $messageReplyAddress = (string)($message['submitted_email'] ?? '');
 $messageCanReplyByEmail = filter_var($messageReplyAddress, FILTER_VALIDATE_EMAIL) !== false;
 $messagePhone = trim((string)($message['submitted_phone'] ?? ''));
@@ -57,6 +58,9 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         .site-message-detail .site-module-header > div:first-child { flex-basis: 21rem; }
         .site-message-detail .site-module-header { gap: .4rem 1rem; }
         .site-message-detail .site-module-header h1 { text-wrap: balance; }
+        .site-message-detail #website-message-heading { inline-size: fit-content; scroll-margin-block-start: 10rem; }
+        .site-message-detail #website-message-heading:focus-visible { outline: 2px solid var(--dash-action); outline-offset: 4px; border-radius: .25rem; }
+        .site-message-detail .site-message-skip:focus { display: inline-flex; align-items: center; min-height: 44px; }
         .site-message-detail .site-message-queue,
         .site-message-detail .site-message-status,
         .site-message-detail .site-message-actions,
@@ -91,8 +95,19 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
             padding-top: 1rem;
             gap: .75rem;
         }
-        .site-message-detail .site-message-actions form { margin: 0; }
+        .site-message-detail .site-message-actions form { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; }
         .site-message-detail .site-message-actions > a { margin-inline-start: auto; }
+        .site-message-detail .site-message-status strong {
+            display: inline-block;
+            padding: .15rem .55rem;
+            background: var(--dash-subtle);
+            border-radius: .4rem;
+        }
+        .site-message-detail .site-message-status .site-message-pending { color: var(--dash-action); background: var(--dash-next); }
+        .site-message-detail .site-message-queue strong { font-weight: 650; }
+        .site-message-detail .site-message-actions .site-message-review-options { flex: 1 1 100%; }
+        .site-message-detail .site-message-actions .site-message-review-options button { flex: 0 1 auto; }
+        .site-message-detail .site-message-queue-help { margin: 0; width: 100%; font-size: .875rem; color: var(--dash-muted); }
         @media (max-width: 35.99rem) {
             .site-message-detail .site-message-queue > nav,
             .site-message-detail .site-message-actions > *,
@@ -101,7 +116,13 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         }
     </style>
     <header class="site-module-header">
-        <div><p class="site-module-eyebrow"><?= e($website['name']) ?></p><h1>Message from <?= e($message['submitted_name']) ?></h1></div>
+        <div>
+            <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
+            <h1 id="website-message-heading" tabindex="-1">Message from <?= e($message['submitted_name']) ?></h1>
+            <?php if ($inReviewQueue): ?>
+                <a class="visually-hidden-focusable site-message-skip" href="#message-review-action">Skip to review actions</a>
+            <?php endif; ?>
+        </div>
         <a class="btn btn-outline-secondary" href="<?= e($messageReturnUrl) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -134,7 +155,7 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
     <?php endif; ?>
     <div class="site-message-status">
         <p class="site-message-folder"><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
-        <p class="site-message-folder">Review status: <strong><?= $messageIsReviewed ? 'Reviewed' : 'Needs review' ?></strong></p>
+        <p class="site-message-folder">Review status: <strong<?= $messageIsReviewed ? '' : ' class="site-message-pending"' ?>><?= $messageIsReviewed ? 'Reviewed' : 'Needs review' ?></strong></p>
     </div>
     <section class="mb-3" aria-labelledby="submitted-website-message">
         <h2 id="submitted-website-message">Message</h2>
@@ -155,7 +176,10 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         </dd>
     </dl>
     <?php if ($messageCanReplyByEmail): ?>
-        <p class="site-message-reply"><a class="btn btn-primary" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a><span> in your usual email app. This does not send an email automatically and is separate from a form alert.</span></p>
+        <p class="site-message-reply">
+            <a class="btn <?= $inReviewQueue ? 'btn-outline-primary' : 'btn-primary' ?>" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a>
+            <span>Opens your email app. This does not send an email automatically or change form alerts.</span>
+        </p>
     <?php else: ?>
         <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
     <?php endif; ?>
@@ -172,12 +196,21 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
     </div>
     <div class="site-message-actions">
         <?php if ($canChangeInbox ?? false): ?>
-            <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/review-status' . $messageListSuffix) ?>">
+            <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/review-status' . $messageListSuffix) ?>"<?= $inReviewQueue ? ' class="site-message-review-options"' : '' ?>>
                 <?= csrf_input() ?>
                 <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
-                <button class="btn btn-outline-primary" type="submit" name="action" value="<?= $messageIsReviewed ? 'needs' : 'reviewed' ?>">
+                <button id="message-review-action" class="btn btn-outline-primary" type="submit" name="action" value="<?= $messageIsReviewed ? 'needs' : 'reviewed' ?>">
                     <?= $messageIsReviewed ? 'Mark as needing review' : 'Mark as reviewed' ?>
                 </button>
+                <?php if ($inReviewQueue): ?>
+                    <button class="btn btn-primary" type="submit" name="action" value="<?= isset($olderMessageId) ? 'review_next' : 'review_return' ?>" aria-describedby="review-queue-help">
+                        <?= isset($olderMessageId) ? 'Mark reviewed &amp; open next' : 'Mark reviewed &amp; return to results' ?>
+                    </button>
+                    <p class="site-message-queue-help" id="review-queue-help">
+                        <?= isset($olderMessageId) ? 'Open the next older match with these filters.' : 'No older messages match these filters.' ?>
+                        Reviewing does not send a reply or move the message.
+                    </p>
+                <?php endif; ?>
             </form>
             <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
                 <?= csrf_input() ?>
