@@ -1,10 +1,10 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=9';
+import {createInspector} from './builder-canvas-inspector.js?v=10';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
-import {createBlockMover} from './builder-canvas-move.js?v=2';
+import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
 import {createPageSettings} from './builder-canvas-page.js?v=6';
 import {connectPageFind} from './builder-canvas-find.js?v=1';
@@ -321,7 +321,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         else if (scroll) selected.scrollIntoView({block: 'start'});
         insertion.align();
         mover.sync();
-        inspector.paintSelection();
+        inspector.paintSelection(target);
         selection.sync();
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
         const acceptsPhoto = ['hero', 'content', 'cards', 'testimonials', 'gallery'].includes(block.kind);
@@ -337,6 +337,8 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         inline.commit();
         tools.hide();
         showPage(false);
+        // Discard any transient spacing on the old selection before changing index.
+        inspector.release();
         index = next;
         select(index);
         picker.value = String(index);

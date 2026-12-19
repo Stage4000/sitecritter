@@ -12,20 +12,50 @@
     <small id="visual-style-note" role="status">Background, spacing and animation</small>
 </div>
 <div class="visual-spacing" role="group" aria-label="Adjust section spacing" hidden>
-    <div class="visual-spacing-inputs">
-        <?php foreach (['top' => 'Top', 'bottom' => 'Bottom'] as $edge => $label): ?>
+    <div class="visual-spacing-tools">
+        <button type="button" data-space-guides aria-pressed="false" aria-describedby="visual-spacing-note">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 3h18M3 21h18M12 6v12M8 10l4-4 4 4M8 14l4 4 4-4"/>
+            </svg>
+            Show guides
+        </button>
+        <button type="button" data-space-link aria-label="Link top and bottom spacing" title="Adjust both edges together" aria-pressed="false">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="m14 4 1-1a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-7 0M10 20l-1 1a5 5 0 0 1-7-7l3-3a5 5 0 0 1 7 0"/>
+                <path class="visual-unlinked" d="M4 4 1 1m8 4V1M1 9h4m15 11 3 3m-8-4v4m8-8h-4"/>
+            </svg>
+            Link edges
+        </button>
+    </div>
+    <?php foreach (['top' => 'Top', 'bottom' => 'Bottom'] as $edge => $label): ?>
+        <div class="visual-spacing-row">
             <label>
                 <span><?= e($label) ?></span>
                 <input type="range" data-space="<?= e($edge) ?>" aria-label="<?= e($label) ?> spacing" aria-describedby="visual-spacing-note">
                 <span data-size aria-hidden="true"></span>
             </label>
-        <?php endforeach; ?>
-    </div>
-    <button type="button" data-space-link aria-label="Link top and bottom spacing" title="Adjust both edges together" aria-pressed="false">
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="m14 4 1-1a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-7 0M10 20l-1 1a5 5 0 0 1-7-7l3-3a5 5 0 0 1 7 0"/>
-            <path class="visual-unlinked" d="M4 4 1 1m8 4V1M1 9h4m15 11 3 3m-8-4v4m8-8h-4"/>
-        </svg>
-    </button>
-    <small id="visual-spacing-note">Desktop sizes scale down on smaller screens.</small>
+            <button type="button" data-space-reset aria-label="Reset <?= e($edge) ?> spacing" title="Reset <?= e($edge) ?> spacing to the preset">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M3 4v6h6M3.5 10A8.5 8.5 0 1 1 6 18"/>
+                </svg>
+            </button>
+        </div>
+    <?php endforeach; ?>
+    <small id="visual-spacing-note">Sizes adapt to the preview width.</small>
+    <template data-space-overlay>
+        <div class="visual-space-layer" hidden>
+            <?php foreach (['top' => 'Top', 'bottom' => 'Bottom'] as $edge => $label): ?>
+                <div data-space-band="<?= e($edge) ?>">
+                    <button type="button" tabindex="-1" aria-label="Edit <?= e($edge) ?> spacing" title="Drag to adjust <?= e($edge) ?> spacing or select to use the slider">
+                        <span>
+                            <svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+                                <path d="M5 5l3-3 3 3M5 11l3 3 3-3M8 2v12"/>
+                            </svg>
+                            <span data-space-size></span>
+                        </span>
+                    </button>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </template>
 </div>

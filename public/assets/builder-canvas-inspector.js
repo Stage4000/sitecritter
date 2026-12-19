@@ -2,7 +2,7 @@ import {connectImageChoices} from './builder-canvas-images.js?v=4';
 import {connectPhotoTools} from './builder-canvas-photos.js?v=3';
 import {connectItemPicker} from './builder-canvas-items.js?v=2';
 import {connectLinkSettings} from './builder-canvas-links.js?v=2';
-import {connectDesign} from './builder-canvas-design.js?v=1';
+import {connectDesign} from './builder-canvas-design.js?v=2';
 import {mountContact} from './builder-canvas-contact.js?v=1';
 
 // These are the controls bound to the block stack. Leave a marker for each
@@ -136,7 +136,6 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
     }
 
     function display(card) {
-        release();
         empty.hidden = Boolean(card);
         browse.hidden = !card;
         for (const button of tabs) button.disabled = !card;
