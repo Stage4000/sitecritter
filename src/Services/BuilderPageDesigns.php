@@ -12,10 +12,15 @@ use RuntimeException;
  */
 final class BuilderPageDesigns
 {
-    /** @return array<string,array{label:string,title:string,description:string,accent:string,art:string}> */
-    public static function directory(): array
+    /**
+     * Only the public gallery needs section order. Other pickers can list the
+     * designs without building their compositions.
+     *
+     * @return array<string,array{label:string,title:string,description:string,accent:string,art:string,sections?:list<string>}>
+     */
+    public static function directory(bool $includeSections = false): array
     {
-        return [
+        $designs = [
             'flowers' => [
                 'art' => 'photo',
                 'label' => 'Wedding florist',
@@ -108,6 +113,14 @@ final class BuilderPageDesigns
                 'accent' => '#186456',
             ],
         ];
+
+        if ($includeSections) {
+            foreach (array_keys($designs) as $key) {
+                $designs[$key]['sections'] = array_column(self::sections($key), 'type');
+            }
+        }
+
+        return $designs;
     }
 
     /** @return array{id:int,template_name:string,title:string,slug:string,content:array<mixed>} */
@@ -117,7 +130,25 @@ final class BuilderPageDesigns
         if ($design === null) {
             throw new RuntimeException('That page design is unavailable.');
         }
-        $sections = match ($key) {
+        $sections = self::sections($key);
+
+        return [
+            'id' => 0,
+            'template_name' => $design['label'],
+            'title' => $design['title'],
+            'slug' => '/' . $key,
+            'content' => [
+                'version' => BuilderBlockStack::VERSION,
+                'theme' => ['accent' => $design['accent']],
+                'sections' => BuilderBlockStack::parse(json_encode($sections, JSON_THROW_ON_ERROR), [], ''),
+            ],
+        ];
+    }
+
+    /** @return list<array{type:string,...}> */
+    private static function sections(string $key): array
+    {
+        return match ($key) {
             'supper' => self::supper(),
             'stay' => self::stay(),
             'studio' => self::studio(),
@@ -133,21 +164,9 @@ final class BuilderPageDesigns
             'residency' => self::residency(),
             default => throw new RuntimeException('That page design is unavailable.'),
         };
-
-        return [
-            'id' => 0,
-            'template_name' => $design['label'],
-            'title' => $design['title'],
-            'slug' => '/' . $key,
-            'content' => [
-                'version' => BuilderBlockStack::VERSION,
-                'theme' => ['accent' => $design['accent']],
-                'sections' => BuilderBlockStack::parse(json_encode($sections, JSON_THROW_ON_ERROR), [], ''),
-            ],
-        ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function supper(): array
     {
         return [
@@ -185,7 +204,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function stay(): array
     {
         return [
@@ -234,7 +253,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function studio(): array
     {
         return [
@@ -273,7 +292,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function workshop(): array
     {
         return [
@@ -313,7 +332,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function advisory(): array
     {
         return [
@@ -362,7 +381,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function flowers(): array
     {
         return [
@@ -411,7 +430,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function vinyl(): array
     {
         return [
@@ -460,7 +479,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function surf(): array
     {
         return [
@@ -522,7 +541,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function gather(): array
     {
         return [
@@ -571,7 +590,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function rooms(): array
     {
         return [
@@ -630,7 +649,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function materials(): array
     {
         return [
@@ -678,7 +697,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function officeHours(): array
     {
         return [
@@ -726,7 +745,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array<mixed>> */
+    /** @return list<array{type:string,...}> */
     private static function residency(): array
     {
         return [
@@ -774,7 +793,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return array<mixed> */
+    /** @return array{type:string,...} */
     private static function contact(string $layout, string $heading, string $intro, string $submit, string $confirmation,
         string $label = '', string $hint = ''): array
     {
