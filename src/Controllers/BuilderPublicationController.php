@@ -31,6 +31,7 @@ final class BuilderPublicationController
         catch (RuntimeException) { return new Response('Website release workspace unavailable. Return to Builder or ask the operator to check the code-only migration.', 404, ['Cache-Control' => 'private, no-store']); }
         $error = null; $notice = null; $status = 200; $submitted = null;
         $recheck = false;
+        $confirmedCandidate = null;
         if ($write) {
             try {
                 $csrf = $request->bodyInput('_csrf');
@@ -75,8 +76,8 @@ final class BuilderPublicationController
                         $notice = 'Redirect draft saved. The selected release has not changed.';
                     }
                 } elseif ($action === 'publish' && ($candidate = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('candidate'))) !== null) {
-                    $publication->publish($customer, $service, (int) $user['id'], $revision, $candidate);
-                    $notice = 'Checked release selected. Host activation and production deployment remain held.';
+                    $confirmedCandidate = $publication->publish($customer, $service, (int) $user['id'], $revision, $candidate);
+                    $notice = 'Checked release selected. Hosting and live deployment are separate steps.';
                 } elseif ($action === 'rollback' && ($release = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('release'))) !== null) {
                     $publication->rollback($customer, $service, (int) $user['id'], $revision, $release);
                     $notice = 'Previous verified release selected. Current editor drafts have not changed.';
@@ -96,6 +97,7 @@ final class BuilderPublicationController
             $context['candidate'] = null;
             $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
         }
+        $context['confirmed_candidate'] = $confirmedCandidate;
         if ($recheck && $submitted !== null) {
             $context['rechecked'] = true;
             if (self::sameRedirectDraft($context['redirect_state'] ?? null, $submitted)) {

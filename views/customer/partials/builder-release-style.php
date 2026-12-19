@@ -88,6 +88,13 @@
         background: var(--dash-warning-ink);
         box-shadow: 0 0 0 .25rem var(--dash-warning-paper);
     }
+    .release-next h2.release-selected::before { content: none; }
+    .release-selected svg {
+        flex: none;
+        border-radius: 50%;
+        color: var(--dash-success-ink);
+        background: var(--dash-success-paper);
+    }
     .publication-workspace .site-builder-release-summary .release-next a {
         padding: .5rem 1rem;
         border-radius: .65rem;

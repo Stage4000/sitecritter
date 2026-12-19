@@ -14,7 +14,7 @@ $siteNavigationItems = [
     'builder' => ['/builder', 'Edit website', true, !empty($workspaceBuilderEditor)],
     'messages' => ['/forms', 'Messages', false, ($message ?? null) !== null],
     'statistics' => ['/statistics', 'Statistics', false, false],
-    'redirects' => ['/builder/releases', 'Redirects', true, false],
+    'redirects' => ['/builder/releases', 'Publish & redirects', true, false],
     'email' => ['/forms/email-settings', 'Email alerts', false, false],
     'articles' => ['/articles', 'Articles', true, empty($workspaceArticleIndex)],
     'forum' => ['/forum', 'Forum', true, !empty($workspaceForumEditor)],
