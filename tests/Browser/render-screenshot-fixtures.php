@@ -609,6 +609,29 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $firstDashboard['dashboard_onboarding']['homepages'] = [['id' => 75, 'name' => 'Summer studio']];
     $save('state-first-homepage', $render('customer/dashboard', $firstDashboard, 'customer'),
         ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
+    foreach (['pending', 'builder'] as $stage) {
+        $ready = $stage === 'builder';
+        $ordered = array_replace($firstWebsite, [
+            'name'=>'Summer studio', 'status'=>$ready ? 'active' : 'awaiting_payment',
+            'billing_status'=>$ready ? 'current' : 'unpaid', 'website'=>$ready ? $firstWebsite['website'] : null,
+        ]);
+        $ordered['onboarding'] = $guide->serviceChecklist($ordered);
+        $orderDashboard = array_replace($base, [
+            'services'=>[$ordered], 'stripe_checkout_enabled'=>true,
+            'checkoutReturn'=>['payment'=>'success', 'checkout_invoice'=>'204'],
+            'invoices'=>[[
+                'id'=>204, 'order_type'=>'initial', 'status'=>$ready ? 'paid' : 'unpaid',
+                'billed_service_id'=>$ordered['id'], 'billed_service_name'=>$ordered['name'],
+                'billed_service_status'=>$ordered['status'], 'total_amount'=>'12.00', 'currency'=>'USD',
+                'due_at'=>'2026-12-21 16:00:00', 'paid_at'=>$ready ? '2026-12-20 10:24:00' : null,
+            ]],
+        ]);
+        $orderHtml = $render('customer/dashboard', $orderDashboard, 'customer');
+        if (!str_contains($orderHtml, 'data-order-stage="' . $stage . '"')) {
+            throw new RuntimeException('Customer order state missing from the dashboard.');
+        }
+        $save('state-order-' . $stage, $orderHtml, ['kind'=>'state', 'view'=>'customer/dashboard', 'role'=>'customer']);
+    }
     $customOperations = $base;
     $customOperations['service'] = array_replace($service, ['status' => 'active', 'builder_enabled' => 0, 'website' => null]);
     $save('state-custom-website-operations', $render('customer/service-detail', $customOperations, 'customer'),

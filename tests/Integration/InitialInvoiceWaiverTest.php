@@ -89,7 +89,37 @@ try {
     test_assert_same(403, $submit(array_replace($request, ['_csrf' => 'wrong'])));
     test_assert_same(422, $submit(array_replace($request, ['confirm_waiver' => '0'])));
     test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id='.$invoice)->fetchColumn());
+    // The customer follows the same order link on either side of an admin
+    // waiver. Resolve the billed service through the actual dashboard query.
+    $orderSummary = static function () use ($config, $invoice, $service): DOMXPath {
+        $session = $_SESSION;
+        try {
+            $_SESSION = ['auth_user_id'=>2, '_csrf_token'=>'order-progress-customer'];
+            $customerApp = new Application($config + [
+                'name'=>'SiteCritter', 'paths'=>['views'=>dirname(__DIR__, 2) . '/views'],
+            ]);
+            $customerApp->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+            $response = $customerApp->router()->dispatch(new Request('GET', '/dashboard',
+                ['invoice_search'=>'#' . $invoice], [], '', ['REMOTE_ADDR'=>'192.0.2.11']), $customerApp);
+            test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+            $dom = new DOMDocument();
+            @$dom->loadHTML((new ReflectionProperty(Response::class, 'body'))->getValue($response));
+            $xpath = new DOMXPath($dom);
+            test_assert_same(1.0, $xpath->evaluate('count(//*[@id="invoice-' . $invoice . '"])'));
+            test_assert_same('/services/' . $service, $xpath->evaluate('string(//*[@data-order-stage]//a[@class="order-service"]/@href)'));
+            return $xpath;
+        } finally {
+            $_SESSION = $session;
+        }
+    };
+    test_assert_same('unavailable', $orderSummary()->evaluate('string(//*[@data-order-stage]/@data-order-stage)'));
     test_assert_same(303, $submit($request));
+    $progress = $orderSummary();
+    test_assert_same('preparing', $progress->evaluate('string(//*[@data-order-stage]/@data-order-stage)'));
+    test_assert_same('Waived', $progress->evaluate('string(//*[@data-order-stage]//li[2]/small)'));
+    test_assert_same(0.0, $progress->evaluate('count(//*[@data-order-stage]//form[@action="/billing/checkout"])'));
+    test_assert_same(1.0, $progress->evaluate('count(//*[@data-order-stage]//a[@href="/billing/invoices/' . $invoice . '/summary"])'));
+    echo "[PASS] Customer order progress opens the original service and distinguishes a waiver from a payment\n";
     test_assert_same(null, $app->billing()->initialWaiverCandidate($service));
     test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $invoice, 2), RuntimeException::class, 'not awaiting payment');
     test_assert_same(0, $calls);
