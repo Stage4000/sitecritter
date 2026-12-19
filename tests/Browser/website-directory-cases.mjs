@@ -129,7 +129,7 @@ export function registerDirectoryCases(browser) {
             await enlarged.waitFor({state: 'visible'});
             assert.equal(await dialog.getByRole('link', {name: 'Edit homepage'}).getAttribute('href'), '/services/10/builder/pages/1#design');
             assert.equal(await dialog.getByRole('link', {name: 'Open in new tab'}).getAttribute('href'),
-                origin + '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3');
+                origin + '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3&preview_from=websites');
             for (const [name, pixels] of [['Desktop', 1200], ['Phone', 390]]) {
                 const device = dialog.getByRole('button', {name});
                 await device.press('Space');
@@ -157,7 +157,7 @@ export function registerDirectoryCases(browser) {
             assert.ok(await list.evaluate(link => document.activeElement === link));
             assert.ok(previews.length >= 2);
             for (const preview of previews) {
-                assert.match(preview.url, /\/services\/(10\/builder\/pages\/1|9\/builder\/pages\/3)\/preview\?embedded=1&reviewed_revision=[34]$/);
+                assert.match(preview.url, /\/services\/(10\/builder\/pages\/1|9\/builder\/pages\/3)\/preview\?embedded=1&reviewed_revision=[34]&preview_from=websites$/);
                 assert.equal(preview.status, 200);
                 assert.equal(preview.referrer, undefined);
                 assert.equal(preview.headers['Cache-Control'], 'private, no-store');
@@ -245,6 +245,39 @@ export function registerDirectoryCases(browser) {
         await first.press('Enter');
         await cards.waitFor();
         assert.deepEqual(previews, []);
+    });
+
+    test('Website directory returns a stale standalone homepage preview to Websites without JavaScript', async t => {
+        const {page, fern, fixture, previews} = await directory(t, browser(), {width: 390, script: false});
+        await page.goto(origin + '/websites?q=%2310');
+        const saved = fern.getByRole('link', {name: /Saved homepage/});
+        const before = await saved.getAttribute('href');
+        await fixture({control: 'peer'});
+        const [tab] = await Promise.all([page.context().waitForEvent('page'), saved.press('Enter')]);
+        await tab.getByRole('heading', {name: 'Saved preview changed'}).waitFor();
+        assert.equal(previews.at(-1).status, 409);
+        assert.equal(previews.at(-1).headers['Cache-Control'], 'private, no-store');
+        assert.match(previews.at(-1).headers['Content-Security-Policy'], /frame-ancestors 'self'/);
+        assert.match(await tab.getByRole('main').innerText(), /homepage changed.*Nothing was published/s);
+        const back = tab.getByRole('link', {name: 'Return to Websites', exact: true});
+        assert.equal(await back.getAttribute('href'), '/websites');
+        await back.press('Enter');
+        await tab.waitForURL(origin + '/websites');
+        const refreshed = tab.getByRole('article', {name: 'Fern & Field'}).getByRole('link', {name: /Saved homepage/});
+        assert.notEqual(await refreshed.getAttribute('href'), before);
+
+        const normal = before.replace('&preview_from=websites', '');
+        for (const path of [normal, normal + '&preview_from=https%3A%2F%2Foutside.invalid',
+            before.replace('embedded=1', 'embedded=0')]) {
+            const response = await fixture({path});
+            assert.equal(response.status, 409);
+            assert.match(response.body, /Reopen the release review/);
+            assert.doesNotMatch(response.body, /Return to Websites|outside\.invalid/);
+        }
+        await fixture({control: 'revoke'});
+        const revoked = await fixture({path: before});
+        assert.equal(revoked.status, 404);
+        assert.doesNotMatch(revoked.body, /Return to Websites|Fern & Field/);
     });
 
     test('Website directory removes a failed thumbnail without obscuring the rest of the site', async t => {
