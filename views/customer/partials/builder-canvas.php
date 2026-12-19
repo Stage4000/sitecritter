@@ -11,7 +11,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <?php if ($canvasHasHistory): ?>
         <link rel="stylesheet" href="/assets/builder-canvas-history.css?v=1">
     <?php endif; ?>
-    <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
