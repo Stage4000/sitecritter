@@ -10,19 +10,20 @@ $path = $source === null ? '/websites' : '/services/' . $source . '/switch-websi
 $defaultLayout = $source === null ? 'cards' : 'list';
 $layout = $directory['layout'] ?? $defaultLayout;
 $show = $directory['show'] ?? 'all';
+$fromTool = $directory['from_tool'];
 $filters = ['all' => 'All websites', 'builder' => 'In Builder', 'setup' => 'In setup', 'attention' => 'Needs attention'];
-$directoryUrl = static function (array $changes = []) use ($path, $tool, $search, $show, $layout, $defaultLayout): string {
-    $values = $changes + ['tool' => $tool, 'q' => $search, 'show' => $show, 'layout' => $layout];
-    $params = http_build_query(array_diff_assoc($values, ['tool' => 'overview', 'q' => '', 'show' => 'all', 'layout' => $defaultLayout]), '', '&', PHP_QUERY_RFC3986);
+$directoryUrl = static function (array $changes = []) use ($path, $tool, $search, $show, $layout, $defaultLayout, $fromTool): string {
+    $values = $changes + ['tool' => $tool, 'q' => $search, 'show' => $show, 'layout' => $layout, 'from_tool' => $fromTool];
+    $params = http_build_query(array_diff_assoc($values, ['tool' => 'overview', 'q' => '', 'show' => 'all', 'layout' => $defaultLayout, 'from_tool' => 'overview']), '', '&', PHP_QUERY_RFC3986);
     return $path . ($params !== '' ? '?' . $params : '') . '#website-results';
 };
 $hasPreview = false;
 ?>
 <div class="container site-workspace site-directory py-3">
     <link rel="stylesheet" href="/assets/website-directory.css?v=20261219">
-    <a class="directory-back" href="<?= $source === null ? '/dashboard#websites' : '/services/' . (int) $source ?>">
+    <a class="directory-back" href="<?= e($directory['back_url']) ?>">
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
-        <?= $source === null ? 'All services' : 'Back to website #' . (int) $source ?>
+        <?= e($directory['back_label']) ?>
     </a>
     <header>
         <div>
@@ -43,6 +44,7 @@ $hasPreview = false;
         <?php endif; ?>
     </header>
     <form method="get" action="<?= e($path) ?>#website-results" role="search" aria-label="Find a website" id="directory-search-form">
+        <?php if ($fromTool !== 'overview'): ?><input type="hidden" name="from_tool" value="<?= e($fromTool) ?>"><?php endif; ?>
         <?php if ($layout !== $defaultLayout): ?><input type="hidden" name="layout" value="<?= e($layout) ?>"><?php endif; ?>
         <?php if ($show !== 'all'): ?><input type="hidden" name="show" value="<?= e($show) ?>"><?php endif; ?>
         <div class="directory-controls">

@@ -70,6 +70,10 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (url.pathname === '/assets/first-homepage.css') {
             return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/first-homepage.css', import.meta.url)) });
         }
+        if (['/assets/website-directory.css', '/assets/website-directory.js'].includes(url.pathname)) {
+            return route.fulfill({contentType:url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
@@ -165,13 +169,39 @@ for (const [width, javaScriptEnabled] of [[768, false], [1200, true], [1280, fal
                 await toggle.press('Enter');
             }
             assert.equal(await link.isVisible(), true);
-            assert.equal(await link.getAttribute('href'), root + '/switch-website?tool=' + tool);
+            assert.equal(await link.getAttribute('href'), root + '/switch-website?tool=' + tool + '&from_tool=' + tool);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             if (width < 1280) {
                 await toggle.press('Space');
                 assert.equal(await link.isVisible(), false);
             }
         }
+    });
+}
+
+for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
+    test(`Cancelling a website switch returns to the original Messages tool at ${width}px`, async t => {
+        const {page, responses} = await environment(t, width, {javaScriptEnabled});
+        const source = origin + root + '/forms';
+        assert.equal((await page.goto(source + '?q=original-search')).status(), 200);
+        const nav = await menu(page);
+        await nav.getByRole('link', {name: 'Switch website', exact: true}).press('Enter');
+        await page.waitForURL(origin + root + '/switch-website?tool=messages&from_tool=messages');
+        await page.getByLabel('Open in', {exact: true}).selectOption('builder');
+        await page.getByRole('searchbox').fill('Second synthetic');
+        await page.getByRole('button', {name: 'Search', exact: true}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('tool') === 'builder' && url.searchParams.get('q') === 'Second synthetic');
+        await page.getByRole('link', {name: 'In Builder', exact: true}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('show') === 'builder');
+        assert.equal(new URL(page.url()).searchParams.get('from_tool'), 'messages');
+        const result = page.getByRole('article', {name: 'Second synthetic website'});
+        assert.equal(await result.getByRole('link', {name: /Edit website/}).getAttribute('href'), '/services/11/builder');
+        const back = page.getByRole('link', {name: 'Back to Messages', exact: true});
+        assert.equal(await back.getAttribute('href'), root + '/forms');
+        await fits(page);
+        await back.press('Enter');
+        await page.waitForURL(source);
+        assert.equal(responses.at(-1).status, 200);
     });
 }
 

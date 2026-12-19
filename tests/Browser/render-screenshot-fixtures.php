@@ -423,6 +423,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             $data['directory'] = [
                 'source' => $switching ? 10 : null, 'query' => '', 'tool' => $switching ? 'builder' : 'overview',
                 'label' => $switching ? 'Edit website' : 'Overview',
+                'from_tool' => $switching ? 'builder' : 'overview',
+                'back_url' => $switching ? '/services/10/builder' : '/dashboard#websites',
+                'back_label' => $switching ? 'Back to Builder' : 'All services',
                 'choices' => ['overview' => 'Overview', 'builder' => 'Edit website'],
                 'newer' => null, 'older' => null, 'notice' => '',
                 'sites' => [

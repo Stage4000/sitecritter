@@ -16,7 +16,7 @@ final class SiteNavigationView
             return '';
         }
         $tool = \App\Services\WebsiteDirectory::tool($section);
-        $href = '/services/' . $id . '/switch-website' . ($tool === 'overview' ? '' : '?tool=' . $tool);
+        $href = '/services/' . $id . '/switch-website' . ($tool === 'overview' ? '' : '?tool=' . $tool . '&from_tool=' . $tool);
         return '<a class="site-link" href="' . self::escape($href) . '">Switch website</a>' . PHP_EOL;
     }
 
