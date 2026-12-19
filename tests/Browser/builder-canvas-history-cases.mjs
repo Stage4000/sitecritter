@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {registerPageBlockCases} from './builder-canvas-page-blocks-cases.mjs';
 
 export function registerCanvasHistoryCases({test, fixture, mount, origin, publicOrigin, base}) {
+    registerPageBlockCases({test, fixture, mount, origin, publicOrigin, base});
     const path = base + '/pages/1';
     const endpoint = path + '/history';
     const token = 'authoring-release-token';

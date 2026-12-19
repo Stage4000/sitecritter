@@ -34,6 +34,25 @@ to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Copy blocks from another page
+
+1. Open **Pages → Copy blocks**. From **Add block**, choose **Select multiple**
+   and then **My pages**. These options appear when another saved public page
+   is available on the same site.
+2. Choose a page and select sections in its preview or search the list by
+   heading or type. On a phone, use **List** to search. Only visible blocks
+   are available. The picker uses the last saved version of the source page.
+3. Switch pages or choose **Browse** to mix in library blocks. Choose
+   **Review** on smaller screens. Use **Alt + ↑** or **Alt + ↓** on a selected
+   block to change the order. Pick an insertion point and choose **Preview**.
+4. Choose **Add** to place the group in your draft. **Undo** removes the
+   entire group. Save your changes and review the site before publishing.
+
+Each copy can be edited independently. A button that jumps to a section on
+the original page still links there. If that page changes while you are
+choosing blocks, save your draft and reopen the editor to get the latest
+version.
+
 ## Start a new page
 
 Choose **Browse designs** on an empty canvas or **Pages → New from design**
