@@ -7,6 +7,7 @@ import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
 import {createPageSettings} from './builder-canvas-page.js?v=6';
+import {connectPageFind} from './builder-canvas-find.js?v=1';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
 import {connectSiteDesign} from './builder-canvas-site.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
@@ -174,24 +175,26 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         mover?.cancel();
     }
     connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
-    connectPageHistory({
+    const draftTools = {
         dialog, form, render, read, payload, signal, saving, prepare, recovery,
+        select(next) {
+            inspect(next);
+            inspector.show('content');
+            picker.focus();
+        },
         apply(next, focus) {
             showPage(false);
             changeStack(() => recovery.apply(next, focus));
             inspector.show('content');
             picker.focus();
         },
-    });
+    };
+    connectPageHistory(draftTools);
+    connectPageFind(draftTools);
     const publish = connectReleasePanel({
-        form, dialog, saving, read, signal, prepare,
+        form, dialog, saving, read, signal, prepare, select: draftTools.select,
         frame: () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
             ? activeFrame?.contentDocument : null,
-        select(next) {
-            inspect(next);
-            inspector.show('content');
-            picker.focus();
-        },
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     let revealSitePart;

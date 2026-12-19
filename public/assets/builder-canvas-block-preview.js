@@ -1,0 +1,25 @@
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+
+// Both page history and text replacement compare a proposed block stack with
+// the current page settings. Keep them in the same script-free preview.
+export async function loadBlockFrame({render, signal, viewport, title, blocks}) {
+    const result = await render(signal, {view: 'editor', blocks});
+    if (signal.aborted) return;
+    if (result.issue) return {issue: result.issue};
+    const frame = previewFrame(title);
+    frame.hidden = true;
+    const loaded = new Promise(resolve => {
+        frame.addEventListener('load', resolve, {once: true});
+        signal.addEventListener('abort', resolve, {once: true});
+    });
+    frame.srcdoc = result.html;
+    viewport.replaceChildren(frame);
+    await loaded;
+    if (signal.aborted) return;
+    const doc = frame.contentDocument;
+    if (!doc?.querySelector('body > main') || doc.querySelector('script, form')) {
+        return {issue: 'The page preview could not be verified.'};
+    }
+    makeReadOnly(doc);
+    return {frame, doc};
+}
