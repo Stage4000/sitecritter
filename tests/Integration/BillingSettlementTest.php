@@ -1024,6 +1024,9 @@ try {
     }
     echo "[PASS] One overdue invoice emails its owner once while recording the event for both services\n";
 
+    $paidBuilder = require __DIR__ . '/fixtures/paid-builder-publication.php';
+    $paidBuilder($app);
+
     $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
@@ -1036,4 +1039,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 21; Failed: 0\n";
+echo "Passed: 22; Failed: 0\n";
