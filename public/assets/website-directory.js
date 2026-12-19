@@ -33,7 +33,7 @@
     const dialog = root?.querySelector('.directory-dialog');
     if (!dialog || !window.ResizeObserver || !window.IntersectionObserver || navigator.connection?.saveData) return;
 
-    const previewPath = /^(\/services\/[1-9]\d*\/builder\/pages\/[1-9]\d*)\/preview\?embedded=1&reviewed_revision=[1-9]\d*$/;
+    const previewPath = /^(\/services\/[1-9]\d*\/builder\/pages\/[1-9]\d*)\/preview\?embedded=1&reviewed_revision=[1-9]\d*&preview_from=websites$/;
     const stage = dialog.querySelector('.directory-stage');
     const paper = stage.firstElementChild;
     const message = dialog.querySelector('[role="status"]');

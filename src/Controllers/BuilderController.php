@@ -474,11 +474,15 @@ class BuilderController
 
         if ($document === []) {
             if ($font !== null) return new Response('', 404, $fontHeaders);
-            $reviewUrl = '/services/' . $serviceId . '/builder/releases#release-saved-pages';
+            $fromWebsites = $embedded && $request->input('preview_from') === 'websites';
+            $returnUrl = $fromWebsites ? '/websites' : '/services/' . $serviceId . '/builder/releases#release-saved-pages';
+            $returnText = $fromWebsites ? 'Return to Websites' : 'Reopen the release review';
+            $message = $fromWebsites ? 'This saved homepage changed since your website list was loaded.'
+                : 'This saved page changed after you opened the release review.';
             return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
                 . '<title>Saved preview changed</title><main><h1>Saved preview changed</h1>'
-                . '<p>This saved page changed after you opened the release review. Nothing was published.</p>'
-                . '<p><a href="' . $reviewUrl . '">Reopen the release review</a></p></main></html>',
+                . '<p>' . $message . ' Nothing was published.</p>'
+                . '<p><a href="' . $returnUrl . '">' . $returnText . '</a></p></main></html>',
                 409, $previewHeaders);
         }
 

@@ -154,7 +154,7 @@ $hasPreview = false;
                                     <?php if ($home !== null):
                                         $hasPreview = true;
                                         $editor = $base . '/builder/pages/' . $home['id'];
-                                        $url = $editor . '/preview?embedded=1&reviewed_revision=' . $home['revision'];
+                                        $url = $editor . '/preview?embedded=1&reviewed_revision=' . $home['revision'] . '&preview_from=websites';
                                     ?>
                                         <a class="directory-preview" href="<?= e($url) ?>" target="_blank" rel="noopener noreferrer">
                                             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
@@ -242,6 +242,6 @@ $hasPreview = false;
         </dialog>
     <?php endif; ?>
     <?php if ($source === null || $hasPreview): ?>
-        <script defer src="/assets/website-directory.js"></script>
+        <script defer src="/assets/website-directory.js?v=20261219"></script>
     <?php endif; ?>
 </div>
