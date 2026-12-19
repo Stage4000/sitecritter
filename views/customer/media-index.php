@@ -100,9 +100,37 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
         <p>Choose a photo for <strong><?= e($nativeProduct['name']) ?></strong>. This opens its saved product draft in this tab. Save that draft to keep the photo. Save any product text before opening Media.</p>
     <?php endif; ?>
     <div class="media-actions">
-    <details class="media-upload" <?= $notice !== '' || ($assets === [] && !$filtered && !$hasCursor) ? 'open' : '' ?>>
+    <?php if (!$picker && $nativeProduct === null): ?>
+        <div class="media-batch" hidden>
+            <div class="media-batch-bar">
+                <button type="button" class="btn btn-primary" data-batch-open aria-haspopup="dialog">
+                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M10 13V2m-5 5 5-5 5 5M2 12v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+                    <span>Upload photos</span>
+                </button>
+                <span data-batch-hint hidden></span>
+            </div>
+            <div class="media-batch-receipt" role="status" hidden></div>
+            <template data-batch-template>
+                <dialog class="media-batch-dialog" aria-labelledby="batch-title">
+                    <div class="media-batch-heading">
+                        <div>
+                            <p><?= e((string) $website['name']) ?> · Media</p>
+                            <h2 id="batch-title">Upload photos</h2>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary" data-batch-close>Close</button>
+                    </div>
+                    <?php require __DIR__ . '/partials/media-photo-queue.php'; ?>
+                    <div class="media-batch-footer">
+                        <span data-batch-status role="status"></span>
+                        <button type="button" class="btn btn-primary" data-batch-apply disabled>Upload photos</button>
+                    </div>
+                </dialog>
+            </template>
+        </div>
+    <?php endif; ?>
+    <details class="media-upload" <?= $notice !== '' ? 'open' : ($assets === [] && !$filtered && !$hasCursor ? 'open data-empty-library' : '') ?>>
         <summary>Add an image</summary>
-        <form method="post" action="<?= e($mediaBase) ?>" enctype="multipart/form-data" data-media-upload <?= $notice !== '' && $description !== '' ? 'data-workspace-unsaved="true"' : '' ?>>
+        <form method="post" action="<?= e($mediaBase) ?>" enctype="multipart/form-data" data-media-upload data-service-id="<?= (int) $service['id'] ?>" <?= $notice !== '' && $description !== '' ? 'data-workspace-unsaved="true"' : '' ?>>
             <?= csrf_input() ?>
             <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= e((string) $nativeProduct['id']) ?>"><?php endif; ?>
             <p class="media-public-note"><strong>Website images are public files.</strong> Only upload images you have permission to share. Keep private documents and personal records out of this library.</p>
@@ -252,3 +280,7 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
 </section>
 <link rel="stylesheet" href="/assets/media-library.css?v=gallery-2">
 <script src="/assets/media-picker.js?v=gallery-2" defer></script>
+<?php if (!$picker && $nativeProduct === null): ?>
+    <link rel="stylesheet" href="/assets/media-photo-queue.css">
+    <script type="module" src="/assets/media-batch-upload.js"></script>
+<?php endif; ?>

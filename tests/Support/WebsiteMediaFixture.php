@@ -146,7 +146,9 @@ final class WebsiteMediaFixture
                 ? (int) file_get_contents($root.'/project-export-pin') : 0,
             'builder' => ['release_bindings' => is_file($root.'/checked-project-fixture') ? [
                 13=>['website_id'=>23,'customer_id'=>1,'origin'=>'https://fresh-project.example.invalid'],
-            ] : []],
+            ] : (is_file($root . '/gallery-release-fixture') ? [
+                10 => ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://gallery.example.invalid'],
+            ] : [])],
         ], $root, $managed);
     }
 

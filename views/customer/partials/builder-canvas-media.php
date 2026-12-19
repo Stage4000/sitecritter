@@ -1,5 +1,9 @@
 <template data-media-dialog>
     <dialog class="visual-media" aria-labelledby="media-heading">
+        <link rel="stylesheet" href="/assets/media-photo-queue.css">
+        <template data-gallery-queue>
+            <?php require __DIR__ . '/media-photo-queue.php'; ?>
+        </template>
         <header>
             <h2 id="media-heading">Choose an image</h2>
             <button type="button" class="studio-button" data-media-close aria-label="Close image library">
@@ -58,7 +62,7 @@
                     <span class="studio-label">Library description (optional)</span>
                     <input type="text" maxlength="255" autocomplete="off" placeholder="Describe what the image shows">
                 </label>
-                <p>Uploading saves the file to this site’s library. You’ll choose when to add it to the page.</p>
+                <p>Website images are public files. Uploading saves this image to Media. You’ll choose when to add it to the page.</p>
             </section>
             <aside class="media-selection" aria-label="Image selection">
                 <div class="media-preview">

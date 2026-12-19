@@ -18,6 +18,7 @@ if (PHP_SAPI === 'cli-server') {
     $request = App\Http\Request::capture();
     $path = $request->path();
     $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
+    array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'media-batch-upload.js', 'builder-canvas-media-source.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
@@ -398,10 +399,28 @@ try {
                     file_put_contents($bindingMarker,'isolated-checked-project');
                 }
                 break;
+            case 'gallery-checked':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                    $pdo->exec("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+                        INSERT INTO domains (service_id,customer_id,domain_name,is_primary,status)
+                        VALUES(10,1,'gallery.example.invalid',1,'dns_ready')");
+                } else {
+                    $pdo->exec("INSERT INTO domains (service_id,customer_id,domain_name,is_primary,status,created_at,updated_at)
+                        VALUES(10,1,'gallery.example.invalid',1,'dns_ready',NOW(),NOW())");
+                }
+                $fixture->source->builder()->saveDraft(1, 10, $fixture->builder->contactPageId, [
+                    'title' => 'Contact', 'slug' => '/contact', 'hero_heading' => 'Visit the studio',
+                    'hero_body' => 'Drop by the flower studio on Saturday mornings from 9 to noon.',
+                ], null);
+                file_put_contents($fixture->root . '/gallery-release-fixture', 'isolated-gallery');
+                break;
+            case 'gallery-public':
             case 'project-public':
                 $app=WebsiteMediaFixture::open($fixture->root,$servers[0][2]);
                 $http = new App\Hosting\CheckedBuilderReleaseHttp(new App\Services\BuilderRedirectPublication($app));
-                $response = $http->respond(1,13,'fresh-project.example.invalid','GET',(string)$command['path']);
+                $response = $command['op'] === 'gallery-public'
+                    ? $http->respond(1, 10, 'gallery.example.invalid', 'GET', (string) $command['path'])
+                    : $http->respond(1, 13, 'fresh-project.example.invalid', 'GET', (string) $command['path']);
                 $result = ['status'=>(new ReflectionProperty($response,'status'))->getValue($response),
                     'headers'=>(new ReflectionProperty($response,'headers'))->getValue($response),
                     'body'=>base64_encode((new ReflectionProperty($response,'body'))->getValue($response))]; break;

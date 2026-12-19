@@ -1,6 +1,7 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
 import {mediaGrid} from './builder-canvas-media-grid.js?v=1';
 import {mediaUpload} from './builder-canvas-media-upload.js?v=1';
+import {photoQueue} from './media-photo-queue.js';
 
 export function openImageLibrary({dialog, form, signal, pick, upload, files, current, refresh}) {
     const source = mediaSource(form);
@@ -18,7 +19,7 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
     let uploading = false;
     const message = text => { find('[data-media-message]').textContent = text; };
     const grid = mediaGrid(panel, source, {pick, selected, toggle, chooseSource});
-    const uploader = mediaUpload(panel, source, {
+    const uploader = pick.adding ? galleryUploads() : mediaUpload(panel, source, {
         signal: lifetime.signal, preview, message,
         busy(value) {
             for (const tab of tabs) tab.disabled = value;
@@ -36,6 +37,45 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
             apply.focus();
         },
     });
+
+    function galleryUploads() {
+        const host = find('[data-gallery-queue]').content.firstElementChild.cloneNode(true);
+        find('.media-upload').replaceWith(host);
+        let pending = 0;
+        const queue = photoQueue(host, {
+            source, current, signal: lifetime.signal, button: apply,
+            library: '/services/' + form.dataset.serviceId + '/media',
+            capacity: () => pick.limit - selected.size,
+            changed(state) {
+                pending = state.pending;
+                for (const tab of tabs) tab.disabled = state.running || pending > 0;
+                panel.setAttribute('aria-busy', String(state.running));
+                find('[data-media-cancel]').textContent = pending ? 'Discard queue' : 'Cancel';
+                message(state.running ? 'Closing may still save the current photo to Media.'
+                    : pending ? 'Closing discards unsent files. Confirmed photos stay in Media.' : '');
+            },
+            saved({asset, reused}) {
+                pick.rememberUpload(asset);
+                if (pick.paths.includes(asset.public_path)) return 'Already in this gallery';
+                if (selected.has(asset.public_path)) return 'Already selected';
+                selected.set(asset.public_path, asset);
+                return reused ? 'Found in Media' : 'Saved to Media';
+            },
+            complete(receipts, cleared = false) {
+                const reused = receipts.filter(item => item.reused).length;
+                chooseSource('site');
+                const result = reused ? reused + ' already in Media. ' : 'Upload complete. ';
+                message((cleared ? 'Remaining files cleared. ' : result)
+                    + (selected.size ? 'Review your selection before adding it.' : 'These photos are already in your gallery.'));
+                (selected.size ? apply : find('input[type="search"]')).focus();
+            },
+        });
+        return {
+            ...queue,
+            // Returning to Upload starts another review. Confirmed items stay selected.
+            paint() { if (!pending) queue.reset(); },
+        };
+    }
 
     function preview(path, name, size) {
         previewImage.hidden = !path;
@@ -59,7 +99,10 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         const latest = entries.at(-1);
         const count = entries.length;
         grid.paint();
-        preview(latest?.public_path, latest?.original_name);
+        const sorting = pick.adding && count > 1;
+        find('.media-selection').classList.toggle('has-gallery-order', sorting);
+        if (sorting) preview(null, count + ' of ' + pick.limit + ' photos selected');
+        else preview(latest?.public_path, latest?.original_name);
         find('[data-media-description]').hidden = !latest || pick.gallery || pick.logo === true;
         apply.disabled = !count;
         apply.textContent = pick.adding ? (count ? 'Add ' + count + (count === 1 ? ' photo' : ' photos') : 'Add photos')
@@ -68,7 +111,7 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
             apply.textContent = 'Use logo';
             help.textContent = 'Your brand name will describe the logo. Save the header to use it across the site.';
         } else if (pick.adding) {
-            help.textContent = count ? 'Added in selection order. Select a thumbnail below to remove it.'
+            help.textContent = count ? 'Use the arrows to reorder. Select a thumbnail to remove it.'
                 : 'Choose up to ' + pick.limit + (pick.limit === 1 ? ' photo.' : ' photos in order.');
         } else if (pick.gallery) {
             help.textContent = 'Replacing this photo clears its caption, description override and focus point.';
@@ -78,18 +121,47 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         order.hidden = !pick.adding || !count;
         order.replaceChildren();
         if (!order.hidden) entries.forEach((item, index) => {
+            const row = document.createElement('div');
+            row.className = 'gallery-choice';
+            const name = document.createElement('bdi');
+            name.textContent = (index + 1) + '. ' + item.original_name;
+            name.title = item.original_name;
             const button = document.createElement('button');
             button.type = 'button';
             button.setAttribute('aria-label', 'Remove selection ' + (index + 1) + ', ' + item.original_name);
+            button.title = 'Remove ' + item.original_name;
             const image = document.createElement('img');
             image.src = item.public_path;
             image.alt = '';
             button.append(image);
             button.addEventListener('click', () => {
                 toggle(item);
-                (order.children[index] || order.lastElementChild || find('input[type="search"]')).focus();
+                ((order.children[index] || order.lastElementChild)?.querySelector('button') || find('input[type="search"]')).focus();
             });
-            order.append(button);
+            row.append(button, name);
+            for (const step of [-1, 1]) {
+                const move = document.createElement('button');
+                move.type = 'button';
+                move.textContent = step < 0 ? '↑' : '↓';
+                const label = step < 0 ? 'earlier' : 'later';
+                move.title = 'Move ' + label;
+                move.setAttribute('aria-label', 'Move selection ' + (index + 1) + ' ' + label + ', ' + item.original_name);
+                move.disabled = !entries[index + step];
+                move.addEventListener('click', () => {
+                    const target = index + step;
+                    entries.splice(index, 1);
+                    entries.splice(target, 0, item);
+                    selected.clear();
+                    for (const entry of entries) selected.set(entry.public_path, entry);
+                    paintSelection();
+                    const next = order.children[target].querySelectorAll('button');
+                    const same = next[step < 0 ? 1 : 2];
+                    (same.disabled ? next[0] : same).focus();
+                    message(item.original_name + ' moved to position ' + (target + 1) + '.');
+                });
+                row.append(move);
+            }
+            order.append(row);
         });
         find('[data-source="upload"]').disabled = pick.adding && count === pick.limit;
     }
@@ -111,7 +183,8 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.source === key));
         uploading = key === 'upload';
         find('.media-browser').hidden = uploading;
-        find('.media-upload').hidden = !uploading;
+        find(pick.adding ? '.photo-queue' : '.media-upload').hidden = !uploading;
+        find('.media-selection').hidden = uploading && pick.adding;
         find('.media-content').scrollTop = 0;
         message('');
         if (uploading) {
@@ -135,7 +208,9 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         if (!signal.aborted) refresh(applied === true);
     }
 
-    for (const tab of tabs) tab.addEventListener('click', () => chooseSource(tab.dataset.source));
+    for (const tab of tabs) tab.addEventListener('click', () => {
+        if (tab.getAttribute('aria-pressed') !== 'true') chooseSource(tab.dataset.source);
+    });
     apply.addEventListener('click', () => {
         if (!current()) {
             message('This block changed. Close and reopen the image library.');

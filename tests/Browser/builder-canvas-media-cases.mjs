@@ -124,6 +124,82 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         assert.deepEqual(writes(), []);
     });
 
+    test('Gallery upload stops at a wrong-site receipt and retains only confirmed photos for explicit placement', async t => {
+        const gallery = {type: 'gallery', heading: 'Workshops', items: [studio]};
+        const {page, call, stack, ready, writes, browse, picker, choose} = await setup(t, [gallery], 390);
+        const before = await stack();
+        const {bytes} = await call({photo: true});
+        const file = {name: asset.original_name, mimeType: 'image/png', buffer: bytes};
+        const calls = [];
+        await page.route(endpoint, route => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            calls.push(route.request());
+            if (calls.length === 1) return route.fulfill({json: {service: 10, asset, reused: true}});
+            return route.fulfill({json: {service: 11, reused: false,
+                asset: {...asset, public_path: '/uploads/service-11/foreign.png', original_name: 'Other tenant.png'}}});
+        });
+        await browse('Add photos', true);
+        const input = picker.locator('input[type=file]');
+        await input.setInputFiles(Array.from({length: 12}, () => file));
+        assert.match(await picker.locator('.queue-notice').innerText(), /Only 11 photos/);
+        assert.equal(await picker.locator('.queue-row').count(), 0);
+        await input.setInputFiles([file, {...file, name: 'Second.png'}, {...file, name: 'Third.png'}]);
+        assert.equal(await button(picker, 'Site images').isDisabled(), true);
+        assert.equal(calls.length, 0);
+        await choose('Upload 3 photos');
+        await button(picker, 'Retry and continue').waitFor();
+        assert.equal(calls.length, 2);
+        assert.doesNotMatch(await picker.innerText(), /Other tenant/);
+        const check = picker.getByRole('link', {name: /Check Media/});
+        assert.equal(await check.getAttribute('href'), '/services/10/media');
+        assert.equal(await check.getAttribute('target'), '_blank');
+        assert.deepEqual(await stack(), before);
+        await choose('Clear remaining');
+        await button(picker, 'Add 1 photo').waitFor();
+        assert.equal(await picker.locator('.gallery-choice').count(), 1);
+        await choose('Add 1 photo');
+        await ready();
+        assert.deepEqual((await stack())[0].items, [studio, sample]);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Gallery upload pauses after one request and duplicate receipts never add a second copy', async t => {
+        const gallery = {type: 'gallery', heading: 'Workshops', items: [studio]};
+        const {page, call, stack, writes, browse, picker, choose} = await setup(t, [gallery], 320);
+        const before = await stack();
+        const {bytes} = await call({photo: true});
+        const file = {name: asset.original_name, mimeType: 'image/png', buffer: bytes};
+        let finish;
+        const gate = new Promise(resolve => { finish = resolve; });
+        let sent = 0;
+        await page.route(endpoint, async route => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            if (++sent === 1) await gate;
+            return route.fulfill({json: {service: 10, asset, reused: true}});
+        });
+        await browse('Add photos', true);
+        await picker.locator('input[type=file]').setInputFiles([file, file]);
+        await choose('Upload 2 photos');
+        await picker.locator('.queue-row').last().scrollIntoViewIfNeeded();
+        const stop = button(picker, 'Stop after this photo');
+        assert.ok(await stop.evaluate(el => {
+            const bounds = el.getBoundingClientRect();
+            return bounds.top >= 0 && document.elementFromPoint(bounds.x + 8, bounds.y + 8) === el;
+        }));
+        await choose('Stop after this photo');
+        finish();
+        await picker.locator('.queue-notice').filter({hasText: 'Paused.'}).waitFor();
+        assert.equal(sent, 1);
+        await choose('Upload 1 photo');
+        await button(picker, 'Add 1 photo').waitFor();
+        assert.equal(sent, 2);
+        assert.equal(await picker.locator('.gallery-choice').count(), 1);
+        await page.keyboard.press('Escape');
+        await picker.waitFor({state: 'hidden'});
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
     test('Canvas image library sends just the picked file, description and CSRF, then waits for a placement decision', async t => {
         const cards = [{type: 'cards', heading: 'Visits', items: [
             {heading: 'Workshop', body: 'One afternoon.', image_url: cabin, image_alt: 'Keep me'},

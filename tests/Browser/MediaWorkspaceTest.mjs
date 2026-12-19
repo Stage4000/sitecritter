@@ -6,6 +6,7 @@ import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
 import './builder-import-cancel-cases.mjs';
 import './media-library-cases.mjs';
+import './media-batch-cases.mjs';
 
 test('a chooser rejects controls replaced by a Builder redraw without changing the draft', {timeout:30000},async t=>{
     const {page,context,control,origin}=await environment(t);
@@ -232,12 +233,15 @@ test('the library searches literal names paginates and keeps two same-owner site
     assert.equal(await page.locator('.media-card').count(), 24);
     assert.equal(await page.getByText('Only the second website.png', {exact: true}).count(), 0);
     await page.getByRole('link', {name: 'Older images', exact: true}).press('Enter');
+    await page.waitForURL(url => url.searchParams.has('before'), {waitUntil: 'load'});
     assert.equal(await page.locator('.media-card').count(), 4);
     await page.getByRole('link', {name: 'Newest images', exact: true}).press('Enter');
+    await page.waitForURL(origin + '/services/10/media', {waitUntil: 'load'});
     await page.getByLabel('Search image names and descriptions', {exact: true}).fill('100%_');
     await page.getByRole('button', {name: 'Search images', exact: true}).press('Enter');
-    assert.equal(await page.locator('.media-card').count(), 1);
+    await page.waitForURL(url => url.searchParams.get('q') === '100%_', {waitUntil: 'load'});
     await page.getByRole('heading', {name: '100%_literal.png', exact: true}).waitFor();
+    assert.equal(await page.locator('.media-card').count(), 1);
     await page.getByLabel('Search image names and descriptions', {exact: true}).fill('not found');
     await page.getByRole('button', {name: 'Search images', exact: true}).press('Enter');
     await page.getByRole('heading', {name: 'No matching images'}).waitFor();
