@@ -65,6 +65,7 @@ final class BuilderBlockStack
 
         $blocks = [];
         $hasForm = false;
+        $anchors = [];
         $position = 0;
         foreach ($rows as $row) {
             ++$position;
@@ -78,6 +79,17 @@ final class BuilderBlockStack
                 'heading' => self::text($row->heading ?? '', 300, $position),
                 'style' => $style,
             ];
+            if (property_exists($row, 'anchor')) {
+                $anchor = self::sectionAnchor($row->anchor);
+                if ($anchor === null || $type === 'form') {
+                    self::invalid('Check the section link in block ' . $position . '. Contact forms use #contact.');
+                }
+                if (isset($anchors[$anchor])) {
+                    self::invalid('Blocks ' . $anchors[$anchor] . ' and ' . $position . ' need different section links.');
+                }
+                $anchors[$anchor] = $position;
+                $block['anchor'] = $anchor;
+            }
             if (property_exists($row, 'draft_only')) {
                 $draftOnly = self::flag($row->draft_only, $position);
                 if ($draftOnly && $type === 'form') {
@@ -285,6 +297,41 @@ final class BuilderBlockStack
         );
     }
 
+    /** Namespaced fragments stay independent of headings, order and built-in page IDs. */
+    private static function sectionAnchor(mixed $name): ?string
+    {
+        return is_string($name) && strlen($name) <= 56
+            && preg_match('/\Asection-[a-z0-9]+(?:-[a-z0-9]+)*\z/', $name) === 1 ? $name : null;
+    }
+
+    /**
+     * Rendering and suggestions may read a stored revision without parsing a new submission.
+     * Never advertise a hidden block or give an ambiguous ID to the first block in a pair.
+     *
+     * @param array<mixed> $sections
+     * @return array<int, string>
+     */
+    public static function sectionAnchors(array $sections): array
+    {
+        $names = [];
+        $visible = [];
+        foreach ($sections as $index => $block) {
+            if (!is_int($index) || !is_array($block) || ($block['type'] ?? '') === 'form'
+                || !in_array($block['type'] ?? null, self::TYPES, true)) {
+                continue;
+            }
+            $name = self::sectionAnchor($block['anchor'] ?? null);
+            if ($name === null) continue;
+            if (isset($names[$name])) {
+                unset($visible[$names[$name]]);
+                continue;
+            }
+            $names[$name] = $index;
+            if (($block['draft_only'] ?? false) !== true) $visible[$index] = $name;
+        }
+        return $visible;
+    }
+
     private static function blockType(mixed $row): ?string
     {
         $name = $row instanceof \stdClass ? self::optionString($row->type ?? null) : null;
@@ -366,12 +413,18 @@ final class BuilderBlockStack
             return null;
         }
         $result = [];
+        $anchors = [];
         foreach (array_slice($rows, 0, self::MAX_BLOCKS) as $row) {
             $type = self::blockType($row);
             if (!$row instanceof \stdClass || $type === null) {
                 continue;
             }
             $block = ['type' => $type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [], $type)];
+            $anchor = self::sectionAnchor($row->anchor ?? null);
+            if ($type !== 'form' && $anchor !== null && !isset($anchors[$anchor])) {
+                $anchors[$anchor] = true;
+                $block['anchor'] = $anchor;
+            }
             if ($type !== 'form' && ($row->draft_only ?? null) === true) {
                 $block['draft_only'] = true;
             }

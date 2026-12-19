@@ -1,5 +1,7 @@
+import {sectionPicker} from './builder-canvas-section-picker.js?v=1';
+
 // The page form owns the URL, validation and Undo history. Only Apply writes
-// through that existing input. Browsing never follows or requests a link.
+// to the draft. Browsing never follows or requests a link.
 const unsafe = value => /[\u0000-\u0020\u007f\\]/.test(value) || value.startsWith('//');
 
 function candidate(kind, field) {
@@ -28,13 +30,24 @@ function candidate(kind, field) {
     }
 }
 
-function describe(input, caption, picker) {
+function optionTitle(option) {
+    const suffix = ' · ' + option.value;
+    return option.label.endsWith(suffix) ? option.label.slice(0, -suffix.length) : option.label;
+}
+
+function describe(input, caption, picker, sections) {
     const url = input.value.trim();
     if (!url) return caption ? 'Add a link to show this button.' : '';
     if (unsafe(url) || (/^[^/?#]*:/.test(url) && !/^(https?:\/\/|mailto:|tel:)/i.test(url))) {
         return 'Use a page, web address, email or phone link.';
     }
     if (!caption) return 'Add button text to show this link.';
+    if (url.startsWith('#section-')) return sections.describe(url);
+    if (url.startsWith('/') && url.includes('#section-')) {
+        picker.dispatchEvent(new Event('builder:link-options'));
+        const saved = [...picker.options].find(option => option.value === url);
+        if (saved) return 'On this site · ' + optionTitle(saved);
+    }
     if (url === '#contact') {
         picker.dispatchEvent(new Event('builder:link-options'));
         return picker.dataset.contact === 'true' ? 'Contact form on this page'
@@ -46,7 +59,7 @@ function describe(input, caption, picker) {
     return '';
 }
 
-function chooseLink(dialog, input, caption, picker) {
+function chooseLink(dialog, input, caption, picker, sections) {
     const panel = dialog.querySelector('[data-link-dialog]').content.firstElementChild.cloneNode(true);
     const find = selector => panel.querySelector(selector);
     const search = find('[data-link-search]');
@@ -62,7 +75,7 @@ function chooseLink(dialog, input, caption, picker) {
     picker.dispatchEvent(new Event('builder:link-options'));
     const choices = [...picker.options].filter(option => option.value && !option.disabled);
     const local = choices.some(option => option.value === url);
-    let kind = local || url === '#contact' || (!url && choices.length) ? 'page'
+    let kind = url.startsWith('#section-') ? 'section' : local || url === '#contact' || (!url && choices.length) ? 'page'
         : /^mailto:/i.test(url) ? 'email' : /^tel:/i.test(url) ? 'phone' : 'web';
     if (fields[kind]) fields[kind].value = url.replace(/^(mailto:|tel:)/i, '');
     const hints = {
@@ -76,9 +89,15 @@ function chooseLink(dialog, input, caption, picker) {
         phone: 'Use digits with an optional + at the start.',
     };
     let pending = '';
+    const section = sectionPicker({panel, sections, picker, original, update, close, shortcuts});
+    const currentField = () => kind === 'section' ? section.search : fields[kind] || search;
 
     function update() {
-        if (kind === 'page') {
+        if (kind === 'section') {
+            const {url, hint} = section.choice();
+            pending = url;
+            help.textContent = hint;
+        } else if (kind === 'page') {
             const selected = list.querySelector('input:checked');
             pending = selected?.value || '';
             help.textContent = !choices.length ? 'No other saved pages or contact form yet. Try a web address instead.'
@@ -111,8 +130,7 @@ function chooseLink(dialog, input, caption, picker) {
             radio.checked = option.value === selected;
             const title = document.createElement('strong');
             const path = document.createElement('span');
-            const suffix = ' · ' + option.value;
-            title.textContent = option.label.endsWith(suffix) ? option.label.slice(0, -suffix.length) : option.label;
+            title.textContent = optionTitle(option);
             path.textContent = option.value;
             row.append(radio, title, path);
             list.append(row);
@@ -127,19 +145,30 @@ function chooseLink(dialog, input, caption, picker) {
         }
         for (const [key, field] of Object.entries(fields)) field.parentElement.hidden = key !== kind;
         find('[data-link-page]').hidden = kind !== 'page';
+        section.show(kind === 'section');
         update();
     }
 
     function close() {
+        section.stop();
+        sections.signal.removeEventListener('abort', close);
         panel.close();
         panel.remove();
     }
 
     function use() {
         if (apply.disabled) return;
-        if (!input.isConnected || input.value !== original) {
+        if (!input.isConnected || input.value !== original || dialog.classList.contains('visual-no-links')) {
             help.textContent = 'The link changed. Cancel and reopen the current link.';
             apply.disabled = true;
+            return;
+        }
+        if (kind === 'section') {
+            const issue = section.apply();
+            if (issue) {
+                help.textContent = issue;
+                apply.disabled = true;
+            }
             return;
         }
         close();
@@ -150,7 +179,7 @@ function chooseLink(dialog, input, caption, picker) {
     for (const button of panel.querySelectorAll('[data-link-kind]')) {
         button.addEventListener('click', () => {
             show(button.dataset.linkKind);
-            (fields[kind] || search).focus();
+            currentField().focus();
         });
     }
     search.addEventListener('input', filter);
@@ -168,7 +197,7 @@ function chooseLink(dialog, input, caption, picker) {
         event.preventDefault();
         close();
     });
-    panel.addEventListener('keydown', event => {
+    function shortcuts(event) {
         event.stopPropagation();
         if (event.isComposing) return;
         if (event.key === 'Escape') {
@@ -183,15 +212,17 @@ function chooseLink(dialog, input, caption, picker) {
             event.preventDefault();
             use();
         }
-    });
+    }
+    panel.addEventListener('keydown', shortcuts);
+    sections.signal.addEventListener('abort', close, {once: true});
     filter();
     show(kind);
-    (fields[kind] || search).autofocus = true;
+    currentField().autofocus = true;
     dialog.append(panel);
     panel.showModal();
 }
 
-export function connectLinkSettings(dialog, content, signal) {
+export function connectLinkSettings(dialog, content, signal, sections) {
     const template = dialog.querySelector('[data-link-tools]');
     const groups = () => content.querySelectorAll('.studio-destination');
     const caption = group => group.previousElementSibling?.querySelector('input')?.value.trim() || '';
@@ -199,7 +230,7 @@ export function connectLinkSettings(dialog, content, signal) {
         const button = event.target.closest('[data-edit-link]');
         if (!button) return;
         const group = button.closest('.studio-destination');
-        chooseLink(dialog, group.querySelector('input'), caption(group), group.querySelector('select'));
+        chooseLink(dialog, group.querySelector('input'), caption(group), group.querySelector('select'), sections);
     }, {signal});
     return {
         sync() {
@@ -211,7 +242,7 @@ export function connectLinkSettings(dialog, content, signal) {
                     picker.options[0].label = 'Site links…';
                 }
                 const note = group.querySelector('[data-link-summary]');
-                const message = describe(group.querySelector('input'), caption(group), picker);
+                const message = describe(group.querySelector('input'), caption(group), picker, sections);
                 if (note.textContent !== message) note.textContent = message;
             }
         },
