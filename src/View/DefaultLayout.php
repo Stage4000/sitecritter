@@ -190,7 +190,8 @@ final class DefaultLayout
                 <?php if (!empty($customerManagementNav)): ?>
                     <nav class="site-header site-customer-nav" aria-label="Customer management">
                         <p class="site-sidebar-label">Manage services</p>
-                        <a class="nav-link" href="/dashboard#websites"><?= $panelIcon('websites') ?>Websites</a>
+                        <?php $websitesPath = PlatformSuperAdmin::isDirectSession() ? '/websites' : '/dashboard#websites'; ?>
+                        <a class="nav-link" href="<?= $websitesPath ?>"<?= $panelNavCurrent($websitesPath) ?>><?= $panelIcon('websites') ?>Websites</a>
                         <a class="nav-link" href="/dashboard#domains"><?= $panelIcon('domains') ?>Domains</a>
                         <a class="nav-link" href="/dashboard#email"><?= $panelIcon('email') ?>Email</a>
                         <p class="site-sidebar-label">Billing</p>

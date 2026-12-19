@@ -82,6 +82,7 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
         assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);
         assert.deepEqual(await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('href'))),links[mode]);
         assert.equal(await menu.locator('nav[aria-label="Customer management"]').count(),['customer','preview'].includes(mode)?1:0);
+        if (mode === 'preview') assert.equal(await menu.getByRole('link', {name: 'Websites'}).getAttribute('href'), '/dashboard#websites');
         assert.ok((await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().height))).every(n=>n>=44));
         const form=navigation.locator('form');
         assert.equal(await form.getAttribute('method'),'post');assert.equal(await form.getAttribute('action'),mode==='support'?'/admin/customer-support/end':'/logout');
@@ -384,7 +385,7 @@ for(const [width,javascript] of [[390,false],[390,true],[1440,true]]){
         const {page,menu}=await environment(t,{mode:'customer',surface:'dashboard',width,javascript});
         await openPanelMenu(menu);
         const management=menu.getByRole('navigation',{name:'Customer management',exact:true});
-        assert.equal(await management.getByRole('link',{name:'Websites',exact:true}).getAttribute('href'),'/dashboard#websites');
+        assert.equal(await management.getByRole('link',{name:'Websites',exact:true}).getAttribute('href'),'/websites');
         const billing=page.locator('.site-dashboard-account-records');
         assert.equal(await billing.evaluate(el=>el.open),true,'First-time billing targets are available to direct links.');
         assert.equal(await billing.getByRole('link',{name:'Explore plans',exact:true}).getAttribute('href'),'/catalog');
@@ -538,8 +539,14 @@ for (const [width, javascript] of [[320, false], [390, true], [1200, false]]) {
         for (const [name, id] of [['Websites', 'websites'], ['Domains', 'domains'], ['Email', 'email']]) {
             if (!await menu.evaluate(el => el.open)) await openPanelMenu(menu);
             const link = menu.getByRole('navigation', {name: 'Customer management'}).getByRole('link', {name, exact: true});
-            await link.press('Enter');
-            await page.waitForURL(origin + '/dashboard#' + id);
+            if (id === 'websites') {
+                assert.equal(await link.getAttribute('href'), '/websites');
+                // The directory's All services link still targets the native setup answer.
+                await page.goto(origin + '/dashboard#websites');
+            } else {
+                await link.press('Enter');
+                await page.waitForURL(origin + '/dashboard#' + id);
+            }
             const answer = page.locator('summary#' + id);
             await page.locator('summary#' + id + ':focus').waitFor({timeout: 3000});
             assert.ok((await answer.boundingBox()).height >= 44);

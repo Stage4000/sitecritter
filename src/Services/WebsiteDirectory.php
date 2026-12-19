@@ -7,10 +7,19 @@ namespace App\Services;
 use App\Http\Request;
 use PDO;
 
-/** Read-only links between an owner's websites. No global "active site" session state. */
+/**
+ * Read-only links between an owner's websites. No global "active site" session state.
+ * @phpstan-import-type Activity from WebsiteDirectoryPages
+ */
 final class WebsiteDirectory
 {
     private const PAGE_SIZE = 12;
+
+    private const FILTERS = [
+        'builder' => "s.status = 'active' AND s.parent_hold_service_id IS NULL AND p.builder_enabled = 1 AND w.builder_enrolled = 1",
+        'setup' => "s.status IN ('pending','awaiting_payment','queued','provisioning','runtime_ready','reactivating') AND s.parent_hold_service_id IS NULL",
+        'attention' => "(s.parent_hold_service_id IS NOT NULL OR s.status IN ('failed','provisioning_failed','activation_failed','suspended','suspending','on_hold'))",
+    ];
 
     // Carry only the tool, never a record, draft, search or return URL from the original site.
     private const TOOLS = [
@@ -38,6 +47,11 @@ final class WebsiteDirectory
         return is_string($name) && isset(self::TOOLS[$name]) ? $name : 'overview';
     }
 
+    private static function filter(mixed $value): string
+    {
+        return is_string($value) && isset(self::FILTERS[$value]) ? $value : 'all';
+    }
+
     /** @return array<string,string> */
     private static function choices(): array
     {
@@ -46,6 +60,7 @@ final class WebsiteDirectory
 
     /**
      * @return array{sites:list<array{id:int,name:string,domain:string,service:string,status:string,builder:bool,shortcut:?string}>,
+     *     activity:array<int,Activity>,show:string,layout:string,position:array<string,int>,
      *     query:string,tool:string,label:string,choices:array<string,string>,source:?int,newer:?int,older:?int,notice:string}|null
      */
     public static function find(PDO $pdo, int $customerId, Request $request): ?array
@@ -66,6 +81,12 @@ final class WebsiteDirectory
             && !preg_match('/[\x00-\x1f\x7f]/', $raw);
         $search = $valid ? trim($raw) : '';
         $tool = self::tool($request->input('tool'));
+        $show = self::filter($request->input('show'));
+        $layout = match ($request->input('layout')) {
+            'cards' => 'cards',
+            'list' => 'list',
+            default => $source === null ? 'cards' : 'list',
+        };
         $older = self::number($request->input('older'));
         $newer = self::number($request->input('newer'));
         $badCursor = ($older !== null && $newer !== null)
@@ -73,6 +94,7 @@ final class WebsiteDirectory
             || ($request->input('newer') !== null && $newer === null);
         $choices = self::choices();
         $result = [
+            'activity' => [], 'show' => $show, 'layout' => $layout, 'position' => [],
             'sites' => [], 'query' => $search, 'tool' => $tool, 'label' => $choices[$tool], 'choices' => $choices,
             'source' => $source, 'newer' => null, 'older' => null, 'notice' => '',
         ];
@@ -94,11 +116,18 @@ final class WebsiteDirectory
                   )
                  WHERE s.customer_id = :owner AND s.service_type = 'website_hosting'";
         $parameters = ['owner' => $customerId];
-        if ($search !== '') {
+        if (isset(self::FILTERS[$show])) {
+            $sql .= ' AND ' . self::FILTERS[$show];
+        }
+        $exact = str_starts_with($search, '#') ? self::number(substr($search, 1)) : null;
+        if ($exact !== null) {
+            $sql .= ' AND s.id = :number';
+            $parameters['number'] = $exact;
+        } elseif ($search !== '') {
             $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $sql .= " AND (s.name LIKE :service ESCAPE '!' OR w.name LIKE :website ESCAPE '!' OR d.domain_name LIKE :domain ESCAPE '!'";
             $parameters += ['service' => $pattern, 'website' => $pattern, 'domain' => $pattern];
-            $number = self::number(str_starts_with($search, '#') ? substr($search, 1) : $search);
+            $number = self::number($search);
             if ($number !== null) {
                 $sql .= ' OR s.id = :number';
                 $parameters['number'] = $number;
@@ -108,6 +137,7 @@ final class WebsiteDirectory
         if ($older !== null || $newer !== null) {
             $sql .= $older !== null ? ' AND s.id < :cursor' : ' AND s.id > :cursor';
             $parameters['cursor'] = $older ?? $newer;
+            $result['position'] = $older !== null ? ['older' => $older] : ['newer' => $newer];
         }
         $sql .= ($newer !== null ? ' ORDER BY s.id ASC' : ' ORDER BY s.id DESC') . ' LIMIT ' . (self::PAGE_SIZE + 1);
         $statement = $pdo->prepare($sql);
@@ -134,6 +164,7 @@ final class WebsiteDirectory
         if ($newer !== null || $more) {
             $result['older'] = (int) $rows[array_key_last($rows)]['id'];
         }
+        $websites = [];
         foreach ($rows as $row) {
             $available = $row['status'] === 'active' && $row['parent_hold_service_id'] === null;
             $hasSite = $row['website_id'] !== null;
@@ -142,6 +173,9 @@ final class WebsiteDirectory
                 'website' => ['builder_enrolled' => $row['builder_enrolled']],
             ]);
             $suffix = self::TOOLS[$tool][1] ?? null;
+            if ($builder && $layout === 'cards') {
+                $websites[(int) $row['id']] = (int) $row['website_id'];
+            }
             $canContinue = match ($tool) {
                 'overview' => false,
                 'messages', 'email' => $available && $hasSite,
@@ -159,6 +193,7 @@ final class WebsiteDirectory
                 'builder' => $builder, 'shortcut' => $canContinue ? $suffix : null,
             ];
         }
+        $result['activity'] = WebsiteDirectoryPages::read($pdo, $customerId, $websites);
         return $result;
     }
 
