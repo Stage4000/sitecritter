@@ -1,6 +1,8 @@
 <?php
 $healthPolicy = new \App\Services\SiteHealthChecklist();
-$healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRenewalWindow ?? null);
+$healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRenewalWindow ?? null,
+    builderSelection: $builderSelection ?? null);
+$selectionRecord = null;
 $healthTone = static fn (string $state): string => match ($state) {
     'failed', 'on hold', 'withdrawn' => 'danger',
     'pending', 'stale', 'expiring soon', 'not covered' => 'warning',
@@ -16,6 +18,9 @@ $reviewFirst = null;
 $reviewPriority = ['on hold' => 6, 'failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
 $highest = 0;
 foreach ($healthChecks as $check) {
+    if (isset($check['draft_differences'])) {
+        $selectionRecord = $check;
+    }
     if (isset($check['coverage_notice'])) {
         $uncoveredBackup = $check;
     }
@@ -75,6 +80,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $o
     ];
 }
 $nextReview = $reviewFirst ?? $healthPolicy->suggestedStep($service, $savedConnectionObservation);
+$connectionIsPrimary = $selectionRecord !== null && ($nextReview['action_url'] ?? null) === $connectionUrl;
 $backupBeforeVisit = false;
 if ($uncoveredBackup !== null && ($nextReview['title'] ?? null) === 'See what visitors see') {
     $backupBeforeVisit = true;
@@ -92,14 +98,49 @@ $reviewSummary = $reviewFirst !== null
 <?php if (!empty($isWebsiteService)): ?>
 <details class="site-service-guidance site-launch-checklist mb-4">
     <summary>
-        Review the launch checklist
+        <?= $selectionRecord !== null ? 'Launch checklist' : 'Review the launch checklist' ?>
         <span class="health-preview" data-health-tone="<?= $healthTone($reviewFirst['state'] ?? '') ?>"><?= e($reviewSummary) ?></span>
     </summary>
 <?php endif; ?>
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
-        <h2 class="h5" id="site-health-heading">Launch checklist</h2>
+        <?php if ($selectionRecord !== null && !empty($isWebsiteService)): ?>
+            <h2 class="visually-hidden" id="site-health-heading">Launch checklist</h2>
+        <?php else: ?>
+            <h2 class="h5" id="site-health-heading">Launch checklist</h2>
+        <?php endif; ?>
         <p class="health-intro">This review uses saved records and does not test your live site.</p>
+        <?php if ($selectionRecord !== null): ?>
+            <div class="health-launch-pair">
+                <section class="health-selection" aria-labelledby="health-selection-heading">
+                    <div class="health-selection-lead">
+                        <svg aria-hidden="true" width="100" height="88" viewBox="0 0 100 88" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8">
+                            <path d="M8 73 31 9h58L66 73Z" fill="currentColor" opacity=".09" stroke="none"/>
+                            <g transform="rotate(-10 44 46)">
+                                <rect x="14" y="16" width="60" height="56" rx="5" fill="var(--selection-paper)"/>
+                                <path d="M20 23h25m-25 6h9" stroke-linecap="round"/>
+                            </g>
+                            <rect x="24" y="21" width="62" height="55" rx="5" fill="var(--selection-paper)"/>
+                            <path d="M24 33h62m-55-6h1m5 0h1m5 0h1" stroke-linecap="round"/>
+                            <path d="M31 40h48v19H31z" fill="currentColor" opacity=".12" stroke="none"/>
+                            <path d="m31 59 15-16 9 10 6-5 12 11Z" fill="currentColor" stroke="none"/>
+                            <path d="M32 65h28m-28 5h16" stroke-linecap="round"/>
+                            <path d="M64 16h13v27l-6.5-5-6.5 5Z" fill="currentColor"/>
+                            <path d="M89 13v-3m4 9h3m-5-4 3-3" stroke-linecap="round"/>
+                        </svg>
+                        <div>
+                            <h3 id="health-selection-heading"><?= e($selectionRecord['summary']) ?> in Builder</h3>
+                            <p><?= e(ucfirst($selectionRecord['recorded_age'])) ?></p>
+                        </div>
+                    </div>
+                    <?php if (($nextReview['action_url'] ?? null) !== $selectionRecord['action_url']): ?>
+                        <a class="health-next" href="<?= e($selectionRecord['action_url']) ?>">Open publish review
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                        </a>
+                    <?php endif; ?>
+                </section>
+        <?php endif; ?>
         <?php if ($nextReview !== null): ?>
             <section class="site-health-priority" aria-labelledby="site-health-review-first">
                 <div>
@@ -116,6 +157,10 @@ $reviewSummary = $reviewFirst !== null
                          stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
                 </a>
             </section>
+        <?php endif; ?>
+        <?php if ($selectionRecord !== null): ?>
+                <?php require __DIR__ . '/site-health-selection.php'; ?>
+            </div>
         <?php endif; ?>
         <nav class="health-check-index mb-3" id="site-health-check-index" tabindex="-1" aria-label="Jump to a recorded check">
             <ul class="list-unstyled mb-0">
@@ -216,7 +261,7 @@ $reviewSummary = $reviewFirst !== null
                             'Check where your domain points' => 'Review the domain setup.',
                             'HTTPS', 'HTTPS connection', 'Review the saved HTTPS details' => 'Review the saved HTTPS details.',
                             'Website connection', 'Refresh the connection check', 'Check public access' => 'Review the website connection.',
-                            'Publish state' => 'Review the saved publication status.',
+                            'Publish state', 'Builder selection' => 'Review the saved publication status.',
                             'Backup record and coverage', 'Make a separate backup before sharing' => 'Review backups and coverage.',
                             'Start with your hosting setup', 'Your hosting is prepared' => 'Review the hosting setup.',
                             'See what visitors see' => 'Follow the manual website checks.',
@@ -230,7 +275,9 @@ $reviewSummary = $reviewFirst !== null
                           aria-describedby="site-launch-share-help"><?= e(implode("\n", $shareLines)) ?></textarea>
             </details>
             <?php if ($canCheckConnection): ?>
-                <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
+                <?php if (!$connectionIsPrimary): ?>
+                    <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
+                <?php endif; ?>
             <?php elseif ($canOpenConnection): ?>
                 <p class="small mb-1"><?= match (true) {
                     $connectionHeld => 'New connection checks are paused while this hosting service is on hold.',
@@ -273,7 +320,7 @@ $reviewSummary = $reviewFirst !== null
                         <a class="health-next" href="<?= e($connectionRecordUrl) ?>">Review saved check #<?= (int) $connectionRecordId ?></a>
                     <?php endif; ?>
                 </section>
-            <?php elseif ($canCheckConnection): ?>
+            <?php elseif ($canCheckConnection && !$connectionIsPrimary): ?>
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
             <?php endif; ?>
         <?php endif; ?>

@@ -1,6 +1,9 @@
 <?php
 $serviceNextStep = $onboarding['next_step'] ?? null;
 $websiteActive = !$websiteHeld && $service['status'] === 'active';
+$selectedVersion = ($builderSelection ?? null) instanceof \App\Services\BuilderLaunchSelection
+    && $builderSelection->matches($service) ? $builderSelection : null;
+$selectionDifferences = $selectedVersion?->differences() ?? '';
 $canOpenConnectionCheck = $websiteActive && $primaryId !== null
     && ($service['connection_workspace_available'] ?? false) === true
     && \App\Services\SiteConnectionService::mayOfferCheck($service);
@@ -16,7 +19,7 @@ if ($websiteActive && $primaryId !== null && $launchStep !== null) {
         }
         $launchStep['title'] = 'Finish DNS setup';
         $launchStep['action_url'] = $primaryDomainPath;
-    } elseif ($stepUrl === $siteNavigationBase . '#ssl' || ($launchStep['status'] ?? null) === 'waiting') {
+    } elseif ($stepUrl === $siteNavigationBase . '#ssl' || ($stepUrl === null && ($launchStep['status'] ?? null) === 'waiting')) {
         // Opening the saved details does not request a certificate.
         $launchStep['action_url'] = $siteNavigationBase . '#ssl';
         $launchStep['action_label'] = 'Review HTTPS details';
@@ -65,7 +68,7 @@ if ($websiteActive && $primaryId !== null && $launchStep !== null) {
                     <h2><?= e($launchStep['title']) ?></h2>
                     <p><?= e($launchStep['description']) ?></p>
                 <?php elseif ($published): ?>
-                    <h2>Published in Builder</h2>
+                    <h2><?= $selectedVersion !== null ? 'Release selected in Builder' : 'Published in Builder' ?></h2>
                     <p>A saved publication doesn’t confirm that visitors can reach your website. Check public access before sharing it.</p>
                 <?php else: ?>
                     <h2>Review your website in Builder</h2>
@@ -75,16 +78,23 @@ if ($websiteActive && $primaryId !== null && $launchStep !== null) {
                         <a class="btn btn-primary" href="<?= e($leadAction) ?>"><?= e($leadLabel) ?></a>
                     <?php endif; ?>
                     <a<?= $builderFirst ? ' class="btn btn-primary"' : '' ?>
-                       href="<?= e($builderUrl) ?>">Manage pages and publish settings</a>
+                       href="<?= e($builderUrl) ?>"><?= $selectedVersion !== null ? 'Open Builder' : 'Manage pages and publish settings' ?></a>
                     <?php if (!empty($siteNavigationGroupLinks['content'])): ?>
                         <a href="#site-content-hub-heading">Manage content</a>
+                    <?php endif; ?>
+                    <?php if ($selectionDifferences !== ''): ?>
+                        <a href="#site-health-drafts" class="site-compare-drafts">Compare pages <span><?= e($selectionDifferences) ?></span></a>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
 
             <?php if ($canEdit): ?>
                 <details class="site-service-advanced">
-                    <summary>Saved pages and publication <span>· <?= e(ucfirst((string) ($service['website']['publish_status'] ?? 'Unknown'))) ?></span></summary>
+                    <?php if ($selectedVersion !== null): ?>
+                        <summary>Saved pages <span>· <?= $selectedVersion->selected ?> selected</span></summary>
+                    <?php else: ?>
+                        <summary>Saved pages and publication <span>· <?= e(ucfirst((string) ($service['website']['publish_status'] ?? 'Unknown'))) ?></span></summary>
+                    <?php endif; ?>
                     <?php if (!$websiteActive || isset($serviceNextStep['homepages'])): ?>
                         <div class="site-launch-links">
                             <a href="<?= e($siteNavigationBase) ?>/builder">Manage pages and publish settings</a>

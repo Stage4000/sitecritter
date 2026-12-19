@@ -223,11 +223,20 @@ class OnboardingService
         } elseif (!$usesBuilder) {
             $steps[] = $this->step('Review builder enrollment', 'action', 'The builder is optional and is off for this website. Existing custom or legacy files are not converted automatically.', 'View website details', '/services/' . $serviceId . '#website');
         } elseif (($website['publish_status'] ?? 'draft') === 'published') {
-            $steps[] = $this->step('Build and publish your website', 'complete', 'Your site is published.');
+            $steps[] = $this->step('Build and publish your website', 'complete',
+                'Builder has a saved publication. Check public access before sharing your website.');
+        } elseif (in_array($website['publish_status'] ?? null, ['publishing', 'queued'], true)) {
+            $steps[] = $this->step('Check publication progress', 'waiting',
+                'Your publication is pending. Check its status before starting another attempt.',
+                'Review publication', '/services/' . $serviceId . '#site-health-check-2');
         } else {
-            $description = !empty($website['import_jobs'])
-                ? 'Review the imported content, make edits, and publish the site.'
-                : 'Choose a template or start from a blank page, then publish the site.';
+            $description = match (true) {
+                ($website['publish_status'] ?? null) === 'failed' => 'The last publication failed. Review your pages and checks in Builder before trying again.',
+                ($website['publish_status'] ?? null) === 'unpublished' => 'Publication was withdrawn. Review your saved pages before publishing again.',
+                !empty($website['import_jobs']) => 'Review the imported content, make edits, and publish the site.',
+                !empty($website['pages']) => 'Continue with your saved pages. Preview the website and review its links before publishing.',
+                default => 'Choose a template or start from a blank page, then publish the site.',
+            };
             $steps[] = $this->step('Build and publish your website', 'action', $description, 'Open builder', '/services/' . $serviceId . '/builder');
         }
 

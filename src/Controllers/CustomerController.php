@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\BuilderEnrollmentService;
+use App\Services\BuilderLaunchSelection;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
@@ -584,8 +585,12 @@ class CustomerController
                 is_string($domain['domain_name'] ?? null) && stripos($domain['domain_name'], $domainSearch) !== false));
         }
 
-        $service['connection_workspace_available'] = !$this->app->auth()->inCustomerSupport()
+        $directCustomer = !$this->app->auth()->inCustomerSupport()
             && SiteConnectionController::canOfferWorkspace($user);
+        $service['connection_workspace_available'] = $directCustomer;
+        $builderSelection = $directCustomer
+            ? BuilderLaunchSelection::read($this->app, (int) $user['customer_id'], $service)
+            : null;
         $savedConnectionObservation = null;
         if ($service['connection_workspace_available'] && \App\Services\SiteConnectionService::mayOfferCheck($service)) {
             try {
@@ -676,6 +681,7 @@ class CustomerController
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
+            'builderSelection' => $builderSelection,
             'savedMailboxStorage' => $savedMailboxStorage,
             'managedRenewalWindow' => $managedRenewalWindow,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host'), $request->input('dns_zone')),
@@ -696,7 +702,8 @@ class CustomerController
             'onboarding' => $onboarding,
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
-        return $rawPaidCoverage === null && $pendingRawInvoice === null && $savedMailboxStorage === null ? $response : $response->withHeaders([
+        return $rawPaidCoverage === null && $pendingRawInvoice === null && $savedMailboxStorage === null
+            && $builderSelection === null ? $response : $response->withHeaders([
             'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }
