@@ -17,6 +17,10 @@ const textDownloadHandlers = new Map([
     ['/services/{id}/articles/{articleId}/versions/{version}/download', ['BlogController', 'download']],
 ]);
 const jsonHandlers = new Map([
+    ['/services/{id}/builder/releases/preview', {
+        handler: ['BuilderSectionsController', 'releasePreview'],
+        reason: 'BuilderAuthoringReleaseTest covers the private release preview JSON and the screens that consume it.',
+    }],
     ['/services/{id}/builder/support', {
         handler: ['BuilderController', 'supportWidget'],
         reason: 'SupportBuilderTest covers access to the Builder support widget JSON configuration.',

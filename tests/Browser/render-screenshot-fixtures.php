@@ -8,6 +8,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-builder-section-contexts.php';
 require_once __DIR__ . '/screenshot-builder-project-preview-contexts.php';
+require_once __DIR__ . '/screenshot-builder-design-contexts.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
@@ -197,6 +198,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $builderSectionScreens = screenshot_builder_section_screens();
     $builderProjectScreens = screenshot_builder_project_preview_screens();
     $ownedFixtureSources[] = 'tests/Browser/screenshot-builder-project-preview-contexts.php';
+    $ownedFixtureSources[] = 'tests/Browser/screenshot-builder-design-contexts.php';
     $controllerExtensions += $builderProjectScreens['routes'];
     $forumPublicationScreens = screenshot_forum_publication_screens();
     $mediaDescriptionScreens = screenshot_media_description_screens();
@@ -244,6 +246,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
+    $routes[] = ['/designs/{key}/preview', 'builder-preview', 'public'];
     foreach ($routes as $i => [$route, $view, $role]) {
         if (isset($controllerScreens[$route])) {
             $screen = $controllerScreens[$route];
@@ -489,7 +492,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         $metadata = ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof'];
         if ($view === 'builder-preview') {
-            if ($route === '/templates/{id}/preview') {
+            if ($route === '/designs/{key}/preview') {
+                $public = new App\Application(['url' => 'http://screenshots.invalid']);
+                $html = $public->builder()->publicDesignPreview('flowers');
+                if ($html === null) { throw new RuntimeException('Built-in page design unavailable.'); }
+                $metadata['renderer'] = 'actual-publicDesignPreview; built-in page without a website';
+            } elseif ($route === '/templates/{id}/preview') {
                 $template = $app->templates()->activeTemplates()[0];
                 $template = $app->templates()->templateWithPages((int)$template['id']);
                 if (!is_array($template)) { throw new RuntimeException('Synthetic template unavailable.'); }
@@ -499,7 +507,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             } else {
                 $html = $builder->previewHtml(1, (int) $service['id'], $fixture->homePageId);
             }
-            $metadata['preview_path'] = strtr($route, ['{id}' => (string) $service['id'], '{pageId}' => (string) $fixture->homePageId]);
+            $metadata['preview_path'] = strtr($route, ['{key}' => 'flowers', '{id}' => (string) $service['id'], '{pageId}' => (string) $fixture->homePageId]);
         } else {
             $html = $render($view, $data, $role);
         }
@@ -507,6 +515,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     }
     $save('state-forum-publication-review', $forumPublicationScreens['review'],
         ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    $save('state-builder-project-download-blocked',
+        $render('customer/builder-project-download-blocked', ['serviceId' => (int) $service['id']], 'customer'),
+        ['kind' => 'error', 'view' => 'customer/builder-project-download-blocked', 'role' => 'customer']);
+    $save('state-builder-design-website', screenshot_builder_design_overview(),
+        ['kind' => 'state', 'view' => 'customer/service-detail', 'role' => 'customer',
+            'renderer' => 'owner service overview after saving and publishing a built-in design on disposable SQL']);
     foreach ($builderProjectScreens['states'] as $state => $screen) {
         $save('state-' . $state, $screen['html'], ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
             'renderer'=>'actual owner Builder project preview on disposable SQL']);

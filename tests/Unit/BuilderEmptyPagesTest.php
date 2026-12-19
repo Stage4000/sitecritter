@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'Builder Pages offers a scoped first-page action only when empty' => static function (): void {
         $render = static function (array $pages): string {
+            $template = 'customer/builder-index';
             $service = ['id' => 317, 'product_name' => 'Website hosting', 'service_type' => 'website_hosting'];
             $website = [
                 'id' => 23, 'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
@@ -18,6 +19,18 @@ return [
         };
         $empty = $render([]);
         test_assert_same(1, substr_count($empty, 'data-builder-empty-pages'));
+        test_assert_same(1, substr_count($empty, 'data-design-memory='));
+        $session = $_SESSION ?? [];
+        try {
+            foreach (['customer_support_session', 'admin_customer_preview'] as $key) {
+                $_SESSION = [$key => ['customer_id' => 317]];
+                $delegated = $render([]);
+                test_assert_true(!str_contains($delegated, 'data-design-memory='));
+                test_assert_true(str_contains($delegated, 'Create your first page'));
+            }
+        } finally {
+            $_SESSION = $session;
+        }
         test_assert_true(!str_contains($empty, 'id="builder-page-filter"'));
         test_assert_true(str_contains($empty, 'Start with a homepage'));
         test_assert_true(str_contains($empty, 'Saving does not change the live site.'));
@@ -32,6 +45,7 @@ return [
         $populated = $render([['id' => 11, 'title' => 'About <Us>', 'slug' => 'about', 'is_homepage' => 0,
             'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03']]);
         test_assert_true(!str_contains($populated, 'data-builder-empty-pages'));
+        test_assert_true(!str_contains($populated, 'data-design-memory='));
         test_assert_true(str_contains($populated, 'id="builder-page-filter"'));
         test_assert_true(!str_contains($populated, 'Help: plan your homepage'));
         test_assert_true(str_contains($populated, 'About &lt;Us&gt;'));

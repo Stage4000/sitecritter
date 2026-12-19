@@ -1,4 +1,5 @@
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
+import { registerPublicDesignCases } from './signup-design-cases.mjs';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -39,8 +40,12 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  if(['/assets/public-showcase.css','/assets/public-showcase.js'].includes(url.pathname) || /^\/assets\/builder-demos\/(stay|table|studio)-hero\.webp$/.test(url.pathname))return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
-  assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname),url.pathname);
+  if(['/assets/public-showcase.css','/assets/public-showcase.js'].includes(url.pathname)
+    || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
+   return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
+  }
+  assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname)
+    || /^\/designs\/[a-z-]+\/preview$/.test(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
   assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
@@ -67,6 +72,8 @@ const noOverflow=async page=>{
  const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,widths:[document.documentElement.scrollWidth,innerWidth],offenders:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width&&r.right>innerWidth+.01 || el.scrollWidth>el.clientWidth+1; }).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right})).slice(0,12)}));
  assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result));
 };
+registerPublicDesignCases({ environment, origin, register, noOverflow });
+
 async function contrast(page) {
  const ratios=await page.evaluate(()=>{
   const luminance=color=>{const values=color.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};

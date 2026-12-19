@@ -154,11 +154,14 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             </div>
             <?php if (!$website['pages']): ?>
                 <div class="builder-empty-start" data-builder-empty-pages>
+                    <?php if (\App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                        <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
+                    <?php endif; ?>
                     <img class="builder-welcome-scene" src="/assets/scenes/sitecritter-builder-red-v2-512.webp" width="512" height="341" alt="" decoding="async">
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Start from scratch or customize one of the designs below. Your homepage starts as a draft. Saving does not change the live site.</p>
                     <div class="builder-first-actions">
-                        <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create#design">Create your first page</a>
+                        <a class="btn btn-primary" data-start-blank href="/services/<?= e((string) $service['id']) ?>/builder/pages/create#design">Create your first page</a>
                         <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>View one-page designs</a>
                     </div>
                     <div class="builder-first-options">

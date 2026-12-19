@@ -4,7 +4,7 @@
     $inlineLimit = 3;
     $entryPath = ($template ?? null) === 'auth/login' ? '/login' : '/register';
     $offerDetails = static function (array $offer, bool $current = false): void { ?>
-        <span class="plan-offer" data-offer="<?= (int) $offer['id'] ?>">
+        <span class="plan-offer" data-offer="<?= (int) $offer['id'] ?>" data-includes-builder="<?= (int) $offer['builder'] ?>">
             <span class="plan-product"><?= e($offer['product']) ?></span>
             <span class="plan-rate">
                 <strong class="<?= $current ? 'site-auth-plan-name' : 'plan-option-name' ?>"><?= e($offer['name']) ?></strong>
@@ -52,6 +52,9 @@
                 <?php endif; ?>
             <?php endif; ?>
         </div>
+        <?php if (!empty($selected['builder']) || in_array(true, array_column($alternatives, 'builder'), true)): ?>
+            <?php require dirname(__DIR__, 2) . '/public/partials/kept-design.php'; ?>
+        <?php endif; ?>
         <?php if ($alternatives): ?>
             <details>
                 <summary><?= $selected ? 'Change plan' : 'Choose a plan' ?></summary>
