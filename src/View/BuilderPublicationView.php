@@ -65,6 +65,10 @@ final class BuilderPublicationView
             && ($actor['support_mode'] ?? null) !== 'admin_switch'
             && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
         $alreadySelected = $checked && $selected_error === null && $candidateId === $selectedId;
+        // Only acknowledge the submitted version here if the fresh review
+        // still matches it. New edits and link warnings keep their own actions.
+        $selectionReceipt = $alreadySelected && $releaseIssues === [] && $submitted === null
+            && $publication_error === null && ($context['confirmed_candidate'] ?? null) === $candidateId;
         $pageCount = count($reviewPageBindings);
         $redirectCount = count($nextRedirects);
         // Compare only verified manifests. An unchecked draft is not an empty replacement.
@@ -164,7 +168,7 @@ final class BuilderPublicationView
         <img src="/assets/scenes/sitecritter-release-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy">
     </header>
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?></div><?php endif; ?>
-    <?php if ($publication_notice !== null): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
+    <?php if ($publication_notice !== null && !$selectionReceipt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
     <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
         data-needs-review="<?= !$checked || $submitted !== null || $selected_error !== null ? 'true' : 'false' ?>">
@@ -188,21 +192,27 @@ final class BuilderPublicationView
                 <h2 id="builder-release-state"><?= $issueCount ?> <?= $issueCount === 1 ? 'link uses a redirect' : 'links use redirects' ?></h2>
                 <a href="#saved-link-checks">Inspect links</a>
             <?php elseif ($alreadySelected): ?>
-                <h2 id="builder-release-state">This version is already selected</h2>
+                <h2 id="builder-release-state" class="release-selected">
+                    <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m6 12 4 4 8-8"/>
+                    </svg>
+                    <?php if ($selectionReceipt): ?><span role="status">Checked release selected</span>
+                    <?php else: ?>This version is already selected<?php endif; ?>
+                </h2>
                 <a href="/services/<?= $serviceId ?>#site-health">View launch checklist</a>
             <?php elseif (($context['preview_matches'] ?? false) === true): ?>
                 <h2 id="builder-release-state">This version matches your preview</h2>
                 <a href="#saved-link-checks">Continue to link checks</a>
             <?php else: ?>
                 <h2 id="builder-release-state">Ready for your review</h2>
-                <a href="#release-saved-pages">Preview pages first</a>
+                <a href="#release-saved-pages" data-preview-pages>Preview pages first</a>
             <?php endif; ?>
         </div>
         <?php if ($checked): ?>
             <ul class="release-counts" aria-label="Checked release contents">
                 <li><strong><?= $pageCount ?></strong> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</li>
                 <li><strong><?= $redirectCount ?></strong> <?= $redirectCount === 1 ? 'redirect' : 'redirects' ?></li>
-                <?php if ($comparePages): ?>
+                <?php if ($comparePages && !$alreadySelected): ?>
                     <li class="release-changes"><span>Page changes vs. selection</span> · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
                 <?php endif; ?>
             </ul>
@@ -226,11 +236,18 @@ final class BuilderPublicationView
             </div>
             <?php endif; ?>
             <div>
-                <dt>Current selection</dt>
-                <dd><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : (!$checked ? 'A saved release is selected' : ($alreadySelected ? 'The reviewed release is selected' : 'A different release is selected'))) ?></dd>
+                <?php if ($alreadySelected && $submitted === null && $releaseIssues === []): ?>
+                    <dt>Next step</dt>
+                    <dd>Review your domain, HTTPS and backups.</dd>
+                <?php else: ?>
+                    <dt>Current selection</dt>
+                    <dd><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : (!$checked ? 'A saved release is selected' : ($alreadySelected ? 'The reviewed release is selected' : 'A different release is selected'))) ?></dd>
+                <?php endif; ?>
             </div>
         </dl>
-        <p class="release-scope">Selecting a release does not activate hosting or check the live site.</p>
+        <p class="release-scope"><?= $selectionReceipt
+            ? 'This selects the saved files and redirects. Activating hosting and deploying the live site are separate steps.'
+            : 'Selecting a release does not activate hosting or check the live site.' ?></p>
         <nav class="release-steps" aria-label="Publishing steps">
             <ol role="list">
                 <?php if (!$prioritizeLinks): ?><li><a href="#release-saved-pages">Saved pages</a></li><?php endif; ?>
@@ -249,7 +266,9 @@ final class BuilderPublicationView
         <div class="release-pages-heading">
             <div>
                 <h2 id="release-saved-pages" tabindex="-1">Saved pages in this review</h2>
-                <p>Preview saved versions or edit a page in a new tab. After saving, return here and recheck your pages.</p>
+                <?php if ($savedPages !== [] && !$stale): ?>
+                    <p>Page edits open in a new tab. After saving, <a href="#saved-link-checks">recheck saved pages</a>.</p>
+                <?php endif; ?>
             </div>
             <?php if ($canPreviewWebsite): ?>
                 <button type="button" data-preview-candidate="<?= self::escape($candidateId) ?>"
@@ -261,12 +280,44 @@ final class BuilderPublicationView
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
                 <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
-                <script type="module" src="/assets/builder-website-preview.js?v=1"></script>
+                <link rel="stylesheet" href="/assets/builder-release-pages.css?v=1">
+                <script type="module" src="/assets/builder-release-pages.js?v=1"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
-        <?php if ($comparePages && $changedRows > 0 && count($savedPages) > $changedRows): ?>
-            <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only</label>
+        <div class="release-page-tools">
+            <?php if ($canPreviewWebsite): ?>
+                <div data-release-views role="group" aria-label="Saved page view" hidden>
+                    <?php foreach ([
+                        'list' => ['List', 'M8 5h13M8 12h13M8 19h13M3 5h.7M3 12h.7M3 19h.7'],
+                        '1200' => ['Desktop', 'M3 4h18v13H3zM12 17v3m-4 0h8'],
+                        '390' => ['Phone', 'M7 3h10v18H7zM11 18h2'],
+                    ] as $size => [$name, $icon]): ?>
+                        <button type="button" data-release-view="<?= $size ?>" aria-controls="release-page-list"
+                                aria-pressed="<?= $size === 'list' ? 'true' : 'false' ?>" aria-label="<?= $name ?>" title="<?= $name ?>">
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="<?= $icon ?>"/></svg>
+                            <span><?= $name ?></span>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+                <span class="release-view-count" hidden></span>
+                <?php if (count($savedPages) > 4): ?>
+                    <div class="release-page-search" hidden>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                        <input type="search" placeholder="Find a page or path" aria-label="Find a page or path" autocomplete="off" aria-controls="release-page-list">
+                    </div>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php if ($comparePages && $changedRows > 0 && count($savedPages) > $changedRows): ?>
+                <label class="release-filter"><input type="checkbox" aria-controls="release-page-list"> Show changed pages only</label>
+            <?php endif; ?>
+        </div>
+        <?php if ($canPreviewWebsite): ?>
+            <p class="release-view-status" aria-live="polite" aria-atomic="true"></p>
+            <div class="release-filter-empty" hidden>
+                <p>No saved pages match these filters.</p>
+                <button type="button">Clear filters</button>
+            </div>
         <?php endif; ?>
         <ul class="release-review-pages" id="release-page-list" role="list">
             <?php foreach ($savedPages as $page):
@@ -291,10 +342,28 @@ final class BuilderPublicationView
                 };
             ?>
             <li<?= $changed ? ' data-page-change' : '' ?> id="release-page-<?= $id ?>" tabindex="-1">
+                <?php if ($canPreviewWebsite && $pageBinding !== null): ?>
+                    <div class="release-tile" data-release-page="<?= $id ?>" data-path="<?= self::escape($pageBinding['path']) ?>" hidden>
+                        <div class="release-screen" inert aria-hidden="true"></div>
+                        <button type="button" aria-haspopup="dialog" aria-label="Open <?= self::escape($page['title']) ?> in website preview">
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+                        </button>
+                    </div>
+                <?php elseif ($canPreviewWebsite): ?>
+                    <div class="release-tile release-outside" hidden>Outside this release</div>
+                <?php endif; ?>
                 <div class="release-page-copy">
                     <div>
                         <strong><?= self::escape($page['title']) ?></strong>
                         <span class="release-page-tag"><?= $badge ?></span>
+                        <?php if ($canPreviewWebsite && $pageBinding !== null): ?>
+                            <span class="release-viewed" hidden>
+                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                                </svg>
+                                Viewed
+                            </span>
+                        <?php endif; ?>
                     </div>
                     <?php if ($changed): ?>
                     <dl class="release-page-diff">
