@@ -270,8 +270,11 @@ export function createBlockMover({frame, read, reorder, onActiveChange, design, 
         toolbar.style.height = height + 'px';
         label.hidden = width < 380;
         before.hidden = width < 190;
+        // Allow a 44px handle beside the toolbar, with room for large
+        // headlines whose first line extends beyond its line box.
+        const clearanceNeeded = 56 / scale;
         sections.forEach((section, i) => {
-            section.style.setProperty('--canvas-gap', Math.max(0, height + 12 / scale - available[i]) + 'px');
+            section.style.setProperty('--canvas-gap', Math.max(0, clearanceNeeded - available[i]) + 'px');
         });
         align();
     }

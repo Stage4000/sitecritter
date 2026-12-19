@@ -30,7 +30,7 @@
     padding: .3rem;
 }
 .visual-style-tools button:hover:enabled,
-.visual-spacing button:hover, .visual-spacing button[aria-pressed=true] {
+.visual-spacing button:hover:enabled, .visual-spacing button[aria-pressed=true] {
     border-color: var(--studio-line);
     background: var(--studio-surface);
     color: var(--studio-accent);
@@ -52,17 +52,34 @@
     overflow-wrap: anywhere;
     line-height: 1.4;
 }
-.visual-fields .visual-choices[data-kind=spacing] { margin-bottom: 0; }
-.visual-fields .visual-choices[data-kind=spacing] button { flex-direction: row; padding-block: .45rem; }
+.visual-fields .visual-choices[data-kind=spacing] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr));
+    margin-bottom: 0;
+}
+.visual-fields .visual-choices[data-kind=spacing] button {
+    flex-direction: row;
+    justify-content: center;
+    padding: .45rem .1rem;
+}
 .visual-fields .visual-choices[data-kind=spacing] button::before { display: none; }
-.visual-spacing {
+.visual-spacing { margin: .35rem 0 1.2rem; }
+.visual-spacing-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.2rem), 1fr));
+    gap: .4rem;
+}
+.visual-spacing-tools button {
+    border: var(--canvas-rule);
+    background: var(--studio-wash);
+}
+.visual-spacing-tools button[aria-pressed=true] { border-color: currentColor; background: var(--canvas-glow); }
+.visual-spacing-tools button[aria-pressed=true] .visual-unlinked { display: none; }
+.visual-spacing-row {
     display: grid;
     grid-template-columns: minmax(0,1fr) 44px;
-    gap: 0 .35rem;
+    gap: .35rem;
     align-items: center;
-    margin-bottom: 1.2rem;
 }
-.visual-spacing-inputs { min-width: 0; }
 .visual-spacing label {
     display: grid;
     grid-template-columns: 3.3rem minmax(0,1fr) 3.35rem;
@@ -84,17 +101,95 @@
     background: transparent;
     border: none;
 }
+.visual-editor .visual-spacing input[type=range]:focus-visible { outline-offset: -4px; border-radius: .5rem; }
 .visual-spacing [data-size] {
     text-align: end;
     color: var(--studio-muted);
     font-variant-numeric: tabular-nums;
 }
-.visual-spacing button { border: var(--canvas-rule); }
-.visual-spacing button[aria-pressed=true] { border-color: currentColor; background: var(--canvas-glow); }
-.visual-spacing button[aria-pressed=true] .visual-unlinked { display: none; }
-.visual-spacing small { margin-top: 0; grid-column: 1 / -1; }
+.visual-spacing-row:has(button:enabled) [data-size] { color: var(--studio-accent); }
+.visual-spacing small { margin-top: 0; }
 @container (max-width: 16rem) {
     .visual-spacing label { grid-template-columns: 1fr auto; }
     .visual-spacing input[type=range] { grid-column: 1 / -1; grid-row: 2; }
     .visual-spacing [data-size] { grid-area: 1 / 2; }
+}
+
+.visual-space-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    container-type: inline-size;
+    --guide: #a11330;
+}
+.visual-space-layer [data-space-band] {
+    position: absolute;
+    inset-inline: 0;
+}
+.visual-space-layer [data-space-band]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(135deg, #f3517014 0 5px, #f3517038 5px 7px);
+    box-shadow: inset 0 1px #fff9, inset 0 -1px #fff9;
+    border-block: 1px dashed #e13c5e;
+}
+.visual-space-layer button {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: max(calc(22px - var(--above)), min(50%, var(--safe-edge) - 33px));
+    transform: translateY(-50%);
+    left: 8px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    touch-action: none;
+    pointer-events: auto;
+    user-select: none;
+    cursor: ns-resize;
+}
+.visual-space-layer [data-space-band=bottom] button { top: max(50%, 100% - var(--safe-edge) + 28px); left: auto; right: 8px; }
+.visual-space-layer button > span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px 5px 6px;
+    border-radius: 2rem;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 8px #24162038;
+    color: #fff;
+    background: var(--guide);
+    font: 650 min(.81rem, 14px)/1.25 system-ui;
+    font-variant-numeric: tabular-nums;
+}
+.visual-space-layer button:is(:hover,:active) > span { background: #76132a; }
+.visual-space-layer[data-dragging=top] [data-space-band=top]::before,
+.visual-space-layer[data-dragging=bottom] [data-space-band=bottom]::before { background-color: #f3517024; }
+/* Leave the block toolbar and insertion button unobscured. */
+.visual-space-layer [data-space-band=top]::before {
+    clip-path: polygon(0 0, var(--tools-left) 0, var(--tools-left) var(--tools-bottom),
+        100% var(--tools-bottom), 100% 100%, 0 100%);
+}
+.visual-space-layer [data-space-band=bottom]::before {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(50% + 24px) 100%, calc(50% + 24px) var(--insert-top),
+        calc(50% - 24px) var(--insert-top), calc(50% - 24px) 100%, 0 100%);
+}
+@container (max-width: 340px) {
+    .visual-space-layer button > span { padding: 4px; gap: 1px; font-size: 12px; }
+}
+.visual-space-layer [data-compact] button > span {
+    flex-direction: column;
+    padding: 2px;
+    width: 44px;
+    gap: 0;
+    border-radius: .65rem;
+    font-size: 11px;
+}
+@media (forced-colors: active) {
+    .visual-space-layer [data-space-band]::before { border-color: Highlight; }
+    .visual-space-layer button > span { border-color: ButtonText; }
 }

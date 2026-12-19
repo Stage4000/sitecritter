@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerSpacingCases} from './builder-canvas-spacing-cases.mjs';
 
 export function registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base}) {
     async function open(t, width = 1440) {
@@ -45,6 +46,8 @@ export function registerCanvasDesignCases({test, fixture, mount, origin, publicO
         await press('Design');
         return {page, editor, frame, ready, button, press, choose, stack, writes, top, bottom};
     }
+
+    registerSpacingCases({test, open, origin, base, publicOrigin});
 
     test('Design spacing presets override authored hero padding and reset both custom edges', async t => {
         const {frame, ready, press, stack, top, bottom} = await open(t);
