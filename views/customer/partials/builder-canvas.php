@@ -20,7 +20,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
@@ -39,6 +39,15 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
             }
             ?>
             <option value="<?= e($path) ?>"><?= e((string) $destination['title']) ?> · <?= e($path) ?></option>
+            <?php $savedBlocks = \App\Services\BuilderBlockStack::stored($schema) ?? []; ?>
+            <?php foreach (\App\Services\BuilderBlockStack::sectionAnchors($savedBlocks) as $i => $anchor): ?>
+                <?php
+                $sectionTitle = $savedBlocks[$i]['heading'] ?? null;
+                $sectionTitle = is_string($sectionTitle) && trim($sectionTitle) !== '' ? $sectionTitle : $anchor;
+                $address = $path . '#' . $anchor;
+                ?>
+                <option value="<?= e($address) ?>"><?= e((string) $destination['title'] . ' / ' . $sectionTitle) ?> · <?= e($address) ?></option>
+            <?php endforeach; ?>
         <?php endforeach; ?>
     </template>
     <dialog class="block-studio visual-editor" aria-labelledby="visual-editor-title" aria-describedby="visual-notice">
@@ -214,6 +223,13 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                             Browse layouts
                         </button>
                     </div>
+                    <button type="button" class="studio-button" data-address-open hidden aria-haspopup="dialog">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                            <path d="M10 3 6 21m12-18-4 18M4 8h17M3 16h17"/>
+                        </svg>
+                        <span>Section link<small></small></span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
                 </div>
                 <div class="visual-arrange" role="group" aria-label="Selected block actions">
                     <button type="button" data-canvas-up aria-label="Move selected block up" title="Move selected block up"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>

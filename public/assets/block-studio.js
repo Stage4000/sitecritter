@@ -392,11 +392,12 @@
         label.append(input);
         return label;
     }
-    function linkField(title, value, change) {
+    function linkField(title, value, change, entry) {
         const label = field(title, value, change, {max: 1000, placeholder: '/contact or https://…'});
         if (!canPreview) return label;
         const group = node('div', 'studio-destination');
         const picker = node('select', 'studio-choose-link');
+        if (entry !== undefined) picker.dataset.linkEntry = entry;
         picker.setAttribute('aria-label', 'Choose a destination for ' + title.toLowerCase());
         picker.add(new Option('Choose a destination…', ''));
         const input = label.querySelector('input');
@@ -862,7 +863,7 @@
             if (type === 'cards') {
                 const action = node('details', 'studio-entry-action'); action.append(node('summary', '', 'Optional card link'));
                 action.append(field('Card ' + n + ' button text', item.button?.label, value => { item.button = {...item.button,label:value}; }, {property:'button',max:60}),
-                    linkField('Card ' + n + ' button link', item.button?.url, value => { item.button = {...item.button,url:value}; }));
+                    linkField('Card ' + n + ' button link', item.button?.url, value => { item.button = {...item.button,url:value}; }, n - 1));
                 fields.append(action);
             }
             if (type !== 'process') fields.append(mediaEditor(item, block));
@@ -901,7 +902,7 @@
                 field('Package ' + n + ' badge (optional)', plan.badge, value => { plan.badge = value; }, {property:'badge',max:60,placeholder:'e.g. For growing teams'}));
             const action = node('details', 'studio-entry-action');action.append(node('summary', '', 'Optional package link'));
             action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {property:'button',max:60}),
-                linkField('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }));
+                linkField('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }, n - 1));
             fields.append(action);
             const typography = node('details', 'studio-plan-typography');
             typography.append(node('summary', '', 'Package ' + n + ' text styles'));
@@ -1040,6 +1041,8 @@
         down.setAttribute('aria-label', 'Move block ' + (index + 1) + ' down');
         const copy = button('Duplicate', () => {
             const cloned = JSON.parse(JSON.stringify(block));
+            // The original block keeps any links and bookmarks that point to it.
+            delete cloned.anchor;
             stack.splice(index + 1, 0, cloned);
             activeBlock = cloned;
             sync(); draw(); focusCard(index + 1); setStatus('Block duplicated.');
@@ -1234,7 +1237,9 @@
                 if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly(block)) { sectionMessage.textContent = 'This section has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.'; return; }
                 const index = paletteInsertionIndex();
                 if (index === null) { sectionMessage.textContent = stalePlacement; return; }
-                stack.splice(index, 0, JSON.parse(JSON.stringify(block)));
+                const copy = JSON.parse(JSON.stringify(block));
+                if (copy.anchor && stack.some(current => current.anchor === copy.anchor)) delete copy.anchor;
+                stack.splice(index, 0, copy);
                 focusInsertedBlock(index);
                 setStatus(summary.name + ' inserted as an independent unsaved copy. Save the page when ready.');
             }, 'studio-button studio-primary'));
@@ -1726,6 +1731,10 @@
         if (removedBlocks.length === 0 || stack.length >= blockLimit) return;
         const {block, index} = removedBlocks[removedBlocks.length - 1];
         if (block.type === 'form' && stack.some(current => current.type === 'form')) { setStatus('Remove the current contact form before restoring the previous one.'); return; }
+        if (block.anchor && stack.some(current => current.anchor === block.anchor)) {
+            setStatus('Another block uses #' + block.anchor + '. Rename that section link before restoring this block.');
+            return;
+        }
         removedBlocks.pop();
         const target = Math.min(index, stack.length);
         stack.splice(target, 0, block);
@@ -1759,7 +1768,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=16'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=17'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -1774,6 +1783,7 @@
                             type: names[block.type],
                             title: blockHeading(block),
                             draft: block.draft_only === true,
+                            anchor: block.anchor,
                             style: block.style,
                         })),
                         undo: !historyUndo.disabled, redo: !historyRedo.disabled,

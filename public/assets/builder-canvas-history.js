@@ -369,7 +369,11 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
         if (whole) return {whole, candidate: saved, focus: selected};
         const focus = Number(position.value.split(':')[1]);
         const candidate = editorBlocks.slice();
-        candidate.splice(focus, replacing() ? 1 : 0, saved[selected]);
+        const copy = {...saved[selected]};
+        if (copy.anchor && candidate.some((block, i) => block.anchor === copy.anchor && (!replacing() || i !== focus))) {
+            delete copy.anchor;
+        }
+        candidate.splice(focus, replacing() ? 1 : 0, copy);
         return {whole, candidate, focus};
     }
 

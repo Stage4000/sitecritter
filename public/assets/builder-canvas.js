@@ -1,6 +1,6 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=8';
+import {createInspector} from './builder-canvas-inspector.js?v=9';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
@@ -12,7 +12,8 @@ import {connectSiteDesign} from './builder-canvas-site.js?v=2';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
-import {connectPageHistory} from './builder-canvas-history.js?v=1';
+import {connectPageHistory} from './builder-canvas-history.js?v=2';
+import {sectionLinks} from './builder-canvas-section-links.js?v=1';
 import {connectReleasePanel} from './builder-canvas-release.js?v=2';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
@@ -65,7 +66,20 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
         if (!active && deferredRefresh) requestPreview();
     }
-    const inspector = createInspector(dialog, signal, form, mediaBindings, {
+    const sections = sectionLinks({
+        form, dialog, signal, payload, read, render, problem: recovery.problem,
+        state: () => saving.snapshot(),
+        apply(blocks, focus, entry) {
+            changeStack(() => recovery.apply(blocks, focus));
+            if (entry === undefined) {
+                find('[data-address-open]').focus();
+                return;
+            }
+            const link = fields.querySelectorAll('[data-edit-link]')[entry];
+            if (link) inspector.reveal(link);
+        },
+    });
+    const inspector = createInspector(dialog, signal, form, mediaBindings, sections, {
         spacingSteps,
         current() {
             const {blocks, labels} = read();
@@ -252,6 +266,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         visibility.setAttribute('aria-pressed', String(Boolean(block?.draft)));
         tools.update();
         inspector.syncFields();
+        sections.sync(block);
     }
 
     // An incomplete section has no public HTML. Mark only the selected gap,

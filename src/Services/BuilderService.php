@@ -2093,6 +2093,13 @@ HTML;
 CSS;
         }
 
+        $anchors = $v2 ? BuilderBlockStack::sectionAnchors($orderedSections) : [];
+        if ($anchors !== []) {
+            $blocksCss .= <<<'CSS'
+            section[data-builder-block][id^="section-"] { scroll-margin-block-start: .75rem; }
+            section[data-builder-block][id^="section-"]:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
+CSS;
+        }
         foreach ($orderedSections as $index => $section) {
             if (!is_array($section) || ($v2 && ($section['draft_only'] ?? null) === true)) {
                 continue;
@@ -2114,6 +2121,9 @@ CSS;
                 $style = BuilderBlockStack::options((array) ($section['style'] ?? []));
                 $attrs = ' data-builder-block data-layout="' . $style['layout']
                     . '" data-tone="' . $style['tone'] . '" data-spacing="' . $style['spacing'] . '"';
+                if (isset($anchors[$index])) {
+                    $attrs .= ' id="' . $anchors[$index] . '" tabindex="-1"';
+                }
                 if ($canvas) {
                     $attrs .= ' data-canvas-block="' . (int) $index . '"';
                 }

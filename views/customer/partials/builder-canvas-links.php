@@ -17,6 +17,7 @@
             <div class="visual-link-types" role="group" aria-label="Link type">
                 <?php foreach ([
                     'page' => ['Page', 'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4'],
+                    'section' => ['Section', 'M4 3h16v5H4zM4 11h16v10H4zM8 15h8M8 18h4'],
                     'web' => ['Web', 'M14 4h6v6m0-6L10 14m0-9H4v15h15v-6'],
                     'email' => ['Email', 'M3 5h18v14H3zM3 6l9 7 9-7'],
                     'phone' => ['Phone', 'M6 3H4a1 1 0 0 0-1 1c0 9 8 17 17 17a1 1 0 0 0 1-1v-4l-5-2-2 2a16 16 0 0 1-6-6l2-2-2-5z'],
@@ -36,6 +37,21 @@
                 </label>
                 <div data-link-results role="group" aria-label="Site destinations"></div>
             </div>
+            <div data-link-sections hidden>
+                <div class="link-sections-heading">
+                    <strong>On this page</strong>
+                    <button type="button" class="studio-button" data-section-switch aria-pressed="false" disabled>See page</button>
+                </div>
+                <div class="link-section-choices">
+                    <label class="studio-field">
+                        <span class="visually-hidden">Find a section</span>
+                        <input type="search" data-section-search placeholder="Find a section" maxlength="180" autocomplete="off">
+                    </label>
+                    <div data-section-results role="group" aria-label="Sections on this page"></div>
+                </div>
+                <p data-section-empty hidden></p>
+                <button type="button" data-section-retry class="studio-button" hidden>Try again</button>
+            </div>
             <label class="studio-field" data-link-field="web" hidden>
                 <span class="studio-label">Web address or site path</span>
                 <input type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none"
@@ -52,9 +68,51 @@
             </label>
             <p id="visual-link-help" role="status"></p>
         </div>
+        <div class="link-map" data-section-map hidden>
+            <div class="link-map-header">
+                <strong>Page preview</strong>
+                <span>Choose a section in the preview</span>
+            </div>
+            <div class="visual-preview" data-section-viewport aria-busy="false"></div>
+        </div>
         <footer>
+            <div data-link-fragment hidden>
+                <span>Button links to</span>
+                <strong></strong>
+            </div>
             <button type="button" class="studio-button" data-link-cancel>Cancel</button>
             <button type="button" class="studio-button studio-primary" data-link-apply disabled>Apply link</button>
+        </footer>
+    </dialog>
+</template>
+<template data-address-template>
+    <dialog class="visual-link-dialog address-dialog" aria-labelledby="section-name-heading">
+        <div class="visual-link-body">
+            <header>
+                <h2 id="section-name-heading">Section link</h2>
+                <p data-address-title></p>
+            </header>
+            <label class="studio-field">
+                <span class="studio-label">Link name</span>
+                <span class="address-name">
+                    <span aria-hidden="true">#section-</span>
+                    <input type="text" data-address-name autofocus autocapitalize="off" autocomplete="off"
+                           maxlength="48" spellcheck="false" aria-describedby="address-hint address-status">
+                </span>
+            </label>
+            <p id="address-hint">Use lowercase letters, numbers and single hyphens. The link stays with the block when you move it or edit its heading.</p>
+            <div class="address-example">
+                <span>Page path after publishing</span>
+                <strong data-address-path dir="ltr"></strong>
+                <button type="button" class="studio-button" data-address-copy>Copy path</button>
+            </div>
+            <p id="address-status" role="status"></p>
+            <p data-address-warning hidden>Check links from other pages and bookmarks before changing this address.</p>
+            <button type="button" class="studio-button" data-address-remove hidden>Remove link</button>
+        </div>
+        <footer>
+            <button type="button" class="studio-button" data-address-cancel>Cancel</button>
+            <button type="button" class="studio-button studio-primary" data-address-save>Set link</button>
         </footer>
     </dialog>
 </template>
