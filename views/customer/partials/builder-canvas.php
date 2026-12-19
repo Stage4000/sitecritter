@@ -5,6 +5,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
 <template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>"
           data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
     <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=5">
+    <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=1">

@@ -1,4 +1,5 @@
-import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=6';
+import {fitPreview} from './builder-canvas-preview.js?v=6';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=1';
 
 // History uses the editor's renderer with the open page's settings. Old
 // images, links and form controls get the usual script-free preview policy.
@@ -38,22 +39,13 @@ export function historyPreview({panel, render, signal, shortcuts, select}) {
     }
 
     async function show(blocks, view, request, scroll) {
-        const result = await render(request, {view: 'editor', blocks: JSON.stringify(blocks)});
-        if (request.aborted) return;
-        if (result.issue) throw new Error('preview');
-        const next = previewFrame({editor: 'Blocks in the editor', saved: 'Saved page blocks', placement: 'Placement preview'}[view]);
-        next.hidden = true;
-        const loaded = new Promise(resolve => {
-            next.addEventListener('load', resolve, {once: true});
-            request.addEventListener('abort', resolve, {once: true});
+        const preview = await loadBlockFrame({
+            render, viewport, signal: request, blocks: JSON.stringify(blocks),
+            title: {editor: 'Blocks in the editor', saved: 'Saved page blocks', placement: 'Placement preview'}[view],
         });
-        next.srcdoc = result.html;
-        viewport.replaceChildren(next);
-        await loaded;
         if (request.aborted) return;
-        const doc = next.contentDocument;
-        if (!doc?.querySelector('body > main') || doc.querySelector('script, form')) throw new Error('preview');
-        makeReadOnly(doc);
+        if (preview.issue) throw new Error('preview');
+        const {frame: next, doc} = preview;
         doc.addEventListener('keydown', shortcuts);
         const style = doc.createElement('style');
         style.textContent = '[data-canvas-block]{cursor:' + (view === 'saved' ? 'pointer' : 'auto') + '}' +
