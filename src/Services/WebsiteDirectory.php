@@ -61,19 +61,43 @@ final class WebsiteDirectory
     /**
      * @return array{sites:list<array{id:int,name:string,domain:string,service:string,status:string,builder:bool,shortcut:?string}>,
      *     activity:array<int,Activity>,show:string,layout:string,position:array<string,int>,
-     *     query:string,tool:string,label:string,choices:array<string,string>,source:?int,newer:?int,older:?int,notice:string}|null
+     *     query:string,tool:string,label:string,choices:array<string,string>,source:?int,from_tool:string,back_url:string,
+     *     back_label:string,newer:?int,older:?int,notice:string}|null
      */
     public static function find(PDO $pdo, int $customerId, Request $request): ?array
     {
         $source = self::number($request->route('id'));
+        $fromTool = 'overview';
+        $backUrl = '/dashboard#websites';
+        $backLabel = 'All services';
         if ($request->route('id') !== null) {
             if ($source === null) {
                 return null;
             }
-            $check = $pdo->prepare("SELECT 1 FROM services WHERE id = ? AND customer_id = ? AND service_type = 'website_hosting'");
+            $check = $pdo->prepare("SELECT s.status, s.parent_hold_service_id, s.service_type,
+                       p.builder_enabled, w.id AS website_id, w.builder_enrolled
+                  FROM services s
+                  LEFT JOIN plans p ON p.id = s.plan_id
+                  LEFT JOIN websites w ON w.service_id = s.id
+                 WHERE s.id = ? AND s.customer_id = ? AND s.service_type = 'website_hosting'");
             $check->execute([$source, $customerId]);
-            if (!$check->fetchColumn()) {
+            /** @var array{status:string,parent_hold_service_id:int|string|null,service_type:string,builder_enabled:int|string|null,
+             *     website_id:int|string|null,builder_enrolled:int|string|null}|false $sourceRow */
+            $sourceRow = $check->fetch(PDO::FETCH_ASSOC);
+            if ($sourceRow === false) {
                 return null;
+            }
+
+            $backUrl = '/services/' . $source;
+            $backLabel = 'Back to website #' . $source;
+            // Search can change the destination tool, but never the origin.
+            $origin = self::tool($request->input('from_tool'));
+            [$available, $hasSite, $builder] = self::access($sourceRow);
+            $backSuffix = self::shortcut($origin, $available, $hasSite, $builder);
+            if ($available && $backSuffix !== null) {
+                $fromTool = $origin;
+                $backUrl .= $backSuffix;
+                $backLabel = 'Back to ' . ($origin === 'builder' ? 'Builder' : self::TOOLS[$origin][0]);
             }
         }
         $raw = $request->input('q', '');
@@ -96,7 +120,8 @@ final class WebsiteDirectory
         $result = [
             'activity' => [], 'show' => $show, 'layout' => $layout, 'position' => [],
             'sites' => [], 'query' => $search, 'tool' => $tool, 'label' => $choices[$tool], 'choices' => $choices,
-            'source' => $source, 'newer' => null, 'older' => null, 'notice' => '',
+            'source' => $source, 'from_tool' => $fromTool, 'back_url' => $backUrl, 'back_label' => $backLabel,
+            'newer' => null, 'older' => null, 'notice' => '',
         ];
         if (!$valid || $badCursor) {
             $result['notice'] = $badCursor ? 'That list position is unavailable. Start again from the first page.'
@@ -166,22 +191,10 @@ final class WebsiteDirectory
         }
         $websites = [];
         foreach ($rows as $row) {
-            $available = $row['status'] === 'active' && $row['parent_hold_service_id'] === null;
-            $hasSite = $row['website_id'] !== null;
-            $builder = $available && $hasSite && BuilderEnrollmentPolicy::allows([
-                'service_type' => $row['service_type'], 'builder_enabled' => $row['builder_enabled'],
-                'website' => ['builder_enrolled' => $row['builder_enrolled']],
-            ]);
-            $suffix = self::TOOLS[$tool][1] ?? null;
+            [$available, $hasSite, $builder] = self::access($row);
             if ($builder && $layout === 'cards') {
                 $websites[(int) $row['id']] = (int) $row['website_id'];
             }
-            $canContinue = match ($tool) {
-                'overview' => false,
-                'messages', 'email' => $available && $hasSite,
-                'statistics' => $available,
-                default => $builder || ($suffix !== null && str_starts_with($suffix, '#')),
-            };
             $result['sites'][] = [
                 'id' => (int) $row['id'], 'name' => trim($row['website_name'] ?? '') ?: $row['service_name'],
                 'domain' => $row['domain_name'] ?? '', 'service' => $row['service_name'],
@@ -190,11 +203,40 @@ final class WebsiteDirectory
                     'runtime_ready' => 'Not public yet', 'failed' => 'Needs attention',
                     default => ucfirst(str_replace('_', ' ', $row['status'])),
                 },
-                'builder' => $builder, 'shortcut' => $canContinue ? $suffix : null,
+                'builder' => $builder, 'shortcut' => self::shortcut($tool, $available, $hasSite, $builder),
             ];
         }
         $result['activity'] = WebsiteDirectoryPages::read($pdo, $customerId, $websites);
         return $result;
+    }
+
+    /**
+     * @param array{status:string,parent_hold_service_id:int|string|null,service_type:string,builder_enabled:int|string|null,
+     *     website_id:int|string|null,builder_enrolled:int|string|null,id?:int|string,service_name?:string,
+     *     website_name?:string|null,domain_name?:string|null} $row
+     * @return array{bool,bool,bool}
+     */
+    private static function access(array $row): array
+    {
+        $available = $row['status'] === 'active' && $row['parent_hold_service_id'] === null;
+        $hasSite = $row['website_id'] !== null;
+        $builder = $available && $hasSite && BuilderEnrollmentPolicy::allows([
+            'service_type' => $row['service_type'], 'builder_enabled' => $row['builder_enabled'],
+            'website' => ['builder_enrolled' => $row['builder_enrolled']],
+        ]);
+        return [$available, $hasSite, $builder];
+    }
+
+    private static function shortcut(string $tool, bool $available, bool $hasSite, bool $builder): ?string
+    {
+        $suffix = self::TOOLS[$tool][1] ?? null;
+        $canContinue = match ($tool) {
+            'overview' => false,
+            'messages', 'email' => $available && $hasSite,
+            'statistics' => $available,
+            default => $builder || ($suffix !== null && str_starts_with($suffix, '#')),
+        };
+        return $canContinue ? $suffix : null;
     }
 
     private static function number(mixed $value): ?int

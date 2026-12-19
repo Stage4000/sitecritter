@@ -60,6 +60,33 @@ return [
         test_assert_same('cards', $find($pdo, [])['layout']);
         test_assert_same(null, $find($pdo, ['from' => '101'])['source']);
     },
+    'The scoped Back link preserves only the allowed original website tool' => static function () use ($database, $find): void {
+        $pdo = $database();
+        $open = static fn (string $id, array $query): ?array => WebsiteDirectory::find($pdo, 1,
+            new Request('GET', '/services/' . $id . '/switch-website', $query, [], '', [], [], ['id' => $id]));
+        $query = ['from_tool' => 'messages', 'tool' => 'builder', 'q' => 'Pine 500',
+            'return' => 'https://outside.invalid', 'message' => '11'];
+        $view = $open('101', $query);
+        test_assert_same('builder', $view['tool']);
+        test_assert_same('messages', $view['from_tool']);
+        test_assert_same('Back to Messages', $view['back_label']);
+        test_assert_same('/services/101/forms', $view['back_url']);
+        test_assert_same([72], array_column($view['sites'], 'id'), 'The origin does not depend on current results.');
+        test_assert_same('/services/101#site-health', $open('101', ['from_tool' => 'health'])['back_url']);
+        test_assert_same('/services/101/builder', $open('101', ['from_tool' => 'builder'])['back_url']);
+        foreach (['https://outside.invalid', 'messages/11', '../forms', ['messages'], null] as $invalid) {
+            $fallback = $open('101', ['from_tool' => $invalid, 'tool' => 'messages']);
+            test_assert_same('messages', $fallback['tool']);
+            test_assert_same('overview', $fallback['from_tool']);
+            test_assert_same('/services/101', $fallback['back_url']);
+        }
+        test_assert_same('/services/66', $open('66', $query)['back_url'], 'Held sites return to overview.');
+        test_assert_same('/services/44', $open('44', $query)['back_url'], 'Messages needs a site record.');
+        test_assert_same('/services/72', $open('72', ['from_tool' => 'builder'])['back_url'], 'Builder needs an eligible plan.');
+        test_assert_same(null, $open('18', $query), 'Another customer cannot be the origin.');
+        test_assert_same('/dashboard#websites', $find($pdo, $query)['back_url']);
+        test_assert_same('overview', $find($pdo, $query)['from_tool']);
+    },
     'Website search is literal and customer scoped, including the primary domain' => static function () use ($database, $find): void {
         $pdo = $database();
         $pdo->exec("UPDATE services SET name = 'Museum #101' WHERE id = 55");
@@ -181,7 +208,7 @@ return [
     },
     'The switcher stays out of staff, email and delegated customer sessions' => static function (): void {
         $customer = ['roles'=>['customer']];
-        test_assert_true(str_contains(SiteNavigationView::switchLink(18, null, $customer, 'messages'), '/services/18/switch-website?tool=messages'));
+        test_assert_true(str_contains(SiteNavigationView::switchLink(18, null, $customer, 'messages'), '/services/18/switch-website?tool=messages&amp;from_tool=messages'));
         test_assert_same('', SiteNavigationView::switchLink(18, 'email_service', $customer, 'messages'));
         test_assert_same('', SiteNavigationView::switchLink(18, null, ['roles'=>['admin','customer']], 'builder'));
         test_assert_same('', SiteNavigationView::switchLink(18, null, $customer + ['support_mode'=>'admin_switch'], 'builder'));
