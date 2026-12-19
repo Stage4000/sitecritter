@@ -5,6 +5,7 @@ if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\Vi
 }
 $websitePlans = $comparison['websites'];
 $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
+$startingDesigns = $hasBuilder ? \App\Services\BuilderPageDesigns::directory() : [];
 $mixedHosting = $hasBuilder && in_array(false, array_column($websitePlans, 'builder'), true);
 $capacities = array_unique(array_column($websitePlans, 'storage'));
 sort($capacities, SORT_NUMERIC);
@@ -21,7 +22,14 @@ sort($capacities, SORT_NUMERIC);
                 <div class="site-home-actions">
                     <a class="site-home-button" href="#website-plans">Explore website plans <span aria-hidden="true">↓</span></a>
                     <?php if ($hasBuilder): ?>
-                        <a class="site-home-text-link" href="#builder-sample">Try a design</a>
+                        <a class="site-home-text-link gallery-jump" href="#page-designs">
+                            <span aria-hidden="true">
+                                <?php foreach (array_slice(array_keys($startingDesigns), 0, 3) as $designKey): ?>
+                                    <img src="/assets/builder-demos/start-<?= e($designKey) ?>.webp" width="800" height="500" alt="" decoding="async">
+                                <?php endforeach; ?>
+                            </span>
+                            Browse <?= count($startingDesigns) ?> designs
+                        </a>
                     <?php else: ?>
                         <a class="site-home-text-link" href="/register">Create an account</a>
                     <?php endif; ?>
@@ -35,13 +43,17 @@ sort($capacities, SORT_NUMERIC);
             </figure>
         </section>
 
-        <?php if ($hasBuilder) require __DIR__ . '/public/partials/home-design-sample.php'; ?>
+        <?php if ($hasBuilder): ?>
+            <?php require __DIR__ . '/public/partials/home-design-gallery.php'; ?>
+            <?php require __DIR__ . '/public/partials/home-design-sample.php'; ?>
+        <?php endif; ?>
 
         <section class="site-home-plans" id="website-plans" tabindex="-1" aria-labelledby="website-plans-heading">
             <div class="site-home-section-heading">
                 <div><p class="site-home-eyebrow">Plans and pricing</p><h2 id="website-plans-heading">Choose your website plan.</h2></div>
                 <p>Monthly prices in USD. Business email and domain registration are separate. You’ll review pricing before you order.</p>
             </div>
+            <?php if ($hasBuilder) require __DIR__ . '/public/partials/kept-design.php'; ?>
             <?php if ($websitePlans === []): ?>
                 <div class="site-home-empty"><h3>Website plans aren’t available right now.</h3><p>You can still create an account and return to review plans later.</p><a class="site-home-button" href="/register">Create an account</a></div>
             <?php else: ?>

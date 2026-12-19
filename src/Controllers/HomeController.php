@@ -29,4 +29,23 @@ class HomeController
             'comparison' => PublicPlanComparison::fromPlans($this->app->catalog()->listPlans()),
         ]);
     }
+
+    public function designPreview(Request $request): Response
+    {
+        /** @var mixed $key */
+        $key = $request->route('key');
+        $html = is_string($key) && $request->all() === []
+            ? $this->app->builder()->publicDesignPreview($key)
+            : null;
+
+        return new Response($html ?? 'Design unavailable.', $html === null ? 404 : 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
+                . "font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-same-origin",
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex',
+            'Referrer-Policy' => 'no-referrer',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
 }

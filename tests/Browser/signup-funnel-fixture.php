@@ -62,6 +62,8 @@ VALUES(28,1,'Raw web hosting','12.50','USD',25,0,0,1,0,1)");
 $q=$pdo->prepare('INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at) VALUES(1,1,?,?,?,1,NOW(),NOW())');
 $q->execute(['Existing Owner','existing@example.invalid',password_hash('SYNTHETIC-FUNNEL-PASSWORD',PASSWORD_DEFAULT)]);
 $app->router()->get('/',[App\Controllers\HomeController::class,'index']);
+$app->router()->get('/designs/{key}/preview', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\HomeController($app))->designPreview($request));
 foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register']] as $path=>[$get,$post]) {
     $app->router()->get($path,[App\Controllers\AuthController::class,$get]);$app->router()->post($path,[App\Controllers\AuthController::class,$post]);
 }
