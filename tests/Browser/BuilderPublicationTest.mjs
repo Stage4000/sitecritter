@@ -69,7 +69,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await scenario.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
-  if(url.origin==='https://platform.example.test'&&['/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
+  if(url.origin==='https://platform.example.test'&&['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
    return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   }
   if(url.origin==='https://platform.example.test'&&(url.pathname.startsWith('/assets/scenes/')||url.pathname==='/assets/sitecritter-guide-mascot.webp'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -79,6 +79,10 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   // Exercise the native publication workflow while optional block editor assets are unavailable.
   if(url.origin==='https://platform.example.test'&&['/assets/block-studio.js','/assets/block-studio.css','/assets/builder-draft-save.js','/assets/builder-starter-reset.js'].includes(url.pathname))return route.abort();
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  if(url.origin==='https://platform.example.test'&&url.pathname==='/services/10/builder/releases/preview'&&req.method()==='GET'){
+   const snapshot=await call({method:'GET',path:url.pathname,query:Object.fromEntries(url.searchParams)});
+   return route.fulfill({status:snapshot.status,contentType:'application/json',body:snapshot.body});
+  }
   if(url.origin!=='https://platform.example.test'||!/^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
   const params=new URLSearchParams(req.postData()||'');const form=Object.fromEntries(params);if(params.has('omitted[]'))form.omitted=params.getAll('omitted[]');
   const result=await call({method:req.method(),path:url.pathname,query:Object.fromEntries(url.searchParams),form});results.push(result);
@@ -106,6 +110,8 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await firstStep.press('Enter');
  await page.waitForURL(url=>url.hash==='#release-saved-pages');
  assert.equal(await page.locator('#release-saved-pages').evaluate(el=>el===document.activeElement),true);
+ if(width===390)assert.equal(await page.locator('[data-release-views]').isVisible(),false);
+ else await page.locator('#release-page-list[data-view="1200"][aria-busy=false]').waitFor();
  if(process.env.BUILDER_RELEASE_SCREENSHOTS){
   mkdirSync(process.env.BUILDER_RELEASE_SCREENSHOTS,{recursive:true});
   await summary.screenshot({path:resolve(process.env.BUILDER_RELEASE_SCREENSHOTS,`review-${width}.png`)});
@@ -124,7 +130,13 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'matches');
  assert.match(await contactSelection.innerText(),/matches the selected release/);
- assert.match(await counts.innerText(),/0 added · 0 updated · 0 removed/);
+ assert.match(await counts.innerText(),/2 pages included/);
+ assert.doesNotMatch(await counts.innerText(),/Page changes/);
+ assert.equal(await summary.getByRole('status').innerText(),'Checked release selected');
+ assert.equal(await summary.getByRole('link',{name:'View launch checklist'}).getAttribute('href'),'/services/10#site-health');
+ assert.match(await summary.innerText(),/deploying the live site are separate steps/);
+ await page.goto(base+'/releases');
+ assert.equal(await summary.getByRole('status').count(),0);
  assert.equal(await summary.getByText('This version is already selected').isVisible(),true);
  await liveRenameState('/contact','/reach',false);
  await call({method:'GET',path:'/services/10/builder/releases',fixtureHomepageMarker:'duplicate'});
@@ -312,7 +324,7 @@ test('no selected release preserves the redirect draft and the link checks remai
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin!==origin)return route.abort();
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
-  if(url.pathname==='/assets/builder-website-preview.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  if(['/assets/builder-website-preview.css','/assets/builder-release-pages.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   assert.equal(url.pathname,release);methods.push(request.method());

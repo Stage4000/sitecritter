@@ -28,6 +28,68 @@ return [
         test_assert_true(!str_contains($failed, 'Page changes vs. selection'));
         test_assert_true(!str_contains($failed, 'value="publish"'));
     },
+    'Visual release controls require a checked candidate and a direct customer session' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        $session = $_SESSION ?? [];
+        try {
+            $key = \App\Services\CustomerSupportGrants::SESSION_KEY;
+            unset($_SESSION[$key]);
+            $review = $fixture->publication->review(1, 10);
+            $customer = ['roles' => ['customer']];
+            $render = static fn (array $context, array $actor, ?array $submitted = null): string =>
+                BuilderPublicationView::body($context, $actor, null, null, $submitted);
+            $html = $render($review, $customer);
+            test_assert_true(str_contains($html, 'data-preview-candidate="' . $review['candidate']['id'] . '"'));
+            test_assert_same(2, substr_count($html, 'data-release-page="'));
+            test_assert_true(str_contains($html, 'data-release-views role="group" aria-label="Saved page view" hidden'));
+            test_assert_true(!str_contains($html, 'srcdoc='));
+
+            $listOnly = static function (string $html): void {
+                test_assert_true(!str_contains($html, 'data-preview-candidate="'));
+                test_assert_true(!str_contains($html, 'builder-release-pages.js'));
+                test_assert_true(!str_contains($html, 'data-release-page="'));
+                test_assert_true(str_contains($html, 'id="release-page-list"'));
+            };
+            foreach (['support', 'admin', 'support_agent'] as $role) {
+                $listOnly($render($review, ['roles' => ['customer', $role]]));
+            }
+            $listOnly($render($review, $customer + ['support_mode' => 'admin_switch']));
+            $listOnly($render($review, $customer, ['rules' => '/unsaved -> /', 'omitted' => []]));
+            $listOnly($render(['candidate' => null] + $review, $customer));
+            foreach (['status' => 'suspended', 'parent_hold_service_id' => 99] as $field => $value) {
+                $held = $review;
+                $held['service'][$field] = $value;
+                $listOnly($render($held, $customer));
+            }
+            $_SESSION[$key] = [];
+            $listOnly($render($review, $customer));
+        } finally {
+            $_SESSION = $session;
+            $fixture->cleanup();
+        }
+    },
+    'Selection receipt requires the confirmed release to match both the selection and latest saved candidate' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $confirmed = $fixture->publish();
+            $review = $fixture->publication->review(1, 10);
+            $receipt = static fn (array $context): bool => str_contains(
+                BuilderPublicationView::body($context, null, null, null, null),
+                '<span role="status">Checked release selected</span>'
+            );
+            test_assert_true(!$receipt($review));
+            test_assert_true(!$receipt(['confirmed_candidate' => str_repeat('f', 64)] + $review));
+            $review['confirmed_candidate'] = $confirmed;
+            test_assert_true($receipt($review));
+            test_assert_true(!$receipt(['selected_error' => 'Selection unavailable'] + $review));
+            $fixture->rename('/visit');
+            $updated = $fixture->publication->review(1, 10);
+            test_assert_true(!$receipt(['confirmed_candidate' => $confirmed] + $updated));
+            test_assert_true(!$receipt(['confirmed_candidate' => $updated['candidate']['id']] + $updated));
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'Previous addresses use both releases and distinguish a lost route from a changed destination' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         try {

@@ -272,7 +272,7 @@ const modules = [
     ['', 'Overview'], ['/builder', 'Edit website'], ['/media', 'Media'], ['/forms', 'Messages'],
     ['/forms/email-settings', 'Email alerts'], ['/statistics', 'Statistics'],
     ['/articles', 'Articles'], ['/forum', 'Forum'], ['/store/products', 'Products'],
-    ['/paid-access', 'Paid access'], ['/builder/releases', 'Redirects'],
+    ['/paid-access', 'Paid access'], ['/builder/releases', 'Publish & redirects'],
 ];
 for (const width of [390, 1440]) {
     test(`Statistics keeps one main landmark and working skip navigation at ${width}px`, { timeout: 60000 }, async t => {
@@ -627,6 +627,11 @@ for (const width of [390, 1024, 1440]) {
         const input=dialog.getByRole('searchbox');
         await input.fill('builder');
         assert.equal(await dialog.getByRole('link',{name:'Edit website'}).getAttribute('href'),root+'/builder');
+        for (const term of ['redirects', 'publish review', 'rollback']) {
+            await input.fill(term);
+            const review = dialog.getByRole('link', {name: 'Publish & redirects'});
+            assert.equal(await review.getAttribute('href'), root + '/builder/releases');
+        }
         await input.fill('messages');
         assert.equal(await dialog.getByRole('link').getAttribute('href'),root+'/forms');
         const leave=page.waitForEvent('dialog').then(async warning=>{

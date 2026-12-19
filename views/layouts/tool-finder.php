@@ -54,7 +54,7 @@
         ['Launch checklist', 'readiness go live status'],
         ['Edit website', 'builder pages editor templates design blocks'],
         ['Media', 'photos images pictures upload library files'],
-        ['Redirects', 'publish review releases rollback'],
+        ['Publish & redirects', 'publish review website preview releases rollback redirects'],
         ['Messages', 'contact forms submissions enquiries inbox'],
         ['Email alerts', 'notifications'],
         ['Articles', 'blog posts'],

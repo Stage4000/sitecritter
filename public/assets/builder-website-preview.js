@@ -1,9 +1,33 @@
 import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=5';
 import {websiteSnapshot} from './builder-website-document.js?v=1';
 
-// Both the saved page in the editor and the release review can open this
-// reader. Its only request is a scoped GET. It never selects a release.
-export function openWebsitePreview({root, trigger, base, pageId, revision, candidate, signal, onReview}) {
+// The editor pins a saved revision. The release gallery and its full-screen
+// reader each recheck the exact candidate, including when a page is reopened.
+export async function fetchWebsitePreview({base, pageId, revision, candidate, paths}, request) {
+    const query = new URLSearchParams(candidate ? {candidate} : {page_id: pageId, revision});
+    const timeout = setTimeout(() => request.abort(), 20000);
+    try {
+        const response = await fetch(base + '/preview?' + query, {
+            method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+            referrerPolicy: 'no-referrer', headers: {Accept: 'application/json'}, signal: request.signal,
+        });
+        if (!response.ok) throw Object.assign(new Error('Website unavailable'), {status: response.status});
+        const data = await response.json();
+        if ((candidate && candidate !== data.id) || (paths && (data.pages.length !== paths.size
+            || data.pages.some(page => paths.get(page.id) !== page.path)))) {
+            throw Object.assign(new Error('Website changed'), {status: 409});
+        }
+        return websiteSnapshot(data);
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+export function openWebsitePreview(options) {
+    const {
+        root, trigger, base, pageId, candidate, signal, onReview, startId = pageId,
+        startWidth = 'fit', visited = new Set(), onView, onUnavailable,
+    } = options;
     const dialog = root.querySelector('[data-website-preview-template]').content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const close = find('[data-website-close]');
@@ -26,11 +50,11 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
     const edit = find('[data-website-edit]');
     const sizes = [...dialog.querySelectorAll('[data-website-size]')];
     const observer = new ResizeObserver(resize);
-    const visited = new Set();
     const rows = new Map();
     const history = [];
     let position = -1;
-    let width = 'fit';
+    let width = startWidth;
+    let returnTo = trigger;
     let site, request, frame, timer;
 
     function resize() {
@@ -57,7 +81,6 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
         site = null;
         position = -1;
         history.length = 0;
-        visited.clear();
         rows.clear();
         list.replaceChildren();
     }
@@ -66,7 +89,7 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
         signal?.removeEventListener('abort', leave);
         dialog.close();
         dialog.remove();
-        if (!signal?.aborted && !trigger.hidden) trigger.focus({preventScroll: true});
+        if (!signal?.aborted && !returnTo.hidden) returnTo.focus({preventScroll: returnTo === trigger});
     }
     function shortcuts(event) {
         event.stopPropagation();
@@ -123,7 +146,8 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
     }
     function update(page) {
         const count = site.pages.length;
-        visited.add(page);
+        visited.add(page.id);
+        onView?.(page.id);
         find('[data-website-count]').textContent = visited.size + ' of ' + count + ' viewed';
         const progress = find('progress');
         progress.max = count;
@@ -133,7 +157,7 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
         for (const [item, button] of rows) {
             if (item === page) button.setAttribute('aria-current', 'page');
             else button.removeAttribute('aria-current');
-            button.querySelector('.wpv-seen').hidden = !visited.has(item);
+            button.querySelector('.wpv-seen').hidden = !visited.has(item.id);
         }
         const active = rows.get(page);
         if (active.parentNode.hidden) {
@@ -228,6 +252,8 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
 
     function fail(code) {
         reset();
+        visited.clear();
+        returnTo = onUnavailable?.(code) ?? returnTo;
         message.hidden = false;
         workspace.hidden = true;
         finish.hidden = true;
@@ -253,20 +279,11 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
         cancel.hidden = true;
         message.querySelector('h3').textContent = 'Preparing your saved pages…';
         message.querySelector('p').textContent = 'Checking links and gathering images.';
-        const query = new URLSearchParams(candidate ? {candidate} : {page_id: pageId, revision});
-        const timeout = setTimeout(() => pending.abort(), 20000);
         try {
-            const response = await fetch(base + '/preview?' + query, {
-                method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-                referrerPolicy: 'no-referrer', headers: {Accept: 'application/json'}, signal: pending.signal,
-            });
-            if (!dialog.open || pending !== request) return;
-            if (!response.ok) return fail(response.status);
-            const data = await response.json();
-            if (!dialog.open || pending !== request) return;
-            if (candidate && candidate !== data.id) return fail(409);
-            site = websiteSnapshot(data);
-            const start = pageId ? site.pages.find(page => page.id === pageId) : site.home;
+            const result = await fetchWebsitePreview(options, pending);
+            if (!dialog.open || pending !== request) return result.dispose();
+            site = result;
+            const start = startId ? site.pages.find(page => page.id === startId) : site.home;
             if (!start) return fail(409);
             drawPages();
             find('[data-website-host]').textContent = site.host;
@@ -274,10 +291,8 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
             workspace.hidden = false;
             observer.observe(viewport);
             visit({page: start});
-        } catch {
-            if (dialog.open && pending === request) fail();
-        } finally {
-            clearTimeout(timeout);
+        } catch (error) {
+            if (dialog.open && pending === request) fail(error.status);
         }
     }
 
@@ -319,35 +334,20 @@ export function openWebsitePreview({root, trigger, base, pageId, revision, candi
     forward.addEventListener('click', () => move(1));
     find('[data-website-home]').addEventListener('click', () => visit({page: site.home}, true));
     next.addEventListener('click', () => {
-        const page = site.pages.find(item => !visited.has(item));
+        const page = site.pages.find(item => !visited.has(item.id));
         if (page) visit({page}, true);
     });
-    for (const button of sizes) button.addEventListener('click', () => {
-        width = button.dataset.websiteSize;
-        for (const item of sizes) item.setAttribute('aria-pressed', String(button === item));
+    function chooseWidth(size) {
+        width = size;
+        for (const item of sizes) item.setAttribute('aria-pressed', String(width === item.dataset.websiteSize));
         resize();
-    });
+    }
+    for (const button of sizes) button.addEventListener('click', () => chooseWidth(button.dataset.websiteSize));
+    chooseWidth(startWidth);
     dialog.addEventListener('keydown', shortcuts);
     dialog.addEventListener('cancel', event => { event.preventDefault(); leave(); });
     signal?.addEventListener('abort', leave, {once: true});
     document.body.append(dialog);
     dialog.showModal();
     load();
-}
-
-// Without script support the individual saved-page links remain available.
-const launch = document.querySelector('.publication-workspace [data-preview-candidate]');
-if (launch && typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal
-    && typeof ResizeObserver === 'function') {
-    launch.hidden = false;
-    launch.addEventListener('click', () => openWebsitePreview({
-        root: launch.parentElement, trigger: launch,
-        base: '/services/' + launch.dataset.service + '/builder/releases',
-        candidate: launch.dataset.previewCandidate,
-        onReview() {
-            const checks = document.getElementById('saved-link-checks');
-            checks.focus({preventScroll: true});
-            checks.scrollIntoView({block: 'start'});
-        },
-    }));
 }

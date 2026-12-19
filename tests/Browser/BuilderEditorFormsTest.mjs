@@ -227,7 +227,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     }
     assert.equal(await builder.getAttribute('aria-current'), 'page');
     assert.equal(await messages.getAttribute('href'), '/services/10/forms');
-    for (const [name, href] of [['Launch checklist', '/services/10#site-health'], ['Statistics', '/services/10/statistics'], ['Redirects', '/services/10/builder/releases']]) {
+    for (const [name, href] of [['Launch checklist', '/services/10#site-health'], ['Statistics', '/services/10/statistics'], ['Publish & redirects', '/services/10/builder/releases']]) {
         const link = nav.getByRole('link', { name, exact: true });
         assert.equal(await link.getAttribute('href'), href);
         assert.ok(await link.isVisible());
