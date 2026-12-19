@@ -11,6 +11,15 @@ export function siteStore(form, identity, part) {
         if (snapshot?.identity !== identity || !/^[a-f0-9]{64}$/.test(snapshot.version) ||
             typeof snapshot.name !== 'string' || !Array.isArray(snapshot.pages)) return false;
         const pages = new Set();
+        if (snapshot.previews !== undefined) {
+            const seen = new Set();
+            if (!Array.isArray(snapshot.previews)) return false;
+            for (const target of snapshot.previews) {
+                if (!id(target?.id) || !id(target.revision) || !text(target.path) || !/^\/(?!\/)/.test(target.path)
+                    || typeof target.title !== 'string' || typeof target.hidden !== 'boolean' || seen.has(target.id)) return false;
+                seen.add(target.id);
+            }
+        }
         for (const page of snapshot.pages) {
             if (!id(page?.id) || !text(page.path) || !page.path.startsWith('/') ||
                 typeof page.title !== 'string' || pages.has(page.id)) return false;
@@ -49,9 +58,17 @@ export function siteStore(form, identity, part) {
             (design.noticePage === '' || (design.notice && design.items.some(item => item.id === design.noticePage)));
     }
 
-    async function request(signal, snapshot, design) {
-        const operation = design ? 'save' : 'read';
+    async function request(signal, snapshot, design, {target, reviewed} = {}) {
+        const operation = target ? 'preview' : design ? 'save' : 'read';
         const body = new URLSearchParams({_csrf: form.elements.namedItem('_csrf').value, identity, operation});
+        if (operation === 'read') body.set('include_previews', '1');
+        if (target) {
+            body.set('page_id', target.id);
+            body.set('revision', target.revision);
+        } else if (reviewed) {
+            body.set('review_page', reviewed.id);
+            body.set('review_revision', reviewed.revision);
+        }
         if (design) {
             body.set('version', snapshot.version);
             body.set('design', JSON.stringify(design));
@@ -60,7 +77,8 @@ export function siteStore(form, identity, part) {
         const cancel = () => timeout.abort();
         const timer = setTimeout(cancel, 20000);
         signal.addEventListener('abort', cancel, {once: true});
-        const problem = design ? 'Save could not be confirmed. Your changes are still here. Try saving again.'
+        const problem = target ? 'Could not verify this page preview. Try again or choose another page.'
+            : design ? 'Save could not be confirmed. Your changes are still here. Try saving again.'
             : 'Could not open the site ' + part + '. Try again.';
         try {
             const response = await fetch(endpoint, {method: 'POST', mode: 'same-origin', credentials: 'same-origin',
@@ -69,9 +87,21 @@ export function siteStore(form, identity, part) {
                 return {issue: 'Check your session and website access, then try again.'};
             }
             if (response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') return {issue: problem};
+            if (target && response.status === 409) {
+                return {stale: true, issue: 'The page or site design changed. Refresh the saved pages to continue.'};
+            }
             const data = await response.json();
             if (response.status === 422 && text(data?.message) && data.message) return {issue: data.message};
+            if (target) {
+                if (response.status !== 200 || data?.identity !== identity || data.version !== snapshot.version ||
+                    data.part !== part || data.page !== target.id || data.revision !== target.revision ||
+                    typeof data.html !== 'string') return {issue: problem};
+                return {html: data.html};
+            }
             if (!valid(data?.snapshot)) return {issue: problem};
+            if (reviewed && response.status === 409 && data.conflict === true && data.pageChanged === true) {
+                return {stale: true, issue: 'This page changed before you saved. Refresh the preview to check your design on the latest version.'};
+            }
             if (design && response.status === 409 && data.conflict === true) return {conflict: true};
             if (response.status !== 200 || (design && (data.conflict !== false || data.snapshot.logoUnavailable ||
                 data.snapshot.version === snapshot.version || !sameDesign(design, data.snapshot.design)))) {

@@ -149,12 +149,14 @@ final class BuilderSectionsController
             $customer = $this->id($user['customer_id'] ?? null);
             $service = $this->id($request->route('id'));
             $editor = new BuilderSiteDesignEditor($this->app);
-            if ($request->bodyInput('operation') === 'read') {
-                $snapshot = $editor->read($actor, $customer, $service, $identity, $part);
+            $operation = $request->bodyInput('operation');
+            if ($operation === 'read') {
+                $snapshot = $editor->read($actor, $customer, $service, $identity, $part,
+                    $request->bodyInput('include_previews') === '1');
                 return new Response(json_encode(['snapshot' => $snapshot], JSON_THROW_ON_ERROR), 200, $headers);
             }
             $version = $request->bodyInput('version');
-            if ($request->bodyInput('operation') !== 'save' || !is_string($version)
+            if (!in_array($operation, ['save', 'preview'], true) || !is_string($version)
                 || !preg_match('/\A[a-f0-9]{64}\z/D', $version)) {
                 return new Response('{}', 422, $headers);
             }
@@ -163,6 +165,30 @@ final class BuilderSectionsController
                 'footer' => BuilderFooterEdit::fromRequest($request->bodyInput('design')),
                 'header' => BuilderSiteHeader::fromRequest($request->bodyInput('design')),
             };
+            if ($operation === 'preview') {
+                $headers += [
+                    'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'",
+                    'Cross-Origin-Resource-Policy' => 'same-origin',
+                    'X-Robots-Tag' => 'noindex',
+                ];
+                $page = $this->id($request->bodyInput('page_id'));
+                $revision = $this->id($request->bodyInput('revision'));
+                $html = $this->app->builder()->previewSiteDesign(
+                    $actor, $customer, $service, $identity, $version, $edit, $page, $revision
+                );
+                if ($html === null) return new Response('{}', 409, $headers);
+                return new Response(json_encode([
+                    'identity' => $identity, 'version' => $version, 'part' => $part,
+                    'page' => (string) $page, 'revision' => (string) $revision, 'html' => $html,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 200, $headers);
+            }
+            $review = null;
+            if ($request->bodyInput('review_page') !== null || $request->bodyInput('review_revision') !== null) {
+                $review = [
+                    'id' => $this->id($request->bodyInput('review_page')),
+                    'revision' => $this->id($request->bodyInput('review_revision')),
+                ];
+            }
             $result = $editor->save($actor, $customer, $service, $identity, $version, $edit,
                 function () use ($actor, $customer): void {
                     $fresh = $this->app->auth()->refreshUser();
@@ -170,7 +196,7 @@ final class BuilderSectionsController
                         || (int) ($fresh['customer_id'] ?? 0) !== $customer) {
                         throw new BuilderSettingsAccessChanged('Website access changed.');
                     }
-                });
+                }, $review);
             return new Response(json_encode($result, JSON_THROW_ON_ERROR), $result['conflict'] ? 409 : 200, $headers);
         } catch (BuilderSectionValidationException | BuilderSettingsAccessChanged) {
             return new Response('{}', 403, $headers);

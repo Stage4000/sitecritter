@@ -1145,6 +1145,26 @@ class BuilderService
         return ['number' => $number, 'schema' => BuilderPageHistory::schema($row['content_json'] ?? null)];
     }
 
+    /** Preview unsaved shared settings against one verified saved page, without changing its draft. */
+    public function previewSiteDesign(
+        int $actor, int $customer, int $service, string $identity, string $version,
+        BuilderSiteHeader|BuilderFooterEdit|BuilderSiteStyles $edit, int $pageId, int $revision
+    ): ?string {
+        $context = (new BuilderSiteDesignEditor($this->app))->preview(
+            $actor, $customer, $service, $identity, $version, $edit, $pageId, $revision
+        );
+        if ($context === null) return null;
+        $site = $context['site'];
+        $site['assets'] = $this->listAssets((int) $site['id']);
+        if ($edit instanceof BuilderSiteHeader && !$edit->hasLocalLogo($site)) {
+            throw new \InvalidArgumentException('Choose an available logo from this website.');
+        }
+        return $this->renderPageHtml(
+            $this->renderSiteName($site, []), $site, $context['page'], $context['schema'],
+            $context['navigation'], true, canvasPage: true
+        );
+    }
+
     /**
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.

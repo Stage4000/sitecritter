@@ -1,14 +1,17 @@
 import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=6';
 
-// Render with the current tab's typed blocks. No site changes are written
-// while comparing layouts, switching devices or opening the phone menu.
-export function sitePreview({part, panel, render, blocks, signal, shortcuts, ready}) {
+// Keep the open draft independent of the saved pages being used to try a design.
+export function sitePreview({part, panel, pages, render, signal, shortcuts, ready}) {
     const viewport = panel.querySelector('[data-design-preview]');
     const sizes = panel.querySelectorAll('[data-design-size]');
     const width = panel.querySelector('[data-design-width]');
     const busy = panel.querySelector('.site-design-loading');
     const status = panel.querySelector('[data-design-loading]');
     const retry = panel.querySelector('[data-design-retry]');
+    const back = panel.querySelector('[data-design-return]');
+    const positions = new Map();
+    let key = '';
+    let stale = false;
     let size = 'fit';
     let anchor = '';
     const empty = panel.querySelector('[data-design-empty]');
@@ -45,24 +48,27 @@ export function sitePreview({part, panel, render, blocks, signal, shortcuts, rea
         viewport.querySelectorAll('iframe[hidden]').forEach(frame => frame.remove());
     }
 
-    function failed(message) {
+    function failed(message, refresh = false) {
         stop();
         viewport.replaceChildren();
         viewport.setAttribute('aria-busy', 'false');
         empty.hidden = true;
         status.textContent = message;
+        stale = refresh;
+        retry.textContent = refresh ? 'Refresh pages' : 'Try again';
+        back.hidden = !pages.target;
         busy.hidden = false;
         retry.hidden = false;
         ready(false);
     }
 
-    async function load(design, current) {
+    async function load(design, current, target) {
         const unavailable = 'Preview unavailable. Check your connection and try again.';
         timeout = setTimeout(() => failed(unavailable), 15000);
         try {
-            const result = await render(current, {view: 'page', blocks, [part]: design});
+            const result = await render(current, design, target);
             if (current.aborted) return;
-            if (result.issue) return failed(result.issue);
+            if (result.issue) return failed(result.issue, result.stale);
             const frame = previewFrame('Site ' + part + ' preview');
             frame.hidden = true;
             frame.onload = () => {
@@ -76,7 +82,8 @@ export function sitePreview({part, panel, render, blocks, signal, shortcuts, rea
                 }
                 clearTimeout(timeout);
                 const previous = viewport.querySelector('iframe:not([hidden])')?.contentWindow;
-                const scroll = part === 'styles' && previous?.scrollY;
+                const scroll = part === 'styles' && (previous?.scrollY ?? positions.get(key));
+                pages.connect(doc);
                 makeReadOnly(doc);
                 doc.addEventListener('keydown', shortcuts);
                 frame.hidden = false;
@@ -108,6 +115,15 @@ export function sitePreview({part, panel, render, blocks, signal, shortcuts, rea
         empty.hidden = true;
         stop();
         ready(false);
+        const target = pages.target;
+        const next = target ? target.id + '/' + target.revision : '';
+        if (next !== key) {
+            const previous = viewport.querySelector('iframe')?.contentWindow;
+            if (part === 'styles' && previous) positions.set(key, previous.scrollY);
+            // Never show a previous document under another page's name.
+            viewport.replaceChildren();
+            key = next;
+        }
         request = new AbortController();
         viewport.setAttribute('aria-busy', 'true');
         const last = viewport.querySelector('iframe');
@@ -115,7 +131,9 @@ export function sitePreview({part, panel, render, blocks, signal, shortcuts, rea
         status.textContent = 'Preparing preview…';
         busy.hidden = !!last;
         retry.hidden = true;
-        pending = setTimeout(() => load(design, request.signal), immediate ? 0 : 220);
+        stale = false;
+        back.hidden = true;
+        pending = setTimeout(() => load(design, request.signal, target), immediate ? 0 : 220);
     }
     signal.addEventListener('abort', () => {
         stop();
@@ -125,8 +143,11 @@ export function sitePreview({part, panel, render, blocks, signal, shortcuts, rea
     function pause() {
         stop();
         ready(false);
-        busy.hidden = true;
+        viewport.replaceChildren();
+        status.textContent = 'Check your settings to preview this design.';
+        busy.hidden = false;
+        back.hidden = retry.hidden = true;
         viewport.setAttribute('aria-busy', 'false');
     }
-    return {update, failed, pause};
+    return {update, failed, pause, get stale() { return stale; }};
 }
