@@ -8,6 +8,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
     [$fromLegacyFields, $hasStack, $initialPreviewPreset, $isActivePreset, $label] = $scope('fromLegacyFields', 'hasStack', 'initialPreviewPreset', 'isActivePreset', 'label');
     [$mediaChoices, $message, $mode, $offer, $option] = $scope('mediaChoices', 'message', 'mode', 'offer', 'option');
     [$orderTokens, $orderedTypes, $page, $pixabay, $pixabayAction] = $scope('orderTokens', 'orderedTypes', 'page', 'pixabay', 'pixabayAction');
+    [$page_destinations] = $scope('page_destinations');
     [$pixabayContext, $pixabayEnabled, $pixabayError, $pixabayQuery, $pixabayResults] = $scope('pixabayContext', 'pixabayEnabled', 'pixabayError', 'pixabayQuery', 'pixabayResults');
     [$preset, $previewUrl, $previewViewports, $preview_viewports, $qualityErrorCount] = $scope('preset', 'previewUrl', 'previewViewports', 'preview_viewports', 'qualityErrorCount');
     [$qualityErrors, $qualityReport, $qualityWarningCount, $qualityWarnings, $quality_report] = $scope('qualityErrors', 'qualityReport', 'qualityWarningCount', 'qualityWarnings', 'quality_report');

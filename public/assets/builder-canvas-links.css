@@ -141,7 +141,7 @@
 .address-dialog .address-name {
     display: flex;
     align-items: center;
-    gap: .2rem;
+    gap: .5rem;
     font-size: .95rem;
     color: var(--studio-muted);
 }
@@ -162,6 +162,32 @@
 .address-example span, [data-link-fragment] span { color: var(--studio-muted); font-size: .79rem; }
 .address-dialog [data-address-remove] { margin-top: .9rem; color: var(--studio-accent); }
 .address-dialog [data-address-warning] { margin-top: .6rem; font-weight: 600; }
+.address-dialog [data-address-sources] { margin-top: .6rem; }
+.address-dialog [data-address-sources] summary {
+    padding-block: .7rem;
+    color: var(--studio-accent);
+    font-size: .9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.address-dialog [data-address-sources] button {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    text-align: left;
+    padding: .7rem;
+    margin-top: .4rem;
+    gap: .65rem;
+    overflow-wrap: anywhere;
+}
+.address-dialog [data-address-sources] small {
+    display: block;
+    margin-top: .15rem;
+    font-weight: 400;
+    color: var(--studio-muted);
+}
+.address-dialog [data-address-sources] svg { color: var(--studio-accent); }
 
 .visual-link-dialog { overflow-wrap: anywhere; }
 

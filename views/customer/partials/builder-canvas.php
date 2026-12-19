@@ -25,29 +25,8 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
     <template data-page-destinations>
-        <?php foreach (($website['pages'] ?? []) as $destination): ?>
-            <?php
-            // A suggestion is a saved destination, never a draft's private URL.
-            // Publication still validates the final selection and every link.
-            $path = \App\Services\BuilderPageNavigation::href($destination['slug'] ?? null);
-            if ($path === null || (int) ($destination['id'] ?? 0) === (int) ($page['id'] ?? 0)) {
-                continue;
-            }
-            $schema = json_decode((string) ($destination['current_content_json'] ?? ''), true);
-            if (!is_array($schema) || array_key_exists('page_access', $schema)) {
-                continue;
-            }
-            ?>
-            <option value="<?= e($path) ?>"><?= e((string) $destination['title']) ?> · <?= e($path) ?></option>
-            <?php $savedBlocks = \App\Services\BuilderBlockStack::stored($schema) ?? []; ?>
-            <?php foreach (\App\Services\BuilderBlockStack::sectionAnchors($savedBlocks) as $i => $anchor): ?>
-                <?php
-                $sectionTitle = $savedBlocks[$i]['heading'] ?? null;
-                $sectionTitle = is_string($sectionTitle) && trim($sectionTitle) !== '' ? $sectionTitle : $anchor;
-                $address = $path . '#' . $anchor;
-                ?>
-                <option value="<?= e($address) ?>"><?= e((string) $destination['title'] . ' / ' . $sectionTitle) ?> · <?= e($address) ?></option>
-            <?php endforeach; ?>
+        <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
+            <option value="<?= e($destinationPath) ?>"><?= e($destinationLabel) ?> · <?= e($destinationPath) ?></option>
         <?php endforeach; ?>
     </template>
     <dialog class="block-studio visual-editor" aria-labelledby="visual-editor-title" aria-describedby="visual-notice">

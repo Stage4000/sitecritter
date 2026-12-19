@@ -225,7 +225,7 @@ class BuilderController
 
         return $this->app->render('customer/builder-page-form', array_merge(
             $context,
-            ['mode' => 'create'],
+            ['mode' => 'create', 'page_destinations' => $this->app->builder()->pageLinkDestinations($context)],
             $this->pixabayContext($request)
         ));
     }
@@ -256,7 +256,7 @@ class BuilderController
 
         return $this->app->render('customer/builder-page-form', array_merge(
             $context,
-            ['mode' => 'edit'],
+            ['mode' => 'edit', 'page_destinations' => $this->app->builder()->pageLinkDestinations($context)],
             $this->pixabayContext($request)
         ));
     }
@@ -397,6 +397,7 @@ class BuilderController
     private function pageSubmissionFailure(array $context, array $values, array $errors, int $status, bool $paused = false): Response
     {
         $context = (new BuilderPageSubmission())->restore($context, $values, $errors);
+        $context['page_destinations'] = $this->app->builder()->pageLinkDestinations($context);
         $context['draft_inline_paused'] = $paused || $status === 503 || isset($errors['_form']);
         $context['pixabay']['enabled'] = $this->app->pixabay()->enabled();
         return new Response($this->app->view()->render('customer/builder-page-form', $context), $status, [

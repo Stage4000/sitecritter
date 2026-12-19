@@ -69,6 +69,11 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     const sections = sectionLinks({
         form, dialog, signal, payload, read, render, problem: recovery.problem,
         state: () => saving.snapshot(),
+        showButton(source, entry) {
+            inspect(source);
+            inspector.reveal(fields.querySelectorAll('[data-edit-link]')[entry]);
+            selection.sync(true);
+        },
         apply(blocks, focus, entry) {
             changeStack(() => recovery.apply(blocks, focus));
             if (entry === undefined) {

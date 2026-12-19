@@ -38,6 +38,39 @@ return [
         $valid = 'section-' . str_repeat('a', 48);
         test_assert_same([0 => $valid], BuilderBlockStack::sectionAnchors([['type' => 'cta', 'anchor' => $valid]]));
         test_assert_same([], BuilderBlockStack::sectionAnchors([$block + ['draft_only' => true]]));
+        test_assert_same([0 => 'section-hours'], BuilderBlockStack::sectionAnchors(['legacy' => $block, $block]));
+    },
+    'Page link suggestions follow rendered public content and the checked release path' => static function (): void {
+        with_builder_media_fixture(static function ($fixture): void {
+            $builder = $fixture->application()->builder();
+            $page = static function (int $id, string $slug, array $blocks, array $extra = []): array {
+                return ['id' => $id, 'title' => 'Page ' . $id, 'slug' => $slug, 'current_content_json' => json_encode(
+                    ['version' => 2, 'sections' => $blocks] + $extra, JSON_THROW_ON_ERROR
+                )];
+            };
+            $hours = ['type' => 'content', 'heading' => 'Open hours', 'anchor' => 'section-hours'];
+            $pages = [
+                $page(1, '/', [$hours]),
+                $page(2, '/current', [$hours]),
+                $page(3, '/team', [$hours], ['page_access' => ['mode' => 'members']]),
+                $page(4, '/trips/north/', [
+                    ['type' => 'hero', 'heading' => '', 'anchor' => 'section-blank'],
+                    ['type' => 'hero', 'heading' => '', 'body' => 'Walk the ridge', 'anchor' => 'section-trip'],
+                    ['type' => 'pricing', 'heading' => 'Tickets', 'plans' => [], 'anchor' => 'section-prices'],
+                    $hours + ['draft_only' => true],
+                ]),
+                $page(5, '/dining', [$hours]),
+                $page(6, '//elsewhere', [$hours]),
+                ['id' => 7, 'title' => 'Broken', 'slug' => '/broken', 'current_content_json' => '{'],
+                $page(8, '/repeated', [$hours, $hours]),
+            ];
+            test_assert_same([
+                '/' => 'Page 1', '/#section-hours' => 'Page 1 / Open hours',
+                '/trips/north/' => 'Page 4', '/trips/north/#section-trip' => 'Page 4 / section-trip',
+                '/dining' => 'Page 5', '/dining/#section-hours' => 'Page 5 / Open hours',
+                '/repeated' => 'Page 8',
+            ], $builder->pageLinkDestinations(['page' => ['id' => '2'], 'website' => ['pages' => $pages]]));
+        });
     },
     'Saved section links survive publication and only missing rendered targets appear in link review' => static function (): void {
         with_builder_media_fixture(static function ($fixture): void {

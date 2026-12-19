@@ -30,6 +30,11 @@ function candidate(kind, field) {
     }
 }
 
+function optionTitle(option) {
+    const suffix = ' · ' + option.value;
+    return option.label.endsWith(suffix) ? option.label.slice(0, -suffix.length) : option.label;
+}
+
 function describe(input, caption, picker, sections) {
     const url = input.value.trim();
     if (!url) return caption ? 'Add a link to show this button.' : '';
@@ -38,6 +43,11 @@ function describe(input, caption, picker, sections) {
     }
     if (!caption) return 'Add button text to show this link.';
     if (url.startsWith('#section-')) return sections.describe(url);
+    if (url.startsWith('/') && url.includes('#section-')) {
+        picker.dispatchEvent(new Event('builder:link-options'));
+        const saved = [...picker.options].find(option => option.value === url);
+        if (saved) return 'On this site · ' + optionTitle(saved);
+    }
     if (url === '#contact') {
         picker.dispatchEvent(new Event('builder:link-options'));
         return picker.dataset.contact === 'true' ? 'Contact form on this page'
@@ -120,8 +130,7 @@ function chooseLink(dialog, input, caption, picker, sections) {
             radio.checked = option.value === selected;
             const title = document.createElement('strong');
             const path = document.createElement('span');
-            const suffix = ' · ' + option.value;
-            title.textContent = option.label.endsWith(suffix) ? option.label.slice(0, -suffix.length) : option.label;
+            title.textContent = optionTitle(option);
             path.textContent = option.value;
             row.append(radio, title, path);
             list.append(row);

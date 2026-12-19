@@ -1,19 +1,26 @@
 // Section addresses belong to blocks, never to their positions. No identifier
 // is written until an owner applies a link or explicitly sets an address.
-function buttons(blocks) {
-    return blocks.flatMap(block => {
+function localLinks(blocks, path) {
+    return blocks.flatMap((block, source) => {
         const entries = block.type === 'pricing' ? block.plans : block.type === 'cards' ? block.items : [block];
-        return (entries || []).map(entry => entry.button).filter(Boolean);
+        return (entries || []).flatMap((item, entry) => {
+            const button = item.button;
+            const url = button?.url?.trim() || '';
+            const hash = url.indexOf('#section-');
+            if (hash < 0) return [];
+            // A copied site path can also point back to this page. Leave other
+            // pages, external URLs and query-bearing links exactly as written.
+            const prefix = url.slice(0, hash);
+            if (prefix && prefix !== path && prefix + '/' !== path) return [];
+            return [{button, source, entry, prefix, name: url.slice(hash + 1)}];
+        });
     });
 }
 
-function suggestions(blocks) {
+function suggestions(blocks, links) {
     const taken = new Set(blocks.map(block => block.anchor));
     // Don't accidentally retarget a broken link after its block was removed.
-    for (const button of buttons(blocks)) {
-        const url = button.url?.trim();
-        if (url?.startsWith('#')) taken.add(url.slice(1));
-    }
+    for (const link of links) taken.add(link.name);
     return blocks.map(block => {
         if (block.type === 'form') return 'contact';
         if (block.anchor) return block.anchor;
@@ -27,20 +34,23 @@ function suggestions(blocks) {
     });
 }
 
-export function sectionLinks({form, dialog, signal, payload, read, render, state, problem, apply}) {
+export function sectionLinks({form, dialog, signal, payload, read, render, state, problem, apply, showButton}) {
     const open = dialog.querySelector('[data-address-open]');
     const field = key => form.elements.namedItem(key)?.value;
     const privatePage = () => field('access_visibility') === 'members';
     const identity = () => JSON.stringify([form.dataset.serviceId, form.dataset.pageId, field('access_revision'),
         field('access_visibility'), field('title'), field('slug'), payload.value]);
-    const path = () => field('slug')?.trim() || '';
 
     function start() {
         const key = identity();
         const {index, blocks, labels} = read();
         const json = payload.value;
         const original = JSON.parse(json);
-        const names = suggestions(original);
+        const slug = field('slug')?.trim() || '';
+        const path = slug === '/' || (/^(\/[a-z0-9_-]+)+\/?$/.test(slug) && slug.replace(/\/$/, '').length <= 255)
+            ? slug.replace(/\/?$/, '/') : '';
+        const links = localLinks(original, path);
+        const names = suggestions(original, links);
 
         function issue() {
             const {paused, busy} = state();
@@ -75,12 +85,12 @@ export function sectionLinks({form, dialog, signal, payload, read, render, state
             return commit(next, close, entry);
         }
 
-        return {index, blocks, labels, original, names, json, issue, link, commit};
+        return {index, blocks, labels, original, names, json, issue, link, commit, links, path};
     }
 
     open.addEventListener('click', () => {
         if (open.hidden || privatePage()) return;
-        manageAddress({dialog, signal, path: path(), ...start()});
+        manageAddress({dialog, signal, showButton, ...start()});
     }, {signal});
 
     function sync(block) {
@@ -103,7 +113,7 @@ export function sectionLinks({form, dialog, signal, payload, read, render, state
     return {start, sync, describe, render, signal};
 }
 
-function manageAddress({dialog, signal, path, index, labels, names, original, json, issue, commit}) {
+function manageAddress({dialog, signal, path, index, labels, names, original, json, issue, commit, links, showButton}) {
     const panel = dialog.querySelector('[data-address-template]').content.firstElementChild.cloneNode(true);
     const find = selector => panel.querySelector(selector);
     const input = find('[data-address-name]');
@@ -113,9 +123,9 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
     const copy = find('[data-address-copy]');
     const output = find('[data-address-path]');
     const previous = original[index].anchor;
-    const matches = button => previous && button.url?.trim() === '#' + previous;
-    const count = buttons(original).filter(matches).length;
-    const hasPath = path === '/' || (/^(\/[a-z0-9_-]+)+\/?$/.test(path) && path.replace(/\/$/, '').length <= 255);
+    const sources = find('[data-address-sources]');
+    const incoming = links.filter(link => link.name === previous);
+    const count = incoming.length;
     const hidden = original[index].draft_only === true;
     let deleting = false;
 
@@ -132,8 +142,9 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
         const error = issue() || (invalid ? 'Use letters a–z, numbers and single hyphens.'
             : taken ? 'Another section already uses this link. Choose a different name.' : '');
         input.setAttribute('aria-invalid', String(invalid || taken));
-        output.textContent = error ? '—' : (hasPath ? path : '') + '#' + name;
-        copy.hidden = !hasPath || !!error || hidden || deleting;
+        output.textContent = error ? '—' : path + '#' + name;
+        copy.hidden = !path || !!error || hidden || deleting;
+        sources.hidden = !count || deleting || name !== previous;
         save.disabled = !!error || (!deleting && name === previous);
         save.textContent = deleting ? 'Confirm removal' : previous ? 'Update link' : 'Set link';
         remove.hidden = !previous || count > 0 || deleting;
@@ -155,13 +166,29 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
         } else {
             const name = 'section-' + input.value;
             next[index].anchor = name;
-            for (const button of buttons(next).filter(matches)) button.url = '#' + name;
+            for (const link of localLinks(next, path)) {
+                if (link.name === previous) link.button.url = link.prefix + '#' + name;
+            }
         }
         const error = commit(next, close);
         if (error) status.textContent = error;
     }
 
     find('[data-address-title]').textContent = labels[index];
+    for (const {button, source, entry} of incoming) {
+        const row = find('[data-address-source]').content.firstElementChild.cloneNode(true);
+        const block = original[source];
+        const item = block.type === 'pricing' ? ' · Package ' + (entry + 1)
+            : block.type === 'cards' ? ' · Card ' + (entry + 1) : '';
+        row.querySelector('strong').textContent = button.label || 'Untitled button';
+        row.querySelector('small').textContent = labels[source] + item + (block.draft_only ? ' · Draft only' : '');
+        row.addEventListener('click', () => {
+            if (!update() || sources.hidden) return;
+            close();
+            showButton(source, entry);
+        });
+        sources.append(row);
+    }
     input.value = names[index].slice('section-'.length);
     input.addEventListener('input', () => { deleting = false; update(); });
     find('[data-address-cancel]').addEventListener('click', close);

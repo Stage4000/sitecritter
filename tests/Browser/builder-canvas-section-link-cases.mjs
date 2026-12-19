@@ -142,6 +142,59 @@ export function registerSectionLinkCases({test, fixture, mount, origin, publicOr
         assert.deepEqual(await stack(), previous);
     });
 
+    test('Section links reveal the exact source button and keep same-page paths in a single rename', async t => {
+        const source = (entry, url) => ({...entry, button: {...entry.button, url}});
+        const address = '#section-tour';
+        const {page, editor, select, ready, stack, manager, manage, undo} = await setup(t, {blocks: [
+            source(hero, '/' + address), {...gallery, anchor: 'section-tour'},
+            {...cards, items: [source(cards.items[0], '/other/' + address), source(cards.items[1], address)]},
+            {...prices, plans: [source(prices.plans[0], 'https://example.org/' + address), source(prices.plans[1], address)]},
+            source(action, '/?from=menu' + address),
+        ]});
+        const initial = await stack();
+        const sources = manager.locator('[data-address-sources]');
+        for (const [width, caption, index, entry] of [
+            [390, 'Look inside', '2', '1'], [768, 'View photos', '3', '1'], [1440, 'Explore the lodge', '0', '0'],
+        ]) {
+            await page.setViewportSize({width, height: 850});
+            await select(1);
+            await manage();
+            await sources.locator('summary').press('Enter');
+            assert.equal(await sources.getByRole('button').count(), 3);
+            assert.equal(await sources.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+            await sources.getByRole('button', {name: new RegExp(caption)}).press('Enter');
+            await manager.waitFor({state: 'detached'});
+            assert.equal(await editor.locator('#visual-section').inputValue(), index);
+            const focused = editor.locator('[data-edit-link]:focus');
+            await focused.waitFor();
+            assert.equal(await focused.evaluate(el => el.closest('.studio-destination').querySelector('select').dataset.linkEntry ?? '0'), entry);
+            if (entry === '1') {
+                const preview = editor.frameLocator('[data-canvas-preview] iframe:visible');
+                const button = preview.locator('[data-canvas-item]').getByText(caption, {exact: true});
+                assert.ok(await button.evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    return box.top >= 0 && box.bottom <= innerHeight;
+                }), caption + ' should be visible in the canvas');
+            }
+            assert.deepEqual(await stack(), initial);
+            assert.equal(await editor.locator('[data-canvas-undo]').isDisabled(), true);
+        }
+        await select(1);
+        await manage();
+        const name = manager.locator('[data-address-name]');
+        await name.fill('lake-walk');
+        assert.ok(await sources.isHidden());
+        await name.press('Enter');
+        await ready();
+        const changed = await stack();
+        assert.equal(changed[0].button.url, '/#section-lake-walk');
+        assert.deepEqual(changed[2].items.map(item => item.button.url), ['/other/#section-tour', '#section-lake-walk']);
+        assert.deepEqual(changed[3].plans.map(plan => plan.button.url), ['https://example.org/#section-tour', '#section-lake-walk']);
+        assert.equal(changed[4].button.url, '/?from=menu#section-tour');
+        await undo();
+        assert.deepEqual(await stack(), initial);
+    });
+
     test('Section links retain the original destination across edits, duplication and reordering', async t => {
         const {editor, select, ready, stack, section, rows, apply, manager, manage} = await setup(t, {
             blocks: [hero, text, text, {...text, heading: 'Hours', anchor: 'section-hours'}],
@@ -179,13 +232,9 @@ export function registerSectionLinkCases({test, fixture, mount, origin, publicOr
         assert.deepEqual(await stack(), blocks);
     });
 
-    test('Section links reach their target in saved website preview and checked visitor output', async t => {
-        const {page, call, editor, section, frame, apply, ready} = await setup(t, {
-            writes: [[path, 200], [base + '/releases', 200]],
-        });
-        await section();
-        await frame.getByRole('heading', {name: 'Rooms & rates'}).click();
-        await apply();
+    async function checkedButton({page, call, editor, ready}, address, title) {
+        const destination = new URL(address, publicOrigin);
+        const focus = destination.hash + ':focus';
         await editor.locator('[data-canvas-save]').click();
         await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
         await page.reload();
@@ -194,7 +243,8 @@ export function registerSectionLinkCases({test, fixture, mount, origin, publicOr
         await editor.locator('[data-release-website]').press('Enter');
         const preview = page.locator('dialog.website-preview[open]').frameLocator('.wpv-viewport iframe');
         await preview.getByRole('link', {name: 'Explore the lodge'}).press('Enter');
-        await preview.locator('#section-rooms-rates:focus').waitFor();
+        await preview.locator(focus).waitFor();
+        assert.equal(await preview.locator(focus).locator('h2').first().innerText(), title);
         assert.equal((await call({path: base})).selectedId, null);
         await page.goto(origin + base + '/releases');
         const approval = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
@@ -203,29 +253,76 @@ export function registerSectionLinkCases({test, fixture, mount, origin, publicOr
         await page.getByRole('button', {name: 'Publish checked release'}).click();
         await page.getByRole('status').waitFor();
         await page.goto(publicOrigin + '/');
-        await page.getByRole('link', {name: 'Explore the lodge'}).press('Enter');
-        await page.waitForURL(publicOrigin + '/#section-rooms-rates');
-        const target = page.locator('#section-rooms-rates:focus');
-        assert.equal(await target.locator('h2').first().innerText(), 'Rooms & rates');
-        assert.equal(await page.locator('[data-canvas-block], [data-link-option], [data-link-target]').count(), 0);
+        const button = page.getByRole('link', {name: 'Explore the lodge'});
+        assert.equal(await button.getAttribute('href'), address);
+        return async () => {
+            await button.press('Enter');
+            await page.waitForURL(destination.href);
+            const target = page.locator(focus);
+            assert.equal(await target.locator('h2').first().innerText(), title);
+            assert.equal(await page.locator('[data-canvas-block], [data-link-option], [data-link-target]').count(), 0);
+            return target;
+        };
+    }
+
+    test('Section links reach their target in saved website preview and checked visitor output', async t => {
+        const draft = await setup(t, {writes: [[path, 200], [base + '/releases', 200]]});
+        await draft.section();
+        await draft.frame.getByRole('heading', {name: 'Rooms & rates'}).click();
+        await draft.apply();
+        const follow = await checkedButton(draft, '#section-rooms-rates', 'Rooms & rates');
+        await follow();
     });
 
-    test('Section links to another saved page omit draft-only sections and preserve a complete path', async t => {
-        const {open, panel, press, stack, undo} = await setup(t, {second: [
-            {...text, anchor: 'section-arrival'},
-            {...text, heading: 'Staff parking', anchor: 'section-staff', draft_only: true},
-        ]});
+    test('Section links to another saved page omit draft-only and empty blocks and reach the checked release', async t => {
+        const draft = await setup(t, {
+            width: 390,
+            second: [
+                gallery, {...text, anchor: 'section-arrival'}, prices, form,
+                {...text, heading: 'Staff parking', anchor: 'section-staff', draft_only: true},
+                {type: 'content', anchor: 'section-unfinished'},
+                {type: 'faq', heading: 'Getting here', anchor: 'section-questions', entries: []},
+            ],
+            writes: [[path, 200], [base + '/releases', 200]],
+        });
+        const {open, panel, press, stack, undo} = draft;
         await open();
         const results = panel.locator('[data-link-results]');
         assert.equal(await results.getByText(/Staff parking/).count(), 0);
         assert.equal(await panel.locator('[value*="section-staff"]').count(), 0);
-        await panel.getByRole('searchbox').fill('arrival');
+        assert.equal(await panel.locator('[value*="section-unfinished"], [value*="section-questions"]').count(), 0);
+        await panel.getByRole('searchbox', {name: 'Find pages, sections or forms'}).fill('arrival');
         assert.equal(await results.getByRole('radio').count(), 1);
         await results.getByRole('radio').check();
         await press('Apply link');
-        assert.equal((await stack())[0].button.url, '/contact#section-arrival');
+        assert.equal((await stack())[0].button.url, '/contact/#section-arrival');
+        assert.equal(await draft.editor.locator('[data-link-summary]').textContent(), 'On this site · Contact / Plan your stay');
         await undo();
         assert.equal((await stack())[0].button.url, '/contact');
+        await draft.editor.locator('[data-canvas-redo]').press('Enter');
+        await draft.ready();
+        const follow = await checkedButton(draft, '/contact/#section-arrival', 'Plan your stay');
+        // Narrow screens stack the gallery above the target. Hold its photos
+        // until navigation finishes to catch jumps that keyboard focus alone misses.
+        let release;
+        const hold = new Promise(resolve => { release = resolve; });
+        await draft.page.route(publicOrigin + '/media/**', async route => {
+            await hold;
+            await route.fallback();
+        });
+        let target;
+        const photos = draft.page.locator('.gallery-card img');
+        try {
+            target = await follow();
+            assert.equal(await photos.count(), 4);
+            assert.ok(await photos.evaluateAll(images => images.every(img => !img.complete)));
+        } finally {
+            release();
+        }
+        await photos.evaluateAll(images => Promise.all(images.map(img => img.decode())));
+        const top = await target.evaluate(el => el.getBoundingClientRect().top);
+        assert.ok(top >= 0 && top <= 24, 'The section moved to ' + top + 'px after the gallery loaded');
+        assert.equal(await draft.page.locator('[id="section-staff"], [id="section-unfinished"], [id="section-questions"]').count(), 0);
     });
 
     test('Section links keep mobile browse, preview and address settings usable at enlarged text sizes', async t => {

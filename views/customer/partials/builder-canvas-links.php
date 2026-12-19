@@ -32,7 +32,7 @@
             <div data-link-page>
                 <label class="studio-field">
                     <span class="studio-label">On this site</span>
-                    <input type="search" data-link-search placeholder="Find a page or form" aria-label="Find a page or form"
+                    <input type="search" data-link-search placeholder="Find pages, sections or forms" aria-label="Find pages, sections or forms"
                            autocomplete="off" maxlength="180">
                 </label>
                 <div data-link-results role="group" aria-label="Site destinations"></div>
@@ -107,6 +107,16 @@
                 <button type="button" class="studio-button" data-address-copy>Copy path</button>
             </div>
             <p id="address-status" role="status"></p>
+            <details data-address-sources hidden>
+                <summary>Find linked buttons</summary>
+                <template data-address-source>
+                    <button type="button" class="studio-button">
+                        <span><strong></strong><small></small></span>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+                    </button>
+                </template>
+            </details>
             <p data-address-warning hidden>Check links from other pages and bookmarks before changing this address.</p>
             <button type="button" class="studio-button" data-address-remove hidden>Remove link</button>
         </div>

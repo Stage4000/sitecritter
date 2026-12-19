@@ -64,7 +64,7 @@ class BuilderService
     }
 
     /**
-     * @return array<mixed>
+     * @return array<string, mixed>
      */
     public function pageForCustomerService(int $customerId, int $serviceId, int $pageId): array
     {
@@ -119,7 +119,7 @@ class BuilderService
     }
 
     /**
-     * @return array<mixed>
+     * @return array<string, mixed>
      */
     public function createPageDraftForCustomerService(
         int $customerId,
@@ -249,7 +249,7 @@ class BuilderService
      * Prepare an unsaved copy of a draft on this same website. Publishing and access
      * policy never carry over; the editor must explicitly save the new page.
      *
-     * @return array<mixed>
+     * @return array<string, mixed>
      */
     public function copyPageDraftForCustomerService(int $customerId, int $serviceId, int $sourcePageId): array
     {
@@ -1250,6 +1250,51 @@ class BuilderService
         return $links;
     }
 
+    /**
+     * Only the page editor needs suggestions. Check just the addressed blocks
+     * against the renderer, since a named but incomplete block can emit no HTML.
+     *
+     * @param array<mixed> $context Authorized editor context for this website.
+     * @return array<string, string> Site-local path to display label.
+     */
+    public function pageLinkDestinations(array $context): array
+    {
+        $site = $context['website'] ?? null;
+        if (!is_array($site) || !is_array($site['pages'] ?? null) || !is_array($context['page'] ?? null)) {
+            return [];
+        }
+        $current = self::previewReferenceId($context['page']['id'] ?? null);
+        $destinations = [];
+        foreach ($site['pages'] as $page) {
+            if (!is_array($page) || !is_string($page['title'] ?? null) || !is_string($page['current_content_json'] ?? null)) {
+                continue;
+            }
+            $path = BuilderPageNavigation::href($page['slug'] ?? null);
+            $id = self::previewReferenceId($page['id'] ?? null);
+            if ($path === null || $id === null || $id === $current) {
+                continue;
+            }
+            /** @var mixed $schema */
+            $schema = json_decode($page['current_content_json'], true);
+            if (!is_array($schema) || array_key_exists('page_access', $schema)) {
+                continue;
+            }
+            $destinations[$path] = $page['title'];
+            $blocks = BuilderBlockStack::stored($schema) ?? [];
+            foreach (BuilderBlockStack::sectionAnchors($blocks) as $index => $anchor) {
+                $block = $blocks[$index];
+                $title = is_string($block['heading'] ?? null) ? trim($block['heading']) : '';
+                $level = ($block['type'] ?? null) === 'hero' && $title === '' ? '' : 'h2';
+                $html = $this->renderContentSectionHtml($block, $page, $site, true, $level);
+                if (str_contains($html, '<section')) {
+                    // Link directly to the checked release's directory URL, including at the root.
+                    $destinations[rtrim($path, '/') . '/#' . $anchor] = $page['title'] . ' / ' . ($title !== '' ? $title : $anchor);
+                }
+            }
+        }
+        return $destinations;
+    }
+
     /** The library uses the real block renderer, with the current same-site theme.
      * @param array<string,mixed> $section
      */
@@ -2096,6 +2141,8 @@ CSS;
         $anchors = $v2 ? BuilderBlockStack::sectionAnchors($orderedSections) : [];
         if ($anchors !== []) {
             $blocksCss .= <<<'CSS'
+            /* Keep the destination in view while earlier lazy photos acquire their height. */
+            section[data-builder-block]:has(~ section[id^="section-"]:target) { overflow-anchor: none; }
             section[data-builder-block][id^="section-"] { scroll-margin-block-start: .75rem; }
             section[data-builder-block][id^="section-"]:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
 CSS;
@@ -2121,7 +2168,7 @@ CSS;
                 $style = BuilderBlockStack::options((array) ($section['style'] ?? []));
                 $attrs = ' data-builder-block data-layout="' . $style['layout']
                     . '" data-tone="' . $style['tone'] . '" data-spacing="' . $style['spacing'] . '"';
-                if (isset($anchors[$index])) {
+                if (is_int($index) && isset($anchors[$index])) {
                     $attrs .= ' id="' . $anchors[$index] . '" tabindex="-1"';
                 }
                 if ($canvas) {
