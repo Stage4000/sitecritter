@@ -12,6 +12,14 @@ use RuntimeException;
 /**
  * Panel state and immutable releases. No provider, filesystem selection or host activation.
  * @phpstan-import-type Report from BuilderLinkReview
+ * @phpstan-type Workspace array{
+ *     service:array<mixed>,website:array<mixed>,support_widget_enabled:bool,
+ *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
+ *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
+ *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
+ *     selected_only_page_paths:list<string>,
+ *     selected_routing:array{origin:string,redirects:list<array{from:non-empty-string,to:string}>}|null
+ * }
  */
 final class BuilderRedirectPublication
 {
@@ -27,18 +35,20 @@ final class BuilderRedirectPublication
     }
 
 
-    /**
-     * @return array{
-     *     service:array<mixed>,website:array<mixed>,support_widget_enabled:bool,
-     *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
-     *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
-     *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
-     *     selected_only_page_paths:list<string>,
-     *     selected_routing:array{origin:string,redirects:list<array{from:non-empty-string,to:string}>}|null
-     * }
-     */
+    /** @return Workspace */
     public function context(int $customer, int $service): array
     {
+        return $this->workspace($customer, $service)[0];
+    }
+
+    /**
+     * Only the internal comparison needs verified files from the selection.
+     * Keep those out of the public context even when preparing a new review.
+     * @return array{Workspace,array<int,string>|null}
+     */
+    private function workspace(int $customer, int $service): array
+    {
+        $selectedHtml = null;
         $websiteContext = $this->app->builder()->websiteForCustomerService($customer, $service);
         if (!is_array($websiteContext['website'] ?? null) || !is_array($websiteContext['service'] ?? null)) {
             throw new RuntimeException('The website release workspace could not be read.');
@@ -67,11 +77,23 @@ final class BuilderRedirectPublication
                 $selected = $this->release($site, $state['selected_release_id']);
                 $manifest = self::selectedPages($selected['manifestJson']);
                 $routing = self::routingFields($selected['manifestJson']);
+                // A previous origin can legitimately differ after a domain change.
+                // A selection belonging to another site can never be compared.
+                if ($routing['site']['website_id'] !== $site || $routing['site']['customer_id'] !== $customer
+                    || $routing['site']['service_id'] !== $service) {
+                    throw new RuntimeException('Release belongs to another website.');
+                }
                 /** @var array{pages:list<array{id:int|string,slug:string,current_revision_id?:int|string|null}>} $website */
                 $website = $context['website'];
                 /** @var array<int,array{path:string,revision:int}> $selectedPages */
                 $selectedPages = [];
+                $html = [];
                 foreach ($manifest as $published) {
+                    $file = $published['path'] === '/' ? 'index.html' : ltrim($published['path'], '/') . '/index.html';
+                    if (!isset($selected['files'][$file]) || isset($selectedPages[$published['page_id']])) {
+                        throw new RuntimeException('Release page inventory is inconsistent.');
+                    }
+                    $html[$published['page_id']] = $selected['files'][$file];
                     $selectedPages[$published['page_id']] = [
                         'path' => $published['path'], 'revision' => $published['revision_id'],
                     ];
@@ -92,6 +114,7 @@ final class BuilderRedirectPublication
                         }
                     }
                 }
+                $selectedHtml = $html;
                 $context['selected_page_bindings'] = $selectedPages;
                 $context['selected_routing'] = ['origin' => $routing['site']['origin'], 'redirects' => $routing['redirects']];
                 $context['selected_only_page_paths'] = array_column(array_diff_key($selectedPages, $currentIds), 'path');
@@ -100,7 +123,7 @@ final class BuilderRedirectPublication
                 $context['selected_error'] = 'The saved release record or files could not be verified.';
             }
         }
-        return $context;
+        return [$context, $selectedHtml];
     }
 
     /** @return array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string} */
@@ -194,7 +217,7 @@ final class BuilderRedirectPublication
     /** @return array<mixed> */
     public function review(int $customer, int $service): array
     {
-        $context = $this->context($customer, $service);
+        [$context, $selectedHtml] = $this->workspace($customer, $service);
         $state = $context['redirect_state'];
         $omitted = self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
         $report = $this->validateDraft($context, $state['rules_text'], $omitted);
@@ -208,6 +231,13 @@ final class BuilderRedirectPublication
             $context['candidate'] = $this->candidate($context);
         } catch (RuntimeException $error) {
             $context['release_error'] = $error->getMessage();
+        }
+        $context['impact'] = null;
+        if ($context['candidate'] !== null && $selectedHtml !== null
+            && $state['selected_release_id'] !== null && $state['selected_release_id'] !== $context['candidate']['id']) {
+            $context['impact'] = BuilderReleaseImpact::compare(
+                $state['selected_release_id'], $selectedHtml, $context['candidate']
+            );
         }
         // A broken inbound link can prevent a candidate from existing at all.
         // Only suggest the exact saved move, independently of candidate approval.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerReleaseImpactCases} from './builder-release-impact-cases.mjs';
 import {registerReleaseGalleryCases} from './builder-release-gallery-cases.mjs';
 
 export function registerWebsitePreviewCases({test, fixture, mount, origin, base, save}) {
@@ -32,6 +33,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
     }
 
     registerReleaseGalleryCases({test, session, origin, base, save, review, endpoint, token});
+    registerReleaseImpactCases({test, session, fixture, mount, origin, base, save, review, endpoint, token});
 
     test('Website preview requires a direct owner and exactly one current site or page reference', async t => {
         const call = fixture(t);

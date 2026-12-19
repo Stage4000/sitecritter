@@ -11,8 +11,11 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 
-/** Follow the public sample through an explicit draft save and a local checked release. */
-function screenshot_builder_design_overview(): string
+/**
+ * Follow a public sample through a checked release and a subsequent shared edit.
+ * @return array{overview:string,review:array<mixed>}
+ */
+function screenshot_builder_design_states(): array
 {
     $previous = $_SESSION ?? [];
     $fixture = new BuilderPublicationFixture();
@@ -41,7 +44,15 @@ function screenshot_builder_design_overview(): string
             || !is_string($html) || !str_contains($html, 'site-launch-checklist')) {
             throw new RuntimeException('The website overview must include the launch checklist.');
         }
-        return $html;
+        $builder->updateWebsiteSettings(1, 10, [
+            'website_name' => 'Synthetic Site',
+            'footer_text' => 'The studio now opens on Sundays.',
+        ], 1);
+        $review = $fixture->publication->review(1, 10);
+        if (($review['impact']->pages ?? []) !== [1 => ['footer'], 2 => ['footer']]) {
+            throw new RuntimeException('Both saved pages must show the shared footer change.');
+        }
+        return ['overview' => $html, 'review' => $review];
     } finally {
         $_SESSION = $previous;
         $fixture->cleanup();

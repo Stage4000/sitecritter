@@ -521,9 +521,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-builder-project-download-blocked',
         $render('customer/builder-project-download-blocked', ['serviceId' => (int) $service['id']], 'customer'),
         ['kind' => 'error', 'view' => 'customer/builder-project-download-blocked', 'role' => 'customer']);
-    $save('state-builder-design-website', screenshot_builder_design_overview(),
+    $designStates = screenshot_builder_design_states();
+    $save('state-builder-design-website', $designStates['overview'],
         ['kind' => 'state', 'view' => 'customer/service-detail', 'role' => 'customer',
             'renderer' => 'owner service overview after saving and publishing a built-in design on disposable SQL']);
+    $save('state-builder-release-changes',
+        $render('customer/builder-publication', $designStates['review'], 'customer'),
+        ['kind' => 'state', 'view' => 'customer/builder-publication', 'role' => 'customer',
+            'renderer' => 'owner release review after editing only the shared footer on disposable SQL']);
     foreach ($builderProjectScreens['states'] as $state => $screen) {
         $save('state-' . $state, $screen['html'], ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
             'renderer'=>'actual owner Builder project preview on disposable SQL']);
@@ -701,4 +706,3 @@ try {
         restore_error_handler();
     }
 }
-
