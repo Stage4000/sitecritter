@@ -1,0 +1,285 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {mkdirSync, readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
+
+const origin = 'https://platform.example.test';
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const assets = snapshotUiAssets(fileURLToPath(new URL('../../', import.meta.url)));
+
+async function directory(t, browser, {width = 1200, theme = 'light', script = true, saveData = false} = {}) {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./website-directory-fixture.php', import.meta.url))]);
+    const lines = createInterface({input: child.stdout, crlfDelay: Infinity})[Symbol.asyncIterator]();
+    const completed = once(child, 'exit');
+    let stderr = '', pending = Promise.resolve();
+    child.stderr.on('data', data => stderr += data);
+    function fixture(input) {
+        const next = pending.then(async () => {
+            child.stdin.write(JSON.stringify(input) + '\n');
+            const line = await lines.next();
+            assert.equal(line.done, false, stderr);
+            return JSON.parse(line.value);
+        });
+        pending = next.catch(() => {});
+        return next;
+    }
+
+    const context = await browser.newContext({viewport: {width, height: 980}, colorScheme: theme, javaScriptEnabled: script});
+    if (script) await context.addInitScript(({theme, saveData}) => {
+        if (window !== window.top) return;
+        localStorage.setItem('sitecritter:appearance', theme);
+        if (saveData) Object.defineProperty(navigator, 'connection', {value: {saveData}});
+    }, {theme, saveData});
+    const errors = [], previews = [];
+    t.after(async () => {
+        await context.close();
+        await pending;
+        child.stdin.end();
+        assert.equal((await completed)[0], 0, stderr);
+        assert.equal(stderr, '');
+        assert.deepEqual(errors, []);
+    });
+    await context.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({contentType: 'text/css', body: bootstrap});
+        }
+        const asset = localUiResponse(assets, origin, url, request.resourceType());
+        if (asset) return route.fulfill(asset);
+        if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+        if (url.origin !== origin || request.method() !== 'GET' || request.resourceType() !== 'document') {
+            errors.push('Unexpected request ' + url.href);
+            return route.abort();
+        }
+        const response = await fixture({path: url.pathname + url.search});
+        if (url.pathname.endsWith('/preview')) {
+            previews.push({url: url.href, status: response.status, headers: response.headers, referrer: request.headers().referer});
+        }
+        await route.fulfill({body: response.body, headers: response.headers, status: response.status, contentType: 'text/html'});
+    });
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(7000);
+    const cards = page.locator('.directory-list');
+    const fern = cards.getByRole('article', {name: 'Fern & Field'});
+    const open = fern.getByRole('button', {name: /Saved homepage/});
+    const dialog = page.getByRole('dialog');
+    const shot = async name => {
+        if (!process.env.WEBSITE_DIRECTORY_SHOTS) return;
+        const destination = resolve(process.env.WEBSITE_DIRECTORY_SHOTS);
+        mkdirSync(destination, {recursive: true});
+        await page.screenshot({path: resolve(destination, name + '-' + width + '-' + theme + '.png'), fullPage: name !== 'preview'});
+    };
+    return {page, fixture, previews, cards, fern, open, dialog, shot};
+}
+
+async function fits(page) {
+    const measurements = await page.evaluate(() => ({
+        screen: innerWidth, document: document.documentElement.scrollWidth,
+        overflow: [...document.querySelectorAll('.site-directory article, .directory-controls, dialog[open], .directory-stage')]
+            .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+            .map(node => node.className || node.tagName)
+    }));
+    assert.ok(measurements.document <= measurements.screen, JSON.stringify(measurements));
+    assert.deepEqual(measurements.overflow, []);
+}
+
+export function registerDirectoryCases(browser) {
+    for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
+        test('Website directory opens saved home and resumes the latest page independently at ' + width, async t => {
+            const {page, cards, open, fern, dialog, previews, fixture, shot} = await directory(t, browser(), {width, theme});
+            const response = await page.goto(origin + '/websites');
+            assert.equal(response.headers()['cache-control'], 'private, no-store');
+            await open.waitFor();
+            assert.equal(await page.locator('[aria-label="Customer management"] [aria-current="page"]').getAttribute('href'), '/websites');
+            assert.equal(await page.locator('.directory-back').getAttribute('href'), '/dashboard#websites');
+            if (width <= 390) {
+                assert.ok((await open.boundingBox()).y < 800, 'The first preview is visible on phones.');
+                const toggle = page.getByRole('button', {name: 'Find & filter'});
+                assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+                await toggle.press('Enter');
+                assert.ok(await page.getByRole('searchbox').evaluate(input => document.activeElement === input));
+                await toggle.press('Space');
+                assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+                await page.evaluate(() => window.scrollTo(0, 0));
+            }
+            assert.equal(await cards.getByRole('article').count(), 7);
+            assert.doesNotMatch(await page.content(), /Hidden studio|not-yours\.example|Other customer|Garden flowers/);
+            assert.match(await fern.innerText(), /Wedding enquiries/);
+            assert.equal(await fern.getByRole('link', {name: /Continue editing/}).getAttribute('href'), '/services/10/builder/pages/2#design');
+            assert.equal(await fern.getByRole('link', {name: /2 pages in Builder/}).getAttribute('href'), '/services/10/builder#builder-pages');
+            assert.equal(await cards.getByRole('link', {name: /Create first page/}).getAttribute('href'), '/services/7/builder/pages/create#design');
+            assert.equal(await cards.getByRole('article', {name: /Needle|Slow|City/}).locator('[href*="/builder"]').count(), 0);
+            await fits(page);
+            await shot('cards');
+            const frame = fern.locator('iframe');
+            assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+            assert.equal(await frame.getAttribute('tabindex'), '-1');
+            assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer');
+            assert.equal(await frame.evaluate(node => node.inert), true);
+            assert.match(await frame.contentFrame().locator('main').innerText(), /flowers/i);
+            await open.press('Enter');
+            await dialog.waitFor();
+            const enlarged = dialog.locator('iframe');
+            await enlarged.waitFor({state: 'visible'});
+            assert.equal(await dialog.getByRole('link', {name: 'Edit homepage'}).getAttribute('href'), '/services/10/builder/pages/1#design');
+            assert.equal(await dialog.getByRole('link', {name: 'Open in new tab'}).getAttribute('href'),
+                origin + '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3');
+            for (const [name, pixels] of [['Desktop', 1200], ['Phone', 390]]) {
+                const device = dialog.getByRole('button', {name});
+                await device.press('Space');
+                assert.equal(await device.getAttribute('aria-pressed'), 'true');
+                assert.equal(await enlarged.contentFrame().locator('body').evaluate(body => body.ownerDocument.defaultView.innerWidth), pixels);
+                await fits(page);
+            }
+            await shot('preview');
+            const region = dialog.getByRole('region');
+            await region.press('PageDown');
+            await page.waitForFunction(() => document.querySelector('.directory-stage').scrollTop > 0);
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state: 'hidden'});
+            assert.ok(await open.evaluate(button => document.activeElement === button));
+            await page.locator('dialog iframe').waitFor({state: 'detached'});
+            // A quick move to the layout switch must survive the queued dialog close event.
+            await open.press('Enter');
+            await enlarged.waitFor({state: 'visible'});
+            const list = page.locator('.directory-toolbar').getByRole('link', {name: 'List', exact: true});
+            await list.evaluate(link => {
+                document.querySelector('dialog.directory-dialog').close();
+                link.focus();
+            });
+            await page.locator('dialog iframe').waitFor({state: 'detached'});
+            assert.ok(await list.evaluate(link => document.activeElement === link));
+            assert.ok(previews.length >= 2);
+            for (const preview of previews) {
+                assert.match(preview.url, /\/services\/(10\/builder\/pages\/1|9\/builder\/pages\/3)\/preview\?embedded=1&reviewed_revision=[34]$/);
+                assert.equal(preview.status, 200);
+                assert.equal(preview.referrer, undefined);
+                assert.equal(preview.headers['Cache-Control'], 'private, no-store');
+                assert.match(preview.headers['Content-Security-Policy'], /default-src 'none'.*form-action 'none'.*frame-ancestors 'self'/);
+            }
+            assert.equal((await fixture({path: '/websites'})).writes, 0);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await fits(page);
+            await fixture({control: 'unusual'});
+            await page.reload();
+            assert.equal(await page.locator('.directory-site img').count(), 0);
+            assert.match(await cards.innerText(), /<img src=/);
+            await fits(page);
+        });
+    }
+
+    for (const script of [false, true]) {
+        test('Website directory native search, filters and layout preserve the selected destination with script=' + script, async t => {
+            const {page, cards, previews} = await directory(t, browser(), {width: 390, script, saveData: true});
+            await page.goto(origin + '/websites?tool=messages');
+            assert.equal(await cards.locator('a.directory-preview').count(), 2);
+            const choose = async (name, key, value) => {
+                const link = page.locator('.directory-toolbar').getByRole('link', {name, exact: true});
+                await link.press('Enter');
+                await page.waitForURL(url => url.searchParams.get(key) === value && url.hash === '#website-results');
+                await page.locator('#website-results:focus').waitFor({state: 'attached'});
+                assert.equal(await link.getAttribute('aria-current'), 'true');
+                assert.equal(await page.getByLabel('Open in', {exact: true}).inputValue(), 'messages');
+            };
+            await choose('List', 'layout', 'list');
+            await choose('In Builder', 'show', 'builder');
+            assert.equal(await cards.getByRole('article').count(), 3);
+            const search = page.getByRole('searchbox');
+            await search.fill('#10');
+            await search.press('Enter');
+            await page.waitForURL(url => url.searchParams.get('q') === '#10');
+            assert.equal(await cards.getByRole('article').count(), 1);
+            assert.equal(await cards.getByRole('link', {name: /Messages/}).getAttribute('href'), '/services/10/forms');
+            await choose('Cards', 'layout', null);
+            assert.equal(await search.inputValue(), '#10');
+            await choose('Needs attention', 'show', 'attention');
+            await page.getByText('No websites match', {exact: false}).waitFor();
+            await page.getByRole('link', {name: 'Clear search'}).press('Enter');
+            await page.waitForURL(url => !url.searchParams.has('q'));
+            assert.equal(await cards.getByRole('article').count(), 2);
+            assert.equal(await cards.locator('[href$="/forms"]').count(), 0);
+            await choose('In setup', 'show', 'setup');
+            assert.equal(await cards.getByRole('article').count(), 1);
+            assert.equal(await cards.locator('a.directory-preview').count(), 0);
+            assert.deepEqual(previews, []);
+            await fits(page);
+        });
+    }
+
+    test('Website directory sidebar, paging, layout and recovery keep only valid scoped parameters', async t => {
+        const {page, cards, fixture, previews} = await directory(t, browser());
+        await fixture({control: 'many'});
+        await page.goto(origin + '/services/10/switch-website?tool=messages');
+        await page.getByRole('navigation', {name: 'Customer management'}).getByRole('link', {name: 'Websites', exact: true}).press('Enter');
+        await page.waitForURL(origin + '/websites');
+        await page.getByRole('link', {name: 'In setup', exact: true}).press('Enter');
+        await page.waitForURL(/show=setup/);
+        await page.getByLabel('Open in', {exact: true}).selectOption('health');
+        await page.getByRole('searchbox').fill('Agency & Design');
+        await page.getByRole('searchbox').press('Enter');
+        await page.waitForURL(url => url.searchParams.get('q') === 'Agency & Design');
+        assert.equal(await cards.getByRole('article').count(), 12);
+        await page.getByRole('link', {name: 'Older websites'}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('older') === '107');
+        assert.equal(await cards.getByRole('article').count(), 3);
+        await page.locator('.directory-toolbar').getByRole('link', {name: 'List', exact: true}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('layout') === 'list');
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+            layout: 'list', show: 'setup', tool: 'health', older: '107', q: 'Agency & Design'
+        });
+        assert.equal(await cards.getByRole('article').count(), 3);
+        assert.equal(await cards.getByRole('link', {name: /Launch checklist/}).first().getAttribute('href'), '/services/105#site-health');
+        await page.getByRole('link', {name: 'Newer websites'}).press('Enter');
+        await page.waitForURL(url => url.searchParams.get('newer') === '105');
+        assert.equal(await cards.getByRole('article').count(), 12);
+        await page.goto(origin + '/websites?show=setup&layout=list&older[]=13&return=https://outside.invalid');
+        await page.getByRole('alert').filter({hasText: 'list position'}).waitFor();
+        const first = page.getByRole('link', {name: 'First page'});
+        assert.equal(await first.getAttribute('href'), '/websites?show=setup&layout=list#website-results');
+        await first.press('Enter');
+        await cards.waitFor();
+        assert.deepEqual(previews, []);
+    });
+
+    test('Website directory removes a failed thumbnail without obscuring the rest of the site', async t => {
+        const {page, fern} = await directory(t, browser());
+        await page.route('**/pages/1/preview?*', route => route.fulfill({
+            status: 404, contentType: 'text/html', body: '<main>Private error detail</main>',
+        }));
+        await page.goto(origin + '/websites?q=%2310');
+        await fern.getByRole('link', {name: 'Refresh websites'}).waitFor();
+        assert.equal(await fern.locator('iframe').count(), 0);
+        assert.doesNotMatch(await page.content(), /Private error detail/);
+        assert.equal(await fern.getByRole('link', {name: /Overview/}).getAttribute('href'), '/services/10');
+    });
+
+    for (const [control, status] of [['peer', 409], ['revoke', 404], ['signed-out', 302]]) {
+        test('Website directory rejects a fresh preview after ' + control, async t => {
+            const {page, open, dialog, fixture, previews} = await directory(t, browser());
+            await page.goto(origin + '/websites?q=%2310');
+            await open.waitFor();
+            await fixture({control});
+            await open.press('Enter');
+            await dialog.getByText(/Preview unavailable/).waitFor();
+            assert.equal(await dialog.locator('iframe').count(), 0);
+            assert.equal(previews.at(-1).status, status);
+            await dialog.getByRole('button', {name: 'Close'}).press('Enter');
+            await dialog.waitFor({state: 'hidden'});
+            await page.locator('.directory-cover a:focus').waitFor();
+            assert.equal(await page.locator('.site-directory iframe').count(), 0);
+            const refresh = page.getByRole('link', {name: 'Refresh websites'});
+            assert.equal(await refresh.getAttribute('href'), '/websites?q=%2310');
+            if (control === 'revoke') {
+                await refresh.press('Enter');
+                await page.getByText('No websites match', {exact: false}).waitFor();
+                assert.equal(await page.locator('.directory-preview').count(), 0);
+            }
+        });
+    }
+}

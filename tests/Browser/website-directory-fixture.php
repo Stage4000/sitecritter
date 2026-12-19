@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
+
+$fixture = new Tests\Support\BuilderSocialLinksFixture();
+try {
+    $app = builder_draft_controller_application($fixture);
+    $pdo = $app->db()->pdo();
+    $_SESSION = ['_csrf_token' => 'synthetic-directory-token'];
+    $app->router()->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
+    $app->router()->get('/services/{id}/switch-website', [App\Controllers\CustomerController::class, 'websites']);
+    $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
+
+    $pdo->exec(<<<'SQL'
+        ALTER TABLE domains ADD COLUMN customer_id INTEGER;
+        ALTER TABLE domains ADD COLUMN is_primary INTEGER;
+        UPDATE websites SET name = 'Fern & Field' WHERE id = 20;
+        UPDATE services SET name = 'Fern & Field' WHERE id = 10;
+        INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status) VALUES
+            (11, 2, 1, 'Other customer', 'website_hosting', 'active', 'paid'),
+            (9, 1, 1, 'West Pier Surf', 'website_hosting', 'active', 'paid'),
+            (8, 1, 1, 'Needle Club', 'website_hosting', 'active', 'paid'),
+            (7, 1, 1, 'June Studio', 'website_hosting', 'active', 'paid'),
+            (6, 1, 1, 'Acorn Tools', 'website_hosting', 'queued', 'paid'),
+            (5, 1, 1, 'Slow Travel', 'website_hosting', 'suspended', 'paid'),
+            (4, 1, 1, 'City Coffee', 'website_hosting', 'active', 'paid');
+        UPDATE services SET parent_hold_service_id = 10 WHERE id = 4;
+        INSERT INTO websites (id, service_id, name, publish_status, builder_enrolled, theme_json) VALUES
+            (21, 11, 'Hidden studio', 'draft', 1, '{}'),
+            (19, 9, 'West Pier Surf', 'draft', 1, '{}'),
+            (18, 8, 'Needle Club', 'draft', 0, '{}'),
+            (17, 7, 'June Studio', 'draft', 1, '{}'),
+            (15, 5, 'Slow Travel', 'draft', 1, '{}'),
+            (14, 4, 'City Coffee', 'draft', 1, '{}');
+        INSERT INTO domains VALUES (1,10,'fern-field.example.test',1,1), (2,9,'westpier.example.test',1,1),
+            (3,8,'needleclub.example.test',1,1), (4,9,'not-yours.example.test',2,1);
+        SQL);
+    $draft = static function (string $key): array {
+        $content = App\Services\BuilderPageDesigns::page($key)['content'];
+        return ['content_mode' => 'blocks', 'block_stack_json' => json_encode($content['sections'], JSON_THROW_ON_ERROR),
+            'accent_color' => $content['theme']['accent'], 'title' => 'Home', 'slug' => '/', 'is_homepage' => 1];
+    };
+    $app->builder()->saveDraft(1, 10, 1, $draft('flowers') + ['access_revision' => '1'], 7);
+    $app->builder()->createPage(1, 9, $draft('surf'), 7);
+    $pdo->exec("UPDATE website_pages SET updated_at = '2026-03-04 10:05:00';
+        UPDATE website_pages SET title = 'Wedding enquiries', updated_at = '2026-03-05 11:30:00' WHERE id = 2");
+    $changes = $pdo->query('SELECT total_changes()')->fetchColumn();
+    while (($line = fgets(STDIN)) !== false) {
+        $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+        if (isset($input['control'])) {
+            switch ($input['control']) {
+                case 'peer':
+                    $version = $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = 1')->fetchColumn();
+                    $app->builder()->saveDraft(1, 10, 1, $draft('vinyl') + ['access_revision' => (string) $version], 7);
+                    break;
+                case 'revoke':
+                    $pdo->exec('UPDATE services SET customer_id = 2 WHERE id = 10');
+                    break;
+                case 'signed-out':
+                    $app->signedIn = null;
+                    break;
+                case 'many':
+                    $insert = $pdo->prepare("INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status)
+                        VALUES (?, 1, 1, 'Agency & Design', 'website_hosting', 'provisioning', 'paid')");
+                    for ($id = 101; $id <= 129; $id += 2) {
+                        $insert->execute([$id]);
+                    }
+                    break;
+                case 'unusual':
+                    $pdo->prepare('UPDATE website_pages SET title = ? WHERE id = 2')->execute(['<img src="/outside">' . str_repeat('W', 98)]);
+                    $pdo->prepare('UPDATE websites SET name = ? WHERE id = 20')->execute([str_repeat('Multilingual工作室', 12)]);
+                    $pdo->prepare('UPDATE domains SET domain_name = ? WHERE id = 1')->execute([str_repeat('site', 41) . '.test']);
+                    break;
+                default:
+                    throw new RuntimeException('Unexpected fixture action.');
+            }
+            echo "{}\n";
+            continue;
+        }
+        $_SERVER['REQUEST_URI'] = $input['path'];
+        $path = parse_url($input['path'], PHP_URL_PATH);
+        parse_str((string) parse_url($input['path'], PHP_URL_QUERY), $query);
+        $result = $app->router()->dispatch(new App\Http\Request('GET', $path, $query, [], '', []), $app);
+        echo json_encode(builder_draft_response($result) + [
+            'writes' => $pdo->query('SELECT total_changes()')->fetchColumn() - $changes,
+        ], JSON_THROW_ON_ERROR) . "\n";
+    }
+} finally {
+    $fixture->cleanup();
+}
