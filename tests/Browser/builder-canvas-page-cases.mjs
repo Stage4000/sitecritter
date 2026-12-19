@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import {registerCanvasFindCases} from './builder-canvas-find-cases.mjs';
 
 export function registerCanvasPageCases({test, fixture, mount, origin, publicOrigin, base}) {
+    registerCanvasFindCases({test, fixture, mount, origin, publicOrigin, base});
+
     async function session(t, {path = '2', hold, keepPages = false} = {}) {
         const first = path.startsWith('create');
         const call = fixture(t);
