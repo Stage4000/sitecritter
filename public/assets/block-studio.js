@@ -1580,6 +1580,8 @@
         return [...choices.values()].sort((a, b) => Number(b.favorite) - Number(a.favorite));
     }
 
+    // Copies are short-lived choices, separate from the persistent catalog.
+    const pageCopies = new WeakSet();
     function starterProblem({type, content}, current, checkVisibility = true) {
         if (current.length >= blockLimit) return 'This page has ' + blockLimit + ' blocks. Remove one before adding another.';
         if (type === 'form' && current.some(block => block.type === 'form')) return 'This page already has a contact form.';
@@ -1880,11 +1882,19 @@
                         thumbnail(entry) {
                             return presetGraphic(entry.content.style?.layout, entry.rows, entry.preview, false);
                         },
-                        // Recheck the original catalog objects against the live
-                        // page in order, including forms earlier in this group.
+                        names, choiceProblem,
+                        pageCopy(block, pageTitle) {
+                            const {type, ...content} = block;
+                            const entry = {type, content, title: blockHeading(block) || names[type],
+                                kind: names[type] + ' · ' + pageTitle};
+                            pageCopies.add(entry);
+                            return entry;
+                        },
+                        // Recheck both sources against the live page in order,
+                        // including forms earlier in this group.
                         plan(entries, at) {
                             if (!entries.length || !Number.isInteger(at) || at < 0 || at > stack.length
-                                || entries.some(entry => catalog[entry.index] !== entry)) return {issue: stalePlacement};
+                                || entries.some(entry => !pageCopies.has(entry) && catalog[entry.index] !== entry)) return {issue: stalePlacement};
                             const blocks = stack.slice();
                             let index = at;
                             for (const entry of entries) {
@@ -1896,7 +1906,8 @@
                         },
                         insert(entries, blocks, index) {
                             stack = blocks;
-                            rememberBlocks(entries);
+                            const presets = entries.filter(entry => !pageCopies.has(entry));
+                            if (presets.length) rememberBlocks(presets);
                             focusInsertedBlock(index);
                             setStatus(entries.length === 1 ? 'Block added.' : entries.length + ' blocks added. Undo removes them together.');
                         },

@@ -1,4 +1,44 @@
+<?php
+// Only page coordinates enter the picker. Read the selected content through
+// page history with the same owner, site and revision checks as recovery.
+$blockSources = [];
+$blockScope = [
+    (int) ($authUser['id'] ?? 0),
+    (int) ($service['customer_id'] ?? $authUser['customer_id'] ?? 0),
+    (int) ($service['id'] ?? 0),
+    (int) ($website['id'] ?? 0),
+];
+if ($sectionLibraryAllowed && ($access_policy ?? null) === null && min($blockScope) > 0) {
+    foreach (($website['pages'] ?? []) as $savedPage) {
+        if ((int) ($savedPage['website_id'] ?? 0) !== (int) $website['id']) {
+            continue;
+        }
+        $sourceId = (int) ($savedPage['id'] ?? 0);
+        $revisionId = (int) ($savedPage['current_revision_id'] ?? 0);
+        $sourcePath = \App\Services\BuilderPageNavigation::href($savedPage['slug'] ?? null);
+        if ($sourceId < 1 || $sourceId === (int) ($page['id'] ?? 0) || $revisionId < 1 || $sourcePath === null) {
+            continue;
+        }
+        try {
+            $sourceSchema = \App\Services\BuilderPageHistory::schema($savedPage['current_content_json'] ?? null);
+        } catch (\App\Services\BuilderPageValidationException) {
+            continue;
+        }
+        if ($sourceSchema['sections'] !== []) {
+            $blockSources[] = [$sourceId, $revisionId, (string) $savedPage['title'], $sourcePath];
+        }
+    }
+}
+?>
 <template data-block-selection>
+    <?php if ($blockSources): ?>
+        <button type="button" class="studio-button" data-copy-page-blocks aria-haspopup="dialog">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 17H3V3h14v2"/><rect x="7" y="7" width="14" height="14" rx="2"/><path d="M7 13h14m-9 0v8"/>
+            </svg>
+            Copy blocks
+        </button>
+    <?php endif; ?>
     <button type="button" class="studio-button" data-select-many title="Select multiple blocks" aria-label="Select multiple blocks" aria-haspopup="dialog">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
             <rect x="7" y="3" width="14" height="14" rx="3"/><path d="M3 8v10a3 3 0 0 0 3 3h10M10.5 10l2.4 2.5L17.5 8"/>
@@ -22,6 +62,14 @@
                     </svg>
                     Browse
                 </button>
+                <?php if ($blockSources): ?>
+                    <button type="button" data-selection-view="pages" aria-pressed="false">
+                        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 2h8l4 4v12H4zM11 2v5h5M7 11h6m-6 3h4"/>
+                        </svg>
+                        <span>My pages</span>
+                    </button>
+                <?php endif; ?>
                 <button type="button" data-selection-view="preview" aria-pressed="false" disabled>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
@@ -33,6 +81,40 @@
             <p class="selection-context" data-selection-page></p>
         </header>
         <div class="selection-browser"></div>
+        <?php if ($blockSources): ?>
+            <section class="selection-sources" aria-label="Copy blocks from saved pages" hidden
+                     data-identity="<?= e(implode(':', $blockScope)) ?>">
+                <header>
+                    <label>
+                        <span>Copy from</span>
+                        <select data-source-picker>
+                            <?php foreach ($blockSources as [$sourceId, $revisionId, $sourceTitle, $sourcePath]): ?>
+                                <option value="<?= $sourceId ?>" data-revision="<?= $revisionId ?>" data-path="<?= e($sourcePath) ?>"
+                                        data-title="<?= e($sourceTitle) ?>"><?= e($sourceTitle . ' · ' . $sourcePath) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <button type="button" class="studio-button" data-source-switch aria-pressed="false">List</button>
+                    <p data-source-count></p>
+                </header>
+                <div class="source-outline">
+                    <label>
+                        <span class="visually-hidden">Search blocks on this page</span>
+                        <input type="search" data-source-search placeholder="Find a block" autocomplete="off" maxlength="160">
+                    </label>
+                    <div data-source-list></div>
+                    <p data-source-empty hidden>No matching blocks. Try another search.</p>
+                </div>
+                <div class="source-paper">
+                    <div class="visual-preview" data-source-preview></div>
+                </div>
+                <div class="source-feedback">
+                    <p role="status" data-source-message></p>
+                    <button type="button" class="studio-button" data-source-retry hidden>Try again</button>
+                </div>
+                <p class="source-hint">Choose blocks to copy. The original page stays the same.</p>
+            </section>
+        <?php endif; ?>
         <section class="selection-canvas" aria-label="Page with selected blocks" hidden>
             <div class="selection-size">
                 <span data-selection-width></span>

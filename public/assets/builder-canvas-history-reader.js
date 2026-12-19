@@ -1,8 +1,7 @@
 // History is read on demand. Keep the version at open time, even if a
 // different tab saves or the customer changes accounts in the meantime.
-export function historyReader(form, identity, revision, names) {
+export function historyReader(form, identity, revision, names, page = form.dataset.pageId) {
     const service = form.dataset.serviceId;
-    const page = form.dataset.pageId;
     const endpoint = '/services/' + service + '/builder/pages/' + page + '/history';
     const id = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
     const unavailable = () => new Error('History could not be verified. Try again.');
