@@ -177,4 +177,224 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, base})
         }
         assert.equal((await stack())[0].heading, heading);
     });
+
+    test('Canvas library goals resolve once each in the live catalog and retain editorial order across pages', {timeout: 45000}, async t => {
+        const {page, tray, stack, button, items} = await setup(t);
+        const original = await stack();
+        const dialog = tray.getByRole('dialog', {name: 'Browse by goal'});
+        const trigger = tray.locator('.library-goal-browse');
+        const status = tray.locator('[data-palette-result-status]');
+        const loaded = () => page.evaluate(() => performance.getEntriesByType('resource')
+            .filter(entry => entry.name.includes('builder-canvas-goal-catalog.js')).length);
+        assert.equal(await loaded(), 0);
+        await button('Next blocks').press('Enter');
+        await trigger.press('Enter');
+        await dialog.getByRole('button', {name: 'Show a portfolio'}).waitFor();
+        const {goals, names, keys} = await page.evaluate(async () => {
+            const {goalGroups} = await import('/assets/builder-canvas-goals.js?v=1');
+            const {goalLayouts} = await import('/assets/builder-canvas-goal-catalog.js?v=1');
+            const catalog = JSON.parse(document.querySelector('[data-builder-authored-catalog]').textContent);
+            return {
+                keys: Object.keys(goalLayouts),
+                goals: goalGroups.flatMap(group => group.goals).map(goal => ({...goal, layouts: goalLayouts[goal.key]})),
+                names: Object.fromEntries(catalog.map(block => [block.id, block.name])),
+            };
+        });
+        const ids = goals.flatMap(goal => goal.layouts);
+        const phrases = goals.flatMap(goal => [goal.key, goal.name.toLowerCase(), ...goal.terms]);
+        assert.deepEqual(keys.sort(), goals.map(goal => goal.key).sort());
+        assert.equal(new Set(phrases).size, phrases.length);
+        assert.equal(new Set(ids).size, ids.length);
+        assert.equal(new Set(goals.map(goal => goal.name)).size, goals.length);
+        assert.deepEqual(ids.filter(id => !names[id]), []);
+        assert.deepEqual(await dialog.locator('.library-goal strong').allTextContents(), goals.map(goal => goal.name));
+        for (const goal of goals) {
+            if (!await dialog.isVisible()) await trigger.press('Enter');
+            const choice = dialog.getByRole('button', {name: goal.name, exact: true});
+            assert.equal(await choice.locator('.library-goal-count').textContent(), String(goal.layouts.length));
+            await choice.press('Enter');
+            assert.match(await status.textContent(), /^1–/);
+            const seen = await items.locator('strong').allTextContents();
+            while (await button('Next blocks').isVisible() && await button('Next blocks').isEnabled()) {
+                await button('Next blocks').press('Enter');
+                seen.push(...await items.locator('strong').allTextContents());
+                assert.ok(seen.length <= goal.layouts.length);
+            }
+            assert.deepEqual(seen, goal.layouts.map(id => names[id]), goal.name);
+        }
+        assert.equal(await loaded(), 1);
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Canvas library goals combine with favorites and search without losing placement or private sections', async t => {
+        const {page, editor, tray, button, stack, ready, search, items, add} = await setup(t, 390);
+        const original = await stack();
+        const trigger = tray.locator('.library-goal-browse');
+        const dialog = tray.getByRole('dialog', {name: 'Browse by goal'});
+        await button('Before').press('Enter');
+        await trigger.press('Enter');
+        await button('Show a portfolio').waitFor();
+        await page.keyboard.press('Escape');
+        assert.ok(await trigger.evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Enter');
+        await button('Show a portfolio').press('Enter');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        await search.fill('Studio project spotlight');
+        await button('Favorite block').press('Space');
+        await button('Favorites').press('Enter');
+        await trigger.press('Enter');
+        assert.equal(await button('Show a portfolio').getAttribute('aria-pressed'), 'true');
+        assert.ok(await button('Welcome guests').isDisabled());
+        assert.equal(await dialog.locator('.library-goal:enabled').count(), 1);
+        await button('Close goals').press('Enter');
+        await button('Clear goal').press('Enter');
+        assert.equal(await search.inputValue(), 'Studio project spotlight');
+        assert.equal(await button('Favorites').getAttribute('aria-pressed'), 'true');
+        assert.equal(await items.count(), 1);
+        await button('Reset starter filters').press('Enter');
+        await trigger.press('Enter');
+        await button('Take booking requests').press('Enter');
+        await tray.locator('[data-palette-category]').selectOption('form');
+        assert.ok(await items.count() > 0);
+        assert.equal(await tray.locator('[data-insert]:enabled').count(), 0);
+        await button('Only blocks that fit').press('Enter');
+        assert.equal(await items.count(), 0);
+        assert.match(await tray.locator('[data-palette-empty]').textContent(), /fit this draft/);
+        await button('My sections').press('Enter');
+        assert.ok(await trigger.isHidden());
+        await tray.locator('[data-section-message]').filter({hasText: /No saved sections/}).waitFor();
+        await button('Starter blocks').press('Enter');
+        assert.equal(await trigger.innerText(), 'Take booking requests');
+        await trigger.press('Enter');
+        await dialog.getByText('No goals match your current filters.').waitFor();
+        await button('Reset filters').press('Enter');
+        await button('Welcome guests').press('Enter');
+        assert.equal(await button('Before').getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(await stack(), original);
+        await search.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await ready();
+        const [inserted, ...rest] = await stack();
+        assert.equal(inserted.style.layout, 'hero-retreat-picture-poster');
+        assert.deepEqual(rest, original);
+        await add.press('Enter');
+        assert.equal(await trigger.innerText(), 'Browse by goal');
+        await button('Recent blocks').press('Enter');
+        await trigger.press('Enter');
+        await button('Welcome guests').press('Enter');
+        assert.deepEqual(await items.locator('strong').allTextContents(), ['Retreat picture poster']);
+        await button('Reset starter filters').press('Enter');
+        assert.equal(await trigger.innerText(), 'Browse by goal');
+        assert.equal(await items.count(), 24);
+        await button('Close').press('Enter');
+        await editor.locator('[data-canvas-done]').press('Enter');
+        assert.equal(await page.locator('.library-goals, .library-goal-tools').count(), 0);
+    });
+
+    test('Canvas library goals offer a keyboard route from natural searches without replacing real matches', async t => {
+        const {page, tray, stack, button, search, items} = await setup(t, 320);
+        const original = await stack();
+        const suggestion = tray.locator('.library-goal-suggestion');
+        await search.fill('bookings');
+        assert.equal(await suggestion.locator('strong').textContent(), 'Take booking requests');
+        await search.press('ArrowDown');
+        assert.ok(await items.first().evaluate(el => el === document.activeElement));
+        await search.fill('  APPOINTMENTS ');
+        assert.equal(await items.count(), 0);
+        await search.press('ArrowDown');
+        assert.ok(await suggestion.evaluate(el => el === document.activeElement));
+        assert.ok(await suggestion.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await page.keyboard.press('Enter');
+        await button('Take booking requests, change goal').waitFor();
+        assert.equal(await search.inputValue(), '');
+        assert.equal(await items.count(), 24);
+        assert.ok(await suggestion.isHidden());
+        await button('Clear goal').press('Enter');
+        await search.fill('classes and    workshops');
+        assert.equal(await suggestion.locator('strong').textContent(), 'Offer classes');
+        await button('Favorites').click();
+        assert.ok(await suggestion.isHidden());
+        await button('Favorites').click();
+        await tray.locator('[data-palette-category]').selectOption('form');
+        assert.ok(await suggestion.isHidden());
+        await button('Reset starter filters').press('Enter');
+        await search.fill('Take booking requests tomorrow');
+        assert.ok(await suggestion.isHidden());
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Canvas library goals keep their counts, artwork and keyboard focus readable at 200% and on phones', async t => {
+        const {page, tray, stack, button} = await setup(t);
+        const original = await stack();
+        const dialog = tray.getByRole('dialog', {name: 'Browse by goal'});
+        await button('Browse by goal').press('Enter');
+        await button('Grow a community').waitFor();
+        for (const [width, height, font] of [[1200, 768, 100], [768, 1024, 100], [640, 360, 100], [320, 568, 100],
+            [1200, 800, 200], [320, 568, 200]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(value => document.documentElement.style.fontSize = value + '%', font);
+            const where = width + ' at ' + font + '%';
+            for (const name of ['Show a portfolio', 'Grow a community']) {
+                await button(name).focus();
+                assert.ok(await dialog.evaluate(el => {
+                    const body = el.querySelector('.library-goals-body').getBoundingClientRect();
+                    const active = document.activeElement.getBoundingClientRect();
+                    return active.bottom <= body.bottom + 1 && active.top >= body.top - 1
+                        && [el, ...el.querySelectorAll('.library-goals-body, .library-goal, .library-goals-header')]
+                            .every(node => node.scrollWidth <= node.clientWidth + 1);
+                }), name + ' at ' + where);
+            }
+            if (font === 100) {
+                const cover = dialog.locator('img').last();
+                await cover.scrollIntoViewIfNeeded();
+                await cover.evaluate(image => image.decode());
+                assert.ok(await cover.evaluate(image => image.naturalWidth >= image.clientWidth - 1));
+            }
+        }
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Canvas library goals ignore a dismissed suggestion when the full chooser opens before data arrives', async t => {
+        const {page, tray, button, search, stack} = await setup(t);
+        const original = await stack();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        await page.route('**/builder-canvas-goal-catalog.js*', async route => {
+            await held;
+            await route.fallback();
+        });
+        await search.fill('appointments');
+        const chooser = tray.getByRole('dialog', {name: 'Browse by goal'});
+        try {
+            await tray.locator('.library-goal-suggestion').press('Enter');
+            await chooser.getByText('Loading goals…').waitFor();
+            await page.keyboard.press('Escape');
+            await button('Browse by goal').press('Enter');
+            await chooser.getByText('Loading goals…').waitFor();
+        } finally {
+            release();
+        }
+        await button('Reset filters').waitFor();
+        await button('Close goals').press('Enter');
+        assert.equal(await search.inputValue(), 'appointments');
+        assert.equal(await button('Clear goal').count(), 0);
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Canvas library goals keep ordinary search available when goal data fails to load', async t => {
+        const {page, tray, button, stack, search} = await setup(t);
+        const original = await stack();
+        const dialog = tray.getByRole('dialog', {name: 'Browse by goal'});
+        await page.route('**/builder-canvas-goal-catalog.js*', route => route.abort());
+        await search.fill('appointments');
+        await tray.locator('.library-goal-suggestion').press('Enter');
+        await dialog.getByText(/Goals could not load/).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await search.inputValue(), 'appointments');
+        await search.fill('Studio project spotlight');
+        await search.press('ArrowDown');
+        assert.equal(await tray.locator('[data-insert]:focus strong').textContent(), 'Studio project spotlight');
+        assert.deepEqual(await stack(), original);
+    });
 }
