@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
             for (const entry of entries) entry.setAttribute('href', entry.pathname + query);
             offer.querySelector('.plan-option-name').className = 'site-auth-plan-name';
             current.replaceChildren(offer);
+            current.dispatchEvent(new Event('change'));
             if (previous) {
                 previous.querySelector('.site-auth-plan-name').className = 'plan-option-name';
                 button.append(previous);

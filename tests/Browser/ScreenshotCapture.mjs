@@ -96,8 +96,12 @@ try {
                 const support = supportRead(entry, request, fixtureOrigin);
                 if (support) return route.fulfill({json: support});
                 if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
-                if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
-                    return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
+                if (previewFixture && request.resourceType() === 'document') {
+                    const preview = fixtureOrigin + previewFixture.preview_path;
+                    const editor = entry.route === '/services/{id}/builder/pages/{pageId}';
+                    if (url.href === preview || (editor && url.href === preview + '?embedded=1')) {
+                        return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
+                    }
                 }
                 if (sectionPreviewFixture && request.resourceType() === 'document' &&
                     [sectionPreviewFixture.preview_path, sectionPreviewFixture.capture_preview_path].some(path => url.href === `${fixtureOrigin}${path}`)) {

@@ -1942,6 +1942,19 @@ class BuilderService
         }
     }
 
+    /** Public samples use only built-in sections and the default website theme. */
+    public function publicDesignPreview(string $key): ?string
+    {
+        if (!isset(BuilderPageDesigns::directory()[$key])) {
+            return null;
+        }
+        $page = BuilderPageDesigns::page($key);
+
+        return $this->renderPageHtml(
+            $page['title'], ['theme_json' => '{}'], $page, $page['content'], [], true
+        );
+    }
+
     /** Render a catalog template without reading or changing a customer's website.
      * @param array<mixed> $template
      */

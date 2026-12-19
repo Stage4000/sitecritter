@@ -318,6 +318,9 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                             </summary>
                     <?php endif; ?>
                     <div class="catalog-checkout">
+                        <?php if ($chosen && !empty($plan['builder_enabled']) && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                            <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
+                        <?php endif; ?>
                         <?php if ($isDomain): ?>
                             <p>Standalone checkout isn’t available here.</p>
                             <a class="btn btn-outline-primary w-100" href="/dashboard#services">Find your website</a>

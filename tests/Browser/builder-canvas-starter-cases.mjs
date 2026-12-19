@@ -3,6 +3,54 @@ import assert from 'node:assert/strict';
 export function registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base}) {
     const create = base + '/pages/create';
 
+    test('Kept design opens only a built-in first page in the current website and never creates a draft on its own', async t => {
+        const call = fixture(t);
+        const {context, requests, unexpected} = await mount(t, call, {width: 320, js: true, dark: true});
+        const page = await context.newPage();
+        page.setDefaultTimeout(10000);
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(origin + base);
+        const memory = 'sitecritter.start-design';
+        const remember = value => page.evaluate(([id, key]) => sessionStorage.setItem(id, key), [memory, value]);
+        const suggestion = page.locator('.kept-design');
+        await remember('flowers');
+        await page.reload();
+        assert.equal(await suggestion.count(), 0, 'a site with saved pages keeps its normal navigation');
+        const before = await call({path: base, control: 'empty_pages'});
+        for (const key of ['constructor', '__proto__', 'https://elsewhere.invalid', 'flowers&copy_page_id=1']) {
+            await remember(key);
+            await page.reload();
+            assert.equal(await suggestion.isVisible(), false);
+            assert.equal(await suggestion.locator('[data-use-kept]').getAttribute('href'), null);
+        }
+        await remember('surf');
+        await page.reload();
+        await suggestion.getByRole('button', {name: 'Forget design'}).press('Space');
+        assert.equal(await suggestion.isVisible(), false);
+        assert.equal(await page.evaluate(id => sessionStorage.getItem(id), memory), null);
+        assert.ok(await page.getByRole('link', {name: 'Create your first page'}).isVisible());
+
+        await remember('flowers');
+        await page.reload();
+        const start = suggestion.getByRole('link', {name: 'Start with this design'});
+        assert.equal(await start.getAttribute('href'), origin + create + '?design=flowers#design');
+        assert.equal(await page.getByRole('link', {name: 'Start from scratch'}).getAttribute('href'), create + '#design');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await start.press('Enter');
+        await page.waitForURL(origin + create + '?design=flowers#design');
+        const editor = page.locator('dialog.visual-editor[open]');
+        const canvas = editor.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible');
+        assert.equal(await canvas.locator('main h1').innerText(), 'Let it grow wild.');
+        assert.deepEqual(requests.filter(r => r.method !== 'GET' && r.path !== base + '/canvas'), []);
+        const after = await call({path: base});
+        for (const key of ['pages', 'audits', 'revision', 'releaseCount', 'selectedId']) {
+            assert.deepEqual(after[key], before[key], key);
+        }
+        assert.deepEqual(unexpected, []);
+        assert.deepEqual(errors, []);
+    });
+
     async function open(t, {path = 'create', width = 1440, seed = true} = {}) {
         const call = fixture(t);
         const before = await call(seed ? {path: base, control: 'installed_page_sets'} : {path: base});
