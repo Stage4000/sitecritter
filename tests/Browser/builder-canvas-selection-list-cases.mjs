@@ -403,18 +403,30 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
         assert.deepEqual(layouts((await stack()).slice(1, 3)), [essay, story]);
     });
 
-    test('Block selection carries independently editable designs through an explicit save and checked release', async t => {
-        const {page, call, editor, open, pick, view, frame, loaded, apply, stack} = await start(t, {
+    test('Block selection carries independently editable designs from different goals through an explicit save and checked release', async t => {
+        const {page, call, editor, open, pick, button, rows, search, view, frame, loaded, apply, stack} = await start(t, {
             blocks: [home], writes: [[path, 200], [base + '/releases', 200]],
         });
         const heading = 'A short walk to the water';
+        const expected = [essay, story, 'section-cards-dining-counter-dispatch'];
         await open();
+        await button('Browse by goal').press('Enter');
+        await button('Tell a story').press('Enter');
         await pick(gallery);
         await pick(article);
+        await search.fill('');
+        await button('Tell a story, change goal').press('Enter');
+        await button('Invite diners').press('Control+s');
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await rows.allTextContents(), [gallery, article]);
+        await button('Tell a story, change goal').press('Enter');
+        await button('Invite diners').press('Enter');
+        await pick(cards);
+        assert.deepEqual(await rows.allTextContents(), [gallery, article, cards]);
         await view('preview');
         await loaded();
         assert.deepEqual(await frame.locator('[data-selection-target]').evaluateAll(nodes =>
-            nodes.map(n => n.dataset.layout)), [essay, story]);
+            nodes.map(n => n.dataset.layout)), expected);
         await apply();
         await editor.locator('.studio-heading-field input').fill(heading);
         const proposed = await stack();
@@ -436,10 +448,10 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
         await page.getByRole('status').waitFor();
         await page.goto(publicOrigin + '/');
         const output = page.locator('main [data-builder-block]');
-        assert.deepEqual(await output.evaluateAll(nodes => nodes.slice(1).map(n => n.dataset.layout)), [essay, story]);
+        assert.deepEqual(await output.evaluateAll(nodes => nodes.slice(1).map(n => n.dataset.layout)), expected);
         assert.equal(await output.nth(1).locator('h2').textContent(), heading);
         assert.equal(await output.nth(2).locator('h2').textContent(), proposed[2].heading);
-        assert.equal(await page.locator('[data-canvas-block], [data-selection-target], [data-selected-preview]').count(), 0);
+        assert.equal(await page.locator('[data-canvas-block], [data-selection-target], [data-selected-preview], .library-goals').count(), 0);
         const images = await page.locator('main img').evaluateAll(nodes => nodes.map(node => node.getAttribute('src')));
         assert.ok(images.length >= 3);
         for (const src of images) assert.match(src, /^\/media\/[0-9a-f]{64}\.webp$/);

@@ -40,6 +40,7 @@
         }
     }, {rootMargin: '180px'}) : null;
     let palettePage = 0;
+    let paletteGoal = null;
     const paletteFitToggle = studio.querySelector('[data-palette-fit]');
     const pageVisibility = form.querySelector('[name="access_visibility"]');
     let paletteFitOnly = false;
@@ -275,14 +276,27 @@
     function pickerCategory(type) {
         return Array.from(paletteCategory?.options || []).find(option => option.dataset.blockTypes?.split(',').includes(type));
     }
-    function filterPalette(announce = false) {
-        const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    function searchTerms() {
+        return paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    }
+    // Count the same candidates when changing goals, before narrowing to the
+    // current shortlist or taking a page. Recent items keep their time order.
+    function matchingStarters(terms) {
         const category = paletteCategory?.value || '';
         const source = recentOnly ? recentBlocks.map(key => catalogByKey.get(key)).filter(Boolean)
             : terms.length || category || favoritesOnly ? catalog : browseCatalog;
-        const matches = source.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
+        return source.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
             && (!category || entry.category === category) && terms.every(term => entry.search.includes(term))
             && (!paletteFitOnly || !choiceProblem(entry)));
+    }
+    function filterPalette(announce = false) {
+        const terms = searchTerms();
+        let matches = matchingStarters(terms);
+        if (paletteGoal) {
+            const rank = new Map(paletteGoal.layouts.map((id, index) => [id, index]));
+            matches = matches.filter(entry => rank.has(entry.content.style?.layout));
+            if (!recentOnly) matches.sort((a, b) => rank.get(a.content.style.layout) - rank.get(b.content.style.layout));
+        }
         // Arrow Down picks the first result. Prefer a complete block name
         // over descriptions or tags that happen to contain the same words.
         if (terms.length) {
@@ -307,6 +321,9 @@
             paletteEmpty.textContent = stack.length >= blockLimit
                 ? 'This draft already has ' + blockLimit + ' blocks. Remove a block before inserting another.'
                 : 'No matching starter blocks fit this draft. Turn off Only blocks that fit, or try a different search or category.';
+        }
+        if (paletteGoal && count === 0 && stack.length < blockLimit) {
+            paletteEmpty.textContent += ' Clear the goal to search across all blocks.';
         }
         if (clearRecentButton) clearRecentButton.hidden = !recentOnly || recentBlocks.length === 0;
         if (paletteResultStatus) paletteResultStatus.textContent = count === 0
@@ -337,6 +354,7 @@
     }
     function setPalette(open, initiator = null, placement = null) {
         palette.hidden = !open;
+        paletteGoal = null;
         if (!open) sectionGeneration++;
         paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
         list.querySelectorAll('[data-insert-before], [data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
@@ -1663,6 +1681,8 @@
     }
     paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || palettePlacement !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
+    // The shared reset button dispatches the search event after clearing fields.
+    palette.querySelector('[data-palette-reset]')?.addEventListener('click', () => { paletteGoal = null; }, {capture: true});
     paletteSearch.addEventListener('input', () => { palettePage = 0; filterPalette(true); });
     paletteCategory?.addEventListener('change', () => { palettePage = 0; filterPalette(true); });
     paletteFitToggle?.addEventListener('click', () => {
@@ -1835,6 +1855,16 @@
                     },
                     library: {
                         palette,
+                        hasAuthoredBlocks: authoredLayouts.size > 0,
+                        get goal() { return paletteGoal; },
+                        matchingLayouts() {
+                            return new Set(matchingStarters(searchTerms()).map(entry => entry.content.style?.layout));
+                        },
+                        chooseGoal(goal) {
+                            paletteGoal = goal;
+                            palettePage = 0;
+                            filterPalette(true);
+                        },
                         selectStarters, blockLimit,
                         insertionIndex: paletteInsertionIndex,
                         thumbnail(entry) {

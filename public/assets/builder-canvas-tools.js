@@ -1,4 +1,4 @@
-import {createCanvasLibrary} from './builder-canvas-library.js?v=1';
+import {createCanvasLibrary} from './builder-canvas-library.js?v=2';
 import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=1';
 
 // Page changes are navigation, never a silent save. If the active page has
@@ -101,7 +101,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     const placement = find('.visual-placement');
     const sides = tray.querySelectorAll('[data-place]');
     const {palette} = library;
-    const browser = createCanvasLibrary({dialog, signal});
+    const browser = createCanvasLibrary({dialog, library, signal});
     const pages = createPages({
         dialog, form, signal, setup,
         beforeOpen() { hide(); commit(); },

@@ -1,4 +1,9 @@
+import {createGoalPicker} from './builder-canvas-goals.js?v=1';
+
 const icons = {
+    compass: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0zM16 8l-2.5 5.5L8 16l2.5-5.5z',
+    check: 'M5 12l4 4L19 6',
+    arrow: 'M4 12h16m-6-6 6 6-6 6',
     all: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     header: 'M3 4h18v16H3zM3 9h18M7 13h6M7 16h4',
     article: 'M4 5h16M4 10h16M4 15h16M4 20h10',
@@ -84,7 +89,7 @@ function categoryList(select) {
 
 // Dock the actual picker controls. The same nodes retain the page editor's
 // insertion, paging, private sections, restrictions and keyboard handlers.
-export function createCanvasLibrary({dialog, signal}) {
+export function createCanvasLibrary({dialog, library, signal}) {
     const tray = dialog.querySelector('.visual-library');
     const placement = tray.querySelector('.visual-placement');
     const restore = [];
@@ -118,7 +123,9 @@ export function createCanvasLibrary({dialog, signal}) {
         const reset = find('[data-palette-reset]');
         const toolbar = find('.studio-favorites-toolbar');
         find('[data-palette-result-status]').after(clear, reset);
+        const goals = library?.hasAuthoredBlocks ? createGoalPicker({library, icon, search, reset}) : null;
         restore.push(() => {
+            goals?.remove();
             toolbar.append(clear, reset);
             tray.prepend(placement);
             list.remove();
@@ -149,11 +156,12 @@ export function createCanvasLibrary({dialog, signal}) {
         // Keep the filters in place while returning to the new first result.
         function refresh() {
             sync();
+            goals?.sync();
             results.scrollTop = 0;
             for (const button of results.querySelectorAll('.studio-layout-view')) {
                 if (!button.querySelector('svg')) button.prepend(icon('preview'));
             }
-            tray.classList.toggle('is-filtered', Boolean(search.value || category.value
+            tray.classList.toggle('is-filtered', Boolean(library?.goal || search.value || category.value
                 || find('.studio-favorites-toolbar [aria-pressed=true]')));
         }
         const changes = new MutationObserver(refresh);
