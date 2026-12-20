@@ -125,6 +125,44 @@ export function registerReaderCases({test, environment, startFixture, checkWidth
         });
     }
 
+    test('Inbox reader encodes one address and never turns visitor text into mail headers', async t => {
+        const {page, fixture, unexpected} = await environment(t, {width:390, javascript:true});
+        const addresses = {
+            27:'"front@desk"@example.test',
+            26:'rsvp+summer?subject=Hello&cc=copy#list%@example.test',
+            25:'order+update%40portal@example.test',
+            24:'billing@example.test\r\ncc:another@example.test',
+            23:'guest@example.test,another@example.test',
+        };
+        const expected = {
+            27:'%22front%40desk%22@example.test',
+            26:'rsvp%2Bsummer%3Fsubject%3DHello%26cc%3Dcopy%23list%25@example.test',
+            25:'order%2Bupdate%2540portal@example.test',
+        };
+        await fixture({...list, seedInbox:true, seedInboxEmails:addresses});
+        await page.goto(inbox);
+        const dialog = reader(page);
+        await open(page,27).click();
+        for (const id of [27,26,25,24,23]) {
+            if (id !== 27) await press(dialog,'Next message');
+            await loaded(dialog,'Sample visitor '+id);
+            const link = dialog.locator('[data-reply]');
+            if (expected[id]) {
+                const href = await link.getAttribute('href');
+                assert.equal(href, 'mailto:'+expected[id]);
+                const url = new URL(href);
+                assert.equal(url.search, '');
+                assert.equal(url.hash, '');
+                assert.equal(decodeURIComponent(url.pathname), addresses[id]);
+                assert.equal(await link.isVisible(), true);
+            } else {
+                assert.equal(await link.isVisible(), false);
+                assert.equal(await link.getAttribute('href'), null);
+            }
+        }
+        assert.deepEqual(unexpected, []);
+    });
+
     test('Inbox reader applies only confirmed choices and retains the current page and filter', async t => {
         const {page, fixture, redirects, unexpected} = await environment(t, {width:390, javascript:true});
         const initial = await fixture({...list, seedInbox:true, seedAlertAttention:true});
