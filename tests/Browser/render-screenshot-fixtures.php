@@ -491,6 +491,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'customer/builder-page-form') {
             $data = array_merge($data, str_ends_with($route, '/create') ? $builder->createPageDraftForCustomerService(1, 10) : $builder->pageForCustomerService(1, 10, $fixture->homePageId));
             $data['mode'] = str_ends_with($route, '/create') ? 'create' : 'edit';
+            // Exercise both editor variants with synthetic data and no publication destination.
+            $data['website']['checked_release_binding'] = $data['mode'] === 'edit';
             $data['pixabay'] = ['enabled' => false, 'query' => '', 'error' => null, 'results' => []];
         }
         $metadata = ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof'];

@@ -18,7 +18,7 @@ class BuilderPageSubmission
         'form_enabled', 'form_heading', 'form_intro', 'form_submit_label',
         'form_success_message', 'form_layout', 'form_phone', 'section_order',
         'access_visibility', 'access_offer', 'access_visitor_copy', 'access_revision',
-        'content_mode', 'block_stack_json', 'exclude_from_search',
+        'content_mode', 'block_stack_json', 'exclude_from_search', 'share_card',
     ];
 
     /**
@@ -81,7 +81,7 @@ class BuilderPageSubmission
     public function restore(array $context, array $values, array $errors): array
     {
         $page = (array) $context['page'];
-        foreach (['title', 'slug', 'seo_title', 'seo_description', 'hide_from_navigation'] as $field) {
+        foreach (['title', 'slug', 'seo_title', 'seo_description', 'hide_from_navigation', 'share_card'] as $field) {
             if (array_key_exists($field, $values)) {
                 $page[$field] = $values[$field];
             }

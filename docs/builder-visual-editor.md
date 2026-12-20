@@ -279,6 +279,34 @@ For supported local images, open **Image focus** and choose the part of the
 photo to keep in view when a layout crops it. Click, drag, or use the arrow
 keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
 
+## Preview a link before sharing it
+
+On a public page with checked publishing, open **Page setup** and choose
+**Link preview**. Switch between **Large**, **Compact** and **Search** to
+see how the same title and description might fit. On a small screen,
+**Edit** jumps to the controls and **Preview** returns to the example.
+
+- **Off** is the default. It leaves the page without a custom link card.
+  Other apps may still generate their own preview.
+- **Text only** includes the title, description if available and public
+  page address.
+- **With photo** lets you choose a site photo already visible in a page
+  block. Use the arrow keys, Home or End to move between photos. External
+  pictures, private project files and unpublished blocks aren't offered.
+  If you remove the selected photo from the page, saving leaves a text
+  card. Choose a new picture when you're ready.
+
+The search listing and the card use the same text. **Use opening text**
+copies a short introduction into the description for you to edit. Changing
+the card doesn't change who can visit the page or whether you ask search
+engines to skip it.
+
+Choose **Apply** to update the open draft, or press Escape to cancel.
+Save the page and publish the checked release to include the new card.
+Sharing apps may use a different crop or keep an older preview for a while.
+In the basic page editor, open **Search listing and page appearance** to
+switch to a text card or turn sharing metadata off.
+
 ## Choose the page accent
 
 Open **Page setup** and pick a swatch, use the color picker or type a
@@ -490,7 +518,7 @@ Run the saved-site walkthrough and repair cases with the same local browser
 setup as the editor suite.
 
 ```sh
-node --test --test-name-pattern='Website preview|Button review' tests/Browser/BuilderAuthoringReleaseTest.mjs
+node --test --test-name-pattern='Website preview|Button review|Share card' tests/Browser/BuilderAuthoringReleaseTest.mjs
 ```
 
 To exercise every authored design with buttons, run the optional catalog

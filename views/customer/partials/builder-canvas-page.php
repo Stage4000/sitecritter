@@ -56,6 +56,7 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
         </div>
         <?php $headerAccent = false; require __DIR__ . '/builder-accent-controls.php'; ?>
         <p data-site-color-note hidden>Site styles use <strong></strong> on every page. Your page accent stays saved for later.</p>
+        <?php require __DIR__ . '/builder-share-card.php'; ?>
         <details class="visual-page-search">
             <summary>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>

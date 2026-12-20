@@ -269,6 +269,9 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                             <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
                         </div>
                         <div class="mb-3">
+                            <?php if (!empty($website['checked_release_binding']) && ($access_editor['access_visibility'] ?? '') !== 'members'): ?>
+                                <?php require __DIR__ . '/partials/builder-share-settings.php'; ?>
+                            <?php endif; ?>
                             <?php $searchExcluded = ($page['exclude_from_search'] ?? null) === '1'
                                 || (!isset($page['exclude_from_search']) && \App\Services\BuilderPageSearchVisibility::excluded($page['current_content'] ?? null)); ?>
                             <div class="form-check">
@@ -1359,4 +1362,4 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-4" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-5" defer></script><?php endif; ?>
