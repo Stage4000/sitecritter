@@ -1,5 +1,6 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
-import {websiteDevices} from './builder-website-devices.js?v=1';
+import {websiteBlocks} from './builder-website-blocks.js?v=1';
+import {websiteDevices} from './builder-website-devices.js?v=2';
 import {websiteSnapshot} from './builder-website-document.js?v=1';
 
 // The editor pins a saved revision. The release gallery and its full-screen
@@ -52,6 +53,7 @@ export function openWebsitePreview(options) {
     const note = find('[data-website-note]');
     const edit = find('[data-website-edit]');
     const devices = websiteDevices(dialog, startWidth, options.startCompared);
+    const blocks = websiteBlocks(dialog, devices, options, leave);
     const observer = new ResizeObserver(resize);
     const rows = new Map();
     const history = [];
@@ -74,6 +76,7 @@ export function openWebsitePreview(options) {
         clearTimeout(timer);
         request?.abort();
         observer.disconnect();
+        blocks.reset();
         showPages(false);
         edit.removeAttribute('href');
         edit.hidden = true;
@@ -101,6 +104,7 @@ export function openWebsitePreview(options) {
         if (event.isComposing) return;
         if (event.key === 'Escape') {
             event.preventDefault();
+            if (blocks.cancel()) return;
             if (event.target === search && search.value) {
                 search.value = '';
                 filter();
@@ -180,7 +184,9 @@ export function openWebsitePreview(options) {
     }
 
     function wire(doc, links) {
+        blocks.wire(doc);
         function follow(event) {
+            if (blocks.pick(event)) return;
             const anchor = event.target.closest?.('[data-preview-link]');
             if (!anchor) return;
             event.preventDefault();
@@ -196,6 +202,7 @@ export function openWebsitePreview(options) {
     }
     function display(entry, focus, fromPhone = false) {
         const {page, fragment, redirected, mark} = entry;
+        blocks.reset();
         devices.reset();
         clearTimeout(timer);
         edit.hidden = true;
@@ -233,6 +240,7 @@ export function openWebsitePreview(options) {
                     }
                     focusPhone = false;
                 });
+                blocks.attach(page, doc);
                 note.textContent = change ? change.description
                     : fragment && !anchor ? 'This section could not be found on ' + page.title + '.'
                     : redirected ? 'Redirected to ' + page.title : page.title;
@@ -359,7 +367,10 @@ export function openWebsitePreview(options) {
         if (page) visit({page}, true);
     });
     dialog.addEventListener('keydown', shortcuts);
-    dialog.addEventListener('cancel', event => { event.preventDefault(); leave(); });
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (!blocks.cancel()) leave();
+    });
     signal?.addEventListener('abort', leave, {once: true});
     document.body.append(dialog);
     dialog.showModal();

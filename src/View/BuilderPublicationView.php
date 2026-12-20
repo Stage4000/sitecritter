@@ -292,9 +292,9 @@ final class BuilderPublicationView
                     Preview website
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
-                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=2">
+                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
                 <link rel="stylesheet" href="/assets/builder-release-pages.css?v=3">
-                <script type="module" src="/assets/builder-release-pages.js?v=3"></script>
+                <script type="module" src="/assets/builder-release-pages.js?v=4"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerWebsiteBlockCases} from './builder-website-block-cases.mjs';
 import {registerDeviceReviewCases} from './builder-website-device-cases.mjs';
 import {registerReleaseImpactCases} from './builder-release-impact-cases.mjs';
 import {registerReleaseGalleryCases} from './builder-release-gallery-cases.mjs';
@@ -33,6 +34,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
         return {call, page, requests, dialog, control, frame, start, ready};
     }
 
+    registerWebsiteBlockCases({test, session, origin, base, review, endpoint, token, save});
     registerDeviceReviewCases({test, session, origin, base, review, endpoint, token});
     registerReleaseGalleryCases({test, session, origin, base, save, review, endpoint, token});
     registerReleaseImpactCases({test, session, fixture, mount, origin, base, save, review, endpoint, token});
@@ -85,6 +87,12 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
         await ready('/');
         assert.equal(await control('count').textContent(), '2 of 2 viewed');
         assert.equal(await control('next').isVisible(), false);
+        // This is a different page from the editor underneath the preview.
+        await control('pick').press('Enter');
+        await control('block').selectOption('2');
+        assert.ok(await control('resume').isHidden());
+        assert.match(await control('open-block').getAttribute('href'), /\/pages\/1#design-2-review-\d+$/);
+        await control('cancel-pick').press('Enter');
         const photo = frame.getByAltText('Synthetic project photo');
         await photo.evaluate(el => el.decode());
         assert.match(await photo.getAttribute('src'), /^blob:/);

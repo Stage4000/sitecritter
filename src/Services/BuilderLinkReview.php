@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * @phpstan-type Preview array{from:string,to:string,final:string,hops:int}
  * @phpstan-type Issue array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,block:?int}
- * @phpstan-type Report array{redirects:list<Preview>,errors:list<string>,issues:list<Issue>,scanned_pages:int,complete:bool}
+ * @phpstan-type Report array{redirects:list<Preview>,errors:list<string>,issues:list<Issue>,positions:array<int,list<int>>,scanned_pages:int,complete:bool}
  */
 final class BuilderLinkReview
 {
@@ -32,6 +32,7 @@ final class BuilderLinkReview
     public function review(int $serviceId, array $pages, array $hosts, mixed $input, callable $render): array
     {
         $documents = [];
+        $positions = [];
         $occupiedPaths = [];
         $eligiblePaths = [];
         $scannable = [];
@@ -75,11 +76,27 @@ final class BuilderLinkReview
                 $complete = false;
                 continue;
             }
+            // The preview needs the same original editor positions as link
+            // repair. Empty sections may disappear even after access filtering.
+            $numbers = [];
+            $previous = 0;
             $anchors = [];
             foreach ($document->getElementsByTagName('*') as $element) {
+                if ($numbers !== null && $element->tagName === 'section' && $element->hasAttribute('data-builder-block')) {
+                    $number = self::blockNumber($element, $indices);
+                    if ($number === null || $number <= $previous) {
+                        $numbers = null;
+                    } else {
+                        $numbers[] = $number;
+                        $previous = $number;
+                    }
+                }
                 if ($element->hasAttribute('id')) {
                     $anchors[$element->getAttribute('id')] = true;
                 }
+            }
+            if ($numbers !== null && $numbers !== []) {
+                $positions[(int) $page['id']] = $numbers;
             }
             $links = [];
             foreach ($document->getElementsByTagName('a') as $link) {
@@ -141,7 +158,7 @@ final class BuilderLinkReview
         }
 
         return ['redirects' => array_values($validRules), 'errors' => $errors, 'issues' => $issues,
-            'scanned_pages' => count($documents), 'complete' => $complete];
+            'positions' => $positions, 'scanned_pages' => count($documents), 'complete' => $complete];
     }
 
     /**
@@ -289,9 +306,9 @@ final class BuilderLinkReview
     }
 
     /** @param list<int> $indices */
-    private static function blockNumber(DOMElement $link, array $indices): ?int
+    private static function blockNumber(DOMElement $element, array $indices): ?int
     {
-        for ($node = $link->parentNode; $node instanceof DOMElement; $node = $node->parentNode) {
+        for ($node = $element; $node instanceof DOMElement; $node = $node->parentNode) {
             if (!$node->hasAttribute('data-builder-block')) continue;
             $slot = filter_var($node->getAttribute('data-link-block'), FILTER_VALIDATE_INT, [
                 'options' => ['min_range' => 0, 'max_range' => BuilderBlockStack::MAX_BLOCKS - 1],

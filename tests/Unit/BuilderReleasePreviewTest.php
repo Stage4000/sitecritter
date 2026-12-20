@@ -69,6 +69,29 @@ return [
             test_assert_same($first, $f->publication->selected(1, 10)['id']);
         });
     },
+    'website preview maps visible sections to saved blocks without copying private content into the release' => static function () use ($withPreview): void {
+        $withPreview(static function (BuilderPublicationFixture $f, BuilderReleasePreview $preview): void {
+            $f->app->builder()->saveDraft(1, 10, $f->source->homePageId, [
+                'title' => 'Studios', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode([
+                    ['type' => 'hero', 'heading' => 'Opening hours', 'body' => 'Main studio'],
+                    ['type' => 'content', 'heading' => 'Private opening', 'draft_only' => true],
+                    ['type' => 'content', 'heading' => '', 'body' => ''],
+                    ['type' => 'content', 'heading' => 'Opening hours', 'body' => 'Annex studio'],
+                ], JSON_THROW_ON_ERROR),
+            ], null);
+            $candidate = $f->publication->review(1, 10)['candidate'];
+            $manifest = json_decode($candidate['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+            $result = $preview->read(1, 10, $candidate['id'], null, null);
+            $home = $result['pages'][0];
+            test_assert_same((string) $manifest['pages'][0]['revision_id'], $home['revision']);
+            test_assert_same([1, 4], $home['positions']);
+            test_assert_same([], $result['pages'][1]['positions']);
+            test_assert_same($candidate['files']['index.html'], $home['html']);
+            test_assert_true(!str_contains($home['html'], 'data-link-block'));
+            test_assert_true(!str_contains(json_encode($result, JSON_THROW_ON_ERROR), 'Private opening'));
+        });
+    },
     'website preview stops at a broken saved link even when a previous release is valid' => static function () use ($withPreview): void {
         $withPreview(static function (BuilderPublicationFixture $f, BuilderReleasePreview $preview): void {
             $first = $f->publish();

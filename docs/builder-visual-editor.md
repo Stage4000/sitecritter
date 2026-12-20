@@ -373,6 +373,19 @@ Press Escape to close the page list or return to the screen that opened
 the preview. You can continue the review at any time. Viewing every page
 is optional and never marks the approval box.
 
+To fix a section, choose **Edit a block**. Select a block in either
+preview or use the **Block to edit** list. The numbers match Builder,
+so there may be gaps where you left out draft or unfinished blocks.
+Links select their block while you’re choosing. **Cancel** or Escape
+restores your reading position and enables navigation again.
+
+Choose **Edit block** to return to the open page’s Content settings.
+From the release review or when editing a different page, Builder opens
+in a new tab so you keep your place. If the saved page has changed,
+reopen the latest preview before picking a block. This shortcut never
+saves a draft or approves a release. Classic pages and shared headers
+and footers have no block shortcut.
+
 If the site can't be previewed, open **Review website** and check **Saved
 link checks**. For an issue in a structured block, choose **Edit block**
 and use **Edit link** to pick a destination. A block with several actions

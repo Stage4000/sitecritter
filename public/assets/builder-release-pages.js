@@ -1,5 +1,5 @@
 import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=4';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=5';
 
 // Read only fixed area names and current page IDs. Keep this walk-through
 // local to the checked release. The editor uses the same viewer without it.
@@ -56,6 +56,7 @@ function changeTour(template, pages, visit, startId) {
         if (area === 'footer' && !target) detail = 'No footer on this page.';
         if (target) {
             // An inset outline keeps the original geometry and never crosses into the release.
+            target.dataset.reviewChange = '';
             target.style.outline = '3px dashed #b41e33';
             target.style.outlineOffset = '-4px';
         }
