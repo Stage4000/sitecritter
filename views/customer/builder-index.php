@@ -233,7 +233,14 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                         <input id="builder-page-filter" class="form-control form-control-sm" type="search" name="page_search" maxlength="120"
                                value="<?= e($builderPageSearch) ?>" style="min-height:44px">
                     </div>
-                    <div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="builder-page-refine" hidden
+                            aria-expanded="false" aria-controls="builder-page-quality-field builder-page-feature-field builder-page-changes-field">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1 5h3m4 0h7M1 11h7m4 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/>
+                        </svg>
+                        Filters<span></span>
+                    </button>
+                    <div id="builder-page-quality-field">
                         <label for="builder-page-quality" class="form-label small mb-1">Draft quality</label>
                         <select id="builder-page-quality" class="form-select form-select-sm" name="page_quality" style="min-height:44px">
                             <option value="">All quality states</option>
@@ -242,7 +249,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             <option value="ready"<?= $builderPageQuality === 'ready' ? ' selected' : '' ?>>Ready</option>
                         </select>
                     </div>
-                    <div hidden data-outline-control>
+                    <div id="builder-page-feature-field" hidden data-outline-control>
                         <label for="builder-page-feature" class="form-label small mb-1">Pages with</label>
                         <select id="builder-page-feature" class="form-select form-select-sm">
                             <option value="">All drafts</option>
@@ -253,7 +260,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <label class="builder-changes-filter" for="builder-changes-only">
+                    <label class="builder-changes-filter" id="builder-page-changes-field" for="builder-changes-only">
                         <input class="form-check-input" type="checkbox" id="builder-changes-only" name="page_changes" value="1"<?= $builderChangesOnly ? ' checked' : '' ?>>
                         <span>Unpublished changes</span>
                     </label>
@@ -267,6 +274,12 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             </svg>
                             Cards
                         </button>
+                        <button type="button" data-page-layout="previews" aria-pressed="false" hidden>
+                            <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+                                <rect x="1.5" y="3" width="17" height="14" rx="2"/><path d="m2 14 5-5 4 4 3-3 4 4"/><circle cx="13.5" cy="7" r="1"/>
+                            </svg>
+                            Previews
+                        </button>
                         <button type="button" data-page-layout="list" aria-pressed="false">
                             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="2">
                                 <path d="M1 3h14M1 8h14M1 13h14"/>
@@ -274,6 +287,12 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             List
                         </button>
                     </div>
+                    <select id="builder-page-order" aria-label="Sort pages" class="form-select form-select-sm" hidden>
+                        <option value="">Default order</option>
+                        <option value="recent">Recently updated</option>
+                        <option value="title">Title A–Z</option>
+                        <option value="changes">Unpublished first</option>
+                    </select>
                     <button id="builder-page-filters-clear" type="button" class="btn btn-sm btn-outline-secondary" style="min-height:44px" hidden disabled>Clear filters</button>
                     <?php if ($builderPageSearch !== '' || $builderPageQuality !== '' || $builderChangesOnly): ?>
                         <noscript><a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($builderPagesUrl) ?>">Clear filters</a></noscript>
@@ -283,6 +302,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 </div>
             </form>
             <?php require __DIR__ . '/partials/builder-page-map.php'; ?>
+            <?php require __DIR__ . '/partials/builder-page-previews.php'; ?>
             <div class="table-responsive">
                 <table class="table align-middle mb-0 builder-page-table" role="table" aria-labelledby="builder-pages-heading">
                     <thead role="rowgroup"><tr role="row"><th id="builder-page-column-title" scope="col" role="columnheader">Page</th><th id="builder-page-column-slug" scope="col" role="columnheader">Slug</th><th id="builder-page-column-homepage" scope="col" role="columnheader">Homepage</th><th id="builder-page-column-published" scope="col" role="columnheader">Version</th><th id="builder-page-column-quality" scope="col" role="columnheader">Quality</th><th id="builder-page-column-updated" scope="col" role="columnheader">Updated</th></tr></thead>
@@ -291,7 +311,11 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                             $draftRevision = BuilderPageVersion::revision($page['current_revision_id'] ?? null);
                         ?>
                             <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>"
-                                data-page-features="<?= e(implode(' ', $outline->filters())) ?>"
+                                data-page-updated="<?= e((string) $page['updated_at']) ?>"
+                            <?php if ($outline->readable && !$outline->members && $outline->sections !== [] && $draftRevision !== null): ?>
+                            data-page-cover="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview?embedded=1&amp;reviewed_revision=<?= $draftRevision ?>"
+                            <?php endif; ?>
+                            data-page-features="<?= e(implode(' ', $outline->filters())) ?>"
                                 data-page-changes="<?= $pageVersion->hasUnpublishedChanges() ? '1' : '0' ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <?php if ($outline->canCopy() && $outline->sections !== []): ?>
@@ -775,7 +799,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         const feature = document.getElementById('builder-page-feature');
         const preview = document.querySelector('[data-browse-pages]');
         // Preserve ordinary page setup links when the visual workspace is unsupported.
-        if (window.HTMLDialogElement?.prototype.showModal && window.ResizeObserver && window.CSS?.supports('container-type: size')) {
+        const visualEditing = window.HTMLDialogElement?.prototype.showModal && window.ResizeObserver
+            && window.CSS?.supports('container-type: size');
+        if (visualEditing) {
             for (const edit of document.querySelectorAll('[data-edit-page]')) {
                 edit.setAttribute('href', edit.getAttribute('href') + '#design');
             }
@@ -786,16 +812,26 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         });
         const state = document.getElementById('builder-page-filter-state');
         const clear = document.getElementById('builder-page-filters-clear');
-        const rows = Array.from(document.querySelectorAll('.builder-page-row'));
+        let rows = Array.from(document.querySelectorAll('.builder-page-row'));
 
         if (!input || !controls || !changes || !quality || !feature || !state || !clear || rows.length === 0) {
             return;
         }
 
+        const refine = document.getElementById('builder-page-refine');
+        refine.hidden = false;
+        refine.setAttribute('aria-expanded', String(Boolean(quality.value || feature.value || changes.checked)));
+        refine.addEventListener('click', () => {
+            refine.setAttribute('aria-expanded', String(refine.getAttribute('aria-expanded') !== 'true'));
+        });
+
+        let previews;
         const update = () => {
             const term = input.value.trim().toLowerCase();
             const selected = quality.value;
             const filter = feature.value;
+            const count = [selected, filter, changes.checked].filter(Boolean).length;
+            refine.querySelector('span').textContent = count ? ' (' + count + ')' : '';
             let visible = 0;
             let previewable = false;
 
@@ -818,6 +854,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             });
 
             if (preview) preview.disabled = !previewable;
+            previews?.filter(rows.filter(row => !row.hidden));
             clear.disabled = input.value === '' && selected === '' && !filter && !changes.checked;
             state.textContent = visible === 0 ? 'No pages match these filters.'
                 : visible + ' of ' + rows.length + (rows.length === 1 ? ' page' : ' pages');
@@ -826,12 +863,55 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         const table = document.querySelector('.builder-page-table');
         const layout = controls.querySelector('.page-view-switch');
         const views = layout.querySelectorAll('[data-page-layout]');
-        const selectLayout = mode => {
-            table.dataset.layout = mode;
+        const visual = layout.querySelector('[data-page-layout=previews]');
+        const notice = document.getElementById('builder-preview-notice');
+        const toolbar = document.getElementById('builder-page-previews');
+        let requested;
+        const selectLayout = async mode => {
+            requested = mode;
+            notice.textContent = '';
+            if (mode === 'previews' && !previews) {
+                notice.textContent = 'Opening page previews…';
+                try {
+                    const {mountPreviews} = await import('/assets/builder-page-previews.js?v=1');
+                    if (requested !== mode || previews) return;
+                    previews = mountPreviews(table, toolbar);
+                } catch {
+                    if (requested === mode) notice.textContent = 'Previews could not load. You can still preview individual pages.';
+                    return;
+                }
+                notice.textContent = '';
+            }
+            table.dataset.layout = mode === 'list' ? 'list' : 'cards';
             views.forEach(view => view.setAttribute('aria-pressed', String(view.dataset.pageLayout === mode)));
+            if (mode === 'previews') previews.show(rows.filter(row => !row.hidden));
+            else previews?.close();
         };
+        if (visualEditing && preview && !preview.hidden && table.querySelector('[data-page-cover]')) visual.hidden = false;
         views.forEach(view => view.addEventListener('click', () => selectLayout(view.dataset.pageLayout)));
         selectLayout('cards');
+        window.addEventListener('pagehide', () => {
+            if (requested === 'previews') selectLayout('cards');
+        });
+
+        const order = document.getElementById('builder-page-order');
+        const original = rows.slice();
+        const collator = new Intl.Collator(document.documentElement.lang || 'en', {numeric: true, sensitivity: 'base'});
+        const compare = {
+            title: (a, b) => collator.compare(a.querySelector('[data-page-title]').textContent, b.querySelector('[data-page-title]').textContent),
+            recent: (a, b) => b.dataset.pageUpdated.localeCompare(a.dataset.pageUpdated),
+            changes: (a, b) => Number(b.dataset.pageChanges) - Number(a.dataset.pageChanges),
+        };
+        order.hidden = rows.length < 2;
+        order.value = '';
+        order.addEventListener('change', () => {
+            // Moving a mounted iframe between rows would navigate it again.
+            previews?.close();
+            rows = original.slice();
+            if (compare[order.value]) rows.sort(compare[order.value]);
+            table.tBodies[0].append(...rows);
+            if (visual.getAttribute('aria-pressed') === 'true') previews.show(rows.filter(row => !row.hidden));
+        });
         layout.hidden = false;
         controls.querySelector('[data-outline-control]').hidden = feature.options.length <= 1;
         feature.addEventListener('change', update);
@@ -856,6 +936,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             changes.checked = false;
             feature.value = '';
             quality.value = review.dataset.reviewQuality;
+            refine.setAttribute('aria-expanded', 'true');
             update();
             checks.open = true;
             checks.querySelector('summary').focus();
