@@ -5,6 +5,7 @@ if (($template ?? null) === 'customer/media-descriptions' && isset($scope) && $s
     [$descriptionAsset, $descriptionId, $descriptionRow, $descriptionTitle, $filterLabel] = $scope('descriptionAsset', 'descriptionId', 'descriptionRow', 'descriptionTitle', 'filterLabel');
     [$filterValue, $hasMessage, $isolatedSiteNavigationSection, $message, $mode] = $scope('filterValue', 'hasMessage', 'isolatedSiteNavigationSection', 'message', 'mode');
     [$nextBefore, $notice, $operationKey, $rows, $search] = $scope('nextBefore', 'notice', 'operationKey', 'rows', 'search');
+    [$before, $carriedImages, $carriedImage] = $scope('before', 'carriedImages', 'carriedImage');
     [$selected, $selectedIds, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selected', 'selectedIds', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
     [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
     [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
@@ -14,10 +15,13 @@ if (($template ?? null) === 'customer/media-descriptions' && isset($scope) && $s
 }
 ?><section class="site-workspace media-descriptions">
 <?php require __DIR__.'/partials/media-descriptions-header.php';require __DIR__.'/partials/media-description-impact.php'; ?>
-<?php if(($mode??'picker')==='picker'): $selectedIds=array_column($selected,'id');$visibleIds=array_column($assets,'id'); ?>
+<?php if(($mode??'picker')==='picker'):
+    $selectedIds=array_column($selected,'id');$visibleIds=array_column($assets,'id');
+    $carriedImages=array_filter($selected,static fn(array $row):bool=>!in_array($row['id'],$visibleIds,true));
+?>
 <h2>Choose up to 24 existing images</h2><p>Search and browse while keeping your selection. The next step captures the current defaults before you start editing.</p>
 <form method="post" action="<?= e($basePath) ?>"><?= csrf_input() ?>
-<?php foreach($selectedIds as $descriptionId): if(!in_array($descriptionId,$visibleIds,true)): ?><input type="hidden" name="selected[]" value="<?= (int)$descriptionId ?>"><?php endif;endforeach; ?>
+<?php foreach($carriedImages as $carriedImage): ?><input type="hidden" name="selected[]" value="<?= (int)$carriedImage['id'] ?>"><?php endforeach; ?>
 <div class="description-search">
     <label for="description-search">Search image names and descriptions</label>
     <input class="form-control" id="description-search" name="q" value="<?= e($search) ?>">
@@ -31,6 +35,23 @@ if (($template ?? null) === 'customer/media-descriptions' && isset($scope) && $s
     <button class="btn btn-outline-primary" name="action" value="browse">Find images</button>
 </div>
 <p role="status"><?= count($selectedIds) ?> selected on this website.</p>
+<?php if($carriedImages!==[]): ?>
+<section aria-labelledby="description-carried-heading">
+    <h3 class="h5" id="description-carried-heading">Selected outside these results</h3>
+    <p>Removing an image here only removes it from this description batch.</p>
+    <input type="hidden" name="selection_search" value="<?= e($search) ?>">
+    <input type="hidden" name="selection_default" value="<?= e($defaultDescription??'') ?>">
+    <input type="hidden" name="selection_before" value="<?= e((string)($before??'')) ?>">
+    <ul class="list-unstyled">
+    <?php foreach($carriedImages as $carriedImage): ?>
+        <li class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            <span class="text-break"><?= e($carriedImage['name']) ?></span>
+            <button type="submit" class="btn btn-outline-secondary" style="min-height:44px" name="remove_selection" value="<?= (int)$carriedImage['id'] ?>">Remove<span class="visually-hidden"> <?= e($carriedImage['name']) ?> from the batch</span></button>
+        </li>
+    <?php endforeach; ?>
+    </ul>
+</section>
+<?php endif; ?>
 <ul class="description-grid"><?php foreach($assets as $descriptionAsset): ?><li class="description-card"><?php if($descriptionAsset['available']): ?><img src="<?= e('/services/'.(int)$service['id'].'/media/'.(int)$descriptionAsset['id'].'/image') ?>" width="320" height="200" alt="" loading="lazy"><?php else: ?><p>Image preview unavailable</p><?php endif; ?><label class="description-select"><input type="checkbox" name="selected[]" value="<?= (int)$descriptionAsset['id'] ?>"<?= in_array($descriptionAsset['id'],$selectedIds,true)?' checked':'' ?>> <?= e($descriptionAsset['original_name']) ?></label><p>Default: <?= e($descriptionAsset['alt_text']!==''?$descriptionAsset['alt_text']:'Blank (decorative default)') ?></p></li><?php endforeach; ?></ul>
 <?php if($assets===[]): ?><p>No images match these filters. Try a shorter search or choose All defaults.</p><?php endif; ?>
 <div class="description-actions"><button class="btn btn-primary" name="action" value="edit">Edit selected descriptions</button><?php if($nextBefore!==null): ?><button class="btn btn-outline-secondary" name="before" value="<?= (int)$nextBefore ?>">Older images</button><?php endif; ?><button class="btn btn-outline-secondary" name="action" value="browse">Newest images</button></div>

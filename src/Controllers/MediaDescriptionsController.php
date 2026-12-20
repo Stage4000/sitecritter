@@ -36,6 +36,29 @@ final class MediaDescriptionsController
                 $defaultDescription=$post?($request->bodyInput('default_description')??''):$request->input('default_description','');
                 if(!in_array($defaultDescription,['','blank','written'],true))throw new MediaDescriptionValidation('Choose All, Blank, or Written defaults.');
                 $ids=$post?($request->bodyInput('selected')??[]):[];if(!is_array($ids))throw new MediaDescriptionValidation('Choose up to 24 existing images.');$ids=WebsiteMediaDescriptions::ids($ids);
+                $remove=$post?$request->bodyInput('remove_selection'):null;
+                if($remove!==null){
+                    $removed=WebsiteMediaDescriptions::ids([$remove])[0]??throw new MediaDescriptionValidation('Choose a carried image to remove from this selection.');
+                    if($request->bodyInput('action')!==null || $before!==null || !in_array($removed,$ids,true)){
+                        throw new MediaDescriptionValidation('Choose a carried image to remove from this selection.');
+                    }
+                    $q=$request->bodyInput('selection_search');
+                    $defaultDescription=$request->bodyInput('selection_default');
+                    if(!is_string($q) || !in_array($defaultDescription,['','blank','written'],true)){
+                        throw new MediaDescriptionValidation('The current image filters could not be read.');
+                    }
+                    $before=$this->optionalCursor($request->bodyInput('selection_before'));
+                    // Authorize and capture the original selections first, then subtract one
+                    // carried row from the presentation result without changing stored media.
+                    $context=$model->workspace(...[...$scope,$q,$before,$ids,$authorize,$defaultDescription]);
+                    $assets=$context['assets']??null;$selected=$context['selected']??null;
+                    if(!is_array($assets) || !is_array($selected))throw new \RuntimeException('Cannot read current image selection.');
+                    if(in_array($removed,array_column($assets,'id'),true)){
+                        throw new MediaDescriptionValidation('Uncheck an image on this page to remove it from the selection.');
+                    }
+                    $context['selected']=array_values(array_filter($selected,static fn(mixed $row):bool=>!is_array($row) || ($row['id']??null)!==$removed));
+                    return $this->page('media-descriptions',$context+['mode'=>'picker'],$base);
+                }
                 if($post && $request->bodyInput('action')==='edit')return $this->page('media-descriptions',$model->capture(...[...$scope,$ids,$authorize])+['mode'=>'editor'],$base);
                 return $this->page('media-descriptions',$model->workspace(...[...$scope,$q,$before,$ids,$authorize,$defaultDescription])+['mode'=>'picker'],$base);
             }
@@ -68,6 +91,7 @@ final class MediaDescriptionsController
         try{return $this->app->render('customer/media-descriptions-unavailable',['basePath'=>$base,'notice'=>$notice],$status)->withHeaders(self::HEADERS);}
         catch(Throwable){return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Image descriptions unavailable</title><main><h1>Image descriptions unavailable</h1><p>We could not confirm the current workspace. Keep your original editor open and check the original receipt before retrying.</p><a href="/dashboard">Back to my websites</a></main></html>',503,self::HEADERS+['Content-Type'=>'text/html; charset=utf-8']);}
     }
+    private function optionalCursor(mixed $value):?int{return $value===null||$value===''?null:$this->id($value);}
     private function id(mixed $id):int{if((!is_string($id)&&!is_int($id)) || !preg_match('/^[1-9][0-9]*$/D',(string)$id) || ($value=filter_var($id,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]))===false)throw new DomainException('Media unavailable.');return $value;}
     private function scalar(mixed $value):string{if(!is_string($value))throw new MediaDescriptionValidation('The original request could not be read.');return $value;}
 }

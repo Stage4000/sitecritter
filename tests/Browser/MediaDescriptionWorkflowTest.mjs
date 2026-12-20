@@ -61,6 +61,42 @@ test('native lost acknowledgement recovers original receipt and exact replay nev
 test('native search and paging retain selection across pages before capturing editable defaults',async t=>{
  const e=await environment(t);const assets=[];for(let i=1;i<=26;i++)assets.push(await seed(e,'Image '+i+'.webp','Group default.'));await e.page.goto(e.origin+base);await check(e.page,e.page.getByRole('checkbox',{name:assets[25].name,exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'Older images',exact:true}));await e.page.getByRole('checkbox',{name:assets[0].name,exact:true}).waitFor();await check(e.page,e.page.getByRole('checkbox',{name:assets[0].name,exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'Edit selected descriptions',exact:true}));await e.page.getByRole('heading',{name:'Edit the captured defaults',exact:true}).waitFor();assert.equal(await e.page.locator('input[name$="[value]"]').count(),2);assert.equal(await e.page.getByLabel('Default description for '+assets[0].name,{exact:true}).inputValue(),'Group default.');assert.equal(await e.page.getByLabel('Default description for '+assets[25].name,{exact:true}).inputValue(),'Group default.');assert.equal((await e.control({op:'state'})).operations,0);
 });
+test('remove a carried image without losing the current page and other choices',async t=>{
+ const e=await environment(t,320,'dark'),{page,origin,control,context}=e;
+ const assets=[];for(let i=1;i<=26;i++)assets.push(await seed(e,'Set '+String(i).padStart(2,'0')+'.webp','Written group description.'));
+ const before=await control({op:'state'});
+ await page.goto(origin+base);
+ await page.getByLabel('Search image names and descriptions').fill('Set');
+ await page.getByLabel('Default description',{exact:true}).selectOption('written');
+ await keyboard(page,page.getByRole('button',{name:'Find images',exact:true}));
+ await check(page,page.getByRole('checkbox',{name:assets[25].name,exact:true}));
+ await check(page,page.getByRole('checkbox',{name:assets[24].name,exact:true}));
+ await keyboard(page,page.getByRole('button',{name:'Older images',exact:true}));
+ const carried=page.getByRole('region',{name:'Selected outside these results',exact:true});
+ const remove=carried.getByRole('button',{name:'Remove '+assets[25].name+' from the batch',exact:true});
+ await remove.waitFor();
+ await check(page,page.getByRole('checkbox',{name:assets[0].name,exact:true}));
+ const posted=await page.locator('form').filter({has:remove}).evaluate(form=>new URLSearchParams(new FormData(form)).toString());
+ const wrong=new URLSearchParams(posted);wrong.set('remove_selection',String(assets[23].id));
+ const invalid=await context.request.post(origin+base,{data:wrong.toString(),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+ assert.equal(invalid.status(),422);assert.match(await invalid.text(),/Choose a carried image/);
+ assert.deepEqual(await control({op:'state'}),before);
+ await appearance(e,'carried-selection',200);
+ await Promise.all([page.waitForNavigation(),keyboard(page,remove)]);
+ await page.getByRole('status').filter({hasText:'2 selected on this website.'}).waitFor();
+ assert.equal(await page.getByRole('checkbox',{name:assets[0].name,exact:true}).isChecked(),true);
+ assert.equal(await page.getByRole('checkbox',{name:assets[25].name,exact:true}).count(),0);
+ assert.equal(await carried.getByRole('button').count(),1);
+ assert.match(await carried.innerText(),new RegExp(assets[24].name));
+ assert.equal(await page.getByLabel('Search image names and descriptions').inputValue(),'Set');
+ assert.equal(await page.getByLabel('Default description',{exact:true}).inputValue(),'written');
+ await keyboard(page,page.getByRole('button',{name:'Edit selected descriptions',exact:true}));
+ await page.getByRole('heading',{name:'Edit the captured defaults',exact:true}).waitFor();
+ assert.equal(await page.locator('input[name$="[value]"]').count(),2);
+ assert.equal(await page.getByLabel('Default description for '+assets[25].name,{exact:true}).count(),0);
+ for(const index of [0,24])assert.equal(await page.getByLabel('Default description for '+assets[index].name,{exact:true}).inputValue(),'Written group description.');
+ assert.deepEqual(await control({op:'state'}),before);
+});
 test('real-session foreign and admin denial and body-only CSRF keep metadata private',async t=>{
  const e=await environment(t),a=await seed(e,'PRIVATE_OWNER_IMAGE.webp','PRIVATE_OWNER_DESCRIPTION');await choose(e,[a]);const form=await e.page.locator('[data-description-edit]').evaluate(el=>Object.fromEntries(new FormData(el)));const csrf=form._csrf;delete form._csrf;const noBodyToken=await e.context.request.post(e.origin+base+'/review?_csrf='+csrf,{form,maxRedirects:0});assert.equal(noBodyToken.status(),403);assert.match(noBodyToken.headers()['cache-control'],/private.*no-store/);await e.login('other-media-owner@example.test');const foreign=await e.context.request.get(e.origin+base,{maxRedirects:0});assert.equal(foreign.status(),404);assert.equal((await foreign.text()).includes('PRIVATE_OWNER_DESCRIPTION'),false);await e.login('media-admin@example.test');const admin=await e.context.request.get(e.origin+base,{maxRedirects:0});assert.equal(admin.status(),403);await e.login();await e.control({op:'revoke-role'});const revoked=await e.context.request.get(e.origin+base,{maxRedirects:0});assert.equal(revoked.status(),403);assert.equal((await revoked.text()).includes('PRIVATE_OWNER_IMAGE'),false);assert.equal((await e.control({op:'state'})).operations,0);
 });
