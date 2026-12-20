@@ -423,6 +423,12 @@ class BuilderController
         }
         $serviceId = self::revisionId($request->route('id'));
         $pageId = self::revisionId($request->route('pageId'));
+        $fromDashboard = $request->input('preview_from') === 'dashboard';
+        if ($fromDashboard && ($request->input('embedded') !== '1' || $request->input('reviewed_revision') === null
+            || $request->input('access_preview', 'visitor') !== 'visitor' || $request->input('history_revision') !== null
+            || !in_array('customer', $roles, true) || !\App\Services\PlatformSuperAdmin::isDirectSession())) {
+            return new Response('', 404, ['Cache-Control' => 'private, no-store']);
+        }
         if ($request->input('history_revision') !== null) {
             return $this->previewHistoricalRevision($request, (int) $user['customer_id'], in_array('customer', $roles, true), $serviceId, $pageId);
         }
@@ -474,11 +480,13 @@ class BuilderController
 
         if ($document === []) {
             if ($font !== null) return new Response('', 404, $fontHeaders);
-            $fromWebsites = $embedded && $request->input('preview_from') === 'websites';
-            $returnUrl = $fromWebsites ? '/websites' : '/services/' . $serviceId . '/builder/releases#release-saved-pages';
-            $returnText = $fromWebsites ? 'Return to Websites' : 'Reopen the release review';
-            $message = $fromWebsites ? 'This saved homepage changed since your website list was loaded.'
-                : 'This saved page changed after you opened the release review.';
+            [$returnUrl, $returnText, $message] = match ($embedded ? $request->input('preview_from') : null) {
+                'dashboard' => ['/dashboard#dashboard-recent-heading', 'Return to dashboard',
+                    'This saved page changed since your dashboard was loaded.'],
+                'websites' => ['/websites', 'Return to Websites', 'This saved homepage changed since your website list was loaded.'],
+                default => ['/services/' . $serviceId . '/builder/releases#release-saved-pages', 'Reopen the release review',
+                    'This saved page changed after you opened the release review.'],
+            };
             return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
                 . '<title>Saved preview changed</title><main><h1>Saved preview changed</h1>'
                 . '<p>' . $message . ' Nothing was published.</p>'

@@ -99,7 +99,9 @@ try {
                 if (previewFixture && request.resourceType() === 'document') {
                     const preview = fixtureOrigin + previewFixture.preview_path;
                     const editor = entry.route === '/services/{id}/builder/pages/{pageId}';
-                    if (url.href === preview || (editor && url.href === preview + '?embedded=1')) {
+                    const dashboard = entry.route === '/dashboard' && url.href === preview
+                        + '?embedded=1&reviewed_revision=' + previewFixture.reviewed_revision + '&preview_from=dashboard';
+                    if (url.href === preview || (editor && url.href === preview + '?embedded=1') || dashboard) {
                         return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
                     }
                 }
@@ -148,6 +150,12 @@ try {
             const response = await page.goto(`${fixtureOrigin}/screen/${entry.id}`, { waitUntil: 'networkidle', timeout: 15000 });
             assert.equal(response.status(), 200);
             await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}' });
+            if (entry.route === '/dashboard' && previewFixture?.reviewed_revision) {
+                // The cover loads only when visible. A full-page screenshot must not capture its loading state.
+                await page.locator('.dashboard-recent-cover').scrollIntoViewIfNeeded();
+                await page.locator('.dashboard-recent-expand').waitFor({state: 'visible', timeout: 10000});
+                await page.evaluate(() => window.scrollTo(0, 0));
+            }
             record.layout = await inspectRenderedPage(page);
             assert.ok(record.layout.text_length > 20 && record.layout.body_height > 50 && record.layout.headings > 0, 'Blank or visibly broken load');
             assert.equal(record.layout.broken_images, 0);

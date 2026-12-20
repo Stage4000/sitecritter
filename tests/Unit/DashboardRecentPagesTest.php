@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Services\DashboardRecentPages;
+use Tests\Support\BuilderSocialLinksFixture;
+
+require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 
 $recentSite = static fn (int $id, array $pages): array => [
     'id' => $id, 'name' => 'Studio & co', 'product_name' => 'Hosting', 'plan_name' => 'Plus',
@@ -43,6 +46,68 @@ return [
             null, ['id' => 'bad'] + $recentRow, ['title' => []] + $recentRow,
             ['updated_at' => '2026-02-31 12:00:00'] + $recentRow, ['updated_at' => null] + $recentRow,
         ])]));
+    },
+    'dashboard pins the filtered customer pages and degrades to links when a revision cannot be verified' => static function (): void {
+        $session = $_SESSION ?? [];
+        $fixture = new BuilderSocialLinksFixture();
+        try {
+            $_SESSION = [];
+            $app = $fixture->application();
+            $pdo = $app->db()->pdo();
+            $pdo->exec("UPDATE website_pages SET updated_at = '2026-05-09 15:34:00';
+                UPDATE websites SET name = 'Fern Studio' WHERE id = 20");
+            $site = $app->services()->forCustomer(1, 10);
+            $site['dashboard_domains'] = ['fern.example.test'];
+            $list = static fn (string $search = '', string $status = '', int $owner = 1): array =>
+                DashboardRecentPages::forCustomer($pdo, $owner, [$site], $search, $status);
+            $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+            $pages = $list('FERN.EXAMPLE', 'active');
+            test_assert_same(['/', '/contact'], array_column($pages, 'path'));
+            test_assert_same([1, 2], array_column($pages, 'revision'));
+            test_assert_same(['Fern Studio', 'Fern Studio'], array_column($pages, 'site'));
+            test_assert_same(['Draft only', 'Draft only'], array_column(array_column($pages, 'version'), 'value'));
+            test_assert_same([], $list('wrong.example'));
+            test_assert_same([], $list('', 'attention'));
+            test_assert_same([], $list('', 'setup'));
+            test_assert_same([], $list('', '', 2));
+            foreach (['admin_customer_preview', 'customer_support_session'] as $key) {
+                $_SESSION[$key] = [];
+                test_assert_same([], $list());
+                unset($_SESSION[$key]);
+            }
+            test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
+
+            $pdo->beginTransaction();
+            $pdo->exec('UPDATE website_pages SET is_published = 1, published_revision_id = current_revision_id');
+            test_assert_same(['Published revision', 'Published revision'], array_column(array_column($list(), 'version'), 'value'));
+            $pdo->exec('UPDATE website_pages SET is_published = 0 WHERE id = 1;
+                UPDATE website_pages SET published_revision_id = 1 WHERE id = 2');
+            test_assert_same(['Draft only', 'Check version'], array_column(array_column($list(), 'version'), 'value'));
+            $pdo->rollBack();
+            foreach ([
+                'UPDATE services SET customer_id = 2',
+                'UPDATE services SET parent_hold_service_id = 99',
+                "UPDATE services SET status = 'suspended'",
+                'UPDATE plans SET builder_enabled = 0',
+                'UPDATE websites SET builder_enrolled = 0',
+                'UPDATE website_pages SET current_revision_id = NULL',
+                'UPDATE website_pages SET current_revision_id = 3 - id',
+                "UPDATE website_pages SET updated_at = '2026-05-10 00:00:00'",
+                "UPDATE website_pages SET title = 'Changed at the same instant'",
+                "UPDATE website_pages SET slug = 'https://other.example.test'",
+                'DROP TABLE website_page_revisions',
+            ] as $change) {
+                $pdo->beginTransaction();
+                $pdo->exec($change);
+                $links = $list();
+                test_assert_same([1, 2], array_column($links, 'page'));
+                test_assert_same([], array_column($links, 'revision'));
+                $pdo->rollBack();
+            }
+        } finally {
+            $_SESSION = $session;
+            $fixture->cleanup();
+        }
     },
     'dashboard recent pages escape saved labels and stay out of support and admin previews' => static function () use ($recentSite, $recentRow): void {
         $services = [$recentSite(12, [['title' => '<b>About us</b>'] + $recentRow])];

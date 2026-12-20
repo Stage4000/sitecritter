@@ -12,6 +12,7 @@ use App\Support\FlashMessages;
 use App\Services\BuilderEnrollmentService;
 use App\Services\BuilderLaunchSelection;
 use App\Services\CustomerSupportGrants;
+use App\Services\DashboardRecentPages;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\RawHostingCoverageSummary;
@@ -137,9 +138,11 @@ class CustomerController
         unset($service);
 
         $invoices = $this->customerInvoices((int) $user['customer_id']);
+        $serviceSearch = DashboardServiceSearch::query($request->input('service_search'));
+        $websiteStatus = DashboardWebsiteFilter::query($request->input('website_status'));
         $canBrowseBusinessEmail = \App\Services\PlatformSuperAdmin::isDirectSession()
             && !in_array('email_service', array_column($services, 'service_type'), true)
-            && DashboardServiceSearch::query($request->input('service_search')) === ''
+            && $serviceSearch === ''
             && $this->app->catalog()->canBrowseBusinessEmail((int) $user['customer_id']);
 
         return $this->app->render('customer/dashboard', [
@@ -152,8 +155,9 @@ class CustomerController
             'invoiceDueFromInput' => $request->input('invoice_due_from'),
             'invoiceDueThroughInput' => $request->input('invoice_due_through'),
             'checkoutReturn' => $checkoutReturn,
-            'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
-            'websiteStatus' => DashboardWebsiteFilter::query($request->input('website_status')),
+            'serviceSearch' => $serviceSearch,
+            'websiteStatus' => $websiteStatus,
+            'recentDesigns' => DashboardRecentPages::forCustomer($pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus),
             'services' => $services,
             'invoices' => $invoices,
             'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
@@ -162,7 +166,7 @@ class CustomerController
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
             'dashboard_onboarding' => $this->withHomepageChoices($this->app->onboarding()->dashboardSummary($services)),
-        ]);
+        ])->withHeaders(['Cache-Control' => 'private, no-store']);
     }
 
     /**
