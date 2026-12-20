@@ -18,6 +18,7 @@ final class ServiceActivity
         ''=>'All activity', 'web'=>'Website and publishing', 'domains'=>'Domains and HTTPS',
         'backup'=>'Backups and recovery', 'billing'=>'Billing', 'mail'=>'Email', 'other'=>'Other updates',
     ];
+    private const EXACT_TYPES = ['raw_hosting_prepaid'=>'billing'];
     private const PREFIXES = [
         'backup' => ['backup_', 'website_restore_'],
         'domains' => ['dns_', 'domain_', 'delegation_', 'ssl_'],
@@ -144,6 +145,9 @@ final class ServiceActivity
 
     private static function category(string $type): string
     {
+        if (isset(self::EXACT_TYPES[$type])) {
+            return self::EXACT_TYPES[$type];
+        }
         foreach (self::PREFIXES as $category => $prefixes) {
             foreach ($prefixes as $prefix) {
                 if (str_starts_with($type, $prefix)) {
@@ -157,6 +161,10 @@ final class ServiceActivity
     private static function categoryClause(): string
     {
         $arms = [];
+        foreach (self::EXACT_TYPES as $type => $group) {
+            $hex = strtoupper(bin2hex($type));
+            $arms[] = "WHEN HEX(e.event_type) = '$hex' THEN '$group'";
+        }
         foreach (self::PREFIXES as $group => $prefixes) {
             foreach ($prefixes as $prefix) {
                 // Compare exact bytes across SQLite and case-insensitive MariaDB collations.

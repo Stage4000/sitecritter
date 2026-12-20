@@ -8,6 +8,8 @@ $activityCategoryInput = $query['activity_category'] ?? null;
 $activityPageInput = $query['activity_page'] ?? null;
 $service = ['id'=>10, 'events'=>[
     ['event_type'=>'dns_ready','message'=>'Nameserver check','created_at'=>'2026-12-07'],
+    ['event_type'=>'raw_hosting_prepaid','message'=>'Initial payment received. Service period awaits verified availability.','created_at'=>'2026-12-07'],
+    ['event_type'=>'raw_hosting_prepaid_other','message'=>'Other saved hosting update','created_at'=>'2026-12-07'],
 ]];
 for ($id = 18; $id >= 1; $id--) {
     $service['events'][] = ['event_type'=>'backup_completed','message'=>$id === 2 ? 'Backup created at /srv/private/SYNTHETIC_BACKUP_PATH' : 'Backup #' . $id . ' completed.','created_at'=>'2026-12-06'];
