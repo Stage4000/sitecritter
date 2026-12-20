@@ -2,6 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$activeWebsiteCount, $amountsDue, $attentionWebsiteCount, $bucket, $builderAvailable] = $scope('activeWebsiteCount', 'amountsDue', 'attentionWebsiteCount', 'bucket', 'builderAvailable');
+    [$can_browse_business_email] = $scope('can_browse_business_email');
     [$canNavigate, $canOrder, $candidateService, $checkoutNeedsReview, $checkoutNotice] = $scope('canNavigate', 'canOrder', 'candidateService', 'checkoutNeedsReview', 'checkoutNotice');
     [$checkoutReturn, $checkoutReview, $clearAllInvoiceUrl, $clearInvoiceDatesUrl, $clearInvoiceServiceUrl] = $scope('checkoutReturn', 'checkoutReview', 'clearAllInvoiceUrl', 'clearInvoiceDatesUrl', 'clearInvoiceServiceUrl');
     [$clearServiceUrl, $cycle, $dashboard_onboarding, $date, $destination] = $scope('clearServiceUrl', 'cycle', 'dashboard_onboarding', 'date', 'destination');
@@ -258,6 +259,10 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                         <?php if ($sectionId === 'websites' && $directOwner && !$websiteServices && $serviceSearch === '' && $websiteStatus === ''): ?>
                             <p class="text-muted mb-2">No website hosting yet.</p>
                             <a class="btn btn-outline-secondary mb-2" href="/catalog?category=websites&amp;from=dashboard">Choose a website plan</a>
+                        <?php elseif ($sectionId === 'email' && $directOwner && !$emailServices && $serviceSearch === ''
+                            && ($can_browse_business_email ?? false) === true): ?>
+                            <p class="text-muted mb-2">No email services yet.</p>
+                            <a class="btn btn-outline-secondary mb-2" href="/catalog#catalog-email_service">Browse business email plans</a>
                         <?php else: ?>
                             <p class="text-muted mb-2"><?= e($emptyCopy) ?></p>
                         <?php endif; ?>

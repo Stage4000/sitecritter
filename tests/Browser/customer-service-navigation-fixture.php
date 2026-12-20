@@ -168,6 +168,42 @@ while (($line = fgets(STDIN)) !== false) {
         ? array_replace($website, ['status'=>$websiteHoldState, 'suspension_reason'=>'Internal hold fixture: /private/hold/customer-record'])
         : null;
     if ($path === '/dashboard') {
+        $emailCatalogState = $query['email_catalog_fixture'] ?? null;
+        if (in_array($emailCatalogState, ['eligible','no-parent','support','filtered','missing'], true)) {
+            $pdo = $app->db()->pdo();
+            $pdo->exec('SAVEPOINT email_catalog_fixture');
+            try {
+                $pdo->exec("CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,description TEXT,service_type TEXT,is_active INTEGER);
+                    ALTER TABLE plans ADD COLUMN product_id INTEGER;
+                    ALTER TABLE plans ADD COLUMN name TEXT;
+                    ALTER TABLE plans ADD COLUMN price_monthly TEXT;
+                    ALTER TABLE plans ADD COLUMN billing_model TEXT;
+                    ALTER TABLE plans ADD COLUMN billing_unit_amount TEXT;
+                    ALTER TABLE plans ADD COLUMN currency TEXT;
+                    ALTER TABLE plans ADD COLUMN storage_gb INTEGER;
+                    ALTER TABLE plans ADD COLUMN email_accounts INTEGER;
+                    ALTER TABLE plans ADD COLUMN is_active INTEGER;
+                    ALTER TABLE plans ADD COLUMN free_website_signup INTEGER;
+                    ALTER TABLE plans ADD COLUMN raw_hosting_pilot INTEGER;
+                    INSERT INTO products VALUES (1,'Hosting','Hosting fixture','website_hosting',1),(2,'Email','Email fixture','email_service',1);
+                    UPDATE plans SET product_id=1,name='Starter',is_active=1 WHERE id=1;
+                    INSERT INTO plans(id,product_id,name,price_monthly,billing_model,billing_unit_amount,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot)
+                        VALUES (24,2,'Email','0.00','email_per_inbox_month','4.17','USD',5,10,0,1,0,0);");
+                if ($emailCatalogState === 'no-parent') {
+                    $pdo->exec("UPDATE services SET status='suspended' WHERE customer_id=1 AND service_type='website_hosting'");
+                }
+                if ($emailCatalogState === 'missing') {
+                    $pdo->exec('UPDATE plans SET is_active=0 WHERE id=24');
+                }
+                $data['can_browse_business_email'] = $app->catalog()->canBrowseBusinessEmail(1);
+            } finally {
+                $pdo->exec('ROLLBACK TO SAVEPOINT email_catalog_fixture');
+                $pdo->exec('RELEASE SAVEPOINT email_catalog_fixture');
+            }
+            $data['services'] = $emailCatalogState === 'filtered' ? [$website, $email] : [$website];
+            $data['inCustomerSupport'] = $emailCatalogState === 'support';
+            $data['support_ordering_enabled'] = $data['inCustomerSupport'];
+        }
         if (in_array($query['empty_websites_fixture'] ?? null, ['owner', 'support'], true)) {
             $data['services'] = [$email];
             $data['inCustomerSupport'] = $query['empty_websites_fixture'] === 'support';

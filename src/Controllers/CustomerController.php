@@ -137,8 +137,13 @@ class CustomerController
         unset($service);
 
         $invoices = $this->customerInvoices((int) $user['customer_id']);
+        $canBrowseBusinessEmail = \App\Services\PlatformSuperAdmin::isDirectSession()
+            && !in_array('email_service', array_column($services, 'service_type'), true)
+            && DashboardServiceSearch::query($request->input('service_search')) === ''
+            && $this->app->catalog()->canBrowseBusinessEmail((int) $user['customer_id']);
 
         return $this->app->render('customer/dashboard', [
+            'can_browse_business_email' => $canBrowseBusinessEmail,
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),

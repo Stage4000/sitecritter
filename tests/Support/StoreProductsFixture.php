@@ -42,6 +42,16 @@ function with_store_products_fixture(callable $test): void
         $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
         $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
             ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+            ALTER TABLE products ADD COLUMN description TEXT NOT NULL DEFAULT '';
+            ALTER TABLE products ADD COLUMN service_type TEXT NOT NULL DEFAULT 'website_hosting';
+            ALTER TABLE products ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+            ALTER TABLE plans ADD COLUMN price_monthly TEXT NOT NULL DEFAULT '12.00';
+            ALTER TABLE plans ADD COLUMN billing_model TEXT;
+            ALTER TABLE plans ADD COLUMN billing_unit_amount TEXT;
+            ALTER TABLE plans ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD';
+            ALTER TABLE plans ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+            ALTER TABLE plans ADD COLUMN free_website_signup INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE plans ADD COLUMN raw_hosting_pilot INTEGER NOT NULL DEFAULT 0;
             CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
             CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
             INSERT INTO roles VALUES (1,'customer'), (2,'admin'), (3,'support');

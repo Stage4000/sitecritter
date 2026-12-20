@@ -63,6 +63,14 @@ class CatalogService
     }
 
 
+    public function canBrowseBusinessEmail(int $customerId): bool
+    {
+        if ($this->app->services()->listActiveHostingParentsForCustomer($customerId) === []) {
+            return false;
+        }
+        return in_array('email_service', array_column($this->listPlans($customerId), 'service_type'), true);
+    }
+
     /** @param array<mixed> $plan */
     public static function productEditVersion(array $plan): string
     {
