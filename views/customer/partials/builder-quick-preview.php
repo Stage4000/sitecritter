@@ -43,6 +43,7 @@
     }
     .builder-quick-preview .quick-page-choice .btn { flex: 0 0 44px; padding: 0; }
     .quick-page-choice select { min-width: 0; text-overflow: ellipsis; min-height: 44px; }
+    .builder-quick-preview .quick-size { width: auto; min-width: 0; min-height: 44px; max-width: 100%; }
     .builder-quick-preview .quick-phone[aria-pressed="true"] {
         background: var(--dash-next);
         border-color: var(--dash-action);
@@ -50,6 +51,7 @@
     }
     .builder-quick-preview .quick-canvas {
         display: grid;
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr);
         place-items: center;
         background: radial-gradient(var(--dash-edge) .9px, transparent 1px) 0 0/14px 14px, var(--dash-canvas);
         border-block: 1px solid var(--dash-edge);
@@ -137,6 +139,14 @@
     const steps = dialog.querySelectorAll('[data-step]');
     const position = dialog.querySelector('.quick-position');
     const phone = dialog.querySelector('.quick-phone');
+    // The design picker shares this dialog. Only attach width choices when
+    // expanding a saved draft from the grid.
+    const size = document.createElement('select');
+    size.className = 'form-select quick-size';
+    size.setAttribute('aria-label', 'Preview width');
+    for (const device of document.querySelectorAll('#builder-page-previews button[data-device]')) {
+        size.add(new Option(device.textContent.trim() + ' · ' + device.dataset.device + ' px', device.dataset.device));
+    }
     const canvas = dialog.querySelector('.quick-canvas');
     const placeholder = canvas.querySelector('.quick-placeholder');
     const message = placeholder.querySelector('[role="status"]');
@@ -147,7 +157,21 @@
     let opener;
     let timeout;
 
+    // Keep the chosen CSS viewport even when the dialog itself is narrower.
+    function fitSavedDraft() {
+        const frame = canvas.querySelector('iframe:not([hidden])');
+        if (!frame || !size.isConnected || !canvas.clientWidth) return;
+        const width = Number(size.value);
+        const scale = Math.min(1, canvas.clientWidth / width);
+        frame.style.width = width + 'px';
+        frame.style.height = Math.ceil(canvas.clientHeight / scale) + 'px';
+        frame.style.transform = 'scale(' + scale + ')';
+    }
+    const resize = window.ResizeObserver && new ResizeObserver(fitSavedDraft);
+    size.addEventListener('change', fitSavedDraft);
+
     function discardFrame() {
+        resize?.disconnect();
         clearTimeout(timeout);
         canvas.querySelector('iframe')?.remove();
     }
@@ -204,6 +228,11 @@
             });
             placeholder.hidden = true;
             frame.hidden = false;
+            if (size.isConnected) {
+                doc.querySelector('body > .preview-banner').remove();
+                fitSavedDraft();
+                resize.observe(canvas);
+            }
             edit.href = page.edit;
             edit.hidden = false;
         }, {once: true});
@@ -212,7 +241,7 @@
         canvas.append(frame);
     }
 
-    function open(button, choices, index, isDesign) {
+    function open(button, choices, index, isDesign, width) {
         if (!choices[index]) return;
         pages = choices;
         designMode = isDesign;
@@ -224,6 +253,12 @@
         select.setAttribute('aria-label', designMode ? 'Design to preview' : 'Page to preview');
         select.replaceChildren(...pages.map(page => new Option(page.title)));
         opener = button;
+        phone.hidden = Boolean(width);
+        size.remove();
+        if (width) {
+            phone.before(size);
+            size.value = width;
+        }
         phone.setAttribute('aria-pressed', 'false');
         dialog.showModal();
         render(index);
@@ -233,9 +268,12 @@
     dialog.addEventListener('close', () => {
         if (dialog.open) return;
         discardFrame();
+        size.remove();
         pages = [];
         select.replaceChildren();
-        opener.focus({preventScroll: true});
+        if (document.activeElement === document.body || dialog.contains(document.activeElement)) {
+            opener.focus({preventScroll: true});
+        }
     });
     select.addEventListener('change', () => render(select.selectedIndex));
     for (const button of steps) {
@@ -293,18 +331,24 @@
     if (!browse || !triggers.length) return;
     for (const button of [browse, ...triggers]) {
         button.addEventListener('click', () => {
-            const visible = triggers.filter(trigger => !trigger.closest('tr').hidden);
+            // Follow the current sort across the entire filtered result, including other groups.
+            const width = button.closest('.page-shot')?.closest('table')?.dataset.device;
+            const rows = width ? 'tr[data-page-cover]' : 'tr';
+            const visible = [...document.querySelectorAll('#builder-pages ' + rows + ':not([hidden]) [data-preview-revision]')];
             const choices = visible.map(trigger => {
                 const row = trigger.closest('tr');
                 // The visitor endpoint rechecks access and rejects stale revisions.
                 const source = new URL(row.querySelector('[data-preview-page]').href);
+                if (width) source.searchParams.set('embedded', '1');
                 source.searchParams.set('reviewed_revision', trigger.dataset.previewRevision);
+                if (width && source.href !== location.origin + row.dataset.pageCover) return null;
                 return {
+                    trigger,
                     title: row.querySelector('[data-page-title]').textContent + ' · ' + row.querySelector('[data-page-slug] code').textContent,
                     preview: source.href, edit: row.querySelector('[data-edit-page]').href,
                 };
-            });
-            open(button, choices, button === browse ? 0 : visible.indexOf(button), false);
+            }).filter(Boolean);
+            open(button, choices, button === browse ? 0 : choices.findIndex(page => page.trigger === button), false, width);
         });
         button.hidden = false;
     }

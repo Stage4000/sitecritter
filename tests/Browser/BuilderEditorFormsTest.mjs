@@ -113,6 +113,7 @@ test('Builder page search combines title or slug with saved draft-quality filter
     assert.equal(await state.textContent(),'3 of 3 pages');
     await search.fill('gallery');
     assert.equal(await rows.count(),2);
+    await page.getByRole('button',{name:'Filters',exact:true}).press('Enter');
     await quality.press('ArrowDown');
     assert.equal(await state.textContent(),'1 of 3 pages');
     assert.match(await rows.first().textContent(),/Home gallery/);

@@ -479,7 +479,12 @@ test('Builder page filters reset from an empty result without navigation', async
  const contact=page.getByRole('row').filter({hasText:'Contact'});
  assert.equal(await clear.isDisabled(),true);
  assert.ok(await contact.isVisible());
+ const refine=page.getByRole('button',{name:'Filters',exact:true});
+ assert.equal(await refine.getAttribute('aria-expanded'),'false');
+ await refine.press('Enter');
  await quality.selectOption('warnings');
+ await page.getByRole('button',{name:'Filters (1)',exact:true}).press('Enter');
+ assert.ok(await quality.isHidden());
  await search.fill('not a saved page');
  assert.equal(await page.locator('#builder-page-filter-state').innerText(),'No pages match these filters.');
  assert.equal(await contact.count(),0);

@@ -1,5 +1,15 @@
 # Builder authoring, blocks and imagery
 
+## Find and inspect a saved page
+
+Open **Website Builder → Pages**. Search by title or slug, then narrow the results by quality, section type or unpublished changes. On a small screen, **Filters** opens the extra controls and shows how many are active. Sorting by recent updates, title or unpublished changes only changes your view. The website menu and the selected release stay in place.
+
+**Cards** starts with a lightweight outline. **List** shows the same information in rows. Choose **Previews** to see up to four saved drafts at a time. Switch between desktop, tablet and phone to compare layouts. Select an image to scroll through the page, change the preview width or browse other matching drafts. Press Escape to return to the same card. **Edit** opens the selected page directly.
+
+The grid requests each saved revision in an isolated visitor preview. External images stay hidden. Protected pages and pages without a readable, visible outline keep their individual actions. If loading fails, try the affected card again. If someone saved a newer revision, save any pending site settings before refreshing Builder. A preview never publishes a page.
+
+## Edit a page
+
 For existing pages, Edit opens the [visual editor](builder-visual-editor.md) when available. The full page form keeps page identity and address, content, saved preview and release review in order. A blank page has no checked-quality score. Existing-page checks describe the revision loaded into the editor, and a refresh link opens the latest saved copy. Saving a draft never selects a release.
 
 The full form’s block list keeps one block open at a time. Native summaries make the stack easier to scan. The outline, duplicate, reorder, undo, image chooser and keyboard controls remain available. The server-rendered editor continues to work without JavaScript. The Builder overview separates the primary Create page action from review tools, and release review leads with the destination, selection and included saved revisions. Redirect editing and previous releases are secondary native disclosures. Warnings, errors and deliberate confirmation remain visible.

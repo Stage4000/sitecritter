@@ -187,30 +187,9 @@ final class CampaignHeroes
 }
 
 @media (min-width:768px) {
-    .hero[data-layout="hero-campaign-poster"] > .shell.row,
-    .hero[data-layout="hero-event-billboard"] > .shell.row {
-        grid-template-columns:repeat(12,minmax(0,1fr));
-    }
-    .hero[data-layout="hero-campaign-poster"] :is(h1,h2) { grid-column:1 / -1; grid-row:1; }
-    .hero[data-layout="hero-campaign-poster"] .lead { grid-column:6 / -1; grid-row:2; }
-    .hero[data-layout="hero-campaign-poster"] .content-copy { grid-column:6 / -1; grid-row:3; }
-    .hero[data-layout="hero-campaign-poster"] .button { grid-column:6 / -1; grid-row:4; }
-    .hero[data-layout="hero-campaign-poster"] > .shell > :is(.hero-image,img) { grid-column:1 / 5; grid-row:2 / 5; }
-    .hero[data-layout="hero-event-billboard"] :is(h1,h2) { grid-column:1 / -1; grid-row:1; }
-    .hero[data-layout="hero-event-billboard"] .lead { grid-column:1 / -1; grid-row:2; }
-    .hero[data-layout="hero-event-billboard"] .content-copy { grid-column:1 / 9; grid-row:3; }
-    .hero[data-layout="hero-event-billboard"] .button {
-        grid-column:9 / -1;
-        grid-row:3;
-        align-self:stretch;
-        justify-self:stretch;
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        text-align:center;
-        border-radius:0;
-    }
-    .hero[data-layout="hero-event-billboard"] > .shell > :is(.hero-image,img) { grid-column:1 / -1; grid-row:4; }
+    /* Campaign poster and event billboard use their own container widths
+       in HeroCampaignArtDirection. Viewport placement creates implicit tracks
+       when the hero is narrower than the desktop composition. */
     .hero[data-layout="hero-opening-letter"] > .shell.row:has(> .hero-image,> img) {
         max-width:58rem;
         grid-template-columns:minmax(0,62ch) 7rem;

@@ -77,6 +77,25 @@ try {
                 'title'=>'Terrace dining', 'slug'=>'/terrace', 'hero_heading'=>'Breakfast outside', 'hero_body'=>'Our morning menu.',
             ], null);
         }
+        if ($service === 10 && ($input['fixtureVisualPages'] ?? false) === true) {
+            foreach (['Study 10', 'Study 2', 'Visit', 'Prices', 'Bookings'] as $i => $name) {
+                $app->builder()->createPage(1, 10, [
+                    'title'=>$name, 'slug'=>'/work-' . $i, 'hero_heading'=>$name, 'hero_body'=>'A studio visit by appointment.',
+                    'hide_from_navigation'=>$i === 1 ? '1' : '0',
+                ], null);
+            }
+            $app->db()->pdo()->exec("UPDATE website_pages SET updated_at='2030-11-02 18:00:00' WHERE website_id=20 AND slug='/work-3'");
+        }
+        if ($service === 10 && ($input['fixtureProtectedDrafts'] ?? false) === true) {
+            $access = ['mode'=>'members', 'offer_id'=>1, 'offer_revision'=>2, 'visitor_copy'=>'Subscription prompt'];
+            $replace = $app->db()->pdo()->prepare('UPDATE website_page_revisions SET content_json=?
+                WHERE id=(SELECT current_revision_id FROM website_pages WHERE website_id=20 AND id=?)');
+            foreach (['Members'=>['page_access'=>$access], 'Incomplete'=>['sections'=>[['type'=>'missing']]]] as $name => $fields) {
+                $id = $app->builder()->createPage(1, 10, ['title'=>$name, 'slug'=>'/' . strtolower($name)], null);
+                $schema = $fields + ['version'=>2, 'sections'=>[['type'=>'hero', 'heading'=>'Private contents']]];
+                $replace->execute([json_encode($schema, JSON_THROW_ON_ERROR), $id]);
+            }
+        }
         if ($service === 10 && ($input['selectInitialFixtureRelease'] ?? false) === true) {
             $fixture->publish();
         }
@@ -103,6 +122,7 @@ try {
             }
         }
         echo json_encode(['status'=>$status->getValue($response),'body'=>$body->getValue($response),'location'=>$headers->getValue($response)['Location']??null,
+            'csp'=>$headers->getValue($response)['Content-Security-Policy']??null,
             'selected'=>$selected,'redirects'=>$delivery === null ? null : (object) $delivery['redirects'],
             'revision'=>(int)$publication->context(1,$service)['redirect_state']['revision'],
             'pages'=>$app->builder()->websiteForCustomerService(1,$service)['website']['pages'],
