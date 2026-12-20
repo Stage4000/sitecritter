@@ -188,8 +188,10 @@ final class SiteWorkspaceController
                 return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
                     'notice'=>'Choose a valid website page before downloading. No messages were downloaded.'], 422)->withHeaders($private);
             }
-            $query = http_build_query(['view'=>$folder !== '' ? $folder : null, 'alerts'=>$alerts !== '' ? $alerts : null,
-                'q'=>$search !== '' ? $search : null, 'source_page'=>$sourcePage,
+            // Return to the previous page on export failure; the CSV still spans all matching pages.
+            $returnBefore = $this->exportReturnCursor($request->bodyInput('return_before'));
+            $query = http_build_query(['view'=>$folder !== '' ? $folder : null, 'before'=>$returnBefore,
+                'alerts'=>$alerts !== '' ? $alerts : null, 'q'=>$search !== '' ? $search : null, 'source_page'=>$sourcePage,
                 'received_from'=>$dates->from, 'received_through'=>$dates->through, 'review'=>$review !== '' ? $review : null]);
             if ($query !== '') { $back .= '?' . $query; }
             $rows = $this->app->forms()->exportMessages($customer, $service, $folder === 'archived', $alerts === 'attention',
@@ -569,6 +571,19 @@ final class SiteWorkspaceController
     {
         $cursor = $request->input('before');
         return $cursor === null || $cursor === '' ? null : $this->positiveId($cursor);
+    }
+
+    private function exportReturnCursor(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        try {
+            return $this->positiveId($value);
+        } catch (RuntimeException) {
+            // A bad navigation hint is not an invalid export filter.
+            return null;
+        }
     }
 
     private function positiveId(mixed $value): int

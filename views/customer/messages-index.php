@@ -132,6 +132,9 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 <?php if (!empty($canExportMessages) && empty($messageNotice) && $messages !== []): ?>
                 <form method="post" action="<?= e($messageWorkspacePath . '/export') ?>" class="mb-2">
                     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <?php if ($before !== null): ?>
+                        <input type="hidden" name="return_before" value="<?= e((string)$before) ?>">
+                    <?php endif; ?>
                     <input type="hidden" name="view" value="<?= e($messageFolder ?? '') ?>">
                     <input type="hidden" name="alerts" value="<?= $messageAttention ? 'attention' : '' ?>">
                     <input type="hidden" name="q" value="<?= e($messageSearch) ?>">

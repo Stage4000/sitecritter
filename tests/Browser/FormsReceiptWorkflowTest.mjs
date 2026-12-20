@@ -1485,6 +1485,38 @@ test('a phone owner downloads only matching saved messages without JavaScript', 
     assert.deepEqual(unexpected, []);
 });
 
+test('a phone owner returns from a failed Forms CSV to the same older results page', { timeout: 30000 }, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 320, javascript: false });
+    const initial = await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedExportRows:105});
+    assert.equal((await page.goto(inbox + '?q=Sample+visitor')).status(), 200);
+    await page.getByRole('link', {name:'Older messages',exact:true}).press('Enter');
+    await page.waitForURL(url => url.searchParams.has('before'));
+    const previous = new URL(page.url());
+    const previousHeading = page.getByRole('heading', {name:'Older messages',exact:true});
+    await previousHeading.waitFor();
+    const results = await page.getByRole('list', {name:'Older messages',exact:true}).getByRole('listitem').allTextContents();
+    await page.locator('.site-module-tools > summary').press('Enter');
+    const exportButton = page.getByRole('button', {name:'Download matching messages (CSV)'});
+    assert.equal(await exportButton.locator('xpath=..').locator('input[name=return_before]').inputValue(),
+        previous.searchParams.get('before'));
+    const [failed] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/services/10/forms/export'),
+        exportButton.press('Enter'),
+    ]);
+    assert.equal(failed.status(), 422);
+    assert.equal(failed.headers()['content-disposition'], undefined);
+    const back = page.getByRole('link', {name:'Return to Website messages'});
+    const destination = new URL(await back.getAttribute('href'), previous);
+    assert.equal(destination.pathname, previous.pathname);
+    assert.deepEqual(Object.fromEntries(destination.searchParams), Object.fromEntries(previous.searchParams));
+    await back.press('Enter');
+    await previousHeading.waitFor();
+    assert.deepEqual(await page.getByRole('list', {name:'Older messages',exact:true}).getByRole('listitem').allTextContents(), results);
+    await checkWidth(page);
+    assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms',customer:1})).state, initial.state);
+    assert.deepEqual(unexpected, []);
+});
+
 test('Forms export rejects invalid requests and an oversized selection without changing state', { timeout: 30000 }, async t => {
     const fixture = startFixture(t);
     const path = '/services/10/forms/export';
@@ -1499,8 +1531,9 @@ test('Forms export rejects invalid requests and an oversized selection without c
     const foreign = await post(2);
     assert.equal(foreign.status, 404);
     assert.doesNotMatch(foreign.body, /sample-visitor@example\.test/);
-    const missingBodyToken = await post(1,{form:{...form,_csrf:''},query:{_csrf:'fixture-forms-token'}});
+    const missingBodyToken = await post(1,{form:{...form,_csrf:'',return_before:'33'},query:{_csrf:'fixture-forms-token'}});
     assert.equal(missingBodyToken.status, 403);
+    assert.doesNotMatch(missingBodyToken.body, /[?&]before=/);
     assert.equal((await post(1,{administrator:true})).location, '/admin');
     const empty = await post(1,{form:{...form,q:'No such saved sample'}});
     assert.equal(empty.status, 422);
@@ -1521,6 +1554,18 @@ test('Forms export rejects invalid requests and an oversized selection without c
     assert.match(narrowed.headers['Cache-Control'], /private, no-store/);
     assert.match(narrowed.body, /Archived sample visitor/);
     assert.doesNotMatch(narrowed.body, /Sample visitor 27/);
+    // The cursor is not a CSV filter: the same row above that boundary is still exported.
+    const narrowedWithCursor = await post(1,{form:{...form,view:'archived',return_before:'25'}});
+    assert.equal(narrowedWithCursor.status, 200);
+    assert.equal(narrowedWithCursor.body, narrowed.body);
+    assert.deepEqual(narrowedWithCursor.state,initial.state);
+    for (const return_before of ['0', '1e2', '999999999999999999999999', ['45']]) {
+        const fallback = await post(1,{form:{...form,q:'No such saved sample',return_before}});
+        assert.equal(fallback.status, 422);
+        assert.doesNotMatch(fallback.body, /[?&]before=/);
+        assert.match(fallback.body, /q=No\+such\+saved\+sample/);
+        assert.deepEqual(fallback.state,initial.state);
+    }
     for (const reply of [tooMany, malformed, foreign, missingBodyToken, empty, malformedReview, noNeedsMatch, narrowed]) {
         assert.deepEqual(reply.state, initial.state);
         if (reply !== narrowed) assert.equal(reply.headers['Content-Disposition'], undefined);
