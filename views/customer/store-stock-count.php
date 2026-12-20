@@ -107,6 +107,13 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
             <p id="count-units-help">Whole units from 0 to 2,147,483,647. Blank options are not changed.</p>
             <label for="count-note">Private count note (optional, up to 500 characters)</label><textarea class="form-control mb-3" id="count-note" name="note" rows="3"><?= e($note) ?></textarea><button class="btn btn-primary" type="submit"<?= !empty($entry['omitted']) || $capturedRowsUnavailable?' disabled':'' ?>>Review counts</button>
         </form>
+        <?php elseif ($notice === '' && !$capturedRowsUnavailable && $entry === []): ?>
+            <?php if (trim($countSearch) !== '' || $countStock !== ''): ?>
+                <p>No saved options match these filters.</p>
+                <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($countBase) ?>">Clear stock count filters</a>
+            <?php else: ?>
+                <p>This product has no saved options to count. Add an option in Variants and stock, then return here to enter a count.</p>
+            <?php endif; ?>
         <?php elseif($notice==='' && !$capturedRowsUnavailable): ?><p>No options match. Change the filters or add options from Variants and stock.</p><?php endif; ?>
         <?php if(($notice!=='' || $capturedRowsUnavailable) && !empty($entry)): ?><?php $renderRetained($entry,$variants); ?><?php endif; ?>
     <?php endif; ?>

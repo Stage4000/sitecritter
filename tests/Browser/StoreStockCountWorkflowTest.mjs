@@ -15,8 +15,8 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true});});
 after(async()=>{await browser?.close();});
 
-async function environment(t,width=390,dark=false,javascript=false){
-    const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/store-stock-count-fixture.php')],{stdio:['pipe','pipe','pipe']});
+async function environment(t,width=390,dark=false,javascript=false,seedOptions=3){
+    const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/store-stock-count-fixture.php'),String(seedOptions)],{stdio:['pipe','pipe','pipe']});
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();
     child.stderr.setEncoding('utf8').on('data',value=>stderr+=value);const complete=once(child,'exit');
     assert.equal(JSON.parse((await lines.next()).value).ready,true,stderr);
@@ -59,6 +59,51 @@ async function review(e,values={1:'0',2:'5'},privateNote=note){
     await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));
     await e.page.getByRole('heading',{name:'Review stock counts',exact:true}).waitFor();
 }
+test('stock count with no saved options explains setup without JavaScript at 320px', async t=>{
+    const e=await environment(t,320,true,false,0);
+    const initial=await enter(e);
+    assert.equal(initial.variants.length,0);
+    const empty=e.page.getByText(/This product has no saved options to count/);
+    await empty.waitFor();
+    assert.equal(await e.page.getByRole('link',{name:'Back to variants and stock',exact:true}).getAttribute('href'),variants);
+    assert.equal(await e.page.getByRole('button',{name:'Review counts',exact:true}).count(),0);
+    assert.equal(await e.page.getByRole('link',{name:'Clear stock count filters',exact:true}).count(),0);
+    await e.page.goto(origin+base+'?q=+++');
+    await empty.waitFor();
+    await fits(e.page);
+    assert.deepEqual(e.responses.at(-1).response.state,initial);
+    assert.deepEqual(e.posts,[]);
+});
+
+test('stock count no-match resets filters by keyboard and keeps zero/unavailable options at 320px', async t=>{
+    const e=await environment(t,320,true,false);
+    const initial=await enter(e);
+    assert.equal(initial.variants.length,3);
+    const query=e.page.getByLabel('Find options by name or SKU');
+    await query.fill('not a saved option');
+    await e.page.getByLabel('Stock status').selectOption('out');
+    await Promise.all([
+        e.page.waitForURL(url=>url.searchParams.get('stock')==='out'),
+        e.page.getByRole('button',{name:'Find options',exact:true}).press('Enter'),
+    ]);
+    await e.page.getByText('No saved options match these filters.',{exact:true}).waitFor();
+    assert.equal(await e.page.getByText(/This product has no saved options to count/).count(),0);
+    assert.equal(await e.page.getByRole('button',{name:'Review counts',exact:true}).count(),0);
+    await fits(e.page);
+    await Promise.all([
+        e.page.waitForURL(origin+base),
+        keyboard(e.page,e.page.getByRole('link',{name:'Clear stock count filters',exact:true})),
+    ]);
+    assert.equal(await query.inputValue(),'');
+    assert.equal(await e.page.getByLabel('Stock status').inputValue(),'');
+    await e.page.getByLabel('Counted units for Option 3',{exact:true}).waitFor();
+    const zeroUnavailable=e.page.locator('section.card').filter({has:e.page.getByRole('heading',{name:'Option 3',exact:true})});
+    assert.match(await zeroUnavailable.innerText(),/Captured stock 0.*Unavailable/);
+    assert.deepEqual(e.responses.at(-1).response.state,initial);
+    assert.deepEqual(e.posts,[]);
+    await fits(e.page);
+});
+
 async function retainedCounts(e){
     const region=e.page.getByRole('region',{name:'Retained count entries',exact:true});await region.waitFor();
     assert.ok((await region.innerText()).includes(note));

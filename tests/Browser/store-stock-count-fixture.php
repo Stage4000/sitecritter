@@ -4,8 +4,10 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__) . '/bootstrap.php';
 require dirname(__DIR__) . '/Support/StoreStockCountFixture.php';
 
-with_store_stock_count_fixture(static function (callable $send, StoreStockCountFixturePdo $database, object $fixture, App\Application $app, object $auth): void {
-    stock_count_seed($database, 3);
+$seedOptions = $argv[1] ?? '3';
+if (!in_array($seedOptions, ['0', '3'], true)) { throw new InvalidArgumentException('Invalid synthetic option count.'); }
+with_store_stock_count_fixture(static function (callable $send, StoreStockCountFixturePdo $database, object $fixture, App\Application $app, object $auth) use ($seedOptions): void {
+    stock_count_seed($database, (int)$seedOptions);
     $snapshot = static function () use ($database): array {
         return ['variants' => $database->query('SELECT id, website_id, product_id, revision, name, sku, stock_quantity, available FROM website_store_variants ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
             'products' => $database->query('SELECT id, website_id, revision, name, sku, description, price_usd, available FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
