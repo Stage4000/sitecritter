@@ -9,7 +9,7 @@ if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instan
     [$planFragment, $planSectionDescriptions, $planSections, $planType, $plans] = $scope('planFragment', 'planSectionDescriptions', 'planSections', 'planType', 'plans');
     [$plansBySection, $rateReady, $sectionType, $selectedEmailParent, $signupPlan] = $scope('plansBySection', 'rateReady', 'sectionType', 'selectedEmailParent', 'signupPlan');
     [$signupPlanId, $signup_plan_id, $signup_trial_links, $type, $websiteHint] = $scope('signupPlanId', 'signup_plan_id', 'signup_trial_links', 'type', 'websiteHint');
-    [$website_plans_only, $websitePlansOnly] = $scope('website_plans_only', 'websitePlansOnly');
+    [$website_plans_from_dashboard, $website_plans_only, $websitePlansOnly] = $scope('website_plans_from_dashboard', 'website_plans_only', 'websitePlansOnly');
 }
 
 use App\Services\FreeWebsiteSignup;
@@ -171,7 +171,11 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     <div class="site-catalog-hero">
         <div class="site-catalog-heading">
             <?php if ($websitePlansOnly): ?>
-                <a class="site-catalog-kicker" href="/websites"><span aria-hidden="true">←</span> Back to Websites</a>
+                <?php if (($website_plans_from_dashboard ?? false) === true): ?>
+                    <a class="site-catalog-kicker" href="/dashboard#websites"><span aria-hidden="true">←</span> Back to Dashboard websites</a>
+                <?php else: ?>
+                    <a class="site-catalog-kicker" href="/websites"><span aria-hidden="true">←</span> Back to Websites</a>
+                <?php endif; ?>
             <?php else: ?>
                 <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
             <?php endif; ?>

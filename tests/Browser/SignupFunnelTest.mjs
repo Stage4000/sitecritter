@@ -288,6 +288,26 @@ test('plan categories go to the intended plan, with order and payment explained 
  assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
 });
 
+test('website plan Back returns to Dashboard only for its literal origin without JavaScript',async t=>{
+ const {page}=await environment(t,{width:320,javascript:false});
+ await page.goto(origin+'/register?plan=22');await register(page);
+ await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ await page.goto(origin+'/catalog?category=websites&from=dashboard');
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting']);
+ const back=page.getByRole('link',{name:'Back to Dashboard websites',exact:true});
+ assert.equal(await back.getAttribute('href'),'/dashboard#websites');
+ await noOverflow(page);
+ await back.press('Enter');await page.waitForURL(origin+'/dashboard#websites');
+ for(const query of ['category=websites','category=websites&from=unknown','category=websites&from%5B%5D=dashboard']){
+   await page.goto(origin+'/catalog?'+query);
+   assert.equal(await page.getByRole('link',{name:'Back to Websites',exact:true}).getAttribute('href'),'/websites');
+   assert.equal(await back.count(),0);
+ }
+ await page.goto(origin+'/catalog?from=dashboard');
+ assert.equal(await back.count(),0);
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
+});
+
 test('Add website opens only website plans and keeps recovery available without JavaScript', async t => {
  const {page,fixture,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
  await page.goto(origin+'/register?plan=22'); await register(page);
