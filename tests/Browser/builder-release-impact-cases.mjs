@@ -56,6 +56,15 @@ export function registerReleaseImpactCases(options) {
             assert.equal(await menu.inputValue(), '1');
             assert.equal(await menu.locator('option:checked').innerText(), '1 of 2 · Footer');
             assert.equal(await frame.locator('footer h2').textContent(), 'Join us on Sundays');
+            await control('pick').press('Enter');
+            assert.ok(await menu.isHidden());
+            assert.equal(await frame.locator('footer').evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+            await control('block').selectOption('1');
+            assert.ok(await dialog.locator('.wpv-viewport').evaluate(el => el.clientHeight > 90));
+            await page.keyboard.press('Escape');
+            assert.ok(await menu.isVisible());
+            assert.equal(await frame.locator('footer').evaluate(el => getComputedStyle(el).outlineStyle), 'dashed');
+            assert.equal(await menu.inputValue(), '1');
             assert.ok(await inView());
             assert.equal(await dialog.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
             assert.equal(await frame.locator('script, form, a[href]').count(), 0);

@@ -17,7 +17,7 @@ final class BuilderReleasePreview
     public function __construct(private readonly Application $app) {}
 
     /**
-     * @return array{id:string,comparison:?string,origin:string,pages:list<array{id:string,title:string,path:string,change:string,steps:list<array{area:string,label:string,section:?int}>,html:string}>,redirects:list<array{from:string,to:string}>,assets:array<string,string>}|null
+     * @return array{id:string,comparison:?string,origin:string,pages:list<array{id:string,revision:string,positions:list<int>,title:string,path:string,change:string,steps:list<array{area:string,label:string,section:?int}>,html:string}>,redirects:list<array{from:string,to:string}>,assets:array<string,string>}|null
      */
     public function read(int $customer, int $service, ?string $candidate, ?int $page, ?int $revision): ?array
     {
@@ -48,6 +48,8 @@ final class BuilderReleasePreview
         /** @var array<int,array{path:string,revision:int}>|null $prior */
         $prior = $review['selected_page_bindings'] ?? null;
         $impact = ($review['impact'] ?? null) instanceof BuilderReleaseImpact ? $review['impact'] : null;
+        /** @var array<int,list<int>> $positions */
+        $positions = $review['report']['positions'] ?? [];
         $pages = [];
         $matched = $candidate !== null;
         foreach ($manifest['pages'] as $binding) {
@@ -71,13 +73,17 @@ final class BuilderReleasePreview
                 $steps !== [] => 'Output changed',
                 default => '',
             };
+            $html = $artifact['files'][$file];
+            $blocks = $positions[$id] ?? [];
             $pages[] = [
                 'id' => (string) $id,
+                'revision' => (string) $binding['revision_id'],
+                'positions' => count($blocks) === substr_count($html, '<section data-builder-block ') ? $blocks : [],
                 'title' => (string) $row['title'],
                 'path' => $path,
                 'change' => $change,
                 'steps' => $steps,
-                'html' => $artifact['files'][$file],
+                'html' => $html,
             ];
         }
         if (!$matched) return null;

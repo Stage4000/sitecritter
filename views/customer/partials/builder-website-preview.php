@@ -98,10 +98,26 @@
                     <div class="wpv-address" aria-label="Preview address" role="group">
                         <span data-website-host></span><bdi data-website-path></bdi>
                     </div>
+                    <button type="button" data-website-pick aria-label="Edit a block" title="Choose a block to edit" hidden>
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3zM3 14h7v6H3zM13 20l1-3 6-6 2 2-6 6z"/></svg>
+                        <span>Edit<span> a block</span></span>
+                    </button>
                     <a data-website-edit target="_blank" rel="noopener noreferrer" aria-label="Edit this page in a new tab" title="Edit this page in a new tab" hidden>
                         <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4-12 12H4zM14 6l4 4M13 20h7"/></svg>
                         <span>Edit page</span>
                     </a>
+                    <div class="wpv-pick" role="group" aria-label="Choose a block to edit" hidden>
+                        <button type="button" data-website-cancel-pick aria-label="Cancel block selection" title="Cancel block selection">
+                            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6m-6-6h11a6 6 0 0 1 6 6v2"/></svg>
+                            <span>Cancel</span>
+                        </button>
+                        <select data-website-block aria-label="Block to edit" aria-describedby="website-preview-help"></select>
+                        <button type="button" data-website-resume aria-label="Edit block" hidden>Edit<span> block</span></button>
+                        <a data-website-open-block target="_blank" rel="noopener noreferrer" aria-label="Edit block in a new tab" title="Edit block in a new tab" hidden>
+                            Edit<span> block</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H4v15h15v-6"/></svg>
+                        </a>
+                    </div>
                 </div>
                 <div class="wpv-stage">
                     <div class="wpv-surfaces">

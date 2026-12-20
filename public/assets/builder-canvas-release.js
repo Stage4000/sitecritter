@@ -160,11 +160,23 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         if (!base || !panel.open) return update();
         website.disabled = true;
         try {
-            const {openWebsitePreview} = await import('./builder-website-preview.js?v=4');
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=5');
             if (!panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,
                 pageId: form.dataset.pageId, revision: field('access_revision').value,
+                onEditBlock(revision, index) {
+                    if (signal.aborted || !panel.open) return;
+                    const block = read().blocks[index];
+                    if (destination() !== base || field('access_revision').value !== revision
+                        || !block || block.draft || !frame()?.querySelector('[data-canvas-block="' + index + '"]')) {
+                        update();
+                        note.textContent = 'The editor changed. Check the page and reopen the saved preview to choose a block.';
+                        return;
+                    }
+                    back();
+                    select(index);
+                },
                 onReview(id) {
                     if (panel.open && destination() === base) {
                         location.assign(id ? base + '?from_preview=' + encodeURIComponent(id) : base);

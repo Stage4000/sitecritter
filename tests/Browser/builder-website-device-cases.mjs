@@ -83,6 +83,13 @@ export function registerDeviceReviewCases({test, session, origin, base, review, 
         await area(phone, 0).evaluate(el => el.scrollIntoView());
         await page.waitForFunction(() => document.querySelector('[data-website-section] option:checked').textContent.includes('The gardens'));
         assert.ok(Math.abs(await top(frame, 2)) <= 2);
+        await control('pick').press('Enter');
+        assert.equal(await control('block').inputValue(), '1');
+        await control('block').selectOption('4');
+        for (const view of [frame, phone]) assert.ok(Math.abs(await top(view, 3)) <= 2);
+        await control('cancel-pick').press('Enter');
+        assert.ok(Math.abs(await top(frame, 2)) <= 2);
+        assert.ok(Math.abs(await top(phone, 0)) <= 2);
         await control('sync').press('Enter');
         assert.ok(Math.abs(await top(frame, 0)) <= 2);
         await jump.selectOption({label: 'Workshops'});
@@ -180,18 +187,22 @@ export function registerDeviceReviewCases({test, session, origin, base, review, 
         for (const scale of [100, 200]) {
             await page.emulateMedia({forcedColors: scale === 200 ? 'active' : 'none'});
             await page.evaluate(scale => document.documentElement.style.fontSize = scale + '%', scale);
-            for (const [width, height] of viewports) {
-                await page.setViewportSize({width, height});
-                const result = await dialog.evaluate(el => {
-                    const clipped = [...el.querySelectorAll('button, select, a')].filter(item => {
-                        const rect = item.getBoundingClientRect();
-                        return item.getClientRects().length && (rect.width < 44 || rect.height < 44
-                            || rect.left < -1 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1);
-                    }).map(item => item.getAttribute('aria-label') || item.textContent.trim());
-                    return {clipped, fits: el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
-                        height: el.querySelector('.wpv-phone').clientHeight};
-                });
-                if (result.clipped.length || !result.fits || result.height < 90) failures.push({scale, width, ...result});
+            for (const selecting of [false, true]) {
+                if (selecting) await control('pick').press('Enter');
+                for (const [width, height] of viewports) {
+                    await page.setViewportSize({width, height});
+                    const result = await dialog.evaluate(el => {
+                        const clipped = [...el.querySelectorAll('button, select, a')].filter(item => {
+                            const rect = item.getBoundingClientRect();
+                            return item.getClientRects().length && (rect.width < 44 || rect.height < 44
+                                || rect.left < -1 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1);
+                        }).map(item => item.getAttribute('aria-label') || item.textContent.trim());
+                        return {clipped, fits: el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+                            height: el.querySelector('.wpv-phone').clientHeight};
+                    });
+                    if (result.clipped.length || !result.fits || result.height < 90) failures.push({scale, width, selecting, ...result});
+                }
+                if (selecting) await control('cancel-pick').press('Enter');
             }
         }
         assert.deepEqual(failures, []);

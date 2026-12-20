@@ -1765,7 +1765,7 @@
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
     const contentLink = document.querySelector('[data-builder-content-link]');
-    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-link-([1-9]\d{0,18}))?)?$/;
+    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review)-([1-9]\d{0,18}))?)?$/;
     if (canPreview) {
         // Inert template links keep the classic and no-JS forms independent of
         // the editor bundle. Wait for the whole workspace before moving fields.
@@ -1790,13 +1790,13 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=22'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=23'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
                     form, list, payload, template: canvasTemplate, mediaBindings, spacingSteps, rememberUpload, compareHistory,
-                    reviewLink: Boolean(launch && requested[2] && location.hash === requested[0]),
+                    reviewTarget: launch && location.hash === requested[0] ? requested[2] : null,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),
@@ -1953,15 +1953,16 @@
     }
 
     const requested = designTarget.exec(location.hash);
-    // An older report could refer to a different block after a reorder.
-    // Only follow a link repair back into the revision that was checked.
-    const staleLink = requested?.[2] && (requested[2] !== form.elements.namedItem('access_revision')?.value
-        || !stack[Number(requested[1]) - 1]);
-    const launch = canPreview && requested && !staleLink && !form.querySelector('[aria-invalid="true"]')
+    // A link repair or website preview can refer to another block after a reorder.
+    const fromPreview = requested?.[2] === 'review';
+    const requestedBlock = requested?.[1] && stack[Number(requested[1]) - 1];
+    const staleTarget = requested?.[2] && (requested[3] !== form.elements.namedItem('access_revision')?.value
+        || !requestedBlock || (fromPreview && requestedBlock.draft_only));
+    const launch = canPreview && requested && !staleTarget && !form.querySelector('[aria-invalid="true"]')
         && form.dataset.draftPaused !== 'true' && form.dataset.unsaved !== 'true';
     // The first native details toggle also sets the active block. Draw the
     // requested one open so it cannot race the lazy visual editor import.
-    if (launch && requested[1]) activeBlock = stack[Number(requested[1]) - 1] || activeBlock;
+    if (launch && requestedBlock) activeBlock = requestedBlock;
     sync(false);
     remember();
     draw();
@@ -1971,14 +1972,14 @@
     studio.hidden = false;
     contentLink?.setAttribute('href', canPreview ? '#design' : '#block-studio');
     if (launch) canvasButton.click();
-    if (canPreview && staleLink) {
+    if (canPreview && staleTarget) {
         const message = studio.querySelector('[data-canvas-error]');
-        message.textContent = 'The page changed after the link check. ';
+        message.textContent = fromPreview ? 'The page changed after this preview. ' : 'The page changed after the link check. ';
         const review = form.querySelector('[data-preview-review]');
         if (review && !review.hidden) {
             const back = document.createElement('a');
-            back.href = review.href + '#saved-link-checks';
-            back.textContent = 'Review the latest saved links';
+            back.href = review.href + (fromPreview ? '' : '#saved-link-checks');
+            back.textContent = fromPreview ? 'Review the latest saved website' : 'Review the latest saved links';
             message.append(back);
         }
         message.hidden = false;

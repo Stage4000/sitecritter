@@ -193,7 +193,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
     for (const button of sizes) button.addEventListener('click', () => choose(button.dataset.websiteSize));
     toggle.addEventListener('click', event => {
         choose(comparing ? width : 'compare');
-        if (comparing && !event.detail) menu.focus();
+        if (comparing && !event.detail && menu.getClientRects().length) menu.focus();
     });
     for (const button of sides) button.addEventListener('click', () => {
         remember();
@@ -213,6 +213,22 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
     return {
         resize,
         position: remember,
+        // Block numbers exclude shared site chrome. Cancel restores each
+        // viewport separately if the reviewer was scrolling independently.
+        pickBlock() {
+            const mark = remember();
+            const wide = desktop.mark, narrow = mobile?.mark;
+            const offset = desktop.nodes[0].matches('header') ? 1 : 0;
+            return {
+                index: Math.max(0, mark.index - offset),
+                reveal(index) { jump(index + offset); },
+                restore() {
+                    align(desktop, linked || small() ? mark : wide);
+                    align(mobile, linked || small() ? mark : narrow ?? mark);
+                    indicate(mark);
+                },
+            };
+        },
         focusPhone: fromPhone => comparing && (small() ? side === 'phone' : fromPhone),
         reset() {
             clearPhone();
