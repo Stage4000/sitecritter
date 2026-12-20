@@ -20,13 +20,14 @@ import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
-import {connectReleasePanel} from './builder-canvas-release.js?v=5';
+import {connectReleasePanel} from './builder-canvas-release.js?v=6';
+import {connectImageReview} from './builder-canvas-image-review.js?v=1';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=1';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish, compareHistory = false, reviewTarget = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish, compareHistory = false, reviewTarget = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -216,9 +217,20 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         sections, showButton, saved: template.content.querySelector('[data-page-destinations]').content,
         publish: () => publish(),
     });
+    const images = connectImageReview(draftTools, {
+        sameOriginImage, publish: () => publish(),
+        showPhoto({index, entry, gallery}) {
+            inspect(index);
+            const group = entry === undefined ? fields : fields.querySelector('[data-editor-entry="' + entry + '"]');
+            const tile = gallery === undefined ? null : group.querySelector('[data-visual-photo="' + gallery + '"]');
+            tile?.click();
+            inspector.reveal(tile || group?.querySelector('.studio-media-controls summary'));
+            selection.sync(true);
+        },
+    });
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
-        frame: previewDocument, summarizeLinks,
+        frame: previewDocument, summarizeLinks, summarizeImages: images.summarize,
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     let revealSitePart;
@@ -299,6 +311,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         visibility.setAttribute('aria-pressed', String(Boolean(block?.draft)));
         tools.update();
         inspector.syncFields();
+        images.sync(index, block, fields);
         sections.sync(block);
     }
 
