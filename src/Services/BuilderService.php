@@ -125,10 +125,11 @@ class BuilderService
         int $customerId,
         int $serviceId,
         ?int $templatePageId = null,
-        ?string $designKey = null
+        ?string $designKey = null,
+        ?string $designSections = null
     ): array {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
-        if ($templatePageId !== null && $designKey !== null) {
+        if (($templatePageId !== null && $designKey !== null) || ($designSections !== null && $designKey === null)) {
             throw new RuntimeException('Choose one starting point for this page.');
         }
         $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
@@ -150,7 +151,7 @@ class BuilderService
 
         if ($designKey !== null || ($templatePageId !== null && $templatePageId > 0)) {
             $templatePage = $designKey !== null
-                ? BuilderPageDesigns::page($designKey)
+                ? BuilderPageDesigns::page($designKey, $designSections)
                 : $this->app->templates()->activeTemplatePage($templatePageId);
 
             if ($templatePage === null) {
@@ -234,10 +235,10 @@ class BuilderService
         );
     }
 
-    public function previewPageDesign(int $customerId, int $serviceId, string $key): string
+    public function previewPageDesign(int $customerId, int $serviceId, string $key, ?string $selection = null): string
     {
         $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
-        $page = BuilderPageDesigns::page($key);
+        $page = BuilderPageDesigns::page($key, $selection);
         $website = $context['website'];
 
         return $this->renderPageHtml(
@@ -1971,12 +1972,13 @@ class BuilderService
     }
 
     /** Public samples use only built-in sections and the default website theme. */
-    public function publicDesignPreview(string $key): ?string
+    public function publicDesignPreview(string $key, ?string $selection = null): ?string
     {
-        if (!isset(BuilderPageDesigns::directory()[$key])) {
+        if (!isset(BuilderPageDesigns::directory()[$key])
+            || ($selection !== null && BuilderPageDesigns::selectedSections($selection) === null)) {
             return null;
         }
-        $page = BuilderPageDesigns::page($key);
+        $page = BuilderPageDesigns::page($key, $selection);
 
         return $this->renderPageHtml(
             $page['title'], ['theme_json' => '{}'], $page, $page['content'], [], true

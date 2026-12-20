@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import {registerSampleLayoutCases} from './design-layout-cases.mjs';
 import { registerComparisonCases } from './signup-design-comparison-cases.mjs';
 import assert from 'node:assert/strict';
 
@@ -8,6 +9,7 @@ const keep = page => page.locator('[data-gallery-keep]:enabled');
 
 export function registerPublicDesignCases({ environment, origin, register, noOverflow }) {
     registerComparisonCases({ environment, origin, register, noOverflow, storageKey });
+    registerSampleLayoutCases({test, environment, origin, register, storageKey});
 
     for (const width of [320, 768, 1200]) {
         test('Public design gallery previews the real catalog by keyboard at ' + width, async t => {

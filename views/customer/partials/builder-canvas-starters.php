@@ -99,7 +99,9 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
         <footer>
             <span id="starter-action-note" role="status"></span>
             <a class="studio-button" href="<?= e($canvasNewPage) ?>#design" rel="noopener" data-starter-blank>Start blank</a>
+            <button type="button" class="studio-button" data-mix-design="canvas" aria-haspopup="dialog">Customize</button>
             <a class="studio-button studio-primary" rel="noopener" data-starter-use hidden>Use this design</a>
         </footer>
     </dialog>
 </template>
+<?php require dirname(__DIR__, 2) . '/public/partials/design-layout.php'; ?>

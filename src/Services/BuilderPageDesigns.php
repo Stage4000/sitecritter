@@ -9,6 +9,8 @@ use RuntimeException;
 /**
  * One-page starting points. Only the chosen composition enters the ordinary
  * block editor. No template row, site setting or saved page is changed on GET.
+ *
+ * @phpstan-type StarterSection array{type:string,heading:string,style:array{layout:string,...},...}
  */
 final class BuilderPageDesigns
 {
@@ -128,14 +130,67 @@ final class BuilderPageDesigns
         return $designs;
     }
 
+    /**
+     * A section key is the originating design and its role, never an array
+     * position. Reordering a starter must not change an earlier selection.
+     *
+     * @return array<string, StarterSection>
+     */
+    public static function choices(): array
+    {
+        $choices = [];
+        foreach (array_keys(self::directory()) as $key) {
+            foreach (self::sections($key) as $section) {
+                $id = $key . '.' . $section['type'];
+                $choices[$id] = $section;
+            }
+        }
+
+        return $choices;
+    }
+
+    /**
+     * Public previews, website previews and the unsaved page share the same
+     * closed catalog. Each hero links to #contact, so both ends travel together.
+     *
+     * @return list<StarterSection>|null
+     */
+    public static function selectedSections(mixed $selection): ?array
+    {
+        if (!is_string($selection) || strlen($selection) > 1024) {
+            return null;
+        }
+        $ids = explode(',', $selection);
+        $count = count($ids);
+        if ($count < 2 || $count > BuilderBlockStack::MAX_BLOCKS || count(array_unique($ids)) !== $count) {
+            return null;
+        }
+
+        $choices = self::choices();
+        $sections = [];
+        foreach ($ids as $position => $id) {
+            $section = $choices[$id] ?? null;
+            if ($section === null || ($section['type'] === 'hero') !== ($position === 0)
+                || ($section['type'] === 'form') !== ($position === $count - 1)) {
+                return null;
+            }
+            $sections[] = $section;
+        }
+
+        return $sections;
+    }
+
     /** @return array{id:int,template_name:string,title:string,slug:string,content:array<mixed>} */
-    public static function page(string $key): array
+    public static function page(string $key, ?string $selection = null): array
     {
         $design = self::directory()[$key] ?? null;
         if ($design === null) {
             throw new RuntimeException('That page design is unavailable.');
         }
-        $sections = self::sections($key);
+        $sections = $selection === null ? self::sections($key) : self::selectedSections($selection);
+        if ($sections === null) {
+            throw new RuntimeException('Those design sections are unavailable.');
+        }
 
         return [
             'id' => 0,
@@ -150,7 +205,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function sections(string $key): array
     {
         return match ($key) {
@@ -171,7 +226,7 @@ final class BuilderPageDesigns
         };
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function supper(): array
     {
         return [
@@ -209,7 +264,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function stay(): array
     {
         return [
@@ -258,7 +313,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function studio(): array
     {
         return [
@@ -297,7 +352,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function workshop(): array
     {
         return [
@@ -337,7 +392,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function advisory(): array
     {
         return [
@@ -386,7 +441,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function flowers(): array
     {
         return [
@@ -435,7 +490,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function vinyl(): array
     {
         return [
@@ -484,7 +539,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function surf(): array
     {
         return [
@@ -546,7 +601,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function gather(): array
     {
         return [
@@ -595,7 +650,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function rooms(): array
     {
         return [
@@ -654,7 +709,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function materials(): array
     {
         return [
@@ -702,7 +757,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function officeHours(): array
     {
         return [
@@ -750,7 +805,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return list<array{type:string,...}> */
+    /** @return list<StarterSection> */
     private static function residency(): array
     {
         return [
@@ -798,7 +853,7 @@ final class BuilderPageDesigns
         ];
     }
 
-    /** @return array{type:string,...} */
+    /** @return StarterSection */
     private static function contact(string $layout, string $heading, string $intro, string $submit, string $confirmation,
         string $label = '', string $hint = ''): array
     {

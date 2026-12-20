@@ -52,6 +52,55 @@ return [
             test_assert_true(is_file(dirname(__DIR__, 2) . '/public/assets/builder-demos/start-' . $key . '.webp'));
         }
     },
+    'every starter section maps to one real preview tile and retains its typed content' => static function () use ($preview): void {
+        $choices = BuilderPageDesigns::choices();
+        $sheet = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/design-sections.css');
+        $tiles = dirname(__DIR__, 2) . '/public/assets/design-sections.webp';
+        test_assert_same('image/webp', getimagesize($tiles)['mime']);
+        $all = [];
+        foreach (BuilderPageDesigns::directory(true) as $key => $design) {
+            $ids = array_map(static fn (string $role): string => $key . '.' . $role, $design['sections']);
+            $page = BuilderPageDesigns::page($key);
+            $selection = implode(',', $ids);
+            test_assert_same($page, BuilderPageDesigns::page($key, $selection));
+            [$status, , $html] = $preview($key, ['design_sections' => $selection]);
+            test_assert_same(200, $status);
+            test_assert_same($preview($key)[2], $html);
+            foreach ($ids as $i => $id) {
+                $all[] = $id;
+                $block = $page['content']['sections'][$i];
+                test_assert_same($block['heading'], $choices[$id]['heading']);
+                test_assert_same($block['style']['layout'], $choices[$id]['style']['layout']);
+                test_assert_same(1, substr_count($sheet, '[data-swatch="' . $id . '"]'));
+            }
+        }
+        test_assert_same(array_keys($choices), $all);
+    },
+    'public section mixes accept only bounded catalog IDs with one opening and one final contact form' => static function () use ($preview): void {
+        $body = array_values(array_filter(array_keys(BuilderPageDesigns::choices()),
+            static fn (string $id): bool => !str_ends_with($id, '.hero') && !str_ends_with($id, '.form')));
+        $maximum = \App\Services\BuilderBlockStack::MAX_BLOCKS;
+        $selection = static fn (int $count): string => 'stay.hero,' . implode(',', array_slice($body, 0, $count - 2)) . ',rooms.form';
+        foreach (['rooms.hero,stay.form', $selection($maximum)] as $ids) {
+            [$status, $headers, $html] = $preview('stay', ['design_sections' => $ids]);
+            test_assert_same(200, $status);
+            test_assert_same('private, no-store', $headers['Cache-Control']);
+            test_assert_same(1, substr_count($html, '<h1'));
+            test_assert_same(count(explode(',', $ids)), substr_count($html, '<section data-builder-block'));
+            test_assert_same(0, preg_match('~<(?:form|script|iframe|embed|object)\b|/uploads/|/services/|_csrf~i', $html));
+        }
+        foreach ([null, 1, [], ['surf.hero'], '', str_repeat('a', 1025), $selection($maximum + 1),
+            'studio.hero', 'stay.form,rooms.hero', 'stay.hero,surf.pricing', 'stay.content,surf.form',
+            'surf.hero,stay.form,surf.form', 'surf.hero,stay.hero,stay.form', 'stay.hero,rooms.content,rooms.content,stay.form',
+            'stay.hero,studio.pricing,rooms.form', 'stay.hero,1.content,stay.form', 'stay.hero,../stay.faq,stay.form',
+            'surf.hero, surf.faq,surf.form', 'surf.hero,stay.faq.x,stay.form', 'surf.hero,,surf.form',
+            'surf.hero,https://other.example,rooms.form', 'surf.hero,<script>,rooms.form'] as $ids) {
+            [$status, , $html] = $preview('surf', ['design_sections' => $ids]);
+            test_assert_same(404, $status);
+            test_assert_same('Design unavailable.', $html);
+        }
+        test_assert_same(404, $preview('stay', ['design_sections' => 'stay.hero,stay.form', 'service_id' => 10])[0]);
+    },
     'public design samples reject invalid keys and attempts to substitute a site or page' => static function () use ($preview): void {
         foreach ([null, ['flowers'], 7, 'Flowers', '', '%2f', '../flowers', 'flowers/preview', '<bad>', 'missing'] as $key) {
             [$status, , $html] = $preview($key);

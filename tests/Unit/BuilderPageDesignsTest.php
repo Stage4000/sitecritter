@@ -121,6 +121,40 @@ return [
         }
         test_assert_same(62, count($seen));
     },
+    'A customized starting point uses only the selected blocks in the current site and writes no draft' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $fixture->rename('/stay');
+            $fixture->publish();
+            $builder = $fixture->app->builder();
+            $before = $builder->websiteForCustomerService(1, 10)['website']['pages'];
+            $selection = 'rooms.hero,stay.content,rooms.pricing,materials.facts,flowers.form';
+            $draft = $builder->createPageDraftForCustomerService(1, 10, null, 'stay', $selection);
+            test_assert_same('/stay-2', $draft['page']['slug']);
+            test_assert_same(0, $draft['page']['is_homepage']);
+            test_assert_same('Woodland stays', $draft['page']['title']);
+            test_assert_same(BuilderPageDesigns::directory()['stay']['accent'], $draft['editor']['accent_color']);
+            $expected = [];
+            foreach (explode(',', $selection) as $id) {
+                [$source, $type] = explode('.', $id);
+                $blocks = BuilderPageDesigns::page($source)['content']['sections'];
+                $expected[] = array_column($blocks, null, 'type')[$type];
+            }
+            test_assert_same($expected, $draft['block_stack']);
+            $preview = $builder->previewPageDesign(1, 10, 'stay', $selection);
+            preg_match_all('/<section data-builder-block data-layout="([^"]+)"/', $preview, $layouts);
+            test_assert_same(array_column(array_column($expected, 'style'), 'layout'), $layouts[1]);
+            test_assert_true(!str_contains($preview, '<form'));
+            test_assert_throws(fn () => $builder->createPageDraftForCustomerService(1, 10, 5, null, $selection), RuntimeException::class);
+            test_assert_throws(fn () => $builder->createPageDraftForCustomerService(1, 10, null, null, $selection), RuntimeException::class);
+            test_assert_throws(fn () => $builder->createPageDraftForCustomerService(2, 10, null, 'stay', $selection), RuntimeException::class);
+            test_assert_throws(fn () => $builder->previewPageDesign(2, 10, 'stay', $selection), RuntimeException::class);
+            test_assert_throws(fn () => $builder->previewPageDesign(1, 10, 'stay', 'rooms.hero'), RuntimeException::class);
+            test_assert_same($before, $builder->websiteForCustomerService(1, 10)['website']['pages']);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'An existing website keeps its homepage, access boundary and releases when exploring designs' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         try {

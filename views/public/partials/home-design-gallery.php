@@ -98,6 +98,7 @@
                 </svg>Phone preview
             </button>
             <button type="button" data-compare-open aria-haspopup="dialog"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg> Compare</button>
+            <button type="button" data-mix-design="sample" aria-haspopup="dialog" hidden>Customize</button>
             <span role="status" data-gallery-note></span>
             <button type="button" class="site-home-button" data-gallery-keep>Keep &amp; see plans</button>
         </div>
@@ -106,5 +107,6 @@
         $compareDesigns = $startingDesigns;
         $compareInBuilder = false;
         require __DIR__ . '/design-comparison.php';
+        require __DIR__ . '/design-layout.php';
     ?>
 </section>
