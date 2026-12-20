@@ -94,11 +94,13 @@ return [
             for($revision=1;$revision<=26;$revision++) {
                 test_assert_same(302,$send('POST',$variant,store_variant_draft(['revision'=>(string)$revision,'stock_quantity'=>(string)$revision]))['status']);
             }
-            $viewed=$send('GET',$history);
+            $return = '?stock=low&q=Blue&list_before=4';
+            $viewed=$send('GET',$history.$return);
             test_assert_same(200,$viewed['status']);
             $matched=preg_match('/href="([^"]+)">Download these stock records/', $viewed['body'], $download);
             test_assert_same(1,$matched);
             $path=html_entity_decode($download[1],ENT_QUOTES,'UTF-8');
+            test_assert_true(str_ends_with($path,'&stock=low&q=Blue&list_before=4'));
             test_assert_same(302,$send('POST',$variant,store_variant_draft(['revision'=>'27','stock_quantity'=>'27']))['status']);
             $state=stock_history_state($db);
             $export=$send('GET',$path);
@@ -110,11 +112,16 @@ return [
             test_assert_same($state,stock_history_state($db));
             test_assert_same(404,$send('GET',$path,[],2)['status']);
             $db->exec("DELETE FROM audit_logs WHERE id IN (SELECT id FROM audit_logs WHERE action='store.variant_draft_saved' ORDER BY id DESC LIMIT 2)");
+            $pruned=stock_history_state($db);
             $afterPrune=$send('GET',$path);
             test_assert_same(409,$afterPrune['status']);
             test_assert_true(!isset($afterPrune['headers']['Content-Disposition']));
             test_assert_true(str_contains($afterPrune['body'],'No file was downloaded.'));
-            test_assert_true(str_contains($afterPrune['body'],'href="'.$history.'"'));
+            test_assert_true(str_contains($afterPrune['body'],'href="'.$history.'?stock=low&amp;q=Blue&amp;list_before=4"'));
+            $resumed=$send('GET',$history.$return);
+            test_assert_same(200,$resumed['status']);
+            test_assert_true(str_contains($resumed['body'],'href="'.$variant.'?before=4&amp;stock=low&amp;q=Blue"'));
+            test_assert_same($pruned,stock_history_state($db));
         });
     },
     'Only audit records for the owned website product option and action can appear' => static function():void {

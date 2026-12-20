@@ -428,11 +428,26 @@ final class StoreProductsController
                 throw new DomainException('Invalid stock records selection.');
             }
             $context = $this->app->storeProducts()->stockHistoryWorkspace($customer, $service, $product, $variant, $actor, $before, $through);
+            // Return hints select only native list context, never a destination or source identity.
+            $return = [];
+            try {
+                if ($request->input('list_before') !== null) $return['before'] = $this->number($request->input('list_before'), 1);
+            } catch (DomainException) { /* Ignore a malformed optional list hint. */ }
+            /** @var mixed $stock */
+            $stock = $request->input('stock');
+            if (is_string($stock) && in_array($stock, ['out','low','unavailable'], true)) $return['stock'] = $stock;
+            /** @var mixed $search */
+            $search = $request->input('q');
+            if (is_string($search) && mb_check_encoding($search, 'UTF-8') && mb_strlen($search, 'UTF-8') <= 80
+                && preg_match('/[\x00-\x1F\x7F]/', $search) !== 1 && trim($search) !== '') $return['q'] = trim($search);
+            $historyQuery = $return;
+            if (isset($historyQuery['before'])) { $historyQuery['list_before'] = $historyQuery['before']; unset($historyQuery['before']); }
             if ($download) {
                 if ($through !== null && is_string($pageKey)) {
                     $currentKey = self::stockHistoryPageKey($context['history'] ?? null, $service, $product, $variant, $before, $through);
                     if ($currentKey === null || !hash_equals($currentKey, $pageKey)) {
-                        $refresh = $variantPath . '/stock-history' . ($before === null ? '' : '?before=' . $before);
+                        $refreshQuery = ($before === null ? [] : ['before'=>$before]) + $historyQuery;
+                        $refresh = $variantPath . '/stock-history' . ($refreshQuery === [] ? '' : '?' . http_build_query($refreshQuery, '', '&', PHP_QUERY_RFC3986));
                         return $this->app->render('customer/store-stock-history-unavailable',
                             ['variantPath'=>$variantPath, 'stockHistoryRefresh'=>$refresh], 409)->withHeaders($headers);
                     }
@@ -442,25 +457,13 @@ final class StoreProductsController
                     'Content-Disposition'=>'attachment; filename="store-stock-history-' . $variant . '.txt"',
                 ]);
             }
-            // Return hints select only native list context, never a destination or source identity.
-            $return = [];
-            try {
-                if ($request->input('list_before') !== null) $return['before'] = $this->number($request->input('list_before'), 1);
-            } catch (DomainException) { /* Ignore a malformed optional list hint. */ }
-            $stock = $request->input('stock');
-            if (is_string($stock) && in_array($stock, ['out','low','unavailable'], true)) $return['stock'] = $stock;
-            $search = $request->input('q');
-            if (is_string($search) && mb_check_encoding($search, 'UTF-8') && mb_strlen($search, 'UTF-8') <= 80
-                && preg_match('/[\x00-\x1F\x7F]/', $search) !== 1 && trim($search) !== '') $return['q'] = trim($search);
             $context['variantListSuffix'] = $return === [] ? '' : '?' . http_build_query($return, '', '&', PHP_QUERY_RFC3986);
-            $historyQuery = $return;
-            if (isset($historyQuery['before'])) { $historyQuery['list_before'] = $historyQuery['before']; unset($historyQuery['before']); }
             $context['historyQuery'] = $historyQuery;
             $through = CustomerSupportGrants::id($context['historyThrough'] ?? null);
             $pageKey = $through === null ? null
                 : self::stockHistoryPageKey($context['history'] ?? null, $service, $product, $variant, $before, $through);
             $context['stockHistoryDownload'] = $pageKey === null ? null
-                : ['download'=>'1'] + ($before === null ? [] : ['before'=>$before]) + ['through'=>$through, 'page'=>$pageKey];
+                : ['download'=>'1'] + ($before === null ? [] : ['before'=>$before]) + ['through'=>$through, 'page'=>$pageKey] + $historyQuery;
             $context['variantsPath'] = '/services/' . $service . '/store/products/' . $product . '/variants';
             $context['variantPath'] = $context['variantsPath'] . '/' . $variant;
             $context['historyPath'] = $context['variantPath'] . '/stock-history';
