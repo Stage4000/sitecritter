@@ -5,6 +5,7 @@ if (($template ?? null) === 'customer/store-estimate-detail' && isset($scope) &&
     [$currentCopyId, $entry, $estimate, $estimateCopyView, $estimateHeading] = $scope('currentCopyId', 'entry', 'estimate', 'estimateCopyView', 'estimateHeading');
     [$estimatePath, $estimatesPath, $formKey, $hasMessage, $isolatedSiteNavigationSection] = $scope('estimatePath', 'estimatesPath', 'formKey', 'hasMessage', 'isolatedSiteNavigationSection');
     [$line, $lines, $listSuffix, $message, $nextCopyBefore] = $scope('line', 'lines', 'listSuffix', 'message', 'nextCopyBefore');
+    [$fixedCopyReviewLines, $lineKey] = $scope('fixedCopyReviewLines', 'lineKey');
     [$notice, $paused, $productsPath, $quotesPath, $service] = $scope('notice', 'paused', 'productsPath', 'quotesPath', 'service');
     [$settingsPath, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
     [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
@@ -16,7 +17,11 @@ if (($template ?? null) === 'customer/store-estimate-detail' && isset($scope) &&
     [$storeWorkspaceTabs, $totalMinor, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('storeWorkspaceTabs', 'totalMinor', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
-?><?php $estimateHeading = 'Working estimate ' . $estimate['id']; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+?><?php
+$estimateHeading = 'Working estimate ' . $estimate['id'];
+$fixedCopyReviewLines = array_filter($lines, static fn (array $line): bool => in_array($line['source_status'], ['changed', 'unavailable'], true));
+require __DIR__ . '/partials/store-estimate-start.php';
+?>
     <nav aria-label="Estimate actions">
         <a class="site-link" href="<?= e($estimatesPath . ($listSuffix ?? '')) ?>"><?= ($listSuffix ?? '') !== '' ? 'Back to estimate results' : 'All multi-item estimates' ?></a>
         <a class="site-link" href="<?= e($estimatePath) ?>/items/new">Add an item</a>
@@ -37,8 +42,8 @@ if (($template ?? null) === 'customer/store-estimate-detail' && isset($scope) &&
         <p id="estimate-quantity-help">Enter whole units. Save working estimate updates all entered quantities together. Save fixed copy includes those entries in the copy.</p>
         <?php if ($lines === []): ?><div class="card card-body mb-3"><p class="mb-0">No items yet. Save any name or notes edits, then choose Add an item.</p></div><?php endif; ?>
         <ol class="list-unstyled estimate-list">
-            <?php foreach ($lines as $line): ?><li class="card card-body estimate-line" data-estimate-line="<?= e((string) $line['id']) ?>">
-                <h3 class="h5"><?= e($line['product_name']) ?><?php if ($line['variant_name'] !== null): ?> · <?= e($line['variant_name']) ?><?php endif; ?></h3>
+            <?php foreach ($lines as $lineKey => $line): ?><li class="card card-body estimate-line" data-estimate-line="<?= e((string) $line['id']) ?>">
+                <h3 class="h5"<?= isset($fixedCopyReviewLines[$lineKey]) ? ' id="estimate-item-' . (int) $line['id'] . '" tabindex="-1"' : '' ?>><?= e($line['product_name']) ?><?php if ($line['variant_name'] !== null): ?> · <?= e($line['variant_name']) ?><?php endif; ?></h3>
                 <p>Recorded SKU: <?= e($line['sku'] !== '' ? $line['sku'] : 'Not recorded') ?> · Saved unit price <?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['unit_price_minor'])) ?> USD</p>
                 <?php if ($line['source_status'] === 'changed'): ?><p class="estimate-warning"><strong>Catalog terms changed.</strong> Review the current terms before changing this quantity or saving a fixed copy.</p>
                 <?php elseif ($line['source_status'] === 'unavailable'): ?><p class="estimate-warning"><strong>The current item needs attention.</strong> Review it, or remove this line if it is no longer available.</p>
@@ -63,6 +68,19 @@ if (($template ?? null) === 'customer/store-estimate-detail' && isset($scope) &&
             <p class="h3"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($totalMinor)) ?> USD</p>
             <p>Totals above show saved working values. A Save action checks and includes the entries in this form.</p>
             <div role="status" aria-atomic="true"><p class="mt-2" id="estimate-quantity-preview" hidden></p></div>
+            <?php if ($fixedCopyReviewLines !== []): ?>
+                <section class="estimate-warning mb-3" aria-labelledby="estimate-copy-readiness">
+                    <h3 class="h5" id="estimate-copy-readiness">Review items before creating a new fixed copy</h3>
+                    <p>This is based on the catalog when this page opened. Existing fixed copies stay unchanged. You can still save working details without changing these item quantities.</p>
+                    <ul class="list-unstyled mb-0">
+                        <?php foreach ($fixedCopyReviewLines as $line): ?>
+                            <li><a class="site-link estimate-action" href="#estimate-item-<?= (int) $line['id'] ?>">
+                                <?= $line['source_status'] === 'changed' ? 'Changed terms:' : 'Needs attention:' ?> <?= e($line['product_name']) ?><?php if ($line['variant_name'] !== null): ?> · <?= e($line['variant_name']) ?><?php endif; ?>
+                            </a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+            <?php endif; ?>
             <div class="d-flex flex-wrap gap-3">
                 <button class="btn btn-outline-primary estimate-action" name="intent" value="draft" type="submit">Save working estimate</button>
                 <?php if ($lines !== []): ?><button class="btn btn-primary estimate-action" name="intent" value="copy" type="submit">Save fixed copy</button><?php endif; ?>

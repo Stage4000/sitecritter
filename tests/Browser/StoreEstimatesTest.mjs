@@ -213,6 +213,54 @@ test('price changes are compared and accepted explicitly before a new copy while
     noCommerce(responses.at(-1).state);await fits(review);
 });
 
+test('a fixed-copy readiness summary locates both item blockers without changing saved estimates',{timeout:45000},async t=>{
+    const {page,fixture,responses,posts}=await environment(t,320,false);
+    await seed(fixture);await create(page);
+    await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');
+    const readiness=page.getByRole('region',{name:'Review items before creating a new fixed copy',exact:true});
+    assert.equal(await readiness.count(),0);
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+    await page.getByRole('heading',{name:'Fixed estimate copy 1'}).waitFor();
+    const original=responses.at(-1).state.website_store_estimate_copy_lines;
+
+    await page.goto(origin+estimates+'/1');
+    await page.getByLabel('Private notes (optional)').fill('Save this working note');
+    assert.equal((await fixture({method:'POST',path:base+'/products/2',form:{...product,name:'Pen',sku:'PEN',price:'0.25',revision:'1'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/1',form:{...option,stock_quantity:'0',revision:'1'}})).status,302);
+    const saved=(await fixture({path:estimates+'/1'})).state;
+    // Submit the older, clean page after the catalog changed. The transaction must still reject and roll back.
+    assert.equal(await readiness.count(),0);
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+    await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,409);
+    assert.deepEqual(responses.at(-1).state,saved);
+
+    await page.goto(origin+estimates+'/1');
+    await page.getByLabel('Private notes (optional)').fill('Save this working note');
+    const count=posts.length;
+    const links=readiness.getByRole('link');
+    assert.deepEqual((await links.allTextContents()).map(s=>s.trim().replace(/\s+/g,' ')),
+        ['Needs attention: Office mug · Blue','Changed terms: Pen']);
+    for(const [link,heading] of [[links.nth(0),'Office mug · Blue'],[links.nth(1),'Pen']]){
+        const fragment=await link.getAttribute('href');
+        await Promise.all([page.waitForURL(url=>url.hash===fragment),keyboard(page,link)]);
+        assert.equal(await page.evaluate(()=>document.activeElement.textContent.trim()),heading);
+        assert.equal(await page.getByLabel('Private notes (optional)').inputValue(),'Save this working note');
+    }
+    assert.equal(posts.length,count);
+    assert.deepEqual((await fixture({path:estimates+'/1'})).state,saved);
+    await fits(page);
+
+    const denied=await fixture({path:estimates+'/1',roles:['support']});
+    assert.equal(denied.status,404);
+    assert.doesNotMatch(denied.body,/Review items before creating a new fixed copy/);
+    await keyboard(page,page.getByRole('button',{name:'Save working estimate',exact:true}));
+    await page.getByText('Saved working version 4.',{exact:false}).waitFor();
+    assert.equal(await page.getByLabel('Private notes (optional)').inputValue(),'Save this working note');
+    assert.equal(responses.at(-1).state.website_store_estimate_copies.length,1);
+    assert.deepEqual(responses.at(-1).state.website_store_estimate_copy_lines,original);
+});
+
 test('terms review does not compare an item total for more units than recorded stock',async t=>{
     const {page,context,fixture}=await environment(t,320,false);
     await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');
