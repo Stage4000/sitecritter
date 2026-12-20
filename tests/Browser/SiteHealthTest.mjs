@@ -757,9 +757,9 @@ for (const width of [320, 1280]) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
         for (const [mode, label, anchor] of [
-            ['missing','Connect a domain','primary-domain'],
-            ['no-primary','Review connected domains','domains'],
-            ['ambiguous-primary','Review connected domains','domains'],
+            ['missing','Set up a domain for HTTPS','primary-domain'],
+            ['no-primary','Review the primary domain for HTTPS','domains'],
+            ['ambiguous-primary','Review the primary domain for HTTPS','domains'],
         ]) {
             activeFixture = mode;
             await page.goto(origin + '/services/51?fixture=' + mode);

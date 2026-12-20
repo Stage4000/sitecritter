@@ -206,9 +206,9 @@ return [
         ]];
         $first = ['id'=>7, 'is_primary'=>false, 'domain_name'=>'other.example.test'];
         $second = ['id'=>8, 'is_primary'=>true, 'domain_name'=>'new.example.test'];
-        foreach ([[[], 'Connect a domain', '#primary-domain', 'Connect a domain before'],
-            [[$first], 'Review connected domains', '#domains', 'Choose one primary domain before'],
-            [[['is_primary'=>true] + $first, $second], 'Review connected domains', '#domains', 'single primary domain']]
+        foreach ([[[], 'Set up a domain for HTTPS', '#primary-domain', 'Connect a domain before'],
+            [[$first], 'Review the primary domain for HTTPS', '#domains', 'Choose one primary domain before'],
+            [[['is_primary'=>true] + $first, $second], 'Review the primary domain for HTTPS', '#domains', 'single primary domain']]
             as [$domains, $label, $anchor, $explanation]) {
             $service['domains'] = $domains;
             $https = $policy->checks($service)[1];

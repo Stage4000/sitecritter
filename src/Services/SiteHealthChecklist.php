@@ -90,7 +90,7 @@ final class SiteHealthChecklist
         $sslState = 'unknown';
         $needsPrimaryForHttps = $exactWebsiteRecord && $domain === null;
         $sslAction = $needsPrimaryForHttps
-            ? ($savedDomains === [] ? 'Connect a domain' : 'Review connected domains')
+            ? ($savedDomains === [] ? 'Set up a domain for HTTPS' : 'Review the primary domain for HTTPS')
             : 'Review SSL details';
         $sslText = match (true) {
             $ambiguousPrimary => 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.',
