@@ -498,9 +498,14 @@ final class BuilderAuthoredCatalog
 
     public static function css(string $rendered): string
     {
+        preg_match_all('/data-layout="([a-z0-9_-]+)"/', $rendered, $matches);
+        $layouts = array_fill_keys($matches[1], true);
         $families = [];
         foreach (self::sections() as $design) {
-            if (isset(self::PROVIDERS[(string) $design['source_family']]) && str_contains($rendered, 'data-layout="' . $design['id'] . '"')) $families[(string) $design['source_family']] = true;
+            $family = (string) $design['source_family'];
+            if (isset(self::PROVIDERS[$family], $layouts[(string) $design['id']])) {
+                $families[$family] = true;
+            }
         }
         $css = '[data-builder-block] [data-builder-authored-design].row{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:0;padding-inline:0}'
             . '[data-builder-block] .shell[data-builder-authored-design].row{margin-inline:auto}'
@@ -508,8 +513,40 @@ final class BuilderAuthoredCatalog
             . '[data-builder-authored-design][tabindex]:focus-visible{outline:3px solid var(--builder-ink);outline-offset:4px}';
         foreach (array_keys($families) as $family) {
             $provider = self::PROVIDERS[$family];
-            $css .= $provider::css();
+            $css .= self::pageStyles($provider::css(), $layouts);
         }
         return $css;
+    }
+
+    /**
+     * The catalog providers emit individual rules as single lines. Only
+     * specialize a whole rule rooted in a positive layout selector. Keep
+     * lists of selectors, multiline rules, at-rules and shared styles intact.
+     * Never insert markup or a user-supplied value into the stylesheet.
+     *
+     * @param array<array-key,true> $layouts
+     */
+    private static function pageStyles(string $css, array $layouts): string
+    {
+        $attribute = '\[data-layout="[a-z0-9_-]+"\]';
+        $scope = '(?:' . $attribute . '|:is\(' . $attribute . '(?:,' . $attribute . ')+\))';
+        $rule = '~(?:\A|(?<=[{}]\n))([ \t]*\[data-builder-block\])(' . $scope . ')([^,{}\r\n]*\{[^{}\r\n]*\}[ \t]*)(?=\n|\z)~';
+
+        return preg_replace_callback($rule, static function (array $rule) use ($layouts): string {
+            preg_match_all('/\[data-layout="([a-z0-9_-]+)"\]/', $rule[2], $selectors);
+            $keep = [];
+            foreach ($selectors[1] as $i => $layout) {
+                if (isset($layouts[$layout])) {
+                    $keep[] = $selectors[0][$i];
+                }
+            }
+            if ($keep === []) {
+                return '';
+            }
+            if (count($keep) === count($selectors[0])) {
+                return $rule[0];
+            }
+            return $rule[1] . ':is(' . implode(',', $keep) . ')' . $rule[3];
+        }, $css) ?? $css;
     }
 }
