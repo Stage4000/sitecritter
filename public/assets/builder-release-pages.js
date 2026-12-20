@@ -75,11 +75,67 @@ function changeTour(template, pages, visit, startId) {
     return {controls, first, show};
 }
 
+// Selection posts the editor too, so the server can make the same check
+// without JavaScript. Never carry approval past a change to the review.
+function guardApproval(workspace) {
+    const form = workspace.querySelector('#release-edit');
+    const rules = form.querySelector('#redirect-rules');
+    const exclusions = [...form.querySelectorAll('[name="omitted[]"]')];
+    const confirm = form.elements.namedItem('confirm');
+    const publish = workspace.querySelector('[value=publish]');
+    const summary = workspace.querySelector('.site-builder-release-summary');
+    const next = summary.querySelector('.release-next');
+    const hold = summary.querySelector('[data-review-hold]');
+    const notice = workspace.querySelector('[data-approval-hold]');
+    const message = form.querySelector('.release-edit-state');
+    const cover = workspace.querySelector('.release-cover');
+    let recheck = false;
+    let previousState;
+
+    function update() {
+        const dirty = rules.value !== rules.defaultValue || exclusions.some(box => box.checked !== box.defaultChecked);
+        const paused = dirty || recheck;
+        if (paused) confirm.checked = false;
+        publish.disabled = confirm.disabled = paused;
+        const state = dirty ? 'edited' : recheck ? 'stale' : 'saved';
+        if (state === previousState) return;
+        previousState = state;
+        next.hidden = paused;
+        summary.toggleAttribute('data-paused', paused);
+        notice.hidden = hold.hidden = !paused;
+        summary.setAttribute('aria-labelledby', paused ? 'release-hold-state' : 'builder-release-state');
+        const reminder = dirty ? 'Save this draft to include your changes in the review.' : '';
+        if (message.textContent !== reminder) message.textContent = reminder;
+        if (!paused) return;
+        hold.querySelector('h2').textContent = dirty ? 'Unsaved redirects or page exclusions' : 'Check the latest saved version';
+        notice.querySelector('strong').textContent = dirty ? 'Save your redirects and page exclusions before approving.'
+            : 'Recheck the saved website before you approve it.';
+        for (const link of [hold.querySelector('a'), notice.querySelector('a')]) {
+            link.href = dirty ? '#redirect-draft' : '#saved-link-checks';
+            link.textContent = dirty ? 'Review unsaved edits' : 'Go to link checks';
+        }
+    }
+
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    window.addEventListener('pageshow', update);
+    update();
+    return code => {
+        if ([403, 404, 409].includes(code)) {
+            recheck = true;
+            if (cover) cover.hidden = true;
+            update();
+        }
+    };
+}
+
 function setupReview(launch) {
     const root = launch.closest('.release-pages');
     const find = selector => root.querySelector(selector);
     const list = find('#release-page-list');
     if (!list) return;
+    const workspace = root.closest('.publication-workspace');
+    const holdReview = guardApproval(workspace);
     const status = find('.release-view-status');
     const views = find('[data-release-views]');
     const compare = find('[data-release-compare]');
@@ -96,13 +152,40 @@ function setupReview(launch) {
     };
     const count = find('.release-view-count');
     const visited = new Set();
+    const walk = workspace.querySelector('[data-review-walk]');
+    const progress = workspace.querySelector('.release-cover-progress');
+    const gallery = workspace.querySelector('[data-preview-pages]');
+    const continueReview = workspace.querySelector('[data-review-next]');
+    const heading = workspace.querySelector('#builder-release-state');
+    const finish = workspace.querySelector('[data-finish-review]');
     let viewer;
     let size = 'list';
     let request, site, pages, notice = '';
 
+    function updateProgress() {
+        const text = visited.size + ' of ' + source.paths.size + ' viewed';
+        count.hidden = !visited.size;
+        count.textContent = text;
+        const complete = visited.size > 0 && visited.size === source.paths.size;
+        if (continueReview) {
+            heading.textContent = complete ? 'All pages viewed' : visited.size ? 'Preview in progress' : 'Ready for your review';
+            continueReview.hidden = !complete;
+            gallery.textContent = visited.size ? 'Saved pages' : 'Preview pages first';
+        }
+        if (finish) {
+            finish.hidden = !visited.size;
+            finish.textContent = text;
+        }
+        if (!walk) return;
+        progress.hidden = !visited.size;
+        progress.textContent = text;
+        walk.querySelector('span').textContent = !visited.size ? 'Open site preview'
+            : visited.size < source.paths.size ? 'Resume preview' : 'Preview again';
+    }
+
     function clearVisits() {
         visited.clear();
-        count.hidden = true;
+        updateProgress();
         for (const mark of root.querySelectorAll('.release-viewed')) mark.hidden = true;
     }
 
@@ -113,8 +196,7 @@ function setupReview(launch) {
             startId: page, startWidth: page && size !== 'list' ? size : 'fit', startCompared: trigger === compare,
             onView(id) {
                 find('#release-page-' + id + ' .release-viewed').hidden = false;
-                count.hidden = false;
-                count.textContent = visited.size + ' of ' + source.paths.size + ' viewed';
+                updateProgress();
             },
             onReview() {
                 const checks = document.getElementById('saved-link-checks');
@@ -122,10 +204,22 @@ function setupReview(launch) {
                 checks.scrollIntoView({block: 'start'});
             },
             onUnavailable(code) {
-                if (size === 'list') return clearVisits();
-                unavailable(code);
-                return page && !createTour ? find('[data-release-view=list]') : trigger;
+                if (size === 'list') {
+                    holdReview(code);
+                    clearVisits();
+                } else unavailable(code);
+                if (trigger === walk && walk.closest('[hidden]')) return workspace.querySelector('[data-review-hold] a');
+                return page && !createTour && trigger !== walk ? find('[data-release-view=list]') : trigger;
             },
+        });
+    }
+    if (walk) {
+        walk.hidden = false;
+        walk.addEventListener('click', () => {
+            // Begin on the homepage. On return, skip viewed pages regardless
+            // of the list filter, and revalidate the whole snapshot every time.
+            const next = visited.size ? [...source.paths.keys()].find(id => !visited.has(id)) : undefined;
+            preview(walk, next);
         });
     }
     launch.hidden = false;
@@ -243,6 +337,7 @@ function setupReview(launch) {
     }
 
     function unavailable(code) {
+        holdReview(code);
         clearVisits();
         reset();
         notice = code === 409 ? 'This website changed. Recheck saved pages to see the latest version.'
@@ -282,7 +377,7 @@ function setupReview(launch) {
         button.addEventListener('click', () => choose(button.dataset.releaseView));
     }
     views.hidden = false;
-    root.closest('.publication-workspace').querySelector('[data-preview-pages]')?.addEventListener('click', event => {
+    gallery?.addEventListener('click', event => {
         // Preserve fragment navigation, heading focus and opening in another tab.
         if (size === 'list' && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
             choose(root.clientWidth < 600 ? '390' : '1200');

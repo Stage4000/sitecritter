@@ -31,6 +31,11 @@ final class BuilderPublicationView
         $serviceType = self::text($service['service_type'] ?? null);
         $draftRevision = self::integer($draft['revision'] ?? null);
         $draftRules = $draft['rules_text'];
+        // HTML removes a single newline immediately after the textarea tag.
+        $rulesText = $submitted['rules'] ?? $draftRules;
+        if (str_starts_with($rulesText, "\n") || str_starts_with($rulesText, "\r")) {
+            $rulesText = "\n" . $rulesText;
+        }
         $selectedId = self::text($draft['selected_release_id'] ?? null);
         $savedOmitted = self::omissions($draft['omitted_json']);
         $omitted = $submitted['omitted'] ?? $savedOmitted;
@@ -63,9 +68,16 @@ final class BuilderPublicationView
         $canPreviewWebsite = $canSelect && ($service['status'] ?? null) === 'active'
             && !isset($service['parent_hold_service_id']) && in_array('customer', $roles, true)
             && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
-            && ($actor['support_mode'] ?? null) !== 'admin_switch'
+            && ($actor['support_mode'] ?? null) !== 'admin_switch' && !($context['in_customer_support'] ?? false)
             && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
+        $customerId = self::integer($actor['customer_id'] ?? null);
+        $showCover = $canPreviewWebsite && $selected_error === null && isset($nextPagePaths['/'])
+            && $customerId > 0 && self::integer($service['customer_id'] ?? null) === $customerId
+            && ($reviewSite['customer_id'] ?? null) === $customerId && ($reviewSite['service_id'] ?? null) === $serviceId
+            && ($reviewSite['website_id'] ?? null) === self::integer($website['id'] ?? null);
         $alreadySelected = $checked && $selected_error === null && $candidateId === $selectedId;
+        $previewMatches = ($context['preview_matches'] ?? false) === true;
+        $startPreview = $showCover && !$alreadySelected && !$previewMatches && $releaseIssues === [];
         // Only acknowledge the submitted version here if the fresh review
         // still matches it. New edits and link warnings keep their own actions.
         $selectionReceipt = $alreadySelected && $releaseIssues === [] && $submitted === null
@@ -170,99 +182,144 @@ final class BuilderPublicationView
                 Back to Builder
             </a>
             <h1>Review saved website</h1>
-            <p><?= self::escape($websiteName) ?> · Only saved changes are included.</p>
+            <p><?php if (!$showCover): ?><?= self::escape($websiteName) ?> · <?php endif; ?>Only saved changes are included.</p>
         </div>
         <img src="/assets/scenes/sitecritter-release-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy">
     </header>
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?></div><?php endif; ?>
     <?php if ($publication_notice !== null && !$selectionReceipt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
+    <?php if ($canPreviewWebsite): ?><link rel="stylesheet" href="/assets/builder-release-pages.css?v=4"><?php endif; ?>
     <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
         data-needs-review="<?= !$checked || $submitted !== null || $selected_error !== null ? 'true' : 'false' ?>">
-        <div class="release-next">
-            <?php if ($selected_error !== null): ?>
-                <h2 id="builder-release-state">Check your release history</h2>
-                <a href="#release-history">See recovery options</a>
-            <?php elseif ($submitted !== null): ?>
-                <h2 id="builder-release-state">Your redirect edits are unsaved</h2>
-                <a href="#redirect-draft">Return to your edits</a>
-            <?php elseif ($savedPages === []): ?>
-                <h2 id="builder-release-state">Start with a homepage</h2>
-                <a href="/services/<?= $serviceId ?>/builder/pages/create#design">Create your first page</a>
-            <?php elseif ($prioritizeLinks): ?>
-                <h2 id="builder-release-state"><?= $blockingCount ?> saved <?= $blockingCount === 1 ? 'link needs' : 'links need' ?> review</h2>
-                <a href="#saved-link-checks">See what needs fixing</a>
-            <?php elseif (!$checked): ?>
-                <h2 id="builder-release-state">Review needs attention</h2>
-                <a href="#saved-link-checks">See what needs fixing</a>
-            <?php elseif ($releaseIssues !== []): ?>
-                <h2 id="builder-release-state"><?= $issueCount ?> <?= $issueCount === 1 ? 'link uses a redirect' : 'links use redirects' ?></h2>
-                <a href="#saved-link-checks">Inspect links</a>
-            <?php elseif ($alreadySelected): ?>
-                <h2 id="builder-release-state" class="release-selected">
-                    <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="m6 12 4 4 8-8"/>
-                    </svg>
-                    <?php if ($selectionReceipt): ?><span role="status">Checked release selected</span>
-                    <?php else: ?>This version is already selected<?php endif; ?>
-                </h2>
-                <a href="/services/<?= $serviceId ?>#site-health">View launch checklist</a>
-            <?php elseif (($context['preview_matches'] ?? false) === true): ?>
-                <h2 id="builder-release-state">This version matches your preview</h2>
-                <a href="#saved-link-checks">Continue to link checks</a>
-            <?php else: ?>
-                <h2 id="builder-release-state">Ready for your review</h2>
-                <a href="#release-saved-pages" data-preview-pages>Preview pages first</a>
+        <div class="release-overview">
+            <?php if ($showCover):
+                $photo = BuilderReleaseCover::picture($candidate['files'] ?? null); ?>
+                <div class="release-cover">
+                    <?php if ($photo !== null): ?>
+                        <img src="<?= self::escape($photo) ?>" decoding="async" alt="">
+                    <?php else: ?>
+                        <svg class="release-cover-art" width="330" height="220" viewBox="0 0 330 220" fill="none" aria-hidden="true">
+                            <g transform="rotate(-12 165 110)" stroke="currentColor" stroke-linejoin="round" stroke-width="2">
+                                <rect x="102" y="18" width="200" height="134" rx="11" fill="currentColor" fill-opacity=".1"/>
+                                <path d="M102 41h200m-181-12h1m8 0h1m8 0h1" stroke-linecap="round" stroke-width="3"/>
+                                <path d="M119 66h65m-65 12h49m-49 12h58m-58 18h26" stroke-linecap="round" stroke-width="5"/>
+                                <rect x="199" y="56" width="87" height="73" rx="6"/>
+                                <path d="m199 108 24-24 28 28 13-13 22 22"/><circle cx="262" cy="74" r="7"/>
+                            </g>
+                        </svg>
+                    <?php endif; ?>
+                    <div class="release-cover-progress" hidden></div>
+                    <div class="release-cover-caption">
+                        <strong dir="auto"><?= self::escape($websiteName) ?></strong>
+                        <button type="button" data-review-walk aria-haspopup="dialog" hidden>
+                            <span>Open site preview</span>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+                        </button>
+                    </div>
+                </div>
             <?php endif; ?>
+            <div class="release-decision">
+                <div class="release-next">
+                    <?php if ($selected_error !== null): ?>
+                        <h2 id="builder-release-state">Check your release history</h2>
+                        <a href="#release-history">See recovery options</a>
+                    <?php elseif ($submitted !== null): ?>
+                        <h2 id="builder-release-state">Your redirect edits are unsaved</h2>
+                        <a href="#redirect-draft">Return to your edits</a>
+                    <?php elseif ($savedPages === []): ?>
+                        <h2 id="builder-release-state">Start with a homepage</h2>
+                        <a href="/services/<?= $serviceId ?>/builder/pages/create#design">Create your first page</a>
+                    <?php elseif ($prioritizeLinks): ?>
+                        <h2 id="builder-release-state"><?= $blockingCount ?> saved <?= $blockingCount === 1 ? 'link needs' : 'links need' ?> review</h2>
+                        <a href="#saved-link-checks">See what needs fixing</a>
+                    <?php elseif (!$checked): ?>
+                        <h2 id="builder-release-state">Review needs attention</h2>
+                        <a href="#saved-link-checks">See what needs fixing</a>
+                    <?php elseif ($releaseIssues !== []): ?>
+                        <h2 id="builder-release-state"><?= $issueCount ?> <?= $issueCount === 1 ? 'link uses a redirect' : 'links use redirects' ?></h2>
+                        <a href="#saved-link-checks">Inspect links</a>
+                    <?php elseif ($alreadySelected): ?>
+                        <h2 id="builder-release-state" class="release-selected">
+                            <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m6 12 4 4 8-8"/>
+                            </svg>
+                            <?php if ($selectionReceipt): ?><span role="status">Checked release selected</span>
+                            <?php else: ?>This version is already selected<?php endif; ?>
+                        </h2>
+                        <a href="/services/<?= $serviceId ?>#site-health">View launch checklist</a>
+                    <?php elseif ($previewMatches): ?>
+                        <h2 id="builder-release-state">This version matches your preview</h2>
+                        <a href="#saved-link-checks">Continue to link checks</a>
+                    <?php else: ?>
+                        <h2 id="builder-release-state">Ready for your review</h2>
+                        <?php if ($startPreview): ?>
+                            <a href="#saved-link-checks" data-review-next hidden>Continue to link checks</a>
+                        <?php else: ?>
+                            <a href="#release-saved-pages" data-preview-pages>Preview pages first</a>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+                <?php if ($canPreviewWebsite): ?>
+                    <div class="release-next" data-review-hold hidden>
+                        <h2 id="release-hold-state"></h2>
+                        <a href="#redirect-draft"></a>
+                    </div>
+                <?php endif; ?>
+                <?php if ($checked): ?>
+                    <ul class="release-counts" aria-label="Checked release contents">
+                        <li><strong><?= $pageCount ?></strong> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</li>
+                        <li><strong><?= $redirectCount ?></strong> <?= $redirectCount === 1 ? 'redirect' : 'redirects' ?></li>
+                        <?php if ($comparePages && !$alreadySelected): ?>
+                            <?php if (!$outputOnly || $added + $updated + $removed > 0): ?>
+                                <li class="release-changes"><span>Page edits vs. selection</span> · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
+                            <?php endif; ?>
+                            <?php if ($outputOnly > 0): ?>
+                                <li><a href="#release-output">See changes on <?= count($changedAreas) ?> <?= count($changedAreas) === 1 ? 'page' : 'pages' ?></a></li>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </ul>
+                <?php endif; ?>
+                <?php if ($originChanged || $affected !== []): ?>
+                    <div class="release-impact<?= $uncovered || $originChanged ? ' needs-review' : '' ?>">
+                        <strong>
+                            <?php if ($originChanged): ?>The website address will change
+                            <?php elseif ($uncovered): ?><?= $uncovered ?> previous <?= $uncovered === 1 ? 'address has' : 'addresses have' ?> no destination
+                            <?php else: ?><?= count($affected) ?> previous <?= count($affected) === 1 ? 'address will change' : 'addresses will change' ?>
+                            <?php endif; ?>
+                        </strong>
+                        <a href="#release-addresses">Review address changes</a>
+                    </div>
+                <?php endif; ?>
+                <dl class="release-review-status" aria-label="Website release status">
+                    <?php if ($reviewOrigin !== null): ?>
+                    <div>
+                        <dt>Website address</dt>
+                        <dd><span><?= self::escape($reviewOrigin) ?></span></dd>
+                    </div>
+                    <?php endif; ?>
+                    <div>
+                        <?php if ($alreadySelected && $submitted === null && $releaseIssues === []): ?>
+                            <dt>Next step</dt>
+                            <dd>Review your domain, HTTPS and backups.</dd>
+                        <?php else: ?>
+                            <dt>Current selection</dt>
+                            <dd><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : (!$checked ? 'A saved release is selected' : ($alreadySelected ? 'The reviewed release is selected' : 'A different release is selected'))) ?></dd>
+                        <?php endif; ?>
+                    </div>
+                </dl>
+                <p class="release-scope"><?= $selectionReceipt
+                    ? 'This selects the saved files and redirects. Activating hosting and deploying the live site are separate steps.'
+                    : 'Selecting a release does not activate hosting or check the live site.' ?></p>
+            </div>
         </div>
-        <?php if ($checked): ?>
-            <ul class="release-counts" aria-label="Checked release contents">
-                <li><strong><?= $pageCount ?></strong> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</li>
-                <li><strong><?= $redirectCount ?></strong> <?= $redirectCount === 1 ? 'redirect' : 'redirects' ?></li>
-                <?php if ($comparePages && !$alreadySelected): ?>
-                    <?php if (!$outputOnly || $added + $updated + $removed > 0): ?>
-                        <li class="release-changes"><span>Page edits vs. selection</span> · <?= $added ?> added · <?= $updated ?> updated · <?= $removed ?> removed</li>
-                    <?php endif; ?>
-                    <?php if ($outputOnly > 0): ?>
-                        <li><a href="#release-output">See changes on <?= count($changedAreas) ?> <?= count($changedAreas) === 1 ? 'page' : 'pages' ?></a></li>
-                    <?php endif; ?>
-                <?php endif; ?>
-            </ul>
-        <?php endif; ?>
-        <?php if ($originChanged || $affected !== []): ?>
-            <div class="release-impact<?= $uncovered || $originChanged ? ' needs-review' : '' ?>">
-                <strong>
-                    <?php if ($originChanged): ?>The website address will change
-                    <?php elseif ($uncovered): ?><?= $uncovered ?> previous <?= $uncovered === 1 ? 'address has' : 'addresses have' ?> no destination
-                    <?php else: ?><?= count($affected) ?> previous <?= count($affected) === 1 ? 'address will change' : 'addresses will change' ?>
-                    <?php endif; ?>
-                </strong>
-                <a href="#release-addresses">Review address changes</a>
-            </div>
-        <?php endif; ?>
-        <dl class="release-review-status" aria-label="Website release status">
-            <?php if ($reviewOrigin !== null): ?>
-            <div>
-                <dt>Website address</dt>
-                <dd><span><?= self::escape($reviewOrigin) ?></span></dd>
-            </div>
-            <?php endif; ?>
-            <div>
-                <?php if ($alreadySelected && $submitted === null && $releaseIssues === []): ?>
-                    <dt>Next step</dt>
-                    <dd>Review your domain, HTTPS and backups.</dd>
-                <?php else: ?>
-                    <dt>Current selection</dt>
-                    <dd><?= $selectedId === null ? 'No release selected' : ($selected_error !== null ? 'Selection needs attention' : (!$checked ? 'A saved release is selected' : ($alreadySelected ? 'The reviewed release is selected' : 'A different release is selected'))) ?></dd>
-                <?php endif; ?>
-            </div>
-        </dl>
-        <p class="release-scope"><?= $selectionReceipt
-            ? 'This selects the saved files and redirects. Activating hosting and deploying the live site are separate steps.'
-            : 'Selecting a release does not activate hosting or check the live site.' ?></p>
         <nav class="release-steps" aria-label="Publishing steps">
             <ol role="list">
-                <?php if (!$prioritizeLinks): ?><li><a href="#release-saved-pages">Saved pages</a></li><?php endif; ?>
+                <?php if ($startPreview): ?>
+                    <li><a href="#release-saved-pages" data-preview-pages>Preview pages first</a></li>
+                <?php elseif (!$prioritizeLinks): ?>
+                    <li><a href="#release-saved-pages">Saved pages</a></li>
+                <?php endif; ?>
                 <li><a href="#saved-link-checks" aria-label="Jump to saved link checks">Link checks</a></li>
                 <?php if ($prioritizeLinks): ?><li><a href="#release-saved-pages">Saved pages</a></li><?php endif; ?>
                 <li><?php if ($submitted !== null): ?><a href="#redirect-draft">Save or discard unsaved redirects</a>
@@ -293,8 +350,7 @@ final class BuilderPublicationView
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
                 <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
-                <link rel="stylesheet" href="/assets/builder-release-pages.css?v=3">
-                <script type="module" src="/assets/builder-release-pages.js?v=4"></script>
+                <script type="module" src="/assets/builder-release-pages.js?v=5"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
@@ -488,7 +544,7 @@ final class BuilderPublicationView
                             <?php else: ?>
                                 <strong>No destination</strong>
                                 <?php if (isset($moves[$path])): ?>
-                                    <button form="release-edit" class="btn btn-outline-secondary" type="submit" name="stage_move"
+                                    <button form="release-edit" class="btn btn-outline-secondary" type="submit" name="stage_move" formnovalidate
                                         value="<?= self::escape($moves[$path]['token']) ?>" formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">
                                         Draft redirect<span class="visually-hidden"> from <?= self::escape($path) ?></span> to <?= self::escape($moves[$path]['to']) ?>
                                     </button>
@@ -521,13 +577,14 @@ final class BuilderPublicationView
     </section>
     <?php endif; ?>
     <?php if (!$prioritizeLinks): ?><?= $linkCheckMarkup ?><?php endif; ?>
-    <?php if ($canSelect): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= self::escape((string) $serviceId) ?>/builder/releases">
+    <?php if ($canSelect): ?><section class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation">
         <h2 id="checked-release-confirmation" tabindex="-1"><?= $alreadySelected ? 'Keep or reselect this release' : 'Select this saved website release' ?></h2>
         <?php if ($alreadySelected): ?>
             <p>This release is already selected. No further action is needed here.</p>
         <?php endif; ?>
         <nav class="release-inventory" aria-label="Review before selecting">
             <a href="#release-saved-pages"><?= $pageCount ?> <?= $pageCount === 1 ? 'page' : 'pages' ?> included</a>
+            <?php if ($canPreviewWebsite): ?><small data-finish-review hidden></small><?php endif; ?>
             <?php if ($changedAreas !== []): ?>
                 <a href="#release-output">Review page changes</a>
             <?php endif; ?>
@@ -553,10 +610,16 @@ final class BuilderPublicationView
                 </ul>
             </details>
         <?php endif; ?>
-        <?= CsrfToken::input() ?><input type="hidden" name="revision" value="<?= self::escape((string) $draftRevision) ?>"><input type="hidden" name="candidate" value="<?= self::escape($candidateId) ?>">
-        <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this reviewed release.</label>
-        <button type="submit" name="action" value="publish" class="btn <?= $alreadySelected ? 'btn-outline-secondary' : 'btn-primary' ?>">Publish checked release</button>
-    </form><?php endif; ?>
+        <div class="release-pause" data-approval-hold hidden>
+            <strong></strong>
+            <a href="#redirect-draft">Review unsaved edits</a>
+        </div>
+        <input form="release-edit" type="hidden" name="candidate" value="<?= self::escape($candidateId) ?>">
+        <div class="release-approval">
+            <label><input form="release-edit" type="checkbox" name="confirm" value="1" required autocomplete="off"> I approve selecting this reviewed release.</label>
+            <button form="release-edit" type="submit" name="action" value="publish" class="btn <?= $alreadySelected ? 'btn-outline-secondary' : 'btn-primary' ?>">Publish checked release</button>
+        </div>
+    </section><?php endif; ?>
     <details class="release-review-advanced" id="redirect-draft-options" <?= $submitted !== null || $suggestions !== [] ? 'open' : '' ?>>
         <summary>Redirect draft and page exclusions</summary>
         <p>Use these settings when a page address changes or a page should be left out. Changes apply only after you save the draft and select a fresh reviewed release.</p>
@@ -596,24 +659,25 @@ final class BuilderPublicationView
                 <?php foreach ($suggestionChoices as $suggestionToken=>$suggestionLine): ?><option value="<?= self::escape($suggestionToken) ?>"><?= self::escape($suggestionLine) ?></option><?php endforeach; ?>
             </select>
             <p class="small mb-1" id="redirect-suggestion-help">Add a checked address change to the text below. Nothing is saved or published by this step.</p>
-            <button class="btn btn-secondary" type="submit" name="action" value="stage_suggestion" formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">Add to unsaved redirects</button>
+            <button class="btn btn-secondary" type="submit" name="action" value="stage_suggestion" formnovalidate formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">Add to unsaved redirects</button>
         </div>
         <?php endif; ?>
+        <?php if ($canPreviewWebsite): ?><p class="release-edit-state" aria-live="polite"></p><?php endif; ?>
         <label for="redirect-rules"><?= $stale ? 'Your unsaved redirects' : 'Same-site redirects' ?></label>
-        <textarea class="form-control" id="redirect-rules" name="redirects" rows="5" maxlength="8192"<?= $stale ? ' readonly' : ' aria-describedby="redirect-help"' ?>><?= self::escape(($submitted['rules'] ?? $draftRules)) ?></textarea>
+        <textarea class="form-control" id="redirect-rules" name="redirects" rows="5" maxlength="8192"<?= $stale ? ' readonly' : ' aria-describedby="redirect-help"' ?>><?= self::escape($rulesText) ?></textarea>
         <?php if (!$stale): ?>
             <p id="redirect-help">Enter one rule per line, such as <code>/old-page -&gt; /new-page</code>. Use up to 20 rules and five hops on this website. Avoid loops, reserved paths and existing page addresses.</p>
         <?php endif; ?>
         <fieldset<?= $stale ? ' disabled' : '' ?>><legend>Pages to leave out of the next release</legend><p>Editor drafts are retained. A removed address needs a redirect to a remaining public page if old links should continue working.</p>
         <?php foreach ($savedPages as $page): ?><label class="d-block"><input type="checkbox" name="omitted[]" value="<?= self::escape((string) $page['id']) ?>" <?= in_array($page['id'], $omitted, true) ? 'checked' : '' ?>> Leave out <?= self::escape($page['title']) ?> (<?= self::escape($page['slug']) ?>)</label><?php endforeach; ?></fieldset>
         <?php if (!$stale): ?>
-        <button class="btn btn-primary" type="submit" name="action" value="save">Save redirect draft</button>
+        <button class="btn btn-primary" type="submit" name="action" value="save" formnovalidate>Save redirect draft</button>
         <?php if (($selectedId ?? null) !== null && $selected_error === null): ?>
             <details class="mt-2" id="redirect-restore-options">
                 <summary>Restore settings from the selected release</summary>
                 <p>This replaces your saved redirect draft, any unsaved edits, and your page exclusions with the settings from the selected release. It does not change what is published.</p>
                 <label class="d-block"><input type="checkbox" name="restore_confirm" value="1"> Replace my current redirect draft and page exclusions.</label>
-                <button class="btn btn-outline-secondary" type="submit" name="action" value="revert" formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">Restore selected redirect draft</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="revert" formnovalidate formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">Restore selected redirect draft</button>
             </details>
         <?php else: ?>
             <p class="text-muted small mb-0">There is no verified selected release to restore from. Your saved redirect draft is still editable.</p>

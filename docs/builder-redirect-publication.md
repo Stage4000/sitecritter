@@ -17,6 +17,31 @@ is still required.
 
 Migration048 is **code only** here. It adds isolated InnoDB draft/release tables; migration043 remains paused. No production migration, publication, URL change, provider/payment or owner-computer action is authorized by this source change.
 
+## Preview and approve a saved website
+
+Open **Publish & redirects** from the website menu. Select **Open site
+preview** on the website cover to walk through the saved pages. **Resume
+preview** picks the next included page you haven’t viewed, even if a list
+filter hides it. Each opening checks the saved website again. **Preview
+pages first** opens the page gallery instead. With scripts off, use the
+individual **Preview** links.
+
+The cover can show one photo from the checked homepage. It uses a local
+JPEG, PNG or WebP up to 192 KiB and at least 320 × 160 pixels. An illustration
+stands in when no suitable photo is available. The review never requests the
+live address or an external photo.
+
+The viewed count lasts only for this visit. You can go straight to link
+checks at any time. Viewing pages doesn’t grant approval. If you change
+redirects or page exclusions, save the draft and review the new version.
+With scripts off, trying to approve pending changes keeps those edits on
+screen and leaves the selection alone. After editing in another tab,
+choose **Recheck saved pages**.
+
+Confirm the version you want and choose **Publish checked release**.
+The launch checklist covers separate tasks such as connecting your
+domain and enabling HTTPS.
+
 ## Binding and release scope
 
 Stripe settlement writes `paid` on the invoice and `current` on the service.

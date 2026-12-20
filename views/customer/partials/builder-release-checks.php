@@ -8,7 +8,7 @@
             <?php endif; ?>
         </div>
         <?php if ($savedPages !== [] && !$stale): ?>
-            <button class="btn btn-outline-secondary" type="submit" name="action" value="recheck" form="release-edit"
+            <button class="btn btn-outline-secondary" type="submit" name="action" value="recheck" form="release-edit" formnovalidate
                 formaction="<?= self::escape($basePath) ?>/releases#saved-link-checks">
                 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M20 10a8 8 0 1 0-.2 5M20 4v6h-6"/>
@@ -31,7 +31,9 @@
             <p>No pages were checked. Save a public page in Builder and make sure it’s not left out of the next release.</p>
             <a class="d-inline-flex align-items-center" href="/services/<?= self::escape((string) $serviceId) ?>/builder">Open this site’s Builder</a>
         <?php elseif ($release_error === null && ($report['scanned_pages'] ?? 0) > 0): ?>
-            <p>No link issues found on the <?= $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
+            <p class="release-check-clear">
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16 9"/></svg>
+                No link issues found on the <?= $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
         <?php endif; ?>
     <?php endif; ?>
     <?php if ($release_error !== null): ?>
@@ -62,7 +64,7 @@
                         </h3>
                         <?php if ($move !== null): ?>
                             <p>This page moved. One redirect can cover every link listed here. You can review it before saving.</p>
-                            <button class="btn btn-outline-primary" form="release-edit" name="stage_move" type="submit"
+                            <button class="btn btn-outline-primary" form="release-edit" formnovalidate name="stage_move" type="submit"
                                 formaction="<?= self::escape($basePath) ?>/releases#redirect-draft" value="<?= self::escape($move['token']) ?>">
                                 Draft redirect<span class="visually-hidden"> from <?= self::escape($destination) ?></span> to <?= self::escape($move['to']) ?>
                             </button>
