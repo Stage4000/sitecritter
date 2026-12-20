@@ -1,0 +1,426 @@
+import assert from 'node:assert/strict';
+import {siteDesignHarness} from './builder-site-design-harness.mjs';
+import {photoPalette} from '../../public/assets/builder-photo-palette.js';
+
+export function registerPhotoColorCases({test, fixture, mount, origin, publicOrigin, base}) {
+    const contrast = root => root.locator('html').evaluate(el => ['--accent', '--accent-text'].map(key =>
+        getComputedStyle(el).getPropertyValue(key).trim()));
+    const fits = item => item.evaluate(el => el.scrollWidth <= el.clientWidth + 1);
+    async function setup(t, width, first = false) {
+        const call = fixture(t);
+        if (first) await call({path: base, control: 'empty_pages'});
+        const before = await call({path: base});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const page = await context.newPage();
+        const errors = [];
+        t.after(() => {
+            assert.deepEqual(errors, []);
+            assert.deepEqual(unexpected, []);
+        });
+        page.on('pageerror', e => errors.push(e.message));
+        page.setDefaultTimeout(6000);
+        await page.goto(origin + base + '/pages/create?design=studio#design');
+        const editor = page.locator('.visual-editor[open]');
+        const scope = editor.locator('[data-visual-page]');
+        const preview = editor.locator('[data-canvas-preview]');
+        const ready = () => editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        const frame = preview.frameLocator('iframe:visible');
+        await ready();
+        await editor.locator('[data-canvas-setup]').press('Enter');
+        const open = scope.getByRole('button', {name: 'Pick from photo'});
+        const field = scope.getByRole('textbox', {name: 'Hex color'});
+        const dialog = editor.getByRole('dialog', {name: 'Pick from photo'});
+        const apply = dialog.getByRole('button', {name: 'Use color'});
+        const selected = () => dialog.locator('[data-photo-after]').textContent();
+        return {page, call, requests, before, editor, frame, preview, ready, open, field, dialog, apply, selected};
+    }
+
+    for (const width of [320, 768, 1200]) {
+        test('Photo colors let a keyboard user compare sampled shades and cancel without a draft change at ' + width, async t => {
+            const {open, page, field, requests, call, before, dialog, selected} = await setup(t, width);
+            const original = await field.inputValue();
+            const start = requests.length;
+            await open.press('Enter');
+            await dialog.waitFor();
+            assert.ok(await fits(dialog));
+            const colors = dialog.locator('[data-tone]');
+            assert.equal(await colors.count(), 6);
+            assert.equal(await dialog.getByRole('combobox').locator('option').count(), 2);
+            await colors.nth(3).press('Enter');
+            assert.equal(await selected(), await colors.nth(3).textContent());
+            assert.equal(await colors.nth(3).getAttribute('aria-pressed'), 'true');
+            const canvas = dialog.locator('.pc-photo canvas');
+            await canvas.press('ArrowRight');
+            await canvas.press('Shift+ArrowDown');
+            const sampled = await canvas.evaluate(el => {
+                const pixel = el.getContext('2d').getImageData(Math.floor(el.width / 2) + 1,
+                    Math.floor(el.height / 2) + Math.round(el.height / 20), 1, 1).data;
+                return '#' + Array.from(pixel.slice(0, 3), v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+            });
+            assert.equal(await selected(), sampled);
+            assert.equal(await dialog.locator('.pc-loupe').innerText(), sampled);
+            await dialog.getByRole('button', {name: 'Next photo'}).press('Space');
+            assert.equal(await dialog.getByRole('combobox').inputValue(), '1');
+            await dialog.getByRole('button', {name: 'Previous photo'}).press('Enter');
+            assert.equal(await dialog.getByRole('combobox').inputValue(), '0');
+            await page.keyboard.press('Control+s');
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state: 'detached'});
+            assert.ok(await open.evaluate(el => el.matches(':focus')));
+            assert.equal(await field.inputValue(), original);
+            assert.deepEqual(requests.slice(start), []);
+            const after = await call({path: base});
+            for (const key of ['pages', 'audits', 'revision', 'releaseCount']) assert.deepEqual(after[key], before[key]);
+        });
+    }
+
+    test('Photo colors apply a point to the page and preserve the resulting ink through checked release', async t => {
+        const {page, editor, frame, ready, call, before, field, open, dialog, apply, selected} = await setup(t, 1200, true);
+        await open.press('Enter');
+        const image = dialog.locator('.pc-photo canvas');
+        await image.click({position: {x: 57, y: 93}});
+        const color = await selected();
+        assert.match(color, /^#[0-9A-F]{6}$/);
+        const ink = await dialog.locator('[data-photo-ink]').textContent();
+        const ratio = parseFloat(await dialog.locator('[data-photo-ratio]').textContent());
+        assert.ok(ratio >= 4.5);
+        await apply.press('Enter');
+        await ready();
+        assert.equal(await field.inputValue(), color);
+        const expected = [color.toLowerCase(), ink === 'White text' ? '#fff' : '#000'];
+        assert.deepEqual(await contrast(frame), expected);
+        assert.deepEqual((await call({path: base})).pages, before.pages);
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await page.waitForURL(/\/pages\/\d+#design-1$/);
+        await ready();
+        assert.deepEqual(await contrast(frame), expected);
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        assert.deepEqual(await contrast(page), expected);
+        assert.equal(await page.locator('.photo-colors, [data-accent-photo]').count(), 0);
+    });
+
+    for (const part of ['header', 'footer', 'styles']) {
+        test('Photo colors preview, compare and save the ' + part + ' separately from page edits', async t => {
+            const harness = siteDesignHarness({fixture, mount, origin, base}, part);
+            const {launch, ready, panel, editor, page, call, before, save} = await harness.open(t, 390, 'create?design=studio');
+            await launch();
+            if (part === 'styles') {
+                await panel.locator('[data-design-tab=colors]').click();
+                await panel.locator('[data-style-source=site]').click();
+                await ready();
+            }
+            const color = panel.locator('[data-design-custom]');
+            const original = await color.inputValue();
+            const open = panel.getByRole('button', {name: 'Pick from photo'});
+            const dialog = panel.locator('.photo-colors[open]');
+            await open.press('Enter');
+            await dialog.locator('[data-tone]').last().press('Enter');
+            await page.keyboard.press('Escape');
+            assert.equal(await color.inputValue(), original);
+            assert.ok(await open.evaluate(el => el.matches(':focus')));
+            await open.press('Enter');
+            const choice = dialog.locator('[data-tone]').last();
+            await choice.press('Enter');
+            const value = await choice.getAttribute('data-tone');
+            await dialog.locator('[data-photo-use]').press('Enter');
+            await ready();
+            assert.equal(await color.inputValue(), value);
+            assert.equal(await panel.locator('[data-page-hex]').inputValue(), value.toUpperCase());
+            await panel.locator('[data-design-compare]').press('Enter');
+            await ready();
+            assert.ok(await panel.locator('[data-design-save]').isDisabled());
+            await panel.locator('[data-design-compare]').press('Enter');
+            await ready();
+            await save();
+            assert.equal(await color.inputValue(), value);
+            await panel.locator('[data-design-close]').press('Enter');
+            await panel.waitFor({state: 'detached'});
+            assert.ok(await editor.isVisible());
+            if (part === 'styles') {
+                await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+                assert.equal(await editor.locator('[data-photo-accent]:visible').count(), 0);
+                await editor.locator('[data-canvas-setup]').press('Enter');
+                await editor.locator('[data-visual-page] [data-accent-photo]').press('Enter');
+                await editor.getByText(/Site styles override this page accent/).waitFor();
+                await page.keyboard.press('Escape');
+            }
+            const saved = await call({path: base});
+            assert.deepEqual(saved.pages, before.pages);
+            assert.equal(saved.releaseCount, before.releaseCount);
+        });
+    }
+
+    test('Photo colors group nearby shades, preserve flat colors and never invent an opaque background', () => {
+        const red = [208, 38, 64, 255], gold = [245, 186, 74, 255];
+        const transparent = [0, 0, 0, 0], translucent = [0, 255, 0, 211];
+        assert.deepEqual(photoPalette([...transparent, ...translucent]), []);
+        assert.deepEqual(photoPalette([...red, ...red, ...transparent]), ['#d02640']);
+        const mixed = [...gold, ...red, ...red, ...translucent, 208, 39, 64, 255];
+        assert.deepEqual(photoPalette(mixed), ['#d02640', '#f5ba4a']);
+    });
+
+
+    async function logo(page) {
+        // Transparent outside two flat colors, with no server asset or file path.
+        const data = await page.evaluate(() => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 72;
+            const draw = canvas.getContext('2d');
+            draw.fillStyle = '#19683e';
+            draw.fillRect(10, 10, 54, 52);
+            draw.fillStyle = '#ffc700';
+            draw.fillRect(64, 10, 54, 52);
+            return canvas.toDataURL();
+        });
+        return {name: 'my-private-mark.png', mimeType: 'image/png', buffer: Buffer.from(data.split(',')[1], 'base64')};
+    }
+
+    test('Photo colors sample a local logo without uploading, recording or submitting the file', async t => {
+        const {page, open, field, dialog, apply, selected, ready, preview} = await setup(t, 320);
+        const original = await field.inputValue();
+        const traffic = [];
+        const local = await logo(page);
+        await open.press('Enter');
+        const picker = dialog.locator('input[type=file]');
+        const image = dialog.locator('.pc-photo canvas');
+        await image.waitFor();
+        page.on('request', request => traffic.push(request));
+        const choosing = page.waitForEvent('filechooser');
+        await dialog.getByRole('button', {name: 'Choose file'}).press('Enter');
+        await (await choosing).setFiles(local);
+        await dialog.locator('[data-tone="#ffc700"]').waitFor();
+        assert.equal(await picker.inputValue(), '');
+        assert.equal(await dialog.locator('[data-tone]').count(), 2);
+        await image.click({position: {x: 5, y: 5}});
+        await dialog.getByText(/This point is transparent/).waitFor();
+        assert.ok(await apply.isDisabled());
+        assert.equal(await field.inputValue(), original);
+        await image.press('ArrowRight');
+        await image.click();
+        assert.equal(await selected(), '#FFC700');
+        await image.press('ArrowLeft');
+        assert.equal(await selected(), '#19683E');
+        await dialog.locator('[data-photo-previous]').press('Enter');
+        await dialog.locator('[data-photo-next]').press('Enter');
+        assert.equal(await dialog.locator('[data-tone]').count(), 2);
+        await dialog.locator('[data-tone="#ffc700"]').press('Enter');
+        assert.deepEqual(traffic, []);
+        await apply.press('Enter');
+        await ready();
+        assert.equal(await field.inputValue(), '#FFC700');
+        assert.deepEqual(traffic.filter(r => r.method() !== 'GET').map(r => new URL(r.url()).pathname), [base + '/canvas']);
+        assert.ok(traffic.every(r => !(r.postData() || '').includes(local.name)));
+        assert.equal(await preview.locator('iframe').count(), 1);
+        assert.ok(!await page.evaluate(name => [document.body.innerHTML, JSON.stringify(localStorage),
+            JSON.stringify(sessionStorage)].some(text => text.includes(name)), local.name));
+        await open.press('Enter');
+        await dialog.locator('[data-tone]').first().waitFor();
+        assert.equal(await dialog.locator('option').count(), 2, 'local image was discarded on close');
+        await dialog.locator('[data-photo-cancel]').click();
+    });
+
+    test('Photo colors reject invalid files and ignore a late decode after changing photos or reopening', async t => {
+        const {page, open, field, dialog, apply, selected, requests} = await setup(t, 768);
+        const original = await field.inputValue();
+        const start = requests.length;
+        await open.press('Enter');
+        const upload = dialog.locator('input[type=file]');
+        const local = await logo(page);
+        for (const buffer of [Buffer.from('<svg></svg>'), local.buffer.subarray(0, 12), Buffer.alloc(2 * 1024 * 1024 + 1)]) {
+            await upload.setInputFiles({...local, buffer});
+            await dialog.getByText(/Choose a readable/).waitFor();
+            assert.ok(await apply.isDisabled());
+            assert.equal(await dialog.locator('[data-tone]').count(), 0);
+            await dialog.locator('select').selectOption('0');
+        }
+        await page.evaluate(() => {
+            const decode = window.createImageBitmap.bind(window);
+            window.createImageBitmap = async file => {
+                await new Promise(resolve => { window.resumePhoto = resolve; });
+                const bitmap = await decode(file);
+                const close = bitmap.close.bind(bitmap);
+                bitmap.close = () => { close(); window.closedPhotos = (window.closedPhotos || 0) + 1; };
+                return bitmap;
+            };
+        });
+        for (const reopen of [false, true]) {
+            await upload.setInputFiles(local);
+            await page.waitForFunction(() => !!window.resumePhoto);
+            assert.ok(await apply.isDisabled());
+            if (reopen) {
+                await page.keyboard.press('Escape');
+                await open.press('Enter');
+            }
+            await dialog.locator('select').selectOption('1');
+            const expected = await selected();
+            await page.evaluate(() => { window.resumePhoto(); window.resumePhoto = null; });
+            await page.waitForFunction(count => window.closedPhotos === count, reopen ? 2 : 1);
+            assert.equal(await selected(), expected);
+            assert.equal(await dialog.locator('option').count(), 2);
+        }
+        assert.equal(await field.inputValue(), original);
+        assert.deepEqual(requests.slice(start), []);
+    });
+
+    test('Photo colors ignore untrusted or unavailable preview images and refuse to apply an obsolete sample', async t => {
+        const {page, open, field, frame, dialog, apply, requests} = await setup(t, 1200);
+        const original = await field.inputValue();
+        const start = requests.length;
+        await frame.locator('body').evaluate(el => {
+            const doc = el.ownerDocument;
+            const first = doc.querySelector('img');
+            for (const url of ['https://other.invalid/photo.jpg', '/uploads/service-11/foreign.png',
+                '/uploads/service-10/nested/private.png', '/assets/unrelated.png', '/uploads/service-10/pending.png']) {
+                const copy = first.cloneNode();
+                Object.defineProperty(copy, 'currentSrc', {value: new URL(url, doc.baseURI).href});
+                if (url.endsWith('pending.png')) Object.defineProperty(copy, 'complete', {value: false});
+                doc.querySelector('main').append(copy);
+            }
+        });
+        await open.press('Enter');
+        await dialog.locator('[data-tone]').first().waitFor();
+        assert.equal(await dialog.locator('option').count(), 2);
+        await frame.locator('body').evaluate(el => el.querySelectorAll('img').forEach(image => image.remove()));
+        await apply.press('Enter');
+        await dialog.getByText(/Reopen photo colors/).waitFor();
+        assert.ok(await apply.isDisabled());
+        await page.keyboard.press('Escape');
+        await open.press('Enter');
+        await dialog.getByText('Choose a photo or logo').waitFor();
+        assert.equal(await dialog.locator('option').count(), 0);
+        assert.ok(await apply.isDisabled());
+        assert.equal(await field.inputValue(), original);
+        assert.deepEqual(requests.slice(start), []);
+    });
+
+    test('Photo colors keep controls reachable in a short window, with enlarged text and forced colors', async t => {
+        const {page, open, dialog, apply} = await setup(t, 320);
+        await open.press('Enter');
+        for (const [width, height, size] of [[568, 320, 100], [320, 568, 200], [768, 900, 200], [1200, 650, 100]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(n => document.documentElement.style.fontSize = n + '%', size);
+            await page.emulateMedia({forcedColors: 'active'});
+            const button = dialog.locator('[data-tone]').last();
+            await button.press('Enter');
+            assert.equal(await button.getAttribute('aria-pressed'), 'true');
+            for (const el of [dialog, dialog.locator('.pc-body'), dialog.locator('.pc-colors'), dialog.locator('.pc-actions')]) {
+                assert.ok(await fits(el), width + 'px at ' + size + '%');
+            }
+            await apply.focus();
+            assert.ok(await apply.evaluate(el => {
+                const box = el.getBoundingClientRect();
+                return box.top >= 0 && box.bottom <= innerHeight;
+            }));
+        }
+    });
+
+
+    test('Photo colors keep ordinary controls available when optional styles fail and retry on request', async t => {
+        const {page, open, field, dialog, editor} = await setup(t, 1200);
+        await page.route('**/assets/builder-canvas-photo-colors.css*', route => route.abort(), {times: 1});
+        await open.press('Enter');
+        await editor.getByText(/Photo colors are unavailable/).waitFor();
+        assert.equal(await dialog.count(), 0);
+        await field.fill('#236A38');
+        await field.press('Tab');
+        assert.equal(await field.inputValue(), '#236A38');
+        await open.press('Enter');
+        await dialog.waitFor();
+        assert.equal(await dialog.locator('[data-photo-before]').textContent(), '#236A38');
+        await dialog.locator('[data-photo-close]').press('Enter');
+        assert.equal(await field.inputValue(), '#236A38');
+    });
+
+    test('Photo colors on a blank page skip the style example and keep local samples out of the draft', async t => {
+        const {launch, panel, page, call, before, ready} = await siteDesignHarness({fixture, mount, origin, base}, 'styles')
+            .open(t, 320, 'create');
+        await launch();
+        await panel.locator('[data-design-tab=colors]').press('Enter');
+        await panel.locator('[data-style-source=site]').press('Enter');
+        await ready();
+        const picker = panel.locator('.photo-colors');
+        await panel.locator('[data-accent-photo]').press('Enter');
+        await picker.getByText('Choose a photo or logo').waitFor();
+        assert.equal(await picker.locator('option').count(), 0);
+        assert.ok(await picker.locator('[data-photo-use]').isDisabled());
+        await picker.locator('input[type=file]').setInputFiles(await logo(page));
+        await picker.locator('[data-tone="#ffc700"]').press('Space');
+        await picker.locator('[data-photo-use]').press('Enter');
+        await ready();
+        assert.equal(await panel.locator('[data-design-custom]').inputValue(), '#ffc700');
+        assert.deepEqual((await call({path: base})).pages, before.pages);
+    });
+
+
+    test('Photo colors start at the inspected image, return focus on cancel and reveal the new page accent', async t => {
+        const {field, editor, dialog, apply, ready, open} = await setup(t, 1200);
+        const original = await field.inputValue();
+        await editor.locator('[data-page-back]').press('Enter');
+        const shortcut = editor.getByRole('button', {name: 'Pick page color from this photo'}).first();
+        await shortcut.waitFor();
+        await shortcut.press('Enter');
+        const source = dialog.locator('select');
+        assert.equal(await source.locator('option:checked').innerText(), '1 · Selected photo');
+        await dialog.getByRole('button', {name: 'Cancel'}).click();
+        assert.ok(await shortcut.evaluate(el => el.matches(':focus')));
+        assert.equal(await editor.locator('[data-visual-page] [data-page-hex]').inputValue(), original);
+        await shortcut.press('Space');
+        const choice = dialog.locator('[data-tone]').last();
+        await choice.click();
+        const expected = await choice.textContent();
+        await apply.press('Enter');
+        await ready();
+        assert.ok(await open.evaluate(el => el.matches(':focus')));
+        assert.equal(await field.inputValue(), expected);
+        await editor.locator('[data-visual-page] [data-accent-reset]').press('Enter');
+        await ready();
+        assert.equal(await field.inputValue(), original);
+    });
+
+    test('Photo colors start with the selected gallery tile without changing image order or captions', async t => {
+        const call = fixture(t);
+        const path = base + '/pages/1';
+        const before = await call({path});
+        const block = {type: 'gallery', heading: 'The space',
+            items: ['/assets/builder-demos/studio-hero.webp', '/assets/builder-demos/studio-detail.webp'],
+            photo_settings: [null, {caption: 'The reading room'}], style: {layout: 'split'}};
+        const saved = await call({method: 'POST', path, form: {
+            _csrf: 'authoring-release-token', title: 'Studio', slug: '/', is_homepage: '1',
+            access_revision: String(before.pages.find(p => Number(p.id) === 1).current_revision_id),
+            content_mode: 'blocks', block_stack_json: JSON.stringify([block]),
+        }});
+        assert.equal(saved.status, 302);
+        const {context, unexpected} = await mount(t, call, {width: 320, js: true, dark: true});
+        const page = await context.newPage();
+        page.setDefaultTimeout(7000);
+        await page.goto(origin + path + '#design');
+        const editor = page.locator('.visual-editor[open]');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        const tiles = editor.locator('[data-visual-photo]');
+        const shortcut = editor.locator('[data-photo-accent]');
+        const dialog = editor.locator('.photo-colors');
+        const stack = page.locator('[data-stack-input]');
+        const original = await stack.inputValue();
+        await shortcut.press('Enter');
+        await dialog.locator('[data-tone]').first().waitFor();
+        const first = await dialog.locator('[data-tone]').allTextContents();
+        await dialog.getByRole('button', {name: 'Cancel'}).press('Enter');
+        await tiles.nth(1).press('Enter');
+        await shortcut.press('Space');
+        await dialog.locator('[data-tone]').first().waitFor();
+        const second = await dialog.locator('[data-tone]').allTextContents();
+        assert.notDeepEqual(second, first);
+        await dialog.locator('select').selectOption('1');
+        assert.deepEqual(await dialog.locator('[data-tone]').allTextContents(), first);
+        await dialog.locator('[data-photo-use]').click();
+        await editor.locator('[data-visual-page] [data-accent-photo]').waitFor();
+        assert.equal(await stack.inputValue(), original);
+        assert.deepEqual(unexpected, []);
+    });
+
+}

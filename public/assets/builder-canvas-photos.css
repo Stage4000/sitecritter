@@ -106,6 +106,13 @@
     background: var(--studio-wash);
     color: var(--studio-accent);
 }
+.visual-fields .photo-info [data-photo-accent] {
+    flex: none;
+    width: 44px;
+    justify-content: center;
+    margin-inline-start: auto;
+}
+.visual-editor:has([data-site-color-note]:not([hidden])) [data-photo-accent] { display: none; }
 .photo-info .photo-alt {
     flex: none;
     font-size: .7rem;

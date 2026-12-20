@@ -248,6 +248,28 @@ restores the color the page had when you opened the editor.
 Under **Search listing**, a blank page description uses the website’s
 default description if one is set.
 
+### Match a photo or logo
+
+Choose **Pick from photo** under the accent color. If the page uses its
+own accent, you can also use the eyedropper beside an image in **Block
+settings**. For a gallery, select the photo you want first.
+
+1. Choose a photo loaded in the current preview. To sample a logo from
+   your device instead, use **Choose file**. The file stays on your
+   device and is discarded when you close the picker.
+2. Select a suggested color, tap the photo or move the point with the
+   arrow keys. Hold Shift for larger steps. For a transparent logo,
+   pick a solid area. Check the selected hex value and text contrast.
+3. Choose **Use color** to update the draft. Cancel or press Escape to
+   keep the previous color. **Reset** in Page setup returns to the
+   accent you had when you opened the editor.
+
+If the website uses **One site accent**, page colors stay saved for
+later. To change the shared color, open **Styles → Colors → One site
+accent**, pick from a photo and choose **Save styles**. Header and
+footer colors have their own pickers and save buttons. Review and
+publish separately when you're ready.
+
 ## Adjust a section’s appearance
 
 Choose **Standard** to use the layout’s spacing or choose **Compact** or

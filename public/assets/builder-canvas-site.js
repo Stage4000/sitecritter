@@ -4,7 +4,7 @@ import {designPages} from './builder-canvas-preview-pages.js?v=1';
 import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=1';
 import {headerFields} from './builder-canvas-header.js?v=2';
 import {footerFields} from './builder-canvas-footer.js?v=1';
-import {connectAccent} from './builder-canvas-page.js?v=6';
+import {connectAccent} from './builder-canvas-page.js?v=7';
 
 export function connectSiteDesign(context) {
     const {dialog, signal, commit} = context;
@@ -38,7 +38,6 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     const conflict = find('[data-design-conflict]');
     const custom = find('[data-design-custom]');
     const pageColor = (!styles && form.dataset.siteAccent) || form.elements.namedItem('accent_color').value;
-    const syncColor = connectAccent(panel, custom, pageColor, lifetime.signal, 'Match page accent');
     const store = siteStore(form, panel.dataset.identity, part);
     const fields = ({header: headerFields, footer: footerFields, styles: styleFields})[part]({
         dialog, form, panel, signal: lifetime.signal, rememberUpload, store,
@@ -65,6 +64,11 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     let uncertain = false;
     let blocked = false;
     let invalid = '';
+    const {sync: syncColor} = connectAccent(panel, custom, pageColor, {
+        form, part, signal: lifetime.signal, resetLabel: 'Match page accent',
+        previewDocument: () => rendered && !pending && !blocked && (!sample || pages.target)
+            ? find('[data-design-preview] iframe:not([hidden])')?.contentDocument : null,
+    });
     const dirty = () => !!draft && (uncertain || !sameDesign(current.design, draft));
 
     function message(text, error = false) {

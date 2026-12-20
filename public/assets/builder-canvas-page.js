@@ -10,7 +10,9 @@ function foreground(hex) {
     return white >= black ? {ink: 'White', ratio: white} : {ink: 'Black', ratio: black};
 }
 
-export function connectAccent(panel, picker, opening, signal, resetLabel = 'Restore the opening color') {
+export function connectAccent(panel, picker, opening, {
+    form, part, signal, previewDocument, resetLabel = 'Restore the opening color',
+}) {
     const choices = Array.from(panel.querySelectorAll('[data-accent-choice]'));
     const reset = panel.querySelector('[data-accent-reset]');
     const hex = panel.querySelector('[data-page-hex]');
@@ -27,6 +29,32 @@ export function connectAccent(panel, picker, opening, signal, resetLabel = 'Rest
         picker.value = value;
         picker.dispatchEvent(new Event('input', {bubbles: true}));
     }
+
+    const launch = panel.querySelector('[data-accent-photo]');
+    async function pickPhoto(photo, thumbnail, reveal) {
+        if (photo.hasAttribute('aria-busy')) return;
+        photo.setAttribute('aria-busy', 'true');
+        try {
+            const {openPhotoColors, loadPhotoStyles} = await import('./builder-canvas-photo-colors.js?v=1');
+            await loadPhotoStyles();
+            if (signal.aborted || !photo.getClientRects().length || photo.matches(':disabled')) return;
+            help.textContent = '';
+            openPhotoColors({
+                photo, signal, form, part, previewDocument, foreground, current, thumbnail,
+                applyColor(value) {
+                    choose(value);
+                    reveal?.();
+                },
+            });
+        } catch {
+            if (signal.aborted || !photo.getClientRects().length) return;
+            reveal?.();
+            help.textContent = 'Photo colors are unavailable. Try a preset or enter a hex color.';
+        } finally {
+            photo.removeAttribute('aria-busy');
+        }
+    }
+    launch.addEventListener('click', () => pickPhoto(launch), {signal});
 
     reset.title = resetLabel + ' ' + opening.toUpperCase();
     reset.addEventListener('click', () => choose(opening), {signal});
@@ -77,7 +105,7 @@ export function connectAccent(panel, picker, opening, signal, resetLabel = 'Rest
         }
     }, {signal});
 
-    return () => {
+    function sync() {
         // A save receipt may arrive halfway through the next hex value.
         if (!hex.matches(':focus')) syncHex();
         const selected = choices.find(choice => choice.dataset.accentChoice === picker.value);
@@ -90,12 +118,13 @@ export function connectAccent(panel, picker, opening, signal, resetLabel = 'Rest
         panel.style.setProperty('--sample-ink', ink);
         inkLabel.textContent = ink + ' text';
         ratioLabel.textContent = ratio.toFixed(1) + ':1';
-    };
+    }
+    return {sync, pickPhoto};
 }
 
 // Keep validation, duplicate checkbox fallbacks and draft recovery on the
 // original form. These unnamed controls never participate in a submission.
-export function createPageSettings({form, dialog, signal, refresh, back, advanced}) {
+export function createPageSettings({form, dialog, signal, previewDocument, revealAccent, refresh, back, advanced}) {
     const panel = dialog.querySelector('[data-visual-page]');
     const find = selector => panel.querySelector(selector);
     const fields = Object.fromEntries(Array.from(panel.querySelectorAll('[data-page-field]'),
@@ -109,7 +138,9 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
         address => address.textContent.trim().toLowerCase().replace(/\/+$/, '')));
     const menuHelp = find('#visual-menu-help');
     const result = find('.visual-page-result');
-    const syncAccent = connectAccent(panel, fields.accent_color, sources.accent_color.value, signal);
+    const {sync: syncAccent, pickPhoto} = connectAccent(panel, fields.accent_color, sources.accent_color.value, {
+        form, part: 'page', signal, previewDocument,
+    });
     let previousAddress = '';
 
     // A suggestion is always optional. Only an explicit click changes the URL,
@@ -233,12 +264,17 @@ export function createPageSettings({form, dialog, signal, refresh, back, advance
         write(name, name === 'hide_from_navigation' ? !value : value, event.type);
     }
 
+    dialog.addEventListener('builder:photo-accent', event => {
+        if (form.dataset.siteAccent || !event.detail?.naturalWidth) return;
+        read();
+        pickPhoto(event.target, event.detail, revealAccent);
+    }, {signal});
     panel.addEventListener('input', edit, {signal});
     panel.addEventListener('change', edit, {signal});
     // The editor and inspector can both scroll on a short screen. A save
     // notice can shrink the inspector after focus has already settled.
     function revealFocusedField() {
-        const field = panel.querySelector(':is([data-page-field],[data-page-hex],[data-accent-choice]):focus');
+        const field = panel.querySelector(':is([data-page-field],[data-page-hex],[data-accent-choice],[data-accent-photo]):focus');
         field?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     }
     panel.addEventListener('focusin', revealFocusedField, {signal});

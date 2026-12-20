@@ -1,17 +1,17 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=10';
+import {createInspector} from './builder-canvas-inspector.js?v=11';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=1';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=3';
-import {createPageSettings} from './builder-canvas-page.js?v=6';
+import {createPageSettings} from './builder-canvas-page.js?v=7';
 import {connectOrganizer} from './builder-canvas-organize.js?v=1';
 import {connectPageFind} from './builder-canvas-find.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
-import {connectSiteDesign} from './builder-canvas-site.js?v=2';
+import {connectSiteDesign} from './builder-canvas-site.js?v=3';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
@@ -128,8 +128,15 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     const setup = find('[data-canvas-setup]');
     const sidebar = find('.visual-inspector');
     const sharedDesign = () => template.dataset.headerActive === 'true' || template.dataset.footerActive === 'true';
+    const previewDocument = () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
+        ? activeFrame?.contentDocument : null;
     const pageSettings = createPageSettings({
-        form, dialog, signal, refresh: name => {
+        form, dialog, signal, previewDocument,
+        revealAccent() {
+            showPage(true, false);
+            find('[data-visual-page] [data-accent-photo]').focus();
+        },
+        refresh: name => {
             if (name === 'title' || name === 'accent_color' || sharedDesign()) requestPreview();
         },
         back: () => { showPage(false); (picker.disabled ? add : picker).focus(); },
@@ -197,8 +204,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     connectOrganizer(draftTools, library.blockLimit);
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
-        frame: () => preview.getAttribute('aria-busy') === 'false' && !activeFrame?.inert
-            ? activeFrame?.contentDocument : null,
+        frame: previewDocument,
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     let revealSitePart;
