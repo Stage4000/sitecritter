@@ -1,3 +1,4 @@
+import {sharedStyle, matchStyle} from './builder-canvas-block-style.js?v=1';
 import {mountSpacingGuides} from './builder-canvas-spacing.js?v=1';
 
 // Only the current editor owns the copied style and transient slider positions.
@@ -17,30 +18,22 @@ export function connectDesign(dialog, {spacingSteps, paint, current, paste}) {
     let inputs;
     let preview;
 
-    function reusable({style = {}}) {
-        return {
-            tone: style.tone || 'light', spacing: style.spacing || 'normal',
-            space_top: style.space_top, space_bottom: style.space_bottom,
-            animation: style.animation === 'none' ? undefined : style.animation,
-        };
-    }
-
     copy.addEventListener('click', () => {
         const source = current();
         if (!source) return;
-        sample = reusable(source);
+        sample = sharedStyle(source);
         note.textContent = 'Copied from ' + source.label;
         apply.disabled = false;
     });
     apply.addEventListener('click', () => {
         const destination = current();
         if (!sample || !destination) return;
-        const existing = reusable(destination);
-        if (Object.keys(existing).every(key => existing[key] === sample[key])) {
+        const match = matchStyle(destination, sample);
+        if (!match) {
             note.textContent = 'This block already uses the copied style.';
             return;
         }
-        paste(sample);
+        paste(match.style);
         note.textContent = 'Style applied. You can undo this change.';
         apply.focus({preventScroll: true});
     });

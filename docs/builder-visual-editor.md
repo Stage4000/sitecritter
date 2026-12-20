@@ -299,6 +299,28 @@ To match two blocks, choose **Copy style**, select another block and choose
 The destination keeps its layout, copy, photos and text styles. The copied
 style lasts until the visual editor closes.
 
+### Match styles across a page
+
+Select the block whose design you want to reuse. Open **Design → Match
+styles** on a page with at least two blocks.
+
+1. Choose **Background**, **Spacing**, **Animation** or a combination. For
+   example, leave only Spacing checked to match the gaps between sections
+   while keeping their colors. Spacing includes the preset and both custom
+   edges. An edge set to Auto clears that edge’s custom value.
+2. Check individual blocks in the list or select them in the preview. Use
+   **All visible blocks** to select every other rendered block. Draft-only
+   and empty blocks stay unchanged. Each row lists the settings that will
+   change. Blocks that already match do not count toward the total.
+3. On small screens, switch between **Settings** and **Preview**. Try Phone
+   and Desktop and choose **Show original** to compare. Choose **Show
+   changes** to return. Escape discards the proposal.
+4. Choose **Apply styles** to return to the first changed block in Design.
+   One **Undo** restores the whole page. Save the draft to keep the edits.
+
+Match styles uses the current block’s settings. It leaves the style you
+last copied available for Paste style.
+
 ## Try a different layout
 
 1. Select the block, then open **Design → Browse layouts**. The list contains

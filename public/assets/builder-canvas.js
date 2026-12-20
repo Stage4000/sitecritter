@@ -1,6 +1,6 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=12';
+import {createInspector} from './builder-canvas-inspector.js?v=13';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
@@ -9,6 +9,7 @@ import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=8';
 import {connectOrganizer} from './builder-canvas-organize.js?v=2';
+import {connectStyleMatch} from './builder-canvas-style-match.js?v=1';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
 import {connectPageFind} from './builder-canvas-find.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
@@ -193,10 +194,10 @@ export function openCanvas({form, list, payload, template, read, select, move, r
             inspector.show('content');
             picker.focus();
         },
-        apply(next, focus) {
+        apply(next, focus, panel = 'content') {
             showPage(false);
             changeStack(() => recovery.apply(next, focus));
-            inspector.show('content');
+            inspector.show(panel);
             picker.focus();
         },
     };
@@ -204,6 +205,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     connectPageFind(draftTools);
     connectOrganizer(draftTools, library.blockLimit);
     connectItemOrder(draftTools, inspector.focusItem);
+    connectStyleMatch(draftTools, spacingSteps);
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
         frame: previewDocument,
@@ -279,6 +281,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         find('[data-canvas-layers]').disabled = !count;
         copy.disabled = !card || card.querySelector('[data-block-action="duplicate"]').disabled;
         browse.hidden = !block || block.draft;
+        find('[data-match-open]').hidden = count < 2 || !block || block.draft;
         remove.disabled = !card;
         visibility.disabled = !card?.querySelector('[data-block-action="visibility"]');
         visibility.title = block?.draft ? 'Include selected block in next publish' : 'Keep selected block in draft only';

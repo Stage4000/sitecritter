@@ -8,6 +8,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="1"/><path d="M8 5H5a1 1 0 0 0-1 1v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a1 1 0 0 0-1-1h-3M8 12h8m-8 5h5"/></svg>
             Paste style
         </button>
+        <button type="button" data-match-open aria-haspopup="dialog" title="Apply selected settings to other blocks on this page" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+            Match styles
+        </button>
     </div>
     <small id="visual-style-note" role="status">Background, spacing and animation</small>
 </div>

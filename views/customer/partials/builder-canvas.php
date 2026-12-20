@@ -21,6 +21,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
@@ -170,6 +171,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                 <?php require __DIR__ . '/builder-canvas-starters.php'; ?>
                 <?php require __DIR__ . '/builder-canvas-organize.php'; ?>
                 <?php require __DIR__ . '/builder-canvas-item-order.php'; ?>
+                <?php require __DIR__ . '/builder-canvas-style-match.php'; ?>
                 <section id="visual-layers" class="visual-layers" aria-labelledby="visual-layer-title" hidden>
                     <div class="visual-layer-head">
                         <h3 id="visual-layer-title">Page layers</h3>

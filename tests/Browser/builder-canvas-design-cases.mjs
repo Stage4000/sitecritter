@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {registerStyleMatchCases} from './builder-canvas-style-match-cases.mjs';
 import {registerSpacingCases} from './builder-canvas-spacing-cases.mjs';
 
 export function registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base}) {
-    async function open(t, width = 1440) {
+    async function open(t, width = 1440, additional = [], touch = false) {
         const call = fixture(t);
         const path = base + '/pages/1';
         const before = await call({path});
@@ -15,6 +16,7 @@ export function registerCanvasDesignCases({test, fixture, mount, origin, publicO
                 text_styles: {heading: 'display'}},
             {type: 'content', heading: 'Studio map', body: 'Start in the market square.',
                 style: {space_top: 's0', space_bottom: 's0'}},
+            ...additional,
         ];
         const result = await call({path, method: 'POST', form: {
             _csrf: 'authoring-release-token', title: 'Open studios', slug: '/', is_homepage: '1',
@@ -22,7 +24,7 @@ export function registerCanvasDesignCases({test, fixture, mount, origin, publicO
             content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
         }});
         assert.equal(result.status, 302);
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500, touch});
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         const errors = [];
@@ -48,6 +50,7 @@ export function registerCanvasDesignCases({test, fixture, mount, origin, publicO
     }
 
     registerSpacingCases({test, open, origin, base, publicOrigin});
+    registerStyleMatchCases({test, open, origin, base, publicOrigin});
 
     test('Design spacing presets override authored hero padding and reset both custom edges', async t => {
         const {frame, ready, press, stack, top, bottom} = await open(t);

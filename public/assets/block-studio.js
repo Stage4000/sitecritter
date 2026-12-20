@@ -1791,7 +1791,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=24'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=25'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -1845,13 +1845,7 @@
                     },
                     applyStyle(style) {
                         if (!activeBlock) return;
-                        // Preserve the layout, illustration and any type-specific settings.
-                        const next = {...activeBlock.style};
-                        for (const key of ['tone', 'spacing', 'space_top', 'space_bottom', 'animation']) {
-                            if (style[key]) next[key] = style[key];
-                            else delete next[key];
-                        }
-                        activeBlock.style = next;
+                        activeBlock.style = style;
                         sync();
                         draw();
                     },
