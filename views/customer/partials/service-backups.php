@@ -157,6 +157,14 @@
                                         <span class="<?= e(status_class($latestBackupEntry['status'])) ?>"><?= e($latestBackupEntry['status']) ?></span>
                                         <div class="small site-backup-muted text-break">Recorded <?= e((string) $latestBackupEntry['created_at']) ?></div>
                                         <?php if ($latestBackupEntry['status'] === 'failed'): ?>
+                                            <p class="small site-backup-muted mb-1" data-backup-failure-guidance>
+                                                This attempt failed and is not a completed backup.
+                                                <?php if ($latestCompletedEntry !== null): ?>
+                                                    Check the last completed entry and its recorded coverage before asking for recovery help.
+                                                <?php else: ?>
+                                                    This history has no completed backup to review. Contact support for help.
+                                                <?php endif; ?>
+                                            </p>
                                             <div class="small site-backup-muted">Use the backup reference below when asking for help.</div>
                                         <?php endif; ?>
                                         <?php if ($recentReference !== false): ?>

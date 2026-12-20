@@ -21,7 +21,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-completion',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const filtered = scenario.endsWith('-filtered');
         const fixtureScenario = filtered ? scenario.slice(0, -'-filtered'.length) : scenario;
@@ -58,6 +58,17 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
         assert.match(await page.locator('#backup-request-coverage').innerText(),/Builder content and settings only/);
         assert.equal(await summary.isVisible(),true);
         assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
+        const failureGuidance = summary.locator('[data-backup-failure-guidance]');
+        if (scenario === 'failure-no-completion') {
+            assert.match(await failureGuidance.innerText(),
+                /This attempt failed and is not a completed backup.\s+This history has no completed backup to review. Contact support for help/);
+            assert.equal(await summary.getByRole('link',{name:/View last completed backup/}).count(),0);
+            assert.equal(await summary.getByRole('link',{name:'View latest backup (#42)',exact:true}).getAttribute('href'),'#backup-record-42');
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.deepEqual(unexpected,[]);
+            return;
+        }
+        if (scenario === 'pending') assert.equal(await failureGuidance.count(),0);
         if(scenario.startsWith('completion-')){
             const ordered = scenario==='completion-order';
             const reference = ordered ? 41 : 44;
@@ -128,6 +139,9 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['unstarted',390,'l
             return;
         }
         if(scenario==='failure'){
+            assert.match(await failureGuidance.innerText(),
+                /This attempt failed and is not a completed backup.\s+Check the last completed entry and its recorded coverage/);
+            assert.doesNotMatch(await failureGuidance.innerText(), /no completed backup to review|latest edits|can restore/);
             assert.match(await summary.innerText(),/Latest entry\s+Failed/);
             assert.match(await summary.innerText(),/Completed 2026-12-01 05:16:00/);
             assert.match(await summary.locator('[data-backup-completion-coverage]').innerText(),
@@ -435,7 +449,10 @@ for (const width of [320, 1280]) {
         // Chromium can finish applying the current fragment after navigation commits.
         // Let that navigation finish before moving focus to the next link.
         await page.waitForLoadState('load');
-        const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
+        const summary=page.getByRole('region',{name:'Backup activity',exact:true});
+        assert.match(await summary.locator('[data-backup-failure-guidance]').innerText(),
+            /Check the last completed entry and its recorded coverage/);
+        const completed=summary.getByRole('link',{name:'View last completed backup (#41)'});
         assert.equal(await completed.getAttribute('href'),'/services/10?backup_status=failed&backup_page=2&backup_reference=41#backup-record-41');
         await completed.waitFor({state:'visible'});
         await completed.focus();
