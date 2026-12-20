@@ -21,6 +21,9 @@ try {
             $fixture->actor = 1;
             $fixture->publish(range(200, 225)); // Disposable, synthetic publication only.
         }
+        if (!empty($input['archiveOwnerCategories'])) {
+            $fixture->pdo->exec('UPDATE forum_categories SET is_archived=1 WHERE website_id=20');
+        }
         if (isset($input['fontPair'])) {
             $fixture->pdo->prepare('UPDATE websites SET theme_json=? WHERE id=20')
                 ->execute([json_encode(['accent' => '#abc', 'font_pair' => $input['fontPair']], JSON_THROW_ON_ERROR)]);

@@ -82,7 +82,18 @@ $publicationPausedReason ??= null;
                 <button class="btn btn-outline-primary" name="action" value="browse" type="submit">Search threads</button>
             </div>
             <p class="forum-publication-selected-count"><strong><?= count($selectedIds) ?> of 50 selected</strong> · Choices stay selected when you search or browse older threads.</p>
-            <?php if ($candidates === []): ?><div class="site-empty-state"><h3 class="h5">No threads in this view</h3><p class="mb-0">Try another title or return to the newest threads. Archived categories cannot be published.</p></div><?php endif; ?>
+            <?php if ($candidates === []): ?>
+                <div class="site-empty-state">
+                    <?php if ($search === '' && $before === null): ?>
+                        <h3 class="h5">No threads in active categories</h3>
+                        <p>Open the private Forum to start a thread in an active category or restore an archived category. Nothing is shared unless you publish a copy here.</p>
+                        <a class="site-link" href="/services/<?= (int) $service['id'] ?>/forum">Open private Forum</a>
+                    <?php else: ?>
+                        <h3 class="h5">No threads in this view</h3>
+                        <p class="mb-0">Try another title or clear the search and choose Search threads to return to the newest threads.</p>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
             <ul class="list-unstyled d-grid gap-3">
                 <?php foreach ($candidates as $candidate): ?>
                     <li class="card card-body">
@@ -100,7 +111,7 @@ $publicationPausedReason ??= null;
                     <?php foreach ($selection as $entry): ?><li class="mb-3"><label class="forum-publication-choice"><input type="checkbox" name="remove[]" value="<?= (int) $entry['id'] ?>"><span>Remove <?= e($entry['title']) ?><?php if (empty($entry['eligible'])): ?> <strong class="d-block"><?= e($entry['issue'] ?? 'Not eligible for publication') ?></strong><?php endif; ?></span></label></li><?php endforeach; ?>
                 </ul><button class="btn btn-outline-secondary" type="submit" name="action" value="clear">Clear selection</button></details>
             <?php endif; ?>
-            <div class="forum-publication-next"><button class="btn btn-primary" type="submit" name="action" value="review"<?= $publicationPaused ? ' disabled' : '' ?>>Review public copy</button><p class="text-muted small mb-0">Nothing is published until you review the exact content and confirm publishing.</p></div>
+            <div class="forum-publication-next"><button class="btn btn-primary" type="submit" name="action" value="review"<?= $publicationPaused || ($candidates === [] && $selectedIds === []) ? ' disabled' : '' ?>>Review public copy</button><p class="text-muted small mb-0">Nothing is published until you review the exact content and confirm publishing.</p></div>
         </form>
     </section>
     <?php endif; ?>
