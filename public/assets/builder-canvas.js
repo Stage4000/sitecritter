@@ -5,7 +5,8 @@ import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectCanvasSelection} from './builder-canvas-selection.js?v=2';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=1';
+import {connectCanvasSelection} from './builder-canvas-selection.js?v=3';
 import {createPageSettings} from './builder-canvas-page.js?v=6';
 import {connectOrganizer} from './builder-canvas-organize.js?v=1';
 import {connectPageFind} from './builder-canvas-find.js?v=2';
@@ -108,6 +109,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         },
     });
     const selection = connectCanvasSelection({dialog, fields, frame: () => activeFrame, index: () => index, signal});
+    const locator = connectLocator({dialog, fields, preview, picker, signal});
     const inline = createCanvasTextEditor({
         save: () => saving.save(),
         onActiveChange(active, dirty) {
@@ -325,6 +327,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         mover.sync();
         inspector.paintSelection(target);
         selection.sync();
+        locator.track(activeFrame, selected);
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
         const acceptsPhoto = ['hero', 'content', 'cards', 'testimonials', 'gallery'].includes(block.kind);
         const hint = acceptsPhoto && matchMedia('(pointer:fine)').matches
@@ -467,7 +470,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
                 dropStyles,
                 '[data-canvas-guide] { box-sizing:border-box; display:grid; place-content:center; gap:.4rem; width:calc(100% - 2rem); margin:1rem; min-height:10rem; padding:1rem; border:2px dashed #bb1834; border-radius:.75rem; background:#fff6f7; color:#5a3842; cursor:pointer; font:400 .95rem/1.45 system-ui; text-align:center; overflow-wrap:anywhere }',
                 '[data-canvas-guide] strong { color:#a11530; font:650 1rem/1.35 system-ui }',
-                canvasTextStyles,
+                canvasTextStyles, locateStyles,
             ].join('\n');
             doc.head.append(style);
             localImages(doc);

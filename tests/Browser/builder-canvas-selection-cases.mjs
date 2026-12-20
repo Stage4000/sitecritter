@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerLocateCases} from './builder-canvas-locate-cases.mjs';
 
 export function registerCanvasSelectionCases({test, fixture, mount, origin, base}) {
     async function open(t, blocks, width = 1440) {
@@ -34,6 +35,8 @@ export function registerCanvasSelectionCases({test, fixture, mount, origin, base
         await ready();
         return {page, editor, preview, frame, ready, mark, stack, choose, picker, scroll, call, requests};
     }
+
+    registerLocateCases({test, open});
 
     test('Canvas selection follows original row numbers across all structured types, hidden blocks and panel switches', async t => {
         const samples = [
