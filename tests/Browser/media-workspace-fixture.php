@@ -14,9 +14,15 @@ if (PHP_SAPI === 'cli-server') {
         || ($_SERVER['REMOTE_ADDR'] ?? '') !== '127.0.0.1' || ($_SERVER['HTTP_HOST'] ?? '') !== substr($origin, 7)) {
         http_response_code(404); exit;
     }
-    $app = WebsiteMediaFixture::open($root, $origin);
     $request = App\Http\Request::capture();
     $path = $request->path();
+    $readyToken = getenv('SITECRITTER_MEDIA_FIXTURE_READY');
+    if (is_string($readyToken) && $request->method() === 'GET' && $path === '/__test_ready/' . $readyToken) {
+        header('Content-Type: text/plain');
+        echo $readyToken;
+        exit;
+    }
+    $app = WebsiteMediaFixture::open($root, $origin);
     $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'media-batch-upload.js', 'builder-canvas-media-source.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
@@ -53,23 +59,34 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $fixture = new WebsiteMediaFixture(getenv('SITECRITTER_MEDIA_MYSQL') === '1');
 function media_fixture_http(WebsiteMediaFixture $fixture): array
 {
-    $socket = stream_socket_server('tcp://127.0.0.1:0', $number, $reason);
-    if ($socket === false) { throw new RuntimeException('Disposable HTTP fixture cannot reserve a port.'); }
-    $address = stream_socket_get_name($socket, false); fclose($socket);
-    $origin = 'http://' . $address;
-    $environment = array_merge(getenv(), ['SITECRITTER_MEDIA_FIXTURE_ROOT' => $fixture->root, 'SITECRITTER_MEDIA_FIXTURE_ORIGIN' => $origin]);
-    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'upload_max_filesize=18M',
-        '-d', 'post_max_size=19M', '-d', 'session.save_path=' . $fixture->root . '/sessions', '-S', $address, __FILE__],
-        [['pipe','r'], ['file',$fixture->root . '/http-output.log','a'], ['file',$fixture->root . '/http-error.log','a']], $pipes, null, $environment);
-    if (!is_resource($process)) { throw new RuntimeException('Disposable HTTP fixture cannot start.'); }
-    for ($attempt = 0; $attempt < 100; $attempt++) {
-        $connection = @stream_socket_client('tcp://' . $address, $error, $message, 0.1);
-        if (is_resource($connection)) { fclose($connection); return [$process,$pipes,$origin]; }
-        if (!proc_get_status($process)['running']) { break; }
-        usleep(20000);
+    $context = stream_context_create(['http' => ['timeout' => 0.15, 'follow_location' => 0]]);
+    for ($bind = 0; $bind < 5; $bind++) {
+        $socket = stream_socket_server('tcp://127.0.0.1:0', $number, $reason);
+        if ($socket === false) { throw new RuntimeException('Disposable HTTP fixture cannot reserve a port.'); }
+        $address = stream_socket_get_name($socket, false);
+        fclose($socket);
+        $origin = 'http://' . $address;
+        $readyToken = bin2hex(random_bytes(16));
+        $environment = array_merge(getenv(), ['SITECRITTER_MEDIA_FIXTURE_ROOT' => $fixture->root,
+            'SITECRITTER_MEDIA_FIXTURE_ORIGIN' => $origin, 'SITECRITTER_MEDIA_FIXTURE_READY' => $readyToken]);
+        $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'upload_max_filesize=18M',
+            '-d', 'post_max_size=19M', '-d', 'session.save_path=' . $fixture->root . '/sessions', '-S', $address, __FILE__],
+            [['pipe','r'], ['file',$fixture->root . '/http-output.log','a'], ['file',$fixture->root . '/http-error.log','a']], $pipes, null, $environment);
+        if (!is_resource($process)) { throw new RuntimeException('Disposable HTTP fixture cannot start.'); }
+        for ($attempt = 0; $attempt < 100 && proc_get_status($process)['running']; $attempt++) {
+            // Another parallel fixture can bind the released port before this child.
+            // A TCP connection alone does not establish which fixture is answering.
+            if (@file_get_contents($origin . '/__test_ready/' . $readyToken, false, $context) === $readyToken
+                && proc_get_status($process)['running']) {
+                return [$process,$pipes,$origin];
+            }
+            usleep(20000);
+        }
+        fclose($pipes[0]);
+        proc_terminate($process);
+        proc_close($process);
     }
-    fclose($pipes[0]); proc_terminate($process); proc_close($process);
-    throw new RuntimeException('Disposable HTTP fixture stopped.');
+    throw new RuntimeException('Disposable HTTP fixture did not confirm its own listener.');
 }
 $servers = [];
 $importClaimWorker = null;
