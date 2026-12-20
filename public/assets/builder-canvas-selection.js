@@ -22,7 +22,7 @@ export function canvasItem(block, choice) {
     return marker?.closest('.builder-entry, .builder-price-card, .builder-fact-list li, .builder-faq-entries details');
 }
 
-function itemTarget(block, choice) {
+export function itemTarget(block, choice) {
     const entry = canvasItem(block, choice);
     if (!entry || entry.getClientRects().length) return entry;
     // Some editorial grids use display: contents to distribute the entry's

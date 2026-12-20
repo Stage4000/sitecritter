@@ -6,6 +6,14 @@ function entryPicker(list) {
     const guidance = parent.querySelector('.studio-item-guidance');
     const singular = list.dataset.itemName;
     const noun = singular.toLowerCase();
+    const arrange = document.createElement('button');
+    arrange.type = 'button';
+    arrange.dataset.arrangeOpen = '';
+    arrange.className = 'studio-button';
+    arrange.textContent = 'Arrange';
+    arrange.setAttribute('aria-label', 'Arrange ' + noun + 's');
+    arrange.setAttribute('aria-haspopup', 'dialog');
+    footer.querySelector('button').after(arrange);
     const nav = document.createElement('div');
     nav.className = 'visual-item-picker';
     const select = document.createElement('select');
@@ -75,6 +83,7 @@ function entryPicker(list) {
             }
         }
         picker.hidden = !entries.length;
+        arrange.hidden = entries.length < 2;
         for (const [i, entry] of entries.entries()) {
             const title = entry.querySelector('[data-entry-property="name"]') ?? entry.querySelector('[data-entry-property]');
             const name = title.value.trim().replace(/\s+/g, ' ');
@@ -92,6 +101,7 @@ function entryPicker(list) {
             actions.parentElement.append(actions);
         }
         if (guidance) parent.prepend(guidance);
+        arrange.remove();
         list.after(footer);
         parent.classList.remove('visual-item-editor');
         nav.remove();
@@ -103,7 +113,7 @@ function entryPicker(list) {
         if (index >= 0) choose(index);
     }
 
-    return {list, sync, release, reveal};
+    return {list, sync, release, reveal, focus(index) { pick(index); select.focus(); }};
 }
 
 export function connectItemPicker(fields) {
@@ -118,6 +128,7 @@ export function connectItemPicker(fields) {
             picker?.sync();
         },
         reveal(control) { picker?.reveal(control); },
+        focus(index) { picker?.focus(index); },
         release() {
             picker?.release();
             picker = null;

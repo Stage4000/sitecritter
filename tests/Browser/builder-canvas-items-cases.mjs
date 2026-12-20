@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerItemOrderCases} from './builder-canvas-item-order-cases.mjs';
 
 export function registerCanvasItemsCases({test, fixture, mount, origin, publicOrigin, base}) {
     const samples = [
@@ -16,7 +17,7 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
         }],
     ];
 
-    async function open(t, blocks, width = 1440) {
+    async function open(t, blocks, width = 1440, touch = false) {
         const call = fixture(t);
         const path = base + '/pages/1';
         const before = await call({path});
@@ -26,7 +27,7 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
             content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
         }});
         assert.equal(saved.status, 302);
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 320});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 320, touch});
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         const errors = [];
@@ -44,8 +45,10 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
         const stack = async () => JSON.parse(await page.locator('[data-stack-input]').inputValue());
         const select = index => editor.locator('#visual-section').selectOption(String(index));
         const writes = () => requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas');
-        return {page, editor, ready, button, press, stack, select, writes};
+        return {page, editor, ready, button, press, stack, select, writes, requests};
     }
+
+    registerItemOrderCases({test, open, samples, origin, publicOrigin, base});
 
     test('Repeated items can be copied independently and reordered from Content through checked release', async t => {
         const blocks = samples.map(([type, key, , item]) => ({type, [key]: [item]}));
