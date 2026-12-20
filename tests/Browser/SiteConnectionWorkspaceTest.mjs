@@ -112,6 +112,42 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     reports.push({width,theme,javascript:false,downloadSha256:createHash('sha256').update(bytes).digest('hex'),requests,observations:calls});
     if(process.env.SITE_CONNECTION_REPORT)writeFileSync(resolve(process.env.SITE_CONNECTION_REPORT),JSON.stringify({scope:'Actual loopback HTTP owner routes, disposable SQL and typed synthetic observer; real DNS/TLS transport is tested separately',reports},null,2)+'\n');
 });
+for (const [firstCheck, earliest, renew] of [[3539,'10:59:59',false],[3540,'11:00:00',true],[3541,'11:00:01',true]]) {
+    test('Connection wait explains file expiry when the next retry is '+earliest+' UTC', {timeout:30000}, async t=>{
+        const {page,call,origin,requests,capture}=await environment(t,320,'light',false);
+        const target=page.locator('#connection-target');
+        const run=target.getByRole('button',{name:'Run check',exact:true});
+        const wait=target.locator('.connection-wait');
+        await page.goto(origin+path);
+        await activate(page,target.getByRole('button',{name:'Prepare verification file',exact:true}));
+        await waitNotice(page,'Verification file prepared.');
+        await call({op:'advance',seconds:firstCheck});
+        await activate(page,page.getByRole("button",{name:"Run check",exact:true}));
+        await waitNotice(page,'Connection check recorded.');
+        await wait.waitFor();
+        assert.equal(await run.isDisabled(),true);
+        const times=await wait.locator('time').evaluateAll(list=>list.map(el=>el.getAttribute('datetime')));
+        assert.deepEqual(times,[...(renew?['2030-04-10T11:00:00Z']:[]),'2030-04-10T'+earliest+'Z']);
+        assert.equal(await wait.getByText(/Prepare and upload a new file/).count(),renew?1:0);
+        assert.equal(await wait.getByText(/Earliest retry/).count(),renew?0:1);
+        const before=await call({op:'writes'});
+        const posts=requests.filter(r=>r.method==='POST').length;
+        await capture('file-expiry-wait-'+firstCheck);
+        await call({op:'advance',seconds:60});
+        const refresh=wait.getByRole('link',{name:'Refresh availability',exact:true});
+        await Promise.all([page.waitForNavigation(),activate(page,refresh)]);
+        if (renew) {
+            await target.getByText(/file has expired/).waitFor();
+            assert.equal(await target.getByRole('link',{name:'Replace file',exact:true}).getAttribute('href'),'#connection-replace');
+            assert.equal(await run.count(),0);
+        } else {
+            assert.equal(await run.isEnabled(),true);
+        }
+        assert.equal(requests.filter(r=>r.method==='POST').length,posts);
+        assert.equal((await call({op:'state'})).calls,1);
+        assert.equal(await call({op:'writes'}),before);
+    });
+}
 test('an impossible saved check stays visible without claiming a successful result or offering its report', {timeout:45000}, async t=>{
     const {page,call,origin,capture,requests}=await environment(t,320,'dark');
     await page.goto(origin+path);

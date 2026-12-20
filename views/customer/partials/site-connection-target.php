@@ -69,8 +69,13 @@
                 <?php if ($connectionGuide !== null) { $connectionRun(); } ?>
                 <div>
                     <p role="status"><?= e($connectionBlocked[$connectionReason]) ?></p>
-                    <?php if ($connectionWorkspace['nextCheckAt'] !== null): ?>
-                        <p class="connection-time">Earliest retry <time datetime="<?= e($connectionWorkspace['nextCheckAt']) ?>"><?= e($connectionTime($connectionWorkspace['nextCheckAt'])) ?></time>.</p>
+                    <?php if (is_string($connectionWorkspace['nextCheckAt'])): ?>
+                        <?php if ($connectionCurrentChallenge && $connectionWorkspace['nextCheckAt'] >= $connectionChallenge['expiresAt']): ?>
+                            <p class="connection-time">The current verification file expires at <time datetime="<?= e($connectionChallenge['expiresAt']) ?>"><?= e($connectionTime($connectionChallenge['expiresAt'])) ?></time>, before or when the wait ends. Prepare and upload a new file before running another check.</p>
+                            <p class="connection-time">The wait ends no earlier than <time datetime="<?= e($connectionWorkspace['nextCheckAt']) ?>"><?= e($connectionTime($connectionWorkspace['nextCheckAt'])) ?></time>.</p>
+                        <?php else: ?>
+                            <p class="connection-time">Earliest retry <time datetime="<?= e($connectionWorkspace['nextCheckAt']) ?>"><?= e($connectionTime($connectionWorkspace['nextCheckAt'])) ?></time>.</p>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
                 <a href="<?= e($connectionPath) ?>">Refresh availability</a>
