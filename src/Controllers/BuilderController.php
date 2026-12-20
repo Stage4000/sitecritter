@@ -220,7 +220,7 @@ class BuilderController
                     (int) $user['customer_id'],
                     (int) $request->route('id'),
                     $templatePageId,
-                    $design,
+                    is_string($design) ? $design : null,
                     $sections
                 );
             }
