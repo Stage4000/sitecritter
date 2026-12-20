@@ -168,6 +168,11 @@ while (($line = fgets(STDIN)) !== false) {
         ? array_replace($website, ['status'=>$websiteHoldState, 'suspension_reason'=>'Internal hold fixture: /private/hold/customer-record'])
         : null;
     if ($path === '/dashboard') {
+        if (in_array($query['empty_websites_fixture'] ?? null, ['owner', 'support'], true)) {
+            $data['services'] = [$email];
+            $data['inCustomerSupport'] = $query['empty_websites_fixture'] === 'support';
+            $data['support_ordering_enabled'] = $data['inCustomerSupport'];
+        }
         if ($heldWebsite !== null) {
             $guide = new App\Services\OnboardingService();
             $heldWebsite['onboarding'] = $guide->serviceChecklist($heldWebsite);
