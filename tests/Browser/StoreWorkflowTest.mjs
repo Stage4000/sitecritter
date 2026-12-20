@@ -1302,11 +1302,15 @@ test('Stock history downloads the page viewed before another saved count',{timeo
     for(let revision=1;revision<=26;revision++){
         assert.equal((await fixture({method:'POST',path:variant,form:{...variantFields,revision:String(revision),stock_quantity:String(revision)}})).status,302);
     }
-    await page.goto(origin+historyPath);
+    const historyURL=origin+historyPath+'?list_before=4&stock=low&q=Blue';
+    await page.goto(historyURL);
     const link=page.getByRole('link',{name:'Download these stock records',exact:true});
     const pinned=new URL(await link.getAttribute('href'),origin);
     assert.ok(Number(pinned.searchParams.get('through'))>0);
     assert.match(pinned.searchParams.get('page'),/^[0-9a-f]{64}$/);
+    assert.equal(pinned.searchParams.get('list_before'),'4');
+    assert.equal(pinned.searchParams.get('stock'),'low');
+    assert.equal(pinned.searchParams.get('q'),'Blue');
     assert.equal((await fixture({method:'POST',path:variant,form:{...variantFields,revision:'27',stock_quantity:'27'}})).status,302);
     const state=(await fixture({path:historyPath})).state;
     await link.focus();
@@ -1321,6 +1325,6 @@ test('Stock history downloads the page viewed before another saved count',{timeo
     assert.doesNotMatch(file,/Saved variant version: 28\b/);
     assert.match(file,/Stock on hand when downloaded: 27/);
     assert.deepEqual(responses.at(-1).state,state);
-    assert.equal(page.url(),origin+historyPath);
+    assert.equal(page.url(),historyURL);
     await fits(page);
 });
