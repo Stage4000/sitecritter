@@ -3,16 +3,17 @@ import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js
 import {createInspector} from './builder-canvas-inspector.js?v=13';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=5';
+import {createCanvasTools} from './builder-canvas-tools.js?v=6';
 import {tryBlock} from './builder-canvas-try.js?v=1';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=2';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=3';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=9';
 import {connectOrganizer} from './builder-canvas-organize.js?v=2';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=1';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
-import {connectPageFind} from './builder-canvas-find.js?v=2';
+import {connectPageFind} from './builder-canvas-find.js?v=3';
+import {revealMatch} from './builder-canvas-match.js?v=1';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
 import {connectSiteDesign} from './builder-canvas-site.js?v=6';
 import {connectCanvasSave} from './builder-canvas-save.js?v=3';
@@ -168,8 +169,23 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         }
     }
 
+    function pickMatch(next, hit) {
+        inspect(next);
+        if (hit) {
+            // Layers temporarily borrows the inspector's space on phones.
+            // Refit before locating text in the restored, shorter viewport.
+            resize();
+            inspector.show('content');
+            if (revealMatch(fields, inspector, hit)) {
+                locator.showMatch(hit);
+                return;
+            }
+        }
+        picker.focus();
+    }
+
     const tools = createCanvasTools({
-        dialog, form, library, read, signal, commit: inline.commit,
+        dialog, form, library, read, signal, payload, previewDocument, commit: inline.commit,
         onTry(entry, trigger) {
             tryBlock({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem, entry, trigger});
         },
@@ -177,7 +193,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             if (sidebar.dataset.view === 'page') pageSettings.open();
             else showPage(true);
         },
-        pick(next) { inspect(next); picker.focus(); },
+        pick: pickMatch,
         reorder(from, to) {
             changeStack(() => move(from, to));
         },
@@ -209,7 +225,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         },
     };
     connectPageHistory(draftTools);
-    connectPageFind(draftTools);
+    connectPageFind({...draftTools, select: pickMatch});
     connectOrganizer(draftTools, library.blockLimit);
     connectItemOrder(draftTools, inspector.focusItem);
     connectStyleMatch(draftTools, spacingSteps);

@@ -34,6 +34,28 @@ to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Find a block or edit a phrase
+
+Open **Layers** to scan the current draft. Blocks with photos show up to
+four images that have already loaded in the editor. Other previews sketch
+the section’s layout. A numbered tile keeps a draft-only or incomplete
+block in its place. Choose **Compact list** to see more rows or **Block
+previews** to bring the pictures back.
+
+Type a few words to find a heading, paragraph, caption, question or button
+label. Each matching block appears once. Choose a result to open the
+matching field in **Content**. When the same words can be located in the
+preview, they’re highlighted there too. **Find & replace** shows every
+occurrence and has an option to include image descriptions. Link addresses
+and photo filenames stay out of text search.
+
+- Press **Enter** in search to open the first result. **↓** moves into
+  the results. Use **↑**, **↓**, **Home** and **End** to move through them.
+- Clear the search before dragging a block or using **Alt + ↑** or
+  **Alt + ↓** to change its position. **Undo** reverses the move.
+- On phones, Layers uses the full space beneath the toolbar. Picking a
+  result or pressing **Escape** restores your previous split.
+
 ## Find the field you’re editing
 
 Focus a field in **Content** to outline the matching words, image or item on
@@ -566,6 +588,14 @@ setup as the editor suite.
 
 ```sh
 node --test --test-name-pattern='Website preview|Button review|Share card' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+Run the Layers inventory to open every authored design in the editor at
+320, 768 and 1200 pixels. It checks the source positions and verifies that
+each row has a nonblank preview and fits the drawer.
+
+```sh
+BUILDER_VERIFY_ALL_PREVIEWS=1 node --test --test-name-pattern='Visual layers inventory' tests/Browser/BuilderAuthoringReleaseTest.mjs
 ```
 
 To exercise every authored design with buttons, run the optional catalog

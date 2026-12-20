@@ -1,5 +1,17 @@
 import {createCanvasLibrary} from './builder-canvas-library.js?v=3';
 import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=1';
+import {findMatches, textFields} from './builder-canvas-find-text.js?v=2';
+import {layerPreviews} from './builder-canvas-layer-preview.js?v=1';
+
+function excerpt({field, start, end}) {
+    const from = Math.max(0, start - 22);
+    const text = document.createElement('em');
+    const mark = document.createElement('mark');
+    mark.textContent = field.value.slice(start, end);
+    text.append((from ? '…' : '') + field.value.slice(from, start), mark,
+        field.value.slice(end, end + 26) + (field.value.length > end + 26 ? '…' : ''));
+    return text;
+}
 
 // Page changes are navigation, never a silent save. If the active page has
 // pending edits, leave this tab intact and explain where the link will open.
@@ -90,11 +102,14 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
 
 // The page editor has one picker, including its private library and current
 // restrictions. Temporarily dock that picker on the canvas instead of copying it.
-export function createCanvasTools({dialog, form, library, read, pick, reorder, inserted, commit, setup, signal, onTry}) {
+export function createCanvasTools({dialog, form, library, read, pick, reorder, inserted, commit, setup, signal, onTry, payload, previewDocument}) {
     const find = selector => dialog.querySelector(selector);
     const layers = find('.visual-layers');
     const list = find('[data-layer-list]');
     const search = find('[data-layer-search]');
+    const views = layers.querySelectorAll('[data-layer-view]');
+    const previews = layerPreviews({list, stage: find('[data-canvas-preview]'), previewDocument});
+    let visual = true;
     const add = find('[data-canvas-add]');
     const toggle = find('[data-canvas-layers]');
     const tray = find('.visual-library');
@@ -115,9 +130,11 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         const {blocks} = read();
         if (!blocks[from] || !blocks[to] || from === to) return;
         const scroll = layers.scrollTop;
+        const listScroll = list.scrollTop;
         reorder(from, to);
         showLayers();
         layers.scrollTop = scroll;
+        list.scrollTop = listScroll;
         list.children[to].querySelector('button').focus();
         find('[data-layer-feedback]').textContent = blocks[from].type + ' moved to position ' + (to + 1) + '.';
     }
@@ -159,12 +176,21 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     function layerRows() {
         dragFrom = null;
         const {index, labels, blocks} = read();
-        const query = search.value.trim().toLowerCase();
+        const query = search.value.trim();
+        const matches = new Map();
+        if (query) {
+            const fields = textFields(JSON.parse(payload.value));
+            for (const hit of findMatches(fields, query, {drafts: true, onePerBlock: true})) {
+                matches.set(hit.field.index, hit);
+            }
+        }
         const movable = !query && blocks.length > 1;
         find('[data-layer-help]').hidden = !movable;
         list.replaceChildren();
         blocks.forEach((block, position) => {
-            if (!labels[position].toLowerCase().includes(query)) return;
+            const direct = labels[position].toLowerCase().includes(query.toLowerCase());
+            const hit = matches.get(position);
+            if (!direct && !hit) return;
             const row = document.createElement('li');
             const button = document.createElement('button');
             button.type = 'button';
@@ -172,27 +198,41 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
             if (index === position) button.setAttribute('aria-current', 'true');
             const number = document.createElement('span');
             number.textContent = String(position + 1).padStart(2, '0');
+            if (visual && !block.draft) {
+                const tile = document.createElement('canvas');
+                tile.width = 312;
+                tile.height = 204;
+                tile.dataset.layerPreview = String(position);
+                tile.setAttribute('aria-hidden', 'true');
+                tile.hidden = true;
+                button.append(tile);
+            }
             const text = document.createElement('strong');
             text.textContent = block.title || block.type;
             const type = document.createElement('small');
             type.textContent = block.type + (block.draft ? ' · Draft only' : '');
             button.append(number, text, type);
+            if (!direct) button.append(excerpt(hit));
             button.addEventListener('click', () => {
                 hideLayers();
-                pick(position);
+                pick(position, !direct || hit?.field.path[0] === 'heading' ? hit : null);
             });
             row.append(button);
             list.append(row);
         });
+        if (visual) previews.show();
+        else previews.clear();
         find('[data-layer-count]').textContent = list.children.length
             ? list.children.length + ' of ' + blocks.length + (blocks.length === 1 ? ' block' : ' blocks')
-            : 'No matching blocks. Try a heading or position.';
+            : 'No matching blocks. Try a word or position.';
     }
 
     function hideLayers() {
         if (layers.hidden) return;
         dragFrom = null;
+        previews.clear();
         layers.hidden = true;
+        list.replaceChildren();
         toggle.setAttribute('aria-expanded', 'false');
         toggle.focus();
     }
@@ -248,9 +288,33 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
             library.place(button.dataset.place);
         });
     }
-    search.addEventListener('input', layerRows);
+    for (const choice of views) {
+        choice.addEventListener('click', () => {
+            visual = choice.dataset.layerView === 'visual';
+            for (const button of views) button.setAttribute('aria-pressed', String(button === choice));
+            layerRows();
+        });
+    }
+    list.addEventListener('keydown', event => {
+        if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const row = event.target.closest('li');
+        if (!row) return;
+        let next;
+        if (event.key === 'ArrowUp') next = row.previousElementSibling;
+        else if (event.key === 'ArrowDown') next = row.nextElementSibling || row;
+        else if (event.key === 'Home') next = list.firstElementChild;
+        else if (event.key === 'End') next = list.lastElementChild;
+        else return;
+        event.preventDefault();
+        (next?.querySelector('button') || search).focus();
+    });
+    search.addEventListener('input', () => {
+        list.scrollTop = 0;
+        layerRows();
+    });
     search.addEventListener('keydown', event => {
         if (event.isComposing) return;
+        if (event.key === 'Enter' || event.key === 'ArrowDown') event.preventDefault();
         if (event.key === 'Enter') list.querySelector('button')?.click();
         if (event.key === 'ArrowDown') list.querySelector('button')?.focus();
     });
@@ -258,8 +322,10 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     function showLayers() {
         search.value = '';
         find('[data-layer-feedback]').textContent = '';
-        layerRows();
         layers.hidden = false;
+        layerRows();
+        layers.scrollTop = 0;
+        list.scrollTop = 0;
         toggle.setAttribute('aria-expanded', 'true');
     }
     toggle.addEventListener('click', () => {

@@ -1,5 +1,5 @@
-import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=1';
-import {findPreview} from './builder-canvas-find-preview.js?v=2';
+import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=2';
+import {findPreview} from './builder-canvas-find-preview.js?v=3';
 
 function node(tag, text = '') {
     const element = document.createElement(tag);
@@ -325,7 +325,7 @@ function openFind({form, payload, signal, render, recovery, read, saving, apply,
     edit.addEventListener('click', () => {
         if (blocked()) return update();
         close();
-        select(hits[current].field.index);
+        select(hits[current].field.index, hits[current]);
     });
     commit.addEventListener('click', () => {
         // Recheck the live receipt, page budget and exact previewed stack.
