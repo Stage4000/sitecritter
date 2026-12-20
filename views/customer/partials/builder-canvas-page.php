@@ -89,6 +89,10 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 </figure>
             </div>
         </details>
+        <button type="button" data-sample-open="setup" aria-haspopup="dialog" hidden>
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h13v4m-7-4v15H6m6-4 7-7 3 3-7 7-4 1z"/></svg>
+            Personalize text
+        </button>
         <button type="button" data-find-open aria-haspopup="dialog" hidden>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 6 6M3 20h8m-3-3 3 3-3 3"/></svg>
             Find &amp; replace

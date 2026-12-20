@@ -1,6 +1,6 @@
 /* Page settings and the publish handoff share the same draft review. */
-.visual-editor [data-visual-page] :is([data-links-open],[data-images-open]),
-.visual-editor [data-release-panel] :is([data-release-links],[data-release-images]) {
+.visual-editor [data-visual-page] :is([data-links-open],[data-images-open],[data-sample-open=setup]),
+.visual-editor [data-release-panel] :is([data-release-links],[data-release-images],[data-sample-open=release]) {
     display: flex;
     align-items: center;
     gap: .65rem;
@@ -17,13 +17,13 @@
     justify-content: center;
 }
 .visual-editor.visual-no-links [data-visual-page] [data-links-open] { display: none; }
-.visual-editor :is([data-links-open],[data-release-links],[data-images-open],[data-release-images]) svg { color: var(--studio-accent); flex: none; }
-.visual-editor [data-visual-page] :is([data-links-open],[data-images-open]):hover,
-.visual-editor [data-release-panel] :is([data-release-links],[data-release-images]):is(:hover,[data-check]) {
+.visual-editor :is([data-links-open],[data-release-links],[data-images-open],[data-release-images],[data-sample-open]) svg { color: var(--studio-accent); flex: none; }
+.visual-editor [data-visual-page] :is([data-links-open],[data-images-open],[data-sample-open=setup]):hover,
+.visual-editor [data-release-panel] :is([data-release-links],[data-release-images],[data-sample-open=release]):is(:hover,[data-check]) {
     border-color: var(--studio-accent);
     background: var(--canvas-glow);
 }
-:is([data-release-links],[data-release-images]) > span {
+:is([data-release-links],[data-release-images],[data-sample-open=release]) > span {
     flex: 1;
     display: flex;
     align-items: baseline;
@@ -32,7 +32,7 @@
     gap: .15rem .65rem;
     text-align: start;
 }
-:is([data-release-links],[data-release-images]) small { font-size: .8rem; color: var(--studio-muted); }
+:is([data-release-links],[data-release-images],[data-sample-open=release]) small { font-size: .8rem; color: var(--studio-muted); }
 [data-release-links][data-check] small { color: var(--studio-accent); }
 
 .button-review {

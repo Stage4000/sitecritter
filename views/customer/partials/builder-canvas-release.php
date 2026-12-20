@@ -17,6 +17,7 @@
         <div>
             <strong data-release-blocks></strong>
             <span data-release-menu></span>
+            <span data-sample-title hidden>Check the starter page title in Page settings.</span>
         </div>
         <button type="button" data-release-setup>Page settings</button>
     </div>
@@ -24,6 +25,11 @@
         <summary></summary>
         <div></div>
     </details>
+    <button type="button" data-sample-open="release" aria-haspopup="dialog" hidden>
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h13v4m-7-4v15H6m6-4 7-7 3 3-7 7-4 1z"/></svg>
+        <span><strong>Personalize text</strong><small></small></span>
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
     <button type="button" data-release-links aria-haspopup="dialog" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4.8 4.8 0 0 0 7 .2l3.3-3.3a4.7 4.7 0 0 0-6.6-6.6L11.8 5M14 11a4.8 4.8 0 0 0-7-.2l-3.3 3.3a4.7 4.7 0 0 0 6.6 6.6l1.9-1.9"/></svg>
         <span><strong>Review button links</strong><small></small></span>

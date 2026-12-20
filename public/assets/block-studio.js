@@ -1801,7 +1801,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=31'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=32'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -1872,6 +1872,9 @@
                     },
                     library: {
                         palette,
+                        // Starter text remains recognizable even when another block of
+                        // this type cannot be inserted (full page or a contact form).
+                        samples: () => catalog,
                         hasAuthoredBlocks: authoredLayouts.size > 0,
                         get goal() { return paletteGoal; },
                         matchingLayouts() {

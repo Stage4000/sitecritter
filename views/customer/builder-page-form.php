@@ -262,7 +262,8 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 <?php endif; ?>
 <details class="builder-secondary"><summary>Search listing and page appearance</summary>                        <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-title">SEO title</label>
-                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
+                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" aria-describedby="builder-page-seo-title-help" value="<?= e((string) $page['seo_title']) ?>">
+                            <div class="form-text" id="builder-page-seo-title-help">Leave blank to use the page title in the browser tab and search listing.</div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-description">SEO description</label>
@@ -1219,9 +1220,12 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 return;
             }
 
+            if (event.defaultPrevented) return;
             event.preventDefault();
 
-            if (!submitting) {
+            // A dialog owns its own shortcuts. Focus can temporarily fall back to
+            // the body when a focused control disappears or becomes disabled.
+            if (!submitting && !document.querySelector('dialog:modal')) {
                 form.requestSubmit();
             }
         });

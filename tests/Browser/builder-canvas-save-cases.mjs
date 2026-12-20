@@ -22,7 +22,9 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
         const dialog = page.locator('dialog.visual-editor');
         const ready = () => dialog.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
         const open = async () => {
-            await page.locator('[data-canvas-open]').press('Enter');
+            // A native conflict renders the error summary before deferred
+            // Builder scripts reveal the opener. Press only when it can focus.
+            await page.locator('[data-canvas-open]:visible').press('Enter');
             await ready();
         };
         return {

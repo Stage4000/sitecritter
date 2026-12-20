@@ -1,6 +1,6 @@
 // This dialog is a handoff to the site's existing review. It never approves a
 // release or constructs a publication request. Only the form can save a draft.
-export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal, summarizeLinks, summarizeImages}) {
+export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal, summarizeLinks, summarizeImages, starterText}) {
     const find = selector => dialog.querySelector(selector);
     const start = find('[data-canvas-publish]');
     const panel = find('[data-release-panel]');
@@ -39,8 +39,11 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         back();
         if (setup.getAttribute('aria-pressed') !== 'true') setup.click();
         const invalid = ['title', 'slug'].find(name => field(name).getAttribute('aria-invalid') === 'true');
-        const key = invalid || (field('title').value.trim() && !field('slug').value.trim() ? 'slug' : 'title');
-        find('[data-page-field="' + key + '"]').focus();
+        const key = invalid || (!field('title').value.trim() ? 'title' : !field('slug').value.trim() ? 'slug'
+            : find('[data-sample-title]').dataset.sampleTitle || 'title');
+        const input = find('[data-page-field="' + key + '"]');
+        if (key === 'seo_title') input.closest('details').open = true;
+        input.focus();
     }
 
     function pageSummary() {
@@ -59,6 +62,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         const doc = frame();
         summarizeLinks(doc);
         summarizeImages();
+        starterText.refresh();
         const skipped = [];
         blocks.forEach((block, index) => {
             if (!block.draft && (!doc || doc.querySelector('[data-canvas-block="' + index + '"]'))) return;

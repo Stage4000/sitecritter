@@ -30,7 +30,8 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=1">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
     <template data-page-destinations>
@@ -114,6 +115,10 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                         <kbd aria-hidden="true">Alt ⇧ L</kbd>
                     </span>
                     <button type="button" data-canvas-retry hidden>Try again</button>
+                    <button type="button" class="sample-shortcut" data-sample-open="stage" aria-haspopup="dialog" hidden>
+                        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h13v4m-7-4v15H6m6-4 7-7 3 3-7 7-4 1z"/></svg>
+                        Personalize text <span></span>
+                    </button>
                     <?php if ($sectionLibraryAllowed): ?>
                         <button type="button" class="visual-site-action" data-site-header aria-haspopup="dialog">
                             <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -319,6 +324,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
         <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-site.php'; ?>
         <?php if ($canvasHasHistory) require __DIR__ . '/builder-canvas-history.php'; ?>
         <?php require __DIR__ . '/builder-canvas-release.php'; ?>
+        <?php require __DIR__ . '/builder-canvas-samples.php'; ?>
         <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
             <header class="review-toolbar">
                 <button type="button" data-review-back class="studio-button" aria-label="Back to editor" title="Back to editor">

@@ -18,7 +18,9 @@ class BuilderTemplateDraftPolicy
         $preferredSlug = $websiteHasPages ? $this->normalizeSlug((string) ($templatePage['slug'] ?? '/')) : '/';
         $slug = $this->availableSlug($preferredSlug, $existingSlugs);
 
-        $seoTitle = trim((string) ($templatePage['seo_title'] ?? '')) ?: $title;
+        // An empty override follows the page title through creation. Copying
+        // the starter name here would freeze it in the saved browser tab.
+        $seoTitle = trim((string) ($templatePage['seo_title'] ?? ''));
         $seoDescription = trim((string) ($templatePage['seo_description'] ?? ''));
 
         return [
