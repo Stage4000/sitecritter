@@ -280,21 +280,31 @@ final class BlogCheckedPublication
      * @param array<mixed> $schedule
      * @param array{version:int,utc:string,cancelled:bool,localTime:string,timezone:string,articleRevision?:int}|null $plan
      * @param array{release:?string,generation:int} $head
-     * @return array{status:string,utc:string,localTime:?string,timezone:?string,resolved:?string,dueWaiting:bool}
+     * @return array{status:string,utc:string,localTime:?string,timezone:?string,resolved:?string,dueWaiting:bool,reviewReason:?string}
      */
     private function describeSchedule(array $schedule, ?array $plan, int $revision, array $head, ?string $candidateId, string $now): array
     {
         $status = (string) $schedule['status'];
         $utc = str_replace(' ', 'T', (string) $schedule['planned_at_utc']) . 'Z';
         $samePlan = $plan !== null && $plan['version'] === (int) $schedule['plan_version'] && $plan['utc'] === $utc;
+        $reviewReason = null;
         if ($status !== 'selected' && ($plan === null || $plan['cancelled'])) {
             $status = 'cancelled';
-        } elseif ($status === 'scheduled' && (!$samePlan || $revision !== (int) $schedule['article_revision']
-            || $head['generation'] !== (int) $schedule['expected_generation']
-            || ($candidateId !== null && $candidateId !== $schedule['release_id']))) {
-            $status = 'needs_review';
+        } elseif ($status === 'scheduled') {
+            $reviewReason = match (true) {
+                !$samePlan => 'plan_changed',
+                $revision !== (int) $schedule['article_revision'] => 'draft_changed',
+                $head['generation'] !== (int) $schedule['expected_generation'] => 'selection_changed',
+                $candidateId === '' && $candidateId !== $schedule['release_id'] => 'candidate_unverified',
+                $candidateId !== null && $candidateId !== $schedule['release_id'] => 'candidate_changed',
+                default => null,
+            };
+            if ($reviewReason !== null) {
+                $status = 'needs_review';
+            }
         }
         return ['status' => $status, 'utc' => $utc, 'dueWaiting' => $status === 'scheduled' && $utc <= $now,
+            'reviewReason' => $reviewReason,
             'localTime' => $plan !== null && $samePlan ? $plan['localTime'] : null,
             'timezone' => $plan !== null && $samePlan ? $plan['timezone'] : null,
             'resolved' => $schedule['resolved_at_utc'] === null ? null : str_replace(' ', 'T', (string) $schedule['resolved_at_utc']) . 'Z'];

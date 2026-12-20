@@ -6,7 +6,8 @@ if (($template ?? null) === 'customer/blog-release-review' && isset($scope) && $
     [$item, $layout, $message, $name, $notice] = $scope('item', 'layout', 'message', 'name', 'notice');
     [$path, $photoId, $photoPath, $plan, $planPath] = $scope('path', 'photoId', 'photoPath', 'plan', 'planPath');
     [$previewPath, $review, $reviewPath, $reviewPhotos, $rollback] = $scope('previewPath', 'review', 'reviewPath', 'reviewPhotos', 'rollback');
-    [$schedule, $scheduleApproval, $service, $servicePath, $siteNavCurrentAttribute] = $scope('schedule', 'scheduleApproval', 'service', 'servicePath', 'siteNavCurrentAttribute');
+    [$schedule, $scheduleApproval, $scheduleReviewReason, $service, $servicePath] = $scope('schedule', 'scheduleApproval', 'scheduleReviewReason', 'service', 'servicePath');
+    [$siteNavCurrentAttribute] = $scope('siteNavCurrentAttribute');
     [$siteNavDescendant, $siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel] = $scope('siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel');
     [$siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase] = $scope('siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase');
     [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
@@ -81,6 +82,15 @@ $describeLayout = static function (?array $layout): string {
                     <p>The planned time was cancelled. Save a new time to schedule another release.</p>
                     <a class="site-link" href="<?= e($planPath) ?>">Plan a publication time</a>
                 <?php else: ?>
+                    <?php $scheduleReviewReason = match ($schedule['reviewReason'] ?? null) {
+                        'plan_changed' => 'The saved publication plan differs from the plan that was approved.',
+                        'draft_changed' => 'The current saved draft is a different version from the approved draft.',
+                        'selection_changed' => 'The saved Blog release selection changed after this approval.',
+                        'candidate_unverified' => 'The prepared Blog release could not be verified during this review.',
+                        'candidate_changed' => 'The current prepared release differs from the approved release.',
+                        default => null,
+                    }; ?>
+                    <?php if ($scheduleReviewReason !== null): ?><p><?= e($scheduleReviewReason) ?></p><?php endif; ?>
                     <p>This schedule needs a fresh release review. Check the current release and planned time before scheduling again.</p>
                     <a class="site-link" href="<?= e($planPath) ?>">Review the planned time</a>
                 <?php endif; ?>
