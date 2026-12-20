@@ -821,7 +821,7 @@ test('only a directly owned empty Websites section links to website plans', asyn
 
     await page.goto(origin+'/dashboard?empty_websites_fixture=owner#websites');
     assert.equal(await section.getByText('No website hosting yet.',{exact:true}).isVisible(),true);
-    assert.equal(await link.getAttribute('href'),'/catalog?category=websites');
+    assert.equal(await link.getAttribute('href'),'/catalog?category=websites&from=dashboard');
     await link.focus();
     assert.equal(await link.and(page.locator(':focus')).count(),1);
     await fits(page);

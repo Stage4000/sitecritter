@@ -257,7 +257,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                     <?php if (!$sectionServices): ?>
                         <?php if ($sectionId === 'websites' && $directOwner && !$websiteServices && $serviceSearch === '' && $websiteStatus === ''): ?>
                             <p class="text-muted mb-2">No website hosting yet.</p>
-                            <a class="btn btn-outline-secondary mb-2" href="/catalog?category=websites">Choose a website plan</a>
+                            <a class="btn btn-outline-secondary mb-2" href="/catalog?category=websites&amp;from=dashboard">Choose a website plan</a>
                         <?php else: ?>
                             <p class="text-muted mb-2"><?= e($emptyCopy) ?></p>
                         <?php endif; ?>

@@ -199,6 +199,7 @@ class CustomerController
         return $this->app->render('customer/catalog', [
             'plans' => $plans,
             'website_plans_only' => $websitePlansOnly,
+            'website_plans_from_dashboard' => $websitePlansOnly && $request->input('from') === 'dashboard',
             'free_website_enrollments' => $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates((int) $user['customer_id']),
             'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
             'email_website_hint' => $request->input('website'),
