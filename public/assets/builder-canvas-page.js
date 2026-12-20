@@ -1,3 +1,5 @@
+import {openShareCard} from './builder-share-card.js?v=1';
+
 // Match BuilderService::accentTextColor for text on a solid accent background.
 function foreground(hex) {
     const [r, g, b] = hex.slice(1).match(/../g).map(channel => {
@@ -138,6 +140,37 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
         address => address.textContent.trim().toLowerCase().replace(/\/+$/, '')));
     const menuHelp = find('#visual-menu-help');
     const result = find('.visual-page-result');
+    const share = form.elements.namedItem('share_card');
+    const opener = find('[data-share-open]');
+    const template = find('[data-share-template]');
+
+    function shareSummary() {
+        opener.hidden = !share || form.elements.namedItem('access_visibility')?.value === 'members';
+        if (!opener.hidden) find('[data-share-state]').textContent = !share.value ? 'Off' : share.value === 'text' ? 'Text only' : 'With photo';
+    }
+
+    opener.addEventListener('click', () => {
+        shareSummary();
+        if (opener.hidden || dialog.querySelector('.share-editor[open]')) return;
+        openShareCard({form, dialog, signal, opener, template, previewDocument,
+            fallback: fields.seo_description.placeholder,
+            commit(title, description, choice) {
+                if (choice && !Array.from(share.options).some(option => option.value === choice)) {
+                    share.add(new Option('Title, description and selected page photo', choice));
+                }
+                if (share.value !== choice) {
+                    share.value = choice;
+                    for (const option of Array.from(share.options)) {
+                        if (!option.selected && option.value.startsWith('/')) option.remove();
+                    }
+                    share.dispatchEvent(new Event('change', {bubbles: true}));
+                }
+                if (sources.seo_title.value !== title) write('seo_title', title, 'input');
+                if (sources.seo_description.value !== description) write('seo_description', description, 'input');
+                read();
+            },
+        });
+    }, {signal});
     const {sync: syncAccent, pickPhoto} = connectAccent(panel, fields.accent_color, sources.accent_color.value, {
         form, part: 'page', signal, previewDocument,
     });
@@ -220,6 +253,7 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
     }
 
     function read() {
+        shareSummary();
         for (const [name, field] of Object.entries(fields)) {
             if (field.type === 'checkbox') field.checked = sources[name].checked;
             else if (field.value !== sources[name].value) field.value = sources[name].value;

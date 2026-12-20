@@ -32,11 +32,14 @@ final class BuilderReleaseAssets
         if (!is_array($manifest) || ($manifest['format'] ?? null) !== 1) {
             throw new RuntimeException('Release manifest is invalid.');
         }
+        $cards = BuilderReleaseShareCards::forPages($context['website'] ?? null, $service, $manifest);
+        $platform = rtrim((string) $this->app->config('url'), '/');
         foreach ($artifact['files'] as $file => $html) {
             if (!str_ends_with($file, '.html')) { continue; }
             $replacements = [];
             $images = self::imageSources($html);
-            $expectedSources = self::documentSources($html);
+            $document = self::readDocument($html);
+            $expectedSources = self::documentSources($document);
             if (array_column($images, 'source') !== $expectedSources) {
                 throw new RuntimeException('Release image attributes could not be safely matched.');
             }
@@ -44,7 +47,6 @@ final class BuilderReleaseAssets
                 $source = $image['source'];
                 $path = parse_url($source, PHP_URL_PATH);
                 // Match the exact local path or the renderer's exact platform URL, never an alias.
-                $platform = rtrim((string) $this->app->config('url'), '/');
                 $library = $platform !== '' && str_starts_with($source, $platform . '/')
                     ? substr($source, strlen($platform)) : $source;
                 if (BuilderLibraryMedia::known($library)) {
@@ -103,7 +105,11 @@ final class BuilderReleaseAssets
             foreach (array_reverse($replacements) as $replacement) {
                 $html = substr_replace($html, $replacement['value'], $replacement['offset'], $replacement['length']);
             }
-            $actualSources = self::documentSources($html);
+            if (isset($cards[$file])) {
+                $html = $cards[$file]->decorate($html, $document, array_values($expectedSources), $platform);
+            }
+            unset($document);
+            $actualSources = self::documentSources(self::readDocument($html));
             // Compare fixed-size digests of the ordered, exact attribute lists.
             if (!hash_equals(hash('sha256', serialize($expectedSources), true), hash('sha256', serialize($actualSources), true))) {
                 throw new RuntimeException('Release image attributes changed unexpectedly.');
@@ -166,14 +172,19 @@ final class BuilderReleaseAssets
         return ['path' => $path, 'owner' => $owner];
     }
 
-    /** DOM parsing remains the authority; the byte tokenizer must agree with it.
-     * @return list<string> */
-    private static function documentSources(string $html): array
+    private static function readDocument(string $html): DOMDocument
     {
         $document = new DOMDocument();
         if (!$document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Release image attributes could not be safely read.');
         }
+        return $document;
+    }
+
+    /** DOM parsing remains the authority. The byte tokenizer must agree with it.
+     * @return list<string> */
+    private static function documentSources(DOMDocument $document): array
+    {
         $sources = [];
         foreach ($document->getElementsByTagName('img') as $image) {
             if ($image->hasAttribute('src')) { $sources[] = $image->getAttribute('src'); }

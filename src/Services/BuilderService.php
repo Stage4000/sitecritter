@@ -360,6 +360,7 @@ class BuilderService
             if (($input['exclude_from_search'] ?? null) === '1') {
                 $schema['exclude_from_search'] = true;
             }
+            $schema = BuilderShareCard::apply($schema, $input, $serviceId);
             $revisionId = $this->insertRevision($pageId, 1, $schema);
 
             $updatePage = $pdo->prepare(
@@ -393,7 +394,7 @@ class BuilderService
 
     /**
      * @param array<mixed> $input
-     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string}}
+     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string,share_card?:string}}
      */
     public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): array
     {
@@ -481,6 +482,7 @@ class BuilderService
             if ($excludeFromSearch) {
                 $schema['exclude_from_search'] = true;
             }
+            $schema = BuilderShareCard::apply($schema, $input, $serviceId, $current['current_content_json']);
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
             $metadata = ['title' => $title, 'slug' => $slug,
                 'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
@@ -521,6 +523,10 @@ class BuilderService
                 'service_id' => $serviceId,
                 'revision_id' => $revisionId,
             ]);
+            // Keep the form in sync when a removed photo falls back to text or the page becomes private.
+            if (isset($input['share_card']) && $input['share_card'] !== ($schema['share_card'] ?? '')) {
+                $metadata['share_card'] = BuilderShareCard::setting($schema);
+            }
             // Capture this write while its page lock is held. Never acknowledge
             // a revision fetched after commit, which may belong to another save.
             return ['service_id' => (string) $serviceId, 'page_id' => (string) $pageId,
@@ -564,6 +570,8 @@ class BuilderService
             $current = BuilderPageHistory::schema($page['current_content_json'] ?? null);
             $restored = array_replace($current, ['version' => $old['version'], 'theme' => $old['theme'], 'sections' => $old['sections']]);
 
+            // Restore the design only. Keep the current preference if the photo is still present.
+            $restored = BuilderShareCard::apply($restored, [], $serviceId, $current);
             $id = $this->insertRevision($pageId, (int) $page['latest_revision_number'] + 1, $restored);
             $update = $pdo->prepare('UPDATE website_pages SET current_revision_id = :revision, updated_at = NOW()
                 WHERE id = :page AND website_id = :website AND current_revision_id = :expected');

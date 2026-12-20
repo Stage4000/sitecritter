@@ -151,7 +151,7 @@
             ['title', 'Page title'], ['slug', 'Page address'], ['seo_title', 'Search title'],
             ['seo_description', 'Search description'], ['accent_color', 'Accent color'],
             ['is_homepage', 'Homepage setting'], ['hide_from_navigation', 'Navigation setting'],
-            ['exclude_from_search', 'Search visibility'], ['section_order', 'Section order'],
+            ['exclude_from_search', 'Search visibility'], ['share_card', 'Link preview'], ['section_order', 'Section order'],
             ['access_visibility', 'Page access'], ['access_offer', 'Access offer'], ['access_visitor_copy', 'Visitor message'],
         ]);
         let dialog;
@@ -311,7 +311,7 @@
         if (pending || paused || !form.reportValidity()) return;
         const id = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
         const operation = { generation: ++generation, controller: new AbortController(), revision: revision.value,
-            values: serialize(), metadata: Object.fromEntries(metadataFields.map(field => [field, metadataControls[field].value])), id, focus: buttons.includes(document.activeElement) };
+            values: serialize(), id, focus: buttons.includes(document.activeElement) };
         const body = new URLSearchParams(new FormData(form)); body.set('draft_request_id', id);
         clearErrors(); recovery.hidden = true; pending = operation;
         notice('Saving your draft. You can keep typing; newer edits will remain unsaved.', 'info'); update();
@@ -327,8 +327,18 @@
             if (response.status === 200 && result.ok === true && receipt?.service_id === service && receipt.page_id === page
                 && receipt.previous_revision === operation.revision && validRevision(receipt.revision)
                 && BigInt(receipt.revision) > BigInt(operation.revision) && validMetadata(receipt.metadata)) {
-                saved = JSON.stringify(JSON.parse(operation.values).map(([name, value]) => [name, metadataFields.includes(name) ? receipt.metadata[name] : value]));
-                for (const field of metadataFields) if (metadataControls[field].value === operation.metadata[field]) metadataControls[field].value = receipt.metadata[field];
+                const normalized = new Set(metadataFields);
+                if (Object.hasOwn(receipt.metadata, 'share_card')) {
+                    if (!['', 'text'].includes(receipt.metadata.share_card)) throw new Error('Invalid preview preference');
+                    normalized.add('share_card');
+                }
+                const submitted = JSON.parse(operation.values);
+                for (const [name, value] of submitted) {
+                    if (!normalized.has(name)) continue;
+                    const control = form.elements.namedItem(name);
+                    if (control?.value === value) control.value = receipt.metadata[name];
+                }
+                saved = JSON.stringify(submitted.map(([name, value]) => [name, normalized.has(name) ? receipt.metadata[name] : value]));
                 retained = false; revision.value = receipt.revision; acknowledged = true;
                 form.dispatchEvent(new CustomEvent('builder:draft-saved', { detail: { revision: receipt.revision } }));
                 notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.'
