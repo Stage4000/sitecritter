@@ -33,8 +33,12 @@ final class SavedMailDnsGuide
             $value = trim($row['value']);
             $type = strtoupper($row['type']);
             $selector = preg_match('/\A[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\._domainkey\z/D',$name) === 1;
-            if ($value === '' && !($selector && ($type === 'CNAME' || $type === 'TXT'))) { continue; }
             if ($name === '@' && $type === 'MX') {
+                if ($value === '') {
+                    // An incomplete saved row is not an exchanger or a no-mail record.
+                    $owned[$zone]['invalidMx'] = true;
+                    continue;
+                }
                 $priority = self::mxPreference($row['priority'] ?? null);
                 if ($value === '.') {
                     ++$owned[$zone]['nullMx'];
@@ -46,6 +50,7 @@ final class SavedMailDnsGuide
                 continue;
             }
 
+            if ($value === '' && !($selector && ($type === 'CNAME' || $type === 'TXT'))) { continue; }
             if ($selector && ($type === 'CNAME' || $type === 'TXT')) {
                 $counts = $owned[$zone]['selectors'][$name] ?? ['txt'=>0,'cname'=>0,'txtReview'=>false,'targetReview'=>false];
                 if ($type === 'CNAME') {

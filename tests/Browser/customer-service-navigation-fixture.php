@@ -492,6 +492,11 @@ while (($line = fgets(STDIN)) !== false) {
                 'host'=>'SELECTOR._DOMAINKEY.first.example.invalid.','value'=>'signing-target.example.invalid.','ttl'=>600];
             $data['service']=$service;
         }
+        if (($input['blankMx'] ?? false) === true && in_array($path, ['/services/10','/services/11'], true)) {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'MX','host'=>'@',
+                'value'=>'','ttl'=>600,'priority'=>29];
+            $data['service']=$service;
+        }
         if (($input['spfZones'] ?? false) === true && in_array($path, ['/services/10','/services/11'], true)) {
             array_push($service['dns_records'],
                 ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'@','value'=>'v=spf1 -all','ttl'=>600],

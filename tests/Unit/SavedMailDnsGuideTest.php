@@ -32,6 +32,8 @@ return [
             'zone_name'=>$zone,'host'=>$host,'type'=>'MX','value'=>$value,'priority'=>$priority];
         $valid=$row('mail.'.$zone.'.','10');
         $null=$row('.',0);
+        $empty=$row(" \t ",10);
+        $foreignEmpty=array_replace($empty,['zone_name'=>'foreign.example.invalid']);
         foreach ([
             [[$valid,$null],'Review conflicting saved MX entries: no-mail and mail servers are both listed'],
             [[$null,$row('.','0')],'Review more than one saved no-mail MX entry'],
@@ -44,6 +46,11 @@ return [
             [[$row('mail.example.invalid',65535),$valid],'Saved'],
             [[$row('.',0,'mail.'.$zone.'.'),$valid],'Saved'],
             [[$null],'Review the saved no-mail MX entry'],
+            [[$empty],'Review the saved MX destination or priority'],
+            [[$valid,$empty],'Review the saved MX destination or priority'],
+            [[$null,$empty],'Review the saved MX destination or priority'],
+            [[$valid,$null,$empty],'Review conflicting saved MX entries: no-mail and mail servers are both listed'],
+            [[$valid,$foreignEmpty,$row('',10,'sub.'.$zone.'.')],'Saved'],
         ] as [$records,$expected]) {
             $other=array_replace($null,['zone_name'=>'foreign.example.invalid']);
             $entries=SavedMailDnsGuide::summarize([['domain_name'=>$zone]],[$other,...$records])[0]['entries'];
@@ -76,7 +83,7 @@ return [
     'Empty or unrelated rows stay unknown rather than implying configuration or delivery' => static function (): void {
         $zone='only.example.invalid';
         $unknown=SavedMailDnsGuide::summarize([['domain_name'=>$zone]],[
-            ['zone_name'=>$zone,'host'=>'@','type'=>'MX','value'=>''],
+            ['zone_name'=>$zone,'host'=>'sub.'.$zone.'.','type'=>'MX','value'=>''],
             ['zone_name'=>$zone,'host'=>'_dmarc','type'=>'TXT','value'=>'unrelated information'],
             ['zone_name'=>$zone,'host'=>'@','type'=>'TXT','value'=>'v=spf10'],
             ['zone_name'=>'other.example.invalid','host'=>'@','type'=>'TXT','value'=>'v=spf1 -all'],
