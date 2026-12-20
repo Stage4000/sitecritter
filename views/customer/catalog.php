@@ -9,12 +9,14 @@ if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instan
     [$planFragment, $planSectionDescriptions, $planSections, $planType, $plans] = $scope('planFragment', 'planSectionDescriptions', 'planSections', 'planType', 'plans');
     [$plansBySection, $rateReady, $sectionType, $selectedEmailParent, $signupPlan] = $scope('plansBySection', 'rateReady', 'sectionType', 'selectedEmailParent', 'signupPlan');
     [$signupPlanId, $signup_plan_id, $signup_trial_links, $type, $websiteHint] = $scope('signupPlanId', 'signup_plan_id', 'signup_trial_links', 'type', 'websiteHint');
+    [$website_plans_only, $websitePlansOnly] = $scope('website_plans_only', 'websitePlansOnly');
 }
 
 use App\Services\FreeWebsiteSignup;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
 
+$websitePlansOnly = ($website_plans_only ?? false) === true;
 $emailParents = array_values($email_parent_services ?? []);
 $hasEmailHosting = $emailParents !== [];
 $hasInboxEstimate = false;
@@ -168,8 +170,12 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 <div class="container site-catalog py-3">
     <div class="site-catalog-hero">
         <div class="site-catalog-heading">
-            <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
-            <h1>Choose a plan</h1>
+            <?php if ($websitePlansOnly): ?>
+                <a class="site-catalog-kicker" href="/websites"><span aria-hidden="true">←</span> Back to Websites</a>
+            <?php else: ?>
+                <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
+            <?php endif; ?>
+            <h1><?= $websitePlansOnly ? 'Choose a website plan' : 'Choose a plan' ?></h1>
             <?php if ($signupPlanId !== null): ?>
                 <p class="site-catalog-lead" role="status">
                     <?php if ($signupPlan !== null): ?>
@@ -181,6 +187,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
             <?php elseif ($plans): ?>
                 <p class="site-catalog-lead catalog-intro">Review what’s included and how you’ll be billed.</p>
             <?php endif; ?>
+            <?php if ($websitePlansOnly): ?><a class="btn btn-outline-secondary" href="/catalog">View all plans</a><?php endif; ?>
         </div>
         <img class="site-catalog-guide" src="/assets/scenes/sitecritter-guide-red-v2-1024.webp" width="320" height="213" alt="" decoding="async">
     </div>
@@ -202,7 +209,9 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     <?php endif; ?>
 
     <?php if (!$plans): ?>
-        <p class="site-catalog-empty">No plans are available right now. You can still manage existing services from your dashboard.</p>
+        <p class="site-catalog-empty"><?= $websitePlansOnly
+            ? 'No website plans are available right now. You can still manage the websites you already have.'
+            : 'No plans are available right now. You can still manage existing services from your dashboard.' ?></p>
     <?php endif; ?>
     <?php if (($signup_trial_links['recorded'] ?? null) !== null): ?>
         <p><a href="/trials/<?= e((string)$signup_trial_links['recorded']) ?>">View your recorded trial terms and dates</a></p>

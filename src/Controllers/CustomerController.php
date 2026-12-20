@@ -191,9 +191,14 @@ class CustomerController
         }
 
         $plans = $this->app->catalog()->listPlans((int) $user['customer_id']);
+        $websitePlansOnly = $request->input('category') === 'websites';
+        if ($websitePlansOnly) {
+            $plans = array_values(array_filter($plans, static fn (array $plan): bool => $plan['service_type'] === 'website_hosting'));
+        }
         $freePlans = array_filter($plans, [\App\Services\FreeWebsiteSignup::class, 'eligible']);
         return $this->app->render('customer/catalog', [
             'plans' => $plans,
+            'website_plans_only' => $websitePlansOnly,
             'free_website_enrollments' => $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates((int) $user['customer_id']),
             'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
             'email_website_hint' => $request->input('website'),
