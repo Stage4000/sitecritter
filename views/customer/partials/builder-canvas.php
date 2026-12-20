@@ -9,7 +9,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=1">
     <?php if ($canvasHasHistory): ?>
         <link rel="stylesheet" href="/assets/builder-canvas-history.css?v=1">

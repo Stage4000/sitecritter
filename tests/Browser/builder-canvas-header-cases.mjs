@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {siteDesignHarness} from './builder-site-design-harness.mjs';
+import {registerMenuCases} from './builder-canvas-menu-cases.mjs';
 
 export function registerCanvasHeaderCases(options) {
+    registerMenuCases(options);
     const {test, fixture, origin, publicOrigin, base} = options;
     const {open, endpoint, original, send} = siteDesignHarness(options, 'header');
 
