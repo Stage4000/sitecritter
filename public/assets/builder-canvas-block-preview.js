@@ -2,7 +2,7 @@ import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
 
 // Both page history and text replacement compare a proposed block stack with
 // the current page settings. Keep them in the same script-free preview.
-export async function loadBlockFrame({render, signal, viewport, title, blocks}) {
+export async function loadBlockFrame({render, signal, viewport, title, blocks, inspect}) {
     const result = await render(signal, {view: 'editor', blocks});
     if (signal.aborted) return;
     if (result.issue) return {issue: result.issue};
@@ -20,6 +20,7 @@ export async function loadBlockFrame({render, signal, viewport, title, blocks}) 
     if (!doc?.querySelector('body > main') || doc.querySelector('script, form')) {
         return {issue: 'The page preview could not be verified.'};
     }
+    const details = inspect?.(doc);
     makeReadOnly(doc);
-    return {frame, doc};
+    return {frame, doc, details};
 }
