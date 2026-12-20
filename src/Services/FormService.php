@@ -280,7 +280,12 @@ class FormService
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {
             $entry['email_state']=$entry['email_state']??'not_recorded';
-            $entry['email_can_retry']=$this->app->formDelivery()->retryAllowed(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']],$deliverySettings);
+            $retryBlock = $this->app->formDelivery()->retryBlockReason(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']], $deliverySettings);
+            $entry['email_can_retry'] = $retryBlock === null;
+            // Only a direct owner reading the detail gets the private alert diagnostics.
+            if ($submissionId !== null && $includeSavedAlertRecipient && $entry['email_state'] === 'failed_preflight') {
+                $entry['email_retry_block'] = $retryBlock;
+            }
             // Existing exact intent binding is reused, but only a direct owner's detail exposes the saved address.
             if ($submissionId !== null && $includeSavedAlertRecipient && is_string($entry['recipient'])
                 && filter_var($entry['recipient'], FILTER_VALIDATE_EMAIL) !== false) {

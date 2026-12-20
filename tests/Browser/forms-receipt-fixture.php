@@ -194,7 +194,8 @@ try {
             if ($input['seedReadOnlyRetryCases'] ?? false) {
                 $database->exec("UPDATE form_delivery_intents SET recipient='sample-recipient@example.test' WHERE submission_id=28");
                 $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at)
-                    VALUES (26,20,10,1,'sample-recipient@example.test',1,'failed_preflight',3,NOW(),NOW())");
+                    VALUES (26,20,10,1,'sample-recipient@example.test',1,'failed_preflight',3,NOW(),NOW()),
+                           (24,20,10,1,'prior-recipient@example.test',1,'failed_preflight',1,NOW(),NOW())");
             }
             if ($app->forms()->changeInboxStatus(1, 10, 28, 1, 0, true) !== 'saved') {
                 throw new RuntimeException('The synthetic archive could not be initialized.');
@@ -211,7 +212,7 @@ try {
         // Only a select GET can exercise the eligible retry button. Never activate the fixture's
         // settings, public submission, worker, or retry routes.
         $app->showTestRetryEligibility = ($input['showTestRetryEligibility'] ?? false)
-            && $input['method'] === 'GET' && in_array($input['path'], ['/services/10/forms/26','/services/10/forms/27','/services/10/forms/28'], true);
+            && $input['method'] === 'GET' && in_array($input['path'], ['/services/10/forms/24','/services/10/forms/26','/services/10/forms/27','/services/10/forms/28'], true);
         $query = $input['query'] ?? [];
         if (isset($input['queryString'])) { parse_str($input['queryString'], $query); }
         try {
