@@ -36,7 +36,7 @@ $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
 $backupStatusInput = $argv[5] ?? null;
-if (!in_array($scenario, ['failure', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'counts-order', 'manual-receipt', 'completion-order', 'completion-unrecorded', 'restore-chronology'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'failure-no-completion', 'unstarted', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'counts-order', 'manual-receipt', 'completion-order', 'completion-unrecorded', 'restore-chronology'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -68,6 +68,10 @@ $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
         ['id' => 6, 'backup_id' => 38, 'status' => 'completed', 'created_at' => '2026-11-30 08:00:00'],
     ]];
+if ($scenario === 'failure-no-completion') {
+    $service['backups'] = [$failed];
+    $service['backup_restores'] = [];
+}
 if ($scenario === 'manual-receipt') {
     $manual_backup_pending = true;
     $service['backups'] = [['id'=>43, 'backup_type'=>'daily'] + $older, ['id'=>42] + $queued, ['id'=>41] + $failed];
