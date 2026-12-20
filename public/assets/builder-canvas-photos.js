@@ -129,6 +129,16 @@ function focusControl(src, focus, change) {
     return panel;
 }
 
+function colorShortcut(itemCommand, thumbnail) {
+    const pick = itemCommand('Pick page color from this photo',
+        'm12 7 5-5a3.54 3.54 0 0 1 5 5l-5 5M9 5l10 10M10 7 3 14v4l-1 4 4-1h4l7-7', () => {
+            pick.dispatchEvent(new CustomEvent('builder:photo-accent', {bubbles: true, detail: thumbnail()}));
+        });
+    pick.dataset.photoAccent = '';
+    pick.setAttribute('aria-haspopup', 'dialog');
+    return pick;
+}
+
 function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeImage, itemCommand, sync}) {
     const preview = media.querySelector('.studio-images');
     const picker = media.querySelector('.studio-media-controls');
@@ -157,7 +167,9 @@ function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeIma
     });
     remove.append(node('span', '', 'Remove'));
     remove.setAttribute('aria-description', 'Remove from this block only. You can undo this change.');
-    info.append(description, remove);
+    const color = colorShortcut(itemCommand, () => image);
+    color.hidden = true;
+    info.append(description, color, remove);
     preview.after(info, status);
     media.classList.add('photo-single');
     let panel;
@@ -172,9 +184,11 @@ function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeIma
     picker.addEventListener('toggle', revealDescription);
 
     function dimensions() {
+        color.hidden = false;
         message.textContent = image.naturalWidth + ' × ' + image.naturalHeight;
     }
     function unavailable() {
+        color.hidden = true;
         delete change.dataset.preview;
         message.textContent = 'Image unavailable';
         change.setAttribute('aria-description', message.textContent);
@@ -182,6 +196,7 @@ function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeIma
         panel?.remove();
     }
     function detachImage() {
+        color.hidden = true;
         image?.removeEventListener('load', dimensions);
         image?.removeEventListener('error', unavailable);
         panel?.remove();
@@ -404,6 +419,11 @@ function gallery(media, binding) {
         settings.append(tools, caption, mode, alt);
         const thumbnail = buttons[index].querySelector('img');
         if (src && thumbnail) {
+            const color = colorShortcut(itemCommand, () => thumbnail);
+            color.hidden = !thumbnail.naturalWidth;
+            if (!thumbnail.complete) thumbnail.addEventListener('load', () => { color.hidden = false; }, {once: true});
+            // Keep the existing keyboard path from the selected tile to Move earlier/later.
+            later.after(color);
             settings.append(focusControl(src, current.focus, point => {
                 positionPhoto(thumbnail, point);
                 edit('focus', point);

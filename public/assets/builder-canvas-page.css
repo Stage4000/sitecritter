@@ -240,3 +240,25 @@
         forced-color-adjust: none;
     }
 }
+.visual-editor .visual-page-accent [data-accent-photo] {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: .5rem;
+    margin-top: .7rem;
+    border: var(--canvas-rule);
+    border-radius: .65rem;
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 650;
+}
+.visual-page-accent [data-accent-photo] svg { color: var(--studio-accent); flex: none; }
+.visual-editor .visual-page-accent [data-accent-photo]:hover {
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+}
