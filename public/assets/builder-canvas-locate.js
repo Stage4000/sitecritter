@@ -25,7 +25,7 @@ function setText(node, value) {
     if (node.textContent !== value) node.textContent = value;
 }
 
-export function connectLocator({dialog, fields, preview, picker, signal}) {
+export function connectLocator({dialog, fields, preview, picker, resize, signal}) {
     const inspector = dialog.querySelector('.visual-inspector');
     const content = fields.querySelector('[data-panel-body="content"]');
     const button = dialog.querySelector('[data-locate]');
@@ -131,6 +131,10 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
         if (!active()) return;
         clearMatch();
         paint();
+        // The location label can replace the photo and text shortcuts on a
+        // narrow screen. Fit the frame before recording the scroll position
+        // so a bottom-edge clamp cannot be mistaken for a manual scroll.
+        resize();
         const view = frame.contentWindow;
         const {target, title, answer} = resolve();
         if (previous) {

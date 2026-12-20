@@ -129,6 +129,10 @@ export function registerLayerCases({test, start, base}) {
             const field = editor.locator('textarea:focus');
             assert.ok(await field.evaluate(input => input.scrollTop > 0), 'Scroll to the match in the editor');
             if (action === 'return') {
+                // The match label replaces Photos on this phone. Keep Back
+                // after the resize observer has refit the bottom of the page.
+                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                assert.ok(await editor.locator('[data-locate][data-back]').isVisible());
                 await page.keyboard.press('Alt+Shift+L');
                 assert.equal(await details.count(), 0);
                 assert.equal(await marks(), null);

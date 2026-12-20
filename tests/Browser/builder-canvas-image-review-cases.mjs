@@ -60,6 +60,377 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         return {page, editor, stack, release, trigger, panel, find, items, ready, loaded, open, publish, canvases, call};
     }
 
+    const dining = '/assets/builder-demos/table-hero.webp';
+    const studio = '/assets/builder-demos/studio-hero.webp';
+
+    async function photos(t, options) {
+        const session = await start(t, options);
+        const {editor, panel, loaded} = session;
+        const shortcut = editor.locator('[data-images-stage]');
+        await shortcut.press('Enter');
+        await loaded();
+        const library = editor.locator('dialog.visual-media[open]');
+        const pick = path => library.locator('.media-grid [data-path="' + path + '"]');
+        const choose = async (...paths) => {
+            await library.locator('[data-source=art]').press('Enter');
+            for (const path of paths) await pick(path).press('Space');
+        };
+        const place = () => library.locator('[data-media-apply]').press('Enter');
+        const match = panel.locator('dialog.photo-match[open]');
+        const slots = match.locator('[data-match-slot]');
+        const preview = panel.locator('dialog.photo-preview[open]');
+        return {...session, shortcut, library, pick, choose, place, match, slots, preview};
+    }
+
+    test('Page images pairs a filtered batch, compares both layouts and publishes one undoable change', async t => {
+        const {editor, stack, shortcut, page, panel, find, items, choose, place, match, slots, preview, ready, release, publish} =
+            await photos(t, {writes: [[path, 200], [base + '/releases', 200]]});
+        const before = await stack();
+        assert.equal(await shortcut.locator('[data-photo-total]').textContent(), '7');
+        await find('filter').selectOption('starter');
+        assert.equal(await items.count(), 6);
+        await items.last().press('Enter');
+        const custom = 'The footpath from the lake';
+        await find('text').fill(custom);
+        await find('batch').press('Enter');
+        await choose(studio, dining);
+        await place();
+        await slots.first().waitFor();
+        assert.ok(await focused(slots.first()));
+        assert.equal(await slots.first().locator('option').count(), 6, 'skip uploads, hidden items and local edits');
+        assert.equal(await slots.first().inputValue(), '0');
+        await slots.first().selectOption('1');
+        assert.equal(await slots.nth(1).inputValue(), '0', 'swap occupied destinations');
+        await slots.first().selectOption('2');
+        await match.locator('[data-match-accept]').press('Enter');
+        assert.equal(await find('apply').textContent(), 'Apply 3');
+        assert.equal(await find('caption').inputValue(), '');
+        assert.match(await find('note').innerText(), /caption/);
+        await find('focus').locator('summary').press('Enter');
+        await find('focus').locator('.photo-surface img[src]').evaluate(img => img.decode());
+        await find('focus').locator('.photo-surface').press('ArrowRight');
+        const newCaption = 'Our sunny studio & workshop';
+        await find('caption').fill(newCaption);
+        const galleryAlt = 'View from the studio';
+        await find('text').fill(galleryAlt);
+        await find('filter').selectOption('changed');
+        assert.equal(await items.count(), 3);
+        await find('view').press('Enter');
+        const displayed = preview.locator('iframe:visible');
+        await displayed.waitFor();
+        assert.equal(await displayed.getAttribute('sandbox'), 'allow-same-origin');
+        const frame = preview.frameLocator('iframe:visible');
+        assert.equal(await frame.locator('script,form,a[href]').count(), 0);
+        const image = frame.locator('.gallery-card img').nth(1);
+        assert.equal(await image.getAttribute('src'), origin + studio);
+        assert.equal(await image.getAttribute('alt'), galleryAlt);
+        assert.equal(await image.evaluate(img => img.style.objectPosition), '55% 50%');
+        assert.equal(await frame.locator('.gallery-caption').textContent(), newCaption);
+        assert.equal(await displayed.evaluate(el => el.contentWindow.innerWidth), 1200);
+        await preview.locator('[data-photo-size="390"]').press('Enter');
+        assert.equal(await displayed.evaluate(el => el.contentWindow.innerWidth), 390);
+        await preview.locator('[data-photo-compare]').press('Enter');
+        await frame.getByText('The west terrace', {exact: true}).waitFor();
+        assert.equal(await image.getAttribute('src'), origin + cabin);
+        assert.equal(await image.evaluate(img => img.style.objectPosition), '22% 81%');
+        await page.keyboard.press('ArrowLeft');
+        assert.match(await preview.locator('[data-photo-source]').innerText(), /Original · 1/);
+        await preview.locator('[data-photo-compare]').press('Enter');
+        await frame.locator('img[src="' + origin + dining + '"]').waitFor();
+        await page.keyboard.press('Escape');
+        assert.ok(await focused(find('view')));
+        assert.match(await find('source').textContent(), /Hero/);
+        const heroAlt = await find('text').inputValue();
+        assert.match(heroAlt, /dining room/i);
+        assert.deepEqual(await stack(), before);
+
+        const after = structuredClone(before);
+        after[0].image_url = dining;
+        delete after[0].image_focus;
+        after[0].image_alt = heroAlt;
+        after[2].items[1] = studio;
+        after[2].photo_settings[1] = {alt: galleryAlt, caption: newCaption, focus: [55, 50]};
+        after[5].image_alt = custom;
+        await find('apply').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        await ready();
+        assert.deepEqual(await stack(), after);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        await ready();
+        assert.deepEqual(await stack(), before);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        await ready();
+        assert.deepEqual(await stack(), after);
+        await publish();
+        await release.locator('[data-release-action]').press('Enter');
+        await release.locator('[data-release-state][data-confirmed]').waitFor();
+        await release.locator('[data-release-review]').press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        for (const alt of [heroAlt, galleryAlt, custom]) {
+            const published = page.getByAltText(alt, {exact: true});
+            assert.match(await published.getAttribute('src'), /media\/[0-9a-f]{64}\.webp$/);
+            assert.ok(await published.evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+        }
+        assert.equal(await page.locator('.gallery-card img').nth(1).evaluate(img => img.style.objectPosition), '55% 50%');
+        assert.equal(await page.locator('.gallery-caption').textContent(), newCaption);
+        assert.equal(await page.locator('.photo-preview, [data-images-stage]').count(), 0);
+        assert.doesNotMatch(await page.content(), /The west terrace|authoring-release-token|media\/picker/);
+    });
+
+    test('Page images edits crop points without inventing descriptions and restores gallery defaults', async t => {
+        const galleryFocus = {...gallery, photo_settings: [null, {focus: [26, 44]}, null]};
+        const {panel, stack, items, find, ready, preview} = await photos(t, {blocks: [galleryFocus, cards, hero]});
+        const before = await stack();
+        const focus = find('focus');
+        const openFocus = async index => {
+            await items.nth(index).press('Enter');
+            await focus.locator('summary').press('Enter');
+            await focus.locator('.photo-surface img[src]').evaluate(img => img.decode());
+        };
+        const surface = focus.locator('.photo-surface');
+        await openFocus(0);
+        await surface.press('Shift+ArrowDown');
+        await focus.getByRole('button', {name: 'Reset focus'}).press('Enter');
+        assert.ok(await find('apply').isDisabled());
+        await openFocus(1);
+        assert.match(await focus.locator('summary').textContent(), /26% · 44%/);
+        await focus.getByRole('button', {name: 'Reset focus'}).press('Enter');
+        assert.ok(await find('reset').isHidden(), 'the library alternative is untouched');
+        await openFocus(3);
+        await surface.press('ArrowUp');
+        await openFocus(4);
+        await surface.press('Shift+ArrowRight');
+        await surface.press('Shift+ArrowLeft');
+        assert.equal(await find('apply').textContent(), 'Apply 2');
+        await find('view').press('Enter');
+        await preview.locator('iframe:visible').waitFor();
+        const canvas = preview.frameLocator('iframe:visible');
+        assert.equal(await canvas.locator('.gallery-card img').nth(1).evaluate(el => el.style.objectPosition), '');
+        assert.equal(await canvas.locator('.builder-entry-image').evaluate(el => el.style.objectPosition), '50% 45%');
+        await preview.locator('[data-photo-back]').press('Enter');
+        await find('apply').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        await ready();
+        delete before[0].photo_settings;
+        before[1].items[1].image_focus = [50, 45];
+        assert.deepEqual(await stack(), before);
+    });
+
+    test('Page images restores prior edits and never mixes up a card, quote or individual gallery photo', async t => {
+        const menu = structuredClone(cards);
+        menu.items[1].image_focus = [15, 48];
+        const {page, panel, stack, items, find, library, pick, place, choose, ready} =
+            await photos(t, {blocks: [gallery, menu, portrait, story]});
+        const before = await stack();
+        const original = 'Our guests arriving on the terrace';
+        await items.nth(1).click();
+        await find('caption').fill('水'.repeat(140));
+        assert.match(await find('caption-error').textContent(), /Shorten this caption/);
+        assert.ok(await find('apply').isDisabled());
+        assert.ok(await find('view').isDisabled());
+        await items.last().click();
+        await find('fix').press('Enter');
+        assert.ok(await focused(find('caption')));
+        await find('caption').fill('The west terrace');
+        await find('text').fill(original);
+        await find('replace').press('Enter');
+        await choose(studio);
+        for (const url of gallery.items) assert.equal(await pick(url).getAttribute('aria-disabled'), 'true');
+        await place();
+        assert.equal(await find('apply').textContent(), 'Apply 1');
+        assert.equal(await find('caption').inputValue(), '');
+        await find('text').fill('New studio');
+        await find('replace').click();
+        await choose(dining);
+        assert.equal(await pick(studio).getAttribute('aria-disabled'), 'true');
+        await place();
+        await find('restore').click();
+        assert.equal(await find('caption').inputValue(), 'The west terrace');
+        assert.equal(await find('text').inputValue(), original);
+        await find('reset').press('Enter');
+        assert.ok(await find('apply').isDisabled());
+
+        await items.nth(3).click();
+        await find('replace').press('Enter');
+        await library.locator('[data-source=site]').press('Enter');
+        await pick(upload).press('Space');
+        const label = 'The summer workshop';
+        await library.locator('[data-media-description] textarea').fill(label);
+        await place();
+        await find('text').fill('A temporary edit');
+        await find('reset').click();
+        assert.equal(await find('text').inputValue(), label);
+        assert.ok(await find('copy').isHidden());
+        await items.nth(4).click();
+        await find('replace').click();
+        await choose(studio);
+        await place();
+        await find('decorative').click();
+        await items.nth(5).click();
+        await find('replace').click();
+        await choose(dining);
+        await page.keyboard.press('Escape');
+        assert.ok(await focused(find('replace')));
+        assert.equal(await find('apply').textContent(), 'Apply 2');
+        assert.deepEqual(await stack(), before);
+        await find('apply').click();
+        await panel.waitFor({state: 'detached'});
+        await ready();
+        const expected = structuredClone(before);
+        delete expected[1].items[1].image_focus;
+        Object.assign(expected[1].items[1], {image_url: upload, image_alt: label});
+        Object.assign(expected[2].quotes[0], {image_url: studio, image_alt: ''});
+        assert.deepEqual(await stack(), expected);
+    });
+
+    test('Page images protects gallery destinations, catches stale previews and cancels without changing a draft', async t => {
+        const {page, panel, stack, find, choose, pick, match, slots, place, preview, canvases, shortcut} =
+            await photos(t, {blocks: [gallery, story]});
+        const before = await stack();
+        const snapshot = canvases().at(-1).result.bytes;
+        await find('search').fill('Gallery');
+        await find('batch').press('Enter');
+        await choose(studio);
+        for (const url of gallery.items) assert.equal(await pick(url).getAttribute('aria-disabled'), 'true');
+        await place();
+        await match.locator('[data-match-cancel]').press('Enter');
+        assert.ok(await focused(find('batch')));
+        assert.ok(await find('apply').isDisabled());
+        await find('search').fill('');
+        await find('batch').press('Enter');
+        await choose(studio, room);
+        await place();
+        assert.equal(await slots.first().inputValue(), '0');
+        assert.equal(await slots.last().inputValue(), '3');
+        assert.deepEqual(await slots.last().evaluate(select => [...select.options].map(option => option.disabled)),
+            [false, true, true, true, false]);
+        await slots.first().selectOption('3');
+        assert.equal(await slots.last().inputValue(), '');
+        const confirm = match.locator('[data-match-accept]');
+        assert.ok(await confirm.isDisabled(), 'swapping must never create a duplicate in a gallery');
+        await slots.first().selectOption('1');
+        await slots.last().selectOption('3');
+        await confirm.press('Enter');
+        const stale = () => page.route('**/builder/canvas', route => route.fulfill({
+            status: 200, contentType: 'application/json', body: snapshot,
+        }), {times: 1});
+        await stale();
+        await find('view').press('Enter');
+        await preview.locator('[data-photo-retry]').waitFor();
+        assert.match(await preview.locator('[data-photo-message]').textContent(), /didn’t match/);
+        assert.equal(await preview.locator('iframe').count(), 0);
+        await preview.locator('[data-photo-retry]').press('Enter');
+        await preview.locator('iframe:visible').waitFor();
+        await preview.locator('[data-photo-back]').press('Enter');
+        await stale();
+        await find('apply').press('Enter');
+        await find('retry').waitFor();
+        assert.ok(await find('apply').isDisabled());
+        assert.deepEqual(await stack(), before);
+        await panel.press('Escape');
+        assert.ok(await focused(shortcut));
+        assert.deepEqual(await stack(), before);
+    });
+
+    test('Page images keeps photo matching, navigation and comparison usable on a narrow touch screen and at 200% text', async t => {
+        const {page, stack, items, find, panel, choose, place, match, preview} = await photos(t, {
+            blocks: [{...hero, heading: 'Lakeside'.repeat(11)}, story, portrait], width: 320, touch: true,
+        });
+        const before = await stack();
+        const widths = async dialog => {
+            for (const [width, height, size] of [[320, 640, 100], [768, 920, 100], [1200, 800, 100],
+                [667, 375, 100], [320, 640, 200], [390, 844, 100]]) {
+                await page.setViewportSize({width, height});
+                await page.evaluate(zoom => document.documentElement.style.fontSize = zoom + '%', size);
+                const overflow = await dialog.evaluate(root => [root, ...root.querySelectorAll(
+                    'header, footer, button, .photo-pair, .photo-match-list, .photo-preview-body, .photo-preview-mode'
+                )].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
+                    .map(el => [el.className || el.tagName, el.clientWidth, el.scrollWidth]));
+                assert.deepEqual(overflow, [], width + 'px at ' + size + '%');
+            }
+        };
+        await items.first().tap();
+        assert.ok(await focused(find('replace')));
+        assert.ok(await find('back').isVisible());
+        await find('back').tap();
+        await find('batch').tap();
+        await choose(studio, dining);
+        await place();
+        await widths(match);
+        await match.locator('[data-match-accept]').tap();
+        await find('view').tap();
+        await preview.locator('iframe:visible').waitFor();
+        await widths(preview);
+        await preview.locator('[data-photo-next]').tap();
+        await preview.locator('[data-photo-back]').tap();
+        await items.first().tap();
+        await find('restore').tap();
+        assert.equal(await find('apply').textContent(), 'Apply 1');
+        await find('back').tap();
+        await find('close').tap();
+        await panel.waitFor({state: 'detached'});
+        assert.deepEqual(await stack(), before);
+    });
+
+    test('Page images stops on a foreign upload receipt and keeps confirmed files separate from draft edits', async t => {
+        const {page, call, stack, find, panel, library, match, place} = await photos(t, {blocks: [hero, story]});
+        const before = await stack();
+        const {bytes} = await call({photo: true});
+        const asset = {id: 1, original_name: 'Lake.png', alt_text: 'Lake in winter', public_path: upload};
+        const file = {name: asset.original_name, mimeType: 'image/png', buffer: bytes};
+        const uploads = [];
+        await page.route(origin + '/services/10/media/picker', route => {
+            const request = route.request();
+            if (request.method() !== 'POST') return route.fallback();
+            uploads.push(request);
+            const json = uploads.length === 1 ? {service: 10, asset, reused: true} : {service: 11,
+                asset: {...asset, public_path: '/uploads/service-11/private.png', original_name: 'Not ours.png'}, reused: false};
+            return route.fulfill({json});
+        });
+        await find('batch').press('Enter');
+        await library.locator('[data-source=upload]').press('Enter');
+        await library.locator('input[type=file]').setInputFiles([file, {...file, name: 'Shore.png'}]);
+        assert.equal(uploads.length, 0);
+        await library.getByRole('button', {name: 'Upload 2 photos'}).press('Enter');
+        await library.getByRole('button', {name: 'Retry and continue'}).waitFor();
+        assert.equal(uploads.length, 2);
+        assert.doesNotMatch(await library.innerText(), /Not ours/);
+        await library.getByRole('button', {name: 'Clear remaining'}).press('Enter');
+        await library.getByRole('button', {name: 'Match photos'}).waitFor();
+        await place();
+        assert.equal(await match.locator('select').count(), 1);
+        assert.equal(await match.locator('[data-match-name]').innerText(), asset.original_name);
+        await match.locator('[data-match-accept]').press('Enter');
+        assert.equal(await find('text').inputValue(), asset.alt_text);
+        assert.equal(await find('apply').textContent(), 'Apply 1');
+        assert.equal(await panel.locator('[src*="service-11"]').count(), 0);
+        await find('close').click();
+        assert.deepEqual(await stack(), before);
+    });
+
+    test('Page images refuses a change of page revision during matching', async t => {
+        const {page, stack, find, choose, place, match, panel} = await photos(t, {blocks: [hero, story]});
+        const before = await stack();
+        await find('batch').press('Enter');
+        await choose(studio, dining);
+        await place();
+        const confirm = match.locator('[data-match-accept]');
+        await confirm.waitFor();
+        await page.locator('[name=access_revision]').evaluate(input => { input.value = '987654'; });
+        await confirm.press('Enter');
+        assert.ok(await confirm.isDisabled());
+        assert.match(await match.locator('[data-match-notice]').textContent(), /draft changed/);
+        await match.locator('[data-match-cancel]').press('Enter');
+        await find('notice').getByText(/page changed/).waitFor();
+        assert.ok(await find('apply').isDisabled());
+        await panel.press('Escape');
+        assert.deepEqual(await stack(), before);
+    });
+
     test('Page images verifies descriptions across five block types, undo, save and checked visitor output', async t => {
         const {page, editor, stack, release, trigger, panel, find, items, ready, open, publish, canvases, call} =
             await start(t, {writes: [[path, 200], [base + '/releases', 200]]});
@@ -320,6 +691,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
                 if (mode !== 'pending') {
                     await editor.locator('[data-canvas-setup]').press('Enter');
                     assert.ok(await editor.locator('[data-images-open]').isHidden());
+                    assert.ok(await editor.locator('[data-images-stage]').isHidden());
                     await publish();
                     assert.ok(await trigger.isHidden());
                     return;

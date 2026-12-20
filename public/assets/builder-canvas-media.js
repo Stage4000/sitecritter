@@ -56,7 +56,7 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
             },
             saved({asset, reused}) {
                 pick.rememberUpload(asset);
-                if (pick.paths.includes(asset.public_path)) return 'Already in this gallery';
+                if (pick.paths.includes(asset.public_path)) return pick.match ? 'Already in use' : 'Already in this gallery';
                 if (selected.has(asset.public_path)) return 'Already selected';
                 selected.set(asset.public_path, asset);
                 return reused ? 'Found in Media' : 'Saved to Media';
@@ -65,8 +65,9 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
                 const reused = receipts.filter(item => item.reused).length;
                 chooseSource('site');
                 const result = reused ? reused + ' already in Media. ' : 'Upload complete. ';
-                message((cleared ? 'Remaining files cleared. ' : result)
-                    + (selected.size ? 'Review your selection before adding it.' : 'These photos are already in your gallery.'));
+                const next = pick.match ? 'Review your selection before matching.' : 'Review your selection before adding it.';
+                const used = pick.match ? 'These photos are already in use.' : 'These photos are already in your gallery.';
+                message((cleared ? 'Remaining files cleared. ' : result) + (selected.size ? next : used));
                 (selected.size ? apply : find('input[type="search"]')).focus();
             },
         });
@@ -107,7 +108,11 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         apply.disabled = !count;
         apply.textContent = pick.adding ? (count ? 'Add ' + count + (count === 1 ? ' photo' : ' photos') : 'Add photos')
             : pick.gallery ? 'Replace photo' : 'Use image';
-        if (pick.logo) {
+        if (pick.match) {
+            apply.textContent = 'Match photos';
+            help.textContent = count ? 'Next, choose where each photo goes on the page.'
+                : 'Choose up to ' + pick.limit + ' photos. You’ll match them to the page next.';
+        } else if (pick.logo) {
             apply.textContent = 'Use logo';
             help.textContent = 'Your brand name will describe the logo. Save the header to use it across the site.';
         } else if (pick.adding) {
@@ -223,7 +228,8 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
             placement.focus();
             return;
         }
-        if (!pick.apply([...selected.keys()], alt)) {
+        const accepted = pick.match ? pick.match([...selected.values()]) : pick.apply([...selected.keys()], alt);
+        if (!accepted) {
             message('This image selection changed. Reopen the library and try again.');
             return;
         }
@@ -244,7 +250,8 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
     find('[data-media-cancel]').addEventListener('click', close);
     signal.addEventListener('abort', close, {once: true});
     if (pick.logo) find('[data-source="art"]').hidden = true;
-    find('h2').textContent = pick.logo ? 'Choose a logo' : pick.adding ? 'Add gallery photos' : pick.gallery ? 'Replace photo' : 'Choose an image';
+    find('h2').textContent = pick.match ? 'Choose replacement photos' : pick.logo ? 'Choose a logo'
+        : pick.adding ? 'Add gallery photos' : pick.gallery ? 'Replace photo' : 'Choose an image';
     dialog.append(panel);
     panel.showModal();
     chooseSource(upload ? 'upload' : pick.hasUploads ? 'site' : 'art');
