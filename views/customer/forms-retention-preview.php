@@ -44,6 +44,8 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
             <dt>In the archive</dt><dd><?= (int) $counts['archive'] ?></dd>
             <dt>With a settled or stopped alert</dt><dd><?= (int) $counts['clear'] ?></dd>
             <dt>With an alert to review</dt><dd><?= (int) $counts['needsReview'] ?></dd>
+            <dt class="ps-3">Alerts to review in the inbox</dt><dd class="ps-3"><?= (int) $counts['inboxNeedsReview'] ?></dd>
+            <dt class="ps-3">Alerts to review in the archive</dt><dd class="ps-3"><?= (int) $counts['archiveNeedsReview'] ?></dd>
         </dl>
         <?php if ($historyThrough !== null && $counts['older'] > 0): ?>
             <div class="d-flex flex-wrap gap-2 mb-2">
@@ -55,7 +57,7 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
-        <p class="small text-muted mb-0">The review count includes queued, uncertain or missing alert records. Counts don’t include copies in email, exports or backups.</p>
+        <p class="small text-muted mb-0">The review count includes queued, uncertain or missing alert records. The folder links show all older messages in each folder, not just alerts to review. Counts don’t include copies in email, exports or backups.</p>
     </section>
     <?php endif; ?>
 </div>

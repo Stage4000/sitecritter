@@ -57,14 +57,15 @@ return [
                 (5,20,30,NULL,NULL,'2026-12-05 00:00:00','2026-12-08 00:00:00'),
                 (6,20,31,NULL,NULL,'2026-12-04 00:00:00','2026-12-08 00:00:00'),
                 (7,21,31,NULL,NULL,'2026-12-04 00:00:00','2026-12-08 00:00:00'),
-                (8,20,30,NULL,NULL,'2026-12-04 00:00:00',NULL);
+                (8,20,30,NULL,NULL,'2026-12-04 00:00:00',NULL),
+                (9,20,30,NULL,NULL,'2026-12-04 00:00:00','2026-12-08 00:00:00');
             INSERT INTO form_delivery_intents VALUES
-                (1,20,10,1,'accepted'),(2,20,10,1,'sending'),(3,21,11,2,'accepted'),(8,20,10,1,'unknown');");
+                (1,20,10,1,'accepted'),(2,20,10,1,'sending'),(3,21,11,2,'accepted'),(8,20,10,1,'unknown'),(9,20,10,1,'cancelled');");
         $writes = $db->query('SELECT total_changes()')->fetchColumn();
         $db->exec('PRAGMA query_only=ON');
-        test_assert_same(['older'=>0,'clear'=>0,'needsReview'=>0,'inbox'=>0,'archive'=>0],FormsRetentionPreview::inspect($db,10,1,1,null));
-        test_assert_same(['older'=>5,'clear'=>1,'needsReview'=>4,'inbox'=>4,'archive'=>1],FormsRetentionPreview::inspect($db,10,1,1,'2026-12-05'));
-        test_assert_same(['older'=>1,'clear'=>0,'needsReview'=>1,'inbox'=>0,'archive'=>1],FormsRetentionPreview::inspect($db,11,2,2,'2026-12-05'));
+        test_assert_same(['older'=>0,'clear'=>0,'needsReview'=>0,'inbox'=>0,'archive'=>0,'inboxNeedsReview'=>0,'archiveNeedsReview'=>0],FormsRetentionPreview::inspect($db,10,1,1,null));
+        test_assert_same(['older'=>6,'clear'=>2,'needsReview'=>4,'inbox'=>4,'archive'=>2,'inboxNeedsReview'=>3,'archiveNeedsReview'=>1],FormsRetentionPreview::inspect($db,10,1,1,'2026-12-05'));
+        test_assert_same(['older'=>1,'clear'=>0,'needsReview'=>1,'inbox'=>0,'archive'=>1,'inboxNeedsReview'=>0,'archiveNeedsReview'=>1],FormsRetentionPreview::inspect($db,11,2,2,'2026-12-05'));
         foreach ([[10,1,3],[10,1,4],[10,2,2],[10,1,2],[99,1,1]] as [$site,$customer,$actor]) {
             test_assert_throws(fn () => FormsRetentionPreview::inspect($db,$site,$customer,$actor,'2026-12-05'),DomainException::class);
         }
