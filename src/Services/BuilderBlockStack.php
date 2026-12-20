@@ -260,6 +260,16 @@ final class BuilderBlockStack
                 $hasForm = true;
                 $block['enabled'] = self::flag($row->enabled ?? false, $position);
                 $block['collect_phone'] = self::flag($row->collect_phone ?? true, $position);
+                if (property_exists($row, 'choice')) {
+                    if (!$row->choice instanceof \stdClass) {
+                        self::invalid('Check the choice question in block ' . $position . '.');
+                    }
+                    $question = FormChoiceQuestion::validate((array) $row->choice);
+                    if (is_string($question)) {
+                        self::invalid('Check the choice question in block ' . $position . '. ' . $question);
+                    }
+                    $block['choice'] = $question->schema();
+                }
                 $block['layout'] = self::formLayout($row->layout ?? null) ?? $style['layout'];
                 $block['intro'] = self::text($row->intro ?? '', 4000, $position);
                 foreach (['message_label' => 80, 'message_hint' => 180] as $key => $limit) {
@@ -441,6 +451,15 @@ final class BuilderBlockStack
                 }
             }
             if ($type === 'form') {
+                if (($row->choice ?? null) instanceof \stdClass) {
+                    $choice = $row->choice;
+                    $block['choice'] = [
+                        'label' => is_string($choice->label ?? null) ? $choice->label : '',
+                        'options' => is_array($choice->options ?? null)
+                            ? array_slice(array_values(array_filter($choice->options, is_string(...))), 0, FormChoiceQuestion::MAX_OPTIONS) : [],
+                        'required' => ($choice->required ?? null) === true,
+                    ];
+                }
                 foreach (['message_label', 'message_hint'] as $key) {
                     if (is_string($row->$key ?? null)) $block[$key] = $row->$key;
                 }

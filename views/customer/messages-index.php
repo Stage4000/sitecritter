@@ -199,7 +199,7 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 <span>Search</span>
             </button>
         </div>
-        <span class="visually-hidden" id="message-search-help">Search names, email addresses, complete phone numbers, or message text.</span>
+        <span class="visually-hidden" id="message-search-help">Search names, email addresses, complete phone numbers, selected answers or message text.</span>
         <?php if ($messageSearch !== '' || ($inboxFilterCount > 1 && $messages !== [])): ?>
             <div class="site-inbox-links">
                 <?php if ($messageSearch !== ''): ?><a href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true)) ?>">Clear search</a><?php endif; ?>

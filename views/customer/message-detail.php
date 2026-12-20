@@ -159,6 +159,12 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
     </div>
     <section class="mb-3" aria-labelledby="submitted-website-message">
         <h2 id="submitted-website-message">Message</h2>
+        <?php if (isset($message['choice_question'], $message['choice_answer'])): ?>
+            <dl class="message-choice">
+                <dt dir="auto"><?= e($message['choice_question']) ?></dt>
+                <dd dir="auto"><?= e($message['choice_answer']) ?></dd>
+            </dl>
+        <?php endif; ?>
         <div class="message-body"><?= e($message['submitted_message']) ?></div>
     </section>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>

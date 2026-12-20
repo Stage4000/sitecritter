@@ -232,10 +232,10 @@ class FormService
         }
         // Keep the full visitor message and contact fields on detail only.
         $content = $submissionId !== null
-            ? 'm.submitted_email, m.submitted_phone, m.submitted_message, COALESCE(m.source_page_id,m.page_id) AS recorded_page_id'
+            ? 'm.submitted_email, m.submitted_phone, m.submitted_message, m.choice_question, m.choice_answer, COALESCE(m.source_page_id,m.page_id) AS recorded_page_id'
             : 'SUBSTR(m.submitted_message, 1, 121) AS message_opening';
         $projection = $export
-            ? 'm.id, m.created_at, ' . self::RECEIPT_TITLE . ', m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message'
+            ? 'm.id, m.created_at, ' . self::RECEIPT_TITLE . ', m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message, m.choice_question, m.choice_answer'
             : "m.id, m.submitted_name, " . $content . ",
                        m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
@@ -327,9 +327,10 @@ class FormService
         if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; $bindings['date_from'] = $dates->from . ' 00:00:00'; }
         if (($end = $dates?->endExclusive()) !== null) { $sql .= ' AND m.created_at<:date_end'; $bindings['date_end'] = $end; }
         if ($search !== '') {
-            $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!'";
+            $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!'
+                OR m.choice_answer LIKE :search_answer ESCAPE '!'";
             $pattern = '%' . strtr($search, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
-            foreach (['search_name','search_email','search_body'] as $key) { $bindings[$key] = $pattern; }
+            foreach (['search_name','search_email','search_body','search_answer'] as $key) { $bindings[$key] = $pattern; }
             // Ignore ordinary phone formatting only for a complete number.
             // The common folder, date and ownership clauses still apply.
             if (preg_match('/\A\+?[0-9 ().-]+\z/D', $search) === 1) {
@@ -555,11 +556,12 @@ class FormService
             throw new RuntimeException('Enter a valid email address.');
         }
 
+        $choice = FormChoiceQuestion::response($publishedForm, $request);
         $successMessage = $publishedForm['success_message'] ?? null;
         if (!is_string($successMessage) || trim($successMessage) === '') {
             $successMessage = 'Thanks. Your submission was received.';
         }
-        $saved = FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page, $attempt): string {
+        $saved = FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page, $choice, $attempt): string {
             $serviceId = (int) $page['service_id'];
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             if (!$this->lockPublishedWebsite($pdo, $serviceId, $websiteId, $lock)) {
@@ -572,7 +574,7 @@ class FormService
             }
             $revision = (int)$current['published_revision_id'];
             if ($attempt !== null) {
-                $previous = $pdo->prepare('SELECT attempt_revision_id,submitted_name,submitted_email,submitted_phone,submitted_message
+                $previous = $pdo->prepare('SELECT attempt_revision_id,submitted_name,submitted_email,submitted_phone,submitted_message,choice_question,choice_answer
                     FROM website_form_submissions WHERE website_id=:website AND source_page_id=:page AND attempt_token_sha256=:attempt' . $lock);
                 $previous->execute(['website'=>$websiteId,'page'=>$pageId,'attempt'=>$attempt]);
                 $receipt = $previous->fetch(PDO::FETCH_ASSOC);
@@ -580,7 +582,9 @@ class FormService
                     return (int)$receipt['attempt_revision_id'] === $revision
                         && $receipt['submitted_name'] === $name && $receipt['submitted_email'] === $email
                         && $receipt['submitted_phone'] === ($phone === '' ? null : $phone)
-                        && $receipt['submitted_message'] === $message ? 'saved' : 'collision';
+                        && $receipt['submitted_message'] === $message
+                        && $receipt['choice_question'] === $choice['choice_question']
+                        && $receipt['choice_answer'] === $choice['choice_answer'] ? 'saved' : 'collision';
                 }
             }
             // Keep the original statement valid for legacy callers without an attempt.
@@ -588,9 +592,9 @@ class FormService
             $attemptValues = $attempt === null ? '' : ', :attempt_token, :attempt_revision';
             $insert = $pdo->prepare(
                 'INSERT INTO website_form_submissions
-                    (website_id, page_id, source_page_id, source_page_title, submitted_name, submitted_email, submitted_phone, submitted_message, created_at' . $attemptColumns . ')
+                    (website_id, page_id, source_page_id, source_page_title, submitted_name, submitted_email, submitted_phone, submitted_message, choice_question, choice_answer, created_at' . $attemptColumns . ')
                  VALUES
-                    (:website_id, :page_id, :source_page_id, :source_page_title, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW()' . $attemptValues . ')'
+                    (:website_id, :page_id, :source_page_id, :source_page_title, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, :choice_question, :choice_answer, NOW()' . $attemptValues . ')'
             );
             $insert->execute([
                 'website_id' => $websiteId,
@@ -601,7 +605,7 @@ class FormService
                 'submitted_email' => $email,
                 'submitted_phone' => $phone === '' ? null : $phone,
                 'submitted_message' => $message,
-            ] + ($attempt === null ? [] : ['attempt_token'=>$attempt, 'attempt_revision'=>$revision]));
+            ] + $choice + ($attempt === null ? [] : ['attempt_token'=>$attempt, 'attempt_revision'=>$revision]));
 
             $submissionId = (int) $pdo->lastInsertId();
 

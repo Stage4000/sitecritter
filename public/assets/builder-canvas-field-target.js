@@ -26,7 +26,7 @@ const settings = [
     ['.studio-contact-intro', '.contact-shell .content-copy'],
     ['.studio-link-field, .studio-destination', 'a.button'],
     ['[data-contact-setting="submit"]', '.contact-form button'],
-    ['[data-contact-setting="message_label"]', '.contact-form label:has([name="message"]) > span'],
+    ['[data-contact-setting="message_label"]', '.contact-form label:has([name="message"]) > span > span:first-child'],
     ['[data-contact-setting="message_hint"]', '.contact-form #contact-message-hint'],
     ['[data-contact-setting="phone"]', '.contact-form label:has([name="phone"])'],
     ['[data-contact-setting="enabled"]', '.contact-form'],
@@ -43,6 +43,10 @@ function entryTarget(block, entry, control) {
 }
 
 function fieldTarget(block, control, content) {
+    if (control.hasAttribute('data-choice-option')) {
+        return block.querySelectorAll('.contact-choice label')[Number(control.dataset.choiceOption)];
+    }
+    if (control.closest('[data-contact-setting="choice"]')) return block.querySelector('.contact-choice legend');
     const entry = control.closest('[data-editor-entry]');
     if (entry) return entryTarget(block, entry, control);
     const photo = control.closest('[data-visual-photo]');

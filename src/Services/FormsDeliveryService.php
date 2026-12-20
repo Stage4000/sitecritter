@@ -153,7 +153,9 @@ final class FormsDeliveryService
             if($update->rowCount()!==1){return null;}
             return ['id'=>(int)$intent['id'],'recipient'=>(string)$intent['recipient'],'token'=>$token,
                 'body'=>FormsAlertMessage::body((string)$message['submitted_name'],(string)$message['submitted_email'],
-                    (string)$message['submitted_phone'],(string)$message['submitted_message'])];
+                    (string)$message['submitted_phone'], (string)$message['submitted_message'],
+                    is_string($message['choice_question']) ? $message['choice_question'] : null,
+                    is_string($message['choice_answer']) ? $message['choice_answer'] : null)];
         });
         if($claim===null){return;}
         try{$outcome=$transport->send($claim['recipient'],$claim['body']);if(!in_array($outcome,['recorded','accepted'],true)){$outcome='unknown';}}catch(Throwable $error){$outcome='unknown';}
@@ -168,7 +170,7 @@ final class FormsDeliveryService
     private function receiptForIntent(array $intent): array|false
     {
         return $this->row(
-            'SELECT m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message
+            'SELECT m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message, m.choice_question, m.choice_answer
              FROM website_form_submissions m
              LEFT JOIN website_pages p ON p.id = m.page_id AND p.website_id = m.website_id
              INNER JOIN websites w ON w.id = m.website_id

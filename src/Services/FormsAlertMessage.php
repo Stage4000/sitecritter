@@ -8,10 +8,17 @@ final class FormsAlertMessage
 {
     public const SUBJECT = 'New website contact message';
 
-    public static function body(string $name, string $email, string $phone, string $message): string
-    {
+    public static function body(
+        string $name,
+        string $email,
+        string $phone,
+        string $message,
+        ?string $question = null,
+        ?string $answer = null,
+    ): string {
+        $choice = $question !== null && $answer !== null ? "\n\n" . $question . "\n" . $answer : '';
         return "A visitor submitted a website contact form.\n\nName: " . $name
-            . "\nEmail: " . $email . "\nPhone: " . $phone . "\n\n" . $message;
+            . "\nEmail: " . $email . "\nPhone: " . $phone . $choice . "\n\n" . $message;
     }
 
     public static function sampleBody(): string

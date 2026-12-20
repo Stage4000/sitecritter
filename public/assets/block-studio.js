@@ -940,6 +940,136 @@
             return group;
         });
     }
+    function choiceQuestion(block) {
+        const group = node('details', 'studio-question');
+        const summary = node('summary');
+        const title = node('strong');
+        const count = node('span');
+        const body = node('div', 'contact-controls');
+        const notice = node('p', 'studio-answer-note');
+        notice.setAttribute('role', 'status');
+        notice.id = 'studio-question-issue';
+        summary.append(title, count);
+        group.append(summary, body);
+        const presets = [
+            ['What can we help with?', ['A new project', 'An existing project', 'Something else']],
+            ['When would you like to start?', ['As soon as possible', 'In the next month', 'I’m flexible']],
+            ['Which visit would you prefer?', ['A weekday', 'A weekend', 'Either works']],
+        ];
+        function focus(control) {
+            control.focus({preventScroll: true});
+            control.scrollIntoView({block: 'nearest'});
+        }
+        function drawQuestion() {
+            body.replaceChildren();
+            notice.textContent = '';
+            title.textContent = block.choice ? 'Choice question' : 'Add a question';
+            count.textContent = '';
+            group.classList.toggle('has-question', !!block.choice);
+            if (!block.choice) {
+                body.append(node('p', '', 'Let visitors pick one answer. Choose a starting point, then edit the wording.'));
+                for (const [label, options] of presets) {
+                    const add = button('', () => {
+                        block.choice = {label, options: [...options], required: false};
+                        drawQuestion();
+                        sync();
+                        focus(body.querySelector('[data-choice-label]'));
+                    }, 'studio-button studio-question-preset');
+                    add.append(node('strong', '', label), node('span', '', options.join(' · ')));
+                    body.append(add);
+                }
+                return;
+            }
+            const choice = block.choice;
+            const question = field('Question', choice.label, value => { choice.label = value; validate(); }, {max: 100});
+            const questionInput = question.querySelector('input');
+            questionInput.dataset.choiceLabel = '';
+            const answers = node('div', 'studio-answers');
+            const add = button('+ Add answer', () => {
+                if (choice.options.length >= 6) return;
+                choice.options.push('');
+                drawAnswers();
+                sync();
+                focus(answers.lastElementChild.querySelector('input'));
+            });
+            const required = check('Require an answer', choice.required, value => { choice.required = value; });
+            const cancel = button('Keep question', () => {
+                confirm.hidden = true;
+                remove.hidden = false;
+                focus(remove);
+            });
+            const remove = button('Remove question', () => {
+                remove.hidden = true;
+                confirm.hidden = false;
+                focus(cancel);
+            }, 'studio-button studio-remove-question');
+            const confirm = node('div', 'studio-remove-confirm');
+            confirm.hidden = true;
+            confirm.append(node('p', '', 'Remove the question and its answers from this draft? Saved messages will stay in your inbox.'),
+                cancel, button('Yes, remove', () => {
+                    delete block.choice;
+                    group.open = false;
+                    drawQuestion();
+                    sync();
+                    focus(summary);
+                }));
+            body.append(question, answers, notice, add, required, node('p', '', 'Answers go to this website’s inbox. Avoid asking for sensitive information.'), remove, confirm);
+
+            function validate() {
+                const seen = new Set(['skip this question']);
+                const hasText = value => /[^\s\p{Cf}]/u.test(value);
+                const problem = hasText(questionInput.value) ? '' : 'Enter a question.';
+                let issue = problem;
+                questionInput.setAttribute('aria-invalid', String(!!problem));
+                questionInput.setAttribute('aria-describedby', notice.id);
+                answers.querySelectorAll('input').forEach((input, index) => {
+                    const key = input.value.trim().replace(/\s+/g, ' ').toLowerCase();
+                    const invalid = !hasText(key) || seen.has(key);
+                    if (!issue && invalid) issue = seen.has(key)
+                        ? 'Give answer ' + (index + 1) + ' a different name. Each choice needs its own label.'
+                        : 'Enter answer ' + (index + 1) + '.';
+                    input.setAttribute('aria-describedby', notice.id);
+                    input.setAttribute('aria-invalid', String(invalid));
+                    seen.add(key);
+                });
+                notice.textContent = issue || (choice.options.length < 2 ? 'Add at least two answers.' : '');
+            }
+            function drawAnswers() {
+                answers.replaceChildren();
+                count.textContent = choice.options.length + ' answers';
+                add.disabled = choice.options.length >= 6;
+                choice.options.forEach((text, index) => {
+                    const row = node('div', 'studio-answer');
+                    const label = field('Answer ' + (index + 1), text, value => {
+                        choice.options[index] = value;
+                        validate();
+                    }, {max: 60});
+                    label.querySelector('input').dataset.choiceOption = String(index);
+                    function action(symbol, name, disabled, move) {
+                        const control = button(symbol, () => {
+                            const next = move ? index - 1 : Math.min(index, choice.options.length - 2);
+                            const [value] = choice.options.splice(index, 1);
+                            if (move) choice.options.splice(next, 0, value);
+                            drawAnswers();
+                            sync();
+                            focus(answers.children[next].querySelector('input'));
+                        });
+                        control.title = name;
+                        control.setAttribute('aria-label', name);
+                        control.disabled = disabled;
+                        return control;
+                    }
+                    row.append(label, action('↑', 'Move answer ' + (index + 1) + ' up', !index, true),
+                        action('×', 'Remove answer ' + (index + 1), choice.options.length <= 2, false));
+                    answers.append(row);
+                });
+                validate();
+            }
+            drawAnswers();
+        }
+        drawQuestion();
+        return group;
+    }
     function settings(block, canvas) {
         const panel = node('details', 'studio-settings');
         panel.append(node('summary', '', 'Block settings'));
@@ -1018,6 +1148,7 @@
                 }, {max, placeholder}));
             setting('enabled', check('Show this contact form', block.enabled !== false, value => { block.enabled = value; }));
             setting('phone', check('Include an optional phone field', block.collect_phone !== false, value => { block.collect_phone = value; }));
+            setting('choice', choiceQuestion(block));
             prompt('message_label', 'Message label', 80, 'Message');
             prompt('message_hint', 'Help text (optional)', 180, 'For example, include your preferred dates');
             setting('submit', field('Submit button text', block.submit_label, value => { block.submit_label = value; }, {max: 60, placeholder: 'Send message'}));
@@ -1801,7 +1932,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=32'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=33'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

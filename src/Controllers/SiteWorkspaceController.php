@@ -120,6 +120,9 @@ final class SiteWorkspaceController
             $submission = $this->positiveId($request->route('submissionId'));
             $customer = $this->positiveId($user['customer_id'] ?? null);
             $context = $this->app->forms()->workspace($customer, $service, submissionId: $submission);
+            if (!is_array($context['message'])) {
+                return $this->app->render('customer/messages-unavailable', [], 404)->withHeaders($private);
+            }
             $message = $context['message'];
         } catch (RuntimeException) {
             return $this->app->render('customer/messages-unavailable', [], 404)->withHeaders($private);
@@ -136,6 +139,8 @@ final class SiteWorkspaceController
             . 'Page: ' . $line($message['page_title']) . "\n"
             . 'Received (as saved): ' . $line($message['created_at']) . "\n"
             . 'From: ' . $line($message['submitted_name']) . "\n\n"
+            . (isset($message['choice_question'], $message['choice_answer'])
+                ? $line($message['choice_question']) . "\n" . $line($message['choice_answer']) . "\n\n" : '')
             . $text($message['submitted_message']) . "\n";
 
         return new Response($body, 200, $private + ['Content-Type'=>'text/plain; charset=UTF-8',

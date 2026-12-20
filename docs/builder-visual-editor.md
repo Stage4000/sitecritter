@@ -343,7 +343,11 @@ In **Add a block**, choose **Forms** or search for **Project enquiry studio**, *
 
 Edit the heading and introduction on the canvas. Select the message area or submit button to jump to its setting. Under **Content → Form fields**, adjust the message label, add a short hint or include an optional phone field. Name, email and message are required.
 
-Open **After sending** and choose **Preview confirmation** to see the note visitors will receive. The preview sends nothing. Save the draft, review the page and publish the checked release when ready. After publication, use **Open inbox in a new tab** to check website messages. The visitor confirmation acknowledges a saved message even when email alerts are off.
+To help sort enquiries, select **Add a question** and choose a starting point. For example, ask “Which room are you renovating?” and offer Kitchen, Bathroom and Another room. Edit or reorder the answers and keep between two and six distinct choices. Visitors can skip the question unless you select **Require an answer**. Avoid asking for sensitive information.
+
+Choose **Try form** to test the current draft with sample details. Select an answer and press the form’s submit button to see the confirmation. Switch to **Inbox preview** to check how the message reads. **Back to form** keeps your sample details until you close the test. The test creates no inbox message or email alert. To check just the confirmation wording, open **After sending** and choose **Preview confirmation**.
+
+Save the draft, review the page and publish the checked release when ready. After publication, use **Open inbox in a new tab** to search for an answer or read the full message. Each message keeps the original question and answer even if you later change or remove the question. The visitor confirmation acknowledges a saved message even when email alerts are off.
 
 ## Edit an item or photo
 

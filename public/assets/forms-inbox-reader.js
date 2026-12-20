@@ -39,6 +39,8 @@
 
     function valid(data, entry) {
         return data?.service === source.dataset.inboxReader && data.id === entry.id && data.revision === entry.revision
+            && ((!('question' in data) && !('answer' in data))
+                || (typeof data.question === 'string' && typeof data.answer === 'string'))
             && typeof data.reviewed === 'boolean' && typeof data.canReply === 'boolean'
             && ['body', 'name', 'received', 'page', 'email', 'phone', 'alert'].every(key => typeof data[key] === 'string');
     }
@@ -102,6 +104,11 @@
             get('[data-review]').textContent = data.reviewed ? 'Reviewed' : 'Needs review';
             get('[data-review]').classList.toggle('needs-review', !data.reviewed);
             get('[data-page]').textContent = data.page;
+            if (data.answer) {
+                get('[data-question]').textContent = data.question;
+                get('[data-answer]').textContent = data.answer;
+                get('[data-choice]').hidden = false;
+            }
             get('[data-body]').textContent = data.body;
             get('[data-email]').textContent = data.email;
             get('[data-phone]').textContent = data.phone;

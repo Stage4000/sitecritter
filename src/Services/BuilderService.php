@@ -2251,6 +2251,9 @@ CSS;
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
         }
+        if (str_contains($sectionsHtml, 'class="contact-choice"')) {
+            $blocksCss .= BuilderFormChoice::styles();
+        }
         if ($canvas || ($v2 && str_contains($sectionsHtml, 'data-space-'))) {
             $blocksCss .= BuilderBlockSpacing::css($sectionsHtml, $canvas);
         }
@@ -2360,6 +2363,7 @@ HTML;
         .contact-form input, .contact-form textarea { width: 100%; min-width: 0; border: 1px solid #748399; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
         .contact-form button { min-height: 44px; border: 1px solid currentColor; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: var(--accent-text); font-weight: 700; cursor: pointer; }
         .contact-form button:disabled { opacity: 0.72; cursor: default; }
+        #contact .contact-form .message-limit { display:inline-block; max-width:100%; font-size:.85em; line-height:1.45; font-weight:400; margin-inline-start:.35em; }
         .contact-form :is(input, textarea, button):focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
         .small-note { color: var(--muted); font-size: 0.9rem; }
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
@@ -2598,6 +2602,7 @@ HTML;
         $intro = nl2br(htmlspecialchars((string) ($section['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
         $submitLabel = htmlspecialchars((string) ($section['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
         $limits = FormService::FIELD_LIMITS;
+        $messageLimit = number_format($limits['message']);
         $layout = ($section['layout'] ?? null) === 'stacked' ? ' contact-shell--stacked' : '';
         $art = $styleText ? BuilderSectionStyles\WritingStudioForms::illustration($section['style']['layout'] ?? null) : '';
         $question = trim((string) ($section['message_label'] ?? ''));
@@ -2607,13 +2612,10 @@ HTML;
         $describe = $hint === '' ? '' : ' aria-labelledby="contact-message-label" aria-describedby="contact-message-hint"';
         $help = $hint === '' ? '' : '<small id="contact-message-hint">' . HtmlText::escape($hint) . '</small>';
         $phone = '';
-        $phoneHint = '';
         if (FormService::collectsPhone($section)) {
-            $phoneHint = $art === '' ? 'Phone is optional. ' : '';
-            $optional = $art === '' ? '' : ' (optional)';
             $phone = <<<HTML
                         <label>
-                            <span>Phone{$optional}</span>
+                            <span>Phone (optional)</span>
                             <input type="tel" name="phone" maxlength="{$limits['phone']}" autocomplete="tel" aria-description="Optional">
                         </label>
 HTML;
@@ -2645,6 +2647,8 @@ HTML;
             $button = '<button type="submit">' . $submitLabel . '</button>';
         }
 
+        $choice = FormChoiceQuestion::fromSection($section);
+        $questionHtml = $choice === null ? '' : BuilderFormChoice::render($choice, $endpoint === null);
         $headStyle = BuilderTextTypography::attribute($section, 'heading', $styleText);
         $introStyle = BuilderTextTypography::attribute($section, 'intro', $styleText);
         return <<<HTML
@@ -2667,11 +2671,12 @@ HTML;
                             <input type="email" name="email" maxlength="{$limits['email']}" autocomplete="email" required>
                         </label>
                         {$phone}
+                        {$questionHtml}
                         <label>
-                            <span{$labelId}>{$label}</span>
+                            <span><span{$labelId}>{$label}</span> <span class="message-limit" aria-hidden="true">Up to {$messageLimit} characters</span></span>
                             <textarea name="message" rows="5" maxlength="{$limits['message']}" aria-description="Use up to {$limits['message']} characters."{$describe} required></textarea>{$help}
                         </label>
-                        <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
+                        <p class="small-note">The website owner receives the details you enter so they can reply.</p>
                         {$button}
                     {$close}
                     {$retrySupport}
