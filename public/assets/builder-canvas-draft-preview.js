@@ -3,7 +3,7 @@ import {loadBlockFrame} from './builder-canvas-block-preview.js?v=1';
 
 // Scope validation to the exact serialized stack. Selection, scrolling and
 // changing device widths are local and never start a second request.
-export function draftPreview({panel, name, title, render, signal, shortcuts, update, decorate, reveal}) {
+export function draftPreview({panel, name, title, render, signal, shortcuts, update, decorate, reveal, verify, retain = false}) {
     const attribute = key => 'data-' + name + '-' + key;
     const find = key => panel.querySelector('[' + attribute(key) + ']');
     const viewport = find('frame');
@@ -34,12 +34,14 @@ export function draftPreview({panel, name, title, render, signal, shortcuts, upd
         });
     }
 
-    function stop() {
+    function stop(keepPrevious = false) {
         clearTimeout(delay);
         clearTimeout(timeout);
         request?.abort();
         verified = frame = null;
-        viewport.replaceChildren();
+        const previous = keepPrevious && viewport.querySelector('iframe:not([hidden])');
+        if (previous) previous.inert = true;
+        else viewport.replaceChildren();
         context.textContent = '';
         viewport.setAttribute('aria-busy', 'false');
         loading.hidden = true;
@@ -61,6 +63,8 @@ export function draftPreview({panel, name, title, render, signal, shortcuts, upd
             if (active.aborted) return;
             if (result.issue) return fail(result.issue);
             const {doc} = result;
+            const problem = verify?.(doc, blocks);
+            if (problem) return fail(problem);
             doc.addEventListener('keydown', shortcuts);
             decorate(doc);
             clearTimeout(timeout);
@@ -82,7 +86,7 @@ export function draftPreview({panel, name, title, render, signal, shortcuts, upd
         focus,
         show(blocks, {retry = false, defer = false} = {}) {
             if (!retry && requested === blocks) return;
-            stop();
+            stop(retain && Boolean(blocks));
             requested = blocks;
             issue = '';
             if (!blocks) return;

@@ -23,6 +23,13 @@ return [
         test_assert_same('Homepage copy.', $draft['seo_description']);
         test_assert_same(1, $draft['is_homepage']);
     },
+    'builder starters without a search title leave the override blank until the author saves' => static function (): void {
+        $policy = new BuilderTemplateDraftPolicy();
+        $page = ['title' => 'Rooms and rates', 'slug' => '/rooms'];
+        test_assert_same('', $policy->draftPageMetadata($page, [], false)['seo_title']);
+        test_assert_same('', $policy->draftPageMetadata($page + ['seo_title' => '   '], ['/'], true)['seo_title']);
+        test_assert_same('Rooms and rates', $policy->draftPageMetadata($page + ['seo_title' => $page['title']], [], false)['seo_title']);
+    },
     'builder template draft policy resolves slug collisions when site already has pages' => static function (): void {
         test_assert_true(class_exists(BuilderTemplateDraftPolicy::class), 'BuilderTemplateDraftPolicy class is missing.');
 

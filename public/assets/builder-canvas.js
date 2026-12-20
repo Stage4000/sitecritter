@@ -21,7 +21,8 @@ import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
-import {connectReleasePanel} from './builder-canvas-release.js?v=6';
+import {connectReleasePanel} from './builder-canvas-release.js?v=7';
+import {connectStarterText} from './builder-canvas-samples.js?v=1';
 import {connectImageReview} from './builder-canvas-image-review.js?v=1';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=1';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
@@ -244,9 +245,10 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             selection.sync(true);
         },
     });
+    const starterText = connectStarterText(draftTools, library.samples(), () => publish());
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
-        frame: previewDocument, summarizeLinks, summarizeImages: images.summarize,
+        frame: previewDocument, summarizeLinks, summarizeImages: images.summarize, starterText,
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     let revealSitePart;
@@ -383,6 +385,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         const hint = acceptsPhoto && matchMedia('(pointer:fine)').matches
             ? 'Click text to edit. Drop a photo to preview it.'
             : 'Select text to edit. Use settings for other changes.';
+        status.toggleAttribute('data-edit-hint', Boolean(target));
         status.textContent = target ? hint
             : block.draft ? 'Draft only. This block won’t be published.'
             : 'Complete this block in Content.';
@@ -437,6 +440,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         preview.setAttribute('aria-busy', 'false');
         retry.hidden = !canRetry;
         disposeFrame();
+        status.removeAttribute('data-edit-hint');
         status.textContent = message;
     }
 
@@ -672,6 +676,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             return;
         }
         deferredRefresh = false;
+        status.removeAttribute('data-edit-hint');
         retry.hidden = true;
         const empty = !read().blocks.length;
         find('.visual-blank').hidden = !empty;

@@ -14,6 +14,17 @@ For existing pages, Edit opens the [visual editor](builder-visual-editor.md) whe
 
 The full form’s block list keeps one block open at a time. Native summaries make the stack easier to scan. The outline, duplicate, reorder, undo, image chooser and keyboard controls remain available. The server-rendered editor continues to work without JavaScript. The Builder overview separates the primary Create page action from review tools, and release review leads with the destination, selection and included saved revisions. Redirect editing and previous releases are secondary native disclosures. Warnings, errors and deliberate confirmation remain visible.
 
+### Personalize starter text
+
+Choose **Personalize text** above the canvas, in **Page settings** or under **Before you publish**. It appears when visible blocks on a public page contain words that exactly match examples for the same layout and field. A match is a reminder to check the wording. It cannot tell whether a price is accurate or a testimonial is genuine. Draft-only blocks, members-only pages, image descriptions and link addresses stay out of the review.
+
+1. Use **Check sample prices** or **Check key details** to reach prices, quotes and figures. Choose a block in the menu or select it in the preview. **Review field** takes you to the first field. **Next field** moves through outstanding items.
+2. Edit the words, choose **Keep** for an intentional match or **Keep rest of block** to move on. **Restore** removes a proposed change to one field. The after-submit message opens an example visitor confirmation without sending anything.
+3. Compare **Before** and **After** at different widths. Apply from **After** once the preview is current. All edits form one undo step. **Done** with no edits preserves the checks without changing the page. Checks last only in the open editor and reset when the block stack changes.
+4. Check the page title, photos and link destinations separately. A blank **Search title** uses the page title when you save. If the browser tab still shows a starter name, open **Page settings → Search listing** and edit or clear the search title. Save the draft and review the whole website before selecting a checked release. You can leave examples unreviewed.
+
+If the preview fails, retry with your edits in place. If the underlying draft changes, reopen the review on the latest version. The ordinary block controls remain available independently.
+
 ## Three new structured blocks
 
 The existing eight types and eleven starter presets remain supported. Stack version stays 2, with up to 30 blocks. Each new structured block allows up to six entries:
