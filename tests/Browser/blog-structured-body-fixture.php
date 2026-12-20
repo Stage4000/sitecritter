@@ -41,6 +41,22 @@ try {
                 test_assert_same(302,$created['status']);
             }
         }
+        if (($input['seedVersionPhotoCases'] ?? false) === true) {
+            foreach ([[true,false],[false,true],[true,true],[false,false]] as $index => [$cover,$inline]) {
+                $id=$index+1;
+                $document=Tests\Support\BlogStructuredBodyFixture::document();
+                if (!$inline) {
+                    $document['blocks']=array_values(array_filter($document['blocks'], static fn (array $block): bool => $block['type']!=='image'));
+                }
+                $form=array_replace($f->input($document),['title'=>'Photo recovery case '.$id,'slug'=>'photo-recovery-'.$id,
+                    'asset_id'=>$cover?'1':'','alt_text'=>$cover?'Saved cover':'']);
+                test_assert_same(302,$f->dispatch('POST','/services/10/articles/new',$form)['status']);
+                $current=$f->app->blog()->workspace(1,10,$id)['article'];
+                $copy=$current['content'];$copy['title']='Later draft '.$id;
+                $f->app->blog()->saveDraft(1,10,$id,$copy,$current['revision'],1);
+            }
+            $f->pdo->exec('DELETE FROM website_assets WHERE id=1 AND website_id=20');
+        }
         $url=parse_url($input['path']??'/services/10/articles/new');parse_str($url['query']??'',$query);$body=$input['form']??[];
         if(isset($input['postData']))parse_str($input['postData'],$body);
         $upload='/uploads/service-10/'.basename($f->image);

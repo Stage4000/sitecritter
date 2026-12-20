@@ -9,6 +9,7 @@ if (($template ?? null) === 'customer/article-version' && isset($scope) && $scop
     [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
     [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
     [$siteNavigationLinks, $siteNavigationSection, $sourcePhotoUnavailable, $sourceRevision, $website] = $scope('siteNavigationLinks', 'siteNavigationSection', 'sourcePhotoUnavailable', 'sourceRevision', 'website');
+    [$sourceCoverUnavailable, $sourceInlinePhotosUnavailable] = $scope('sourceCoverUnavailable', 'sourceInlinePhotosUnavailable');
     [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
     [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
 }
@@ -16,7 +17,7 @@ if (($template ?? null) === 'customer/article-version' && isset($scope) && $scop
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1>Review saved version <?= e((string)$sourceRevision) ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
 <?php if(is_array($content['body']??null)||is_array($currentArticleContent['body']??null)): ?><link rel="stylesheet" href="/assets/article-body.css?v=structured-body-1"><?php endif; ?>
-<p><strong>Private saved version - not published.</strong> Opening this page does not change your current draft.</p>
+<p><strong>Private saved-version review.</strong> Opening this page does not change your current draft or verify what is published.</p>
 <?php if($sourceRevision===$currentRevision): ?><p><strong>This is your current saved draft.</strong> There is nothing to restore from this version.</p><?php endif; ?>
 <?php if($notice!==''): ?><div class="article-notice" role="alert"><?= e($notice) ?></div><?php endif; ?>
 <a class="site-link" href="<?= e($base) ?>">Open current draft (last loaded: version <?= e((string)$currentRevision) ?>)</a>
@@ -47,7 +48,20 @@ foreach($comparisonLabels as $field=>$label){if(($content[$field]??null)!==($cur
     <?php endif; ?>
 </details>
 <?php endif; ?>
-<?php if($sourcePhotoUnavailable): ?><p class="article-notice">The photo saved with this version is no longer available. This version cannot be restored while that photo is missing. You can copy its text into your current draft instead.</p><?php endif; ?>
+<?php if ($sourcePhotoUnavailable): ?>
+    <div class="article-notice" data-version-photo-guidance>
+        <?php if (!empty($sourceCoverUnavailable) && !empty($sourceInlinePhotosUnavailable)): ?>
+            <p>The cover photo and one or more photos in the article body are unavailable for this saved version.</p>
+        <?php elseif (!empty($sourceCoverUnavailable)): ?>
+            <p>The cover photo is unavailable for this saved version.</p>
+        <?php elseif (!empty($sourceInlinePhotosUnavailable)): ?>
+            <p>One or more photos in the article body are unavailable for this saved version.</p>
+        <?php else: ?>
+            <p>One or more photos are unavailable for this saved version.</p>
+        <?php endif; ?>
+        <p class="mb-0">This version cannot be restored while those photos are unavailable. You can still download its text below and copy what you need into your current draft.</p>
+    </div>
+<?php endif; ?>
 <p><a class="site-link" href="<?= e($base.'/versions/'.(int)$sourceRevision.'/download') ?>">Download text from version <?= (int) $sourceRevision ?></a><br><small>This copy contains this saved version’s text. Image files, unsaved edits and live publication state are not included.</small></p>
 <p><a class="site-link" href="<?= e($base.'/versions/'.(int)$sourceRevision.'/download?format=json') ?>">Download exact saved article source (JSON)</a> — Keeps section structure, photo descriptions and captions. Image files are not included; this is not an import, restore or backup.</p>
 <article><h2><?= e((string)$content['title']) ?></h2>
