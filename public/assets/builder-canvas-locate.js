@@ -1,4 +1,5 @@
 import {locateContent} from './builder-canvas-field-target.js?v=2';
+import {matchRange} from './builder-canvas-match-range.js?v=1';
 
 export const locateStyles = `
     [data-canvas-block] [data-canvas-field] {
@@ -6,6 +7,7 @@ export const locateStyles = `
         outline-offset: 4px;
         box-shadow: 0 0 0 4px #fff, 0 0 0 7px #fff;
     }
+    ::highlight(layer-match) { color: #462c05; background-color: #ffe194; }
     @media (forced-colors: active) {
         [data-canvas-block] [data-canvas-field] { outline-color: Highlight; }
     }
@@ -59,7 +61,12 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
         return {target: block, title};
     }
 
+    function clearMatch() {
+        frame?.contentWindow?.CSS?.highlights?.delete('layer-match');
+    }
+
     function clear() {
+        clearMatch();
         highlight(null);
         // Text edits replace the entire iframe. A return trip belongs to the
         // same inspector input, never to a node from the discarded document.
@@ -76,7 +83,7 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
     }
 
     // Scrolling, resizing or editing may change the indicator, never the page
-    // position. Only an explicit Locate or Back can move the preview viewport.
+    // position. Only Locate, Back and following a search result move it.
     function paint() {
         if (!active()) {
             clear();
@@ -120,8 +127,9 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
         });
     }
 
-    function locate() {
+    function locate(match) {
         if (!active()) return;
+        clearMatch();
         paint();
         const view = frame.contentWindow;
         const {target, title, answer} = resolve();
@@ -134,7 +142,12 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
             const origin = view.scrollY;
             const opened = Boolean(answer && !answer.open);
             if (opened) answer.open = true;
-            const box = target.getBoundingClientRect();
+            const range = match && matchRange(target, match);
+            const focus = range?.getBoundingClientRect();
+            if (focus?.height && view.CSS?.highlights && view.Highlight) {
+                view.CSS.highlights.set('layer-match', new view.Highlight(range));
+            }
+            const box = focus?.height ? focus : target.getBoundingClientRect();
             // These are iframe CSS pixels even when the desktop preview is scaled.
             const inset = Math.max(0, (view.innerHeight - box.height) / 2);
             const offset = box.height < view.innerHeight ? inset : Math.min(48, view.innerHeight / 6);
@@ -153,7 +166,7 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
     button.addEventListener('mousedown', event => {
         if (event.button === 0 && control === document.activeElement) event.preventDefault();
     }, {signal});
-    button.addEventListener('click', locate, {signal});
+    button.addEventListener('click', () => locate(), {signal});
     inspector.addEventListener('keydown', event => {
         if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
             event.code !== 'KeyL' || event.isComposing || event.defaultPrevented || !active()) return;
@@ -166,7 +179,9 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
         }
         schedule();
     }, {signal});
+    fields.addEventListener('input', clearMatch, {signal});
     fields.addEventListener('focusout', event => {
+        clearMatch();
         if (event.relatedTarget !== button) control = null;
         schedule();
     }, {signal});
@@ -206,5 +221,11 @@ export function connectLocator({dialog, fields, preview, picker, signal}) {
         paint();
     }
 
-    return {track};
+    function showMatch({field, start, end}) {
+        if (!active() || !locateContent(block, control, content)) return;
+        previous = null;
+        locate({text: field.value, start, end});
+    }
+
+    return {track, showMatch};
 }

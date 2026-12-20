@@ -1,26 +1,13 @@
 import {draftPreview} from './builder-canvas-draft-preview.js?v=1';
+import {matchRange} from './builder-canvas-match-range.js?v=1';
 
-// A layout may split copy across elements, omit it or repeat it. Only mark
-// a range when a single text node represents the entire field unambiguously.
 function highlight(doc, block, match) {
-    if (!match) return;
+    const range = matchRange(block, match);
+    if (!range) return;
     const win = doc.defaultView;
-    const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    const text = match.text.trim();
-    let found;
-    while (walker.nextNode()) {
-        if (walker.currentNode.data.trim() !== text) continue;
-        if (found) return;
-        found = walker.currentNode;
-    }
-    if (!found) return;
-    const shift = found.data.indexOf(text) - match.text.indexOf(text);
-    if (match.start + shift < 0 || match.end + shift > found.length) return;
-    const answer = found.parentElement.closest('details');
-    if (answer && !found.parentElement.closest('summary')) answer.open = true;
-    const range = doc.createRange();
-    range.setStart(found, match.start + shift);
-    range.setEnd(found, match.end + shift);
+    const parent = range.startContainer.parentElement;
+    const answer = parent.closest('details');
+    if (answer && !parent.closest('summary')) answer.open = true;
     const box = range.getBoundingClientRect();
     if (!box.height) return;
     if (win.CSS?.highlights && win.Highlight) {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerLayerCases} from './builder-canvas-layer-cases.mjs';
 
 export function registerCanvasFindCases({test, fixture, mount, origin, publicOrigin, base}) {
     const path = base + '/pages/1';
@@ -56,6 +57,8 @@ export function registerCanvasFindCases({test, fixture, mount, origin, publicOri
         return {page, call, editor, panel, item, query, replacement, bar, opener, open, ready, stack, verified, frame, hits, selected};
     }
 
+    registerLayerCases({test, start, base});
+
     test('Canvas find searches body copy from Layers, navigates by keyboard and leaves the draft alone on cancel or jump', async t => {
         const {page, editor, item, query, bar, opener, open, stack, hits, selected, panel} = await start(t);
         const original = await stack();
@@ -91,6 +94,8 @@ export function registerCanvasFindCases({test, fixture, mount, origin, publicOri
         await item('edit').press('Enter');
         assert.equal(await editor.locator('#visual-section').inputValue(), '1');
         assert.equal(await page.locator('.visual-editor .studio-heading-field input').inputValue(), second.heading);
+        assert.equal(await editor.locator('.studio-body-field textarea:focus').evaluate(field =>
+            field.value.slice(field.selectionStart, field.selectionEnd)), 'Lakeside');
         assert.deepEqual(await stack(), original);
         assert.ok(await editor.locator('[data-canvas-undo]').isDisabled());
     });

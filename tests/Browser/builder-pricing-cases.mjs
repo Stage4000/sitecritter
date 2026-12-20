@@ -118,7 +118,10 @@ export function registerPricingCases({test,environment,newPage,addBlock,keyboard
   const r=await fixture({method:'POST',path:base+'/pages',form:{_csrf:'authoring-release-token',title:'Packages',slug:'/packages',content_mode:'blocks',block_stack_json:JSON.stringify([block])}});assert.ok([302,303].includes(r.status));
   await page.goto(new URL(r.headers.Location,origin).href);await page.getByLabel('Title',{exact:true}).fill('Metadata updated');await save(e);
   const input=JSON.parse(await page.locator('[data-stack-input]').inputValue());assert.equal(input[0].plans[0].price,'$49');assert.deepEqual(input[0].plans[0].features,['Kept feature']);
-  assert.equal(await page.locator('[data-builder-stack-fallback]').isVisible(),true);assert.equal(e.posts.at(-1).selectedId,null);
+  // The fixture redirects via Refresh. Wait for the returned form to lay out before checking its guidance.
+  await page.locator('[data-builder-stack-fallback]').waitFor({state:'visible'});
+  assert.equal(await page.getByLabel('Title',{exact:true}).inputValue(),'Metadata updated');
+  assert.equal(e.posts.at(-1).selectedId,null);assert.equal(e.posts.at(-1).releaseCount,0);
  });
  for(const[label,actor,status]of[['signed-out',null,401],['other-tenant',2,404],['staff',3,403]])test(`pricing ${label} refuses a drafted change without selecting a release`,{timeout:45000},async t=>{
   const e=await environment(t),{page}=e;await newPage(e,'/packages');await fillPackage(e);const saved=await save(e);await openSavedPricing(page);

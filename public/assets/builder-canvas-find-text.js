@@ -90,16 +90,20 @@ export function textFields(blocks) {
     return fields;
 }
 
-export function findMatches(fields, term, {sensitive, whole, drafts, descriptions}) {
+export function findMatches(fields, term, {sensitive, whole, drafts, descriptions, onePerBlock}) {
     if (!term.trim()) return [];
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const word = '[\\p{L}\\p{M}\\p{N}\\p{Pc}]';
     const pattern = new RegExp(whole ? '(?<!' + word + ')' + literal + '(?!' + word + ')' : literal, sensitive ? 'gu' : 'giu');
     const matches = [];
     for (const field of fields) {
+        // textFields visits each block once, in source order. The Layers
+        // drawer needs just the first hit, even for a one-letter search.
+        if (onePerBlock && matches.at(-1)?.field.index === field.index) continue;
         if ((field.draft && !drafts) || (field.description && !descriptions)) continue;
         for (const {index, 0: text} of field.value.matchAll(pattern)) {
             matches.push({field, start: index, end: index + text.length});
+            if (onePerBlock) break;
         }
     }
     return matches;

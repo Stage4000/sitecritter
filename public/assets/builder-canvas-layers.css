@@ -1,0 +1,141 @@
+.visual-editor .visual-layers {
+    width: min(23.5rem, 100%);
+    padding: 1rem;
+    container: layers / inline-size;
+    scroll-padding-block: .55rem;
+}
+/* Keep the search and close actions in reach on longer pages. Short
+   screens and enlarged type can still scroll the whole drawer. */
+.visual-editor .visual-layers:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+}
+.visual-layers > * { flex: none; }
+.visual-layers [data-layer-list] {
+    flex: 1 1 auto;
+    margin: -8px;
+    padding: 8px;
+    min-height: 10rem;
+    overflow-y: auto;
+    scroll-padding-block: .45rem;
+}
+
+.visual-layers .visual-layer-head { margin-block-end: .6rem; }
+.visual-editor .visual-layers [data-find-open] { margin-block: .45rem; }
+.visual-layer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    margin-bottom: .45rem;
+}
+.visual-layer-bar [role=group] {
+    display: flex;
+    background: var(--studio-wash);
+    padding: 2px;
+    border-radius: .65rem;
+}
+.visual-layer-bar button {
+    display: grid;
+    place-content: center;
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--studio-muted);
+    border-radius: .5rem;
+}
+.visual-layer-bar button:hover { color: var(--studio-ink); }
+.visual-layer-bar button[aria-pressed=true] {
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    color: var(--studio-accent);
+    box-shadow: 0 1px 2px var(--studio-shadow);
+}
+.visual-layers li button {
+    position: relative;
+    gap: .2rem .7rem;
+    min-block-size: 44px;
+    grid-template-columns: auto minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    scroll-margin-block: .5rem;
+}
+.visual-layers li button[draggable=true] { grid-template-columns: auto minmax(0, 1fr) 12px; }
+.visual-layers li small { grid-column: 2; }
+.visual-layers li em {
+    grid-column: 1/-1;
+    margin-block-start: .2rem;
+    font-size: .82rem;
+    font-style: normal;
+    color: var(--studio-muted);
+}
+.visual-layers li mark {
+    background: var(--canvas-glow);
+    color: var(--studio-accent);
+    font-weight: 700;
+    padding: 0;
+}
+.visual-layers li button:has(canvas) {
+    --cover: clamp(4.5rem, 31cqi, 7rem);
+    grid-template-columns: var(--cover) minmax(0, 1fr);
+    padding: .6rem;
+}
+.visual-layers li button:has(canvas) :is(strong, small) { min-width: 0; }
+.visual-layers li button:has(canvas)[draggable=true] {
+    grid-template-columns: var(--cover) minmax(0, 1fr) 12px;
+}
+.visual-layers li canvas {
+    width: 100%;
+    border-radius: .38rem;
+    grid-area: 1 / 1 / 3 / 2;
+    outline: 1px solid rgb(80 68 78 / 16%);
+    pointer-events: none;
+}
+.visual-layers li button:has(canvas) span {
+    grid-area: 1 / 1 / 3 / 2;
+    width: var(--cover);
+    height: calc(var(--cover) * 17 / 26);
+}
+.visual-layers li button:has(canvas:not([hidden])) span {
+    grid-area: 1 / 2;
+    width: fit-content;
+    height: auto;
+    color: var(--studio-muted);
+    background: none;
+    font-size: .76rem;
+    font-variant-numeric: tabular-nums;
+    align-self: end;
+}
+.visual-layers li button:has(canvas:not([hidden])) small {
+    grid-area: 1 / 2;
+    padding-inline-start: 1.45rem;
+    align-self: end;
+}
+.visual-layers li button:has(canvas:not([hidden])) strong {
+    grid-area: 2 / 2;
+    align-self: start;
+}
+.visual-layers li button[aria-current=true]:has(canvas:not([hidden])) :is(span,small) {
+    color: var(--studio-accent);
+    font-weight: 650;
+}
+@container layers (width < 16rem) {
+    .visual-layers li button:has(canvas) { --cover: 3rem; }
+    .visual-layers li button { padding-inline: .35rem; column-gap: .45rem; }
+    .visual-layer-bar { flex-wrap: wrap; }
+}
+@media (max-width: 639px), (max-width: 735px) and (min-height: 476px) {
+    .visual-editor .visual-layers { width: 100%; padding: 12px; }
+    .visual-editor[open]:has(.visual-stage > .visual-layers:not([hidden])) {
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+    }
+    .visual-workspace:has(.visual-stage > .visual-layers:not([hidden])) > :is(.visual-dock-bar,.visual-inspector) {
+        display: none;
+    }
+}
+@media (forced-colors: active) {
+    .visual-layer-bar button[aria-pressed=true], .visual-layers li button[aria-current=true] {
+        border-color: Highlight;
+        box-shadow: inset 0 0 0 1px Highlight;
+    }
+}

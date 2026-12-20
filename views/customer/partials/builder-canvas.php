@@ -8,6 +8,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-share-card.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-layers.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=1">
@@ -187,10 +188,25 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                     </div>
                     <label class="studio-field">
                         <span class="visually-hidden">Find a layer</span>
-                        <input type="search" data-layer-search placeholder="Search blocks on this page" maxlength="120" autocomplete="off">
+                        <input type="search" data-layer-search placeholder="Search headings or text" maxlength="120" autocomplete="off">
                     </label>
-                    <p data-layer-count role="status"></p>
-                    <p data-layer-help id="visual-layer-help">Drag a block or use Alt + ↑ or ↓ to move it.</p>
+                    <div class="visual-layer-bar">
+                        <p data-layer-count role="status"></p>
+                        <div role="group" aria-label="Layer view">
+                            <button type="button" data-layer-view="visual" aria-pressed="true" title="Block previews" aria-label="Block previews">
+                                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                                    <rect x="1.5" y="3" width="7" height="5.5" rx="1"/><rect x="1.5" y="11.5" width="7" height="5.5" rx="1"/>
+                                    <path d="M12 4h6m-6 3.5h4m-4 5h6m-6 3.5h4"/>
+                                </svg>
+                            </button>
+                            <button type="button" data-layer-view="compact" aria-pressed="false" title="Compact list" aria-label="Compact list">
+                                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                                    <path d="M2 4h1m4 0h11M2 10h1m4 0h11M2 16h1m4 0h11"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <p data-layer-help id="visual-layer-help">Drag to reorder or press Alt + ↑ or ↓.</p>
                     <ol data-layer-list></ol>
                     <p class="visually-hidden" role="status" data-layer-feedback></p>
                 </section>
