@@ -90,6 +90,42 @@ async function publicPrivacy(page) {
     assert.equal(await page.evaluate(() => window.injected), undefined);
 }
 
+test('owner understands an empty Forum chooser without losing selections or making changes', { timeout: 60000 }, async t => {
+    const { page, fixture, responses, posts } = await environment(t, 390, false, 'light');
+    await page.goto(origin + path);
+    const original = responses.at(-1);
+    const review = page.getByRole('button', { name: 'Review public copy', exact: true });
+    await page.goto(origin + path + '?before=1');
+    assert.equal(await page.getByRole('heading', { name: 'No threads in this view' }).isVisible(), true);
+    assert.equal(await review.isDisabled(), true);
+    await activate(page, page.getByRole('button', { name: 'Newest threads', exact: true }));
+    assert.equal(await review.isEnabled(), true);
+
+    await page.locator('input[name="checked[]"][value="100"]').check();
+    await page.getByLabel('Find thread titles').fill('No matching title');
+    await activate(page, page.getByRole('button', { name: 'Search threads', exact: true }));
+    assert.equal(await page.getByRole('heading', { name: 'No threads in this view' }).isVisible(), true);
+    assert.equal(await page.getByRole('link', { name: 'Open private Forum' }).count(), 0);
+    assert.equal(await page.getByText('1 of 50 selected', { exact: true }).isVisible(), true);
+    assert.equal(await review.isEnabled(), true);
+    assert.deepEqual(responses.at(-1).publications, original.publications);
+    assert.deepEqual(responses.at(-1).audit, original.audit);
+    assert.deepEqual(responses.at(-1).threads, original.threads);
+
+    await fixture({ archiveOwnerCategories: true });
+    assert.equal((await page.goto(origin + path)).status(), 200);
+    assert.equal(await page.getByRole('heading', { name: 'No threads in active categories' }).isVisible(), true);
+    assert.equal(await page.getByRole('link', { name: 'Open private Forum' }).getAttribute('href'), '/services/10/forum');
+    assert.equal(await review.isDisabled(), true);
+    assert.deepEqual(responses.at(-1).publications, original.publications);
+    assert.deepEqual(responses.at(-1).audit, original.audit);
+    assert.deepEqual(responses.at(-1).threads, original.threads);
+    assert.deepEqual(posts, ['newest', 'browse']);
+    const nonOwner = await fixture({ actor: 2 });
+    assert.equal(nonOwner.status, 404);
+    assert.doesNotMatch(nonOwner.body, /Open private Forum/);
+});
+
 for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'dark']]) {
     test('owner selects reviews previews publishes reads republishes and withdraws at ' + width + 'px ' + theme + ' JS ' + javascript, { timeout: 90000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width, javascript, theme);
