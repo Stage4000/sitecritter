@@ -251,6 +251,34 @@ staging changes or after applying them. The preview never follows an
 external address. Save your draft and check the website's link report for
 the final page selection and redirects. Publishing still requires approval.
 
+## Review page images
+
+Choose **Review page images** in **Content**, **Page settings** or **Before
+you publish**. From a gallery, select a photo first to start there. The
+review uses the current public page draft. Draft-only blocks, site logos
+and members-only pages stay outside the review.
+
+1. Search by block, caption or description. From search, press ↓, use the
+   arrow keys to move between photos and press Enter. On a phone, choose
+   **Back to images** to return to the grid. External images stay offline.
+2. Check **Empty alt text**. Leave purely decorative photos empty. For a
+   photo that adds information, describe the detail that matters in this
+   block. **Original description** shows the text before your edit,
+   including any description supplied by the library.
+3. **Used again** finds photos that appear more than once. You can copy a
+   description to matching uses with the same original text and source.
+   A separate edit, a different description or a shorter field limit can
+   exclude a placement. **Undo copy** leaves your first edit in place.
+4. Choose **Edited here** to check your changes. **Reset text** restores
+   one description. Escape discards the review. **Apply** checks the
+   preview and updates the draft in a single undo step. Save and review
+   the website separately before publishing.
+
+To replace a photo or adjust its crop, choose **Open in Content** before
+staging changes or after applying them. Descriptions belong to individual
+placements. Editing them leaves the uploaded file, captions, crops and
+other pages alone.
+
 ## Design a contact form
 
 In **Add a block**, choose **Forms** or search for **Project enquiry studio**, **Private event request** or **Editorial correspondence**. A page can have one contact form. To change its layout without retyping the content, select the form and choose **Design**.

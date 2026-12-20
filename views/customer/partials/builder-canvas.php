@@ -29,7 +29,8 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=1">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
@@ -225,6 +226,10 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                 <div class="visual-fields">
                     <p class="visual-empty-settings">Add a block to edit its content and design here.</p>
                     <div data-panel-body="content"></div>
+                    <button type="button" data-images-inspector class="studio-button" aria-haspopup="dialog" hidden>
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 4-4 3 3 5-6 5 5"/></svg>
+                        Review page images
+                    </button>
                     <div data-panel-body="design" hidden>
                         <?php require __DIR__ . '/builder-canvas-design.php'; ?>
                         <button type="button" class="studio-button" data-browse-layouts aria-haspopup="dialog" hidden>
