@@ -814,6 +814,27 @@ test('SSL forms bind the ready primary domain and do not duplicate a listed requ
     }
 });
 
+test('only a directly owned empty Websites section links to website plans', async t => {
+    const {page} = await environment(t, {width:320,javascript:false});
+    const section = page.getByRole('region', {name:'Your websites',exact:true});
+    const link = section.getByRole('link', {name:'Choose a website plan',exact:true});
+
+    await page.goto(origin+'/dashboard?empty_websites_fixture=owner#websites');
+    assert.equal(await section.getByText('No website hosting yet.',{exact:true}).isVisible(),true);
+    assert.equal(await link.getAttribute('href'),'/catalog?category=websites');
+    await link.focus();
+    assert.equal(await link.and(page.locator(':focus')).count(),1);
+    await fits(page);
+
+    await page.goto(origin+'/dashboard?website_status=attention&service_search=no-such-site#websites');
+    assert.equal(await section.getByText('No websites match this status and search.',{exact:true}).isVisible(),true);
+    assert.equal(await link.count(),0);
+
+    await page.goto(origin+'/dashboard?empty_websites_fixture=support#websites');
+    assert.equal(await section.isVisible(),true);
+    assert.equal(await link.count(),0);
+});
+
 test('customer dashboard searches saved names and domains and can clear the search without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard');
