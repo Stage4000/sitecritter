@@ -814,6 +814,22 @@ test('SSL forms bind the ready primary domain and do not duplicate a listed requ
     }
 });
 
+test('the Dashboard offers business email plans only to eligible owners with an empty Email section',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    const section=page.getByRole('region',{name:'Your email services',exact:true});
+    const link=section.getByRole('link',{name:'Browse business email plans',exact:true});
+    await page.goto(origin+'/dashboard?email_catalog_fixture=eligible#email');
+    assert.equal(await link.getAttribute('href'),'/catalog#catalog-email_service');
+    await link.focus();
+    assert.equal(await link.and(page.locator(':focus')).count(),1);
+    await fits(page);
+    for(const fixture of ['no-parent','support','missing','filtered&service_search=no-such-service']){
+        await page.goto(origin+'/dashboard?email_catalog_fixture='+fixture+'#email');
+        assert.equal(await section.isVisible(),true);
+        assert.equal(await link.count(),0);
+    }
+});
+
 test('only a directly owned empty Websites section links to website plans', async t => {
     const {page} = await environment(t, {width:320,javascript:false});
     const section = page.getByRole('region', {name:'Your websites',exact:true});
