@@ -36,6 +36,30 @@ final class MediaDescriptionsController
                 $defaultDescription=$post?($request->bodyInput('default_description')??''):$request->input('default_description','');
                 if(!in_array($defaultDescription,['','blank','written'],true))throw new MediaDescriptionValidation('Choose All, Blank, or Written defaults.');
                 $ids=$post?($request->bodyInput('selected')??[]):[];if(!is_array($ids))throw new MediaDescriptionValidation('Choose up to 24 existing images.');$ids=WebsiteMediaDescriptions::ids($ids);
+                $remove=$post?$request->bodyInput('remove_selection'):null;
+                if($remove!==null){
+                    [$removed]=WebsiteMediaDescriptions::ids([$remove]);
+                    if($request->bodyInput('action')!==null || $before!==null || !in_array($removed,$ids,true)){
+                        throw new MediaDescriptionValidation('Choose a carried image to remove from this selection.');
+                    }
+                    $q=$request->bodyInput('selection_search');
+                    $defaultDescription=$request->bodyInput('selection_default');
+                    $cursor=$request->bodyInput('selection_before');
+                    if(!is_string($q) || !in_array($defaultDescription,['','blank','written'],true)){
+                        throw new MediaDescriptionValidation('The current image filters could not be read.');
+                    }
+                    $before=$cursor===null||$cursor===''?null:$this->id($cursor);
+                    // Authorize and capture the original selections first, then subtract one
+                    // carried row from the presentation result without changing stored media.
+                    $context=$model->workspace(...[...$scope,$q,$before,$ids,$authorize,$defaultDescription]);
+                    $assets=$context['assets']??null;$selected=$context['selected']??null;
+                    if(!is_array($assets) || !is_array($selected))throw new \RuntimeException('Cannot read current image selection.');
+                    if(in_array($removed,array_column($assets,'id'),true)){
+                        throw new MediaDescriptionValidation('Uncheck an image on this page to remove it from the selection.');
+                    }
+                    $context['selected']=array_values(array_filter($selected,static fn(mixed $row):bool=>!is_array($row) || ($row['id']??null)!==$removed));
+                    return $this->page('media-descriptions',$context+['mode'=>'picker'],$base);
+                }
                 if($post && $request->bodyInput('action')==='edit')return $this->page('media-descriptions',$model->capture(...[...$scope,$ids,$authorize])+['mode'=>'editor'],$base);
                 return $this->page('media-descriptions',$model->workspace(...[...$scope,$q,$before,$ids,$authorize,$defaultDescription])+['mode'=>'picker'],$base);
             }
