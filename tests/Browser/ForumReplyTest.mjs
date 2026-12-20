@@ -87,6 +87,53 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+test('phone owners see the exact reason replies are paused without JavaScript or writes', { timeout: 45000 }, async t => {
+    const { page, fixture, responses } = await environment(t, 320, false);
+    const thread = root + '/threads/1';
+    const path = thread + '/replies';
+    const csrf = { _csrf: 'forum-browser-token' };
+    const post = (path, form) => fixture({method:'POST',path,form:{...csrf,...form}});
+    assert.equal((await post(root + '/categories/1/threads/new', {
+        action:'save',category_revision:'1',create_key:'d'.repeat(32),title:'Owner discussion',body:'Opening message',
+    })).status, 303);
+    assert.equal((await post(path,{
+        body:'Keep this saved private reply',create_key:'e'.repeat(32),thread_revision:'1',category_revision:'1',
+    })).status, 303);
+    const guidance = page.locator('[data-reply-pause-guidance]');
+    const saved = page.getByRole('list',{name:'Saved replies',exact:true});
+    const save = page.getByRole('button',{name:'Save reply',exact:true});
+    const destination = path + '?visibility=visible';
+    const verify = async (reason, nextStep) => {
+        const baseline = await fixture({path:destination});
+        assert.equal((await page.goto(origin + destination)).status(), 200);
+        assert.equal(new URL(page.url()).searchParams.get('visibility'),'visible');
+        assert.match(await saved.innerText(),/Keep this saved private reply/);
+        if (reason) {
+            assert.equal(await save.count(),0);
+            assert.match(await guidance.innerText(),reason);
+            assert.match(await guidance.innerText(),nextStep);
+            assert.equal(await guidance.locator('a,button,form').count(),0);
+        } else {
+            assert.equal(await guidance.count(),0);
+            assert.equal(await save.isEnabled(),true);
+        }
+        await fits(page);
+        const observed = responses.at(-1);
+        for (const key of ['categories','threads','replies','audits','versions','decisions','reports']) {
+            assert.deepEqual(observed[key],baseline[key],key);
+        }
+    };
+    await verify(null);
+    assert.equal((await post(thread,{action:'lock',thread_revision:'1',category_revision:'1'})).status,303);
+    await verify(/because this thread is locked\./,/Go back to the thread to unlock it/);
+    assert.equal((await post(root + '/categories/1',{action:'archive',revision:'1'})).status,303);
+    await verify(/this thread is locked and its category is archived/,/first\. Then unlock the thread/);
+    assert.equal((await post(root + '/categories/1',{action:'restore',revision:'2'})).status,303);
+    assert.equal((await post(thread,{action:'unlock',thread_revision:'2',category_revision:'3'})).status,303);
+    assert.equal((await post(root + '/categories/1',{action:'archive',revision:'3'})).status,303);
+    await verify(/because this category is archived\./,/Move the thread to an active category or restore its category/);
+});
+
 for (const width of [390, 1280]) {
     test(`private owner replies, stale and interrupted recovery at ${width}px`, { timeout: 90000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width);
@@ -153,7 +200,7 @@ for (const width of [390, 1280]) {
         assert.equal(await input.inputValue(), 'Keep the stale reply');
         assert.equal(await page.getByRole('button', { name: 'Save reply', exact: true }).count(), 0);
         const [fresh] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
-        await fresh.getByText(/New replies are paused/).waitFor();
+        await fresh.getByText('New replies are paused because this thread is locked.', {exact:true}).waitFor();
         assert.equal(await fresh.getByRole('list', { name: 'Saved replies', exact: true }).locator('li').count(), 2);
         assert.equal(await input.inputValue(), 'Keep the stale reply'); await fresh.close();
         page.on('dialog', dialog => dialog.accept());
@@ -164,7 +211,7 @@ for (const width of [390, 1280]) {
             ...csrf, action: 'unlock', thread_revision: '2', category_revision: '1' } })).status, 303);
         assert.equal((await fixture({ method: 'POST', path: root + '/categories/1', form: {
             ...csrf, action: 'archive', revision: '1' } })).status, 303);
-        await page.goto(origin + path); await page.getByText(/New replies are paused/).waitFor();
+        await page.goto(origin + path); await page.getByText('New replies are paused because this category is archived.', {exact:true}).waitFor();
         assert.equal(await page.getByRole('button', { name: 'Save reply', exact: true }).count(), 0);
         assert.equal((await fixture({ method: 'POST', path: root + '/categories/1', form: {
             ...csrf, action: 'restore', revision: '2' } })).status, 303);
