@@ -1,0 +1,91 @@
+/* The action stays beside the actual block picker, including in the phone dock. */
+.visual-editor .visual-block-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .4rem;
+    min-width: 0;
+    container-type: inline-size;
+}
+.visual-block-picker #visual-section { min-width: 0; }
+.visual-editor .visual-controls [data-locate] {
+    color: var(--studio-accent);
+    background: var(--studio-selected);
+    border-color: color-mix(in srgb, var(--studio-accent) 22%, transparent);
+    font-size: .8rem;
+    gap: .35rem;
+    min-width: 5.5rem;
+    transition: background-color .16s ease, border-color .16s ease;
+}
+.visual-block-picker [data-locate] svg { flex: none; }
+.visual-editor .visual-controls [data-locate]:hover:not([aria-disabled=true]) {
+    box-shadow: inset 0 0 0 1px var(--studio-accent);
+}
+.visual-editor .visual-controls [data-locate][data-direction]:not([aria-disabled=true]) {
+    background: var(--studio-accent);
+    color: var(--studio-active);
+}
+.visual-editor .visual-controls [data-locate][aria-disabled=true] {
+    background: var(--studio-wash);
+    color: var(--studio-muted);
+    cursor: default;
+}
+.visual-block-picker :is([data-locate-arrow], [data-locate-return]),
+.visual-block-picker [data-direction] [data-locate-target],
+.visual-block-picker [data-back] [data-locate-target] { display: none; }
+.visual-block-picker [data-direction] [data-locate-arrow],
+.visual-block-picker [data-back] [data-locate-return] { display: inline; }
+.visual-block-picker [data-direction=below] svg { transform: rotate(180deg); }
+.visual-summary:has(.visual-location:not([hidden])) [data-canvas-status] { display: none; }
+.visual-location {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-width: 0;
+    font-size: .8rem;
+    line-height: 1.4;
+}
+.visual-location [data-location-name] {
+    color: var(--studio-ink);
+    font-weight: 670;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.visual-location [data-location-state] {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    color: var(--studio-muted);
+    white-space: nowrap;
+}
+.visual-location [data-location-state]::before {
+    content: "";
+    width: .45rem;
+    height: .45rem;
+    border-radius: 50%;
+    background: var(--studio-accent);
+}
+.visual-location kbd {
+    display: none;
+    color: var(--studio-muted);
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    border-radius: .35rem;
+    padding: .14rem .32rem;
+    font: 600 .72rem/1.2 system-ui, sans-serif;
+    white-space: nowrap;
+}
+@container visual (min-width: 80em) {
+    .visual-location kbd { display: inline; }
+}
+@container (max-width: 16em) {
+    .visual-block-picker [data-locate] span { display: none; }
+    .visual-editor .visual-controls [data-locate] { min-width: 44px; padding-inline: .3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .visual-editor .visual-controls [data-locate] { transition: none; }
+}
+@media (forced-colors: active) {
+    .visual-editor .visual-controls [data-locate][data-direction] { outline: 2px solid Highlight; outline-offset: -4px; }
+    .visual-location [data-location-state]::before { background: Highlight; }
+}

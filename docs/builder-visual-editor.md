@@ -34,6 +34,22 @@ to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Find the field you’re editing
+
+Focus a field in **Content** to outline the matching words, image or item on
+the page. If you’ve scrolled away, the arrow beside **Locate** points toward
+it. You can keep typing without moving the preview.
+
+Choose **Locate** beside the block selector or press **Alt + Shift + L** in
+Block settings. The preview moves to the field while your cursor stays in the
+editor. If the field has no visible match, Locate shows the selected block or
+its draft guide. For a closed FAQ, locating the answer opens the question.
+
+Choose **Back** or repeat the shortcut to return to your previous position.
+Back also closes a question that Locate opened. Scrolling away or picking a
+different field clears the return position. These actions affect only your
+view while editing.
+
 ## Organize blocks on this page
 
 1. Open **Layers → Organize**. Check the blocks you want to work on, in

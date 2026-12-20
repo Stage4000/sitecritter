@@ -1,0 +1,210 @@
+import {locateContent} from './builder-canvas-field-target.js?v=1';
+
+export const locateStyles = `
+    [data-canvas-block] [data-canvas-field] {
+        outline: 2px solid #bb2036;
+        outline-offset: 4px;
+        box-shadow: 0 0 0 4px #fff, 0 0 0 7px #fff;
+    }
+    @media (forced-colors: active) {
+        [data-canvas-block] [data-canvas-field] { outline-color: Highlight; }
+    }
+`;
+
+function position(node, height) {
+    const rect = node.getBoundingClientRect();
+    const usable = Math.min(28, height / 6, rect.height / 2);
+    if (rect.bottom < usable) return 'above';
+    if (rect.top > height - usable) return 'below';
+    return '';
+}
+
+function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+}
+
+export function connectLocator({dialog, fields, preview, picker, signal}) {
+    const inspector = dialog.querySelector('.visual-inspector');
+    const content = fields.querySelector('[data-panel-body="content"]');
+    const button = dialog.querySelector('[data-locate]');
+    const label = button.querySelector('span');
+    const context = dialog.querySelector('[data-location]');
+    const name = context.querySelector('[data-location-name]');
+    const state = context.querySelector('[data-location-state]');
+    const feedback = dialog.querySelector('[data-locate-feedback]');
+    let frame;
+    let block;
+    let control;
+    let mark;
+    let previous;
+    let repaint;
+
+    function highlight(target) {
+        if (mark === target) return;
+        mark?.removeAttribute('data-canvas-field');
+        mark = target;
+        mark?.setAttribute('data-canvas-field', '');
+    }
+
+    function active() {
+        return !signal.aborted && dialog.open && frame?.isConnected && !frame.inert &&
+            preview.getAttribute('aria-busy') === 'false' && block?.isConnected &&
+            inspector.dataset.view !== 'page' && !picker.disabled;
+    }
+
+    function resolve() {
+        const field = !content.hidden && locateContent(block, control, content);
+        if (field) return field;
+        const title = picker.selectedOptions[0]?.textContent.split(':')[0] || 'Selected block';
+        return {target: block, title};
+    }
+
+    function clear() {
+        highlight(null);
+        // Text edits replace the entire iframe. A return trip belongs to the
+        // same inspector input, never to a node from the discarded document.
+        if (signal.aborted || preview.getAttribute('aria-busy') !== 'true' ||
+            previous?.source !== control || !control?.isConnected) previous = null;
+        button.removeAttribute('data-direction');
+        button.removeAttribute('data-back');
+        button.setAttribute('aria-disabled', 'true');
+        button.setAttribute('aria-label', 'Locate in preview');
+        button.removeAttribute('aria-description');
+        button.removeAttribute('title');
+        setText(label, 'Locate');
+        context.hidden = true;
+    }
+
+    // Scrolling, resizing or editing may change the indicator, never the page
+    // position. Only an explicit Locate or Back can move the preview viewport.
+    function paint() {
+        if (!active()) {
+            clear();
+            return;
+        }
+        const {target, title, answer} = resolve();
+        const view = frame.contentWindow;
+        const closed = answer && !answer.open;
+        const source = target === block ? picker.selectedOptions[0] : control;
+        if (previous && (previous.source !== source || closed ||
+            Math.abs(view.scrollY - previous.destination) > 2)) previous = null;
+        const direction = position(closed ? answer : target, view.innerHeight);
+        highlight(target === block || closed ? null : target);
+        button.setAttribute('aria-disabled', 'false');
+        button.toggleAttribute('data-back', Boolean(previous));
+        if (direction && !previous) {
+            if (button.dataset.direction !== direction) button.dataset.direction = direction;
+        } else button.removeAttribute('data-direction');
+        setText(label, previous ? 'Back' : 'Locate');
+        const action = previous ? 'Back to previous preview position' : 'Locate in preview';
+        const description = direction ? title + ', ' + direction + ' view' : title;
+        if (button.getAttribute('aria-label') !== action || button.getAttribute('aria-description') !== description) {
+            button.setAttribute('aria-label', action);
+            button.setAttribute('aria-description', description);
+            button.title = action + ' (Alt + Shift + L)';
+        }
+        // Leave the draft-only or incomplete-block warning in place.
+        context.hidden = block.hasAttribute('data-canvas-guide') || (!direction && !closed && target === block && !previous);
+        if (!context.hidden) {
+            setText(name, title);
+            setText(state, closed ? 'Collapsed' : direction === 'above' ? 'Above view' :
+                direction === 'below' ? 'Below view' : 'In view');
+        }
+    }
+
+    function schedule() {
+        if (repaint || signal.aborted) return;
+        repaint = requestAnimationFrame(() => {
+            repaint = null;
+            paint();
+        });
+    }
+
+    function locate() {
+        if (!active()) return;
+        paint();
+        const view = frame.contentWindow;
+        const {target, title, answer} = resolve();
+        if (previous) {
+            if (previous.opened && answer) answer.open = false;
+            view.scrollTo({top: previous.origin, behavior: 'instant'});
+            previous = null;
+            setText(feedback, 'Previous preview position restored.');
+        } else {
+            const origin = view.scrollY;
+            const opened = Boolean(answer && !answer.open);
+            if (opened) answer.open = true;
+            const box = target.getBoundingClientRect();
+            // These are iframe CSS pixels even when the desktop preview is scaled.
+            const inset = Math.max(0, (view.innerHeight - box.height) / 2);
+            const offset = box.height < view.innerHeight ? inset : Math.min(48, view.innerHeight / 6);
+            view.scrollTo({top: origin + box.top - offset, behavior: 'instant'});
+            const destination = view.scrollY;
+            if (opened || Math.abs(origin - destination) > 2) {
+                const source = target === block ? picker.selectedOptions[0] : control;
+                previous = {source, origin, destination, opened};
+            }
+            setText(feedback, title + ' in view.');
+        }
+        paint();
+    }
+
+    // Keep the author's insertion point, selection range and typing group.
+    button.addEventListener('mousedown', event => {
+        if (event.button === 0 && control === document.activeElement) event.preventDefault();
+    }, {signal});
+    button.addEventListener('click', locate, {signal});
+    inspector.addEventListener('keydown', event => {
+        if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
+            event.code !== 'KeyL' || event.isComposing || event.defaultPrevented || !active()) return;
+        event.preventDefault();
+        if (!event.repeat) locate();
+    }, {signal});
+    dialog.addEventListener('focusin', event => {
+        if (event.target !== button) {
+            control = content.contains(event.target) ? event.target : null;
+        }
+        schedule();
+    }, {signal});
+    fields.addEventListener('focusout', event => {
+        if (event.relatedTarget !== button) control = null;
+        schedule();
+    }, {signal});
+
+    const changes = new MutationObserver(schedule);
+    changes.observe(preview, {attributeFilter: ['aria-busy']});
+    changes.observe(content, {attributeFilter: ['hidden']});
+    changes.observe(inspector, {attributeFilter: ['data-view']});
+
+    const size = new ResizeObserver(schedule);
+    function release() {
+        size.disconnect();
+        const view = frame?.contentWindow;
+        view?.removeEventListener('scroll', schedule);
+        view?.removeEventListener('resize', schedule);
+        frame?.contentDocument?.removeEventListener('toggle', schedule, true);
+        frame = block = null;
+        clear();
+    }
+
+    signal.addEventListener('abort', () => {
+        changes.disconnect();
+        cancelAnimationFrame(repaint);
+        release();
+    }, {once: true});
+
+    function track(next, selected) {
+        if (frame !== next) {
+            frame = next;
+            next.addEventListener('canvas-dispose', release, {once: true});
+            next.contentWindow.addEventListener('scroll', schedule, {passive: true});
+            next.contentWindow.addEventListener('resize', schedule);
+            next.contentDocument.addEventListener('toggle', schedule, true);
+            size.observe(next.contentDocument.body);
+        }
+        block = selected;
+        paint();
+    }
+
+    return {track};
+}

@@ -10,14 +10,20 @@ const outline = `
 
 // Only ever decorate the editable frame. Empty entries have no visitor markup,
 // so their source index, not their position on the rendered page, is the key.
-function itemTarget(block, choice) {
+export function canvasItem(block, choice) {
     if (!block || !choice) return null;
     if (choice.hasAttribute('data-visual-photo')) {
         // External and unavailable photos keep their original gallery card.
         return block.querySelectorAll('.gallery-grid .gallery-card')[Number(choice.dataset.visualPhoto)];
     }
-    const marker = block.querySelector('[data-canvas-entry="' + choice.dataset.editorEntry + '"]');
-    const entry = marker?.closest('.builder-entry, .builder-price-card, .builder-fact-list li, .builder-faq-entries details');
+    const slot = choice.dataset.editorEntry;
+    if (!/^\d+$/.test(slot)) return null;
+    const marker = block.querySelector('[data-canvas-entry="' + slot + '"]');
+    return marker?.closest('.builder-entry, .builder-price-card, .builder-fact-list li, .builder-faq-entries details');
+}
+
+function itemTarget(block, choice) {
+    const entry = canvasItem(block, choice);
     if (!entry || entry.getClientRects().length) return entry;
     // Some editorial grids use display: contents to distribute the entry's
     // children across columns. Prefer the quote or title over a badge or avatar.

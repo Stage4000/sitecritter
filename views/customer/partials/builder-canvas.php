@@ -24,6 +24,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
     <template data-page-destinations>
@@ -101,6 +102,11 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
             <div class="visual-stage">
                 <div class="visual-summary">
                     <span data-canvas-status role="status"></span>
+                    <span class="visual-location" data-location hidden>
+                        <span data-location-name></span>
+                        <span data-location-state></span>
+                        <kbd aria-hidden="true">Alt ⇧ L</kbd>
+                    </span>
                     <button type="button" data-canvas-retry hidden>Try again</button>
                     <?php if ($sectionLibraryAllowed): ?>
                         <button type="button" class="visual-site-action" data-site-header aria-haspopup="dialog">
@@ -193,7 +199,18 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                         <label for="visual-section">Block settings</label>
                         <span data-block-count></span>
                     </div>
-                    <select id="visual-section" aria-label="Selected block" autofocus></select>
+                    <div class="visual-block-picker">
+                        <select id="visual-section" aria-label="Selected block" autofocus></select>
+                        <button type="button" data-locate aria-keyshortcuts="Alt+Shift+L" aria-disabled="true" aria-label="Locate in preview">
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                                <g data-locate-target><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></g>
+                                <path data-locate-arrow d="M12 20V4m-7 7 7-7 7 7"/>
+                                <path data-locate-return d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4"/>
+                            </svg>
+                            <span>Locate</span>
+                        </button>
+                    </div>
+                    <span class="visually-hidden" role="status" data-locate-feedback></span>
                     <div class="visual-tabs" role="group" aria-label="Settings view">
                         <button type="button" data-panel="content" aria-pressed="true"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h16v4M12 4v16m-4 0h8"/></svg>Content</button>
                         <button type="button" data-panel="design" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v7H3zM17 7h4v7H10v3M8 17h4v5H8z"/></svg>Design</button>
