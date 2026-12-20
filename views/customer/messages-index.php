@@ -51,6 +51,7 @@ $inboxFilterCount = (int) $messageAttention + (int) ($messageReview !== '') + (i
     + (int) ($messageSourcePage !== null) + (int) $filterDatesActive;
 $messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, clearPage: true, clearDates: true, review: '');
 $messageListQuery = $messageQuery($messageFolder, $messageAttention, $before);
+$inboxReader = !empty($directMessageOwner) && empty($messageNotice) && $messages !== [];
 $startReview = null;
 $folderReviewed = $messageReview === 'needs' && $before === null && $inboxFilterCount === 1
     && empty($messageNotice) && ($reviewCounts['needs'] ?? null) === 0 && ($reviewCounts['reviewed'] ?? 0) > 0;
@@ -366,7 +367,17 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 <span class="site-inbox-review<?= empty($item['inbox_reviewed_at']) ? ' site-inbox-needs-review' : '' ?>"><?= empty($item['inbox_reviewed_at']) ? 'Needs review' : 'Reviewed' ?></span>
                 <span class="site-inbox-delivery">Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
                 <span class="site-inbox-open">Read message <span aria-hidden="true">→</span></span></span>
-            </a></li>
+            </a>
+            <?php if ($inboxReader && isset($item['inbox_revision'])): ?>
+            <button type="button" class="inbox-quick-read" hidden aria-haspopup="dialog"
+                data-read-message="<?= (int)$item['id'] ?>:<?= (int)$item['inbox_revision'] ?>">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 4v16M5 9h2m-2 4h2m6-4h6m-6 4h4"/>
+                </svg>
+                Quick read<span class="visually-hidden"> message <?= (int)$item['id'] ?> from <?= e($item['submitted_name']) ?></span>
+            </button>
+            <?php endif; ?>
+            </li>
         <?php endforeach; ?>
         </ul>
         <?php if ($canBatch): ?>
@@ -396,5 +407,6 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
         <p>Times are shown as recorded. This screen does not show a timezone.</p>
         <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
     </details>
+    <?php if ($inboxReader) { require __DIR__ . '/partials/message-reader.php'; } ?>
 </div>
 <script src="/assets/forms-inbox-tools.js?v=2" defer></script>

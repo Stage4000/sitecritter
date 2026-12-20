@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerReaderCases } from './forms-reader-cases.mjs';
 import { registerReviewQueueCases } from './forms-review-queue-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
@@ -96,7 +97,7 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status: 204 });
         }
         if (url.origin === platformOrigin && url.pathname === '/assets/forms-settings.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forms-settings.js', import.meta.url), 'utf8') });
-        if (url.origin === platformOrigin && url.pathname === '/assets/forms-inbox-tools.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forms-inbox-tools.js', import.meta.url), 'utf8') });
+        if (url.origin === platformOrigin && /^\/assets\/forms-inbox-(?:tools|reader)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
@@ -117,6 +118,7 @@ async function environment(t, { width, javascript }) {
         const result = await fixture({
             method: request.method(), path: url.pathname, customer: visiting || saving || inboxChange || settingsSave || exporting ? controls.customer : null,
             queryString: url.search.slice(1),
+            server: {HTTP_ACCEPT: request.headers().accept, HTTP_X_SITECRITTER_REVISION: request.headers()['x-sitecritter-revision']},
             form,
             failAudit: (submitting || settingsSave || inboxChange) && controls.failAudit,
             showTestRetryEligibility: visiting && controls.showTestRetryEligibility === true,
@@ -129,6 +131,9 @@ async function environment(t, { width, javascript }) {
             // Start a fresh navigation so Playwright intercepts the next hop instead of sending it to the network.
             return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
                 headers: { refresh: `0; url=${destination.href}`, 'cache-control': 'no-store' }, body: '' });
+        }
+        if (result.headers['Content-Type']?.startsWith('application/vnd.sitecritter.inbox-reader+json')) {
+            return route.fulfill({status:result.status, headers:result.headers, body:result.body});
         }
         if ((url.pathname.endsWith('/download') || exporting) && result.status === 200) {
             return route.fulfill({ status:result.status, headers:result.headers, body:result.body });
@@ -253,6 +258,7 @@ async function openMessageNavigation(page) {
     if (await menu.isVisible() && !await menu.evaluate(el=>el.open)) await menu.locator('summary').press('Enter');
 }
 
+registerReaderCases({test, environment, startFixture, checkWidth, inbox});
 registerReviewQueueCases({test, environment, startFixture, checkWidth, checkMessageReturn, inbox, platformOrigin});
 
 async function checkWidth(page) {

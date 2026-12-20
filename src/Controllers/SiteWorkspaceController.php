@@ -12,6 +12,7 @@ use App\Services\InvalidFormAlertRecipient;
 use App\Services\FormsSettingsAccessDenied;
 use App\Services\FormsSettingsConflict;
 use App\Services\FormsSettingsSnapshot;
+use App\View\FormMessageReader;
 use RuntimeException;
 
 final class SiteWorkspaceController
@@ -480,9 +481,14 @@ final class SiteWorkspaceController
 
     private function show(Request $request, bool $detail): Response
     {
-        $user = $this->app->auth()->user();
-        if (!$user) { return $this->app->redirect('/login'); }
-        if ($this->app->auth()->hasRole('admin')) { return $this->app->redirect('/admin'); }
+        $reader = $detail && $request->header('Accept') === FormMessageReader::TYPE;
+        $user = $reader ? $this->app->auth()->refreshUser() : $this->app->auth()->user();
+        if ($user === null || $user === []) {
+            return $reader ? FormMessageReader::unavailable(403) : $this->app->redirect('/login');
+        }
+        if ($this->app->auth()->hasRole('admin')) {
+            return $reader ? FormMessageReader::unavailable(403) : $this->app->redirect('/admin');
+        }
         try {
             $serviceId = $this->positiveId($request->route('id'));
             $before = $this->inboxCursor($request);
@@ -492,17 +498,36 @@ final class SiteWorkspaceController
             $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
             $canChangeInbox = in_array('customer', (array)($user['roles'] ?? []), true);
             $directOwner = $canChangeInbox && !$this->app->auth()->inCustomerSupport();
+            $directSession = $directOwner && \App\Services\PlatformSuperAdmin::isDirectSession();
+            $readerRevision = null;
+            if ($reader) {
+                if (!$directSession) { return FormMessageReader::unavailable(403); }
+                if ($messageSearch === null || $dates === null || $review === null
+                    || !in_array($request->input('view', ''), ['', 'archived'], true)
+                    || !in_array($request->input('alerts', ''), ['', 'attention'], true)) {
+                    return FormMessageReader::unavailable(400);
+                }
+                try {
+                    $readerRevision = $this->revision($request->header('X-SiteCritter-Revision'));
+                } catch (\DomainException) {
+                    return FormMessageReader::unavailable(400);
+                }
+            }
             /** @var array<string,mixed> $context The Forms workspace returns a named view model. */
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
                 $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '',
                 $detail && $messageSearch !== null && $dates !== null && $review !== null,
-                includeSavedAlertRecipient: $detail && $directOwner);
+                includeSavedAlertRecipient: $detail && $directOwner && !$reader);
+            if ($readerRevision !== null) {
+                return FormMessageReader::receipt($serviceId, $readerRevision, $context);
+            }
             $context['canChangeInbox'] = $canChangeInbox;
             $context['canExportMessages'] = $directOwner;
-            $context['directMessageOwner'] = $directOwner && \App\Services\PlatformSuperAdmin::isDirectSession();
+            $context['directMessageOwner'] = $directSession;
             $context['canPreviewRetention'] = $context['directMessageOwner'];
             $context['batchInbox'] = $canChangeInbox && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
+            if ($reader) { return FormMessageReader::unavailable(404); }
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
         $notices = [];
