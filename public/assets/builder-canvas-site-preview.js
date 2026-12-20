@@ -104,6 +104,7 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
                     if (!visible) actions[0]?.scrollIntoView({block: 'center'});
                 }
                 ready(true);
+                pages.afterLayout(doc);
             };
             frame.srcdoc = result.html;
             viewport.append(frame);

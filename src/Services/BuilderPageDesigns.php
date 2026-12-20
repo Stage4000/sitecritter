@@ -205,10 +205,39 @@ final class BuilderPageDesigns
         ];
     }
 
+    // Author these short navigation labels alongside the starters. The URL uses
+    // the stable catalog key and role, never the editable heading or position.
+    private const MENU_LABELS = [
+        'flowers' => ['content' => 'Bouquets', 'process' => 'How it works', 'faq' => 'FAQ'],
+        'vinyl' => ['facts' => 'Visit', 'content' => 'On the turntable', 'features' => 'House rules'],
+        'surf' => ['pricing' => 'Lessons', 'content' => 'Meet us', 'faq' => 'FAQ'],
+        'supper' => ['features' => 'Menu', 'content' => 'Group dining'],
+        'stay' => ['content' => 'The cabin', 'process' => 'Plan a stay', 'faq' => 'FAQ'],
+        'studio' => ['features' => 'Services', 'content' => 'Materials'],
+        'workshop' => ['process' => 'Repairs', 'content' => 'Estimates'],
+        'advisory' => ['content' => 'Our approach', 'features' => 'Consultations', 'faq' => 'FAQ'],
+        'gather' => ['facts' => 'Events', 'content' => 'Menu', 'faq' => 'FAQ'],
+        'rooms' => ['pricing' => 'Rooms', 'content' => 'Directions', 'faq' => 'FAQ'],
+        'materials' => ['facts' => 'Workshop', 'process' => 'Schedule', 'content' => 'What to bring'],
+        'office-hours' => ['cards' => 'Topics', 'content' => 'The session', 'features' => 'How to prepare'],
+        'residency' => ['content' => 'The space', 'process' => 'Apply', 'faq' => 'FAQ'],
+    ];
+
+    public static function menuLabel(string $anchor): ?string
+    {
+        foreach (self::MENU_LABELS as $key => $labels) {
+            $prefix = 'section-' . $key . '-';
+            if (str_starts_with($anchor, $prefix)) {
+                return $labels[substr($anchor, strlen($prefix))] ?? null;
+            }
+        }
+        return null;
+    }
+
     /** @return list<StarterSection> */
     private static function sections(string $key): array
     {
-        return match ($key) {
+        $sections = match ($key) {
             'supper' => self::supper(),
             'stay' => self::stay(),
             'studio' => self::studio(),
@@ -224,6 +253,12 @@ final class BuilderPageDesigns
             'residency' => self::residency(),
             default => throw new RuntimeException('That page design is unavailable.'),
         };
+        foreach ($sections as $index => $section) {
+            if (isset(self::MENU_LABELS[$key][$section['type']])) {
+                $sections[$index]['anchor'] = 'section-' . $key . '-' . $section['type'];
+            }
+        }
+        return $sections;
     }
 
     /** @return list<StarterSection> */

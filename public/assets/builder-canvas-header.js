@@ -1,4 +1,4 @@
-import {headerMenu} from './builder-canvas-menu.js?v=1';
+import {headerMenu} from './builder-canvas-menu.js?v=2';
 import {openImageLibrary} from './builder-canvas-media.js?v=2';
 
 export function headerFields({dialog, form, panel, signal, rememberUpload, find, all, choose, edit, message, active, store}) {
@@ -6,7 +6,7 @@ export function headerFields({dialog, form, panel, signal, rememberUpload, find,
     let pages;
     const brand = find('[data-header-brand]');
     const logo = find('.header-logo');
-    const menu = headerMenu({find, edit, message});
+    const menu = headerMenu({find, edit, message, panel, signal, store, form});
     const announcement = find('[data-header-notice]');
     const destination = find('[data-header-notice-page]');
 
@@ -47,7 +47,7 @@ export function headerFields({dialog, form, panel, signal, rememberUpload, find,
         announcement.value = draft.notice;
         destination.replaceChildren(new Option('No link', ''));
         for (const page of snapshot.pages) destination.add(new Option(page.title, page.id));
-        menu.install(value, links);
+        menu.install(value, links, snapshot);
     }
 
     for (const button of all('[data-header-mark]')) {

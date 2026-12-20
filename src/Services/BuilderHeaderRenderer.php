@@ -9,8 +9,9 @@ use App\Support\HtmlText;
 /** Render the same script-free site menu in the canvas, saved preview and checked release. */
 final class BuilderHeaderRenderer
 {
-    /** @param array<mixed> $pages */
-    public static function html(BuilderSiteHeader $design, string $site, array $pages, string $path, string $language, string $logoUrl): string
+    /** @param array<mixed> $pages
+     *  @param list<array{id:string,title:string,path:string,...}> $sections */
+    public static function html(BuilderSiteHeader $design, string $site, array $pages, string $path, string $language, string $logoUrl, array $sections = []): string
     {
         $brand = $design->brand !== '' ? $design->brand : $site;
         $name = HtmlText::escape($brand);
@@ -23,7 +24,7 @@ final class BuilderHeaderRenderer
         if ($design->mark !== 'logo-only') {
             $logo .= '<span>' . $name . '</span>';
         }
-        $links = BuilderSiteHeader::links($pages);
+        $links = [...BuilderSiteHeader::links($pages), ...$sections];
         $byId = array_column($links, null, 'id');
         $label = match (explode('-', $language)[0]) {
             'es' => 'Menú', 'de' => 'Menü', 'pt' => 'Menu', 'ja' => 'メニュー', 'ko' => '메뉴',
@@ -36,7 +37,7 @@ final class BuilderHeaderRenderer
         foreach ($design->reconcile($links) as $item) {
             $link = $byId[$item['id']];
             $title = HtmlText::escape($item['label'] !== '' ? $item['label'] : $link['title']);
-            $url = self::escapedMenuHref($link['path']);
+            $url = self::escapedMenuHref($link['path'], $path);
             if ($url === null) {
                 continue;
             }
@@ -108,10 +109,20 @@ HTML;
      * Enforce that format here before placing paths in URL attributes.
      * @psalm-taint-escape url_scheme
      */
-    private static function escapedMenuHref(string $path): ?string
+    private static function escapedMenuHref(string $path, string $current = ''): ?string
     {
-        return preg_match('#\A/(?:(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+(?:/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+)*/?)?\z#D', $path) === 1
-            ? HtmlText::escape($path) : null;
+        $fragment = '';
+        $separator = strpos($path, '#');
+        if ($separator !== false) {
+            $name = substr($path, $separator + 1);
+            $path = substr($path, 0, $separator);
+            if (!BuilderMenuSections::validFragment($name)) return null;
+            $fragment = '#' . $name;
+        }
+        if (!preg_match('#\A/(?:(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+(?:/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+)*/?)?\z#D', $path)) return null;
+        // Preserve the current document, including a visitor's unfinished form.
+        if ($fragment !== '' && $current !== '' && rtrim($current, '/') === rtrim($path, '/')) return $fragment;
+        return HtmlText::escape($path . $fragment);
     }
 
     private static function initials(string $brand): string

@@ -1,12 +1,15 @@
+import {pickMenuSections} from './builder-canvas-menu-sections.js?v=1';
+
 // One ordered list serves the editor, the saved theme and the visitor header.
 // A move at the top level takes all of that page's sublinks with it.
-export function headerMenu({find, edit, message}) {
+export function headerMenu({find, edit, message, panel, signal, store, form}) {
     const action = find('[data-header-action]');
     const list = find('[data-header-items]');
     const undo = find('[data-menu-undo]');
     const jump = find('[data-menu-jump]');
     const history = [];
-    let draft, pages;
+    const add = find('[data-menu-sections]');
+    let draft, pages, snapshot;
 
     const title = item => item.label || pages.get(item.id).title;
     const children = id => draft.items.filter(item => item.parent === id);
@@ -20,13 +23,14 @@ export function headerMenu({find, edit, message}) {
         const nav = doc.querySelector('.sc-header nav');
         const menu = nav?.querySelector(':scope > details');
         const links = new Map();
-        if (nav?.querySelector('.sc-branch')) {
+        if (nav?.querySelector('.sc-branch, a[href*="#"]')) {
             for (const link of nav.querySelectorAll('.links a[href]')) {
-                links.set(link.getAttribute('href'), link);
+                const href = link.getAttribute('href');
+                links.set(href, link);
             }
         }
         reveal = address => {
-            const link = links.get(address);
+            const link = links.get(address) || (address.includes('#') && links.get(address.slice(address.indexOf('#'))));
             const view = doc.defaultView;
             if (!link || !view?.frameElement || view.frameElement.inert) return;
             if (menu) menu.open = true;
@@ -42,12 +46,13 @@ export function headerMenu({find, edit, message}) {
         return reveal;
     }
 
-    function remember(item) {
+    function remember(item, operation = 'move') {
         // Undo placement changes without undoing subsequent typing or branding.
         history.push({
             id: item.id,
+            operation,
             action: draft.action,
-            items: draft.items.map(({id, parent}) => parent ? {id, parent} : {id}),
+            items: draft.items.map(link => ({...link})),
             original: draft.layout === 'original' ? JSON.stringify(draft) : '',
         });
         if (history.length > 30) history.shift();
@@ -119,13 +124,46 @@ export function headerMenu({find, edit, message}) {
         const previous = history.pop();
         if (!previous) return;
         const labels = new Map(draft.items.map(link => [link.id, link.label]));
-        draft.items = previous.items.map(link => ({...link, label: labels.get(link.id)}));
+        draft.items = previous.items.map(link => ({...link, label: labels.get(link.id) ?? link.label}));
         draft.action = previous.action;
         if (draft.layout === 'studio' && previous.original === JSON.stringify({...draft, layout: 'original'})) {
             draft.layout = 'original';
         }
-        changed(draft.items.find(link => link.id === previous.id), 'Restored the previous menu order.', 'input', true);
+        if (previous.operation === 'add') {
+            render();
+            edit(true, true);
+            add.focus();
+        } else {
+            const note = previous.operation === 'remove' ? 'Restored the section link.' : 'Restored the previous menu order.';
+            changed(draft.items.find(link => link.id === previous.id), note, 'input', true);
+        }
     });
+
+    function available() {
+        const selected = new Set(draft.items.map(item => item.id));
+        return snapshot.sections.filter(section => !selected.has(section.id));
+    }
+
+    add.addEventListener('click', () => {
+        pickMenuSections({
+            panel, signal, store, snapshot, form, sections: available(),
+            apply(selected) {
+                const items = selected.map(section => ({id: section.id, label: ''}));
+                remember(items[0], 'add');
+                draft.items.push(...items);
+                changed(items[0], items.length === 1 ? 'Added a section link.' : 'Added ' + items.length + ' section links.');
+            },
+        });
+    });
+
+    function removeSection(item) {
+        remember(item, 'remove');
+        for (const link of children(item.id)) delete link.parent;
+        if (draft.action === item.id) draft.action = '';
+        const index = draft.items.indexOf(item);
+        draft.items.splice(index, 1);
+        changed(draft.items[index] || draft.items.at(-1), 'Removed the menu link. The block is still on the page.');
+    }
 
     action.addEventListener('change', () => {
         const item = draft.items.find(link => link.id === (action.value || draft.action));
@@ -188,7 +226,19 @@ export function headerMenu({find, edit, message}) {
         find('[data-menu-help]').hidden = !nested.length;
         find('[data-menu-count]').textContent = total + (total === 1 ? ' main link' : ' main links');
         find('[data-menu-nested]').textContent = nested.length ? nested.length + ' nested' : '';
+        const remaining = available().length;
+        const capacity = snapshot.sectionLimit - (snapshot.sections.length - remaining);
+        add.hidden = !remaining || !capacity;
+        find('[data-menu-summary]').textContent = remaining === 1 ? '1 saved section available' : remaining + ' saved sections available';
+        const guide = find('[data-menu-guide]');
+        guide.hidden = remaining > 0 && capacity > 0;
+        if (!guide.hidden && snapshot.sections.length) {
+            guide.textContent = !capacity ? 'Remove a section link to add another.' :
+                'All saved section links are in this menu. To include another block, give it a section link and save the page.';
+        }
         undo.hidden = !history.length;
+        const last = history.at(-1)?.operation;
+        undo.querySelector('span').textContent = last === 'add' ? 'Undo add' : last === 'remove' ? 'Undo removal' : 'Undo move';
         action.replaceChildren(new Option('No button', ''));
         jump.hidden = draft.items.length < 6;
         jump.replaceChildren(new Option('Jump to a link…', ''));
@@ -226,10 +276,18 @@ export function headerMenu({find, edit, message}) {
             const label = row.querySelector('input');
             label.value = item.label;
             label.placeholder = page.title;
-            label.setAttribute('aria-label', 'Menu label for ' + page.title);
+            const name = item.id.includes('#') ? page.title + ' · ' + page.path : page.title;
+            label.setAttribute('aria-label', 'Menu label for ' + name);
             row.querySelector('bdi').textContent = page.path;
             row.querySelector('[data-menu-tag]').textContent = item === featured ? 'Button'
                 : sublinks.length ? sublinks.length + (sublinks.length === 1 ? ' sublink' : ' sublinks') : '';
+            if (item.id.includes('#')) {
+                const remove = row.querySelector('[data-menu-remove]');
+                remove.hidden = false;
+                remove.setAttribute('aria-label', 'Remove section link to ' + name);
+                remove.addEventListener('click', () => removeSection(item));
+                if (!row.querySelector('[data-menu-tag]').textContent) row.querySelector('[data-menu-tag]').textContent = 'Section';
+            }
             label.addEventListener('input', () => {
                 item.label = label.value.trim();
                 destination.textContent = title(item) + ' · ' + page.path;
@@ -238,19 +296,19 @@ export function headerMenu({find, edit, message}) {
             });
 
             const parent = row.querySelector('[data-menu-parent]');
-            parent.setAttribute('aria-label', 'Menu position for ' + page.title);
+            parent.setAttribute('aria-label', 'Menu position for ' + name);
             parent.parentElement.hidden = true;
             if (!sublinks.length && item !== featured) placement(parent, item, main, options);
             const split = row.querySelector('[data-menu-ungroup]');
             split.hidden = !sublinks.length;
-            split.setAttribute('aria-label', 'Ungroup links under ' + page.title);
+            split.setAttribute('aria-label', 'Ungroup links under ' + name);
             split.addEventListener('click', () => ungroup(item));
 
             const siblings = item.parent ? children(item.parent) : main;
             for (const button of row.querySelectorAll('[data-direction]')) {
                 const step = Number(button.dataset.direction);
                 button.disabled = item === featured || !siblings[siblings.indexOf(item) + step];
-                button.setAttribute('aria-label', 'Move ' + page.title + (step < 0 ? ' up' : ' down'));
+                button.setAttribute('aria-label', 'Move ' + name + (step < 0 ? ' up' : ' down'));
                 button.addEventListener('click', () => move(item, step));
             }
             row.addEventListener('keydown', event => {
@@ -268,9 +326,11 @@ export function headerMenu({find, edit, message}) {
         action.value = draft.action;
     }
 
-    function install(value, links) {
+    function install(value, links, state) {
         draft = value;
-        pages = links;
+        snapshot = state;
+        pages = new Map(links);
+        for (const section of state.sections) pages.set(section.id, section);
         history.length = 0;
         render();
     }

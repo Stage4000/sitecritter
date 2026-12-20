@@ -308,7 +308,7 @@ final class BuilderBlockStack
     }
 
     /** Namespaced fragments stay independent of headings, order and built-in page IDs. */
-    private static function sectionAnchor(mixed $name): ?string
+    public static function sectionAnchor(mixed $name): ?string
     {
         return is_string($name) && strlen($name) <= 56
             && preg_match('/\Asection-[a-z0-9]+(?:-[a-z0-9]+)*\z/', $name) === 1 ? $name : null;

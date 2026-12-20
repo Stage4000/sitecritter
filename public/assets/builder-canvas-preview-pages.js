@@ -16,6 +16,7 @@ export function designPages({panel, form, sample, signal, change}) {
     };
     let entries = [local];
     let active = local;
+    let destination;
     let disabled = true;
 
     function neighbor(delta) {
@@ -42,11 +43,12 @@ export function designPages({panel, form, sample, signal, change}) {
         find('return').textContent = sample ? 'Back to sample page' : 'Back to this draft';
     }
 
-    function choose(entry) {
+    function choose(entry, fragment = '') {
         if (disabled || !entry) return;
         if (browser.open) browser.close();
         if (active === entry) return;
         active = entry;
+        destination = fragment;
         describe();
         change();
     }
@@ -133,6 +135,15 @@ export function designPages({panel, form, sample, signal, change}) {
     expand.addEventListener('click', () => resize(!settings.hidden));
     signal.addEventListener('abort', () => { if (browser.open) browser.close(); }, {once: true});
 
+    function jump(doc, fragment) {
+        const target = doc.getElementById(fragment);
+        if (!target?.matches('main section[data-builder-block]')) return;
+        for (const menu of doc.querySelectorAll('body > header details[open]')) menu.open = false;
+        target.tabIndex = -1;
+        target.focus({preventScroll: true});
+        target.scrollIntoView({block: 'start'});
+    }
+
     // Resolve only known page paths before makeReadOnly strips every href.
     // The browser never follows links, even in a custom header or footer.
     function connect(doc) {
@@ -144,18 +155,21 @@ export function designPages({panel, form, sample, signal, change}) {
         }
         for (const link of doc.querySelectorAll('body > header a[href], body > footer a[href]')) {
             const href = link.getAttribute('href');
-            if (!href.startsWith('/')) continue;
-            const entry = paths.get(href.replace(/\/$/, ''));
-            if (!entry || entry === active || controls.hidden) continue;
+            const [path, fragment] = href.split('#', 2);
+            if (fragment !== undefined && (!link.matches('.sc-header .links a')
+                || !/^(contact|section-[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(fragment))) continue;
+            const entry = path.startsWith('/') ? paths.get(path.replace(/\/$/, '')) : !path && fragment ? active : null;
+            if (!entry || (entry === active ? !fragment : controls.hidden)) continue;
             link.setAttribute('role', 'link');
             link.tabIndex = 0;
-            link.title = 'Preview ' + entry.title;
+            link.title = 'Preview ' + (fragment ? link.textContent.trim() + ' · ' : '') + entry.title;
             link.setAttribute('aria-description', link.title);
             link.style.cursor = 'pointer';
             function visit(event) {
                 event.preventDefault();
                 if (disabled || signal.aborted || !doc.defaultView?.frameElement || doc.defaultView.frameElement.inert) return;
-                choose(entry);
+                if (entry === active) return jump(doc, fragment);
+                choose(entry, fragment);
                 opener.focus({preventScroll: true});
             }
             link.addEventListener('click', visit);
@@ -164,6 +178,11 @@ export function designPages({panel, form, sample, signal, change}) {
     }
 
     return {
+        // A cross-page jump needs the new frame's final size and scroll position.
+        afterLayout(doc) {
+            if (destination) jump(doc, destination);
+            destination = '';
+        },
         get target() { return active === local ? null : active; },
         get expanded() { return settings.hidden; },
         collapse() {

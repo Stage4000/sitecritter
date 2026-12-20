@@ -228,6 +228,30 @@ Use **Show saved** to compare before choosing **Save header**. Saving
 Header changes apply across the site. Save any edits to the current page
 separately, then review and publish a checked release to update the live site.
 
+### Link to a section on a saved page
+
+For a one-page site, put **Rooms**, **Directions** and **Contact** in the
+header so visitors can go straight to each part of the page.
+
+1. In **Header & menu → Menu links**, choose **Add section links**.
+   Pick a saved page and check each destination. **Select all** includes
+   the available sections on that page. Your choices stay selected while
+   you look at other pages. On a phone, use **Preview** and **List** to
+   switch between the saved block and the choices.
+2. Choose **Add links**. Shorten labels, move the links into order or use
+   **Highlight as a button** for a key action. Try the links in the preview.
+3. Choose **Save header**, preview the site and publish a checked release.
+
+To add a missing destination, select the block in the page editor, open
+**Design → Section link**, name it and save the page. Enabled contact form
+blocks use **#contact**. Only listed public pages and visible blocks appear.
+Each header can have up to 30 section links alongside its page links.
+
+Moving the block or renaming the page keeps its link. If you change the
+section address, choose the new destination in the header. Removing a
+section link leaves the block on the page. Use **Undo removal** to put
+the link back before saving.
+
 ### Group links in a submenu
 
 In **Menu links**, open the **Main menu** selector below a link and

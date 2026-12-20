@@ -40,12 +40,21 @@ final class IndependentGuestStays
 [data-builder-block]:is([data-layout="section-faq-guesthouse-early-and-late-arrival-questions"],[data-layout="section-faq-guesthouses-change-room-booking-questions"]) .builder-faq-entries>details{border:1px solid var(--gs-line)}
 [data-builder-block]:is([data-layout="section-faq-guesthouse-early-and-late-arrival-questions"],[data-layout="section-faq-guesthouses-change-room-booking-questions"]) summary{min-height:44px;font-weight:732;padding-block:.23rem}
 [data-builder-block]:is([data-layout="section-faq-guesthouse-early-and-late-arrival-questions"],[data-layout="section-faq-guesthouses-change-room-booking-questions"]) details>.content-copy{color:inherit;margin:.28rem 0 0;padding:.55rem 0 0;border-block-start:1px solid var(--gs-line)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row{gap:1px;border:1px solid var(--gs-line);background:var(--gs-line)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;align-items:start}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card--featured{border-inline-start:.42rem solid var(--gs-line);background:var(--gs-quiet)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] :is(.builder-price-unit,.builder-price-value,.builder-price-features,.content-copy,h3){color:inherit;margin-block:0;max-width:none}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-value{font-size:clamp(1.06rem,2.5cqi,1.75rem);line-height:1.21}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-badge{justify-self:start;max-width:100%;white-space:normal;color:inherit;background:var(--gs-book);border:1px solid var(--gs-line);border-radius:0}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] >.shell>h2{margin-block-end:.35em}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] >.shell>.content-copy{margin:0 0 clamp(1rem,2.75cqi,2rem);max-width:68ch}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row{gap:1px;border:1px solid var(--gs-line);background:var(--gs-line);margin-block-start:clamp(1rem,2.75cqi,2rem)}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card{display:flex;flex-flow:row wrap;align-items:baseline;align-content:start;gap:.42rem .68rem;padding:clamp(12px,3.2cqi,36px)}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card--featured{background:var(--gs-quiet);box-shadow:inset 0 5px var(--gs-line)}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>:is(h3,.builder-price-unit,.builder-price-value,.builder-price-features,.content-copy){color:inherit;margin:0;max-width:100%;min-width:0}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>h3{order:-1;flex:1 1 auto;font-size:clamp(1.12rem,2.1cqi,1.38rem);line-height:1.3;letter-spacing:-.02em}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>.builder-price-badge{align-self:center;max-width:100%;white-space:normal;color:inherit;background:var(--gs-book);border:1px solid var(--gs-line);border-radius:0;padding:.23em .62em;margin:0}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card::before{content:"";flex-basis:100%;order:1}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>.builder-price-value{order:2;font-size:clamp(1.58rem,3.9cqi,2.7rem);letter-spacing:-.045em;line-height:1.12}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>.builder-price-unit{order:3}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>.content-copy{order:4;flex-basis:100%;margin-block-start:.42rem}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>.builder-price-features{order:5;flex-basis:100%;box-sizing:border-box;padding-block:.73rem 0;margin-block:.42rem 0;border-block-start:4px double var(--gs-line)}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card>a.builder-price-action{order:6;margin-block-start:.85rem;justify-content:center;min-width:min(100%,10rem)}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card--featured>a.builder-price-action{background:var(--gs-ink);color:var(--gs-book);border-color:var(--gs-ink)}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.72rem;width:100%;min-width:0;max-width:none;box-sizing:border-box;margin:0;padding:clamp(10px,3.25cqi,28px);background:var(--gs-book);color:inherit;border:1px solid var(--gs-line);border-block-start:4px double var(--gs-line);border-radius:0;box-shadow:none}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form :is(label,.small-note){width:auto;min-width:0;color:inherit;margin:0}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form label>span{color:inherit;font-weight:735}
@@ -80,8 +89,6 @@ final class IndependentGuestStays
 [data-builder-block][data-layout="section-cards-guesthouse-room-choices-footnotes"] .builder-entry-image{padding:.35rem;border:1px solid var(--gs-line);background:var(--gs-book);max-height:24rem}
 [data-builder-block][data-layout="section-faq-guesthouse-early-and-late-arrival-questions"] .builder-faq-entries.row{padding:.48rem;background:var(--gs-quiet);border:1px solid var(--gs-line)}
 [data-builder-block][data-layout="section-faq-guesthouse-early-and-late-arrival-questions"] .builder-faq-entries>details:first-child{border-block-start:4px solid var(--gs-line)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card{border-block-end:3px double var(--gs-line)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card:nth-child(2){border-block-start:5px double var(--gs-line)}
 [data-builder-block][data-layout="section-process-independent-inn-booking-to-arrival"] .builder-structured-list.row{gap:1px;padding:1px;background:var(--gs-line)}
 [data-builder-block][data-layout="section-process-independent-inn-booking-to-arrival"] .builder-structured-list>.builder-entry{grid-template-columns:auto minmax(0,1fr);border-block-end:3px double var(--gs-line)}
 [data-builder-block][data-layout="section-process-independent-inn-booking-to-arrival"] .builder-structured-list>.builder-entry:nth-child(3){background:var(--gs-quiet)}
@@ -125,21 +132,13 @@ final class IndependentGuestStays
 [data-builder-block][data-layout="section-faq-guesthouse-early-and-late-arrival-questions"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-faq-guesthouse-early-and-late-arrival-questions"] .builder-faq-entries>details:first-child{grid-area:1/1/span 2/2;align-self:stretch;align-content:center}
 [data-builder-block][data-layout="section-faq-guesthouse-early-and-late-arrival-questions"] .builder-faq-entries>details:nth-child(n+4){grid-column:1/-1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row{grid-template-columns:repeat(12,minmax(0,1fr));gap:1px;padding:1px;background:var(--gs-bg)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row::before,[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row::after{content:"";align-self:center;margin-inline:clamp(.6rem,4cqi,2.8rem);border-block-start:4px double var(--gs-line)}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row::before{grid-area:1/6/2/-1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row::after{grid-area:3/1/4/6}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card:first-child{grid-column:1/6}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card:nth-child(2){grid-column:1/-1;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:baseline}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>.builder-price-badge{grid-area:1/1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>h3{grid-area:2/1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>.builder-price-value{grid-area:3/1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>.builder-price-unit{grid-area:4/1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>.content-copy{grid-area:1/2/span 2/3}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>.builder-price-features{grid-area:3/2}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:nth-child(2)>.builder-price-action{grid-area:4/2}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card:nth-child(3){grid-column:6/-1}
-[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card:nth-child(n+4){grid-column:1/-1}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-pricing-list>.builder-price-card:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);align-content:center;align-items:start;column-gap:clamp(1.5rem,5cqi,4rem)}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:last-child:nth-child(odd)::before{display:none}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:last-child:nth-child(odd)>:is(h3,.builder-price-badge,.builder-price-value,.builder-price-unit){grid-column:1;justify-self:start}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:last-child:nth-child(odd)>.content-copy{grid-area:1/2/3/3;margin:0}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:last-child:nth-child(odd)>.builder-price-features{grid-area:3/2/span 2/3;margin:0}
+[data-builder-block][data-layout="section-pricing-guesthouse-stay-option-counterpanes"] .builder-price-card:last-child:nth-child(odd)>.builder-price-action{grid-column:1}
 [data-builder-block][data-layout="section-process-independent-inn-booking-to-arrival"] .builder-structured-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 [data-builder-block][data-layout="section-process-independent-inn-booking-to-arrival"] .builder-structured-list>.builder-entry:nth-child(3){grid-column:1/-1}
 [data-builder-block][data-layout="section-process-independent-inn-booking-to-arrival"] .builder-structured-list>.builder-entry:nth-child(3) .builder-entry-copy{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:baseline}

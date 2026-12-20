@@ -29,6 +29,212 @@ export function registerMenuCases(options) {
         return {...editor, before, row, label, parent, order};
     }
 
+    async function withSections(t, width, second = false) {
+        const editor = await open(t, width, '1');
+        const {call, launch, panel} = editor;
+        for (const title of second ? ['Visit', 'Dine'] : ['Visit']) {
+            const result = await call({method: 'POST', path: base + '/pages', form: {
+                _csrf: original._csrf, title, slug: '/' + title.toLowerCase(),
+                content_mode: 'blocks', block_stack_json: JSON.stringify([
+                    {type: 'hero', heading: title, body: 'In the valley'},
+                    {type: 'content', heading: title === 'Visit' ? 'Room rates' : 'Dinner menu',
+                        anchor: 'section-rates', body: 'Breakfast is included.'},
+                    {type: 'form', enabled: true, heading: 'Request dates'},
+                ]),
+            }});
+            assert.equal(result.status, 302);
+        }
+        const before = await call({path: base});
+        await launch();
+        await panel.locator('[data-design-tab=menu]').press('Enter');
+        const add = panel.locator('[data-menu-sections]');
+        const picker = panel.locator('.menu-sections[open]');
+        const boxes = picker.locator('[data-section-options] input');
+        const choose = async () => {
+            await add.press('Enter');
+            await boxes.first().waitFor();
+        };
+        const apply = async () => {
+            await picker.locator('[data-section-apply]').press('Enter');
+            await editor.ready();
+        };
+        const row = id => panel.locator('[data-menu-id="' + id + '"]');
+        return {...editor, before, add, picker, boxes, choose, apply, row};
+    }
+
+    test('Site menu section picker keeps selections per page and supports cancel, undo and a narrow preview', async t => {
+        const {page, panel, picker, add, boxes, before, choose, apply, row, call, ready} = await withSections(t, 320, true);
+        const toggle = picker.locator('[data-section-toggle]');
+        const pages = picker.locator('[data-section-page]');
+        const undo = panel.locator('[data-menu-undo]');
+        await choose();
+        assert.equal(await pages.inputValue(), '3');
+        assert.equal(await boxes.count(), 2);
+        await boxes.first().press('Space');
+        await toggle.press('Enter');
+        const preview = picker.frameLocator('iframe');
+        assert.equal(await picker.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await preview.locator('script, form, a[href], header, footer').count(), 0);
+        assert.equal(await preview.locator('main section[data-builder-block]:visible').getAttribute('id'), 'section-rates');
+        assert.ok(await picker.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert.ok(await toggle.evaluate(el => el.offsetHeight <= 48));
+        await page.keyboard.press('Escape');
+        await picker.waitFor({state: 'hidden'});
+        assert.ok(await add.evaluate(el => document.activeElement === el));
+        assert.ok(await panel.locator('[data-design-save]').isDisabled());
+        await choose();
+        assert.ok(!await boxes.first().isChecked());
+        await boxes.first().press('Space');
+        await pages.selectOption('4');
+        await picker.getByText('Dinner menu', {exact: true}).first().waitFor();
+        await picker.locator('[data-section-all]').press('Enter');
+        await pages.selectOption('3');
+        await boxes.first().waitFor();
+        assert.ok(await boxes.first().isChecked());
+        assert.ok(!await boxes.last().isChecked());
+        assert.equal(await picker.locator('[data-section-apply]').textContent(), 'Add 3 links');
+        await apply();
+        assert.equal(await panel.locator('[data-menu-id*="#"]').count(), 3);
+        assert.ok(await row('3#section-rates').locator('input').evaluate(el => document.activeElement === el));
+        await choose();
+        assert.equal(await pages.locator('option').count(), 1);
+        assert.equal(await boxes.count(), 1);
+        assert.equal(await boxes.first().getAttribute('value'), '3#contact');
+        await picker.locator('[data-section-cancel]').press('Enter');
+        await undo.press('Enter');
+        await ready();
+        assert.equal(await panel.locator('[data-menu-id*="#"]').count(), 0);
+        assert.ok(await panel.locator('[data-design-save]').isDisabled());
+        const after = await send(call);
+        assert.deepEqual(after.pages, before.pages);
+        assert.equal(after.audits, before.audits);
+    });
+
+    test('Site menu section links work across pages in preview and in a checked release with scripts off', async t => {
+        const {page, panel, add, frame, picker, choose, apply, row, ready, save, before, call} = await withSections(t, 1440);
+        await choose();
+        await picker.locator('[data-section-all]').press('Enter');
+        await apply();
+        assert.ok(await add.isHidden());
+        const action = panel.locator('[data-header-action]');
+        const rates = row('3#section-rates').locator('input');
+        await rates.fill('Rates & rooms');
+        await action.selectOption('3#contact');
+        await ready();
+        await row('3#contact').locator('[data-menu-remove]').press('Enter');
+        await ready();
+        assert.equal(await action.inputValue(), '');
+        await panel.locator('[data-menu-undo]').press('Enter');
+        await ready();
+        assert.equal(await action.inputValue(), '3#contact');
+        assert.equal(await rates.inputValue(), 'Rates & rooms');
+        assert.equal(await frame.locator('a[href]').count(), 0);
+        await frame.getByRole('link', {name: 'Rates & rooms'}).press('Enter');
+        await ready();
+        await frame.locator('main #section-rates:focus').waitFor();
+        await frame.locator('nav .sc-action').press('Enter');
+        await frame.locator('main #contact:focus').waitFor();
+        assert.equal(await frame.locator('form, a[href]').count(), 0);
+        await save();
+        const after = await send(call);
+        assert.deepEqual(after.pages, before.pages);
+        assert.equal(after.audits, before.audits + 1);
+        await panel.locator('[data-design-close]').press('Enter');
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await page.getByRole('status').waitFor();
+        const {context, unexpected} = await mount(t, call, {width: 320, touch: true, js: false});
+        const visitor = await context.newPage();
+        visitor.setDefaultTimeout(5000);
+        await visitor.goto(publicOrigin + '/');
+        const menuButton = visitor.locator('nav > details > summary');
+        await menuButton.tap();
+        const link = visitor.getByRole('link', {name: 'Rates & rooms'});
+        assert.equal(await link.getAttribute('href'), '/visit/#section-rates');
+        await link.press('Enter');
+        await visitor.waitForURL(publicOrigin + '/visit/#section-rates');
+        await visitor.locator('main #section-rates:target').waitFor();
+        const message = visitor.locator('textarea[name=message]');
+        await message.fill('Two rooms, please');
+        await menuButton.press('Enter');
+        const contact = visitor.locator('nav .sc-action');
+        assert.equal(await contact.getAttribute('href'), '#contact');
+        await contact.press('Enter');
+        await visitor.locator('main #contact:target').waitFor();
+        assert.equal(await message.inputValue(), 'Two rooms, please');
+        for (const width of [320, 768, 1200]) {
+            await visitor.setViewportSize({width, height: 790});
+            assert.ok(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            assert.equal(await visitor.locator('nav [aria-current=page]').count(), 1);
+        }
+        assert.deepEqual(unexpected, []);
+    });
+
+    test('Site menu section groups survive an interrupted preview, removal and undo', async t => {
+        const {page, panel, frame, picker, add, boxes, apply, row, ready, save, call} = await withSections(t, 1200, true);
+        // Hold the first saved page until the second is visible, then deliver a late failure.
+        const held = new Promise(resolve => page.route('**' + base + '/header', route => resolve(route), {times: 1}));
+        await add.press('Enter');
+        const response = await held;
+        await picker.locator('[data-section-page]').selectOption('4');
+        await boxes.first().waitFor();
+        await response.fulfill({status: 503});
+        assert.equal(await boxes.first().getAttribute('value'), '4#section-rates');
+        await picker.locator('[data-section-all]').press('Enter');
+        await apply();
+        const dinner = row('4#section-rates');
+        const dates = row('4#contact');
+        await dates.locator('input').fill('Reserve dinner');
+        await dates.locator('input').press('Alt+ArrowRight');
+        await ready();
+        assert.equal(await dates.locator('[data-menu-parent]').inputValue(), '4#section-rates');
+        await dinner.locator('[data-menu-remove]').press('Enter');
+        await ready();
+        assert.equal(await dates.locator('[data-menu-parent]').inputValue(), '');
+        await panel.locator('[data-menu-undo]').press('Enter');
+        await ready();
+        assert.equal(await dates.locator('[data-menu-parent]').inputValue(), '4#section-rates');
+        assert.equal(await dates.locator('input').inputValue(), 'Reserve dinner');
+        assert.equal(await frame.locator('.sc-submenu a').textContent(), 'Reserve dinner');
+        await save();
+        const design = JSON.parse((await send(call)).body).snapshot.design;
+        assert.deepEqual(design.items.slice(-2), [
+            {id: '4#section-rates', label: ''},
+            {id: '4#contact', label: 'Reserve dinner', parent: '4#section-rates'},
+        ]);
+    });
+
+    test('Site menu section choices require a verified preview and reject a changed page revision', async t => {
+        const {page, panel, picker, add, boxes, call, before} = await withSections(t, 390);
+        const retry = picker.locator('[data-section-retry]');
+        const apply = picker.locator('[data-section-apply]');
+        await page.route('**' + base + '/header', route => route.fulfill({status: 503}), {times: 1});
+        await add.press('Enter');
+        await retry.waitFor();
+        assert.ok(await apply.isDisabled());
+        assert.equal(await boxes.count(), 0);
+        await retry.press('Enter');
+        await boxes.first().waitFor();
+        await boxes.first().press('Space');
+        await picker.locator('[data-section-cancel]').press('Enter');
+        const change = await call({method: 'POST', path: base + '/pages/3', form: {
+            _csrf: original._csrf, title: 'Visit', slug: '/visit',
+            access_revision: String(before.pages.find(p => Number(p.id) === 3).current_revision_id),
+            content_mode: 'blocks', block_stack_json: JSON.stringify([{type: 'hero', heading: 'New page', body: 'New information'}]),
+        }});
+        assert.equal(change.status, 302);
+        await add.press('Enter');
+        await retry.waitFor();
+        assert.match(await picker.locator('[data-section-state]').innerText(), /changed/);
+        assert.ok(await apply.isDisabled());
+        assert.equal(await boxes.count(), 0);
+        await page.keyboard.press('Escape');
+        assert.ok(await panel.locator('[data-design-save]').isDisabled());
+        const after = await send(call);
+        assert.equal(after.audits, before.audits + 1);
+    });
+
     test('Site submenu can undo the first edit back to Original and reopen a saved group without rewriting the draft', async t => {
         const {page, panel, frame, launch, ready, save, opener, call, before} = await open(t, 390, '1');
         const name = panel.getByRole('textbox', {name: 'Menu label for Contact'});

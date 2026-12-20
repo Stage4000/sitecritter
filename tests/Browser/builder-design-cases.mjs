@@ -398,6 +398,25 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
                 assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
                 assert.equal(await frame.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+                if (keys[i] === 'rooms') {
+                    const prices = await frame.locator('.builder-price-card').evaluateAll(cards => cards.map(card => {
+                        const rect = card.getBoundingClientRect();
+                        return {left: rect.left, top: rect.top, width: rect.width, bottom: rect.bottom,
+                            list: card.parentElement.clientWidth, price: card.querySelector('.builder-price-value').getBoundingClientRect().top};
+                    }));
+                    assert.equal(prices.length, 2);
+                    const [garden, suite] = prices;
+                    if (garden.list > 800) {
+                        assert.equal(garden.top, suite.top);
+                        assert.ok(Math.abs(garden.width - suite.width) <= 1);
+                        assert.ok(Math.abs(garden.price - suite.price) <= 2);
+                    } else if (garden.list < 580) {
+                        assert.ok(garden.bottom <= suite.top);
+                        assert.equal(garden.left, suite.left);
+                    }
+                    assert.ok(Math.max(garden.width, suite.width) >= garden.list - 2 ||
+                        Math.abs(garden.width + suite.width - garden.list) <= 2);
+                }
             }
         }
         await dialog.getByRole('button', {name: 'Phone width'}).press('Enter');
