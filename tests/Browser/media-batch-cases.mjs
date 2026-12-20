@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import {test} from 'node:test';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -15,6 +16,79 @@ const photos = samples.map(([key, name]) => ({name, mimeType: 'image/webp',
     buffer: readFileSync(new URL('../../public/assets/builder-demos/' + key + '.webp', import.meta.url))}));
 const media = '/services/10/media';
 
+const diagnosticAssets = new Set(['/assets/media-batch-upload.js', '/assets/media-photo-queue.js']);
+const diagnosticTypes = new Set(['text/javascript', 'application/javascript', 'text/html', 'text/plain', 'application/octet-stream']);
+
+function watchFixtureModules(page, origin) {
+    const requests = new Map(), pending = [];
+    let phase = 'initial page';
+    const record = request => {
+        if (requests.has(request)) return requests.get(request);
+        const url = new URL(request.url());
+        if (requests.size >= 12 || url.origin !== origin || !diagnosticAssets.has(url.pathname)) return;
+        const entry = {phase, asset: url.pathname};
+        requests.set(request, entry);
+        return entry;
+    };
+    page.on('request', request => record(request));
+    page.on('response', response => {
+        const entry = record(response.request());
+        if (!entry) return;
+        entry.status = response.status();
+        pending.push(response.headerValue('content-type').then(value => {
+            const mime = value?.split(';', 1)[0].trim().toLowerCase();
+            entry.contentType = diagnosticTypes.has(mime) ? mime : value ? 'other' : 'missing';
+        }).catch(() => { entry.contentType = 'unavailable'; }));
+    });
+    page.on('requestfinished', request => {
+        const entry = record(request);
+        if (!entry) return;
+        pending.push(request.sizes().then(({responseBodySize}) => {
+            if (Number.isSafeInteger(responseBodySize) && responseBodySize >= 0) entry.bodyBytes = responseBodySize;
+        }).catch(() => { /* A closed fixture can leave size unavailable. */ }));
+    });
+    page.on('requestfailed', request => {
+        const entry = record(request);
+        if (entry) entry.failed = true;
+    });
+    return {
+        openingReceipt() { phase = 'confirmed-image navigation'; },
+        async report() {
+            await Promise.all(pending);
+            return [...requests.values()];
+        },
+    };
+}
+
+test('Photo queue failure diagnostics retain only bounded local module metadata', async () => {
+    const page = new EventEmitter(), origin = 'http://127.0.0.1:12000';
+    const diagnostic = watchFixtureModules(page, origin);
+    const request = (base, path) => ({url: () => base + path, sizes: async () => ({responseBodySize: 17})});
+    const first = request(origin, '/assets/media-batch-upload.js?discard=sample');
+    const picture = request(origin, '/private-test-image');
+    const foreign = request('http://127.0.0.1:12001', '/assets/media-photo-queue.js');
+    for (const req of [first, picture, foreign]) page.emit('request', req);
+    page.emit('response', {request: () => first, status: () => 200, headerValue: async name => {
+        assert.equal(name, 'content-type'); return 'Text/JavaScript; charset=utf-8';
+    }});
+    page.emit('requestfinished', first);
+    diagnostic.openingReceipt();
+    const second = request(origin, '/assets/media-photo-queue.js');
+    page.emit('request', second);
+    page.emit('requestfailed', second);
+    const unusual = request(origin, '/assets/media-photo-queue.js');
+    page.emit('response', {request: () => unusual, status: () => 200, headerValue: async () => 'sample/omit-this-type'});
+    for (let i = 0; i < 30; ++i) page.emit('request', request(origin, '/assets/media-photo-queue.js'));
+    const rows = await diagnostic.report();
+    assert.equal(rows.length, 12);
+    assert.deepEqual(rows.slice(0, 3), [
+        {phase: 'initial page', asset: '/assets/media-batch-upload.js', status: 200, contentType: 'text/javascript', bodyBytes: 17},
+        {phase: 'confirmed-image navigation', asset: '/assets/media-photo-queue.js', failed: true},
+        {phase: 'confirmed-image navigation', asset: '/assets/media-photo-queue.js', status: 200, contentType: 'other'},
+    ]);
+    assert.doesNotMatch(JSON.stringify(rows), /discard|private-test-image|omit-this-type|127\.0\.0\.1/);
+});
+
 async function capture(page, key) {
     await fits(page);
     if (!process.env.PHOTO_SHOTS) return;
@@ -29,7 +103,11 @@ async function workspace(t, width = 1200) {
     const {page, origin} = result;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    t.after(() => assert.deepEqual(errors, []));
+    const modules = watchFixtureModules(page, origin);
+    t.after(async () => {
+        if (errors.length) t.diagnostic('Photo queue fixture modules: ' + JSON.stringify(await modules.report()));
+        assert.deepEqual(errors, []);
+    });
     const dialog = page.locator('.media-batch-dialog[open]');
     const open = page.locator('[data-batch-open]');
     const rows = dialog.locator('.queue-row');
@@ -40,11 +118,11 @@ async function workspace(t, width = 1200) {
     await open.press('Enter');
     await choose.waitFor();
     assert.equal(await choose.evaluate(el => el === document.activeElement), true);
-    return {...result, open, dialog, rows, apply, choose, receipt};
+    return {...result, open, dialog, rows, apply, choose, receipt, modules};
 }
 
 test('Photo queue reviews local files and descriptions, then opens each confirmed photo in Media', {timeout: 60000}, async t => {
-    const {page, control, dialog, rows, apply, choose, receipt} = await workspace(t);
+    const {page, control, dialog, rows, apply, choose, receipt, modules} = await workspace(t);
     const before = await control({op: 'state'});
     await choose.setInputFiles(photos);
     await rows.last().locator('.queue-meta').filter({hasText: 'px'}).waitFor();
@@ -80,6 +158,7 @@ test('Photo queue reviews local files and descriptions, then opens each confirme
         await image.evaluate(el => el.decode());
     }
     await capture(page, 'library');
+    modules.openingReceipt();
     await receipt.getByRole('link', {name: 'View Market morning.webp in Media'}).click();
     await page.locator('#media-image-' + after.assets[1].id).waitFor();
 });
