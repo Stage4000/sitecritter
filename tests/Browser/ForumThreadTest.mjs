@@ -897,3 +897,43 @@ test('canceling a Forum follow-up action keeps the unsaved opening draft',{timeo
     // Discard only the synthetic draft on test teardown.
     page.on('dialog',dialog=>dialog.accept());
 });
+test('an unconfirmed new report preserves the reason and offers a read-only owner queue check', { timeout: 30000 }, async t => {
+    const { page, context, fixture, responses } = await environment(t, 320, false);
+    const thread = root + '/threads/1', path = thread + '/report', queue = root + '/reports';
+    const csrf = { _csrf: 'forum-browser-token' };
+    await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+        ...csrf, action: 'save', category_revision: '1', create_key: 'd'.repeat(32), title: 'Report recovery', body: 'Saved thread opening',
+    } });
+    const armed = await fixture({ path, failReport: true });
+    const unsafe = await fixture({ path: queue, customer: 2 });
+    assert.equal(unsafe.status, 404);
+    let browserPosts = 0;
+    context.on('request', request => { if (request.method() === 'POST') browserPosts++; });
+    await page.goto(origin + path);
+    const reason = page.getByLabel('What should be reviewed?', { exact: true });
+    const entered = 'Keep this report reason while I check the queue';
+    await reason.fill(entered);
+    const save = page.getByRole('button', { name: 'Save report', exact: true });
+    await keyboard(page, save);
+    const alert = page.getByRole('alert');
+    const recovery = alert.getByRole('link', { name: 'Check owner reports in a new tab', exact: true });
+    await recovery.waitFor();
+    assert.equal(responses.at(-1).status, 503);
+    assert.match(await alert.innerText(), /could not confirm/);
+    assert.equal(await alert.getByRole('link', { name: 'Open a fresh copy in a new tab', exact: true }).count(), 0);
+    assert.equal(await recovery.getAttribute('href'), queue);
+    assert.equal(await recovery.getAttribute('rel'), 'noopener');
+    assert.equal(await save.isDisabled(), true);
+    assert.equal(await reason.inputValue(), entered);
+    await fits(page);
+    const [ownerQueue] = await Promise.all([context.waitForEvent('page'), keyboard(page, recovery)]);
+    await ownerQueue.getByRole('heading', { name: 'Owner reports', exact: true }).waitFor();
+    assert.equal(new URL(ownerQueue.url()).pathname, queue);
+    assert.equal(await ownerQueue.getByText(entered, { exact: true }).count(), 0);
+    assert.equal(browserPosts, 1);
+    assert.equal(await reason.inputValue(), entered);
+    const afterCheck = responses.at(-1);
+    for (const key of ['reports', 'reportDecisions', 'audits', 'threads']) {
+        assert.deepEqual(afterCheck[key], armed[key], key + ' unchanged by failed report and queue navigation');
+    }
+});
