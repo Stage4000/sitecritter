@@ -188,8 +188,18 @@ final class SiteWorkspaceController
                 return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
                     'notice'=>'Choose a valid website page before downloading. No messages were downloaded.'], 422)->withHeaders($private);
             }
-            $query = http_build_query(['view'=>$folder !== '' ? $folder : null, 'alerts'=>$alerts !== '' ? $alerts : null,
-                'q'=>$search !== '' ? $search : null, 'source_page'=>$sourcePage,
+            // Return to the previous page on export failure; the CSV still spans all matching pages.
+            $returnBefore = null;
+            $cursor = $request->bodyInput('return_before');
+            if ($cursor !== null && $cursor !== '') {
+                try {
+                    $returnBefore = $this->positiveId($cursor);
+                } catch (RuntimeException) {
+                    // A bad navigation hint is not an invalid export filter.
+                }
+            }
+            $query = http_build_query(['view'=>$folder !== '' ? $folder : null, 'before'=>$returnBefore,
+                'alerts'=>$alerts !== '' ? $alerts : null, 'q'=>$search !== '' ? $search : null, 'source_page'=>$sourcePage,
                 'received_from'=>$dates->from, 'received_through'=>$dates->through, 'review'=>$review !== '' ? $review : null]);
             if ($query !== '') { $back .= '?' . $query; }
             $rows = $this->app->forms()->exportMessages($customer, $service, $folder === 'archived', $alerts === 'attention',
