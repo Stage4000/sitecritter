@@ -289,14 +289,17 @@
             && (!category || entry.category === category) && terms.every(term => entry.search.includes(term))
             && (!paletteFitOnly || !choiceProblem(entry)));
     }
-    function filterPalette(announce = false) {
-        const terms = searchTerms();
+    function starterResults(terms) {
         let matches = matchingStarters(terms);
         if (paletteGoal) {
             const rank = new Map(paletteGoal.layouts.map((id, index) => [id, index]));
             matches = matches.filter(entry => rank.has(entry.content.style?.layout));
             if (!recentOnly) matches.sort((a, b) => rank.get(a.content.style.layout) - rank.get(b.content.style.layout));
         }
+        preferExact(matches, terms);
+        return matches;
+    }
+    function preferExact(matches, terms) {
         // Arrow Down picks the first result. Prefer a complete block name
         // over descriptions or tags that happen to contain the same words.
         if (terms.length) {
@@ -304,6 +307,9 @@
             const exact = matches.findIndex(entry => entry.title.toLowerCase() === title);
             if (exact > 0) matches.unshift(...matches.splice(exact, 1));
         }
+    }
+    function filterPalette(announce = false) {
+        const matches = starterResults(searchTerms());
         const count = matches.length;
         const pages = Math.max(1, Math.ceil(count / palettePageSize));
         palettePage = Math.max(0, Math.min(palettePage, pages - 1));
@@ -1592,6 +1598,10 @@
         return '';
     }
 
+    function canTry(entry) {
+        return entry && authoredLayouts.has(entry.content.style?.layout) && !choiceProblem(entry);
+    }
+
     function choiceProblem(entry) {
         if (!selection) return starterProblem(entry, stack);
         if (selection.entries.includes(entry)) return '';
@@ -1791,7 +1801,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=25'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=26'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -1872,7 +1882,22 @@
                             palettePage = 0;
                             filterPalette(true);
                         },
-                        selectStarters, blockLimit,
+                        selectStarters, blockLimit, preferExact,
+                        destinations() {
+                            const pages = canvasTemplate.content.querySelector('[data-page-destinations]').content.cloneNode(true);
+                            if (stack.some(block => block.type === 'form' && block.enabled && !block.draft_only)) {
+                                pages.prepend(new Option('Contact form on this page', '#contact'));
+                            }
+                            return pages;
+                        },
+                        example(button) {
+                            const entry = presetByButton.get(button);
+                            return canTry(entry) ? entry : null;
+                        },
+                        examples(onlyResults) {
+                            const source = onlyResults ? starterResults(searchTerms()) : browseCatalog;
+                            return source.filter(canTry);
+                        },
                         insertionIndex: paletteInsertionIndex,
                         thumbnail(entry) {
                             return presetGraphic(entry.content.style?.layout, entry.rows, entry.preview, false);

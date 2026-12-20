@@ -15,6 +15,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <?php endif; ?>
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-try.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=4">
@@ -289,6 +290,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
         <?php require __DIR__ . '/builder-canvas-contact.php'; ?>
         <?php require __DIR__ . '/builder-canvas-selection-list.php'; ?>
+        <?php require __DIR__ . '/builder-canvas-try.php'; ?>
         <?php require __DIR__ . '/builder-canvas-links.php'; ?>
         <?php require __DIR__ . '/builder-canvas-media.php'; ?>
         <?php if ($sectionLibraryAllowed) require __DIR__ . '/builder-canvas-site.php'; ?>

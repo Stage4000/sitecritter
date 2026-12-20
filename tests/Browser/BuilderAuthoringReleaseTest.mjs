@@ -20,6 +20,7 @@ import {registerCanvasStyleCases} from './builder-canvas-styles-cases.mjs';
 import {registerCanvasContactCases} from './builder-canvas-contact-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
 import {registerCanvasPageCases} from './builder-canvas-page-cases.mjs';
+import {registerBlockTryCases} from './builder-canvas-try-cases.mjs';
 import {registerCanvasLibraryCases} from './builder-canvas-library-cases.mjs';
 import {registerBlockSelectionCases} from './builder-canvas-selection-list-cases.mjs';
 import {registerCanvasLayoutCases} from './builder-canvas-layout-cases.mjs';
@@ -196,6 +197,7 @@ registerCanvasActionCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasGeometryCases({test, fixture, mount, origin, base});
 registerCanvasLibraryCases({test, fixture, mount, origin, publicOrigin, base});
+registerBlockTryCases({test, fixture, mount, origin, publicOrigin, base});
 registerBlockSelectionCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasLayoutCases({test, fixture, mount, origin, publicOrigin, base});
 

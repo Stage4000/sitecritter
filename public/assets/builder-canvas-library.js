@@ -89,7 +89,7 @@ function categoryList(select) {
 
 // Dock the actual picker controls. The same nodes retain the page editor's
 // insertion, paging, private sections, restrictions and keyboard handlers.
-export function createCanvasLibrary({dialog, library, signal}) {
+export function createCanvasLibrary({dialog, library, signal, onTry}) {
     const tray = dialog.querySelector('.visual-library');
     const placement = tray.querySelector('.visual-placement');
     const restore = [];
@@ -159,7 +159,19 @@ export function createCanvasLibrary({dialog, library, signal}) {
             goals?.sync();
             results.scrollTop = 0;
             for (const button of results.querySelectorAll('.studio-layout-view')) {
-                if (!button.querySelector('svg')) button.prepend(icon('preview'));
+                if (button.querySelector('svg')) continue;
+                button.prepend(icon('preview'));
+                const entry = library.example(button.parentElement.querySelector('[data-insert]'));
+                if (!entry) continue;
+                const trial = document.createElement('button');
+                trial.type = 'button';
+                trial.className = 'studio-button studio-try';
+                trial.textContent = 'Try on page';
+                trial.setAttribute('aria-haspopup', 'dialog');
+                trial.setAttribute('aria-describedby', button.getAttribute('aria-describedby'));
+                trial.addEventListener('click', () => onTry(entry, trial));
+                button.title = 'Preview this block on its own';
+                button.after(trial);
             }
             tray.classList.toggle('is-filtered', Boolean(library?.goal || search.value || category.value
                 || find('.studio-favorites-toolbar [aria-pressed=true]')));
@@ -169,6 +181,10 @@ export function createCanvasLibrary({dialog, library, signal}) {
         refresh();
         restore.push(() => {
             changes.disconnect();
+            for (const trial of results.querySelectorAll('.studio-try')) {
+                trial.previousElementSibling.removeAttribute('title');
+                trial.remove();
+            }
             for (const graphic of results.querySelectorAll('[data-library-icon=preview]')) graphic.remove();
             tray.classList.remove('is-filtered');
         });
