@@ -81,6 +81,209 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
             assert.equal(await page.evaluate(key => sessionStorage.getItem(key), storageKey), null);
         });
     }
+
+    for (const width of [320, 768, 1200]) {
+        test('Review layout switches a starter without leaving signup or changing checkout at ' + width, async t => {
+            const {page, requests} = await environment(t, {width, theme: width === 320 ? 'dark' : 'light'});
+            const stored = () => page.evaluate(k => sessionStorage.getItem(k), storageKey);
+            const hint = page.locator('.kept-sample');
+            const open = hint.getByRole('button', {name: 'Review layout'});
+            const dialog = customize(page);
+            const original = 'flowers:' + arranged;
+            const previews = [];
+            page.on('request', request => {
+                if (new URL(request.url()).pathname.startsWith('/designs/')) previews.push(request);
+            });
+            await page.goto(origin);
+            await page.evaluate(([k, value]) => sessionStorage.setItem(k, value), [storageKey, original]);
+            await page.goto(origin + '/register?plan=22');
+            const form = page.locator('form[action="/register"]');
+            const entries = () => form.evaluate(el => [...new FormData(el)]);
+            await form.locator('[name=company_name]').fill('Private studio');
+            await form.locator('[name=email]').fill('owner@example.invalid');
+            await form.locator('[name=password]').fill('SYNTHETIC-FUNNEL-PASSWORD');
+            const filled = await entries();
+            assert.deepEqual(previews, [], 'no full preview until requested');
+            await open.press('Enter');
+            await ready(dialog, 6);
+            await dialog.getByRole('button', {name: 'Switch design'}).press('Space');
+            const search = dialog.getByRole('searchbox');
+            const matches = dialog.locator('[data-design-option]:visible');
+            const pending = previews.length;
+            await search.fill('pricing');
+            assert.deepEqual(await matches.evaluateAll(nodes => nodes.map(el => el.dataset.designOption).sort()), ['rooms', 'surf']);
+            await search.fill('HÔSPITALITY faq');
+            assert.equal(await matches.count(), 1);
+            assert.equal(previews.length, pending, 'typing is local');
+            await search.press('Enter');
+            await ready(dialog, 5);
+            assert.equal(await dialog.locator('h2').innerText(), 'Woodland stays');
+            await search.fill('no matching business');
+            assert.ok(await dialog.locator('[data-apply]').isDisabled());
+            await dialog.getByRole('button', {name: 'Clear search'}).press('Space');
+            assert.ok(await search.evaluate(el => el === document.activeElement));
+            assert.equal(await stored(), original);
+            await dialog.locator('[data-apply]').press('Space');
+            await dialog.locator('[data-undo]').press('Enter');
+            await ready(dialog, 6);
+            assert.equal(await dialog.locator('h2').innerText(), 'Flowers in season');
+            await dialog.locator('[data-redo]').press('Enter');
+            await ready(dialog, 5);
+            await row(dialog, 'stay.faq').locator('button').first().press('Enter');
+            await dialog.getByRole('button', {name: 'Remove section'}).press('Space');
+            await ready(dialog, 4);
+            assert.equal(await stored(), original);
+            await dialog.getByRole('button', {name: 'Update layout'}).press('Enter');
+            const value = 'stay:stay.hero,stay.content,stay.process,stay.form';
+            assert.equal(await stored(), value);
+            assert.equal(page.url(), origin + '/register?plan=22');
+            assert.deepEqual(await entries(), filled);
+            assert.ok(await open.evaluate(el => document.activeElement === el));
+            assert.match(await hint.innerText(), /Updated in this tab/);
+            assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /Private studio|owner@|PASSWORD/);
+            await register(page);
+            await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+            const order = page.locator('[data-signup-choice] form[action="/orders"]');
+            const details = () => order.evaluate(el => [...new FormData(el)]);
+            const before = await details();
+            await open.press('Enter');
+            await ready(dialog, 4);
+            await dialog.locator('[data-reset]').press('Enter');
+            await ready(dialog, 5);
+            await page.keyboard.press('Escape');
+            assert.equal(await stored(), value, 'Back discards the preview');
+            await open.press('Enter');
+            await ready(dialog, 4);
+            await dialog.locator('[data-reset]').press('Enter');
+            await ready(dialog, 5);
+            await dialog.locator('[data-keep]').press('Enter');
+            assert.equal(await stored(), 'stay');
+            assert.equal(await hint.locator('strong').innerText(), 'Woodland stays');
+            assert.equal(page.url(), origin + '/catalog?plan=22#plan-22');
+            assert.deepEqual(await details(), before);
+            assert.ok(await hint.evaluate(el => el.scrollWidth <= el.clientWidth));
+            assert.deepEqual(requests.filter(r => r.method !== 'GET').map(r => r.path), ['/register']);
+            assert.doesNotMatch(JSON.stringify(requests.filter(r => !r.path.startsWith('/designs/'))), /flowers|stay\.|design_sections/);
+            for (const request of previews) {
+                const url = new URL(request.url());
+                assert.equal(request.method(), 'GET');
+                assert.equal(request.headers().referer, undefined);
+                assert.ok([...url.searchParams.keys()].every(k => k === 'design_sections'));
+                assert.doesNotMatch(url.href, /Private|owner|PASSWORD|plan=|hospitality|matching/i);
+            }
+        });
+    }
+
+    test('Review layout refuses to overwrite a newer pick or restore a forgotten one', async t => {
+        const {page, requests} = await environment(t, {width: 390});
+        await page.goto(origin);
+        const store = value => page.evaluate(([key, item]) => {
+            if (item === null) sessionStorage.removeItem(key);
+            else sessionStorage.setItem(key, item);
+        }, [storageKey, value]);
+        await store('flowers:' + arranged);
+        await page.goto(origin + '/register?plan=22');
+        const open = page.getByRole('button', {name: 'Review layout'});
+        const dialog = customize(page);
+        for (const value of ['vinyl', null]) {
+            await open.press('Enter');
+            await ready(dialog, value === null ? 5 : 6);
+            await dialog.locator('[data-switch]').press('Enter');
+            await dialog.locator('[data-design-option="stay"]').press('Enter');
+            await ready(dialog, 5);
+            await dialog.locator('[data-apply]').press('Enter');
+            await store(value);
+            await dialog.locator('[data-keep]').press('Enter');
+            assert.match(await dialog.locator('[data-note]').innerText(), /pick has changed/);
+            assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), value);
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state: 'detached'});
+            if (value) assert.equal(await page.locator('.kept-sample strong').innerText(), 'The listening room');
+        }
+        assert.ok(await open.isHidden());
+        assert.ok(await page.locator('[data-current-plan]').evaluate(el => el === document.activeElement));
+        assert.ok(requests.every(r => r.method === 'GET'));
+    });
+
+    test('Review layout supports pointer and keyboard access with large text and narrow or short screens', async t => {
+        const {page, requests} = await environment(t, {width: 320});
+        await page.goto(origin);
+        await page.evaluate(([k, value]) => sessionStorage.setItem(k, value), [storageKey, 'flowers:' + arranged]);
+        await page.goto(origin + '/register?plan=22');
+        const hint = page.locator('.kept-sample');
+        const open = hint.getByRole('button', {name: 'Review layout'});
+        const dialog = customize(page);
+        for (const [width, height, scale] of [[320, 640, 1], [320, 640, 2], [568, 320, 1], [667, 375, 2], [768, 900, 2], [1200, 760, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(size => { document.documentElement.style.fontSize = size * 100 + '%'; }, scale);
+            await page.emulateMedia({forcedColors: scale === 2 ? 'active' : 'none', reducedMotion: 'reduce'});
+            assert.ok(await hint.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+            // The miniature and the labelled action should open the same editor.
+            const cover = hint.locator('img');
+            await cover.scrollIntoViewIfNeeded();
+            const box = await cover.boundingBox();
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await ready(dialog, 6);
+            await dialog.locator('[data-switch]').press('Space');
+            const search = dialog.getByRole('searchbox');
+            await search.fill('cabins');
+            await search.press('Escape');
+            assert.equal(await search.inputValue(), '');
+            await dialog.locator('[data-design-option="stay"]').press('Enter');
+            await ready(dialog, 5);
+            await dialog.locator('[data-discard]').press('Space');
+            await ready(dialog, 6);
+            assert.ok(await dialog.locator('[data-switch]').evaluate(el => el === document.activeElement));
+            await page.keyboard.press('Escape');
+            assert.ok(await open.evaluate(el => el === document.activeElement));
+        }
+        assert.ok(requests.every(r => r.method === 'GET'));
+    });
+
+    test('Review layout keeps sign-in usable when a preview or writing the updated pick fails', async t => {
+        const {page, requests} = await environment(t, {width: 320, theme: 'dark'});
+        await page.goto(origin);
+        await page.evaluate(k => sessionStorage.setItem(k, 'vinyl'), storageKey);
+        await page.goto(origin + '/login?plan=22');
+        await page.locator('[name=email]').fill('existing@example.invalid');
+        await page.locator('[name=password]').fill('SYNTHETIC-FUNNEL-PASSWORD');
+        const open = page.getByRole('button', {name: 'Review layout'});
+        const dialog = customize(page);
+        await open.press('Space');
+        await ready(dialog, 5);
+        await dialog.locator('[data-switch]').press('Enter');
+        await page.route('**/designs/stay/preview', route => route.fulfill({status: 404, body: 'Unavailable'}), {times: 1});
+        await dialog.locator('[data-design-option="stay"]').press('Space');
+        await dialog.locator('[data-retry]').waitFor();
+        assert.ok(await dialog.locator('[data-apply]').isDisabled());
+        await dialog.locator('[data-retry]').press('Enter');
+        await ready(dialog, 5);
+        await dialog.locator('[data-apply]').press('Enter');
+        await page.evaluate(() => {
+            Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+        });
+        await dialog.locator('[data-keep]').press('Enter');
+        const error = dialog.locator('[data-note]');
+        assert.match(await error.innerText(), /couldn’t keep/);
+        for (const [width, height, zoom] of [[320, 568, 1], [320, 640, 2], [568, 320, 1], [667, 375, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(scale => { document.documentElement.style.fontSize = scale * 100 + '%'; }, zoom);
+            await fits(dialog);
+            const bounds = await dialog.evaluate(el => ['[data-note]', '[data-keep]'].map(selector => {
+                const {width, top, bottom} = el.querySelector(selector).getBoundingClientRect();
+                return {width, top, bottom};
+            }));
+            assert.ok(bounds.every(box => box.width > 100 && box.top >= 0 && box.bottom <= height + 1),
+                JSON.stringify({width, height, zoom, bounds}));
+        }
+        await page.keyboard.press('Escape');
+        assert.ok(await open.evaluate(el => el === document.activeElement));
+        assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), 'vinyl');
+        await page.getByRole('button', {name: 'Sign in', exact: true}).press('Enter');
+        await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+        assert.deepEqual(requests.filter(r => r.method !== 'GET').map(r => r.path), ['/login']);
+    });
+
     test('Design layout renders every offered section in place at phone, tablet and desktop widths', {timeout: 120000}, async t => {
         const {page, requests} = await environment(t, {width: 320, theme: 'light'});
         const dialog = await sample(page);
@@ -145,7 +348,7 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
 }
 
 export function registerBuilderLayoutCases({test, fixture, mount, origin, base, editAndPublish}) {
-    async function open(t, width, kept = false) {
+    async function open(t, width, kept = '') {
         const call = fixture(t);
         const before = await call({path: base, control: 'empty_pages'});
         const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 390});
@@ -157,16 +360,27 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
             assert.deepEqual(unexpected, []);
             assert.deepEqual(errors, []);
         });
-        if (kept) await page.addInitScript(value => sessionStorage.setItem('sitecritter.start-design', value), 'flowers:' + arranged);
+        if (kept) await page.addInitScript(value => sessionStorage.setItem('sitecritter.start-design', value), kept);
         await page.goto(origin + base);
         const opener = page.locator(kept ? '[data-mix-design="kept"]' : '[data-page-design="flowers"] [data-mix-design]');
         await opener.press('Enter');
         const dialog = customize(page);
-        await ready(dialog, kept ? 6 : 5);
+        await ready(dialog, kept.includes(':') ? 6 : 5);
         const edit = dialog.locator('[data-edit]');
         const ids = () => edit.evaluate(a => new URL(a.href).searchParams.get('design_sections'));
         return {dialog, opener, edit, ids, page, context, before, call, requests, unexpected, errors};
     }
+
+    test('Design layout reopens an unmodified pick in the current website before the first draft', async t => {
+        const {page, dialog, opener, edit, ids, requests} = await open(t, 320, 'flowers');
+        assert.equal(await ids(), null);
+        assert.equal(await edit.getAttribute('href'), origin + base + '/pages/create?design=flowers#design');
+        assert.ok(await dialog.locator('[data-switch]').isHidden());
+        await page.keyboard.press('Escape');
+        assert.ok(await opener.evaluate(el => el === document.activeElement));
+        assert.ok(await page.getByRole('button', {name: 'Compare with another'}).isVisible());
+        assert.ok(requests.every(r => r.method === 'GET'));
+    });
 
     test('Design layout previews a mixed page, creates one draft and publishes the edited selection', async t => {
         const data = await open(t, 1440);
@@ -191,7 +405,7 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
     });
 
     test('Design layout reopens a kept layout and lets the owner reset, remove, reorder and undo', async t => {
-        const {page, dialog, opener, edit, ids, requests} = await open(t, 390, true);
+        const {page, dialog, opener, edit, ids, requests} = await open(t, 390, 'flowers:' + arranged);
         assert.equal(await ids(), arranged);
         await shot(page, 'kept');
         await dialog.locator('[data-reset]').press('Enter');

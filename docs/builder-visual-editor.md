@@ -151,10 +151,11 @@ own previews.
    You can swap the opening and the final contact form. They stay at the
    ends so the opening button always has a destination.
 4. Before signup, **Keep & see plans** remembers your selection in this
-   browser tab. On an eligible empty site, choose **Review sections** on
-   the dashboard or in Builder to revisit your layout. **Forget design**
-   clears the selection. If the browser blocks storage, continue to plans
-   and customize again in Builder.
+   browser tab. You can [review or switch designs during signup](public-signup-funnel.md#take-a-layout-through-signup)
+   with **Review layout**. On an eligible empty site, choose **Review sections**
+   on the dashboard or in Builder to preview with your website name.
+   **Forget design** clears the selection. If the browser blocks storage,
+   continue to plans and customize again in Builder.
 5. Choose **Start editing** to open the new page. If you have unsaved
    edits on another page, **Edit in new tab** leaves that work open.
    Replace the example copy, photos and rates before saving. You can

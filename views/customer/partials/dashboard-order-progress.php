@@ -25,7 +25,7 @@ $supportQuestion = match ($stage) {
     default => null,
 };
 ?>
-<link rel="stylesheet" href="/assets/dashboard-order-progress.css?v=1">
+<link rel="stylesheet" href="/assets/dashboard-order-progress.css?v=2">
 <div class="dashboard-order site-dashboard-record" id="invoice-<?= $number ?>" tabindex="-1" autofocus
      role="region" aria-labelledby="order-heading" data-order-stage="<?= e($stage) ?>">
     <div class="order-intro">
@@ -94,4 +94,21 @@ $supportQuestion = match ($stage) {
             <script src="/assets/dashboard-order-progress.js?v=1" defer></script>
         <?php endif; ?>
     </div>
+    <?php if (\App\Services\DashboardDesignTarget::canReviewOrderSample($orderServices[(int) $invoice['billed_service_id']] ?? null, $stage)): ?>
+        <?php if ($stage === 'preparing'): ?>
+            <?php $starters = \App\Services\BuilderPageDesigns::directory(); ?>
+            <button type="button" class="order-design-start" data-mix-design="pick" aria-haspopup="dialog" hidden>
+                <span class="order-design-art" aria-hidden="true">
+                    <?php foreach (array_slice(array_keys($starters), 0, 3) as $cover): ?>
+                        <img loading="lazy" src="/assets/builder-demos/start-<?= e($cover) ?>.webp" alt="" width="800" height="500">
+                    <?php endforeach; ?>
+                </span>
+                <span class="order-design-label">
+                    <strong>Plan your homepage</strong>
+                    <span>Browse <?= count($starters) ?> designs <span aria-hidden="true">→</span></span>
+                </span>
+            </button>
+        <?php endif; ?>
+        <?php require dirname(__DIR__, 2) . '/public/partials/kept-design.php'; ?>
+    <?php endif; ?>
 </div>

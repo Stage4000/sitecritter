@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 /**
- * An attached domain replaces the first-homepage recommendation with a launch task.
- * Offer design alongside that task only for the same, still empty, enrolled website.
+ * A saved order or launch task can replace the first-homepage recommendation.
+ * Never offer a fresh starter on top of an existing website.
  * @psalm-api Used by the customer dashboard view.
  */
 final class DashboardDesignTarget
@@ -27,12 +27,7 @@ final class DashboardDesignTarget
                 || !is_array($service['dashboard_domains'] ?? null) || $service['dashboard_domains'] === []
                 || ($service['status'] ?? null) !== 'active' || !empty($service['parent_hold_service_id'])
                 || !in_array($service['billing_status'] ?? null, ['current', 'paid', 'not_required', 'trialing'], true)
-                || !BuilderEnrollmentPolicy::allows($service) || !is_array($site)
-                || PlatformSuperAdmin::id($site['service_id'] ?? null) !== $id
-                || PlatformSuperAdmin::id($site['id'] ?? null) === null
-                || ($site['publish_status'] ?? null) !== 'draft' || !array_key_exists('published_at', $site)
-                || $site['published_at'] !== null
-                || ($site['pages'] ?? null) !== [] || ($site['import_jobs'] ?? null) !== []) {
+                || !is_array($site) || !self::emptyDraft($service, $site, $id)) {
                 continue;
             }
 
@@ -43,5 +38,45 @@ final class DashboardDesignTarget
             return ['id' => $id, 'name' => $name !== '' ? $name : 'Website #' . $id];
         }
         return null;
+    }
+
+    /**
+     * Only a public catalog sample, never a grant of Builder access. Use the
+     * exact service matched by DashboardOrderProgress for this initial invoice.
+     * @param array<mixed>|null $service
+     */
+    public static function canReviewOrderSample(?array $service, string $stage): bool
+    {
+        $id = PlatformSuperAdmin::id($service['id'] ?? null);
+        if ($id === null || ($service['service_type'] ?? null) !== 'website_hosting'
+            || empty($service['builder_enabled']) || !empty($service['parent_hold_service_id'])
+            || !is_string($service['status'] ?? null) || !array_key_exists('website', $service)) {
+            return false;
+        }
+        $site = $service['website'];
+        if ($stage === 'builder') {
+            return $service['status'] === 'active' && is_array($site) && self::emptyDraft($service, $site, $id);
+        }
+        if ($site !== null) {
+            return false;
+        }
+        return match ($stage) {
+            'payment', 'pending', 'unavailable' => $service['status'] === 'awaiting_payment',
+            'preparing' => in_array($service['status'], ['queued', 'provisioning'], true),
+            default => false,
+        };
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $site
+     */
+    private static function emptyDraft(array $service, array $site, int $id): bool
+    {
+        return BuilderEnrollmentPolicy::allows($service)
+            && PlatformSuperAdmin::id($site['service_id'] ?? null) === $id
+            && PlatformSuperAdmin::id($site['id'] ?? null) !== null
+            && ($site['publish_status'] ?? null) === 'draft' && array_key_exists('published_at', $site)
+            && $site['published_at'] === null && ($site['pages'] ?? null) === [] && ($site['import_jobs'] ?? null) === [];
     }
 }

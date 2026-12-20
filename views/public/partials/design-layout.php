@@ -1,7 +1,9 @@
 <?php
 // The picker receives built-in labels and layout IDs only. The actual blocks
 // are resolved again by the server for every preview and new page.
-$layoutTitles = array_map(static fn (array $item): string => $item['title'], \App\Services\BuilderPageDesigns::directory());
+$layoutDirectory = \App\Services\BuilderPageDesigns::directory();
+$layoutTitles = array_map(static fn (array $item): string => $item['title'], $layoutDirectory);
+$layoutIndustries = array_map(static fn (array $item): string => $item['label'], $layoutDirectory);
 $layoutChoices = array_map(static fn (array $item): array => [
     'heading' => $item['heading'],
     'layout' => $item['style']['layout'],
@@ -66,7 +68,11 @@ $layoutChoices = array_map(static fn (array $item): array => [
         <div class="layout-panel">
             <div class="layout-inspector">
                 <div class="layout-label">
-                    <h3>Page sections <span data-total></span></h3>
+                    <h3><span data-section-label>Page sections</span> <span data-total></span></h3>
+                    <button type="button" data-switch hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        Switch design
+                    </button>
                     <button type="button" data-reset disabled>Reset</button>
                 </div>
                 <div class="layout-scroll">
@@ -89,7 +95,12 @@ $layoutChoices = array_map(static fn (array $item): array => [
                     <select aria-label="Insert section after" data-insert-after hidden></select>
                     <select aria-label="Filter by section type" data-kind-filter></select>
                 </div>
-                <div class="layout-options" role="group" aria-label="Section options"></div>
+                <div class="layout-search" hidden>
+                    <input type="search" placeholder="Business or section" aria-label="Search designs by business or section"
+                           maxlength="100" autocomplete="off" aria-controls="layout-options">
+                    <span role="status" aria-atomic="true"></span>
+                </div>
+                <div class="layout-options" id="layout-options" role="group" aria-label="Section options"></div>
             </div>
             <footer>
                 <p data-note></p>
@@ -111,6 +122,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
     const template = document.currentScript.previousElementSibling;
     if (!window.HTMLDialogElement?.prototype.showModal || !window.ResizeObserver) return;
     const titles = <?= json_encode($layoutTitles, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const industries = <?= json_encode($layoutIndustries, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const choices = <?= json_encode($layoutChoices, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     let style;
     let loading = false;
@@ -118,36 +130,41 @@ $layoutChoices = array_map(static fn (array $item): array => [
         return style ??= new Promise((resolve, reject) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = '/assets/design-layout.css?v=1';
+            link.href = '/assets/design-layout.css?v=2';
             link.onload = resolve;
             link.onerror = () => { link.remove(); style = null; reject(new Error('Style unavailable')); };
             document.head.append(link);
         });
     }
-    for (const button of document.querySelectorAll('[data-mix-design]:not([data-mix-design="kept"])')) button.hidden = false;
+    // The kept-design card manages its own controls as the selected plan changes.
+    for (const button of document.querySelectorAll('[data-mix-design]')) {
+        if (!button.closest('[data-design-memory], .order-design-start')) button.hidden = false;
+    }
     document.addEventListener('click', async event => {
         const opener = event.target.closest('[data-mix-design]');
         if (!opener || loading) return;
         const host = opener.closest('dialog');
         const link = host?.querySelector('[data-starter-use], [data-edit-preview]') ?? opener.parentElement.querySelector('[data-use-design], [data-use-kept]');
         const sample = host?.querySelector('[data-gallery-frame] iframe');
-        const url = new URL(link?.href || sample?.src || '/', location.origin);
+        const source = () => link?.href || sample?.src || opener.dataset.preview;
+        const url = new URL(source() || '/', location.origin);
         const key = link ? url.searchParams.get('design') : url.pathname.split('/')[2];
         if (url.origin !== location.origin || !Object.hasOwn(titles, key)) return;
         loading = true;
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=1'), stylesheet()]);
-            if (opener.isConnected && opener.getClientRects().length && (link?.href || sample?.src) === url.href) {
-                tools.openLayout({template, opener, link, url, key, titles, choices, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=2'), stylesheet()]);
+            if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
+                tools.openLayout({template, opener, link, url, key, titles, industries, choices, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }
         } catch {
             const error = document.createElement('span');
             error.className = 'layout-load-error';
             error.setAttribute('role', 'alert');
-            error.textContent = 'Customization could not load. Try again or use the original design.';
-            opener.after(error);
+            error.textContent = 'The layout editor couldn’t load. Try again or continue without editing.';
+            if (opener.matches('.order-design-start')) opener.append(error);
+            else opener.after(error);
         } finally {
             loading = false;
             opener.removeAttribute('aria-busy');
