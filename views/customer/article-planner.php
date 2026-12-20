@@ -6,7 +6,7 @@ if (($template ?? null) === 'customer/article-planner' && isset($scope) && $scop
     [$direction, $draft, $drafts, $entry, $hasDraftFilters] = $scope('direction', 'draft', 'drafts', 'entry', 'hasDraftFilters');
     [$hasMovablePlans, $isToday, $label, $local, $message] = $scope('hasMovablePlans', 'isToday', 'label', 'local', 'message');
     [$name, $nextAfter, $nextDraftBefore, $notice, $plannerActionsAllowed] = $scope('name', 'nextAfter', 'nextDraftBefore', 'notice', 'plannerActionsAllowed');
-    [$plannerArticlePath] = $scope('plannerArticlePath');
+    [$plannerArticlePath, $blockedPlannerSelection, $showBlockedSelection] = $scope('plannerArticlePath', 'blockedPlannerSelection', 'showBlockedSelection');
     [$plannerBase, $plannerGroups, $plannerHidden, $plannerMonthName, $plannerState] = $scope('plannerBase', 'plannerGroups', 'plannerHidden', 'plannerMonthName', 'plannerState');
     [$plannerTimePath, $plans, $query, $review, $selectedId] = $scope('plannerTimePath', 'plans', 'query', 'review', 'selectedId');
     [$selection, $service, $shiftDays, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('selection', 'service', 'shiftDays', 'siteNavCurrentAttribute', 'siteNavDescendant');
@@ -36,10 +36,14 @@ $plannerArticlePath = static function(int $article, string $section) use ($artic
         ['planner_from'=>$section] + $query->handoff(includePaging: true), '', '&', PHP_QUERY_RFC3986);
 };
 $plannerGroups = [];
+$blockedPlannerSelection = [];
 $hasMovablePlans = false;
 foreach ($plans as $entry) {
     $plannerGroups[$entry['displayDate']][] = $entry;
     $hasMovablePlans = $hasMovablePlans || $entry['movable'];
+    if (!empty($showBlockedSelection) && !$entry['movable'] && in_array($entry['id'], $selection, true)) {
+        $blockedPlannerSelection[$entry['id']] = $entry['title'];
+    }
 }
 $hasDraftFilters = $query->title !== '' || $query->topic !== null;
 $clearPlannerSearch = ['q'=>null, 'topic'=>null, 'after'=>null, 'draft_before'=>null];
@@ -59,6 +63,17 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <?php if ($notice !== ''): ?><div class="article-notice" role="alert"><?= e($notice) ?>
 <a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>null])) ?>" target="_blank" rel="noopener">Open current planner in a new tab</a>
 </div><?php endif; ?>
+<?php if ($blockedPlannerSelection !== []): ?>
+<section class="article-notice" aria-labelledby="planner-selection-recovery">
+<h2 id="planner-selection-recovery" class="h5">Selected plans here that need individual review</h2>
+<p>Jump to a saved plan to see why it can no longer move with this batch. Other eligible choices on this page stay selected.</p>
+<ul class="list-unstyled article-actions">
+<?php foreach ($blockedPlannerSelection as $selectedId => $label): ?>
+<li><a class="site-link" href="#planner-title-<?= (int)$selectedId ?>"><?= e($label) ?></a></li>
+<?php endforeach; ?>
+</ul>
+</section>
+<?php endif; ?>
 <section aria-labelledby="planner-view-heading">
 <h2 id="planner-view-heading">Choose your planning view</h2>
 <form class="article-form planner-filters" method="get" action="<?= e($plannerBase) ?>">
@@ -145,7 +160,7 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <h3><a class="site-link" href="<?= e($query->url((int)$service['id'], ['day'=>$calendarDay['date']])) ?>#planner-drafts"<?= $isToday ? ' aria-current="date"' : '' ?>><time datetime="<?= e($calendarDay['date']) ?>"><?= e((new DateTimeImmutable($calendarDay['date'], new DateTimeZone('UTC')))->format('D j')) ?></time><?= $isToday ? ' · Today' : '' ?></a></h3>
 <?php foreach ($dayPlans as $entry): ?>
 <article class="planner-plan" aria-labelledby="planner-title-<?= (int)$entry['id'] ?>">
-<h4 id="planner-title-<?= (int)$entry['id'] ?>"><?= e($entry['title']) ?></h4>
+<h4 id="planner-title-<?= (int)$entry['id'] ?>"<?= isset($blockedPlannerSelection[$entry['id']]) ? ' tabindex="-1"' : '' ?>><?= e($entry['title']) ?></h4>
 <p><strong><?= e($entry['displayTime']) ?></strong> in the display timezone<br>Saved: <?= e(str_replace('T',' ', $entry['localTime'])) ?> in <?= e($entry['timezone']) ?></p>
 <p><time datetime="<?= e($entry['utc']) ?>"><?= e($entry['utc']) ?></time><br>Article version <?= (int)$entry['articleRevision'] ?> · Plan version <?= (int)$entry['planVersion'] ?></p>
 <?php if ($entry['topic'] !== ''): ?><p>Topic: <?= e($entry['topic']) ?></p><?php endif; ?>

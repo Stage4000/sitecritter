@@ -142,8 +142,11 @@ final class BlogPlannerController
                 return $this->unavailable(503);
             }
         }
+        $showBlockedSelection = $status === 409 && $selection !== [] && PlatformSuperAdmin::isDirectSession()
+            && !$this->app->auth()->inCustomerSupport();
         return $this->app->render('customer/article-planner', $context + ['query'=>$query, 'notice'=>$notice, 'review'=>$review,
-            'canConfirm'=>$canConfirm, 'plannerActionsAllowed'=>$status !== 503, 'selection'=>$selection, 'shiftDays'=>$shiftDays, 'workspaceSection'=>'articles',
+            'canConfirm'=>$canConfirm, 'plannerActionsAllowed'=>$status !== 503, 'selection'=>$selection, 'showBlockedSelection'=>$showBlockedSelection,
+            'shiftDays'=>$shiftDays, 'workspaceSection'=>'articles',
             'workspaceArticleIndex'=>false, 'message'=>null, 'now'=>$now], $status)->withHeaders(['Cache-Control'=>'private, no-store']);
     }
 

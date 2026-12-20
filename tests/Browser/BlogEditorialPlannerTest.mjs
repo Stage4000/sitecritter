@@ -165,15 +165,33 @@ test('native month and timezone changes show the stored plan in the chosen local
     await page.getByRole('heading',{name:'Garden & Guide',exact:true}).waitFor();
 });
 
-test('a stale review keeps all times unchanged and offers the current saved draft',async t=>{
-    const {page,control,state}=await environment(t);
-    await page.goto(origin+planner);await choosePlans(page,['Garden & Guide','Workshop how-to']);await reviewMove(page);
-    await control('peer');const before=state().website_blog_publication_plans;
+test('a stale review locates only blocked selected plans and keeps all saved state and other choices',async t=>{
+    const {page,control,state,posts,responses}=await environment(t,{width:390,javascript:false});
+    const recovery=page.getByRole('region',{name:'Selected plans here that need individual review',exact:true});
+    await page.goto(origin+planner);assert.equal(await recovery.count(),0);
+    await choosePlans(page,['Garden & Guide','Workshop how-to']);await reviewMove(page);
+    assert.equal(await recovery.count(),0);
+    await control('peer');const before=state();
     await confirmMove(page);
     await page.getByRole('alert').filter({hasText:'Nothing was moved.'}).waitFor();
-    assert.deepEqual(state().website_blog_publication_plans,before);
+    assert.deepEqual(state(),before);
+    assert.equal(responses.at(-1).status,409);
     assert.equal(await page.getByRole('button',{name:'Confirm planned moves',exact:true}).count(),0);
-    assert.ok(await page.getByRole('heading',{name:'Peer current garden',exact:true}).isVisible());
+    assert.equal(await page.getByRole('checkbox',{name:'Select Workshop how-to to move',exact:true}).isChecked(),true);
+    const stale=page.getByRole('checkbox',{name:'Select Peer current garden to move',exact:true});
+    assert.equal(await stale.isDisabled(),true);
+    assert.deepEqual(await recovery.getByRole('link').allTextContents(),['Peer current garden']);
+    const jump=recovery.getByRole('link',{name:'Peer current garden',exact:true});
+    const fragment=await jump.getAttribute('href');
+    const count=responses.length;
+    await Promise.all([page.waitForURL(url=>url.hash===fragment),jump.press('Enter')]);
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Peer current garden');
+    assert.match(await page.locator(fragment).locator('..').innerText(),/Newer draft saved/);
+    assert.equal(await page.getByRole('checkbox',{name:'Select Workshop how-to to move',exact:true}).isChecked(),true);
+    assert.equal(responses.length,count);
+    assert.equal(posts.length,2);
+    assert.deepEqual(state(),before);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
 test('a late audit failure keeps plans approvals and public bytes and requires explicit fresh recovery',async t=>{
@@ -184,6 +202,7 @@ test('a late audit failure keeps plans approvals and public bytes and requires e
     assert.deepEqual(state(),before);
     assert.equal(await page.getByRole('button',{name:'Review planned moves',exact:true}).isDisabled(),true);
     assert.equal(await page.getByRole('button',{name:'Confirm planned moves',exact:true}).count(),0);
+    assert.equal(await page.getByRole('region',{name:'Selected plans here that need individual review',exact:true}).count(),0);
     assert.equal((await page.locator('body').textContent()).includes('PRIVATE-PLANNER-ERROR'),false);
     const popup=page.waitForEvent('popup');await page.getByRole('link',{name:'Open current planner in a new tab',exact:true}).click();
     const current=await popup;await current.waitForLoadState();assert.equal(await current.evaluate(()=>window.opener),null);
