@@ -1,5 +1,8 @@
 <?php
-// The tab carries a built-in design ID only. Never add it to a plan, form or order.
+// Only catalog IDs travel in the tab. Never add them to a plan, form or order.
+$keptSections = array_map(static fn (array $item): array => $item['sections'], \App\Services\BuilderPageDesigns::directory(true));
+$keptInBuilder = ($template ?? '') === 'customer/builder-index';
+$keptInDashboard = isset($dashboardDesignPath);
 $designTitles = array_map(static fn (array $item): string => $item['title'], \App\Services\BuilderPageDesigns::directory());
 ?>
 <style>
@@ -10,7 +13,25 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
         font-size: .875rem; text-align: start; overflow-wrap: anywhere;
     }
     .kept-design[hidden], #website-plans:has([value="custom"]:checked) .kept-design { display: none; }
+    .kept-design[data-customized] [data-compare-kept], .kept-design button[hidden] { display: none; }
+    .dashboard-designs .kept-design {
+        margin: 0; gap: .875rem; border-color: var(--dash-edge); background: var(--dash-surface);
+    }
+    .dashboard-designs .kept-design img { width: min(100%, 9rem); }
+    .dashboard-designs .kept-design .kept-actions {
+        display: flex; flex-wrap: wrap; gap: .2rem .75rem; margin-top: .5rem;
+    }
+    .dashboard-designs .kept-design .kept-actions button { padding-inline: 0; }
+    .dashboard-designs:has(.kept-design:not([hidden])) .dashboard-design-stills { display: none; }
+    @container dashboard-home (min-width: 53em) {
+        .dashboard-designs:not(.dashboard-designs-side) .kept-design { grid-area: 1 / 2 / 3; align-self: center; }
+    }
     .kept-design img { width: min(6rem, 100%); height: auto; border-radius: .5rem; }
+    /* These three covers also show the next section's heading, which may
+       have moved or disappeared in a customized layout. Keep just the opening. */
+    .kept-design[data-customized] img:is([src$="/start-rooms.webp"], [src$="/start-advisory.webp"], [src$="/start-materials.webp"]) {
+        aspect-ratio: 2.15; object-fit: cover; object-position: center top;
+    }
     .kept-design > div { flex: 1 1 10rem; min-width: 0; }
     .kept-design strong { display: block; font-size: 1rem; }
     .kept-design :is(button, a) { min-height: 44px; display: inline-flex; align-items: center; }
@@ -34,15 +55,18 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
 </style>
 <aside class="kept-design" data-design-memory="sitecritter.start-design" aria-label="Design kept in this tab" hidden>
     <div>
-        <?php if (($template ?? '') === 'customer/builder-index'): ?>
+        <?php if ($keptInBuilder || $keptInDashboard): ?>
             <span class="kept-kicker">Your pick for this tab</span>
         <?php endif; ?>
         <strong></strong>
-        <?php if (($template ?? '') === 'customer/builder-index'): ?>
+        <?php if ($keptInBuilder || $keptInDashboard): ?>
             <span>Customize the layout, photos and text. Your first save creates a draft.</span>
             <div class="kept-actions">
-                <a class="btn btn-primary" data-use-kept>Start with this design</a>
-                <button type="button" data-compare-kept aria-haspopup="dialog" hidden>Compare with another</button>
+                <a class="btn btn-primary" data-use-kept<?= $keptInDashboard ? ' data-create="' . e($dashboardDesignPath) . '"' : '' ?>>Start with this design</a>
+                <?php if ($keptInBuilder): ?>
+                    <button type="button" data-compare-kept aria-haspopup="dialog" hidden>Compare with another</button>
+                <?php endif; ?>
+                <button type="button" data-mix-design="kept" aria-haspopup="dialog" hidden>Review sections</button>
                 <button type="button">Forget design</button>
             </div>
         <?php else: ?>
@@ -52,7 +76,7 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
     <?php if (($template ?? '') === 'home'): ?>
         <a class="site-home-text-link" href="#page-designs">Change design</a>
     <?php endif; ?>
-    <?php if (($template ?? '') !== 'customer/builder-index'): ?>
+    <?php if (!$keptInBuilder && !$keptInDashboard): ?>
         <button type="button">Forget design</button>
     <?php endif; ?>
 </aside>
@@ -60,6 +84,7 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
 (() => {
     const hint = document.currentScript.previousElementSibling;
     const titles = <?= json_encode($designTitles, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const sections = <?= json_encode($keptSections, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const current = hint.closest('.site-auth-plan')?.querySelector('[data-current-plan]');
     const use = hint.querySelector('[data-use-kept]');
     const thumbnail = new Image(800, 500);
@@ -82,34 +107,50 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
     function refresh() {
         show(false);
         if (current && !current.querySelector('[data-includes-builder="1"]')) return;
-        let key;
+        let stored;
         try {
-            key = sessionStorage.getItem(hint.dataset.designMemory);
+            stored = sessionStorage.getItem(hint.dataset.designMemory);
         } catch {
             return;
         }
-        if (!Object.hasOwn(titles, key)) return;
+        if (!stored || stored.length > 1100) return;
+        const [key, selection, extra] = stored.split(':');
+        if (extra !== undefined || !Object.hasOwn(titles, key)) return;
+        const ids = selection?.split(',');
+        if (ids && (selection.length > 1024 || ids.length < 2 || ids.length > <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>
+            || new Set(ids).size !== ids.length || !ids.every((id, i) => {
+                const [design, role, rest] = id.split('.');
+                return rest === undefined && Object.hasOwn(sections, design) && sections[design].includes(role)
+                    && (role === 'hero') === (i === 0) && (role === 'form') === (i === ids.length - 1);
+            }))) return;
+        hint.toggleAttribute('data-customized', Boolean(ids));
         if (use) {
             // Reuse the current website's own create link. Never navigate to a stored URL.
             const card = [...document.querySelectorAll('[data-page-design]')].find(item => item.dataset.pageDesign === key);
             const link = card?.querySelector('[data-use-design]');
-            if (!link) return;
-            use.href = link.href;
+            if (!link && !use.dataset.create) return;
+            const target = new URL(link?.href || use.dataset.create, location.origin);
+            target.searchParams.set('design', key);
+            target.hash = 'design';
+            if (ids) target.searchParams.set('design_sections', selection);
+            use.href = target.href;
+            hint.querySelector('[data-mix-design]').hidden = !ids && !use.dataset.create;
         }
-        hint.querySelector('strong').textContent = titles[key];
-        thumbnail.src = '/assets/builder-demos/start-' + key + '.webp';
+        hint.querySelector('strong').textContent = titles[key] + (ids ? ' · ' + ids.length + ' custom sections' : '');
+        const cover = ids ? ids[0].split('.')[0] : key;
+        thumbnail.src = '/assets/builder-demos/start-' + cover + '.webp';
         hint.prepend(thumbnail);
         show(true);
     }
 
-    hint.querySelector('button:not([data-compare-kept])').addEventListener('click', () => {
+    hint.querySelector('button:not([data-compare-kept], [data-mix-design])').addEventListener('click', () => {
         try {
             sessionStorage.removeItem(hint.dataset.designMemory);
         } catch {
             // Still dismiss this suggestion if storage permissions have changed.
         }
         show(false);
-        const target = current || document.querySelector('#website-plans, [data-signup-choice], .site-builder-overview-header a.btn-primary');
+        const target = current || document.querySelector('#website-plans, [data-signup-choice], .site-builder-overview-header a.btn-primary, .dashboard-design-link');
         target?.focus({preventScroll: true});
     });
     current?.addEventListener('change', refresh);

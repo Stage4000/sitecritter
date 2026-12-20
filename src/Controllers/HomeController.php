@@ -34,9 +34,15 @@ class HomeController
     {
         /** @var mixed $key */
         $key = $request->route('key');
-        $html = is_string($key) && $request->all() === []
-            ? $this->app->builder()->publicDesignPreview($key)
-            : null;
+        $query = $request->all();
+        $html = null;
+        if (is_string($key)) {
+            if ($query === []) {
+                $html = $this->app->builder()->publicDesignPreview($key);
+            } elseif (array_keys($query) === ['design_sections'] && is_string($query['design_sections'])) {
+                $html = $this->app->builder()->publicDesignPreview($key, $query['design_sections']);
+            }
+        }
 
         return new Response($html ?? 'Design unavailable.', $html === null ? 404 : 200, [
             'Content-Type' => 'text/html; charset=utf-8',

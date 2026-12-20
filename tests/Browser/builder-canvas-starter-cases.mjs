@@ -18,7 +18,9 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         await page.reload();
         assert.equal(await suggestion.count(), 0, 'a site with saved pages keeps its normal navigation');
         const before = await call({path: base, control: 'empty_pages'});
-        for (const key of ['constructor', '__proto__', 'https://elsewhere.invalid', 'flowers&copy_page_id=1']) {
+        for (const key of ['constructor', '__proto__', 'https://elsewhere.invalid', 'flowers&copy_page_id=1',
+            'flowers:stay.hero,rooms.pricing', 'flowers:stay.hero,stay.hero,stay.form', 'flowers:stay.hero,studio.pricing,stay.form',
+            'flowers:stay.hero,stay.form:other', 'flowers:stay.hero,__proto__.content,stay.form', 'flowers:stay.hero,stay.form&copy_page_id=1']) {
             await remember(key);
             await page.reload();
             assert.equal(await suggestion.isVisible(), false);
@@ -252,6 +254,47 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         await next.locator('dialog.visual-editor[open]').waitFor();
         await next.close();
         assert.equal(await field.inputValue(), 'Visiting hours');
+        await noWrites();
+    });
+
+    test('Design layout opens a mixed selection in a separate tab while the canvas has edits', async t => {
+        const {page, editor, context, chooser, opener, search, use, command, noWrites} = await open(t, {path: '2', width: 390, seed: false});
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await command('setup');
+        const field = editor.locator('[data-page-field=title]');
+        await field.fill('Unfinished notes');
+        await command('pages');
+        await opener.press('Enter');
+        await search.fill('florist');
+        await search.press('Enter');
+        await use.waitFor();
+        const customize = chooser.locator('[data-mix-design]');
+        await customize.press('Enter');
+        const layout = page.locator('dialog.design-layout[open]');
+        const start = layout.locator('[data-edit][href]');
+        await start.waitFor();
+        assert.equal(await start.getAttribute('target'), '_blank');
+        assert.equal(await start.innerText(), 'Edit in new tab');
+        assert.equal(await start.getAttribute('rel'), 'noopener');
+        await layout.locator('li [data-action=swap]').first().press('Enter');
+        await layout.locator('.layout-options button:has([data-swatch="studio.hero"])').press('Enter');
+        await layout.locator('[data-apply]:enabled').press('Enter');
+        await start.waitFor();
+        assert.match(await layout.locator('[data-note]').textContent(), /new tab/);
+        const opened = context.waitForEvent('page', {timeout: 9000});
+        await start.press('Enter');
+        const next = await opened;
+        await next.waitForURL(url => url.pathname === create && url.searchParams.get('design') === 'flowers'
+            && url.searchParams.get('design_sections') === 'studio.hero,flowers.content,flowers.process,flowers.faq,flowers.form');
+        assert.equal(await next.evaluate(() => window.opener), null);
+        await next.frameLocator('[data-canvas-preview] iframe:visible').getByText('Rooms with a point of view.').waitFor();
+        await next.close();
+        await page.keyboard.press('Escape');
+        assert.ok(await customize.evaluate(el => document.activeElement === el));
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        assert.equal(await field.inputValue(), 'Unfinished notes');
         await noWrites();
     });
 

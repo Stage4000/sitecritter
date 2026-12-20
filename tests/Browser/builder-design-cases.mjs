@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {registerBuilderLayoutCases} from './design-layout-cases.mjs';
 import {registerBuilderComparison} from './builder-design-comparison-cases.mjs';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 
 export function registerDesignCases({test, fixture, mount, origin, publicOrigin, base}) {
     registerBuilderComparison({test, fixture, mount, origin, base, editAndPublish});
+    registerBuilderLayoutCases({test, fixture, mount, origin, base, editAndPublish});
     const create = base + '/pages/create';
     const widths = [320, 390, 768, 1200, 1440];
 
@@ -21,6 +23,70 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         page.on('pageerror', error => errors.push(error.message));
         return {page, requests, unexpected, errors};
     }
+
+    test('Design layout resumes the tab selection on an empty site and restores dashboard shortcuts on dismissal', async t => {
+        const call = fixture(t);
+        const before = await call({path: '/dashboard', control: 'empty_pages'});
+        const {page, requests, unexpected, errors} = await dashboard(t, call, 390);
+        const selection = 'rooms.hero,stay.content,rooms.pricing,stay.form';
+        await page.addInitScript(value => sessionStorage.setItem('sitecritter.start-design', value), 'stay:' + selection);
+        await page.goto(origin + '/dashboard');
+        const region = page.getByRole('region', {name: 'Start your homepage'});
+        const hint = region.locator('.kept-design');
+        const review = hint.getByRole('button', {name: 'Review sections'});
+        const starters = region.locator('.dashboard-design-stills');
+        const dialog = page.locator('.design-layout[open]');
+        const edit = dialog.locator('[data-edit][href]');
+        const target = new URL(origin + create);
+        target.searchParams.set('design', 'stay');
+        target.searchParams.set('design_sections', selection);
+        target.hash = 'design';
+        await review.waitFor();
+        assert.equal(await hint.locator('[data-use-kept]').getAttribute('href'), target.href);
+        const cover = hint.locator('img');
+        assert.equal(await cover.getAttribute('src'), '/assets/builder-demos/start-rooms.webp');
+        assert.ok(await cover.evaluate(el => el.clientWidth > 2 * el.clientHeight), 'omit the original second heading');
+        assert.ok(await starters.isHidden());
+        for (const width of widths) {
+            await page.setViewportSize({width, height: 880});
+            await region.scrollIntoViewIfNeeded();
+            assert.ok(await region.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            if (process.env.DESIGN_LAYOUT_SCREENSHOTS) {
+                const dir = resolve(process.env.DESIGN_LAYOUT_SCREENSHOTS);
+                mkdirSync(dir, {recursive: true});
+                await region.screenshot({path: resolve(dir, 'Layout-' + width + '-resume.png')});
+            }
+        }
+        await review.press('Enter');
+        await edit.waitFor();
+        assert.equal(await edit.getAttribute('href'), target.href);
+        assert.equal(await dialog.locator('ol li').count(), 4);
+        await dialog.locator('[data-add]').press('Enter');
+        await dialog.locator('[data-close]').press('Enter');
+        assert.ok(await dialog.locator('[data-add]').evaluate(el => document.activeElement === el));
+        await page.keyboard.press('Escape');
+        assert.ok(await review.evaluate(el => document.activeElement === el));
+        await hint.getByRole('button', {name: 'Forget design'}).press('Enter');
+        assert.ok(await hint.isHidden());
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('sitecritter.start-design')), null);
+        assert.ok(await region.locator('.dashboard-design-link').evaluate(el => document.activeElement === el));
+        await starters.locator('.design-preview').first().press('Enter');
+        const customize = page.locator('[data-mix-design="dashboard"]');
+        await customize.waitFor();
+        await customize.press('Enter');
+        await edit.waitFor();
+        assert.equal(await edit.getAttribute('href'), origin + create + '?design=flowers#design');
+        await page.keyboard.press('Escape');
+        assert.ok(await customize.evaluate(el => document.activeElement === el));
+        await page.keyboard.press('Escape');
+        assert.ok(await starters.isVisible());
+        const after = await call({path: '/dashboard'});
+        assert.deepEqual(after.pages, before.pages);
+        assert.equal(after.audits, before.audits);
+        assert.equal(after.releaseCount, before.releaseCount);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
+        assert.deepEqual([...unexpected, ...errors], []);
+    });
 
     test('Dashboard previews an installed homepage without a domain and recovers from an unavailable preview', async t => {
         const call = fixture(t);
@@ -59,6 +125,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await choices.locator('option').count(), await picker.locator('option').count() - 1);
         await choices.selectOption({label: 'Seasonal Florist'});
         await frame.locator('main [data-builder-block]').first().waitFor();
+        assert.ok(await dialog.locator('[data-mix-design]').isHidden(), 'installed templates keep their own editor');
         assert.notEqual(await use.getAttribute('href'), target + '#design');
         await page.keyboard.press('Escape');
         await dialog.waitFor({state: 'hidden'});
@@ -145,6 +212,11 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         const before = await call({path: base});
         for (const query of [
             {design: 'studio', copy_page_id: '1'},
+            {design_sections: 'stay.hero,stay.form'},
+            {design: 'studio', design_sections: 'missing.hero,studio.form'},
+            {design: 'studio', design_sections: ['studio.hero,studio.form'], design_preview: '1'},
+            {template_page_id: '1', design_sections: 'studio.hero,studio.form', design_preview: '1'},
+            {copy_page_id: '2', design_sections: 'studio.hero,studio.form'},
             {design: 'stay', template_page_id: '2'},
             {design: ['studio']}, {design: 'missing'}, {design_preview: '1'},
             {design: 'supper', design_preview: ['1']},

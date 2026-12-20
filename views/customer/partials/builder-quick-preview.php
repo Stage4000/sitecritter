@@ -120,6 +120,9 @@
             <strong class="quick-position" aria-live="polite"></strong>
             <p id="builder-preview-note">Visitor view of saved drafts. Links and forms are inactive.</p>
         </div>
+        <?php if (isset($designCreate)): ?>
+            <button type="button" class="btn btn-outline-primary" data-mix-design="dashboard" aria-haspopup="dialog" hidden>Customize</button>
+        <?php endif; ?>
         <a class="btn btn-primary" data-edit-preview>Edit page</a>
     </footer>
 </dialog>

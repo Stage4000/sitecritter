@@ -25,6 +25,11 @@ $designCreate = $designBuilder . '/pages/create';
             <p>See a full page with your site name before you start editing.</p>
         <?php endif; ?>
     </div>
+    <?php
+        $dashboardDesignPath = $designCreate;
+        require dirname(__DIR__, 2) . '/public/partials/kept-design.php';
+        unset($dashboardDesignPath);
+    ?>
     <div class="dashboard-design-stills">
         <?php foreach (array_slice($startingDesigns, 0, 3, true) as $startingKey => $startingDesign): ?>
             <?php $designPath = $designCreate . '?design=' . rawurlencode($startingKey); ?>
@@ -53,4 +58,5 @@ $designCreate = $designBuilder . '/pages/create';
         <?php endforeach; ?>
     </template>
     <?php require __DIR__ . '/builder-quick-preview.php'; ?>
+    <?php require dirname(__DIR__, 2) . '/public/partials/design-layout.php'; ?>
 </section>

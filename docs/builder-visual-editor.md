@@ -115,8 +115,9 @@ version.
 
 Open **One-page designs** on the Builder overview. If you kept a design
 during signup in this tab, look for it at the top of your empty site.
-Choose **Start with this design** to edit it right away or **Compare with
-another** to see how two layouts look with your site name.
+Choose **Start with this design** to edit it right away. For an unchanged
+starter, choose **Compare with another** to see how two layouts look with
+your site name. A customized starter offers **Review sections** instead.
 
 1. Search by industry or goal, or choose a section such as **Pricing**.
    Bookmark a design to shortlist it. You can change or clear filters
@@ -129,6 +130,40 @@ another** to see how two layouts look with your site name.
    If one preview fails, choose **Retry preview** on that side.
 4. Choose **Use design** to edit a new page, or press Escape to return
    to the overview. Your site stays unchanged until you save a draft.
+
+## Customize a one-page design
+
+Choose **Customize** in a one-page preview or on a design card in Builder.
+You can try a different layout before signup or before creating a page.
+**Use design** still opens the original. Installed page sets keep their
+own previews.
+
+1. Select a section in the page or the list. On a narrow screen, look
+   below the preview for the list. **Expand preview** hides the selection
+   outline and controls so you can read the page at the chosen width.
+2. Choose **Replace** to try a different section. For example, choose a
+   new opening for a lodge, then **Add section**, filter by **Pricing**
+   and choose where the rates should go. Check the result on the page
+   before choosing **Use section**. **Cancel** drops just that suggestion.
+3. Drag an interior section or use **Move up** and **Move down**. With
+   the section focused, Alt + ↑ or ↓ also moves it. You can remove a
+   section, undo or redo a change, or **Reset** to the original design.
+   You can swap the opening and the final contact form. They stay at the
+   ends so the opening button always has a destination.
+4. Before signup, **Keep & see plans** remembers your selection in this
+   browser tab. On an eligible empty site, choose **Review sections** on
+   the dashboard or in Builder to revisit your layout. **Forget design**
+   clears the selection. If the browser blocks storage, continue to plans
+   and customize again in Builder.
+5. Choose **Start editing** to open the new page. If you have unsaved
+   edits on another page, **Edit in new tab** leaves that work open.
+   Replace the example copy, photos and rates before saving. You can
+   still edit each block independently. Saving creates a private draft.
+   Review and publish it separately when you are ready.
+
+Escape closes the expanded view first, then cancels a pending suggestion.
+Leaving customization without keeping the layout or opening the editor
+drops the changes you made here.
 
 ## Start a new page
 

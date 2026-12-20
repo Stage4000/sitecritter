@@ -164,14 +164,20 @@ class BuilderController
 
         $design = $request->input('design');
         $preview = $request->input('design_preview');
+        /** @var mixed $sections */
+        $sections = $request->input('design_sections');
         $source = $request->only(['copy_page_id', 'template_page_id']);
         $templatePageId = CustomerSupportGrants::id($source['template_page_id']);
-        if ($design !== null || $preview !== null) {
+        if ($design !== null || $preview !== null || $sections !== null) {
             $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
                 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
                 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
                     . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"];
             $service = CustomerSupportGrants::id($request->route('id'));
+            if ($sections !== null && (!is_string($sections) || !is_string($design)
+                || \App\Services\BuilderPageDesigns::selectedSections($sections) === null)) {
+                return new Response('Page design unavailable.', 404, $headers);
+            }
             $templatePreview = $design === null && $preview === '1' && $templatePageId !== null;
             $standalone = is_string($design) && isset(\App\Services\BuilderPageDesigns::directory()[$design])
                 && $source['template_page_id'] === null;
@@ -185,7 +191,7 @@ class BuilderController
                     if ($templatePageId !== null) {
                         $html = $this->app->builder()->previewTemplatePage($customer, $service, $templatePageId);
                     } elseif (is_string($design)) {
-                        $html = $this->app->builder()->previewPageDesign($customer, $service, $design);
+                        $html = $this->app->builder()->previewPageDesign($customer, $service, $design, $sections);
                     } else {
                         return new Response('Page design unavailable.', 404, $headers);
                     }
@@ -214,7 +220,8 @@ class BuilderController
                     (int) $user['customer_id'],
                     (int) $request->route('id'),
                     $templatePageId,
-                    $design
+                    $design,
+                    $sections
                 );
             }
         } catch (RuntimeException $exception) {

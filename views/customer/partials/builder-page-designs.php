@@ -75,14 +75,19 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
                         </div>
                         <h3><?= e($design['title']) ?></h3>
                         <p><?= e($design['description']) ?></p>
-                        <a class="btn btn-outline-primary" data-use-design href="<?= e($designPath) ?>#design"
-                           aria-label="Use design <?= e($design['title']) ?>">Use design</a>
+                        <div class="design-actions">
+                            <a class="btn btn-outline-primary" data-use-design href="<?= e($designPath) ?>#design"
+                               aria-label="Use design <?= e($design['title']) ?>">Use design</a>
+                            <button type="button" class="btn btn-primary" data-mix-design="card" hidden
+                                    aria-label="Customize <?= e($design['title']) ?>" aria-haspopup="dialog">Customize</button>
+                        </div>
                     </div>
                 </article>
             <?php endforeach; ?>
         </div>
     </div>
 </details>
+<?php require dirname(__DIR__, 2) . '/public/partials/design-layout.php'; ?>
 <template id="builder-design-tools">
     <?php
         $compareDesigns = $designs;
