@@ -675,3 +675,52 @@ test('saved verification comparison shows a changed HTTP response even when both
     assert.equal(requests.filter(x=>x.method==='POST').length,postCount);
     await capture('saved-verification-http-response');
 });
+test('current verification history explains missing and changed-address files without changing saved checks',{timeout:30000},async t=>{
+    const {page,call,origin,requests,capture}=await environment(t,320,'light',false);
+    const current=path+'?history=1&history_scope=current#connection-history';
+    const history=page.locator('#connection-history');
+    const rows=history.locator('.connection-history-entry');
+    const all=history.getByRole('link',{name:'All saved checks',exact:true});
+    const initialWrites=await call({op:'writes'});
+    await page.goto(origin+current);
+    await history.getByText(/No verification file is recorded for this website/).waitFor();
+    assert.equal(await rows.count(),0);
+    assert.equal(await call({op:'writes'}),initialWrites);
+    assert.equal((await call({op:'state'})).calls,0);
+    assert.equal(requests.every(x=>x.method==='GET'),true);
+    await capture('history-no-file');
+
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    await page.goto(origin+current);
+    await history.getByText(/No checks are on this page for the current verification file/).waitFor();
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    await waitNotice(page,'Connection check recorded.');
+    const posts=requests.filter(x=>x.method==='POST').length;
+    await call({op:'advance',seconds:3600});
+    const beforeExpired=await call({op:'writes'});
+    await page.goto(origin+current);
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),1,'An expired file still matches the same address for history');
+    const saved=await rows.locator('summary').innerText();
+    assert.equal(await call({op:'writes'}),beforeExpired);
+
+    await call({op:'target',hostname:'changed.example.com'});
+    const beforeChanged=await call({op:'writes'});
+    for(const url of [current.replace('?history','?before=1&history'),current]){
+        await page.goto(origin+url);
+        assert.match(await history.innerText(),/There is no verification file for the current website address/);
+        assert.equal(await rows.count(),0);
+        assert.equal(await history.getByText(/No older checks are on this page/).count(),0);
+    }
+    await capture('history-address-changed');
+    await Promise.all([page.waitForURL(origin+path+'?history=1#connection-history'),all.press('Enter')]);
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.locator('summary').innerText(),saved);
+    assert.equal(await all.getAttribute('aria-current'),'page');
+    assert.equal(await call({op:'writes'}),beforeChanged);
+    assert.equal((await call({op:'state'})).calls,1);
+    assert.equal(requests.filter(x=>x.method==='POST').length,posts);
+    assert.ok(requests.slice(-3).every(x=>x.method==='GET'&&x.path===path));
+});
