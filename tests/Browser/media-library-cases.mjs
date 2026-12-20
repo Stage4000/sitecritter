@@ -6,7 +6,9 @@ const library = '/services/10/media';
 const button = (root, name) => root.getByRole('button', {name, exact: true});
 const link = (root, name) => root.getByRole('link', {name, exact: true});
 const preview = page => page.getByRole('dialog', {name: 'Image preview'});
-const usePhoto = (dialog, name) => button(dialog, name).and(dialog.locator('button:enabled')).press('Enter');
+// An image can decode before the load handler enables the actions. Pressing
+// Enter on a disabled target leaves focus on Close and dismisses the dialog.
+const pressPhotoAction = (dialog, name) => button(dialog, name).and(dialog.locator('button:enabled')).press('Enter');
 const go = async target => {
     const [response] = await Promise.all([target.page().waitForNavigation(), target.press('Enter')]);
     assert.equal(response.status(), 200);
@@ -32,12 +34,12 @@ for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
         await dialog.waitFor();
         assert.equal(await dialog.locator('h2').innerText(), 'Studio.webp');
         await dialog.locator('img').evaluate(img => img.decode());
-        await button(dialog, 'Actual size').press('Enter');
+        await pressPhotoAction(dialog, 'Actual size');
         assert.equal(await dialog.locator('img').evaluate(img => img.clientWidth === img.naturalWidth), true);
         assert.equal(await dialog.locator('[data-media-stage]').evaluate(el => el === document.activeElement), true);
         await page.keyboard.press('ArrowRight');
         assert.equal(await dialog.locator('h2').innerText(), 'Studio.webp', 'zoomed image accepts arrow keys for panning');
-        await button(dialog, 'Fit image').press('Enter');
+        await pressPhotoAction(dialog, 'Fit image');
         await page.keyboard.press('ArrowRight');
         assert.equal(await dialog.locator('h2').innerText(), name);
         assert.equal(await dialog.getByText(description, {exact: true}).count(), 1);
@@ -51,7 +53,7 @@ for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
         await button(dialog, 'Previous image').press('Space');
         assert.equal(await dialog.locator('h2').innerText(), 'Studio.webp');
         await button(dialog, 'Next image').press('Space');
-        await usePhoto(dialog, 'Get image address');
+        await pressPhotoAction(dialog, 'Get image address');
         const address = page.getByLabel('Image address for ' + name, {exact: true});
         assert.equal(await address.evaluate(el => el === document.activeElement && el.value.slice(el.selectionStart, el.selectionEnd)), garden.public_path);
         assert.deepEqual(await control({op: 'state'}), before);
@@ -94,7 +96,7 @@ test('Photo inspector hands an older reused image back to Builder without touchi
     await link(picker, 'Preview image: Lodge.png').press('Enter');
     assert.equal(await preview(picker).getByText('Rooms overlooking the lake.', {exact: true}).count(), 1);
     assert.equal(await stack.inputValue(), initial);
-    await usePhoto(preview(picker), 'Choose this image');
+    await pressPhotoAction(preview(picker), 'Choose this image');
     await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
     assert.equal(await title.inputValue(), 'Do not reset my work');
     assert.ok(JSON.parse(await stack.inputValue()).some(block => block.image_url === older.public_path));
@@ -191,7 +193,7 @@ test('Photo inspector handles an unavailable preview and retries before prefilli
     await fits(page);
     assert.equal(attempts, 1);
     await retry.press('Enter');
-    await usePhoto(dialog, 'Use this photo');
+    await pressPhotoAction(dialog, 'Use this photo');
     assert.equal(attempts, 2);
     await page.getByText('Photo selected. Save the product draft to keep this change.', {exact: true}).waitFor();
     assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), String(mug.id));
