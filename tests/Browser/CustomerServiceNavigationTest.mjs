@@ -14,10 +14,10 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
 registerDirectoryCases(() => browser);
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,dkimDnsZones,dmarcZones,spfZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,blankMx,dkimDnsZones,dmarcZones,spfZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -1720,6 +1720,34 @@ test('saved email DNS conflict opens the owning website’s MX records without r
     assert.ok(!(await section.innerText()).includes('selector._domainkey'));
     assert.ok(!(await section.innerText()).includes('other-mail.example.invalid'));
     assert.equal(await section.locator('#saved-dns-zone').inputValue(),'first.example.invalid');
+});
+
+test('an empty saved apex MX opens only its owning website zone for review without a DNS check',async t=>{
+    const {page,context}=await environment(t,{width:320,theme:'dark',javascript:false,mailDnsZones:true,blankMx:true});
+    const documents=[];
+    context.on('request', request=>{
+        if (request.isNavigationRequest()) documents.push([request.method(),new URL(request.url()).pathname]);
+    });
+    await page.goto(origin+'/services/11#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    await guide.getByText('Review the saved MX destination or priority',{exact:true}).waitFor();
+    assert.equal(await guide.getByText(/Review conflicting saved MX/).count(),0);
+    await fits(page);
+    const destination='/services/10?dns_type=MX&dns_zone=first.example.invalid#dns-records';
+    const review=guide.getByRole('link',{name:'Review saved MX records',exact:true});
+    assert.equal(await review.getAttribute('href'),destination);
+    assert.ok((await review.boundingBox()).height>=44);
+    await follow(page,review,origin+destination);
+    const dns=page.locator('#dns-records');
+    assert.equal(await dns.locator('#saved-dns-zone').inputValue(),'first.example.invalid');
+    assert.equal(await dns.locator('#saved-dns-type').inputValue(),'MX');
+    const rows=dns.getByRole('list',{name:'Saved DNS records',exact:true}).getByRole('listitem');
+    assert.equal(await rows.count(),2);
+    const summary=(await rows.allTextContents()).join(' ');
+    assert.match(summary,/mail[.]example[.]invalid/);
+    assert.doesNotMatch(summary,/other-mail[.]example[.]invalid|selector[.]_domainkey/);
+    assert.deepEqual(documents,[['GET','/services/11'],['GET','/services/10']]);
 });
 
 test('mail setup shows the configured TLS mode for each protocol and omits disabled POP',async t=>{
