@@ -69,6 +69,42 @@ async function publicPrivacy(page) {
     await page.getByText('Product catalog · Online ordering is unavailable',{exact:true}).waitFor();
 }
 
+test('the publication chooser distinguishes no drafts, unavailable drafts and filtered choices without changing them',async t=>{
+    const {page,fixture,responses,posts}=await environment(t,320,false,'light');
+    const state=await fixture({path});
+    await page.goto(origin+path+'?q=Nothing-matches&selected%5B%5D=100');
+    assert.equal(await page.getByRole('heading',{name:'No products in this view',exact:true}).isVisible(),true);
+    assert.equal(await page.getByText('1 of 50 selected',{exact:true}).isVisible(),true);
+    await page.getByRole('link',{name:'Change or clear the product name',exact:true}).press('Enter');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'publication-search');
+    await page.goto(origin+path+'?before=1');
+    assert.equal(await page.getByRole('heading',{name:'No products in this view',exact:true}).isVisible(),true);
+    assert.equal(await page.getByRole('button',{name:'Newest products',exact:true}).isVisible(),true);
+    assert.equal(await page.getByRole('link',{name:'Add a product draft',exact:true}).count(),0);
+    const unchanged = expected => {
+        const saved = responses.at(-1);
+        for(const key of ['drafts','publications','media','audit']) assert.deepEqual(saved[key],expected[key],key);
+    };
+    unchanged(state);
+    const unavailable=await fixture({path,chooserDraftState:'unavailable'});
+    await page.goto(origin+path);
+    assert.equal(await page.getByRole('heading',{name:'No saved products are available to select',exact:true}).isVisible(),true);
+    assert.equal(await page.getByRole('link',{name:'Review unavailable product drafts',exact:true}).getAttribute('href'),'/services/10/store/products?availability=unavailable');
+    await responsiveFit(page,320);
+    unchanged(unavailable);
+    const empty=await fixture({path,chooserDraftState:'empty'});
+    assert.ok(empty.drafts.length>0,'Other websites still have their own synthetic drafts');
+    await page.goto(origin+path);
+    assert.equal(await page.getByRole('heading',{name:'No product drafts yet',exact:true}).isVisible(),true);
+    assert.equal(await page.getByRole('link',{name:'Add a product draft',exact:true}).getAttribute('href'),'/services/10/store/products/new');
+    await responsiveFit(page,320);
+    unchanged(empty);
+    const support=await fixture({path,actor:5});
+    assert.equal(support.status,403);
+    assert.doesNotMatch(support.body,/No product drafts yet|No saved products are available/);
+    assert.deepEqual(posts,[]);
+});
+
 for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])test('native catalog approval preview search product photos replacement and withdrawal '+width+'px '+theme+' JS '+javascript,{timeout:120000},async t=>{
     const{page,context,fixture,responses}=await environment(t,width,javascript,theme);await fixture({seedMany:true});await page.goto(origin+path);
     assert.deepEqual(responses.at(-1).publications,[]);

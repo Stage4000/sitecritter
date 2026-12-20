@@ -12,6 +12,11 @@ try {
         $input=json_decode($line,true,32,JSON_THROW_ON_ERROR);
         $fixture->actor=array_key_exists('actor',$input)?$input['actor']:1;
         if(!empty($input['seedMany'])) {for($id=300;$id<327;$id++) {$fixture->insertProduct($id);}}
+        if (($input['chooserDraftState'] ?? null) === 'unavailable') {
+            $fixture->pdo->exec('UPDATE website_store_products SET available=0 WHERE website_id=20');
+        } elseif (($input['chooserDraftState'] ?? null) === 'empty') {
+            $fixture->pdo->exec('DELETE FROM website_store_variants WHERE website_id=20; DELETE FROM website_store_products WHERE website_id=20');
+        }
         if(isset($input['privateEdit'])) {
             $fixture->pdo->prepare('UPDATE website_store_products SET name=?,description=?,revision=revision+1 WHERE id=100')->execute([$input['privateEdit']['name'],$input['privateEdit']['description']]);
         }
@@ -45,6 +50,7 @@ try {
         $binary=str_starts_with((string)($headers['Content-Type']??''),'image/');
         echo json_encode(['status'=>$status,'headers'=>$headers,'body'=>$binary?'':$content,'bodyBase64'=>$binary?base64_encode($content):null,
             'publications'=>$fixture->rows('store_catalog_publications'),
+            'drafts'=>$fixture->pdo->query('SELECT id,website_id,revision,available FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
             'media'=>$fixture->pdo->query('SELECT website_id,sha256,extension,mime,byte_count FROM store_catalog_publication_media ORDER BY sha256')->fetchAll(PDO::FETCH_ASSOC),
             'audit'=>$fixture->rows('audit_logs')],JSON_THROW_ON_ERROR)."\n";
     }

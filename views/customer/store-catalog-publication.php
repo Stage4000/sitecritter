@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/store-catalog-publication' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $before, $canEdit, $canPrepare, $canPublish] = $scope('authUser', 'before', 'canEdit', 'canPrepare', 'canPublish');
-    [$candidate, $candidates, $entry, $estimatesPath, $expectedRevision] = $scope('candidate', 'candidates', 'entry', 'estimatesPath', 'expectedRevision');
+    [$candidate, $candidates, $emptyDraftState, $entry, $estimatesPath, $expectedRevision] = $scope('candidate', 'candidates', 'emptyDraftState', 'entry', 'estimatesPath', 'expectedRevision');
     [$freshSelectionUrl, $hasMessage, $isolatedSiteNavigationSection, $message, $nextBefore] = $scope('freshSelectionUrl', 'hasMessage', 'isolatedSiteNavigationSection', 'message', 'nextBefore');
     [$notice, $productsPath, $publicUrl, $publication, $publicationPath] = $scope('notice', 'productsPath', 'publicUrl', 'publication', 'publicationPath');
     [$publicationPaused, $publicationPausedReason, $quotesPath, $savedMembership, $search] = $scope('publicationPaused', 'publicationPausedReason', 'quotesPath', 'savedMembership', 'search');
@@ -103,7 +103,26 @@ $publicationPausedReason ??= null;
             <?php elseif (($publication['state'] ?? null) === 'published'): ?>
                 <p class="small text-muted">The saved product selection could not be compared. Review the saved catalog before publishing a change.</p>
             <?php endif; ?>
-            <?php if ($candidates === []): ?><div class="site-empty-state"><h3 class="h5">No products in this view</h3><p class="mb-0">Try another name or return to the newest products. Products marked unavailable cannot be selected for a new public copy.</p></div><?php endif; ?>
+            <?php if ($candidates === []): ?>
+                <div class="site-empty-state">
+                    <?php if (($emptyDraftState ?? null) === 'no_drafts'): ?>
+                        <h3 class="h5">No product drafts yet</h3>
+                        <p>Create a private product draft before choosing products for the public catalog. Creating the draft does not publish it.</p>
+                        <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($storeWorkspaceBase . '/products/new') ?>">Add a product draft</a>
+                    <?php elseif (($emptyDraftState ?? null) === 'none_available'): ?>
+                        <h3 class="h5">No saved products are available to select</h3>
+                        <p>Products marked unavailable can’t be selected for a new public copy. Changing a draft does not change the current public catalog.</p>
+                        <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($storeWorkspaceBase . '/products?availability=unavailable') ?>">Review unavailable product drafts</a>
+                    <?php else: ?>
+                        <h3 class="h5">No products in this view</h3>
+                        <?php if ($search !== ''): ?>
+                            <p class="mb-0"><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="#publication-search">Change or clear the product name</a>, then search again. Your selection stays in place.</p>
+                        <?php elseif ($before !== null): ?>
+                            <p class="mb-0">Go back to Newest products to see more choices. Your selection stays in place.</p>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
             <ul class="list-unstyled d-grid gap-3">
                 <?php foreach ($candidates as $candidate): ?>
                     <li class="card card-body">

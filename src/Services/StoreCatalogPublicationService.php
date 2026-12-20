@@ -49,8 +49,14 @@ final class StoreCatalogPublicationService
             FROM website_store_products p WHERE ' . $where . ' ORDER BY p.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $params)->fetchAll(PDO::FETCH_ASSOC);
         $hasOlder = count($rows) > self::PAGE_SIZE;
         $candidates = array_map($this->candidate(...), array_slice($rows, 0, self::PAGE_SIZE));
+        $emptyDraftState = null;
+        if ($candidates === [] && $search === '' && $before === null) {
+            $hasSavedDraft = $this->query('SELECT 1 FROM website_store_products WHERE website_id=:website LIMIT 1',
+                ['website' => (int) $site['id']])->fetchColumn() !== false;
+            $emptyDraftState = $hasSavedDraft ? 'none_available' : 'no_drafts';
+        }
         return $this->context($site, $service) + ['publication' => $metadata, 'candidates' => $candidates,
-            'nextBefore' => $hasOlder ? $candidates[self::PAGE_SIZE - 1]['id'] : null,
+            'emptyDraftState' => $emptyDraftState, 'nextBefore' => $hasOlder ? $candidates[self::PAGE_SIZE - 1]['id'] : null,
             'before' => $before, 'search' => $search, 'selection' => $selection];
     }
 
