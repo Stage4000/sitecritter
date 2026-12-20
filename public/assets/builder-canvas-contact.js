@@ -6,6 +6,11 @@ export function contactControl(event, fields) {
     if (!form) return;
     const name = target.closest('label')?.querySelector('[name]')?.name;
     const setting = slot => fields.querySelector('[data-contact-setting="' + slot + '"] input');
+    if (target.closest('.contact-choice')) {
+        const option = target.closest('label')?.querySelector('input')?.value;
+        if (/^[0-5]$/.test(option)) return fields.querySelector('[data-choice-option="' + option + '"]');
+        return fields.querySelector('[data-choice-label]');
+    }
     if (name === 'message') return setting(target.closest('small') ? 'message_hint' : 'message_label');
     if (name === 'phone') return setting('phone');
     const box = form.querySelector('button')?.getBoundingClientRect();
@@ -51,9 +56,13 @@ export function mountContact({dialog, content, settings, layout, mount}) {
     const required = group.querySelector('[data-contact-required]');
     const status = group.querySelector('[data-contact-status]');
     function sync() {
-        group.querySelector('[data-contact-count]').textContent = phone.checked ? '4 fields' : '3 fields';
-        required.textContent = 'Name, email and message are required.' + (phone.checked ? ' Phone is optional.' : '');
-        status.textContent = shown.checked ? 'Sending is off in preview.'
+        const choice = group.querySelector('.studio-question.has-question');
+        const count = 3 + Number(phone.checked) + Number(!!choice);
+        group.querySelector('[data-contact-count]').textContent = count + ' fields';
+        required.textContent = 'Name, email and message are required.' + (phone.checked ? ' Phone is optional.' : '')
+            + (choice?.querySelector('input[type=checkbox]')?.checked ? ' Visitors must also choose an answer.' : '');
+        group.querySelector('[data-contact-try]').hidden = !shown.checked;
+        status.textContent = shown.checked ? 'Test with sample details before publishing.'
             : 'Hidden on this draft. Check any buttons that link to this form before publishing.';
         group.classList.toggle('contact-off', !shown.checked);
         for (const button of options) {
@@ -68,6 +77,7 @@ export function mountContact({dialog, content, settings, layout, mount}) {
         });
     }
     group.addEventListener('change', sync);
+    group.querySelector('[data-contact-slot=choice]').addEventListener('click', sync);
     select.addEventListener('change', sync);
     group.querySelector('[data-contact-preview]').addEventListener('click', () => showReceipt(dialog, receipt, message.value.trim()));
     settings.prepend(designs);

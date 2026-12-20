@@ -3,7 +3,7 @@ import {connectPhotoTools} from './builder-canvas-photos.js?v=4';
 import {connectItemPicker} from './builder-canvas-items.js?v=3';
 import {connectLinkSettings} from './builder-canvas-links.js?v=2';
 import {connectDesign} from './builder-canvas-design.js?v=3';
-import {mountContact} from './builder-canvas-contact.js?v=1';
+import {mountContact} from './builder-canvas-contact.js?v=2';
 
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.

@@ -1,4 +1,4 @@
-import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=2';
+import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=3';
 import {findPreview} from './builder-canvas-find-preview.js?v=3';
 
 function node(tag, text = '') {

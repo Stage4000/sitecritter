@@ -1,6 +1,9 @@
 // Resolve the typed source path after the inspector has mounted the block.
 // Identical text in another question, caption or package is not a substitute.
 function target(fields, [group, index, key]) {
+    if (group === 'choice') {
+        return fields.querySelector(index === 'label' ? '[data-choice-label]' : '[data-choice-option="' + key + '"]');
+    }
     if (group === 'photo_settings') {
         const tile = fields.querySelector('[data-visual-photo="' + index + '"]');
         if (!tile) return;
@@ -71,7 +74,7 @@ export function revealMatch(fields, inspector, {field, start, end}) {
     const control = target(fields, field.path);
     if (!control) return false;
     const line = field.path.at(-1);
-    const offset = Number.isInteger(line) ? lineOffset(control.value, line, field.value)
+    const offset = Number.isInteger(line) && field.path[0] !== 'choice' ? lineOffset(control.value, line, field.value)
         : control.value === field.value ? 0 : -1;
     if (offset < 0) return false;
     inspector.reveal(control);

@@ -1,22 +1,23 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=13';
-import {contactControl} from './builder-canvas-contact.js?v=1';
+import {createInspector} from './builder-canvas-inspector.js?v=14';
+import {connectFormTest} from './builder-canvas-form-test.js?v=1';
+import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=6';
+import {createCanvasTools} from './builder-canvas-tools.js?v=7';
 import {tryBlock} from './builder-canvas-try.js?v=1';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=3';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=4';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=9';
 import {connectOrganizer} from './builder-canvas-organize.js?v=2';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=1';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
-import {connectPageFind} from './builder-canvas-find.js?v=3';
-import {revealMatch} from './builder-canvas-match.js?v=1';
+import {connectPageFind} from './builder-canvas-find.js?v=4';
+import {revealMatch} from './builder-canvas-match.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
 import {connectSiteDesign} from './builder-canvas-site.js?v=6';
-import {connectCanvasSave} from './builder-canvas-save.js?v=3';
+import {connectCanvasSave} from './builder-canvas-save.js?v=4';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
@@ -127,6 +128,18 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     });
     const saving = connectCanvasSave({
         form, dialog, close, commit: inline.commit, signal,
+        reviewInvalid() {
+            // Only one contact form can be present. Its controls move from the
+            // page form into the inspector and back as the selection changes.
+            const selector = '.studio-question input[aria-invalid=true]';
+            const invalid = fields.querySelector(selector) || list.querySelector(selector);
+            if (!invalid) return false;
+            const contact = read().blocks.findIndex(block => block.kind === 'form');
+            if (contact < 0) return false;
+            inspect(contact);
+            inspector.reveal(invalid);
+            return true;
+        },
         missing(name) {
             tools.hide();
             showPage(true);
@@ -225,6 +238,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             picker.focus();
         },
     };
+    connectFormTest(draftTools);
     connectPageHistory(draftTools);
     connectPageFind({...draftTools, select: pickMatch});
     connectOrganizer(draftTools, library.blockLimit);

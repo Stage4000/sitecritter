@@ -13,6 +13,8 @@ function form_delivery_fixture_schema(PDO $pdo):void
         ALTER TABLE website_form_submissions ADD COLUMN inbox_archived_at TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN inbox_revision INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE website_form_submissions ADD COLUMN inbox_reviewed_at TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN choice_question TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN choice_answer TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN attempt_token_sha256 TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN attempt_revision_id INTEGER;
         CREATE UNIQUE INDEX form_attempt_fixture ON website_form_submissions(website_id,source_page_id,attempt_token_sha256);');

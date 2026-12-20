@@ -515,6 +515,12 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                                     <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
                                 </div>
                                 <div class="small text-muted mb-2">Page <?= e($submission['page_title']) ?></div>
+                                <?php if (isset($submission['choice_question'], $submission['choice_answer'])): ?>
+                                    <dl class="small mb-2 text-break">
+                                        <dt dir="auto"><?= e($submission['choice_question']) ?></dt>
+                                        <dd dir="auto"><?= e($submission['choice_answer']) ?></dd>
+                                    </dl>
+                                <?php endif; ?>
                                 <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
                             </div>
                         <?php endforeach; ?>

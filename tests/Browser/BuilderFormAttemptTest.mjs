@@ -1,3 +1,4 @@
+import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -68,4 +69,81 @@ test('Public Builder form posts the same attempt on retry, rotates after edits, 
    } finally {await page.close();}
   }
  } finally {await browser.close();}
+});
+
+test('Choice questions fit the saved preview and checked contact layouts without JavaScript', async t => {
+    const {cases, styles} = JSON.parse(execFileSync('php', ['tests/Fixtures/BuilderContactQuestionBrowser.php'],
+        {cwd: root, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024}));
+    const read = fixtureDocumentReader(styles);
+    const designs = new Set(cases.map(item => item.id));
+    assert.ok(designs.size >= 7);
+    assert.equal(cases.length, designs.size * 2);
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || undefined, args: ['--no-sandbox']});
+    try {
+        const page = await browser.newPage({javaScriptEnabled: false});
+        await page.route('**/*', route => route.abort());
+        const issues = [];
+        let checked = 0;
+        for (const item of cases) {
+            for (const mode of ['preview', 'release']) {
+                await page.setContent(read(item[mode]));
+                const form = page.locator('#contact .contact-form');
+                assert.equal(await form.locator('input[type=radio]').count(), item.phone ? 6 : 7);
+                assert.equal(await form.locator('[name=phone]').count(), Number(item.phone));
+                assert.equal(await form.locator('[name=choice_version]').count(), Number(mode === 'release'));
+                const first = form.getByRole('radio', {name: 'Design', exact: true});
+                assert.equal(await first.isDisabled(), mode === 'preview');
+                if (mode === 'release') {
+                    assert.equal(await first.evaluate(el => el.required), item.phone);
+                    await first.check();
+                    assert.equal(await form.evaluate(el => new FormData(el).get('choice_answer')), '0');
+                    if (!item.phone) {
+                        await form.getByRole('radio', {name: 'Skip this question'}).check();
+                        assert.equal(await form.evaluate(el => new FormData(el).get('choice_answer')), '');
+                    }
+                }
+                for (const [width, scale] of [[1200, 100], [768, 100], [320, 100], [320, 200]]) {
+                    await page.setViewportSize({width, height: 800});
+                    const errors = await form.evaluate((el, zoom) => {
+                        document.documentElement.style.fontSize = zoom + '%';
+                        const result = [];
+                        if (document.documentElement.scrollWidth > innerWidth + 1) result.push('document overflow');
+                        const rows = [...el.querySelectorAll(':scope > :is(label,fieldset,.small-note,button)')];
+                        const answers = [...el.querySelectorAll('.contact-choice label')];
+                        // Dark themes can override just the legend while the fieldset stays light.
+                        function luminance(color) {
+                            return color.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel, index) => {
+                                const c = channel / 255;
+                                return sum + [.2126, .7152, .0722][index] * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+                            }, 0);
+                        }
+                        const surface = luminance(getComputedStyle(el.querySelector('.contact-choice')).backgroundColor);
+                        for (const element of el.querySelectorAll('.contact-choice legend, .contact-choice legend span')) {
+                            const ink = luminance(getComputedStyle(element).color);
+                            const ratio = (Math.max(ink, surface) + .05) / (Math.min(ink, surface) + .05);
+                            if (ratio < 4.5) result.push('low contrast ' + element.tagName);
+                        }
+                        for (const group of [rows, answers]) {
+                            const boxes = group.map(control => control.getBoundingClientRect());
+                            boxes.forEach((a, i) => {
+                                if (a.left < -1 || a.right > innerWidth + 1 || !a.width || group[i].scrollWidth > a.width + 1) result.push('bounds ' + i);
+                                if (group === answers && a.height < 44) result.push('small target ' + i);
+                                for (const b of boxes.slice(i + 1)) {
+                                    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                                        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) result.push('overlap ' + i);
+                                }
+                            });
+                        }
+                        return result;
+                    }, scale);
+                    if (errors.length) issues.push([item.id, item.phone, mode, width, scale, errors]);
+                    checked++;
+                }
+            }
+        }
+        t.diagnostic(designs.size + ' contact layouts, ' + checked + ' renders, ' + issues.length + ' errors');
+        assert.deepEqual(issues.slice(0, 10), []);
+    } finally {
+        await browser.close();
+    }
 });

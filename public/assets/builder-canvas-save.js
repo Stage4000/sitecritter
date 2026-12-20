@@ -1,6 +1,6 @@
 // The form owns validation, the request, its receipt and the leave guard.
 // The visual editor reflects those decisions even if it opens mid-request.
-export function connectCanvasSave({form, dialog, close, commit, signal, missing}) {
+export function connectCanvasSave({form, dialog, close, commit, signal, missing, reviewInvalid}) {
     const submit = form.querySelector('#builder-save-button');
     const status = form.querySelector('#builder-save-status');
     const feedback = form.querySelector('#builder-draft-feedback');
@@ -16,6 +16,7 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing}
     function save() {
         if (signal.aborted || !submit || submit.disabled || form.dataset.draftPaused === 'true') return;
         commit();
+        if (reviewInvalid()) return;
         const isNew = form.dataset.pageId === '0';
         // Keep missing page details beside the draft. The original fields own
         // validity and the native fallback still handles the rest of the form.

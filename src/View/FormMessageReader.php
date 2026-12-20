@@ -24,7 +24,7 @@ final class FormMessageReader
         }
 
         $email = (string)$message['submitted_email'];
-        return self::respond(200, [
+        $detail = [
             'service' => (string)$serviceId,
             'id' => (string)$message['id'],
             'revision' => (string)$revision,
@@ -37,7 +37,12 @@ final class FormMessageReader
             'phone' => trim((string)$message['submitted_phone']),
             'reviewed' => $message['inbox_reviewed_at'] !== null,
             'alert' => FormsDeliveryService::statusLabel((string)$message['email_state']),
-        ]);
+        ];
+        if (isset($message['choice_question'], $message['choice_answer'])) {
+            $detail['question'] = (string) $message['choice_question'];
+            $detail['answer'] = (string) $message['choice_answer'];
+        }
+        return self::respond(200, $detail);
     }
 
     public static function unavailable(int $status): Response

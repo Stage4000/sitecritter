@@ -31,6 +31,10 @@
                         <strong data-review></strong>
                         <span>From <bdi data-page></bdi></span>
                     </div>
+                    <dl class="message-choice" data-choice hidden>
+                        <dt dir="auto" data-question></dt>
+                        <dd dir="auto" data-answer></dd>
+                    </dl>
                     <p data-body dir="auto"></p>
                     <div class="reader-contact">
                         <strong>Visitor contact</strong>
@@ -63,4 +67,4 @@
         </form>
     </dialog>
 </template>
-<script src="/assets/forms-inbox-reader.js?v=1" defer></script>
+<script src="/assets/forms-inbox-reader.js?v=2" defer></script>

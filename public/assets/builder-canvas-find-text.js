@@ -80,6 +80,10 @@ export function textFields(blocks) {
                 break;
             case 'form':
                 add(['intro'], 'Introduction', 1000, 4000);
+                add(['choice', 'label'], 'Choice question', 100, 400);
+                if (Array.isArray(block.choice?.options)) {
+                    block.choice.options.forEach((_, i) => add(['choice', 'options', i], 'Answer ' + (i + 1), 60, 240));
+                }
                 add(['message_label'], 'Message label', 80, 320);
                 add(['message_hint'], 'Help text', 180, 720);
                 add(['submit_label'], 'Submit button', 60, 120);
@@ -145,6 +149,12 @@ export function proposeChanges(original, selected, replacement) {
     }
     for (const index of changed) {
         const block = blocks[index];
+        if (block.type === 'form' && Array.isArray(block.choice?.options)) {
+            const names = block.choice.options.map(value => value.trim().replace(/\s+/g, ' ').toLowerCase());
+            if (new Set([...names, 'skip this question']).size !== names.length + 1) {
+                return {issue: 'Give each answer in block ' + (index + 1) + ' a different name.'};
+            }
+        }
         if (block.type === 'features' && Array.isArray(block.items) && block.items.join('\n').length > 2000) {
             return {issue: 'Shorten the bullet points in block ' + (index + 1) + ' to 2,000 characters.'};
         }

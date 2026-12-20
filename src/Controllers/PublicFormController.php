@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\FormChoiceQuestion;
 use App\Services\FormReceipt;
 use App\Services\FormRequestLimitReached;
 use App\Services\FormService;
@@ -52,6 +53,7 @@ class PublicFormController
             $validation = in_array($exception->getMessage(), [
                 'Name, email, and message are required.',
                 'Enter a valid email address.',
+                FormChoiceQuestion::INVALID_ANSWER,
                 FormService::INPUT_FORMAT_ERROR,
                 FormService::INPUT_LENGTH_ERROR,
                 FormService::UNEXPECTED_FIELD_ERROR,

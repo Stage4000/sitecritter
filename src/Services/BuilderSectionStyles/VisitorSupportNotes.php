@@ -57,7 +57,8 @@ final class VisitorSupportNotes
     [data-builder-block][data-layout="section-form-optional-reply-desk"] label:has(textarea[name="message"]) { grid-column:2; grid-row:2 / 4; display:grid; grid-template-rows:auto minmax(12em,1fr); }
     [data-builder-block][data-layout="section-form-optional-reply-desk"] textarea[name="message"] { height:100%; }
     [data-builder-block][data-layout="section-form-optional-reply-desk"] .contact-form > .small-note { grid-column:1; grid-row:3; }
-    [data-builder-block][data-layout="section-form-optional-reply-desk"] .contact-form:not(:has(input[name="phone"])) > .small-note { grid-row:2 / 4; align-self:start; }
+    [data-builder-block][data-layout="section-form-optional-reply-desk"] .contact-form:not(:has(input[name="phone"])) label:has(textarea) { grid-column:1 / -1; grid-row:2; }
+    [data-builder-block][data-layout="section-form-optional-reply-desk"] .contact-form:not(:has(input[name="phone"])) > .small-note { grid-column:1 / -1; grid-row:3; align-self:start; }
     [data-builder-block][data-layout="section-form-optional-reply-desk"] .contact-form > button { grid-column:2; grid-row:4; justify-self:end; }
 }
 @media (prefers-reduced-motion:no-preference) {

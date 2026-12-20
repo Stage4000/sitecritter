@@ -22,10 +22,20 @@ final class FormsInboxCsv
         $stream = fopen('php://memory', 'w+');
         if ($stream === false) { throw new RuntimeException('Download unavailable.'); }
         try {
-            self::write($stream, ['Message ID', 'Received (as saved)', 'Page', 'Name', 'Email', 'Phone', 'Message']);
+            $headings = ['Message ID', 'Received (as saved)', 'Page', 'Name', 'Email', 'Phone', 'Message'];
+            $columns = self::COLUMNS;
+            // Keep existing exports stable for sites without a choice answer.
+            foreach ($messages as $message) {
+                if (isset($message['choice_answer'])) {
+                    $headings = [...$headings, 'Question', 'Answer'];
+                    $columns = [...$columns, 'choice_question', 'choice_answer'];
+                    break;
+                }
+            }
+            self::write($stream, $headings);
             foreach ($messages as $message) {
                 $fields = [];
-                foreach (self::COLUMNS as $column) {
+                foreach ($columns as $column) {
                     if (!array_key_exists($column, $message)) {
                         throw new RuntimeException('Download unavailable.');
                     }

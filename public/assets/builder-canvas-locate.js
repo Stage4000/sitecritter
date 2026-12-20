@@ -1,4 +1,4 @@
-import {locateContent} from './builder-canvas-field-target.js?v=2';
+import {locateContent} from './builder-canvas-field-target.js?v=3';
 import {matchRange} from './builder-canvas-match-range.js?v=1';
 
 export const locateStyles = `

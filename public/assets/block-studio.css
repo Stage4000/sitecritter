@@ -297,6 +297,37 @@ body:has(.studio-layout-dialog[open]) { overflow: hidden; }
 .studio-media-controls { margin-top: .5rem; }
 .studio-settings { padding-inline: .75rem; }
 .studio-settings summary, .studio-media-controls summary { min-height: 44px; padding: .6rem 0; cursor: pointer; font-weight: 650; }
+.studio-question { grid-column: 1/-1; min-width: 0; overflow-wrap: anywhere; }
+.studio-question summary { min-height: 44px; padding-block: .55rem; font-weight: 650; cursor: pointer; }
+.studio-question summary::before {
+    content: ""; flex: none; width: 1rem; height: 1rem; border-radius: 50%;
+    border: 1.5px solid var(--studio-accent);
+    background: radial-gradient(circle, var(--studio-accent) 30%, transparent 34%);
+}
+.studio-question summary span { margin-inline-start: .55rem; color: var(--studio-muted); font-size: .82em; }
+.studio-question .contact-controls, .studio-answers {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: .7rem;
+}
+.studio-question .studio-question-preset {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: .2rem; padding: .8rem;
+    white-space: normal; text-align: start; line-height: 1.45; font-size: .9rem;
+}
+.studio-question-preset span { color: var(--studio-muted); font-size: .83rem; font-weight: 450; }
+.studio-question .studio-answer {
+    display: grid; grid-template-columns: minmax(0,1fr) repeat(2,44px); align-items: end; gap: .35rem;
+}
+.studio-question .studio-field { min-width: 0; margin: 0; }
+.studio-question .studio-answer button { padding: 0; min-height: 44px; font-size: 1.18rem; }
+.studio-question .studio-button { white-space: normal; overflow-wrap: anywhere; }
+.studio-question .studio-remove-question { color: var(--studio-accent); border-color: transparent; font-size: .9rem; }
+.studio-question .studio-remove-confirm:not([hidden]) {
+    display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem; border-radius: .7rem; background: var(--studio-wash);
+}
+.studio-question .studio-remove-confirm p { flex-basis: 100%; }
+.studio-question .studio-answer-note:empty { display: none; }
+.studio-question input[aria-invalid=true] { border-color: var(--studio-accent); }
+.studio-question .contact-controls .studio-answer-note { color: var(--studio-accent); font-weight: 600; }
+@media (forced-colors: active) { .studio-question summary::before { border-color: CanvasText; } }
 .studio-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,10rem),1fr)); gap: .75rem; align-items: start; }
 .studio-check { display: flex; gap: .45rem; align-items: center; min-height: 44px; }
 .studio-empty { padding: 1.5rem; text-align: center; }

@@ -119,6 +119,13 @@ foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
 }
 .site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid var(--dash-muted, #63758a); border-radius: 1rem; color: var(--dash-ink, #182230); background: var(--dash-surface, #fff); overflow-wrap: anywhere; }
 .site-workspace .message-card span { display: block; color: var(--bs-secondary-color, #344054); }
+.site-workspace .message-choice {
+    margin: 1rem 0; padding: .8rem 1rem; border-inline-start: .25rem solid var(--dash-action, currentColor);
+    background: var(--dash-subtle, #f3f5f7); color: var(--dash-ink, #182230); border-radius: .4rem;
+    overflow-wrap: anywhere;
+}
+.site-workspace .message-choice dt { margin: 0; font-size: .88rem; font-weight: 500; }
+.site-workspace .message-choice dd { margin: .25rem 0 0; font-weight: 700; }
 .site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; color: var(--dash-ink, #182230); background: var(--dash-subtle, #f3f5f7); border-radius: 8px; }
 .site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: var(--dash-action, #124a83); color: var(--dash-on-action, #fff); border: 2px solid var(--site-link-ink, #124a83); border-radius: 6px; cursor: pointer; }
 .site-workspace .email-retry-button:focus-visible { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 4px; }

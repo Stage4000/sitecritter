@@ -3,6 +3,10 @@
         <div class="contact-availability">
             <div data-contact-slot="enabled"></div>
             <p data-contact-status></p>
+            <button type="button" class="studio-button" data-contact-try aria-haspopup="dialog">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m8 5 11 7-11 7Z"/></svg>
+                Try form
+            </button>
         </div>
         <details data-contact-fields>
             <summary>
@@ -17,6 +21,7 @@
                 <p>Ask for details you need to reply. Leave private information out.</p>
             </div>
         </details>
+        <div data-contact-slot="choice"></div>
         <div data-contact-slot="submit"></div>
         <details data-contact-response>
             <summary>
@@ -62,6 +67,44 @@
             </button>
         <?php endforeach; ?>
     </div>
+    <dialog class="contact-test" aria-labelledby="contact-test-title" aria-describedby="contact-test-help">
+        <div class="contact-test-head">
+            <div>
+                <h2 id="contact-test-title">Try your form</h2>
+                <p id="contact-test-help">Use sample details. Nothing is sent or saved.</p>
+            </div>
+            <button type="button" class="studio-button" data-test-close aria-label="Close form test" autofocus>
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <div class="contact-test-bar">
+            <div role="group" aria-label="Form preview size" data-test-size>
+                <button type="button" class="studio-button" aria-pressed="true">Fit</button>
+                <button type="button" class="studio-button" aria-pressed="false">Phone</button>
+            </div>
+            <div role="group" aria-label="Test results" data-test-results hidden>
+                <button type="button" class="studio-button" aria-pressed="true">Confirmation</button>
+                <button type="button" class="studio-button" aria-pressed="false">Inbox preview</button>
+            </div>
+            <button type="button" class="studio-button" data-test-back hidden>Back to form</button>
+            <p role="status" data-test-status>Loading your draft…</p>
+            <button type="button" class="studio-button" data-test-retry hidden>Try again</button>
+        </div>
+        <div class="contact-test-paper" data-test-paper>
+            <div class="contact-test-inbox" data-test-inbox hidden>
+                <article>
+                    <p>Sample message</p>
+                    <h3 data-sender dir="auto"></h3>
+                    <p data-contact-details dir="auto"></p>
+                    <dl class="sample-answer" hidden>
+                        <dt dir="auto"></dt>
+                        <dd dir="auto"></dd>
+                    </dl>
+                    <div data-message-copy dir="auto"></div>
+                </article>
+            </div>
+        </div>
+    </dialog>
     <dialog class="contact-receipt" aria-labelledby="contact-receipt-title" aria-describedby="contact-receipt-notice">
         <div>
             <div>

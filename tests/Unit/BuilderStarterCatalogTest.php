@@ -167,8 +167,16 @@ return [
                         $formPages++;test_assert_true(str_contains($html, 'Sending is off in preview.'));
                         test_assert_true(!str_contains($html, '/forms/submit/'));
                         test_assert_true(str_contains($html, '<button type="button" disabled>'));
-                        foreach (['Name' => 'name', 'Email' => 'email', 'Phone' => 'phone', 'Message' => 'message'] as $label => $field) {
-                            test_assert_same(1, preg_match('/<label>\s*<span>' . $label . '<\/span>\s*<(?:input|textarea)[^>]*name="' . $field . '"/s', $html));
+                        $document = new DOMDocument();
+                        test_assert_true($document->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING));
+                        $xpath = new DOMXPath($document);
+                        $labels = ['name' => 'Name', 'email' => 'Email', 'phone' => 'Phone (optional)', 'message' => 'Message Up to 5,000 characters'];
+                        foreach ($labels as $field => $text) {
+                            $tag = $field === 'message' ? 'textarea' : 'input';
+                            $match = "//label[{$tag}[@name='{$field}']]/span";
+                            test_assert_same(1, $xpath->query($match)->length);
+                            test_assert_same($text, $xpath->evaluate("normalize-space({$match})"));
+                            test_assert_same($field === 'phone' ? 0 : 1, $xpath->query("//label/{$tag}[@name='{$field}' and @required]")->length);
                         }
                         test_assert_true(str_contains($html, 'No book, event place, or order') || str_contains($html, 'No visit, booking, payment, or care agreement'));
                     }
