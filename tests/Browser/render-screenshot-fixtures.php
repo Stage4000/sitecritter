@@ -277,7 +277,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         if ($view === 'customer/forms-retention-preview') {
             $data += ['serviceId'=>10, 'cutoff'=>'2026-12-05',
-                'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3,'inbox'=>7,'archive'=>5],
+                'counts'=>['older'=>12,'clear'=>9,'needsReview'=>3,'inbox'=>7,'archive'=>5,'inboxNeedsReview'=>1,'archiveNeedsReview'=>2],
                 'historyThrough'=>'2026-12-04', 'notice'=>null];
         }
         if ($view === 'customer/store-product-sheet') {

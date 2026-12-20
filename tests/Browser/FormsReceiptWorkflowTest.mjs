@@ -202,7 +202,9 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(response.status(),200);
     assert.equal(response.headers()['cache-control'],'private, no-store');
     const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
-    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26']);
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26','26','0']);
+    assert.match(await counts.innerText(), /Alerts to review in the inbox\s+26\s+Alerts to review in the archive\s+0/);
+    assert.match(await counts.innerText(), /show all older messages in each folder, not just alerts to review/);
     const inboxLink=counts.getByRole('link',{name:'View older inbox messages',exact:true});
     const archiveLink=counts.getByRole('link',{name:'View older archived messages',exact:true});
     assert.equal(await inboxLink.getAttribute('href'),'/services/10/forms?received_through=2026-12-05');
@@ -236,7 +238,7 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(await returnLink.getAttribute('href'),'/services/10/forms/retention-preview?before=2026-12-06');
     await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-12-06'),returnLink.press('Enter')]);
     await counts.waitFor();
-    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26']);
+    assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26','26','0']);
 
     await page.goto(inbox+'?received_from=2026-12-02&received_through=2026-12-05');
     await page.locator('summary[aria-label="Message tools"]').press('Enter');
