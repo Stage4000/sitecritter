@@ -33,6 +33,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin,'No external traffic');
   if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|account-doorway-v1|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+  if(url.pathname==='/assets/website-directory.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname==='/assets/registration.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/registration.js',import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
@@ -44,7 +45,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
    return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   }
-  assert.ok(['/','/register','/login','/catalog','/dashboard','/forgot-password','/reset-password'].includes(url.pathname)
+  assert.ok(['/','/register','/login','/catalog','/websites','/dashboard','/forgot-password','/reset-password'].includes(url.pathname)
     || /^\/designs\/[a-z-]+\/preview$/.test(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
@@ -285,6 +286,34 @@ test('plan categories go to the intended plan, with order and payment explained 
  await page.locator('html').evaluate(el=>el.style.fontSize='200%');
  await noOverflow(page);
  assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
+});
+
+test('Add website opens only website plans and keeps recovery available without JavaScript', async t => {
+ const {page,fixture,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin+'/register?plan=22'); await register(page);
+ await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ const orderForms = await page.locator('#plan-22 form').evaluateAll(forms=>forms.map(form=>[form.getAttribute('action'),form.getAttribute('method'),new FormData(form).get('plan_id')]));
+ assert.ok(orderForms.length > 0);
+ await page.goto(origin+'/websites');
+ const add=page.getByRole('link',{name:'Add website',exact:true});
+ const compare=page.getByRole('link',{name:'Compare website plans',exact:true});
+ for(const link of [add,compare]) assert.equal(await link.getAttribute('href'),'/catalog?category=websites');
+ await add.press('Enter'); await page.waitForURL(origin+'/catalog?category=websites');
+ await page.getByRole('heading',{name:'Choose a website plan',exact:true}).waitFor();
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting']);
+ assert.equal(await page.locator('.site-catalog-plan').count(),2);
+ assert.deepEqual(await page.locator('#plan-22 form').evaluateAll(forms=>forms.map(form=>[form.getAttribute('action'),form.getAttribute('method'),new FormData(form).get('plan_id')])),orderForms);
+ await noOverflow(page);
+ await page.getByRole('link',{name:'Back to Websites',exact:true}).press('Enter'); await page.waitForURL(origin+'/websites');
+ await fixture({control:'remove-all-plans'});
+ await compare.press('Enter'); await page.waitForURL(origin+'/catalog?category=websites');
+ await page.getByText('No website plans are available right now.',{exact:false}).waitFor();
+ assert.equal(await page.locator('.site-catalog-plan').count(),0);
+ await page.getByRole('link',{name:'View all plans',exact:true}).press('Enter'); await page.waitForURL(origin+'/catalog');
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Business email','Domains']);
+ await page.goto(origin+'/catalog?category%5B%5D=websites');
+ assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Business email','Domains']);
+ assert.ok(!requests.some(r=>r.method==='POST' && r.path!=='/register'));
 });
 
 test('public setup guidance and account steps remain usable at phone width without JavaScript',async t=>{

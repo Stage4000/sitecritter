@@ -37,7 +37,7 @@ $hasPreview = false;
             <?php endif; ?>
         </div>
         <?php if ($source === null): ?>
-            <a class="btn btn-primary" href="/catalog">
+            <a class="btn btn-primary" href="/catalog?category=websites">
                 <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3v14M3 10h14"/></svg>
                 Add website
             </a>
@@ -103,7 +103,7 @@ $hasPreview = false;
                     <a class="btn btn-outline-secondary" href="#directory-search">Try another search</a>
                 <?php elseif ($show === 'all'): ?>
                     <p>You don’t have any website services yet. Choose a hosting plan to get started.</p>
-                    <a class="btn btn-primary" href="/catalog">Compare plans</a>
+                    <a class="btn btn-primary" href="/catalog?category=websites">Compare website plans</a>
                 <?php else: ?>
                     <p><?= match ($show) {
                         'builder' => 'No websites are ready to edit in Builder.',
