@@ -648,6 +648,17 @@ test('Saved service activity filters, pages and clears with native browser contr
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await Promise.all([page.waitForURL('https://health.example.test/services/10#service-activity'), page.getByRole('link', { name: 'Show all activity' }).press('Enter')]);
     assert.ok(await page.getByText('Nameserver check').isVisible());
+    const receipt = page.getByText('Initial payment received. Service period awaits verified availability.', {exact:true});
+    await page.getByLabel('Type of update').selectOption('billing');
+    await Promise.all([page.waitForURL(/activity_category=billing#service-activity$/), page.getByRole('button', {name:'Filter activity'}).press('Enter')]);
+    assert.equal(await page.getByRole('article').count(),1);
+    assert.equal(await receipt.isVisible(),true);
+    assert.equal(await page.getByText('Other saved hosting update',{exact:true}).count(),0);
+    await page.getByLabel('Type of update').selectOption('other');
+    await Promise.all([page.waitForURL(/activity_category=other#service-activity$/), page.getByRole('button', {name:'Filter activity'}).press('Enter')]);
+    assert.equal(await page.getByRole('article').count(),1);
+    assert.equal(await receipt.count(),0);
+    assert.equal(await page.getByText('Other saved hosting update',{exact:true}).isVisible(),true);
 });
 
 for (const width of [320, 1280]) {

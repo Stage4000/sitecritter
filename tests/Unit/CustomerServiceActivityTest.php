@@ -12,7 +12,7 @@ return [
             INSERT INTO services VALUES(10,1),(11,2);");
         $write = $pdo->prepare("INSERT INTO service_events VALUES(?,?,?,?,?)");
         $now = '2026-12-06';
-        $known = ['website_restore_applied','website_published','ssl_renewed','email_failed','invoice_paid','future_event','BACKUP_completed','backupXcompleted','raw_hosting_prepaid'];
+        $known = ['website_restore_applied','website_published','ssl_renewed','email_failed','invoice_paid','future_event','BACKUP_completed','backupXcompleted','raw_hosting_prepaid','RAW_HOSTING_PREPAID','raw_hosting_prepaid_other'];
         $all = [];
         for ($id=1; $id<=1203; $id++) {
             $type = $known[$id-1] ?? 'backup_completed';
@@ -21,6 +21,7 @@ return [
             $all[] = ['event_type'=>$type,'message'=>$message,'created_at'=>$now];
         }
         $write->execute([1204,11,'backup_completed','Foreign activity',$now]);
+        $write->execute([1205,11,'raw_hosting_prepaid','Foreign initial payment record',$now]);
         $pdo->exec('PRAGMA query_only=ON');
         foreach ([null,'backup','domains','web','billing','mail','other',['mail'],'invalid'] as $category) {
             foreach ([null,'1','2','9999999', '9223372036854775807'] as $page) {
@@ -30,6 +31,12 @@ return [
                 test_assert_true(count($result['rows']) <= 15);
             }
         }
+        test_assert_same(['Update 9', 'Update 5'],
+            array_column(ServiceActivity::storedPage($pdo,1,10,'billing',1)['rows'], 'message'));
+        test_assert_same(['Update 11', 'Update 10', 'Update 8', 'Update 7', 'Update 6'],
+            array_column(ServiceActivity::storedPage($pdo,1,10,'other',1)['rows'], 'message'));
+        test_assert_same(0,ServiceActivity::storedPage($pdo,2,10,'billing',1)['count']);
+        test_assert_same(0,ServiceActivity::storedPage($pdo,1,11,'billing',1)['count']);
         test_assert_same(0,ServiceActivity::storedPage($pdo,2,10,null,null)['count']);
         test_assert_same(0,ServiceActivity::storedPage($pdo,1,11,null,null)['count']);
         test_assert_true(ServiceActivity::hasRawPrepayment(['raw_prepaid_marker_count'=>'1','events'=>[]]));
