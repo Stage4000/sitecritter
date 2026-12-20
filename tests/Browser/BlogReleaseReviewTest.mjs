@@ -260,6 +260,26 @@ for (const width of [390, 1440]) {
         const savedSchedule = main.getByRole('region', { name: 'Scheduled release' });
         await savedSchedule.getByText(/This release is scheduled for/).waitFor();
         assert.deepEqual(await request({ op: 'delivery' }), initialDelivery);
+        const approval = await request({op:'synthetic-schedule-evidence',article:scheduled});
+        const postCount = posts.length;
+        const knownReason = /differs from the plan that was approved|The saved Blog release selection changed|differs from the approved release/;
+        for (const [mode,reason] of [
+            ['plan',/differs from the plan that was approved/],
+            ['selection',/The saved Blog release selection changed/],
+            ['candidate',/differs from the approved release/],
+            ['historical',null],
+        ]) {
+            const stored = await request({op:'synthetic-schedule-evidence',article:scheduled,mode,original:approval});
+            await openReview(scheduled);
+            await savedSchedule.getByText(/This schedule needs a fresh release review/).waitFor();
+            if (reason) await savedSchedule.getByText(reason).waitFor();
+            else assert.equal(await savedSchedule.getByText(knownReason).count(),0,'No inferred reason for historical needs-review status');
+            await tabTo(page,savedSchedule.getByRole('link',{name:'Review the planned time'}));
+            assert.deepEqual(await request({op:'synthetic-schedule-evidence',article:scheduled}),stored);
+            assert.deepEqual(await request({op:'delivery'}),initialDelivery);
+            assert.equal(posts.length,postCount);
+        }
+        await request({op:'synthetic-schedule-evidence',article:scheduled,mode:'restore',original:approval});
         await request({ op: 'set-synthetic-schedule-time', article: scheduled, past: true });
         await openReview(scheduled);
         await savedSchedule.getByText(/The planned time has passed/).waitFor();

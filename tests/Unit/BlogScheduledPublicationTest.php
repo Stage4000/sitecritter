@@ -87,6 +87,26 @@ return [
             }
         }
     },
+    'A newer Blog draft explains the stale schedule without mutating its saved approval' => static function () use ($scheduleApproval): void {
+        $fixture = new BlogCheckedPublicationFixture();
+        try {
+            [$article, , $due] = $scheduleApproval($fixture);
+            $fixture->app->blog()->saveDraft(1, 10, $article, ['title' => 'Changed story', 'body' => 'Private replacement.'], 1, 1);
+            $before = $fixture->pdo->query('SELECT * FROM website_blog_scheduled_releases')->fetch(PDO::FETCH_ASSOC);
+            $review = $fixture->blog->ownerReview(1, 10, 1, $article, 2, null, $due);
+            test_assert_same('needs_review', $review['schedule']['status']);
+            test_assert_same('draft_changed', $review['schedule']['reviewReason']);
+            test_assert_same(null, $review['schedulePlan']);
+            test_assert_same(null, $fixture->blog->selectedDelivery(1, 10));
+            test_assert_same($before, $fixture->pdo->query('SELECT * FROM website_blog_scheduled_releases')->fetch(PDO::FETCH_ASSOC));
+            test_assert_same(['selected' => 0, 'review' => 1], $fixture->blog->publishDueSchedules($due));
+            $after = $fixture->blog->ownerReview(1, 10, 1, $article, 2, null, $due);
+            test_assert_same('needs_review', $after['schedule']['status']);
+            test_assert_same(null, $after['schedule']['reviewReason']); // No persisted failure cause.
+        } finally {
+            $fixture->close();
+        }
+    },
     'Due schedules for the same Blog generation preserve the first selected release' => static function () use ($scheduleApproval): void {
         $fixture = new BlogCheckedPublicationFixture();
         try {

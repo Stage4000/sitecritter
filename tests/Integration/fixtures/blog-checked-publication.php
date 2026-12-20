@@ -62,6 +62,29 @@ try {
                 ['website_name' => $input['name'], 'accent_color' => $input['accent'], 'footer_text' => $input['footer']], 1),
             'publish-builder' => $fixture->publishBuilder(),
             'publish-due' => $fixture->blog->publishDueSchedules(new DateTimeImmutable($input['clock'])),
+            'synthetic-schedule-evidence' => (static function () use ($fixture, $input): array {
+                $query = $fixture->pdo->prepare('SELECT plan_version,expected_generation,release_id,status FROM website_blog_scheduled_releases WHERE article_id=?');
+                $query->execute([$input['article']]);
+                $saved = $query->fetch(PDO::FETCH_ASSOC);
+                if ($saved === false) { throw new RuntimeException('Synthetic schedule is missing.'); }
+                if (isset($input['mode'])) {
+                    $values = $input['original'] ?? $saved;
+                    $values = match ($input['mode']) {
+                        'plan' => array_replace($values, ['plan_version' => (int) $values['plan_version'] + 1]),
+                        'selection' => array_replace($values, ['expected_generation' => (int) $values['expected_generation'] + 1]),
+                        'candidate' => array_replace($values, ['release_id' => str_repeat('0', 64)]),
+                        'historical' => array_replace($values, ['status' => 'needs_review']),
+                        'restore' => $values,
+                        default => throw new RuntimeException('Unknown schedule fixture mode.'),
+                    };
+                    $update = $fixture->pdo->prepare('UPDATE website_blog_scheduled_releases SET plan_version=?,expected_generation=?,release_id=?,status=? WHERE article_id=?');
+                    $update->execute([$values['plan_version'],$values['expected_generation'],$values['release_id'],$values['status'],$input['article']]);
+                    $query->execute([$input['article']]);
+                    $saved = $query->fetch(PDO::FETCH_ASSOC);
+                    if ($saved === false) { throw new RuntimeException('Synthetic schedule disappeared.'); }
+                }
+                return $saved;
+            })(),
             'set-synthetic-schedule-time' => (static function () use ($fixture, $input): bool {
                 $local = ($input['past'] ?? false) === true ? '2020-05-05T10:05' : '2099-05-05T10:05';
                 $due = str_replace('T', ' ', $local) . ':00';
