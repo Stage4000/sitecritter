@@ -159,7 +159,10 @@ final class StoreEstimatesController
         catch (DomainException $error) {
             return $this->invalid($request, $action, $service, $id, $entry, $error->getMessage());
         } catch (Throwable) {
-            return $this->recovery($service, $id, $entry, 'We could not confirm the save. Check the saved working estimate and its copy history before trying again.', 503);
+            $notice = $action === 'create'
+                ? 'We could not confirm the save. Check the estimates list before trying again.'
+                : 'We could not confirm the save. Check the saved working estimate and its copy history before trying again.';
+            return $this->recovery($service, $id, $entry, $notice, 503);
         }
     }
 
