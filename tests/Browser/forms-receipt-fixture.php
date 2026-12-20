@@ -154,7 +154,7 @@ try {
                 $submission->execute(['id' => $id, 'page' => $fixture->contactPageId,
                     'name' => (string)($input['seedInboxNames'][$id] ?? ($id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id)),
                     'email' => 'sample-visitor@example.test', 'phone' => (string)($input['seedInboxPhones'][$id] ?? '555-0100'),
-                    'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
+                    'message' => (string)($input['seedInboxMessages'][$id] ?? ("First message line\n" . str_repeat('LongMessageWord', 32)))]);
             }
             if ($input['seedOneReviewed'] ?? false) {
                 $database->exec('UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id=27');

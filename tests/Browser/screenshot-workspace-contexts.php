@@ -101,6 +101,15 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       $data['title']='Workshop guide';$data['pageBody']='Synthetic private guide content.';$data['pagePath'].='/1';
     }
     if(str_contains($view,'message'))$data['workspaceSection']='messages';
+    if ($view === 'customer/messages-index') {
+        $data['directMessageOwner'] = true;
+        $data['messages'] = [[
+            'id' => $message['id'], 'inbox_revision' => $message['inbox_revision'], 'inbox_reviewed_at' => null,
+            'submitted_name' => $message['submitted_name'], 'created_at' => $message['created_at'],
+            'page_title' => $message['page_title'], 'email_state' => $message['email_state'],
+            'message_preview' => $message['submitted_message'],
+        ]];
+    }
     if($view==='customer/message-detail')$data['message']=$message;
     if($view==='customer/blog-layout'){
       $data['layoutSnapshot']=App\Services\BlogLayoutSnapshot::scoped(App\Services\BlogLayoutSnapshot::receipt($data['blogLayout']),'1:1:10:20');
