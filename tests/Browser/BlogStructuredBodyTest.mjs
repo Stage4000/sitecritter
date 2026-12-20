@@ -144,8 +144,45 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         const publicHtml = Buffer.from(selected.selected.files['blog/a-native-planning-guide/index.html'], 'base64').toString('utf8');
         assert.match(publicHtml, /<h2>A meaningful heading<\/h2>/); assert.match(publicHtml, /<ul><li>First authored item/); assert.match(publicHtml, /Keep this exact caption/);
         assert.equal(JSON.parse(selected.selected.manifestJson).format, 4);
+        await preview.goto(origin + base + '/1/versions/3');
+        await preview.getByText(/Opening this page does not change your current draft or verify what is published/).waitFor();
+        const reviewed = await fixture({path:base + '/1/versions/3'});
+        assert.deepEqual(reviewed.state,selected.state);
+        assert.deepEqual(reviewed.selected,selected.selected);
     });
 }
+
+test('private saved Blog versions explain exactly which image positions block restore without JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture, requests } = await environment(t, 320, false);
+    const initial = await fixture({path: base + '/1/versions/1', seedVersionPhotoCases: true});
+    const guidance = page.locator('[data-version-photo-guidance]');
+    const restore = page.getByRole('button',{name:'Restore as a new draft',exact:true});
+    const neutral = page.getByText(/Opening this page does not change your current draft or verify what is published/);
+    const expectations = [
+        /^The cover photo is unavailable/,
+        /^One or more photos in the article body are unavailable/,
+        /^The cover photo and one or more photos in the article body are unavailable/,
+        null,
+    ];
+    for (const [index, expected] of expectations.entries()) {
+        const path = base + '/' + (index + 1) + '/versions/1';
+        assert.equal((await page.goto(origin + path)).status(),200);
+        await neutral.waitFor();
+        const textLink = page.getByRole('link',{name:'Download text from version 1',exact:true});
+        assert.equal(await textLink.getAttribute('href'),path+'/download');
+        if (expected) {
+            assert.match(await guidance.innerText(),expected);
+            assert.match(await guidance.innerText(),/still download its text below/);
+            assert.equal(await restore.count(),0);
+        } else {
+            assert.equal(await guidance.count(),0);
+            assert.equal(await restore.isEnabled(),true);
+        }
+        await fits(page);
+        assert.deepEqual(requests.findLast(record=>record.path===path).response.state,initial.state);
+    }
+    assert.equal(requests.some(record=>record.method!=='GET'),false);
+});
 
 test('stale native composition and failed saves retain every body field and never overwrite peer content', { timeout: 60000 }, async t => {
     const { page, fixture } = await environment(t, 320, false);
