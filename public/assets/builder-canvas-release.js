@@ -160,7 +160,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         if (!base || !panel.open) return update();
         website.disabled = true;
         try {
-            const {openWebsitePreview} = await import('./builder-website-preview.js?v=1');
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=4');
             if (!panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,

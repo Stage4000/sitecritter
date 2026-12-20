@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerDeviceReviewCases} from './builder-website-device-cases.mjs';
 import {registerReleaseImpactCases} from './builder-release-impact-cases.mjs';
 import {registerReleaseGalleryCases} from './builder-release-gallery-cases.mjs';
 
@@ -32,6 +33,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
         return {call, page, requests, dialog, control, frame, start, ready};
     }
 
+    registerDeviceReviewCases({test, session, origin, base, review, endpoint, token});
     registerReleaseGalleryCases({test, session, origin, base, save, review, endpoint, token});
     registerReleaseImpactCases({test, session, fixture, mount, origin, base, save, review, endpoint, token});
 

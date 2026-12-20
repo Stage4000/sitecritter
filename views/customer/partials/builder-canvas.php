@@ -26,7 +26,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-website-preview.css?v=2">
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
             <option value="<?= e($destinationPath) ?>"><?= e($destinationLabel) ?> · <?= e($destinationPath) ?></option>

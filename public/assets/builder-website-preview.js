@@ -1,4 +1,5 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=5';
+import {previewFrame} from './builder-canvas-preview.js?v=6';
+import {websiteDevices} from './builder-website-devices.js?v=1';
 import {websiteSnapshot} from './builder-website-document.js?v=1';
 
 // The editor pins a saved revision. The release gallery and its full-screen
@@ -50,18 +51,17 @@ export function openWebsitePreview(options) {
     const next = find('[data-website-next]');
     const note = find('[data-website-note]');
     const edit = find('[data-website-edit]');
-    const sizes = [...dialog.querySelectorAll('[data-website-size]')];
+    const devices = websiteDevices(dialog, startWidth, options.startCompared);
     const observer = new ResizeObserver(resize);
     const rows = new Map();
     const history = [];
     let position = -1;
-    let width = startWidth;
     let returnTo = trigger;
     let site, request, frame, timer, tour;
 
     function resize() {
         if (!dialog.open || workspace.hidden) return;
-        find('[data-website-width]').textContent = fitPreview(viewport, width);
+        devices.resize();
         if (workspace.hasAttribute('data-list-open') && !toggle.getClientRects().length) showPages(false);
     }
     function showPages(open) {
@@ -79,6 +79,7 @@ export function openWebsitePreview(options) {
         edit.hidden = true;
         tour?.controls.remove();
         tour = null;
+        devices.reset();
         viewport.replaceChildren();
         frame = null;
         site?.dispose();
@@ -184,7 +185,7 @@ export function openWebsitePreview(options) {
             if (!anchor) return;
             event.preventDefault();
             const target = links[Number(anchor.dataset.previewLink)];
-            if (target) visit(target, true);
+            if (target) visit(target, true, doc === find('.wpv-phone iframe')?.contentDocument);
             else note.textContent = 'This destination is outside the preview.';
         }
         doc.addEventListener('click', follow);
@@ -193,8 +194,9 @@ export function openWebsitePreview(options) {
             shortcuts(event);
         });
     }
-    function display(entry, focus) {
-        const {page, fragment, redirected, top} = entry;
+    function display(entry, focus, fromPhone = false) {
+        const {page, fragment, redirected, mark} = entry;
+        devices.reset();
         clearTimeout(timer);
         edit.hidden = true;
         viewport.setAttribute('aria-busy', 'true');
@@ -214,13 +216,23 @@ export function openWebsitePreview(options) {
                 const anchor = fragment && doc.getElementById(fragment);
                 const change = tour?.show(entry, doc);
                 const target = change?.target || anchor || main;
-                if (focus) {
+                let focusPhone = focus && devices.focusPhone(fromPhone);
+                if (focus && !focusPhone) {
                     target.tabIndex = -1;
                     target.focus({preventScroll: true});
                 }
-                if (top !== undefined) doc.defaultView.scrollTo(0, top);
-                else if (change) change.reveal();
+                if (change) change.reveal();
                 else if (anchor) anchor.scrollIntoView({block: 'start'});
+                devices.attach(incoming, mark, change?.target || anchor, (other, visible) => {
+                    wire(other, links);
+                    const highlight = tour?.show(entry, other);
+                    if (focusPhone && visible) {
+                        const mirror = highlight?.target || (fragment && other.getElementById(fragment)) || other.querySelector('main');
+                        mirror.tabIndex = -1;
+                        mirror.focus({preventScroll: true});
+                    }
+                    focusPhone = false;
+                });
                 note.textContent = change ? change.description
                     : fragment && !anchor ? 'This section could not be found on ' + page.title + '.'
                     : redirected ? 'Redirected to ' + page.title : page.title;
@@ -236,17 +248,17 @@ export function openWebsitePreview(options) {
     }
     function remember() {
         if (position >= 0 && viewport.getAttribute('aria-busy') === 'false') {
-            history[position].top = frame.contentWindow.scrollY;
+            history[position].mark = devices.position();
         }
     }
-    function visit(target, focus = false) {
+    function visit(target, focus = false, fromPhone = false) {
         showPages(false);
         remember();
         history.splice(position + 1);
         history.push({...target});
         if (history.length > 100) history.shift();
         position = history.length - 1;
-        display(history[position], focus);
+        display(history[position], focus, fromPhone);
     }
     function move(offset) {
         const to = position + offset;
@@ -293,12 +305,12 @@ export function openWebsitePreview(options) {
             const start = startId ? site.pages.find(page => page.id === startId) : site.home;
             if (!start) return fail(409);
             tour = options.createTour?.(site.pages, visit);
-            if (tour) viewport.before(tour.controls);
+            if (tour) find('.wpv-surfaces').before(tour.controls);
             drawPages();
             find('[data-website-host]').textContent = site.host;
             message.hidden = true;
             workspace.hidden = false;
-            observer.observe(viewport);
+            observer.observe(find('.wpv-surfaces'));
             visit(tour?.first ?? {page: start});
         } catch (error) {
             if (dialog.open && pending === request) fail(error.status);
@@ -346,14 +358,6 @@ export function openWebsitePreview(options) {
         const page = site.pages.find(item => !visited.has(item.id));
         if (page) visit({page}, true);
     });
-    function chooseWidth(size) {
-        width = size;
-        for (const item of sizes) item.setAttribute('aria-pressed', String(width === item.dataset.websiteSize));
-        resize();
-        if (tour && viewport.getAttribute('aria-busy') === 'false') tour.show(history[position], frame.contentDocument)?.reveal();
-    }
-    for (const button of sizes) button.addEventListener('click', () => chooseWidth(button.dataset.websiteSize));
-    chooseWidth(startWidth);
     dialog.addEventListener('keydown', shortcuts);
     dialog.addEventListener('cancel', event => { event.preventDefault(); leave(); });
     signal?.addEventListener('abort', leave, {once: true});

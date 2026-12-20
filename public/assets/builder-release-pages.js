@@ -1,5 +1,5 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=5';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=3';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=4';
 
 // Read only fixed area names and current page IDs. Keep this walk-through
 // local to the checked release. The editor uses the same viewer without it.
@@ -81,6 +81,7 @@ function setupReview(launch) {
     if (!list) return;
     const status = find('.release-view-status');
     const views = find('[data-release-views]');
+    const compare = find('[data-release-compare]');
     const search = find('input[type=search]');
     const changed = find('.release-filter input');
     const empty = find('.release-filter-empty');
@@ -107,7 +108,8 @@ function setupReview(launch) {
     function preview(trigger, page, createTour) {
         viewer = new AbortController();
         openWebsitePreview({
-            root, trigger, ...source, createTour, visited, signal: viewer.signal, startId: page, startWidth: page && size !== 'list' ? size : 'fit',
+            root, trigger, ...source, createTour, visited, signal: viewer.signal,
+            startId: page, startWidth: page && size !== 'list' ? size : 'fit', startCompared: trigger === compare,
             onView(id) {
                 find('#release-page-' + id + ' .release-viewed').hidden = false;
                 count.hidden = false;
@@ -127,6 +129,8 @@ function setupReview(launch) {
     }
     launch.hidden = false;
     launch.addEventListener('click', () => preview(launch));
+    compare.hidden = false;
+    compare.addEventListener('click', () => preview(compare));
     const changes = find('[data-review-changes]');
     if (changes) {
         const template = find('[data-review-tour]');
