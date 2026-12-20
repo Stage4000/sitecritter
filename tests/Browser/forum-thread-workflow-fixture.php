@@ -15,6 +15,8 @@ forum_reply_fixture_schema($pdo);
 echo "{\"ready\":true}\n";
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    if (($input['failReport'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_report BEFORE INSERT ON forum_thread_reports BEGIN SELECT RAISE(ABORT,'fixture report storage failure'); END"); }
+    if (($input['failReport'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_report'); }
     if (($input['failDecision'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_decision BEFORE INSERT ON forum_reply_decisions BEGIN SELECT RAISE(ABORT,'fixture decision failure'); END"); }
     if (($input['failDecision'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_decision'); }
     if (($input['failReply'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END"); }

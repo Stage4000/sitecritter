@@ -65,7 +65,9 @@ $submittedDecision = match ($submittedAction) {
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
             <p class="mb-0"><?= e($notice) ?></p>
-            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($reportPagePath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a><?php endif; ?>
+            <?php if ($newReport && !$currentStatus): ?>
+                <a class="site-link mt-2" href="<?= e($queueReturnPath) ?>" target="_blank" rel="noopener">Check owner reports in a new tab</a>
+            <?php elseif ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($reportPagePath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a><?php endif; ?>
         </div>
     <?php endif; ?>
 
