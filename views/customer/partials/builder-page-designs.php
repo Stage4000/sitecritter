@@ -1,5 +1,6 @@
 <?php
-$designs = \App\Services\BuilderPageDesigns::directory();
+$designs = \App\Services\BuilderPageDesigns::directory(includeSections: true);
+$sectionLabels = \App\Services\BuilderPageDesigns::SECTION_LABELS;
 $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
 ?>
 <details class="page-designs mb-4"<?= !$website['pages'] ? ' open' : '' ?>>
@@ -8,7 +9,21 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
         <span class="design-count"><?= count($designs) ?> designs</span>
     </summary>
     <div class="design-body">
-        <p>Preview a complete page with your site name. Choose a design to make your own draft.</p>
+        <p>See your site name in each design. Every section is editable.</p>
+        <div class="design-search" hidden>
+            <label>
+                <span class="visually-hidden">Search designs</span>
+                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input class="form-control" type="search" placeholder="Industry or goal" maxlength="120" autocomplete="off" aria-controls="builder-design-results">
+            </label>
+            <select class="form-select" aria-label="Includes section" aria-controls="builder-design-results">
+                <option value="">Any section</option>
+                <?php foreach ($sectionLabels as $type => $label): ?>
+                    <option value="<?= e($type) ?>"><?= e($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="button" data-clear-designs disabled>Clear filters</button>
+        </div>
         <div class="design-picker" hidden>
             <div role="group" aria-label="Show designs">
                 <button type="button" data-show="all" aria-pressed="true">All designs</button>
@@ -16,12 +31,29 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
                 <button type="button" data-show="illustration" aria-pressed="false">Illustrations</button>
                 <button type="button" data-show="picks" aria-pressed="false" disabled>Shortlist <span>0</span></button>
             </div>
-            <p role="status" class="small mb-0">Shortlist designs to compare them on this page.</p>
+            <p role="status" class="small mb-0" aria-atomic="true"></p>
         </div>
-        <div class="design-shelf">
+        <div class="design-pair" hidden>
+            <div class="design-pair-art" aria-hidden="true"><span></span><span></span></div>
+            <div class="design-pair-info">
+                <strong>Compare two designs</strong>
+                <span>Check layouts on desktop and phone before you start.</span>
+            </div>
+            <button type="button" data-compare-designs aria-haspopup="dialog">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="8" height="16" rx="2"/><rect x="14" y="4" width="8" height="16" rx="2"/></svg>
+                Compare designs
+            </button>
+        </div>
+        <div class="design-no-match" hidden>
+            <strong>No designs match these filters.</strong>
+            <p>Try a different section or search term. Your shortlist stays here.</p>
+            <button type="button" data-show-all-designs>Show all designs</button>
+        </div>
+        <div class="design-shelf" id="builder-design-results">
             <?php foreach ($designs as $designKey => $design): ?>
                 <?php $designPath = $createPath . '?design=' . rawurlencode($designKey); ?>
-                <article data-page-design="<?= e($designKey) ?>" data-art="<?= e($design['art']) ?>">
+                <article data-page-design="<?= e($designKey) ?>" data-art="<?= e($design['art']) ?>"
+                         data-sections="<?= e(implode(' ', $design['sections'] ?? [])) ?>">
                     <a class="design-preview" href="<?= e($designPath) ?>&amp;design_preview=1" target="_blank" rel="noopener"
                        aria-label="Preview <?= e($design['title']) ?> (new tab)">
                         <span class="design-still" aria-hidden="true" style="--still: url('/assets/builder-demos/start-<?= e($designKey) ?>.webp')"></span>
@@ -51,60 +83,29 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
         </div>
     </div>
 </details>
+<template id="builder-design-tools">
+    <?php
+        $compareDesigns = $designs;
+        $compareInBuilder = true;
+        require dirname(__DIR__, 2) . '/public/partials/design-comparison.php';
+    ?>
+    <script type="module" src="/assets/builder-design-picker.js?v=1"></script>
+</template>
 <script>
 (() => {
     const gallery = document.querySelector('.page-designs');
+    const tools = document.getElementById('builder-design-tools');
     for (const link of document.querySelectorAll('[data-show-designs]')) {
         link.addEventListener('click', () => { gallery.open = true; });
     }
-
-    // These are temporary choices in this view. Nothing is written to a
-    // customer's account, browser storage or URL when they compare designs.
-    const picker = gallery.querySelector('.design-picker');
-    const filters = Array.from(picker.querySelectorAll('[data-show]'));
-    const shortlist = picker.querySelector('[data-show="picks"]');
-    const status = picker.querySelector('[role="status"]');
-    const cards = Array.from(gallery.querySelectorAll('[data-page-design]'));
-    const picks = new Set();
-    let filter = 'all';
-
-    function update() {
-        if (filter === 'picks' && !picks.size) filter = 'all';
-        shortlist.disabled = !picks.size;
-        shortlist.querySelector('span').textContent = String(picks.size);
-        for (const button of filters) button.setAttribute('aria-pressed', String(button.dataset.show === filter));
-        let shown = 0;
-        for (const card of cards) {
-            card.hidden = filter === 'picks' ? !picks.has(card) : filter !== 'all' && filter !== card.dataset.art;
-            if (!card.hidden) ++shown;
-        }
-        gallery.dataset.show = filter;
-        status.textContent = shown + (shown === 1 ? ' design shown. ' : ' designs shown. ')
-            + (picks.size ? picks.size + ' shortlisted until you leave this page.' : 'Shortlist designs to compare them here.');
+    // On existing sites the gallery starts collapsed. Leave the comparison
+    // markup, local assets and preview artwork idle until it first opens.
+    function activate() {
+        if (!gallery.open) return;
+        gallery.removeEventListener('toggle', activate);
+        tools.replaceWith(document.importNode(tools.content, true));
     }
-
-    for (const button of filters) button.addEventListener('click', () => {
-        filter = button.dataset.show;
-        update();
-    });
-    for (const [position, card] of cards.entries()) {
-        const pick = card.querySelector('[data-pick]');
-        pick.hidden = false;
-        pick.addEventListener('click', () => {
-            const removing = picks.delete(card);
-            if (!removing) picks.add(card);
-            pick.setAttribute('aria-pressed', String(!removing));
-            pick.title = removing ? 'Shortlist this design' : 'Remove from shortlist';
-            update();
-            if (card.hidden) {
-                const remaining = cards.filter(item => !item.hidden);
-                const next = remaining.find(item => cards.indexOf(item) > position) ?? remaining[remaining.length - 1];
-                next.querySelector('[data-pick]').focus();
-            } else if (removing && !picks.size) {
-                pick.focus();
-            }
-        });
-    }
-    picker.hidden = false;
+    gallery.addEventListener('toggle', activate);
+    activate();
 })();
 </script>

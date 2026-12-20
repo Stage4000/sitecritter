@@ -159,220 +159,16 @@
         studio.querySelector('.sample-tools').hidden = false;
     }
 
-    // The single preview and both comparison panes use exactly the same
-    // read-only document checks. Each pane owns its request and timeout.
-    function previewPane(host, action, onReady) {
-        const slot = host.querySelector('[data-gallery-frame]');
-        const notice = host.querySelector('.gallery-notice');
-        const status = notice.querySelector('[role=status]');
-        const dialog = host.closest('dialog');
-        let timeout;
-        let card;
-
-        function clear() {
-            clearTimeout(timeout);
-            slot.replaceChildren();
-            action.disabled = true;
-        }
-
-        function load(next) {
-            clear();
-            card = next;
-            const title = titleOf(card);
-            const frame = document.createElement('iframe');
-            frame.setAttribute('sandbox', 'allow-same-origin');
-            frame.referrerPolicy = 'no-referrer';
-            frame.title = title + ' · Sample page';
-            frame.hidden = true;
-            notice.hidden = false;
-            status.textContent = 'Loading preview…';
-            const retry = notice.querySelector('button');
-            retry.hidden = true;
-            function unavailable() {
-                if (!slot.contains(frame)) return;
-                clear();
-                retry.hidden = false;
-                status.textContent = 'Preview unavailable. Try again or choose another design.';
-            }
-            frame.addEventListener('load', () => {
-                if (!slot.contains(frame)) return;
-                const doc = frame.contentDocument;
-                if (!doc || doc.URL !== next.href || doc.querySelector('.brand')?.textContent !== title ||
-                    doc.querySelectorAll('main [data-builder-block]').length !== typesOf(next).length ||
-                    doc.querySelector('script, form, iframe, object, embed') ||
-                    [...doc.images].some(image => image.complete && !image.naturalWidth)) {
-                    unavailable();
-                    return;
-                }
-                clearTimeout(timeout);
-                doc.querySelector('.preview-banner')?.remove();
-                doc.querySelectorAll('a:not([href^="#"])').forEach(link => link.removeAttribute('href'));
-                doc.querySelectorAll('input, textarea, select, button').forEach(control => { control.disabled = true; });
-                doc.addEventListener('keydown', event => {
-                    if (event.key === 'Escape' && dialog.open) {
-                        event.preventDefault();
-                        dialog.close();
-                    }
-                });
-                notice.hidden = true;
-                frame.hidden = false;
-                action.disabled = false;
-                onReady(next);
-            });
-            timeout = setTimeout(unavailable, 15000);
-            frame.src = card.href;
-            slot.append(frame);
-        }
-
-        notice.querySelector('button').addEventListener('click', () => {
-            (host.querySelector('select') || dialog.querySelector('[data-gallery-close]')).focus();
-            load(card);
-        });
-        return {load, clear, current: () => card};
-    }
-
     const titleOf = card => card.querySelector('strong').textContent;
     const typesOf = card => card.dataset.sections.split(' ');
 
-    function comparison(dialog, cards, choose) {
-        const close = dialog.querySelector('[data-compare-close]');
-        const sizes = dialog.querySelectorAll('[data-compare-size]');
-        const note = dialog.querySelector('[data-compare-note]');
-        const jump = dialog.querySelector('[data-compare-jump]');
-        const switches = dialog.querySelectorAll('[data-compare-switch]');
-        const narrow = matchMedia('(max-width: 47.99rem)');
-        const entries = new Map(cards.map(card => [card.dataset.startDesign, card]));
-        let size = 'fit';
-        let active = 0;
-
-        const panes = Array.from(dialog.querySelectorAll('[data-compare-side]'), (host, index) => {
-            const select = host.querySelector('select');
-            const keep = host.querySelector('[data-compare-keep]');
-            const slot = host.querySelector('[data-gallery-frame]');
-            const preview = previewPane(host, keep, refresh);
-            const card = preview.current;
-            select.addEventListener('change', () => {
-                const next = entries.get(select.value);
-                if (!next || next === panes[1 - index].card()) {
-                    select.value = card().dataset.startDesign;
-                    return;
-                }
-                preview.load(next);
-                refresh();
-            });
-            keep.addEventListener('click', () => {
-                if (!keep.disabled && entries.get(select.value) === card()) choose(card(), note);
-            });
-            switches[index].addEventListener('click', () => {
-                active = index;
-                arrange();
-            });
-            return {host, select, keep, slot, card, preview};
-        });
-
-        function refresh() {
-            note.textContent = 'Keep a design in this tab to use it in Builder after signup.';
-            for (const [index, pane] of panes.entries()) {
-                const name = titleOf(pane.card());
-                switches[index].querySelector('span').textContent = name;
-                pane.keep.setAttribute('aria-label', 'Keep & see plans · ' + name);
-                for (const option of pane.select.options) {
-                    option.disabled = option.value === panes[1 - index].select.value;
-                }
-            }
-            jump.disabled = panes.some(pane => pane.keep.disabled);
-            for (const option of jump.options) {
-                const shared = !option.value || panes.every(pane => typesOf(pane.card()).includes(option.value));
-                option.hidden = option.disabled = !shared;
-            }
-            jump.value = '';
-        }
-
-        function arrange() {
-            if (!dialog.open) return;
-            for (const [index, {slot, host}] of panes.entries()) {
-                // Keep both pages at the same measurable width so a jump also
-                // reaches the right section in the inactive mobile preview.
-                host.inert = narrow.matches && index !== active;
-                switches[index].setAttribute('aria-pressed', String(index === active));
-                const available = slot.clientWidth;
-                if (!available) continue;
-                // The page reflows at the requested device width. Only the
-                // resulting view is scaled, so the two sides use the same scale.
-                const width = narrow.matches || size === 'fit' ? Math.max(320, available) : Number(size);
-                const scale = Math.min(available / width, 1);
-                slot.style.setProperty('--compare-width', width + 'px');
-                slot.style.setProperty('--compare-height', Math.floor(slot.clientHeight / scale) + 'px');
-                slot.style.setProperty('--compare-scale', String(scale));
-            }
-        }
-
-        const observer = new ResizeObserver(arrange);
-        narrow.addEventListener('change', () => {
-            const focused = panes.findIndex(({host}) => host.contains(document.activeElement));
-            if (focused >= 0) active = focused;
-            arrange();
-        });
-
-        function align(section) {
-            const view = section.ownerDocument.defaultView;
-            view.scrollTo({top: section.getBoundingClientRect().top + view.scrollY, behavior: 'instant'});
-        }
-
-        sizes.forEach(button => button.addEventListener('click', () => {
-            // Keep a section aligned across device changes, without resetting
-            // either pane if the visitor has scrolled away from that section.
-            const anchored = panes.map(({slot}) => {
-                const doc = slot.querySelector('iframe')?.contentDocument;
-                return [...(doc?.querySelectorAll('main [data-builder-block]') ?? [])]
-                    .find(section => Math.abs(section.getBoundingClientRect().top) < 1);
-            });
-            size = button.dataset.compareSize;
-            sizes.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-            arrange();
-            anchored.filter(Boolean).forEach(align);
-        }));
-
-        jump.addEventListener('change', () => {
-            const type = jump.value;
-            jump.value = '';
-            if (!type || jump.disabled) return;
-            for (const pane of panes) {
-                const index = typesOf(pane.card()).indexOf(type);
-                const doc = pane.slot.querySelector('iframe')?.contentDocument;
-                const section = doc?.querySelectorAll('main [data-builder-block]')[index];
-                if (!section) continue;
-                if (index) align(section);
-                else doc.defaultView.scrollTo({top: 0, behavior: 'instant'});
-            }
-        });
-
-        close.addEventListener('click', () => dialog.close());
-        dialog.addEventListener('close', () => {
-            if (dialog.open) return;
-            observer.disconnect();
-            panes.forEach(pane => pane.preview.clear());
-        });
-
-        return (first, second) => {
-            active = 0;
-            dialog.showModal();
-            dialog.scrollTop = 0;
-            for (const [index, pane] of panes.entries()) {
-                const card = index ? second : first;
-                pane.select.value = card.dataset.startDesign;
-                pane.preview.load(card);
-                observer.observe(pane.slot);
-            }
-            refresh();
-            arrange();
-        };
-    }
-
-    function gallery() {
+    async function gallery() {
         const shelf = document.querySelector('#page-designs');
         const viewer = shelf?.querySelector('.gallery-viewer');
         if (!viewer?.showModal) return;
+        const tools = await import('./design-comparison.js?v=1').catch(() => null);
+        if (!tools) return;
+        const {previewPane, comparison} = tools;
         const cards = [...shelf.querySelectorAll('[data-start-design]')];
         const toggle = shelf.querySelector('[data-gallery-toggle]');
         const filter = shelf.querySelector('.gallery-filter');
@@ -471,11 +267,15 @@
         const preview = previewPane(viewer, keep, () => {
             note.textContent = 'Keep this design in this tab for your first page.';
         });
-        const openPair = comparison(compare, cards, choose);
+        const records = new Map(cards.map(card => [card, {
+            key: card.dataset.startDesign, href: card.href, title: titleOf(card), sections: typesOf(card), card,
+        }]));
+        const openPair = comparison(compare, [...records.values()], (design, status) => choose(design.card, status));
         function compareWith(card) {
             const results = matches();
             const pool = results.length > 1 ? results : cards;
-            openPair(card, pool[(pool.indexOf(card) + 1) % pool.length]);
+            const other = pool[(pool.indexOf(card) + 1) % pool.length];
+            openPair(records.get(card), records.get(other));
         }
 
         function show(card) {
@@ -486,7 +286,7 @@
             viewer.querySelector('h3').textContent = titleOf(card);
             viewer.querySelectorAll('[data-gallery-step]').forEach(button => { button.disabled = designs.length < 2; });
             note.textContent = '';
-            preview.load(card);
+            preview.load(records.get(card));
         }
 
         for (const card of cards) {

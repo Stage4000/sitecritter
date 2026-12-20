@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import {registerBuilderComparison} from './builder-design-comparison-cases.mjs';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 
 export function registerDesignCases({test, fixture, mount, origin, publicOrigin, base}) {
+    registerBuilderComparison({test, fixture, mount, origin, base, editAndPublish});
     const create = base + '/pages/create';
     const widths = [320, 390, 768, 1200, 1440];
 

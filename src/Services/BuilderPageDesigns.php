@@ -12,9 +12,14 @@ use RuntimeException;
  */
 final class BuilderPageDesigns
 {
+    /** Shared section filters in the public and signed-in design galleries. */
+    public const SECTION_LABELS = [
+        'pricing' => 'Pricing', 'faq' => 'FAQ', 'process' => 'How it works',
+        'facts' => 'Key facts', 'features' => 'Features', 'cards' => 'Service cards',
+    ];
+
     /**
-     * Only the public gallery needs section order. Other pickers can list the
-     * designs without building their compositions.
+     * Only galleries with section filters need to build the compositions.
      *
      * @return array<string,array{label:string,title:string,description:string,accent:string,art:string,sections?:list<string>}>
      */
