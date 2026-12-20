@@ -25,6 +25,18 @@ export function siteStore(form, identity, part) {
                 typeof page.title !== 'string' || pages.has(page.id)) return false;
             pages.add(page.id);
         }
+        const sections = new Set();
+        if (part === 'header') {
+            if (!Array.isArray(snapshot.sections) || !Number.isInteger(snapshot.sectionLimit) || snapshot.sectionLimit < 1) return false;
+            const paths = new Map(snapshot.pages.map(page => [page.id, page.path.replace(/\/?$/, '/')]));
+            for (const section of snapshot.sections) {
+                if (!text(section?.id) || !text(section.title) || !section.title || !text(section.heading) || !text(section.kind)) return false;
+                const match = /^([1-9]\d{0,18})#(contact|section-[a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(section.id);
+                if (!match || match[2].length > 56 || !paths.has(match[1]) || sections.has(section.id) ||
+                    section.path !== paths.get(match[1]) + '#' + match[2]) return false;
+                sections.add(section.id);
+            }
+        }
         const design = snapshot.design;
         if (part === 'styles') {
             return pages.size === 0 && design && Object.keys(design).length === 6 &&
@@ -35,10 +47,12 @@ export function siteStore(form, identity, part) {
                 ['narrow','standard','wide'].includes(design.width);
         }
         if (!design || !['paper','ink','color'].includes(design.tone) || !/^#[\da-f]{6}$/.test(design.color) ||
-            (design.action !== '' && !pages.has(design.action)) || !Array.isArray(design.items)) return false;
+            !Array.isArray(design.items) || (design.action !== '' && !pages.has(design.action) &&
+                !(sections.has(design.action) && design.items.some(item => item?.id === design.action)))) return false;
+        const count = sections.size;
         let root = '';
         for (const item of design.items) {
-            if (!text(item?.label) || !pages.delete(item.id)) return false;
+            if (!text(item?.label) || (!pages.delete(item.id) && !sections.delete(item.id))) return false;
             if (part !== 'header') continue;
             if (Object.hasOwn(item, 'parent')) {
                 if (!root || item.parent !== root || root === design.action || item.id === design.action) return false;
@@ -58,11 +72,11 @@ export function siteStore(form, identity, part) {
             return links === null || (Array.isArray(links) && links.length <= 10 &&
                 links.every(link => text(link?.label) && text(link.url) && /^https?:\/\//i.test(link.url)));
         }
-        return typeof snapshot.logoUnavailable === 'boolean' && pages.size === 0 &&
+        return typeof snapshot.logoUnavailable === 'boolean' && pages.size === 0 && count - sections.size <= snapshot.sectionLimit &&
             ['original','studio','journal','island'].includes(design.layout) &&
             ['text','initials','logo','logo-only'].includes(design.mark) && text(design.brand) &&
             text(design.logo) && text(design.notice) && (design.mark.startsWith('logo') ? local.test(design.logo) : design.logo === '') &&
-            (design.noticePage === '' || (design.notice && design.items.some(item => item.id === design.noticePage)));
+            (design.noticePage === '' || (design.notice && id(design.noticePage) && design.items.some(item => item.id === design.noticePage)));
     }
 
     async function request(signal, snapshot, design, {target, reviewed} = {}) {

@@ -14,8 +14,10 @@ use RuntimeException;
  * each editor owns. They never update a page revision.
  *
  * @phpstan-import-type MenuLink from BuilderSiteHeader
+ * @phpstan-import-type SectionLink from BuilderMenuSections
+ * @phpstan-type EditableSite array{id:int|string,service_id:int,name:string,theme_json:mixed,rows:list<array<mixed>>,pages:list<MenuLink>}
  * @phpstan-type Target array{id:string,revision:string,title:string,path:string,hidden:bool}
- * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,design:array<string,mixed>,logoUnavailable?:bool,headerColor?:string,previews?:list<Target>}
+ * @phpstan-type Snapshot array{identity:string,version:string,name:string,pages:list<MenuLink>,sections?:list<SectionLink>,sectionLimit?:int,design:array<string,mixed>,logoUnavailable?:bool,headerColor?:string,previews?:list<Target>}
  */
 final class BuilderSiteDesignEditor
 {
@@ -158,9 +160,10 @@ final class BuilderSiteDesignEditor
             } elseif ($edit instanceof BuilderSiteHeader && $edit->layout !== 'original') {
                 $requested = array_column($edit->items, 'id');
                 $available = array_column($before['pages'], 'id');
-                sort($requested, SORT_STRING);
-                sort($available, SORT_STRING);
-                if ($requested !== $available) {
+                // Every visible page is retained exactly once. Sections are optional
+                // and must still be offered by the locked, site-local revisions.
+                $sections = array_column($before['sections'] ?? [], 'id');
+                if (array_diff($available, $requested) || array_diff($requested, $available, $sections)) {
                     throw new InvalidArgumentException('The site menu has changed. Reopen the header to see the saved pages.');
                 }
                 if ($after['logoUnavailable'] ?? true) {
@@ -182,7 +185,7 @@ final class BuilderSiteDesignEditor
         });
     }
 
-    /** @return array{id:int|string,service_id:int,name:string,theme_json:mixed,rows:list<array<mixed>>,pages:list<MenuLink>} */
+    /** @return EditableSite */
     private function site(int $actor, int $customer, int $service, string $identity, string $lock, bool $withMenu): array
     {
         $db = $this->app->db()->pdo();
@@ -244,7 +247,7 @@ final class BuilderSiteDesignEditor
         return $theme;
     }
 
-    /** @param array<mixed> $site
+    /** @param EditableSite $site
      *  @return Snapshot
      */
     private function snapshot(array $site, string $identity, string $part, string $lock): array
@@ -255,7 +258,7 @@ final class BuilderSiteDesignEditor
         if (!is_array($values)) {
             throw new RuntimeException('The saved design could not be read.');
         }
-        $name = (string) $site['name'];
+        $name = $site['name'];
         if ($part === 'styles') {
             $design = BuilderSiteStyles::forEditor($values);
             $version = hash('sha256', json_encode(['styles', $identity, $design], JSON_THROW_ON_ERROR));
@@ -264,7 +267,6 @@ final class BuilderSiteDesignEditor
         /** @var mixed $raw */
         $raw = $values['site_header'] ?? null;
         $header = BuilderSiteHeader::stored($raw) ?? BuilderSiteHeader::original();
-        /** @var list<MenuLink> $pages */
         $pages = $site['pages'];
         if ($part === 'footer') {
             $design = BuilderFooterEdit::forEditor($values, $pages);
@@ -286,14 +288,17 @@ final class BuilderSiteDesignEditor
                 $design['mark'] = 'text';
             }
         }
-        $design['items'] = $header->reconcile($pages);
-        if (!in_array($header->action, array_column($pages, 'id'), true)) {
+        $sections = $this->app->builder()->headerSections($site['rows'], $site);
+        $destinations = [...$pages, ...$sections];
+        $design['items'] = $header->reconcile($destinations);
+        if (!in_array($header->action, array_column($destinations, 'id'), true)) {
             $design['action'] = '';
         }
         if ($header->noticePage !== '' && !in_array($header->noticePage, array_column($pages, 'id'), true)) {
             $design['notice'] = $design['noticePage'] = '';
         }
-        $version = hash('sha256', json_encode([$identity, $name, $pages, $raw, $logoUnavailable], JSON_THROW_ON_ERROR));
-        return compact('identity', 'version', 'name', 'pages', 'design', 'logoUnavailable');
+        $version = hash('sha256', json_encode([$identity, $name, $pages, $sections, $raw, $logoUnavailable], JSON_THROW_ON_ERROR));
+        $sectionLimit = BuilderSiteHeader::MAX_SECTIONS;
+        return compact('identity', 'version', 'name', 'pages', 'sections', 'sectionLimit', 'design', 'logoUnavailable');
     }
 }

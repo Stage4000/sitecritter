@@ -1,8 +1,8 @@
-import {sitePreview} from './builder-canvas-site-preview.js?v=4';
-import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=4';
-import {designPages} from './builder-canvas-preview-pages.js?v=1';
+import {sitePreview} from './builder-canvas-site-preview.js?v=5';
+import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=5';
+import {designPages} from './builder-canvas-preview-pages.js?v=2';
 import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=1';
-import {headerFields} from './builder-canvas-header.js?v=3';
+import {headerFields} from './builder-canvas-header.js?v=4';
 import {footerFields} from './builder-canvas-footer.js?v=1';
 import {connectAccent} from './builder-canvas-page.js?v=9';
 

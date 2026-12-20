@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Installer\BuilderStarterLibrary;
 use App\Services\BuilderBlockStack;
 use App\Services\BuilderPageDesigns;
+use App\Services\BuilderSiteDesignEditor;
 use Tests\Support\BuilderPublicationFixture;
 use Tests\Support\BuilderStarterSchema;
 
@@ -102,6 +103,15 @@ return [
                 $files = $selected['files'];
                 $html = $files['index.html'];
                 test_assert_true(str_contains($html, $stack[0]['heading']));
+                $menu = (new BuilderSiteDesignEditor($fixture->app))->read(1, 1, 10, '1:1:10:20');
+                test_assert_same([(string) $pageId], array_column($menu['design']['items'], 'id'));
+                test_assert_same(count($stack) - 1, count($menu['sections']));
+                foreach ($menu['sections'] as $link) {
+                    $name = substr($link['path'], 2);
+                    test_assert_same($pageId . '#' . $name, $link['id']);
+                    test_assert_same(1, substr_count($preview, 'id="' . $name . '"'));
+                    test_assert_same(1, substr_count($html, 'id="' . $name . '"'));
+                }
                 test_assert_true(str_contains($html, 'href="#contact"'));
                 test_assert_true(str_contains($html, '/forms/submit/20/' . $pageId . '"'));
                 test_assert_same(1, substr_count($html, '<form '));

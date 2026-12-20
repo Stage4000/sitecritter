@@ -50,12 +50,21 @@
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M8 4 3 9l5 5M4 9h10a6 6 0 1 1 0 12h-4"/>
             </svg>
-            Undo move
+            <span>Undo move</span>
         </button>
     </div>
     <p data-header-empty hidden>Save a public page and turn on “Show in site menu” in Page setup to add it here.</p>
     <div data-header-links>
-        <p>To make a submenu, choose “Under…” below a link. Editing a label leaves its page title and address unchanged.</p>
+        <button type="button" data-menu-sections aria-haspopup="dialog">
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="3.5" width="17" height="19" rx="3"/><path d="M2 10h17M6 7h2m3 0h4M6 14h6m-6 4h4"/>
+                <path d="M16 17h8m-4-4v8" stroke-width="2"/>
+            </svg>
+            <span>Add section links<small data-menu-summary></small></span>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <p data-menu-guide hidden>To link to a block, choose <strong>Design → Section link</strong> on the block and save the page. Enabled contact form blocks already have a link.</p>
+        <p>Choose “Under…” to group links. Menu labels leave your page titles and addresses unchanged.</p>
         <label class="studio-field">
             <span class="studio-label">Highlight as a button</span>
             <select data-header-action></select>
@@ -83,6 +92,53 @@
     </label>
     <p data-header-notice-help hidden>The bar is hidden if this link leaves the site menu.</p>
 </div>
+<template data-menu-picker>
+    <dialog class="menu-sections" aria-labelledby="menu-sections-title">
+        <div class="menu-sections-title">
+            <div>
+                <h2 id="menu-sections-title">Add section links</h2>
+                <p>Pick the places visitors should reach from your menu.</p>
+            </div>
+            <button type="button" data-section-close aria-label="Close section picker">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <div class="menu-sections-source">
+            <label class="studio-field">
+                <span class="studio-label">Saved page</span>
+                <select data-section-page autofocus></select>
+            </label>
+            <button type="button" data-section-toggle aria-pressed="false">Preview</button>
+        </div>
+        <div class="menu-sections-body">
+            <div class="menu-sections-choices">
+                <div class="menu-sections-all">
+                    <strong>On this page</strong>
+                    <button type="button" data-section-all>Select all</button>
+                </div>
+                <div data-section-options></div>
+                <p>Missing a block? Open <strong>Design → Section link</strong> on the block and save the page.</p>
+            </div>
+            <div class="menu-sections-sample">
+                <div class="menu-sections-caption">
+                    <span>Saved preview</span>
+                    <strong data-section-title dir="auto"></strong>
+                </div>
+                <div data-section-paper>
+                    <div data-section-state>
+                        <p role="status">Loading saved page…</p>
+                        <button type="button" data-section-retry hidden>Try again</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="menu-sections-actions">
+            <p role="status" data-section-count></p>
+            <button type="button" data-section-cancel>Cancel</button>
+            <button type="button" class="studio-primary" data-section-apply disabled>Add links</button>
+        </div>
+    </dialog>
+</template>
 <template data-header-row>
     <li>
         <label class="studio-field">
@@ -97,6 +153,11 @@
                 <select data-menu-parent></select>
             </div>
             <button type="button" data-menu-ungroup hidden>Ungroup</button>
+            <button type="button" data-menu-remove hidden title="Remove section link">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="m6 6 12 12M18 6 6 18"/>
+                </svg>
+            </button>
             <button type="button" data-direction="-1">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
             </button>

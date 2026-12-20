@@ -1235,7 +1235,10 @@ class BuilderService
         $links = [];
         if ($menu !== null && $menu['visibility'] !== 'members'
             && is_array($current) && !array_key_exists('page_access', $current)) {
-            $links = $this->canvasMenu((int) $site['id'], $page, $menu['visibility'] === 'visible');
+            // The open page can have unsaved section edits. Resolve its shortcuts
+            // against the same blocks as the preview, keeping menu visibility separate.
+            $local = array_intersect_key($schema, ['version' => true, 'sections' => true]);
+            $links = $this->canvasMenu((int) $site['id'], $page + ['current_content_json' => $local], $menu['visibility'] === 'visible');
         }
 
         return $this->renderPageHtml(
@@ -1247,7 +1250,7 @@ class BuilderService
     /**
      * Only the open page is unsaved. Use its existing menu position, and keep
      * private or unreadable revisions out of the surrounding navigation.
-     * @param array{id:int,title:string,seo_title:string,seo_description:string,slug:string} $page
+     * @param array{id:int,title:string,seo_title:string,seo_description:string,slug:string,current_content_json:array<mixed>} $page
      * @return list<array<mixed>>
      */
     private function canvasMenu(int $websiteId, array $page, bool $listed): array
@@ -1313,15 +1316,39 @@ class BuilderService
             foreach (BuilderBlockStack::sectionAnchors($blocks) as $index => $anchor) {
                 $block = $blocks[$index];
                 $title = is_string($block['heading'] ?? null) ? trim($block['heading']) : '';
-                $level = ($block['type'] ?? null) === 'hero' && $title === '' ? '' : 'h2';
-                $html = $this->renderContentSectionHtml($block, $page, $site, true, $level);
-                if (str_contains($html, '<section')) {
+                if ($this->rendersLinkTarget($block, $page, $site)) {
                     // Link directly to the checked release's directory URL, including at the root.
                     $destinations[rtrim($path, '/') . '/#' . $anchor] = $page['title'] . ' / ' . ($title !== '' ? $title : $anchor);
                 }
             }
         }
         return $destinations;
+    }
+
+    /**
+     * Use the public renderer to filter incomplete blocks just as the link picker does.
+     * @param array<mixed> $pages
+     * @param array<mixed> $website
+     * @param list<string>|null $selected
+     * @return list<array{id:string,path:string,title:string,heading:string,kind:string}>
+     */
+    public function headerSections(array $pages, array $website, ?array $selected = null): array
+    {
+        return BuilderMenuSections::links($pages, $selected,
+            fn (array $block, array $page): bool => $this->rendersLinkTarget($block, $page, $website));
+    }
+
+    /**
+     * @param array<mixed> $block
+     * @param array<mixed> $page
+     * @param array<mixed> $website
+     */
+    private function rendersLinkTarget(array $block, array $page, array $website): bool
+    {
+        $heading = $block['heading'] ?? '';
+        if (!is_string($heading)) return false;
+        $level = ($block['type'] ?? null) === 'hero' && trim($heading) === '' ? '' : 'h2';
+        return str_contains($this->renderContentSectionHtml($block, $page, $website, true, $level), '<section');
     }
 
     /** The library uses the real block renderer, with the current same-site theme.
@@ -2317,7 +2344,8 @@ HTML;
                 throw new RuntimeException('Choose an available site logo before continuing.');
             }
             $headerHtml = BuilderHeaderRenderer::html($header, $siteNameText, $navPages, (string) ($page['slug'] ?? ''),
-                $contentLanguage, $this->assetUrl($header->logo));
+                $contentLanguage, $this->assetUrl($header->logo),
+                $this->headerSections($navPages, $website, array_column($header->items, 'id')));
             $blocksCss .= BuilderHeaderRenderer::styles($header, $this->accentTextColor($header->color));
         }
         if ($customFooter) {

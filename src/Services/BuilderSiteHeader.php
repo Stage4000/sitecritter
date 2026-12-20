@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 /**
  * Site-wide presentation only. URLs and page visibility always come from
- * the revision being rendered. Stored menu items are overrides by page ID.
+ * the revision being rendered. Section links use a page ID and a block's stable anchor.
  *
  * @phpstan-type MenuLink array{id:string,title:string,path:string}
  * @phpstan-type MenuItem array{id:string,label:string,parent?:string}
@@ -16,6 +16,7 @@ use InvalidArgumentException;
 final class BuilderSiteHeader
 {
     public const MAX_BYTES = 65536;
+    public const MAX_SECTIONS = BuilderBlockStack::MAX_BLOCKS;
 
     /** @param list<MenuItem> $items */
     private function __construct(
@@ -57,7 +58,7 @@ final class BuilderSiteHeader
     public static function stored(mixed $input): ?self
     {
         if (!is_array($input) || count($input) !== 10 || !is_array($input['items'] ?? null)
-            || !array_is_list($input['items']) || count($input['items']) > 100) {
+            || !array_is_list($input['items']) || count($input['items']) > 100 + self::MAX_SECTIONS) {
             return null;
         }
         foreach (['layout', 'tone', 'color', 'brand', 'mark', 'logo', 'action', 'notice', 'noticePage'] as $field) {
@@ -79,6 +80,7 @@ final class BuilderSiteHeader
         $items = [];
         $seen = [];
         $root = '';
+        $sections = 0;
         foreach ($input['items'] as $raw) {
             if (!is_array($raw)) {
                 return null;
@@ -87,11 +89,14 @@ final class BuilderSiteHeader
             if ($item === null || isset($seen[$item['id']])) {
                 return null;
             }
+            if (str_contains($item['id'], '#')) ++$sections;
             $seen[$item['id']] = true;
             $root = $item['parent'] ?? $item['id'];
             $items[] = $item;
         }
-        if (($input['action'] !== '' && !isset($seen[$input['action']]))
+        if ($sections > self::MAX_SECTIONS || count($items) - $sections > 100
+            || str_contains($input['noticePage'], '#')
+            || ($input['action'] !== '' && !isset($seen[$input['action']]))
             || ($input['noticePage'] !== '' && (trim($input['notice']) === '' || !isset($seen[$input['noticePage']])))) {
             return null;
         }
@@ -106,7 +111,7 @@ final class BuilderSiteHeader
     private static function menuItem(array $item, string $root, string $action): ?array
     {
         if (count($item) !== (array_key_exists('parent', $item) ? 3 : 2)
-            || !is_string($item['id'] ?? null) || !preg_match('/\A[1-9][0-9]{0,18}\z/D', $item['id'])
+            || !is_string($item['id'] ?? null) || !BuilderMenuSections::validId($item['id'])
             || !is_string($item['label'] ?? null) || !self::label($item['label'], 48)) {
             return null;
         }
@@ -156,7 +161,7 @@ final class BuilderSiteHeader
     /**
      * A renamed page keeps its position. Hidden or removed pages leave no
      * links or labels behind. Append newly eligible pages in site order.
-     * @param list<MenuLink> $links
+     * @param list<array{id:string,title:string,path:string,...}> $links
      * @return list<MenuItem>
      */
     public function reconcile(array $links): array
@@ -176,7 +181,7 @@ final class BuilderSiteHeader
         }
         foreach ($links as $link) {
             $id = $link['id'];
-            if (isset($remaining[$id])) {
+            if (isset($remaining[$id]) && !str_contains($id, '#')) {
                 $ordered[] = ['id' => $id, 'label' => ''];
                 unset($remaining[$id]);
             }
