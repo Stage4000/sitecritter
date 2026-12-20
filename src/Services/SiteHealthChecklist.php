@@ -88,10 +88,17 @@ final class SiteHealthChecklist
         $expires = $issuer === 'issued' ? SavedTimestamp::parse($certificate['expires_at'] ?? null) : null;
         $usableDates = CertificateEvidence::hasUsableDateRange($issued, $expires, $now);
         $sslState = 'unknown';
-        $sslAction = 'Review SSL details';
-        $sslText = $ambiguousPrimary
-            ? 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.'
-            : 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
+        $needsPrimaryForHttps = $exactWebsiteRecord && $domain === null;
+        $sslAction = $needsPrimaryForHttps
+            ? ($savedDomains === [] ? 'Connect a domain' : 'Review connected domains')
+            : 'Review SSL details';
+        $sslText = match (true) {
+            $ambiguousPrimary => 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.',
+            $needsPrimaryForHttps => ($savedDomains === []
+                ? 'Connect a domain before reviewing saved HTTPS records.'
+                : 'Choose one primary domain before reviewing saved HTTPS records.') . ' This does not mean HTTPS is down.',
+            default => 'No verified live HTTPS connection is available. Review the certificate for your primary domain.',
+        };
         if ($mismatchedHostname) {
             $sslText = 'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.';
             $issued = null;
@@ -143,7 +150,11 @@ final class SiteHealthChecklist
             $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified.';
         }
         $certificateId = CustomerSupportGrants::id($certificate['id'] ?? null);
-        $certificateAnchor = $exactWebsiteRecord && !$mismatchedHostname && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
+        $certificateAnchor = match (true) {
+            $needsPrimaryForHttps => $domainAnchor,
+            $exactWebsiteRecord && !$mismatchedHostname && $certificateId !== null => '#saved-certificate-' . $certificateId,
+            default => '#ssl',
+        };
         $sslSummary = match (true) {
             $domainId === null => 'Primary domain needed',
             $certificate === [] => 'No saved certificate',
