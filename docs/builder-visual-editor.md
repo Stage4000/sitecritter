@@ -159,9 +159,9 @@ Check the design against your current page in **Fit**, **Desktop** or **Phone**.
   the brand name provides the accessible description. Choose **Match page**
   to copy this page's current accent to the shared header.
 - In **Menu links**, shorten labels without changing page titles. Clear a
-  label to use the title again. Use the arrows or **Alt + ↑** and **Alt + ↓**
-  to reorder links. A featured button stays last. New pages appear here once
-  they're saved, public and included in the site menu.
+  label to use the title again. Save a public page with **Show in site menu**
+  enabled to add it. With six or more links, use **Jump to a link** to
+  find a page by label or address.
 - In **Notice**, add a short message above the header. You can link it to a
   menu page. If that page leaves the menu, the linked notice disappears too.
 
@@ -169,6 +169,25 @@ Use **Show saved** to compare before choosing **Save header**. Saving
 **Original** removes the custom header, menu overrides and notice.
 Header changes apply across the site. Save any edits to the current page
 separately, then review and publish a checked release to update the live site.
+
+### Group links in a submenu
+
+In **Menu links**, open the **Main menu** selector below a link and
+choose the page to put it under. For example, choose **Under Visit** below
+**Private dining**. Visitors can follow **Visit** directly or open the arrow
+beside it to see **Private dining**. Try both routes in the header preview.
+
+- Use the arrows or **Alt + ↑** and **Alt + ↓** on a label to move a whole
+  group or reorder links within it. A featured button always comes last.
+- **Alt + →** puts a main link under the preceding main link. Choose
+  **Main menu** or press **Alt + ←** to bring one link back.
+- **Ungroup** returns all the links in a submenu to the main menu.
+  **Undo move** restores the previous arrangement and keeps label edits.
+- Submenus are one level deep. To feature a grouped link as a button,
+  move it to the main menu or ungroup its links first.
+
+If a parent page leaves the menu, its other eligible links appear in the
+main menu. Moving a link leaves its address and access settings unchanged.
 
 ## Design the site footer
 

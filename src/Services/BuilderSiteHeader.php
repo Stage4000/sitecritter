@@ -11,7 +11,7 @@ use InvalidArgumentException;
  * the revision being rendered. Stored menu items are overrides by page ID.
  *
  * @phpstan-type MenuLink array{id:string,title:string,path:string}
- * @phpstan-type MenuItem array{id:string,label:string}
+ * @phpstan-type MenuItem array{id:string,label:string,parent?:string}
  */
 final class BuilderSiteHeader
 {
@@ -78,14 +78,18 @@ final class BuilderSiteHeader
 
         $items = [];
         $seen = [];
-        foreach ($input['items'] as $item) {
-            if (!is_array($item) || count($item) !== 2 || !is_string($item['id'] ?? null)
-                || !preg_match('/\A[1-9][0-9]{0,18}\z/D', $item['id']) || isset($seen[$item['id']])
-                || !is_string($item['label'] ?? null) || !self::label($item['label'], 48)) {
+        $root = '';
+        foreach ($input['items'] as $raw) {
+            if (!is_array($raw)) {
+                return null;
+            }
+            $item = self::menuItem($raw, $root, $input['action']);
+            if ($item === null || isset($seen[$item['id']])) {
                 return null;
             }
             $seen[$item['id']] = true;
-            $items[] = ['id' => $item['id'], 'label' => trim($item['label'])];
+            $root = $item['parent'] ?? $item['id'];
+            $items[] = $item;
         }
         if (($input['action'] !== '' && !isset($seen[$input['action']]))
             || ($input['noticePage'] !== '' && (trim($input['notice']) === '' || !isset($seen[$input['noticePage']])))) {
@@ -93,6 +97,29 @@ final class BuilderSiteHeader
         }
         return new self($input['layout'], $input['tone'], strtolower($input['color']), trim($input['brand']),
             $input['mark'], $logo, $items, $input['action'], trim($input['notice']), $input['noticePage']);
+    }
+
+    /**
+     * @param array<mixed> $item
+     * @return MenuItem|null
+     */
+    private static function menuItem(array $item, string $root, string $action): ?array
+    {
+        if (count($item) !== (array_key_exists('parent', $item) ? 3 : 2)
+            || !is_string($item['id'] ?? null) || !preg_match('/\A[1-9][0-9]{0,18}\z/D', $item['id'])
+            || !is_string($item['label'] ?? null) || !self::label($item['label'], 48)) {
+            return null;
+        }
+        $label = trim($item['label']);
+        if (!array_key_exists('parent', $item)) {
+            return ['id' => $item['id'], 'label' => $label];
+        }
+        // Children follow their top-level page. This rules out cycles,
+        // detached subtrees and links to an unlisted parent.
+        if ($root === '' || $item['parent'] !== $root || $root === $action || $item['id'] === $action) {
+            return null;
+        }
+        return ['id' => $item['id'], 'label' => $label, 'parent' => $root];
     }
 
     private static function label(string $text, int $max): bool
@@ -134,10 +161,15 @@ final class BuilderSiteHeader
      */
     public function reconcile(array $links): array
     {
-        $remaining = array_fill_keys(array_column($links, 'id'), true);
+        $visible = array_fill_keys(array_column($links, 'id'), true);
+        $remaining = $visible;
         $ordered = [];
         foreach ($this->items as $item) {
             if (isset($remaining[$item['id']])) {
+                // If the parent was omitted, keep eligible children at the top level.
+                if (isset($item['parent']) && !isset($visible[$item['parent']])) {
+                    unset($item['parent']);
+                }
                 $ordered[] = $item;
                 unset($remaining[$item['id']]);
             }

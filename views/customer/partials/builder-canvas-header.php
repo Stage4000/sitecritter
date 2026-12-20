@@ -43,17 +43,31 @@
     <?php $headerAccent = true; require __DIR__ . '/builder-accent-controls.php'; ?>
 </div>
 <div data-design-content="menu" hidden>
-    <h3>Site menu</h3>
-    <p>Change the order and link names here. Page titles and addresses stay the same.</p>
+    <div class="menu-overview">
+        <h3>Site menu</h3>
+        <select data-menu-jump hidden aria-label="Jump to a link"></select>
+        <button type="button" data-menu-undo hidden>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M8 4 3 9l5 5M4 9h10a6 6 0 1 1 0 12h-4"/>
+            </svg>
+            Undo move
+        </button>
+    </div>
     <p data-header-empty hidden>Save a public page and turn on “Show in site menu” in Page setup to add it here.</p>
     <div data-header-links>
+        <p>To make a submenu, choose “Under…” below a link. Editing a label leaves its page title and address unchanged.</p>
         <label class="studio-field">
             <span class="studio-label">Highlight as a button</span>
             <select data-header-action></select>
         </label>
-        <p data-header-feature hidden>The button appears last in the menu.</p>
+        <p data-header-feature hidden>The button always comes last.</p>
+        <p data-menu-help hidden>Only top-level links without submenus can be buttons.</p>
+        <div class="menu-tally">
+            <span data-menu-count></span>
+            <span data-menu-nested></span>
+        </div>
         <ol data-header-items aria-label="Saved menu links"></ol>
-        <p>Use the arrows or Alt + ↑ and Alt + ↓ to move links. Only saved pages appear in this list.</p>
+        <p>Use Alt + ↑ or ↓ to reorder links. Alt + → groups a main link under the previous main link. Alt + ← brings it back to the main menu.</p>
     </div>
 </div>
 <div data-design-content="notice" hidden>
@@ -72,10 +86,17 @@
 <template data-header-row>
     <li>
         <label class="studio-field">
-            <span></span>
+            <span class="menu-address"><bdi dir="ltr"></bdi><small data-menu-tag></small></span>
             <input type="text" autocomplete="off" maxlength="48">
         </label>
         <div class="header-move">
+            <div class="menu-placement">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M6 4v11a2 2 0 0 0 2 2h9M3 4h6M14 12l5 5-5 5"/>
+                </svg>
+                <select data-menu-parent></select>
+            </div>
+            <button type="button" data-menu-ungroup hidden>Ungroup</button>
             <button type="button" data-direction="-1">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
             </button>

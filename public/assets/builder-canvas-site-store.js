@@ -36,8 +36,15 @@ export function siteStore(form, identity, part) {
         }
         if (!design || !['paper','ink','color'].includes(design.tone) || !/^#[\da-f]{6}$/.test(design.color) ||
             (design.action !== '' && !pages.has(design.action)) || !Array.isArray(design.items)) return false;
+        let root = '';
         for (const item of design.items) {
             if (!text(item?.label) || !pages.delete(item.id)) return false;
+            if (part !== 'header') continue;
+            if (Object.hasOwn(item, 'parent')) {
+                if (!root || item.parent !== root || root === design.action || item.id === design.action) return false;
+            } else {
+                root = item.id;
+            }
         }
         if (part === 'footer') {
             const fields = design.details;

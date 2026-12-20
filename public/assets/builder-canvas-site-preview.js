@@ -1,7 +1,7 @@
 import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=6';
 
 // Keep the open draft independent of the saved pages being used to try a design.
-export function sitePreview({part, panel, pages, render, signal, shortcuts, ready}) {
+export function sitePreview({part, panel, pages, render, signal, shortcuts, ready, connect}) {
     const viewport = panel.querySelector('[data-design-preview]');
     const sizes = panel.querySelectorAll('[data-design-size]');
     const width = panel.querySelector('[data-design-width]');
@@ -83,6 +83,7 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
                 clearTimeout(timeout);
                 const previous = viewport.querySelector('iframe:not([hidden])')?.contentWindow;
                 const scroll = part === 'styles' && (previous?.scrollY ?? positions.get(key));
+                const reveal = connect?.(doc);
                 pages.connect(doc);
                 makeReadOnly(doc);
                 doc.addEventListener('keydown', shortcuts);
@@ -92,6 +93,7 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
                 empty.hidden = part !== 'footer' || !!doc.querySelector('body > footer');
                 viewport.setAttribute('aria-busy', 'false');
                 resize();
+                if (anchor) reveal?.(anchor);
                 if (scroll) frame.contentWindow.scrollTo(0, scroll);
                 if (part === 'styles' && anchor) {
                     const actions = [...doc.querySelectorAll(anchor)];
