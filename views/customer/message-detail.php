@@ -238,7 +238,14 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
     <p><strong><?= $emailAlertFailedBeforeSending ? 'Email alert wasn’t sent' : e(\App\Services\FormsDeliveryService::statusLabel($messageEmailState)) ?></strong></p>
     <?php if ($emailAlertFailedBeforeSending): ?>
         <p>The visitor’s message is still saved here. The alert stopped before it was handed to the mail system.</p>
-        <?php if (empty($message['email_can_retry'])): ?><p>This alert can’t be retried from this message.</p><?php endif; ?>
+        <?php if (empty($message['email_can_retry'])): ?>
+            <p><?= e(match ($message['email_retry_block'] ?? null) {
+                'attempt_limit' => 'This alert has reached its retry limit. You can still read the saved message and reply to the visitor.',
+                'sending_paused' => 'Email alerts are paused right now. You can still read the saved message and reply to the visitor.',
+                'settings_changed' => 'This alert no longer matches the current email settings. Review the settings for future messages.',
+                default => 'This alert can’t be retried from this message.',
+            }) ?></p>
+        <?php endif; ?>
         <?php if ($canChangeInbox ?? false): ?>
             <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings?from_message=' . (int)$message['id']) ?>">Review email alert settings</a>
             <p>If the settings look right, contact SiteCritter support.</p>

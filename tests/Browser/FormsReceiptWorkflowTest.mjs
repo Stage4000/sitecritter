@@ -631,9 +631,20 @@ test('failed email alerts explain the saved message and link to settings without
 
     await page.goto(inbox + '/26?alerts=attention');
     await page.getByText('Email alert wasn’t sent', { exact: true }).waitFor();
-    await page.getByText('This alert can’t be retried from this message.', { exact: true }).waitFor();
+    await page.getByText(/This alert has reached its retry limit/).waitFor();
     assert.equal(await retry.count(), 0);
     assert.equal(await settings.getAttribute('href'), '/services/10/forms/email-settings?from_message=26');
+    const cappedSupport = await fixture({method:'GET',path:'/services/10/forms/26',customer:1,supportSession:true});
+    assert.equal(cappedSupport.status,200);
+    assert.doesNotMatch(cappedSupport.body,/reached its retry limit/);
+    await page.goto(inbox+'/24');
+    await page.getByText(/This alert no longer matches the current email settings/).waitFor();
+    assert.equal(await retry.count(),0);
+    controls.showTestRetryEligibility=false;
+    await page.goto(inbox+'/28');
+    await page.getByText(/Email alerts are paused right now/).waitFor();
+    assert.equal(await retry.count(),0);
+    controls.showTestRetryEligibility=true;
     const privateOwner = await fixture({ method:'GET', path:'/services/10/forms/27', customer:1 });
     assert.match(privateOwner.headers['Cache-Control'], /\bno-store\b/);
     assert.equal(privateOwner.headers['Referrer-Policy'], 'no-referrer');

@@ -185,8 +185,25 @@ final class FormsDeliveryService
      */
     public function retryAllowed(array $intent,array $settings):bool
     {
-        return $this->platformEnabled() && ($settings['hosting_hold']??false)!==true && in_array($intent['state']??null,['held','failed_preflight'],true)
-            && (int)($intent['attempts']??3)<3 && $this->settingsMatch($intent,$settings);
+        return $this->retryBlockReason($intent, $settings) === null;
+    }
+
+    /** @param array<mixed> $intent
+     * @param array<mixed> $settings
+     * @return 'unsafe_outcome'|'attempt_limit'|'sending_paused'|'settings_changed'|null
+     */
+    public function retryBlockReason(array $intent, array $settings): ?string
+    {
+        if (!in_array($intent['state'] ?? null, ['held','failed_preflight'], true)) {
+            return 'unsafe_outcome';
+        }
+        if ((int) ($intent['attempts'] ?? 3) >= 3) {
+            return 'attempt_limit';
+        }
+        if (!$this->platformEnabled() || ($settings['hosting_hold'] ?? false) === true) {
+            return 'sending_paused';
+        }
+        return $this->settingsMatch($intent, $settings) ? null : 'settings_changed';
     }
     /** @param array<mixed> $intent
      * @param array<mixed> $settings
