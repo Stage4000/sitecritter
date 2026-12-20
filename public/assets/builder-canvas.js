@@ -3,7 +3,8 @@ import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js
 import {createInspector} from './builder-canvas-inspector.js?v=13';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=4';
+import {createCanvasTools} from './builder-canvas-tools.js?v=5';
+import {tryBlock} from './builder-canvas-try.js?v=1';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=2';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
@@ -166,6 +167,9 @@ export function openCanvas({form, list, payload, template, read, select, move, r
 
     const tools = createCanvasTools({
         dialog, form, library, read, signal, commit: inline.commit,
+        onTry(entry, trigger) {
+            tryBlock({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem, entry, trigger});
+        },
         setup() {
             if (sidebar.dataset.view === 'page') pageSettings.open();
             else showPage(true);

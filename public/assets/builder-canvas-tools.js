@@ -1,4 +1,4 @@
-import {createCanvasLibrary} from './builder-canvas-library.js?v=2';
+import {createCanvasLibrary} from './builder-canvas-library.js?v=3';
 import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=1';
 
 // Page changes are navigation, never a silent save. If the active page has
@@ -90,7 +90,7 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
 
 // The page editor has one picker, including its private library and current
 // restrictions. Temporarily dock that picker on the canvas instead of copying it.
-export function createCanvasTools({dialog, form, library, read, pick, reorder, inserted, commit, setup, signal}) {
+export function createCanvasTools({dialog, form, library, read, pick, reorder, inserted, commit, setup, signal, onTry}) {
     const find = selector => dialog.querySelector(selector);
     const layers = find('.visual-layers');
     const list = find('[data-layer-list]');
@@ -101,7 +101,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     const placement = find('.visual-placement');
     const sides = tray.querySelectorAll('[data-place]');
     const {palette} = library;
-    const browser = createCanvasLibrary({dialog, library, signal});
+    const browser = createCanvasLibrary({dialog, library, signal, onTry});
     const pages = createPages({
         dialog, form, signal, setup,
         beforeOpen() { hide(); commit(); },
