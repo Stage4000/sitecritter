@@ -1,6 +1,6 @@
 // This dialog is a handoff to the site's existing review. It never approves a
 // release or constructs a publication request. Only the form can save a draft.
-export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal}) {
+export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal, summarizeLinks}) {
     const find = selector => dialog.querySelector(selector);
     const start = find('[data-canvas-publish]');
     const panel = find('[data-release-panel]');
@@ -57,6 +57,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
     function blockSummary() {
         const {blocks, labels} = read();
         const doc = frame();
+        summarizeLinks(doc);
         const skipped = [];
         blocks.forEach((block, index) => {
             if (!block.draft && (!doc || doc.querySelector('[data-canvas-block="' + index + '"]'))) return;

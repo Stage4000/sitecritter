@@ -10,6 +10,7 @@ import {registerCanvasWorkspaceCases} from './builder-canvas-workspace-cases.mjs
 import {registerCanvasTextCases} from './builder-canvas-text-cases.mjs';
 import {registerCanvasSaveCases} from './builder-canvas-save-cases.mjs';
 import {registerCanvasReleaseCases} from './builder-canvas-release-cases.mjs';
+import {registerButtonReviewCases} from './builder-canvas-button-links-cases.mjs';
 import {registerWebsitePreviewCases} from './builder-website-preview-cases.mjs';
 import {registerCanvasPreviewCases} from './builder-canvas-preview-cases.mjs';
 import {registerCanvasStarterCases} from './builder-canvas-starter-cases.mjs';
@@ -179,6 +180,7 @@ registerOrganizeCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasTextCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasReleaseCases({test, fixture, mount, origin, publicOrigin, base});
+registerButtonReviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerWebsitePreviewCases({test, fixture, mount, origin, base, save});
 registerCanvasPreviewCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base});

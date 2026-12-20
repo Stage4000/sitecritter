@@ -24,6 +24,11 @@
         <summary></summary>
         <div></div>
     </details>
+    <button type="button" data-release-links aria-haspopup="dialog" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4.8 4.8 0 0 0 7 .2l3.3-3.3a4.7 4.7 0 0 0-6.6-6.6L11.8 5M14 11a4.8 4.8 0 0 0-7-.2l-3.3 3.3a4.7 4.7 0 0 0 6.6 6.6l1.9-1.9"/></svg>
+        <span><strong>Review button links</strong><small></small></span>
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
     <p data-release-note id="visual-release-note"></p>
     <?php if ($sectionLibraryAllowed): ?>
         <button type="button" class="visual-site-tour" data-release-website aria-haspopup="dialog" hidden>
@@ -44,3 +49,4 @@
         </a>
     </footer>
 </dialog>
+<?php require __DIR__ . '/builder-canvas-button-links.php'; ?>
