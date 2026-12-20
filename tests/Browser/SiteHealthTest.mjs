@@ -756,6 +756,26 @@ for (const width of [320, 1280]) {
             assert.equal(await page.locator('#ssl form[action$="/ssl/request"]').count(),0);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
+        for (const [mode, label, anchor] of [
+            ['missing','Set up a domain for HTTPS','primary-domain'],
+            ['no-primary','Review the primary domain for HTTPS','domains'],
+            ['ambiguous-primary','Review the primary domain for HTTPS','domains'],
+        ]) {
+            activeFixture = mode;
+            await page.goto(origin + '/services/51?fixture=' + mode);
+            await page.locator('.site-service-guidance summary').filter({hasText:'Review the launch checklist'}).press('Enter');
+            const panel = page.locator('#site-health');
+            const https = panel.locator('li').filter({has:page.getByRole('heading',{name:/^HTTPS/})});
+            assert.match(await https.innerText(), /does not mean HTTPS is down/);
+            assert.equal(await https.getByRole('link',{name:'Review SSL details',exact:true}).count(),0);
+            const next = https.getByRole('link',{name:label,exact:true});
+            assert.equal(await next.getAttribute('href'), '/services/51#' + anchor);
+            assert.ok((await next.boundingBox()).height >= 44);
+            await Promise.all([page.waitForURL(origin + '/services/51#' + anchor),next.press('Enter')]);
+            assert.equal(await page.locator('#' + anchor).evaluate(el=>document.activeElement===el),true);
+            assert.equal(await page.locator('#ssl form[action$="/ssl/request"]').count(),0);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+        }
         await page.goto(origin + '/services/51?fixture=hosting-only');
         assert.equal(await link.isVisible(), true);
         assert.equal(await enrollment.count(), 0);

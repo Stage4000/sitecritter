@@ -199,6 +199,33 @@ return [
         test_assert_same('stale',$dns['state']);
         test_assert_same('failed',$https['state']);
     },
+    'Website HTTPS checklist sends missing primary prerequisites to the same service domain setup' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $service = ['id'=>21, 'service_type'=>'website_hosting', 'certificates'=>[
+            ['id'=>91, 'domain_id'=>7, 'status'=>'failed'],
+        ]];
+        $first = ['id'=>7, 'is_primary'=>false, 'domain_name'=>'other.example.test'];
+        $second = ['id'=>8, 'is_primary'=>true, 'domain_name'=>'new.example.test'];
+        foreach ([[[], 'Set up a domain for HTTPS', '#primary-domain', 'Connect a domain before'],
+            [[$first], 'Review the primary domain for HTTPS', '#domains', 'Choose one primary domain before'],
+            [[['is_primary'=>true] + $first, $second], 'Review the primary domain for HTTPS', '#domains', 'single primary domain']]
+            as [$domains, $label, $anchor, $explanation]) {
+            $service['domains'] = $domains;
+            $https = $policy->checks($service)[1];
+            test_assert_same('unknown', $https['state']);
+            test_assert_same('Primary domain needed', $https['summary']);
+            test_assert_same('', $https['recorded_at']);
+            test_assert_same($label, $https['action_label']);
+            test_assert_same('/services/21' . $anchor, $https['action_url']);
+            test_assert_true(str_contains($https['description'], $explanation));
+            test_assert_true(str_contains($https['description'], 'does not mean HTTPS is down'));
+        }
+        $service['service_type'] = 'domain';
+        $service['domains'] = [];
+        $https = $policy->checks($service)[1];
+        test_assert_same('Review SSL details', $https['action_label']);
+        test_assert_same('/services/21#ssl', $https['action_url']);
+    },
     'Website launch actions open only the exact usable records from their current service' => static function (): void {
         $policy = new SiteHealthChecklist();
         $service = ['id'=>21, 'service_type'=>'website_hosting', 'domains'=>[
@@ -216,7 +243,7 @@ return [
         $service['domains'][0]['is_primary'] = 1;
         [$dns, $cert] = $policy->checks($service);
         test_assert_same('/services/21#domains', $dns['action_url']);
-        test_assert_same('/services/21#ssl', $cert['action_url']);
+        test_assert_same('/services/21#domains', $cert['action_url']);
         $service['domains'] = [['id'=>'2x','is_primary'=>1]];
         [$dns, $cert] = $policy->checks($service);
         test_assert_same('/services/21#domains', $dns['action_url']);
